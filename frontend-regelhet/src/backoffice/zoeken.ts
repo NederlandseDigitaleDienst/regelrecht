@@ -9,12 +9,10 @@ import type { LocationQuery } from 'vue-router';
 /** Where a row stands, in the words of the filter. */
 export const STATUSSEN = [
   { naam: 'open', tekst: 'Wacht op besluit' },
-  { naam: 'teruggestuurd', tekst: 'Terug van de beslisser' },
-  { naam: 'voorgelegd', tekst: 'Voorgelegd aan de beslisser' },
   { naam: 'opnieuw', tekst: 'Opnieuw beslissen' },
   { naam: 'wacht', tekst: 'Wacht op anderen' },
   { naam: 'besloten', tekst: 'Besloten' },
-  { naam: 'na-toekenning', tekst: 'Na toekenning' },
+  { naam: 'vastleggen', tekst: 'Vast te leggen' },
 ] as const;
 
 export type Status = (typeof STATUSSEN)[number]['naam'];

@@ -6,8 +6,7 @@
 // own (`/api/dossier`, `/api/dossier/...`, `/api/indieningen`).
 import { gedeeldApi } from '../gedeeld/api';
 import { haal, stuur } from '../gedeeld/http';
-import { leesDossier } from '../gedeeld/dossier';
-import type { DossierAntwoord } from '../gedeeld/dossier';
+import type { Dossier } from '../gedeeld/dossier';
 import type { Controleuitkomst, Gram, Tijdlijn, Waarom } from '../gedeeld/types';
 
 /** A submission as a citizen sends it: under `artikel` (the case's own application when left out), about the record `op`. */
@@ -33,12 +32,8 @@ export const burgerApi = {
   systeemwaarden: (artikel: string, velden: Record<string, unknown>) =>
     stuur<Formuliervoorbeeld>('POST', '/api/formulier/systeem', { artikel, velden }),
   ...gedeeldApi,
-  /**
-   * The records about the citizen, what the kern says of them (`stand`), and
-   * how far the acts after each of their grants are, and per request of the
-   * policy the ids of its records in the dossier.
-   */
-  dossier: () => haal<DossierAntwoord>('/api/dossier').then(leesDossier),
+  /** The records about the citizen and what the kern says of them (`stand`). */
+  dossier: () => haal<Dossier>('/api/dossier'),
   waarom: (besluit: string) => haal<Waarom>(`/api/dossier/waarom/${encodeURIComponent(besluit)}`),
   /** What the submission `id` of the dossier gives under its own article, such as the last day of the period to decide. */
   uitkomsten: (id: string) => haal<Record<string, unknown>>(`/api/dossier/uitkomsten/${encodeURIComponent(id)}`),

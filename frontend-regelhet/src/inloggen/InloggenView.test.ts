@@ -22,7 +22,7 @@ vi.mock('./api', () => ({
 const ik = vi.fn<() => Promise<Ik>>(async () => {
   throw new ApiError('niet ingelogd', { status: 401 });
 });
-vi.mock('../gedeeld/api', () => ({ gedeeldApi: { ik: () => ik() } }));
+vi.mock('../gedeeld/api', () => ({ gedeeldApi: { status: async () => ({ authenticated: true }), ik: () => ik() } }));
 
 beforeEach(() => {
   testpersonen.mockReset().mockResolvedValue([]);

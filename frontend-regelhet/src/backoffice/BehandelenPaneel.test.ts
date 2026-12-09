@@ -8,8 +8,8 @@ import { longDate } from '../gedeeld/datum';
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryHistory, createRouter } from 'vue-router';
-import type { Casus, Gram, Ik, Stand, Tabellen, Tijdlijn, Voorvertoning, Vormen } from '../gedeeld/types';
-import type { Beslissing, EigenVerzoek, Kroniek, VoorvertoningOpties, Wachtend } from './api';
+import type { Casus, Gram, Ik, OpenWerk, Stand, Tabellen, Tijdlijn, Voorvertoning, Vormen, Waiting } from '../gedeeld/types';
+import type { Beslissing, Kroniek, VoorvertoningOpties, Wachtend } from './api';
 import BehandelenPaneel from './BehandelenPaneel.vue';
 import Bericht from '../gedeeld/Bericht.vue';
 import { maakCasus, maakGram } from '../testondersteuning/casus';
@@ -19,23 +19,20 @@ const beslissen = vi.fn(async (b: Beslissing) => ({
   waarom: { ingevuld: [], antwoorden: [], bevindingen: [] },
 }));
 const voorvertoning = vi.fn(async (_b: Beslissing, _o?: VoorvertoningOpties): Promise<Voorvertoning> => ({ stil: [] }));
-const verzoeken = vi.fn(async (): Promise<{ verzoeken: EigenVerzoek[] }> => ({ verzoeken: [] }));
+const openWerk = vi.fn(async (): Promise<OpenWerk> => ({ cel: 'gemeente', cel_naam: 'gemeente Voorbeeld', open_work: [], waiting_for: [] }));
 const tijdlijn = vi.fn(
   async (): Promise<Tijdlijn> => ({ stuk: 'c', grammen: [], stand: { rollen: {}, herroepen: {}, antwoorden: {} }, door_het_systeem: {}, volgende: [] }),
 );
 const waarom = vi.fn(async (_besluit: string) => ({ ingevuld: [], antwoorden: [], bevindingen: [] }));
-const notitieSchrijven = vi.fn(async (over: string, tekst: string, soort?: string) => ({ nummer: 1, over, tekst, soort: soort ?? 'notitie', dag: '2026-12-01', auteur: null, eigen: true }));
 const tabellen = vi.fn(async (): Promise<Tabellen> => ({ tabellen: [], cel_namen: {} }));
 vi.mock('./api', () => ({
   backofficeApi: {
     beslissen: (b: Beslissing) => beslissen(b),
     voorvertoning: (b: Beslissing, o?: VoorvertoningOpties) => voorvertoning(b, o),
-    verzoeken: () => verzoeken(),
+    openWerk: () => openWerk(),
     waarom: (besluit: string) => waarom(besluit),
     tijdlijn: () => tijdlijn(),
     tabellen: () => tabellen(),
-    notities: async () => [],
-    notitieSchrijven: (over: string, tekst: string, soort?: string) => notitieSchrijven(over, tekst, soort),
   },
   beheerApi: {},
 }));
@@ -57,7 +54,6 @@ const beslisser: Ik = {
   identiteit: null,
   niveau: 'beslisser',
   cellen: [{ cel: 'gemeente', cel_naam: 'gemeente Voorbeeld', lezen: true, behandelen: true, beslissen: true }],
-  partijen_invoeren: false,
   klok_zetten: false,
 };
 
@@ -75,10 +71,10 @@ async function rond() {
 }
 
 /** The pane on the submission `c`, with `open` as the server's work queue. */
-function toon(stand: Stand, grammen: Gram[], open: Wachtend[] = [], r = router(), vormen: Vormen | null = null, wie: Ik = beslisser) {
+function toon(stand: Stand, grammen: Gram[], open: Wachtend[] = [], r = router(), vormen: Vormen | null = null, wie: Ik = beslisser, c: Casus = casus) {
   const kroniek: Kroniek = { cel: 'gemeente', cel_naam: 'gemeente Voorbeeld', kop: grammen.length, grammen, stand };
   return mount(BehandelenPaneel, {
-    props: { cel: 'gemeente', id: 'c', casus, vormen, wie, kronieken: [kroniek], open },
+    props: { cel: 'gemeente', id: 'c', casus: c, vormen, wie, kronieken: [kroniek], open },
     global: { stubs: { teleport: true }, plugins: [r] },
   });
 }
@@ -1055,32 +1051,16 @@ describe('the decision on one screen (decision_flow: direct)', () => {
     expect(beslissen).toHaveBeenCalledTimes(1);
   });
 
-  it('gives a handler the same screen with one button that puts the submission before the decider', async () => {
+  it('gives a handler the same screen with the outcome, but no button that decides', async () => {
     beslissen.mockClear();
-    notitieSchrijven.mockClear();
     voorvertoning.mockClear().mockResolvedValue(toegewezen());
-    const r = router();
-    const w = toon(wacht, [aanvraag], [{ stuk: aanvraag }], r, vormen([], { beslislijst: {} }), behandelaar);
+    const w = toon(wacht, [aanvraag], [{ stuk: aanvraag }], router(), vormen(), behandelaar);
     await rond();
     await open(w, 'Besluit voorbereiden');
     expect(scherm(w).find('[data-deel="uitkomst"] nldd-title nldd-tag').attributes('text')).toBe('Toegewezen');
-    expect(knoppen(w).map((b) => b.attributes('text'))).toEqual(['Leg voor']);
-    await knoppen(w)[0]!.trigger('click');
-    await rond();
-    expect(notitieSchrijven).toHaveBeenCalledWith('c', '', 'voorgelegd');
-    expect(beslissen).not.toHaveBeenCalled();
-    expect(w.emitted('voorgelegd')).toHaveLength(1);
-    expect(r.currentRoute.value.hash).toBe('');
-    // Once it is before the decider, the screen says so and offers no second time.
-    await open(w, 'Besluit voorbereiden');
     expect(knoppen(w)).toHaveLength(0);
-    expect(scherm(w).findAll('nldd-inline-dialog').map((d) => d.attributes('text'))).toContain('Voorgelegd aan de beslisser');
-    // Without a list Te beslissen there is nothing to put before anyone.
-    const zonder = toon(wacht, [aanvraag], [{ stuk: aanvraag }], router(), vormen(), behandelaar);
-    await rond();
-    await open(zonder, 'Besluit voorbereiden');
-    expect(knoppen(zonder)).toHaveLength(0);
-    expect(scherm(zonder).findAll('nldd-inline-dialog').map((d) => d.attributes('text'))).toContain('Een beslisser van deze cel neemt het besluit');
+    expect(scherm(w).findAll('nldd-inline-dialog').map((d) => d.attributes('text'))).toContain('Een beslisser van deze cel neemt het besluit');
+    expect(beslissen).not.toHaveBeenCalled();
   });
 
   it('keeps the pages and the dialog without the key', async () => {
@@ -1097,13 +1077,12 @@ describe('the decision on one screen (decision_flow: direct)', () => {
 describe('the tables beside a submission', () => {
   const stand: Stand = { rollen, herroepen: {}, antwoorden: { c: { soort: 'open' } } };
   const overzicht = { naam: 'OVERZICHT', feit: 'regeling_x#4#telling_ontvangen', kolommen: [{ name: 'wijk' }] };
-  const register = { naam: 'REGISTER', rol: 'gegevensbeheerder', feit: 'regeling_x#3#lid_ingeschreven', kolommen: [{ name: 'lid' }] };
+  const register = { naam: 'REGISTER', feit: 'regeling_x#3#lid_ingeschreven', kolommen: [{ name: 'lid' }] };
   const rij = (waarden: Record<string, unknown>) => ({ waarden, herkomst: [] });
-  const vormen = (tabellen: Vormen['tabellen'], beheertabellen: string[]) =>
-    ({ indieningen: {}, besluiten: {}, eigen: { cel: 'gemeente', cel_naam: 'gemeente Voorbeeld', handelingen: [] }, andere_cellen: [], tabellen, beheertabellen }) as Vormen;
+  const vormen = (tabellen: Vormen['tabellen']) =>
+    ({ indieningen: {}, besluiten: {}, eigen: { cel: 'gemeente', cel_naam: 'gemeente Voorbeeld', handelingen: [] }, andere_cellen: [], tabellen }) as Vormen;
 
-  it('never shows a table of the executor\'s data, which the panel Gegevens keeps, and asks for none when there is no other', async () => {
-    // Also when a server sends it along: the pane leaves it out.
+  it('shows the tables of the UI spec beside the submission, and asks for none when the UI spec has none', async () => {
     tabellen.mockClear().mockResolvedValue({
       tabellen: [
         { tabel: overzicht, rijen: [rij({ wijk: 'Oost' })] },
@@ -1111,70 +1090,38 @@ describe('the tables beside a submission', () => {
       ],
       cel_namen: {},
     });
-    const admin: Ik = { ...beslisser, niveau: 'admin' };
-    const w = toon(stand, [bezwaar], [{ stuk: bezwaar }], router(), vormen([overzicht, register], ['REGISTER']), admin);
+    const w = toon(stand, [bezwaar], [{ stuk: bezwaar }], router(), vormen([overzicht, register]), beslisser);
     await rond();
     expect(tabellen).toHaveBeenCalledTimes(1);
-    expect(w.findAllComponents({ name: 'TabelUitKroniek' }).map((t) => t.props('tabel').naam)).toEqual(['OVERZICHT']);
-    // Only kept tables in the UI spec: the pane does not ask at all.
+    expect(w.findAllComponents({ name: 'TabelUitKroniek' }).map((t) => t.props('tabel').naam)).toEqual(['OVERZICHT', 'REGISTER']);
     tabellen.mockClear();
-    const zonder = toon(stand, [bezwaar], [{ stuk: bezwaar }], router(), vormen([register], ['REGISTER']), admin);
+    const zonder = toon(stand, [bezwaar], [{ stuk: bezwaar }], router(), vormen([]), beslisser);
     await rond();
     expect(tabellen).not.toHaveBeenCalled();
     expect(zonder.findComponent({ name: 'TabelUitKroniek' }).exists()).toBe(false);
   });
 });
 
-describe('what was asked of another party', () => {
+describe('what the submission waits for from another authority', () => {
   const aanvraag = { ...gram('c', 'AANVRAAG', 'wet#1'), fields: { bsn: '999990000' } };
   const stand: Stand = { rollen: { c: 'indiening' }, herroepen: {}, antwoorden: {} };
-  const verzoek = (id: string, fields: Record<string, unknown>): EigenVerzoek => ({
-    verzoek: { ...gram(id, 'EXECUTOGRAM', 'beleid#9'), fact: 'onderzoek_gevraagd', fields },
-    aan: 'ggd',
-    aan_naam: 'GGD Voorbeeld',
-    open: true,
-    antwoord_ontvangen: null,
-  });
-  const lijst = (w: ReturnType<typeof toon>) => w.find('nldd-list[accessible-label="Gevraagd bij een eerdere aanvraag"]');
-
-  it('leaves a request made for this submission to the timeline', async () => {
-    verzoeken.mockResolvedValueOnce({ verzoeken: [verzoek('v', { aanvraag: 'c' })] });
-    const w = toon(stand, [aanvraag]);
-    await rond();
-    expect(lijst(w).exists()).toBe(false);
-    expect(w.findAll('nldd-text-cell').map((c) => c.attributes('text'))).not.toContain('Onderzoek gevraagd');
-  });
-
-  it('shows an open request made for an earlier submission of the same person, which the timeline lacks', async () => {
-    verzoeken.mockResolvedValueOnce({ verzoeken: [verzoek('v', { aanvraag: 'eerder', bsn: '999990000' })] });
-    const w = toon(stand, [aanvraag]);
-    await rond();
-    expect(lijst(w).find('nldd-text-cell').attributes('text')).toBe('Onderzoek gevraagd');
-    expect(lijst(w).find('nldd-text-cell').attributes('supporting-text')).toBe('Aan GGD Voorbeeld, op 15 november 2026. Het antwoord is nog niet binnen.');
-  });
+  const wacht = (record: string): Waiting => ({ fact: 'beleid#5#advies_uitgebracht', record, authority: 'GGD', cell: 'ggd' });
+  const wachtOp = (waiting_for: Waiting[]) =>
+    openWerk.mockResolvedValueOnce({ cel: 'gemeente', cel_naam: 'gemeente Voorbeeld', open_work: [], waiting_for });
 
   it('says under the title and its buttons whom the submission waits on and why', async () => {
-    verzoeken.mockResolvedValueOnce({ verzoeken: [verzoek('v', { aanvraag: 'c' }), { ...verzoek('w', { aanvraag: 'c' }), open: false }] });
-    const w = toon(stand, [aanvraag]);
+    wachtOp([wacht('c'), wacht('ander')]);
+    const w = toon(stand, [aanvraag], [], router(), null, beslisser, { ...casus, andere_cellen: [{ cel: 'ggd', cel_naam: 'GGD Voorbeeld' }] });
     await rond();
     const banner = w.find('nldd-banner[icon="time"]');
     expect(banner.attributes('text')).toBe('Wacht op GGD Voorbeeld');
     expect(w.html().indexOf('icon="time"')).toBeGreaterThan(w.html().indexOf('id="indiening-titel"'));
     expect(w.html().indexOf('icon="time"')).toBeGreaterThan(w.html().indexOf('text="Besluiten"'));
-    expect(banner.attributes('supporting-text')).toBe(`Onderzoek gevraagd op 15 november 2026, volgens ${artikelNaam('beleid#9')}.`);
+    expect(banner.attributes('supporting-text')).toBe(`Advies uitgebracht, volgens ${artikelNaam('beleid#5')}.`);
   });
 
-  it('says an open request of an earlier submission was asked there', async () => {
-    verzoeken.mockResolvedValueOnce({ verzoeken: [verzoek('v', { aanvraag: 'eerder', bsn: '999990000' })] });
-    const w = toon(stand, [aanvraag]);
-    await rond();
-    expect(w.find('nldd-banner[icon="time"]').attributes('supporting-text')).toBe(
-      `Onderzoek gevraagd op 15 november 2026, bij een eerdere aanvraag, volgens ${artikelNaam('beleid#9')}.`,
-    );
-  });
-
-  it('shows no waiting banner without an open request', async () => {
-    verzoeken.mockResolvedValueOnce({ verzoeken: [{ ...verzoek('v', { aanvraag: 'c' }), open: false }] });
+  it('shows no waiting banner while it waits on nothing', async () => {
+    wachtOp([wacht('ander')]);
     const w = toon(stand, [aanvraag]);
     await rond();
     expect(w.find('nldd-banner[icon="time"]').exists()).toBe(false);
@@ -1245,32 +1192,5 @@ describe('the timeline under the pane', () => {
     await sheet.findAll('nldd-button').find((b) => b.attributes('text') === 'Open in Aanvragen')!.trigger('click');
     await flushPromises();
     expect(r.currentRoute.value.fullPath).toBe('/behandelen/gemeente/b');
-  });
-
-  it('keeps notes beside the submission only where the UI spec asks for them', async () => {
-    const stand: Stand = { rollen, herroepen: {}, antwoorden: { c: { soort: 'open' } } };
-    const vormen: Vormen = { indieningen: {}, besluiten: {}, eigen: { cel: 'gemeente', cel_naam: 'gemeente Voorbeeld', handelingen: [] }, andere_cellen: [] };
-    const zonder = toon(stand, [bezwaar], [], router(), vormen);
-    await rond();
-    expect(zonder.findComponent({ name: 'Notities' }).exists()).toBe(false);
-    const met = toon(stand, [bezwaar], [], router(), { ...vormen, notities: true });
-    await rond();
-    expect(met.findComponent({ name: 'Notities' }).props('over')).toBe('c');
-  });
-
-  it('says where a waiting submission stands with the decider only where the UI spec has a list Te beslissen', async () => {
-    const stand: Stand = { rollen, herroepen: {}, antwoorden: { c: { soort: 'open' } } };
-    const vormen: Vormen = { indieningen: {}, besluiten: {}, eigen: { cel: 'gemeente', cel_naam: 'gemeente Voorbeeld', handelingen: [] }, andere_cellen: [] };
-    const wachtend = [{ stuk: bezwaar }];
-    const zonder = toon(stand, [bezwaar], wachtend, router(), vormen);
-    await rond();
-    expect(zonder.findComponent({ name: 'Voorleggen' }).exists()).toBe(false);
-    const met = toon(stand, [bezwaar], wachtend, router(), { ...vormen, beslislijst: { steekproef: 10 } });
-    await rond();
-    expect(met.findComponent({ name: 'Voorleggen' }).props()).toMatchObject({ over: 'c', beslist: true });
-    // Once nothing waits, there is nothing to put before the decider.
-    const besloten = toon(stand, [bezwaar], [], router(), { ...vormen, beslislijst: {} });
-    await rond();
-    expect(besloten.findComponent({ name: 'Voorleggen' }).exists()).toBe(false);
   });
 });

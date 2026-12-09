@@ -1,11 +1,22 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const ik = vi.fn();
-vi.mock('./api', () => ({ gedeeldApi: { ik: () => ik() } }));
+const status = vi.fn(async () => ({ authenticated: true }));
+vi.mock('./api', () => ({ gedeeldApi: { status: () => status(), ik: () => ik() } }));
 
 const wie = { sub: 'a', naam: 'Anna', rollen: [] };
 
 describe('laadIk', () => {
+  it('does not ask who is logged in without a session, which the server would answer with 401', async () => {
+    vi.resetModules();
+    ik.mockReset();
+    status.mockResolvedValueOnce({ authenticated: false });
+    const { laadIk, geenToegang } = await import('./ik');
+    expect(await laadIk()).toBeNull();
+    expect(ik).not.toHaveBeenCalled();
+    expect(geenToegang.value).toBeNull();
+  });
+
   beforeEach(() => {
     vi.resetModules();
     ik.mockReset();

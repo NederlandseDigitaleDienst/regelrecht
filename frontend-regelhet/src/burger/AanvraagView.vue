@@ -1,8 +1,5 @@
 <script setup lang="ts">
-// A new application under the case's own article, or, with `artikel` and
-// `op` in the address, one the case offers about a grant
-// (`na_toekenning.aanvragen`), such as a duplicate of a card that is lost;
-// that one refers to the record that granted. The fields come from the
+// A new application under the case's own article. The fields come from the
 // law (`GET /api/formulier`); the UI spec says in what order and under which
 // headings they stand, how they are named, and where each value comes from.
 // What the system fills (the login, the clock, a fixed value, a rule) shows
@@ -48,13 +45,7 @@ const emit = defineEmits<{ sluit: []; ingediend: [] }>();
 
 const router = useRouter();
 const route = useRoute();
-/** The application about a grant the address asks for, if the case offers it. */
-const overToekenning = computed(() => {
-  const artikel = route.query.artikel;
-  return typeof artikel === 'string' ? casus.value?.na_toekenning?.aanvragen?.find((a) => a.artikel === artikel) : undefined;
-});
-const op = computed(() => (typeof route.query.op === 'string' ? route.query.op : undefined));
-const artikel = computed(() => overToekenning.value?.artikel ?? casus.value?.artikel);
+const artikel = computed(() => casus.value?.artikel);
 const { casus, vormen, dossier, stand, wie, fout, laden, laad } = useBurger();
 const waarden = ref<Record<string, unknown>>({});
 /** The prefilled fields the applicant chose to change: those are inputs, holding the prefill to start with. */
@@ -77,8 +68,7 @@ const { bezig, fout: melding, voer, nieuweActie } = useActie();
 // What this application is about, in a sentence: the thing the case is named
 // after, and the cell it is asked from. The title names a thing you apply for
 // ("Gehandicaptenparkeerkaart"), so it takes an article here; a case whose
-// title does not take "een" needs its own words. An application about a grant
-// says it in the case's own words (`overToekenning.uitleg`), so it gets none.
+// title does not take "een" needs its own words.
 /** Every value the law asks for this application, per article that asks for
  *  it, in the order of the first value of each: what it is called and who
  *  fills it. The ones the system fills are in it too: those are the ones a
@@ -107,7 +97,7 @@ const herkomstPerArtikel = computed(() => {
 // names is still unknown, the sentence below.
 const aanhef = computed(() => {
   const c = casus.value;
-  if (!c?.titel || overToekenning.value) return '';
+  if (!c?.titel) return '';
   const bekend = {
     ...Object.fromEntries(Object.entries(vorm.value?.systeem ?? {}).flatMap(([naam, hoe]) => ('waarde' in hoe ? [[naam, hoe.waarde]] : []))),
     ...waarden.value,
@@ -210,8 +200,8 @@ const beoordeeld = ref(false);
 /** Per field with a shape (`format`), what is wrong with what it holds, once the form was judged. */
 const vormFouten = computed(() => (beoordeeld.value ? vormfouten(vormen.value?.veldvorm, teVersturen()) : {}));
 
-/** How the UI spec holds an applicant to one application at a time (`single_open`); only for the case's own application. */
-const eenLopend = computed(() => (overToekenning.value ? null : vormen.value?.een_lopend));
+/** How the UI spec holds an applicant to one application at a time (`single_open`). */
+const eenLopend = computed(() => vormen.value?.een_lopend);
 /**
  * The application in the dossier that stands in the way of a new one
  * (`single_open`), on what the form holds now and what the system fills: with
@@ -264,18 +254,11 @@ const bevestiging = (g: Gram) =>
 
 /** Open what was just submitted in the dossier, which closes the sheet. */
 const bekijk = (g: Gram) => router.push({ name: 'stuk', params: { id: g.id } });
-/** Another application under the case's own article, on an empty form. */
-async function nogEen() {
-  if (route.query.artikel || route.query.op) await router.replace({ path: route.path, hash: AANVRAAG });
-  await begin();
-}
+/** Another application, on an empty form. */
+const nogEen = begin;
 
 async function indienen() {
   if (!vorm.value || !casus.value) return;
-  if (overToekenning.value && !op.value) {
-    melding.value = 'Begin bij het besluit in uw dossier: deze aanvraag gaat over een besluit.';
-    return;
-  }
   if (lopend.value) return;
   melding.value = '';
   // A value of another shape than the UI spec asks stops the form; its field
@@ -295,7 +278,7 @@ async function indienen() {
   await voer(
     (sleutel) =>
       burgerApi.indienen(
-        { artikel: artikel.value, ...(overToekenning.value && op.value ? { op: op.value } : {}), velden: inVorm(vormen.value?.veldvorm, teVersturen()) },
+        { artikel: artikel.value, velden: inVorm(vormen.value?.veldvorm, teVersturen()) },
         sleutel,
       ),
     (g) => {
@@ -382,19 +365,6 @@ async function indienen() {
                 <nldd-inline-dialog data-lopend heading-level="3" icon="warning" :text="lopendKop" :supporting-text="lopendTekst">
                   <nldd-button slot="actions" appearance="secondary" text="Bekijk deze aanvraag" @click="bekijk(lopend)"></nldd-button>
                 </nldd-inline-dialog>
-                <nldd-spacer size="16"></nldd-spacer>
-              </template>
-              <template v-if="overToekenning">
-                <nldd-text><p>{{ overToekenning.uitleg }}</p></nldd-text>
-                <nldd-spacer size="16"></nldd-spacer>
-              </template>
-              <template v-if="overToekenning && !op">
-                <nldd-inline-dialog
-                  icon="warning"
-                  icon-color="critical"
-                  text="Het is niet duidelijk waar deze aanvraag over gaat"
-                  supporting-text="Begin bij het besluit in uw dossier."
-                ></nldd-inline-dialog>
                 <nldd-spacer size="16"></nldd-spacer>
               </template>
               <template v-if="vorm?.systeem_fout">

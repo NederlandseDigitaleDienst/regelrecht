@@ -17,8 +17,11 @@ let geladen: Promise<Ik | null> | null = null;
 /** Ask the server who is logged in; `opnieuw` asks again after a login. */
 export function laadIk(opnieuw = false): Promise<Ik | null> {
   if (geladen && !opnieuw) return geladen;
+  // Ask whether anyone is logged in first: `/api/ik` answers 401 without a
+  // session, which the browser reports as an error in its console.
   const vraag: Promise<Ik | null> = gedeeldApi
-    .ik()
+    .status()
+    .then((s) => (s.authenticated ? gedeeldApi.ik() : null))
     .then((wie) => {
       ik.value = wie;
       geenToegang.value = null;

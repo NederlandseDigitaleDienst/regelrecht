@@ -5,6 +5,8 @@ import { haal } from './http';
 import type { Casus, Ik, Klok, Vormen } from './types';
 
 export const gedeeldApi = {
+  /** Whether a session is logged in at all; asked before `ik`, which answers 401 without one. */
+  status: () => haal<{ authenticated: boolean }>('/auth/status'),
   ik: () => haal<Ik>('/api/ik'),
   casus: () => haal<Casus>('/api/casus'),
   formulier: () => haal<Vormen>('/api/formulier'),

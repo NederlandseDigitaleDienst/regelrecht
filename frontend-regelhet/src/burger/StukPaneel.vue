@@ -7,9 +7,7 @@
 // came from; what it is directed against or about; and for a submission what
 // answers it now, as the server says (`stand`): its decision, a new decision
 // taken in the place of a revoked one, or that it waits, also again after a
-// decision on it was annulled. Under that, for an application, how far the
-// acts after its grant are and what the citizen can apply for about it, such
-// as a duplicate, as the dossier gives them (`vervolg`, `aanvragen`). A
+// decision on it was annulled. A
 // decision opens in BesluitPaneel.vue. The letter about the record, such as
 // the acknowledgement of an application, opens from its row in the timeline
 // beside it (gedeeld/BriefSheet.vue); only a message sent, which is nothing but its
@@ -21,7 +19,7 @@
 // spec, such as the applicant, each under its heading (Gegevens.vue `deel`).
 import { computed } from 'vue';
 import { hoofdletter } from '@regelrecht/frontend-shared/chronolex/waarden';
-import { useRoute, useRouter } from 'vue-router';
+import { useRouter } from 'vue-router';
 import Bericht from '../gedeeld/Bericht.vue';
 import { houdtBevrorenBericht, lijstvelden } from '../gedeeld/verzending';
 import { useSchermtitel } from '../gedeeld/schil';
@@ -42,8 +40,7 @@ import {
   waarover,
 } from '../gedeeld/keten';
 import { grondRij } from '../gedeeld/stuktekst';
-import type { Casus, Gram, Stand, Vervolgaanvraag, Vormen } from '../gedeeld/types';
-import { AANVRAAG } from './routes';
+import type { Casus, Gram, Stand, Vormen } from '../gedeeld/types';
 
 const props = defineProps<{
   id: string;
@@ -51,19 +48,12 @@ const props = defineProps<{
   vormen: Vormen | null;
   dossier: Gram[];
   stand: Stand;
-  /** How far the acts after the grant of this application are, in the case's words. */
-  vervolg?: string;
-  /** What the citizen can apply for about that grant, each with the record it is about (`op`). */
-  aanvragen?: (Vervolgaanvraag & { op: string })[];
   /** The name of the application as the list of applications gives it, such as `Aanvraag gehandicaptenparkeerkaart`. */
   naam?: string;
   /** How the application stands, as the list of applications says it. */
   status?: { tekst: string; kleur: string } | null;
 }>();
 const router = useRouter();
-const route = useRoute();
-const vraagAan = (a: Vervolgaanvraag & { op: string }) =>
-  router.push({ path: route.path, query: { artikel: a.artikel, op: a.op }, hash: AANVRAAG });
 
 const stuk = computed(() => props.dossier.find((g) => g.id === props.id) ?? null);
 /** A message sent is nothing but its letter, frozen as it went: the page shows it. */
@@ -86,9 +76,9 @@ const indiening = computed(() => !!stuk.value && isIndiening(stuk.value, props.s
 const herkomst = computed(() => (stuk.value ? herkomstenOpStuk(props.vormen?.indieningen[stuk.value.basis]) : {}));
 const over = computed(() => (stuk.value ? waarover(stuk.value, props.dossier) : undefined));
 const vind = (id: string) => props.dossier.find((g) => g.id === id);
-/** Whether the section on how it stands has anything to say: what answered it, or what followed. Only that it waits says the status on top. */
+/** Whether the section on how it stands has anything to say: what answered it. Only that it waits says the status on top. */
 const metStand = computed(
-  () => indiening.value && !!(antwoord.value.geldend || antwoord.value.vervallen || antwoord.value.opnieuw || props.vervolg || props.aanvragen?.length),
+  () => indiening.value && !!(antwoord.value.geldend || antwoord.value.vervallen || antwoord.value.opnieuw),
 );
 /**
  * What answers this submission now, for the screen: the decision that holds
@@ -225,22 +215,6 @@ const open = (g: Gram) => router.push({ name: 'stuk', params: { id: g.id } });
               {{ hoofdletter(naamVanCel(stuk.recording_actor)) }} neemt een nieuw besluit. Het verschijnt hier zodra het genomen is.
             </p>
           </nldd-text>
-          <template v-if="vervolg || aanvragen?.length">
-            <nldd-spacer size="8"></nldd-spacer>
-            <nldd-list appearance="box-base" accessible-label="Na de toekenning">
-              <nldd-list-item v-if="vervolg" size="md">
-                <nldd-icon-cell size="20"><nldd-icon icon="info"></nldd-icon></nldd-icon-cell>
-                <nldd-spacer-cell size="8"></nldd-spacer-cell>
-                <nldd-text-cell :text="vervolg" supporting-text="Na de toekenning"></nldd-text-cell>
-              </nldd-list-item>
-              <nldd-list-item v-for="a in aanvragen" :key="`${a.op}-${a.artikel}`" size="md" button @click="vraagAan(a)">
-                <nldd-icon-cell size="20"><nldd-icon icon="add"></nldd-icon></nldd-icon-cell>
-                <nldd-spacer-cell size="8"></nldd-spacer-cell>
-                <nldd-text-cell :text="a.knop" :supporting-text="a.titel"></nldd-text-cell>
-                <nldd-icon-cell size="20"><nldd-icon icon="chevron-right"></nldd-icon></nldd-icon-cell>
-              </nldd-list-item>
-            </nldd-list>
-          </template>
           <nldd-spacer size="24"></nldd-spacer>
         </template>
 

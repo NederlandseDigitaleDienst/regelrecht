@@ -1,7 +1,8 @@
 // The admin panel lists the external parties with how much waits for each,
 // and offers for the chosen one what the process asks of it now: the facts
-// it records, a decision on what waits for it, and a copy of a decision not
-// sent yet. A party of which nothing is asked says so.
+// the law requires of it (`open_work`), the facts it records on its own, a
+// decision on what waits for it, and a copy of a decision not sent yet. A
+// party of which nothing is asked says so.
 import { flushPromises, mount } from '@vue/test-utils';
 import { describe, expect, it, vi } from 'vitest';
 import { createMemoryHistory, createRouter } from 'vue-router';
@@ -39,11 +40,10 @@ const ik: Ik = {
   identiteit: null,
   niveau: 'admin',
   cellen: [],
-  partijen_invoeren: true,
   klok_zetten: false,
 };
 const panel: { value: Partijen } = {
-  value: { uitvoerder: { cel: 'gemeente', cel_naam: 'gemeente Voorbeeld' }, partijen: [], antwoord_op_verzoek: [] },
+  value: { uitvoerder: { cel: 'gemeente', cel_naam: 'gemeente Voorbeeld' }, partijen: [] },
 };
 
 vi.mock('./api', () => ({
@@ -51,8 +51,8 @@ vi.mock('./api', () => ({
   beheerApi: { partijen: async () => panel.value },
 }));
 
-async function toon(cel: string | undefined, partijen: Partijen['partijen'], antwoord_op_verzoek: string[] = []) {
-  panel.value = { ...panel.value, partijen, antwoord_op_verzoek };
+async function toon(cel: string | undefined, partijen: Partijen['partijen']) {
+  panel.value = { ...panel.value, partijen };
   const leeg = { render: () => null };
   const router = createRouter({
     history: createMemoryHistory(),
@@ -78,8 +78,8 @@ const menu = () => menuactie.value?.opties.map((o) => `${o.groep}: ${o.tekst}`) 
 describe('the admin panel', () => {
   it('offers the facts a party records, a decision on what waits, and a copy to send', async () => {
     const partijen = [
-      { cel: 'adviseur', cel_naam: 'Adviseur Voorbeeld', open: [], toe_te_zenden: [], verzoeken: [] },
-      { cel: 'rechter', cel_naam: 'Rechtbank Voorbeeld', open: [{ stuk: gram('b1', 'BEROEP') }], toe_te_zenden: [gram('u1', 'UITSPRAAK')], verzoeken: [] },
+      { cel: 'adviseur', cel_naam: 'Adviseur Voorbeeld', open: [], toe_te_zenden: [], open_work: [] },
+      { cel: 'rechter', cel_naam: 'Rechtbank Voorbeeld', open: [{ stuk: gram('b1', 'BEROEP') }], toe_te_zenden: [gram('u1', 'UITSPRAAK')], open_work: [] },
     ];
     // Before a party is chosen, the sidebar lists them all, with how much waits for each.
     const geen = await toon(undefined, partijen);
@@ -103,43 +103,37 @@ describe('the admin panel', () => {
     expect(adviseur.findAll('nldd-icon-button[icon="info"]').map((b) => b.attributes('text'))).toEqual(['Over het beheerpaneel', 'Over Adviseur Voorbeeld']);
   });
 
-  it('records an answer from an open request only, which says for whom it is', async () => {
-    const verzoek: Gram = {
-      id: 'v1',
-      kind: 'EXECUTOGRAM',
-      basis: 'beleid#9',
-      fact: 'verzoek_om_onderzoek_ontvangen',
-      recorded_on: '2026-10-13',
-      recording_actor: 'adviseur',
-      fields: { advies: true, aanvraag: 'a1' },
-    };
-    const w = await toon(
-      'adviseur',
-      [
-        {
-          cel: 'adviseur',
-          cel_naam: 'Adviseur Voorbeeld',
-          open: [],
-          toe_te_zenden: [],
-          verzoeken: [{ verzoek, antwoordfeit: 'beleid#5#advies_uitgebracht' }],
-        },
-      ],
-      ['beleid#5#advies_uitgebracht'],
-    );
-    // The answer starts at the request; on its own it is only kept in
-    // reserve, for an applicant without an open request.
-    expect(menu()).toEqual(['Adviseur Voorbeeld: Uitgebracht advies zonder verzoek']);
-    const rij = w.find('nldd-list[accessible-label="Open verzoeken aan Adviseur Voorbeeld"] nldd-list-item');
+  it('records a fact the law requires of a party from its row, with what it takes from the record', async () => {
+    const w = await toon('adviseur', [
+      {
+        cel: 'adviseur',
+        cel_naam: 'Adviseur Voorbeeld',
+        open: [],
+        toe_te_zenden: [],
+        open_work: [
+          {
+            feit: 'beleid#5#advies_uitgebracht',
+            velden: [{ naam: 'advies', type: 'boolean' }],
+            record: 'a1',
+            from: 'gemeente',
+            given: { bsn_aanvrager: '999990020' },
+          },
+        ],
+      },
+    ]);
+    // The row counts in the sidebar.
+    expect(lijst(w)).toEqual(['Adviseur Voorbeeld 1']);
+    const rij = w.find('nldd-list[accessible-label="Wat de wet van Adviseur Voorbeeld vraagt"] nldd-list-item');
     const cel = rij.find('nldd-text-cell');
-    expect(cel.attributes('text')).toBe('Verzoek om onderzoek ontvangen');
-    expect(cel.attributes('supporting-text')).toContain('13 oktober 2026');
+    expect(cel.attributes('text')).toBe('Advies uitgebracht');
+    expect(cel.attributes('supporting-text')).toBe('Voor Bsn aanvrager 999990020 · gevraagd door gemeente Voorbeeld');
     await rij.trigger('click');
     await flushPromises();
-    // The sheet opens on the answer, with what the request already holds, at an address of its own.
+    // The sheet opens on the fact, with the record and what it gives, at an address of its own.
     const sheet = w.findComponent({ name: 'FeitVastleggen' });
-    expect(sheet.props('keuze')).toMatchObject({ cel: 'adviseur', verzoek: 'v1', vast: { advies: true } });
+    expect(sheet.props('keuze')).toMatchObject({ cel: 'adviseur', verwijst_naar: 'a1', gegeven: { bsn_aanvrager: '999990020' } });
     const router = w.vm.$router;
-    expect(router.currentRoute.value.hash).toBe('#vastleggen/adviseur/advies_uitgebracht/v1');
+    expect(router.currentRoute.value.hash).toBe('#vastleggen/adviseur/advies_uitgebracht/a1');
     expect(router.currentRoute.value.path).toBe('/backoffice/beheer/adviseur');
     // Closing the sheet takes the address away again.
     sheet.vm.$emit('sluit');
@@ -149,7 +143,7 @@ describe('the admin panel', () => {
   });
 
   it('says so when the process asks nothing of a party', async () => {
-    const w = await toon('rechter', [{ cel: 'rechter', cel_naam: 'Rechtbank Voorbeeld', open: [], toe_te_zenden: [], verzoeken: [] }]);
+    const w = await toon('rechter', [{ cel: 'rechter', cel_naam: 'Rechtbank Voorbeeld', open: [], toe_te_zenden: [], open_work: [] }]);
     expect(knoppen(w)).toEqual([]);
     expect(w.findAll('nldd-inline-dialog').map((d) => d.attributes('text'))).toEqual(['Op dit moment vraagt het proces niets van Rechtbank Voorbeeld']);
   });

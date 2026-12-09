@@ -16,7 +16,6 @@ const geen: Ik = {
   identiteit: null,
   niveau: null,
   cellen: [],
-  partijen_invoeren: false,
   klok_zetten: false,
 };
 const burger: Ik = { ...geen, burger: true, identiteit: '999990019' };
@@ -57,7 +56,7 @@ describe('omleiding', () => {
     const beheer = { path: '/backoffice/beheer', name: 'beheer', matched: [{ meta: { kant: 'backoffice' } }, { meta: { beheer: true } }] };
     const route = beheer as unknown as RouteLocationNormalized;
     expect(omleiding(route, { ...medewerker, niveau: 'beslisser' })).toBe('/backoffice');
-    expect(omleiding(route, { ...medewerker, niveau: 'admin', partijen_invoeren: true })).toBeUndefined();
+    expect(omleiding(route, { ...medewerker, niveau: 'admin', klok_zetten: true })).toBeUndefined();
   });
 
   it('always lets the login open', () => {

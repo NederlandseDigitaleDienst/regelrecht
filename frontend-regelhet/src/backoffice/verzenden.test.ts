@@ -28,10 +28,8 @@ vi.mock('./api', () => ({
   backofficeApi: {
     beslissen: (b: Beslissing, s: string) => beslissen(b, s),
     voorvertoning: async () => ({ stil: [], voorlopig: { besluit: { ...gram('p', 'BESCHIKKING', 'wet#1', 'c'), outputs: { verleend: true } } } }),
-    verzoeken: async () => ({ verzoeken: [] }),
     waarom: async () => ({ ingevuld: [], antwoorden: [], bevindingen: [] }),
     tijdlijn: async () => ({ stuk: 'c', grammen: [], stand: { rollen: {}, herroepen: {}, antwoorden: {} }, door_het_systeem: {}, volgende: [] }),
-    notities: async () => [],
   },
   beheerApi: {},
 }));
@@ -50,7 +48,6 @@ const beslisser: Ik = {
   identiteit: null,
   niveau: 'beslisser',
   cellen: [{ cel: 'gemeente', cel_naam: 'gemeente Voorbeeld', lezen: true, behandelen: true, beslissen: true }],
-  partijen_invoeren: false,
   klok_zetten: false,
 };
 const spec = (na_besluit?: boolean): Berichtenspec => ({ verzending: { feit: FEIT, ...(na_besluit === undefined ? {} : { na_besluit }) }, templates: [] });

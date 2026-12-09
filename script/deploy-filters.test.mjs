@@ -233,26 +233,33 @@ test('chronolexografie volgt zijn eigen corpus en zijn frontend', () => {
   assert.equal(namesOf(['corpus/regulation/nl/wet/wet_op_de_zorgtoeslag/2025-01-01.yaml']).poc, false);
 });
 
-// The directories of the regelrecht corpus the register takes along: its
-// list items (`- corpus/...`). Read by line, because this test runs without
-// node_modules; a layout this misses finds nothing, and the test below then
-// fails.
+// The directories of the regelrecht corpus a file takes along: the list items
+// (`- corpus/...`) of the register and the values (`: corpus/...`) of a
+// manifest. Read by line, because this test runs without node_modules; a
+// layout this misses finds nothing, and the test below then fails.
 function regelrechtDirs(path) {
   const text = readFileSync(fileURLToPath(new URL(`../${path}`, import.meta.url)), 'utf8');
-  return [...text.matchAll(/^\s*-\s+(corpus\/regulation\/\S+?)\/?\s*$/gm)].map((m) => m[1]);
+  return [...text.matchAll(/^\s*(?:-|[\w/]+:)\s+(corpus\/regulation\/\S+?)\/?\s*$/gm)].map(
+    (m) => m[1],
+  );
 }
 
-test('elke map uit het regelrecht-corpus die het poc-image meeneemt, laat dat image bouwen', () => {
-  const mappen = regelrechtDirs('pocs/registry.yaml');
-  assert.ok(mappen.length > 0, 'pocs/registry.yaml noemt geen map uit het regelrecht-corpus');
-  for (const map of mappen) {
-    assert.equal(namesOf([`${map}/2025-01-01.yaml`]).poc, true, map);
+test('elke map uit het regelrecht-corpus die een image meeneemt, laat dat image bouwen', () => {
+  for (const [component, bestand] of [
+    ['poc', 'pocs/registry.yaml'],
+    ['regelhet', 'packages/regelhet/bron.yaml'],
+  ]) {
+    const mappen = regelrechtDirs(bestand);
+    assert.ok(mappen.length > 0, `${bestand} noemt geen map uit het regelrecht-corpus`);
+    for (const map of mappen) {
+      assert.equal(namesOf([`${map}/2025-01-01.yaml`])[component], true, `${bestand}: ${map}`);
+    }
+    // And the other way: no stale corpus directory in the filter.
+    const inFilter = COMPONENTS[component].paths
+      .filter((p) => p.startsWith('corpus/regulation/'))
+      .map((p) => p.replace(/\/$/, ''));
+    assert.deepEqual(inFilter.sort(), [...mappen].sort(), bestand);
   }
-  // And the other way: no stale corpus directory in the filter.
-  const inFilter = COMPONENTS.poc.paths
-    .filter((p) => p.startsWith('corpus/regulation/'))
-    .map((p) => p.replace(/\/$/, ''));
-  assert.deepEqual(inFilter.sort(), [...mappen].sort());
 });
 
 test('een engine-wijziging bouwt het poc-image, want dat bakt de engine als WASM', () => {
@@ -392,4 +399,37 @@ test('een Dockerfile raakt alleen de images die hem gebruiken', () => {
   const source = namesOf(['packages/pipeline/src/worker.rs']);
   assert.equal(source.editor, true);
   assert.equal(source.admin, true);
+});
+
+test('regelhet volgt zijn eigen map, de kern van de poc en het corpus dat zijn manifest noemt', () => {
+  for (const pad of [
+    'packages/regelhet/src/service.rs',
+    'packages/regelhet/bron.yaml',
+    'packages/regelhet/ui_spec.yaml',
+    'packages/poc-chronolexografie/corpus/casussen/gehandicaptenparkeerkaart.yaml',
+    'packages/regelhet/Dockerfile',
+    'packages/poc-chronolexografie/src/kern.rs',
+    'packages/poc-chronolexografie/corpus/cells/gemeente_wilgendaal/cel.yaml',
+    'packages/cel/src/cell.rs',
+    'packages/corpus/src/source_manifest.rs',
+    'frontend-regelhet/src/App.vue',
+    'packages/frontend-shared/src/chronolex/voorinvulling.ts',
+  ]) {
+    assert.equal(namesOf([pad]).regelhet, true, pad);
+  }
+
+  // De frontend van de poc zit niet in het image, maar ligt in de map van de
+  // crate; een te ruime build is hier de goedkope kant.
+  assert.equal(namesOf(['packages/poc-chronolexografie/frontend/src/App.vue']).regelhet, true);
+
+  // Het portaal, de demo en het regelrecht-corpus raken het niet.
+  assert.equal(namesOf(['packages/poc-portal/src/app.rs']).regelhet, false);
+  assert.equal(namesOf(['frontend-demo/src/App.vue']).regelhet, false);
+  assert.equal(namesOf(['corpus/regulation/nl/wet/wet_op_de_zorgtoeslag/2025-01-01.yaml']).regelhet, false);
+
+  // Een wijziging in alleen RegelHet raakt geen ander image.
+  const alleen = namesOf(['packages/regelhet/src/api.rs']);
+  for (const naam of allComponents.filter((n) => n !== 'regelhet')) {
+    assert.equal(alleen[naam], false, naam);
+  }
 });

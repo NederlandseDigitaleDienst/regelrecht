@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { lijstVan, lijstenVanIndiening, lijstenVanToekenning, nieuwsteEerst, oudsteEerst } from './lijsten';
+import { lijstVan, lijstenVanIndiening, nieuwsteEerst, oudsteEerst } from './lijsten';
 
 describe('the lists of the work queue', () => {
   it('opens Te doen unless the address names another list', () => {
@@ -8,18 +8,10 @@ describe('the lists of the work queue', () => {
     expect(lijstVan('wacht')).toBe('wacht');
   });
 
-  it('keeps a submission that waits on an answer out of Te doen, and every submission in Alle aanvragen', () => {
+  it('keeps a submission that waits on another authority out of Te doen, and every submission in Alle aanvragen', () => {
     expect(lijstenVanIndiening(true, false)).toEqual(['te-doen', 'alle']);
     expect(lijstenVanIndiening(true, true)).toEqual(['wacht', 'alle']);
     expect(lijstenVanIndiening(false, false)).toEqual(['alle']);
-    // Before the decider: in Te beslissen, unless it waits on an answer.
-    expect(lijstenVanIndiening(true, false, true)).toEqual(['te-beslissen', 'alle']);
-    expect(lijstenVanIndiening(true, true, true)).toEqual(['wacht', 'alle']);
-  });
-
-  it('keeps a grant whose next act the system takes out of Te doen', () => {
-    expect(lijstenVanToekenning(false)).toEqual(['te-doen', 'na-toekenning']);
-    expect(lijstenVanToekenning(true)).toEqual(['na-toekenning', 'wacht']);
   });
 
   it('puts what waited longest first, and equal days in a fixed order', () => {

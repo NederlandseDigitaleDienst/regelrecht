@@ -19,16 +19,15 @@
 // holds the value it names, such as whether a proof of identity was seen for
 // an application on paper: a finding the decision can do without, so the
 // preview never asks for it. While the condition does not hold, the sheet
-// neither asks nor sends it. A handler who prepares the decision to put it
-// before the decider answers the same questions on the same sheet.
+// neither asks nor sends it. A handler who prepares the decision answers the
+// same questions on the same sheet.
 //
 // Where the UI spec says so (`decision_flow: direct`, `besluit_direct` of the
 // forms) that sheet is one screen without pages and without a dialog: on top
 // the outcome of the preview with the last day to decide, then the findings
 // that ask an answer, then folded shut what the system fills and which
 // article leaves each finding to the executor, and at the bottom one button:
-// "Neem besluit" for a decider, "Leg voor" for a handler where the UI spec
-// has a list Te beslissen. Why folds open under the outcome. The words of
+// "Neem besluit" for a decider. Why folds open under the outcome. The words of
 // `confirm` stand as a line above the button, and the button records at once.
 // While a finding or a required motivation is missing, the field says so and
 // the button, switched off, names what is missing.
@@ -59,13 +58,11 @@
 // is one of what the panel shows of that party (`open`), and the admin
 // decides on its behalf through the panel's routes.
 //
-// What the executor's policy asked of another party for this application,
-// such as the examination by the GGD, stands in the timeline of the
-// application at the bottom (gedeeld/TijdlijnLijst.vue,
-// `GET /api/backoffice/tijdlijn/{id}`). A request made for an earlier
-// application of the same person, which this one waits on as well, is not in
-// that timeline; the pane shows it on its own (`GET /api/backoffice/verzoeken`),
-// from the executor's own records, never from the party's chronicle. A
+// What the law requires of another authority for this application and
+// nobody recorded yet, such as the GGD's advice, the pane says under the
+// title (`waiting_for` of `GET /api/backoffice/open-werk`); what happened
+// and what comes next stands in the timeline of the application at the
+// bottom (gedeeld/TijdlijnLijst.vue, `GET /api/backoffice/tijdlijn/{id}`). A
 // record of the executor in the timeline opens in a sheet over the pane
 // (StukSheet.vue), not on the Kroniek tab.
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
@@ -73,7 +70,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { ontbrekendeBevinding, weigeringInWoorden } from '@regelrecht/frontend-shared/chronolex/weigering';
 import { kleineLetter, zonderLeeg } from '@regelrecht/frontend-shared/chronolex/waarden';
 import { longDate } from '../gedeeld/datum';
-import { geldt, geordend, herkomstenOpStuk, ingevuld, opVolgorde, indieningTitel, isAanvraag, kaalSchermveld, schermveld, stukWaarde } from '../gedeeld/formulier';
+import { artikelVan, geldt, geordend, herkomstenOpStuk, ingevuld, opVolgorde, indieningTitel, isAanvraag, kaalSchermveld, schermveld, stukWaarde } from '../gedeeld/formulier';
 import type { Formulierveld, Schermveld } from '../gedeeld/formulier';
 import { metMotivering, motivering, motiveringOntbreekt, uitkomsten } from '../gedeeld/motivering';
 import Gegevens from '../gedeeld/Gegevens.vue';
@@ -91,19 +88,14 @@ import BriefSheet from '../gedeeld/BriefSheet.vue';
 import { berichtHash, heeftBrief } from '../gedeeld/verzending';
 import TijdlijnLijst from '../gedeeld/TijdlijnLijst.vue';
 import StukSheet from './StukSheet.vue';
-import type { Casus, Gram, Ik, Rol, Tabellen, Tijdlijn, Veld, Voorvertoning, Vormen, Waarom } from '../gedeeld/types';
+import type { Casus, Gram, Ik, Rol, Tabellen, Tijdlijn, Veld, Voorvertoning, Vormen, Waarom, Waiting } from '../gedeeld/types';
 import { useActie } from '../gedeeld/useActie';
 import { backofficeApi, beheerApi } from './api';
 import BesluitWeergave from './BesluitWeergave.vue';
 import { stukLinkIn } from './kroniekStuk';
-import Notities from './Notities.vue';
-import Voorleggen from './Voorleggen.vue';
 import { berichtVan, directeSleutel, nietDirect, verzend } from './verzenden';
-import { stapVan, VOORGELEGD } from './beslislijst';
-import type { EigenVerzoek, Kroniek, Wachtend } from './api';
+import type { Kroniek, Wachtend } from './api';
 import { feitNaam } from './feit';
-import { verzoekenBij } from '../gedeeld/verzoek';
-import type { VerzoekBij } from '../gedeeld/verzoek';
 
 const props = defineProps<{
   cel: string;
@@ -122,10 +114,8 @@ const props = defineProps<{
   open?: Wachtend[];
   /** Where the back button leads, in words, such as the list the submission was opened from. */
   terug?: string;
-  /** The share in percent the list Te beslissen marks as in the sample, for a decider (`decide_list`). */
-  steekproef?: number;
 }>();
-const emit = defineEmits<{ besloten: []; voorgelegd: [] }>();
+const emit = defineEmits<{ besloten: [] }>();
 
 const kroniek = computed(() => props.kronieken.find((k) => k.cel === props.cel));
 /** The submission as the queue holds it, if it waits for a decision. */
@@ -143,7 +133,7 @@ const herkomstVan = computed(() =>
 /** What the account may do at the cell of this pane: none when it only reads it. */
 const recht = computed(() => props.wie?.cellen.find((c) => c.cel === props.cel));
 /** Whether the account decides here: a decider, or on behalf of an external party the admin panel. */
-const mag = computed(() => (props.namens ? (props.wie?.partijen_invoeren ?? false) : (recht.value?.beslissen ?? false)));
+const mag = computed(() => (props.namens ? (props.wie?.klok_zetten ?? false) : (recht.value?.beslissen ?? false)));
 /** Whether the account handles here, such as sending the message of a decision: a handler or more. */
 const behandelt = computed(() => (props.namens ? mag.value : (recht.value?.behandelen ?? false)));
 const api = props.namens ? beheerApi : backofficeApi;
@@ -346,46 +336,33 @@ async function laadEerder() {
 }
 onMounted(laadEerder);
 
-// The requests of the executor's policy, for the executor's own submissions.
-const alleVerzoeken = ref<EigenVerzoek[]>([]);
-const verzoekenFout = ref('');
-async function laadVerzoeken() {
+// What the executor's records wait for from another authority, for the executor's own submissions.
+const wachtOpAnderen = ref<Waiting[]>([]);
+const wachtOpAnderenFout = ref('');
+async function laadWachtend() {
   if (props.namens) return;
   try {
-    alleVerzoeken.value = (await backofficeApi.verzoeken()).verzoeken;
-    verzoekenFout.value = '';
+    wachtOpAnderen.value = (await backofficeApi.openWerk()).waiting_for;
+    wachtOpAnderenFout.value = '';
   } catch (e) {
-    verzoekenFout.value = foutTekst(e);
+    wachtOpAnderenFout.value = foutTekst(e);
   }
 }
-onMounted(laadVerzoeken);
+onMounted(laadWachtend);
 
 /**
- * Whom this submission waits on and why: its open requests, each in words with
- * the day and the article it was asked by. Nothing once it is decided here.
+ * Whom this submission waits on and why: each fact the law requires for it
+ * that another authority establishes and nobody recorded yet, such as the
+ * GGD's advice. Nothing once it is decided here.
  */
 const wachtOp = computed(() => {
   if (!indiening.value || genomen.value) return null;
-  const open = verzoekenBij(indiening.value, alleVerzoeken.value).filter((v) => v.open);
-  if (!open.length) return null;
-  const wie = [...new Set(open.map((v) => v.aan_naam))];
-  const waarom = open.map(
-    (v) =>
-      `${omschrijving(v.verzoek, props.casus, 'vastlegging')} op ${longDate(v.verzoek.recorded_on)}${v.eerder ? ', bij een eerdere aanvraag' : ''}, volgens ${artikelNaam(v.verzoek.basis)}.`,
-  );
+  const hier = wachtOpAnderen.value.filter((w) => w.record === indiening.value?.id);
+  if (!hier.length) return null;
+  const wie = [...new Set(hier.map((w) => (w.cell ? naamVanCel(w.cell) : w.authority)))];
+  const waarom = hier.map((w) => `${feitNaam(w.fact)}, volgens ${artikelNaam(artikelVan(w.fact))}.`);
   return { tekst: `Wacht op ${wie.join(' en ')}`, waarom: waarom.join(' ') };
 });
-
-/** The requests made for an earlier submission that this one waits on as well ([`verzoekenBij`]); the timeline holds the rest. */
-const eerdereVerzoeken = computed(() => (indiening.value ? verzoekenBij(indiening.value, alleVerzoeken.value).filter((v) => v.eerder) : []));
-
-/** What became of a request, in words. */
-function standVan(v: VerzoekBij): string {
-  const gevraagd = `Aan ${v.aan_naam}, op ${longDate(v.verzoek.recorded_on)}`;
-  const antwoord = v.antwoord_ontvangen;
-  if (!antwoord) return `${gevraagd}. Het antwoord is nog niet binnen.`;
-  return `${gevraagd}. ${omschrijving(antwoord, props.casus, 'vastlegging')} op ${longDate(antwoord.recorded_on)}.`;
-}
 
 // The preview follows what it depends on. Only the answer to the last
 // request counts: a newer request breaks off the one before it, so the
@@ -497,15 +474,11 @@ onUnmounted(() => {
 
 // The tables of the UI spec beside the submission (`table`), such as the
 // numbers it holds next to the records of another cell they come from; for
-// every employee, the reader included. Again when a chronicle changes. A
-// table of the executor's data (`edit`, `beheertabellen` of the forms) is not
-// among them: the panel Gegevens shows it.
-/** Whether the table `naam` holds the executor's data (`edit`): the panel Gegevens shows it, this pane never. */
-const beheerd = (naam: string) => props.vormen?.beheertabellen?.includes(naam) ?? false;
+// every employee, the reader included. Again when a chronicle changes.
 const tabellen = ref<Tabellen | null>(null);
 const tabellenFout = ref('');
 async function laadTabellen() {
-  if (props.namens || !props.vormen?.tabellen?.some((t) => !beheerd(t.naam))) return;
+  if (props.namens || !props.vormen?.tabellen?.length) return;
   try {
     tabellen.value = await backofficeApi.tabellen(props.id);
     tabellenFout.value = '';
@@ -517,7 +490,7 @@ watch(() => [props.id, props.vormen?.tabellen?.length, props.kronieken.map((k) =
 
 /** The tables for this employee's role: a table without a role is for every employee. */
 const mijnTabellen = computed(() =>
-  (tabellen.value?.tabellen ?? []).filter((t) => !beheerd(t.tabel.naam) && (!t.tabel.rol || voorMedewerker(t.tabel.rol, props.wie?.niveau, t.tabel.rol_generiek))),
+  (tabellen.value?.tabellen ?? []).filter((t) => (!t.tabel.rol || voorMedewerker(t.tabel.rol, props.wie?.niveau, t.tabel.rol_generiek))),
 );
 /** Whether an element of the UI spec is for this employee's role, so its block shows. */
 const mijnElementen = computed(() => (props.vormen?.elementen ?? []).some((e) => voorMedewerker(e.rol, props.wie?.niveau, e.rol_generiek)));
@@ -648,31 +621,7 @@ const kanDirect = computed(
 /** What the button of the one screen says: what it does, or switched off what is still missing. */
 const directKnop = (doet: string) => (nogNodig.value ? `Nog nodig: ${kleineLetter(nogNodig.value)}` : doet);
 
-// Where a handler puts the submission before the decider from the one screen
-// (`decide_list`): whether it is there already, from the notes.
-const stappen = ref<Awaited<ReturnType<typeof backofficeApi.notities>>>([]);
-const legtVoor = computed(() => direct.value && !props.namens && !!props.vormen?.beslislijst && kanVoorbereiden.value && !kanBeslissen.value);
-const alVoorgelegd = computed(() => stapVan(stappen.value, props.id)?.soort === VOORGELEGD);
-/** Counts what this pane wrote to the list, so the block under the title reads the notes again. */
-const voorgelegdKeer = ref(0);
-async function laadStappen() {
-  if (!legtVoor.value) return;
-  stappen.value = await backofficeApi.notities().catch(() => stappen.value);
-}
-watch([legtVoor, () => props.id], laadStappen, { immediate: true });
-/** Put the submission before the decider, in one click; advice goes with the block under the title. */
-async function legVoor() {
-  if (bezig.value || !kanDirect.value) return;
-  await voer(
-    () => backofficeApi.notitieSchrijven(props.id, '', VOORGELEGD),
-    (n) => {
-      stappen.value = [...stappen.value, n];
-      voorgelegdKeer.value += 1;
-      sluitBesluiten();
-      emit('voorgelegd');
-    },
-  );
-}
+
 const bevindingenEl = ref<HTMLElement>();
 async function verder() {
   if (!ontbreekt.value && !motiveringMist.value) return naarSamenvatting();
@@ -694,7 +643,7 @@ const toewijzing = computed(() => {
 });
 /** Whether decision `g` grants the submission, when that is an application; undefined otherwise. */
 function toewijzingVan(g: Pick<Gram, 'outputs'>): boolean | undefined {
-  return indiening.value && isAanvraag(indiening.value, props.casus) ? stand(g) : undefined;
+  return indiening.value && isAanvraag(indiening.value) ? stand(g) : undefined;
 }
 /** The button that takes the decision names what it does, as an order: a direct action. A refusal is a destructive one. */
 const beslisKnop = computed(() => (toewijzing.value === true ? 'Wijs aanvraag toe' : toewijzing.value === false ? 'Wijs aanvraag af' : 'Neem besluit'));
@@ -826,7 +775,7 @@ async function beslissen() {
       // The decision stands, whatever becomes of its message.
       await verzendDirect(g);
       emit('besloten');
-      await laadVerzoeken();
+      await laadWachtend();
     },
   );
 }
@@ -866,11 +815,6 @@ async function beslissen() {
           <nldd-spacer size="16"></nldd-spacer>
           <nldd-banner variant="neutral" icon="time" :text="wachtOp.tekst" :supporting-text="wachtOp.waarom"></nldd-banner>
         </template>
-        <!-- Where the UI spec has a list Te beslissen: put before the decider, or sent back. -->
-        <template v-if="!namens && vormen?.beslislijst && wacht && !genomen">
-          <nldd-spacer size="16"></nldd-spacer>
-          <Voorleggen :key="`${id}-${voorgelegdKeer}`" :over="id" :beslist="mag" :steekproef="steekproef" @gewijzigd="(laadStappen(), emit('voorgelegd'))" />
-        </template>
         <nldd-spacer size="24"></nldd-spacer>
         <Gegevens
           :waarden="indiening.fields"
@@ -904,27 +848,9 @@ async function beslissen() {
           <ElementenPerRol :elementen="vormen?.elementen" :niveau="wie?.niveau" :waarden="bekend" :teksten="vormen?.teksten" :tabellen="vormen?.tabellen" />
         </template>
 
-        <template v-if="verzoekenFout">
+        <template v-if="wachtOpAnderenFout">
           <nldd-spacer size="24"></nldd-spacer>
-          <nldd-inline-dialog icon="warning" icon-color="critical" text="Wat aan anderen is gevraagd, laadt niet" :supporting-text="verzoekenFout"></nldd-inline-dialog>
-        </template>
-        <template v-if="eerdereVerzoeken.length">
-          <nldd-spacer size="24"></nldd-spacer>
-          <nldd-title
-            heading-level="4"
-            size="display-5"
-            text="Gevraagd bij een eerdere aanvraag"
-            supporting-text="Deze aanvraag wacht ook op het antwoord."
-          ></nldd-title>
-          <nldd-spacer size="8"></nldd-spacer>
-          <nldd-list appearance="box-base" accessible-label="Gevraagd bij een eerdere aanvraag">
-            <nldd-list-item v-for="v in eerdereVerzoeken" :key="v.verzoek.id" size="md">
-              <nldd-text-cell :text="omschrijving(v.verzoek, casus, 'vastlegging')" :supporting-text="standVan(v)"></nldd-text-cell>
-              <nldd-cell>
-                <nldd-tag :text="v.open ? 'Loopt' : 'Antwoord binnen'" :color="v.open ? 'warning' : 'success'" size="sm"></nldd-tag>
-              </nldd-cell>
-            </nldd-list-item>
-          </nldd-list>
+          <nldd-inline-dialog icon="warning" icon-color="critical" text="Niet bekend waar deze aanvraag op wacht" :supporting-text="wachtOpAnderenFout"></nldd-inline-dialog>
         </template>
 
         <template v-if="laatste && herroeping && !genomen">
@@ -994,11 +920,6 @@ async function beslissen() {
           <nldd-inline-dialog icon="info" text="Een beslisser van deze cel neemt het besluit"></nldd-inline-dialog>
         </template>
 
-        <!-- The employees' own notes, where the UI spec keeps them: no part of the submission. -->
-        <template v-if="!namens && vormen?.notities">
-          <nldd-spacer size="24"></nldd-spacer>
-          <Notities :key="id" :over="id" />
-        </template>
         <template v-if="!namens">
           <nldd-spacer size="24"></nldd-spacer>
           <TijdlijnLijst
@@ -1161,22 +1082,6 @@ async function beslissen() {
                     @click="kanDirect && neem()"
                   ></nldd-button>
                 </nldd-button-group>
-              </template>
-              <template v-else-if="legtVoor">
-                <nldd-inline-dialog v-if="alVoorgelegd" icon="info" text="Voorgelegd aan de beslisser"></nldd-inline-dialog>
-                <template v-else>
-                  <nldd-text><p>De beslisser krijgt deze aanvraag in de lijst Te beslissen. Een advies kunt u erbij zetten onder de titel van de aanvraag.</p></nldd-text>
-                  <nldd-spacer size="16"></nldd-spacer>
-                  <nldd-button-group orientation="vertical">
-                    <nldd-button
-                      appearance="primary"
-                      :text="directKnop('Leg voor')"
-                      :loading="bezig || undefined"
-                      :disabled="!kanDirect || undefined"
-                      @click="legVoor"
-                    ></nldd-button>
-                  </nldd-button-group>
-                </template>
               </template>
               <nldd-inline-dialog v-else icon="info" text="Een beslisser van deze cel neemt het besluit"></nldd-inline-dialog>
             </div>

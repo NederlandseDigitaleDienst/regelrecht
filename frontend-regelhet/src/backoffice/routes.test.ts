@@ -33,15 +33,6 @@ describe('the routes of the back office', () => {
     }
   });
 
-  it('has a section Gegevens for who keeps the executor\'s data', async () => {
-    const router = createRouter({ history: createMemoryHistory(), routes: backofficeRoutes });
-    const tab = backofficeRoutes[0]!.meta!.tabs!.find((t) => t.naam === 'gegevens');
-    expect(tab).toMatchObject({ tekst: 'Gegevens', pad: '/backoffice/gegevens', recht: 'gegevens_beheren' });
-    await router.push('/backoffice/gegevens/LEDEN');
-    expect(router.currentRoute.value.name).toBe('gegevens');
-    expect(router.currentRoute.value.params.tabel).toBe('LEDEN');
-  });
-
   it('offers the tools of the test setup in the account menu only to who may set the clock', async () => {
     const router = maakRouter();
     await router.push('/backoffice/kroniek');

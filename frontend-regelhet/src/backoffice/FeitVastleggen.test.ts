@@ -1,5 +1,6 @@
-// The sheet that records a fact. Opened on a request, it does not ask what
-// the request already holds, shows it instead, and sends the request along.
+// The sheet that records a fact. Opened on a fact the law requires for a
+// record (`open_work`), it does not ask what it takes from that record, shows
+// it instead, and sends the record along (`verwijst_naar`).
 import { flushPromises, mount } from '@vue/test-utils';
 import { describe, expect, it, vi } from 'vitest';
 import SpecFormulier from '../gedeeld/SpecFormulier.vue';
@@ -15,15 +16,12 @@ const handeling: Handeling = {
   ],
 };
 
-async function open(
-  keuze: { cel: string; handeling: Handeling; verzoek?: string; vast?: Record<string, unknown> },
-  openVerzoeken: { vast: Record<string, unknown> }[] = [],
-) {
+async function open(keuze: { cel: string; handeling: Handeling; verwijst_naar?: string; gegeven?: Record<string, unknown> }) {
   const vastleggen = vi.fn(async () => ({}) as Gram);
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:p(.*)*', component: { render: () => null } }] });
   await router.push('/backoffice');
   const w = mount(FeitVastleggen, {
-    props: { keuze: null, vastleggen, open: openVerzoeken },
+    props: { keuze: null, vastleggen },
     global: { plugins: [router], stubs: { teleport: true } },
   });
   await w.setProps({ keuze });
@@ -32,50 +30,30 @@ async function open(
 }
 
 describe('FeitVastleggen', () => {
-  it('asks every field of the fact without a request', async () => {
+  it('asks every field of a fact recorded on its own', async () => {
     const { w } = await open({ cel: 'adviseur', handeling });
     const velden = w.findComponent(SpecFormulier).props('velden') as { veld: { naam: string } }[];
     expect(velden.map((v) => v.veld.naam)).toEqual(['bsn_aanvrager', 'datum_onderzoek']);
   });
 
-  it('takes from the request what it holds, and sends the request along', async () => {
-    const { w, vastleggen } = await open({ cel: 'adviseur', handeling, verzoek: 'v1', vast: { bsn_aanvrager: '999990020' } });
-    // Every field goes to the form; the one the request holds is fixed there.
+  it('takes from the record what the law fills from it, and sends only the rest with the record', async () => {
+    const { w, vastleggen } = await open({ cel: 'adviseur', handeling, verwijst_naar: 'v1', gegeven: { bsn_aanvrager: '999990020' } });
+    // Every field goes to the form; the one taken from the record is fixed there.
     const velden = w.findComponent(SpecFormulier).props('velden') as { veld: { naam: string }; systeem?: unknown }[];
     expect(velden.filter((v) => !v.systeem).map((v) => v.veld.naam)).toEqual(['datum_onderzoek']);
-    // Shown as a row of a list, not as an input, with the request as its origin.
+    // Shown as a row of a list, not as an input, with the record as its origin.
     const [rij, waarde] = w.findAll('nldd-list nldd-text-cell');
     expect(rij!.attributes('text')).toBe('Bsn aanvrager');
-    expect(rij!.attributes('supporting-text')).toContain('Uit het verzoek');
+    expect(rij!.attributes('supporting-text')).toContain('Uit het stuk waarvoor de wet dit vraagt');
     expect(waarde!.attributes('text')).toBe('999990020');
+    w.findComponent(SpecFormulier).vm.$emit('zet', 'datum_onderzoek', '2026-10-14');
     await w.find('nldd-button[text="Leg vast"]').trigger('click');
     await flushPromises();
+    // The server fills the given field from the record itself.
     expect(vastleggen).toHaveBeenCalledWith(
-      expect.objectContaining({ cel: 'adviseur', feit: handeling.feit, verzoek: 'v1' }),
+      { cel: 'adviseur', feit: handeling.feit, velden: { datum_onderzoek: '2026-10-14' }, verwijst_naar: 'v1' },
       expect.any(String),
     );
-  });
-
-  it('stops an answer without the request while one is open for the same person, in words', async () => {
-    const { w, vastleggen } = await open({ cel: 'adviseur', handeling }, [{ vast: { bsn_aanvrager: '999990020' } }]);
-    w.findComponent(SpecFormulier).vm.$emit('zet', 'bsn_aanvrager', '999990020');
-    await w.find('nldd-button[text="Leg vast"]').trigger('click');
-    await flushPromises();
-    expect(vastleggen).not.toHaveBeenCalled();
-    expect(w.find('nldd-inline-dialog').attributes('supporting-text')).toContain('vanuit dat verzoek');
-    // Another person has no request open: recorded.
-    w.findComponent(SpecFormulier).vm.$emit('zet', 'bsn_aanvrager', '999990032');
-    await w.find('nldd-button[text="Leg vast"]').trigger('click');
-    await flushPromises();
-    expect(vastleggen).toHaveBeenCalledOnce();
-  });
-
-  it('stops it as well when the field the request holds is left empty, as the server would refuse it', async () => {
-    const { w, vastleggen } = await open({ cel: 'adviseur', handeling }, [{ vast: { bsn_aanvrager: '999990020' } }]);
-    await w.find('nldd-button[text="Leg vast"]').trigger('click');
-    await flushPromises();
-    expect(vastleggen).not.toHaveBeenCalled();
-    expect(w.find('nldd-inline-dialog').attributes('supporting-text')).toContain('vanuit dat verzoek');
   });
 
   it('anchors the bar to a title in the page, and records with an imperative in a vertical group', async () => {
@@ -97,7 +75,7 @@ describe('FeitVastleggen', () => {
   });
 
   it('lists per article what the fact asks and who fills it, on a page of its own', async () => {
-    const { w, router } = await open({ cel: 'adviseur', handeling, verzoek: 'v1', vast: { bsn_aanvrager: '999990020' } });
+    const { w, router } = await open({ cel: 'adviseur', handeling, verwijst_naar: 'v1', gegeven: { bsn_aanvrager: '999990020' } });
     const link = w.find('nldd-link a');
     // The page has an address of its own, beside the sheet's.
     expect(link.attributes('href')).toBe('#vastleggen-herkomst/adviseur/advies_uitgebracht/v1');
@@ -109,7 +87,7 @@ describe('FeitVastleggen', () => {
     expect(balk.attributes('back-text')).toBe('Advies uitgebracht vastleggen');
     expect(w.findAll('nldd-title[heading-level="3"]').map((t) => t.attributes('text'))).toHaveLength(1);
     expect(w.findAll('nldd-rich-text li').map((li) => li.text())).toEqual([
-      expect.stringMatching(/: uit het verzoek\.$/),
+      expect.stringMatching(/: uit het stuk waarvoor de wet dit vraagt\.$/),
       expect.stringMatching(/: u vult dit in\.$/),
     ]);
     await balk.trigger('back');

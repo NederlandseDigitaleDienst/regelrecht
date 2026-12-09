@@ -13,10 +13,6 @@ import { maakCasus, maakGram } from '../testondersteuning/casus';
 const casus = maakCasus({
   uitkomst: 'verleend',
   andere_cellen: [{ cel: 'rechtbank', cel_naam: 'Rechtbank Voorbeeld' }],
-  na_toekenning: {
-    stand: '',
-    handelingen: [{ feit: 'beleid#5#kaart_ontvangen', knop: 'Ontvangst vastleggen', stand: '' }],
-  },
   vandaag: '2026-10-20',
 });
 const aanvraag = maakGram('a', 'AANVRAAG');
@@ -32,7 +28,7 @@ const tijdlijn: Tijdlijn = {
   },
   door_het_systeem: { v: 'beleid#9' },
   volgende: [
-    { soort: 'handeling', wie: 'uitvoerder', cel: 'gemeente', op: 'b', feit: 'beleid#5#kaart_ontvangen' },
+    { soort: 'feit', wie: 'uitvoerder', cel: 'gemeente', op: 'b', feit: 'beleid#5#kaart_uitgereikt', vanaf: '2026-10-13' },
     { soort: 'termijn', wie: 'indiener', op: 'b', veld: 'termijn_einddatum', tot: '2026-12-01' },
   ],
 };
@@ -66,7 +62,7 @@ describe('the timeline of an application', () => {
       ['', 'Aanvraag', '13 oktober 2026 · gemeente Voorbeeld'],
       ['', 'Onderzoek aangevraagd', `13 oktober 2026 · gemeente Voorbeeld · Automatisch vastgelegd volgens ${artikelNaam('beleid#9')}`],
       ['', 'Besluit (beschikking)', '13 oktober 2026 · gemeente Voorbeeld'],
-      ['Volgende stap', 'Kaart ontvangen', 'Aan zet: gemeente Voorbeeld'],
+      ['Volgende stap', 'Kaart uitgereikt', 'Aan zet: gemeente Voorbeeld · Bij besluit (beschikking) van 13 oktober 2026 · Vanaf 13 oktober 2026'],
       ['Volgende stap', 'Laatste dag voor bezwaar of beroep: 1 december 2026', 'Aan zet: u · Bij besluit (beschikking) van 13 oktober 2026'],
     ]);
     const stappen = w.findAll('nldd-step-cell');
@@ -78,13 +74,10 @@ describe('the timeline of an application', () => {
     expect(w.findAll('nldd-tag').map((t) => t.attributes('text'))).toEqual(['Toegewezen']);
   });
 
-  it('names who acts as the employee reads it, and the act as the case words its button', async () => {
+  it('names who acts as the employee reads it', async () => {
     const { w } = await toon({ kant: 'medewerker' });
     const volgende = cellen(w).filter(([o]) => o === 'Volgende stap');
-    expect(volgende).toEqual([
-      ['Volgende stap', 'Ontvangst vastleggen', 'Aan zet: gemeente Voorbeeld'],
-      ['Volgende stap', 'Laatste dag voor bezwaar of beroep: 1 december 2026', 'Aan zet: de indiener · Bij besluit (beschikking) van 13 oktober 2026'],
-    ]);
+    expect(volgende.map(([, , regel]) => regel?.split(' · ')[0])).toEqual(['Aan zet: gemeente Voorbeeld', 'Aan zet: de indiener']);
   });
 
   it('opens a record with a details button where the side can show it, but not the one on screen', async () => {
@@ -122,86 +115,53 @@ describe('the timeline of an application', () => {
     w.unmount();
   });
 
-  it('puts the stages of a request of the policy under it, the receipts as minor steps, and opens what it adds in a sheet', async () => {
-    const ontvangen = maakGram('o', 'EXECUTOGRAM', { basis: 'beleid#9', fact: 'verzoek_ontvangen', recording_actor: 'ggd', fields: { aanvraag: 'a' } });
-    const antwoord = maakGram('n', 'EXECUTOGRAM', {
+  it('puts a fact another authority establishes before the decision, as the step that is current', async () => {
+    const open: Tijdlijn = {
+      ...tijdlijn,
+      grammen: [aanvraag],
+      volgende: [
+        { soort: 'feit', wie: 'externe_partij', cel: 'ggd', op: 'a', feit: 'beleid#5#advies_uitgebracht', vanaf: '2026-10-13' },
+        { soort: 'besluit', wie: 'uitvoerder', cel: 'gemeente', op: 'a' },
+      ],
+    };
+    const { w } = await toon({ tijdlijn: open, casus: metGgd, kant: 'medewerker' });
+    expect(cellen(w)).toEqual([
+      ['', 'Aanvraag', '13 oktober 2026 · gemeente Voorbeeld'],
+      [
+        'Volgende stap',
+        'Advies uitgebracht',
+        'Aan zet: GGD Voorbeeld, in te voeren in het beheerpaneel · Bij aanvraag van 13 oktober 2026 · Vanaf 13 oktober 2026',
+      ],
+      ['Volgende stap', 'Beslissen op aanvraag van 13 oktober 2026', 'Aan zet: gemeente Voorbeeld'],
+    ]);
+    expect(w.findAll('nldd-step-cell').map((c) => c.attributes('status'))).toEqual(['past', 'current', 'future']);
+  });
+
+  it('names the cell that recorded an answer to another cell\'s record, and the sender of a received copy', async () => {
+    // The GGD's advice holds the application as `received` and refers to nothing (RFC-061).
+    const advies = maakGram('n', 'EXECUTOGRAM', {
       basis: 'beleid#5',
       fact: 'advies_uitgebracht',
       recording_actor: 'ggd',
-      recorded_on: '2026-10-15',
-      fields: { aanvraag: 'a', loopbeperking: true },
+      received: { from: 'gemeente', id: 'a' },
     });
-    const metVerzoek: Tijdlijn = {
+    // The receipt of a copy names what it received and refers to it (RFC-053).
+    const afschrift = maakGram('u', 'EXECUTOGRAM', { basis: 'awb#8:79', fact: 'afschrift_ontvangen', refers_to: 'b', received: { from: 'rechtbank', id: 'x' } });
+    const met: Tijdlijn = {
       ...tijdlijn,
-      grammen: [aanvraag, { ...verzoek, fields: { aanvraag: 'a' } }, ontvangen, antwoord, besluit],
-      stand: { ...tijdlijn.stand, rollen: { ...tijdlijn.stand.rollen, o: 'vastlegging', n: 'vastlegging' } },
+      grammen: [aanvraag, advies, afschrift],
+      stand: { ...tijdlijn.stand, rollen: { a: 'indiening', n: 'vastlegging', u: 'vastlegging' } },
       volgende: [],
     };
-    const verzoeken = [{ verzoek: 'v', ontvangen: 'o', antwoord: 'n', antwoord_ontvangen: null }];
-    const { w } = await toon({ tijdlijn: metVerzoek, casus: metGgd, verzoeken, opent: () => () => {} });
-    expect(cellen(w)).toEqual([
-      ['', 'Aanvraag', '13 oktober 2026 · gemeente Voorbeeld'],
-      ['', 'Onderzoek aangevraagd', '13 oktober 2026 · gemeente Voorbeeld aan GGD Voorbeeld'],
-      ['', 'Verzoek ontvangen', '13 oktober 2026 · GGD Voorbeeld'],
-      ['', 'Advies uitgebracht', '15 oktober 2026 · GGD Voorbeeld'],
-      ['', 'Besluit (beschikking)', '13 oktober 2026 · gemeente Voorbeeld'],
+    const { w } = await toon({ tijdlijn: met, casus: metGgd });
+    expect(cellen(w).map(([, tekst, regel]) => [tekst, regel?.split(' · ')[1]])).toEqual([
+      ['Aanvraag', 'gemeente Voorbeeld'],
+      ['Advies uitgebracht', 'GGD Voorbeeld'],
+      ['Afschrift ontvangen', 'Rechtbank Voorbeeld'],
     ]);
-    // The answer is a step of its own; the receipt stands under it as a minor one.
-    expect(w.findAll('nldd-step-cell').map((c) => [c.attributes('level'), c.attributes('icon') ?? ''])).toEqual([
-      ['major', 'check-mark'],
-      ['major', 'check-mark'],
-      ['minor', ''],
-      ['major', 'check-mark'],
-      ['major', 'check-mark'],
-    ]);
-    // A stage is no record of its own to open; the request has a button that opens its own sheet.
-    const rijen = w.findAll('nldd-list-item');
-    expect(rijen.map((r) => r.element.querySelector('nldd-icon-button')?.getAttribute('text') ?? '')).toEqual(['Details', 'Over dit verzoek', '', '', 'Details']);
-    const info = w.findAll('nldd-icon-button[text="Over dit verzoek"]');
-    expect(info.map((b) => [b.attributes('icon'), b.attributes('size')])).toEqual([['info', 'sm']]);
-    const sheet = () => document.body.querySelector('nldd-sheet')!;
-    expect(sheet().hasAttribute('open')).toBe(false);
-    await info[0]!.trigger('click');
-    expect(sheet().getAttribute('open')).toBe('true');
-    expect(sheet().querySelector('nldd-top-title-bar')?.getAttribute('text')).toBe('Onderzoek aangevraagd');
-    expect(sheet().textContent).toContain(
-      `Een verzoek van gemeente Voorbeeld aan GGD Voorbeeld, volgens ${artikelNaam('beleid#9')}. Het systeem legde het automatisch vast.`,
-    );
-    // Of the answer only what the request does not carry.
-    const antwoordRijen = [...sheet().querySelectorAll('nldd-list[accessible-label="Antwoord op het verzoek"] nldd-list-item')];
-    expect(antwoordRijen.map((r) => [...r.querySelectorAll('nldd-text-cell')].map((c) => c.getAttribute('text')))).toEqual([['Loopbeperking', 'Ja']]);
-    w.unmount();
   });
 
-  it('puts the step that waits on an answer under the request, as the step that is current', async () => {
-    const open: Tijdlijn = {
-      ...tijdlijn,
-      grammen: [aanvraag, verzoek],
-      volgende: [
-        { soort: 'besluit', wie: 'uitvoerder', cel: 'gemeente', op: 'a' },
-        { soort: 'antwoord', wie: 'externe_partij', cel: 'ggd', op: 'v', feit: 'beleid#5#advies_uitgebracht', taak: 'Advies uitbrengen' },
-      ],
-    };
-    const verzoeken = [{ verzoek: 'v', ontvangen: null, antwoord: null, antwoord_ontvangen: null }];
-    const { w } = await toon({ tijdlijn: open, casus: metGgd, verzoeken });
-    expect(cellen(w)).toEqual([
-      ['', 'Aanvraag', '13 oktober 2026 · gemeente Voorbeeld'],
-      ['', 'Onderzoek aangevraagd', '13 oktober 2026 · gemeente Voorbeeld aan GGD Voorbeeld'],
-      // The step goes by the task the case names, not by the fact it records.
-      ['Volgende stap', 'Advies uitbrengen', 'Aan zet: GGD Voorbeeld'],
-      ['Volgende stap', 'Beslissen op aanvraag van 13 oktober 2026', 'Aan zet: gemeente Voorbeeld'],
-    ]);
-    const stappen = w.findAll('nldd-step-cell');
-    expect(stappen.map((c) => [c.attributes('level'), c.attributes('status')])).toEqual([
-      ['major', 'past'],
-      ['major', 'past'],
-      ['major', 'current'],
-      ['major', 'future'],
-    ]);
-    w.unmount();
-  });
-
-  it('keeps every record as its own row where no requests are given, as the back office shows them', async () => {
+  it('shows no buttons where the side opens nothing', async () => {
     const { w } = await toon();
     expect(w.findAll('nldd-icon-button')).toHaveLength(0);
     expect(document.body.querySelector('nldd-sheet')).toBeNull();

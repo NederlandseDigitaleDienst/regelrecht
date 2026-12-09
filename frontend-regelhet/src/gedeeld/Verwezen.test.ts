@@ -112,7 +112,7 @@ describe('a web address', () => {
   });
 
   it('in a row of a table is text, also in a fact a policy recorded from the application, unless the UI spec marks the column', () => {
-    // A request fact that takes its fields from the application (`bij_aanvraag`): a fact, but its words are the applicant's.
+    // A fact that takes its fields from the application: a fact, but its words are the applicant's.
     const rij = { waarden: { bron: `bron: ${PHISHING}` }, herkomst: [{ cel: 'gemeente', wat: 'wet_x#9#verzoek_gedaan', stuk: 's1', op: '2026-02-02' }] };
     const zonder = mount(TabelUitKroniek, { props: { tabel: { naam: 'T1', kolommen: [{ name: 'bron', label: 'Bron' }] }, rijen: [rij] } });
     expect(zonder.findAll('a')).toHaveLength(0);

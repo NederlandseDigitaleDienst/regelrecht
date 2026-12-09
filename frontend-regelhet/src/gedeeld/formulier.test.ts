@@ -341,7 +341,6 @@ describe('indieningTitel', () => {
   const casus = {
     cel: 'voorbeeldcel',
     titel: 'Voorbeeldvergunning',
-    na_toekenning: { stand: '', handelingen: [], aanvragen: [{ artikel: 'voorbeeldwet#5', titel: 'Vergunning kwijt' }] },
   } as unknown as Casus;
   const stuk = (over: Partial<Gram>): Gram => ({
     id: 's',
@@ -374,11 +373,6 @@ describe('indieningTitel', () => {
 
   it('names an application by what it asks for and the applicant', () => {
     expect(indieningTitel(stuk({ fields: { naam_aanvrager: 'P. Voorbeeld' } }), casus, vormen)).toBe('Voorbeeldvergunning · P. Voorbeeld');
-  });
-
-  it('names a request after a grant by the title the case gives it', () => {
-    const vervolg = stuk({ basis: 'voorbeeldwet#5', refers_to: 'b' });
-    expect(gevraagd(vervolg, casus)).toBe('Vergunning kwijt');
   });
 
   it('names an objection by its kind and the applicant of the application it is about', () => {

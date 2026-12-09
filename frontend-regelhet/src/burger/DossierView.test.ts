@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { sha256 } from '../gedeeld/sha256';
 import type { Berichtmodel } from '../gedeeld/bericht';
-import type { Gram, Stand, Vervolgstand } from '../gedeeld/types';
+import type { Gram, Stand } from '../gedeeld/types';
 import { burgerRoutes } from './routes';
 import { AANVRAAG, BEZWAAR, maakCasus, maakGram } from '../testondersteuning/casus';
 
@@ -40,7 +40,6 @@ function standVan(grammen: Gram[]): Stand {
 
 const dossier = vi.fn<() => Promise<Gram[]>>();
 const stand = vi.fn<(grammen: Gram[]) => Stand>(standVan);
-const vervolg = vi.fn<() => Vervolgstand[]>(() => []);
 vi.mock('./api', () => ({
   burgerApi: {
     casus: async () => casus,
@@ -48,7 +47,7 @@ vi.mock('./api', () => ({
     ik: async () => null,
     dossier: async () => {
       const grammen = await dossier();
-      return { grammen, stand: stand(grammen), vervolg: vervolg() };
+      return { grammen, stand: stand(grammen) };
     },
     waarom: async () => null,
   },
@@ -69,11 +68,9 @@ const status = (rij: ReturnType<Awaited<ReturnType<typeof toon>>['w']['find']>) 
 const teksten = (w: Awaited<ReturnType<typeof toon>>['w']) => w.findAll('nldd-text-cell').map((c) => c.attributes('text'));
 
 beforeEach(() => dossier.mockReset().mockResolvedValue([aanvraag, besluit, bezwaar]));
-// A test that gives the case acts after a grant takes them away again, also when it fails.
+// A test that gives its own stand takes it away again, also when it fails.
 afterEach(() => {
-  casus.na_toekenning = undefined;
   stand.mockReset().mockImplementation(standVan);
-  vervolg.mockReset().mockReturnValue([]);
 });
 
 describe('the dossier', () => {
@@ -225,77 +222,6 @@ describe('the dossier', () => {
   it('says so when a record is not in the dossier', async () => {
     const { w } = await toon('/burger/dossier/van-een-ander');
     expect(w.find('nldd-inline-dialog').attributes('text')).toBe('Dit stuk staat niet in uw dossier');
-  });
-
-  it('says under a grant how far the acts after it are, in the words of the case', async () => {
-    const verleend = { ...besluit, outputs: { verleend: true } };
-    const gedrukt = { ...gram('d', 'EXECUTOGRAM', 'beleid#5', 'b'), fact: 'vergunning_gedrukt', recorded_on: '2026-10-20' };
-    dossier.mockResolvedValue([aanvraag, verleend, gedrukt]);
-    casus.na_toekenning = {
-      stand: 'Uw vergunning is verleend.',
-      handelingen: [
-        { feit: 'beleid#5#vergunning_gedrukt', knop: 'Drukken', stand: 'Uw vergunning is op {datum} gedrukt.' },
-        { feit: 'beleid#5#vergunning_verzonden', knop: 'Verzenden', stand: 'Uw vergunning is verzonden.' },
-      ],
-    };
-    vervolg.mockReturnValue([
-      {
-        besluit: 'b',
-        toekenning: 'b',
-        stappen: [
-          { feit: 'beleid#5#vergunning_gedrukt', gedaan: '2026-10-20' },
-          { feit: 'beleid#5#vergunning_verzonden', gedaan: null },
-        ],
-        kan: ['beleid#5#vergunning_verzonden'],
-      },
-    ]);
-    const { w, router } = await toon('/burger');
-    // On the row of the application, and on its page.
-    const rij = w.find('nldd-list[accessible-label="Mijn aanvragen"] nldd-text-cell');
-    expect(rij.attributes('supporting-text')).toBe('13 oktober 2026 · gemeente Voorbeeld · Uw vergunning is op 20 oktober 2026 gedrukt.');
-    await router.push('/burger/dossier/a');
-    await flushPromises();
-    const na = w.find('nldd-list[accessible-label="Na de toekenning"]');
-    expect(na.findAll('nldd-text-cell').map((c) => c.attributes('text'))).toEqual(['Uw vergunning is op 20 oktober 2026 gedrukt.']);
-  });
-
-  it('offers an application about a grant once its acts are done, and marks a grant another took the place of', async () => {
-    const verleend = { ...besluit, outputs: { verleend: true } };
-    dossier.mockResolvedValue([aanvraag, verleend]);
-    const na = {
-      stand: 'Uw vergunning is verleend.',
-      handelingen: [{ feit: 'beleid#5#vergunning_verzonden', knop: 'Verzenden', stand: 'Verzonden op {datum}.' }],
-      vervallen: 'Deze vergunning geldt niet meer.',
-      aanvragen: [{ artikel: 'wet#2', knop: 'Vergunning kwijt?', titel: 'Vergunning kwijt', uitleg: 'Meld het hier.', uitkomst: 'vervangen' }],
-    };
-    casus.na_toekenning = na;
-    const klaar = { besluit: 'b', toekenning: 'b', stappen: [{ feit: 'beleid#5#vergunning_verzonden', gedaan: '2026-10-20' }], kan: [] };
-    vervolg.mockReturnValue([klaar]);
-    // The way in stands on the page of the application, not in the list.
-    expect(teksten((await toon('/burger')).w)).not.toContain('Vergunning kwijt?');
-    const { w, router } = await toon('/burger/dossier/a');
-    expect(teksten(w)).toContain('Vergunning kwijt?');
-    await w.findAll('nldd-list-item').find((i) => i.find('nldd-text-cell').attributes('text') === 'Vergunning kwijt?')?.trigger('click');
-    await vi.waitFor(() => expect(router.currentRoute.value.query).toEqual({ artikel: 'wet#2', op: 'b' }), { timeout: 10000 });
-
-    // While the acts still run, nothing is offered.
-    vervolg.mockReturnValue([{ ...klaar, stappen: [{ feit: 'beleid#5#vergunning_verzonden', gedaan: null }], kan: ['beleid#5#vergunning_verzonden'] }]);
-    expect(teksten((await toon('/burger/dossier/a')).w)).not.toContain('Vergunning kwijt?');
-
-    // Once the decision on such an application took the grant's place, the
-    // grant says it no longer counts, and that application is a row of its own.
-    const melding = gram('m', 'AANVRAAG', 'wet#2', 'b');
-    const duplicaat = { ...gram('x', 'BESCHIKKING', 'wet#2', 'm'), outputs: { vervangen: true } };
-    dossier.mockResolvedValue([aanvraag, verleend, melding, duplicaat]);
-    vervolg.mockReturnValue([{ ...klaar, toekenning: 'x' }]);
-    const lijst = (await toon('/burger')).w
-      .findAll('nldd-list[accessible-label="Mijn aanvragen"] nldd-list-item')
-      .map((r) => r.find('nldd-text-cell'));
-    expect(lijst.map((c) => c.attributes('text'))).toEqual(['Aanvraag', 'Vergunning kwijt']);
-    expect(lijst[0]!.attributes('supporting-text')).toContain('Deze vergunning geldt niet meer.');
-    // The way in moves to the grant that counts now: on the page of the new application only.
-    expect(teksten((await toon('/burger/dossier/a')).w)).not.toContain('Vergunning kwijt?');
-    expect(teksten((await toon('/burger/dossier/m')).w)).toContain('Vergunning kwijt?');
   });
 
   describe('after a court annulled the decision on objection', () => {

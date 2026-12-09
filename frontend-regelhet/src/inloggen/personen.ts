@@ -29,7 +29,6 @@ const ROLKLEUREN: Record<string, string> = {
   Bedrijf: 'oranje',
   Medewerker: 'donkergeel',
   Behandelaar: 'violet',
-  Gegevensbeheerder: 'mintgroen',
   Beslisser: 'groen',
   Beheerder: 'robijnrood',
 };
@@ -48,7 +47,6 @@ export function personaUitleg(p: Persona): string {
   const cel = p.cel_naam ?? 'deze cel';
   if (p.soort === 'beheerder') return 'Ziet de kronieken van alle cellen, beslist voor elke cel en zet de testklok.';
   if (p.niveau === 'beslisser') return `Behandelt de aanvragen voor ${cel} en neemt de besluiten.`;
-  if (p.niveau === 'gegevensbeheerder') return `Beheert de vaste gegevens van ${cel}, zoals een register, maar behandelt geen aanvragen en beslist niet.`;
   if (p.niveau === 'behandelaar') return `Behandelt de aanvragen voor ${cel} en legt feiten vast, maar beslist niet: dat doet een beslisser.`;
   return `Ziet de kroniek en de aanvragen van ${cel}, maar legt niets vast en beslist niet.`;
 }

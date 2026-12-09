@@ -2,8 +2,7 @@
 // screen opened it, so a link to it opens the sheet on that screen, a reload
 // keeps it open, and the browser's back button closes it, as with the
 // Besluiten sheet. `#vastleggen/<cel>/<fact>` records a fact of its own;
-// `#vastleggen/<cel>/<fact>/<record>` one beside a record, or in answer to a
-// request. `#vastleggen-herkomst/…` is the page of the same sheet that says
+// `#vastleggen/<cel>/<fact>/<record>` one the law requires for that record. `#vastleggen-herkomst/…` is the page of the same sheet that says
 // where the fields come from. A fact goes by the last part of its name
 // (`betaling_ontvangen`); the screen looks it up among the facts it offers.
 import { computed } from 'vue';
@@ -14,7 +13,7 @@ import type { Handeling } from '../gedeeld/types';
 export interface Vastlegadres {
   cel: string;
   feit: string;
-  /** The record the fact is recorded beside, or the request it answers. */
+  /** The record the fact is required for. */
   bij?: string;
   /** The page that says where the fields come from. */
   herkomst: boolean;
@@ -51,7 +50,6 @@ interface Keuze {
   cel: string;
   handeling: Handeling;
   verwijst_naar?: string;
-  verzoek?: string;
 }
 
 /**
@@ -70,7 +68,7 @@ export function useVastlegKeuze<K extends Keuze>(
     void router.push({
       path: route.path,
       query: route.query,
-      hash: vastlegHash({ cel: k.cel, feit: k.handeling.feit, bij: k.verwijst_naar ?? k.verzoek }),
+      hash: vastlegHash({ cel: k.cel, feit: k.handeling.feit, bij: k.verwijst_naar }),
     });
   const sluit = () => {
     if (adres.value) void router.push({ path: route.path, query: route.query });

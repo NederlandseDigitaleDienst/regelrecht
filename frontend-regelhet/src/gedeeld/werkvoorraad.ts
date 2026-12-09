@@ -2,13 +2,20 @@
 // (backoffice/WerkvoorraadView.vue).
 import { longDate } from './datum';
 import { indieningTitel } from './formulier';
-import { omschrijving, rolVan } from './keten';
-import type { Casus, EigenVerzoek, Gram, Kroniek, Vormen } from './types';
-import { verzoekenBij } from './verzoek';
+import { celNaam, omschrijving, rolVan } from './keten';
+import type { Casus, Gram, Kroniek, Vormen, Waiting } from './types';
 
-/** Whom the open submission `stuk` waits on: the parties of its open requests among `verzoeken`. */
-export const wachtOpBij = (stuk: Gram, verzoeken: readonly EigenVerzoek[]): string[] => [
-  ...new Set(verzoekenBij(stuk, [...verzoeken]).filter((v) => v.open).map((v) => v.aan_naam)),
+/**
+ * Whom the open submission `stuk` waits on: per fact its record requires of
+ * another authority (`waiting_for`), that authority by the name of its cell,
+ * or as the declaration names it when the case has no cell for it.
+ */
+export const wachtOpBij = (stuk: Gram, wachtend: readonly Waiting[], casus: Casus | null): string[] => [
+  ...new Set(
+    wachtend
+      .filter((w) => w.record === stuk.id)
+      .map((w) => (w.cell && casus ? celNaam(w.cell, casus) : w.authority)),
+  ),
 ];
 
 /** What a row says of a submission. */

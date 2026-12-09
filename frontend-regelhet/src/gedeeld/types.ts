@@ -133,77 +133,39 @@ export interface Handeling {
    * day by the clock, or `waarde`, a fixed value) and the value it records.
    */
   systeem?: Record<string, { soort: 'datum' | 'waarde'; waarde: unknown }>;
-  /** Set on a fact of the executor's data that the role `gegevensbeheerder` keeps (`edit`): the panel Gegevens records it, no handler. */
-  gegevensbeheer?: boolean;
-}
-
-/** One act after a grant, as the case names it (`na_toekenning`). */
-export interface Vervolghandeling {
-  /** The fact, `<regelwerk>#<article>#<fact>`. */
-  feit: string;
-  /** The output of the policy that says from the state of the grant whether the act can be recorded now. */
-  kan?: string;
-  /** What the button that records it says, for an act a person records. */
-  knop?: string;
-  /** Set when the system records the act itself, by the article it names. */
-  door_het_systeem?: { artikel: string };
-  /** What a citizen reads once it is done; `{datum}` stands for its day. */
-  stand: string;
-}
-
-/** An application the case offers about a grant once its acts are done, such as a duplicate. */
-export interface Vervolgaanvraag {
-  /** The article that establishes it. */
-  artikel: string;
-  /** What the way in to it says. */
-  knop: string;
-  /** The title of its form. */
-  titel: string;
-  /** What the form says before the fields. */
-  uitleg: string;
-  /** The output of the decision on it that says whether it grants. */
-  uitkomst: string;
-}
-
-/** What follows a grant in the case: the acts in their order. */
-export interface NaToekenning {
-  /** What a citizen reads of a grant before the first act. */
-  stand: string;
-  handelingen: Vervolghandeling[];
-  /** What a citizen reads of a grant a new one took the place of. */
-  vervallen?: string;
-  aanvragen?: Vervolgaanvraag[];
-}
-
-/** One grant and how far its acts are (`vervolg::Stand`). */
-export interface Vervolgstand {
-  /** The decision on the application, the root of the aggregate. */
-  besluit: string;
-  /** The record that granted, which every act refers to. */
-  toekenning: string;
-  /** Per act, in the order of the case, the day it was done, or null. */
-  stappen: { feit: string; gedaan: string | null }[];
-  /** The facts of the acts the state of the grant allows now: none, one or more at once. */
-  kan: string[];
-  /** For an employee: the day of the record that granted. */
-  toegekend_op?: string | null;
-  /** For an employee: whom the grant concerns, by the field the login fills. */
-  aanvrager?: unknown;
-  /** For an employee: the applicant's name, as the application recorded it from the login. */
-  naam?: string | null;
 }
 
 /**
- * A request of the policy in a citizen's dossier, by the ids of its records
- * there: the request, the other party's receipt, the answer and the
- * executor's receipt of it. An id is null when that record is not (yet) in
- * the dossier.
+ * A fact the law requires a cell to record by hand and nobody recorded yet
+ * (`open_work` of `GET /api/backoffice/open-werk` and of the admin panel):
+ * the form to record it, without the fields it takes from the record it is
+ * required for (`given`), which the form shows instead.
  */
-export interface VerzoekInDossier {
-  verzoek: string;
-  ontvangen: string | null;
-  antwoord: string | null;
-  antwoord_ontvangen: string | null;
+export interface OpenWork extends Handeling {
+  /** The id of the record the fact is required for. */
+  record: string;
+  /** The cell whose record requires it, when that is another cell, such as the executor asking an external party for an advice. */
+  from: string | null;
+  /** The values the fact takes from that record. */
+  given: Record<string, unknown>;
+}
+
+/** A fact a record of the executor requires and another authority records (`waiting_for`). */
+export interface Waiting {
+  fact: string;
+  record: string;
+  /** Who establishes it, as the declaration names them. */
+  authority: string;
+  /** The cell of the case that is that authority, if there is one. */
+  cell: string | null;
+}
+
+/** `GET /api/backoffice/open-werk`: what the executor records by hand, and what it waits for. */
+export interface OpenWerk {
+  cel: string;
+  cel_naam: string;
+  open_work: OpenWork[];
+  waiting_for: Waiting[];
 }
 
 /** The facts one cell records. */
@@ -231,8 +193,6 @@ export interface Vormen {
   berichten?: Berichtenspec;
   /** The tables a screen shows beside a submission, from the UI spec (`table`). */
   tabellen?: Tabel[];
-  /** The tables among `tabellen` that hold the executor's data (`edit`), by name: the panel Gegevens shows those, no screen of a submission. */
-  beheertabellen?: string[];
   /** Every element of the UI spec, its layers merged: who sees it, its fields and its parts. */
   elementen?: Uielement[];
   /** The field whose value names the applicant on a list, where the UI spec marks one (`display_name`). */
@@ -262,21 +222,6 @@ export interface Vormen {
   werkvoorraad_zoeken?: boolean;
   /** Whether the chronicle offers a search field and a filter on the kind and the article of a record (`chronicle_filter`). */
   kroniek_filter?: boolean;
-  /** Whether employees keep notes beside a submission (`notes`): soft notes no decision rests on. */
-  notities?: boolean;
-  /**
-   * The list Te beslissen for whoever decides (`decide_list`), and the share
-   * in percent it marks as in the sample (`sample`); absent, there is no such list.
-   */
-  beslislijst?: { steekproef?: number | null } | null;
-  /**
-   * Whether an employee enters an application received on paper on behalf of
-   * the applicant (`paper_intake`), and the field that then says it came in on
-   * paper, with its value (`kanaal`); absent, there is no such route. The
-   * fields the system fills otherwise that the employee may type over from
-   * the paper form (`typed`, here `overtypt`).
-   */
-  papieren_invoer?: { kanaal?: { veld: string; waarde: unknown }; overtypt?: string[] } | null;
   /**
    * Per prefilled field whose prefill the applicant confirms with a checkbox
    * (`confirm_prefill`): its text (`label`, with `{field}`), the line under
@@ -344,24 +289,6 @@ export interface Wetlink {
   law: string;
   url: string;
   surfaces?: ('backoffice' | 'burger')[];
-}
-
-/**
- * A note an employee kept beside a record of the executor
- * (`GET /api/backoffice/notities`): no record of the chronicle, seen only by
- * employees. `eigen` when the account reading it wrote it.
- */
-export interface Notitie {
-  nummer: number;
-  over: string;
-  soort: string;
-  tekst: string;
-  auteur: string | null;
-  eigen: boolean;
-  /** When it was written, by the wall clock (RFC 3339). */
-  geschreven: string;
-  /** The day of the case's clock it was written on. */
-  dag: string;
 }
 
 /** An element of the UI spec as a screen lists it per role (`ui_spec::Overzicht`). */
@@ -432,22 +359,8 @@ export interface Tabel {
   /** With `feit`: the field of the fact whose list makes a row per item (`rows.each`). */
   elk?: string;
   herkomst?: { fact: string; match: string[] }[];
-  /** A table of the executor's data shown per group of rows (`group`): the rows equal on `by` stand together, `columns` once per group. */
-  groep?: Tabelgroep;
   label?: string;
   help?: string;
-}
-
-/** How a table of the executor's data groups its rows (`group` under `table`, `ui_spec::TableGroup`). */
-export interface Tabelgroep {
-  /** The fields of a row that make its group. */
-  by: string[];
-  /** The columns shown once per group, on the left; those of `by` without it. */
-  columns?: string[];
-  /** The group that comes first: per field of `by` its value. */
-  first?: Record<string, string | number | boolean>;
-  /** How many groups show before "Toon meer"; 50 without it. */
-  page?: number;
 }
 
 /** One record a row of a table comes from: which cell, what it records, which record, on which day. */
@@ -470,92 +383,6 @@ export interface Tabelrij {
   opgezocht?: Record<string, Tabelbron>;
   /** Per column whose value links to an address in another field of the row (`link.url`): that address. */
   links?: Record<string, Rijlink>;
-}
-
-/** What the UI spec says of keeping a table of the executor's data (`edit`, `ui_spec::Beheertabel`). */
-export interface Beheertabel {
-  /** The table element, by name. */
-  tabel: string;
-  /** The fact its rows are records of, `<regelwerk>#<artikel>#<feit>`. */
-  feit: string;
-  /** The keys of a row (`latest_per`): a change keeps them. */
-  sleutels: string[];
-  /** Whether a row may be added (`add`). */
-  toevoegen: boolean;
-  /** The articles the element rests on (`basis`), each `<regelwerk>#<artikel>`. */
-  grondslag: string[];
-  /** The fields a change of a row keeps as they are (`readonly`); a new row gives them. */
-  alleen_lezen?: string[];
-  /** The fields nobody types (`derived`): per field where the server looks it up when it records the row. */
-  afgeleid?: Record<string, Opzoeking>;
-  /** Whether a row is changed (`change`); absent means it is, as without `confirm_from`. */
-  wijzigen?: boolean;
-  /** The rows start as proposals the role confirms (`confirm_from`). */
-  bevestigen?: {
-    /** The fact of the proposals: the rows of the table. */
-    voorstel: string;
-    /** Field of the fact kept to the field of the proposal that gives it. */
-    velden: Record<string, string>;
-    /** The fields of a proposal that hold the address and the description of the document it rests on. */
-    document?: { url: string; label?: string };
-    /** What the button that confirms a proposal says. */
-    knop: string;
-  };
-}
-
-/** The record of the fact kept that confirmed a proposal. */
-export interface Bevestigd {
-  stuk: string;
-  op: string;
-  /** The account whose request recorded it, where the server kept it. */
-  door: string | null;
-}
-
-/** What confirming a proposal records, as the server would take it from the proposal. */
-export interface TeBevestigen {
-  velden: Record<string, unknown>;
-  /** The document the proposal rests on: `url` only for a web address. */
-  document?: { url: string | null; label: string | null };
-}
-
-/** What a lookup found: the value, and the record that holds it. */
-export interface Opgezocht {
-  waarde: unknown;
-  herkomst: Tabelbron;
-}
-
-/** `POST /api/backoffice/gegevens/afgeleid`: per derived field of a row what the server would look up, or null where no record matches. */
-export interface Afgeleid {
-  afgeleid: Record<string, Opgezocht | null>;
-  cel_namen: Record<string, string>;
-}
-
-/** A row of the executor's data: the last record of its keys. */
-export interface Gegevensrij {
-  /** Per column its value. */
-  waarden: Record<string, unknown>;
-  /** Every field of the record, which a change starts from. */
-  velden: Record<string, unknown>;
-  /** The record, by id, and the day it was recorded. */
-  stuk: string;
-  op: string;
-  /** How many records of these keys came before it. */
-  eerder: number;
-  /** Per column with `lookup` that found a record: the record its value comes from. */
-  opgezocht?: Record<string, Tabelbron>;
-  /** Per column whose value links to an address in another field of the row (`link.url`): that address. */
-  links?: Record<string, Rijlink>;
-  /** In a table of proposals (`confirm_from`): the record that confirmed the row, or null while nobody did. */
-  bevestigd?: Bevestigd | null;
-  /** On a proposal nobody confirmed: what confirming it records. */
-  te_bevestigen?: TeBevestigen;
-}
-
-/** A table of the executor's data as the panel Gegevens shows it. */
-export interface Gegevenstabel {
-  beheer: Beheertabel;
-  tabel: Tabel;
-  rijen: Gegevensrij[];
 }
 
 /** `GET /api/backoffice/tabellen/{id}`: the tables beside one submission. */
@@ -713,8 +540,6 @@ export interface Casus {
   rol?: string;
   andere_cellen: { cel: string; cel_naam: string }[];
   indieningen: CasusIndiening[];
-  /** What follows a grant, where the case says so. */
-  na_toekenning?: NaToekenning | null;
   /** The regelwerken the cell runs: `$id`, name, and directory in the corpus. */
   regelwerken?: { id: string; naam?: string | null; map: string }[];
   vandaag: string;
@@ -814,8 +639,6 @@ export interface CelRecht {
   behandelen: boolean;
   /** Takes decisions, besides handling. */
   beslissen: boolean;
-  /** Keeps the executor's data the UI spec gives the role `gegevensbeheerder` (`edit`), in the panel Gegevens. */
-  gegevens_beheren?: boolean;
 }
 
 /** `GET /api/ik`: who is logged in and what they may do. */
@@ -828,8 +651,7 @@ export interface Ik {
   niveau: string | null;
   /** What the account may do for the executor: the one cell an employee works for, or none. */
   cellen: CelRecht[];
-  /** Whether the account enters in the admin panel what an external party did. */
-  partijen_invoeren: boolean;
+  /** An admin: sets the clock, empties the test setup and enters in the admin panel what an external party did. */
   klok_zetten: boolean;
 }
 
@@ -878,10 +700,12 @@ export type AanZet = 'uitvoerder' | 'systeem' | 'externe_partij' | 'indiener';
 export type VolgendeStap =
   /** The cell `cel` decides on the submission `op`; with `na` again, after that record. */
   | { soort: 'besluit'; wie: AanZet; cel: string; op: string; na?: string }
-  /** The cell `cel` answers the request `op` with the fact `feit`; `taak` names that as a step to take. */
-  | { soort: 'antwoord'; wie: AanZet; cel: string; op: string; feit: string; taak?: string }
-  /** The act `feit` after the grant `op`; with `artikel`, the system takes it by that article; `taak` names it as a step to take. */
-  | { soort: 'handeling'; wie: AanZet; cel: string; op: string; feit: string; artikel?: string; taak?: string }
+  /**
+   * The fact `feit` the law requires for the record `op` is to be recorded,
+   * from the day `vanaf`: by the cell `cel` when the case has one for it,
+   * otherwise by the authority `door`.
+   */
+  | { soort: 'feit'; wie: AanZet; cel?: string; door?: string; op: string; feit: string; vanaf: string }
   /** The cell `cel` sends a copy of its decision `op`. */
   | { soort: 'toezending'; wie: AanZet; cel: string; op: string }
   /** A submission against the decision `op` can be made until `tot`, the value of its output `veld`. */
@@ -927,17 +751,4 @@ export interface Werkvoorraad {
   cel: string;
   cel_naam: string;
   open: Wachtend[];
-}
-
-/**
- * A request the executor's policy made when an application came in, as the
- * executor sees it: its own record, the party it went to, and the record of
- * the answer that came back to it. Never the party's own records.
- */
-export interface EigenVerzoek {
-  verzoek: Gram;
-  aan: string;
-  aan_naam: string;
-  open: boolean;
-  antwoord_ontvangen: Gram | null;
 }

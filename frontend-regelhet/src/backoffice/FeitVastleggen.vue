@@ -2,22 +2,20 @@
 // The sheet in which a fact is recorded: the fields the article that requires
 // it lists, as the UI spec names them, and one call to record it. The work
 // queue records a fact of the executor with it, the admin panel one of an
-// external party; the caller passes the call (`vastleggen`). A fact about an
-// earlier record, such as an act after a grant, carries that record
-// (`verwijst_naar`). A field the UI spec has the system fill shows
-// read-only with the value the server records; the sheet does not send it.
-// A fact that answers a request comes with that request (`verzoek`): the
-// fields the request already holds, such as for whom it is, show read-only
-// too, and the server takes them from the request. A fact recorded without a
-// request while one is open for it (`open`) is stopped here, with a word on
-// where to record it instead: the server refuses it anyway. The articles the
+// external party; the caller passes the call (`vastleggen`). A fact the law
+// requires for an earlier record (`open_work`), such as handing out a card
+// that was granted or the advice the executor asks of the GGD, carries that
+// record (`verwijst_naar`). The values the fact takes from that record
+// (`given`) show read-only, and the server takes them from the record. A
+// field the UI spec has the system fill shows read-only with the value the
+// server records; the sheet sends neither. The articles the
 // fields rest on stand on a page of their own in the sheet (`herkomst`), per
 // article, with who fills each field; its address is the sheet's with
 // `herkomst` (vastlegadres.ts), so the back button leads back to the form.
 import { computed, ref, useId, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { kleineLetter, zonderLeeg } from '@regelrecht/frontend-shared/chronolex/waarden';
-import { beginwaarden, geordend, schermveld } from '../gedeeld/formulier';
+import { artikelVan, beginwaarden, geordend, schermveld } from '../gedeeld/formulier';
 import type { Formulierveld, Schermveld } from '../gedeeld/formulier';
 import { foutTekst, nieuweSleutel } from '../gedeeld/http';
 import SpecFormulier from '../gedeeld/SpecFormulier.vue';
@@ -30,20 +28,17 @@ const props = defineProps<{
   /**
    * The fact to record and the cell that records it, the record it is about
    * if any, and the sheet's title if not the fact's name; none closes the
-   * sheet. With `verzoek`, the fact answers that request, which holds the
-   * fields `vast`.
+   * sheet. With `verwijst_naar`, `gegeven` holds what the fact takes from
+   * that record.
    */
   keuze: {
     cel: string;
     handeling: Handeling;
     verwijst_naar?: string;
     titel?: string;
-    verzoek?: string;
-    vast?: Record<string, unknown>;
+    gegeven?: Record<string, unknown>;
   } | null;
   teksten?: Vormen['teksten'];
-  /** The open requests this fact answers, by the fields each holds. */
-  open?: { vast: Record<string, unknown> }[];
   /** The order of the UI spec, for the fields of the fact. */
   volgorde?: string[];
   vastleggen: (v: Vastlegging, sleutel: string) => Promise<Gram>;
@@ -55,24 +50,32 @@ const melding = ref('');
 const bezig = ref(false);
 let sleutel = nieuweSleutel();
 const systeem = computed(() => props.keuze?.handeling.systeem ?? {});
-/** The fields the request already holds. */
-const uitVerzoek = computed(() => props.keuze?.vast ?? {});
-const alle = computed(() => (props.keuze?.handeling.velden ?? []).map((v) => schermveld(v, props.teksten)));
+/** The values the fact takes from the record it is required for. */
+const gegeven = computed(() => props.keuze?.gegeven ?? {});
+// The server leaves the given fields out of `velden`; a field in both shows once, as given.
+const alle = computed(() =>
+  (props.keuze?.handeling.velden ?? []).filter((v) => !(v.naam in gegeven.value)).map((v) => schermveld(v, props.teksten)),
+);
 /** The fields the employee fills. */
-const velden = computed(() => alle.value.filter((v) => !(v.veld.naam in systeem.value) && !(v.veld.naam in uitVerzoek.value)));
+const velden = computed(() => alle.value.filter((v) => !(v.veld.naam in systeem.value)));
 /**
- * Every field of the fact for the form; one the system fills or the request
- * holds carries its value and where it comes from (`systeem`), and shows
- * read-only in its place in its group.
+ * Every field of the fact for the form, and the values it takes from its
+ * record; one the system fills or the record gives carries its value and
+ * where it comes from (`systeem`), and shows read-only.
  */
 // One flat list without group headings: the groups of the UI spec are those
 // of the applicant's form ("Uw persoonsgegevens"), which an employee reads as
 // about themselves.
-const formvelden = computed<Formulierveld[]>(() =>
-  alle.value.map((s: Schermveld) => {
+const formvelden = computed<Formulierveld[]>(() => [
+  // A given field rests on the article that requires the fact (`<regelwerk>#<article>#<name>`).
+  ...Object.entries(gegeven.value).map(([naam, waarde]): Formulierveld => ({
+    ...schermveld({ naam, type: null, basis: props.keuze ? artikelVan(props.keuze.handeling.feit) : undefined }, props.teksten),
+    groep: '',
+    systeem: { waarde, herkomst: 'Uit het stuk waarvoor de wet dit vraagt.' },
+  })),
+  ...alle.value.map((s: Schermveld) => {
     const v = { ...s, groep: '' };
     const naam = v.veld.naam;
-    if (naam in uitVerzoek.value) return { ...v, systeem: { waarde: uitVerzoek.value[naam], herkomst: 'Uit het verzoek.' } };
     const hoe = systeem.value[naam];
     if (!hoe) return v;
     return {
@@ -83,7 +86,7 @@ const formvelden = computed<Formulierveld[]>(() =>
       },
     };
   }),
-);
+]);
 /** The fields per article they rest on, in the order of the form and of the first field of each, with who fills each. */
 const herkomstPerArtikel = computed(() => {
   const per = new Map<string, { naam: string; tekst: string }[]>();
@@ -99,7 +102,7 @@ const herkomstPerArtikel = computed(() => {
 const route = useRoute();
 const router = useRouter();
 const adres = computed(() =>
-  props.keuze ? { cel: props.keuze.cel, feit: props.keuze.handeling.feit, bij: props.keuze.verwijst_naar ?? props.keuze.verzoek } : null,
+  props.keuze ? { cel: props.keuze.cel, feit: props.keuze.handeling.feit, bij: props.keuze.verwijst_naar } : null,
 );
 const HERKOMST = computed(() => (adres.value ? vastlegHash(adres.value, true) : ''));
 const HERKOMST_TITEL = 'Waar deze gegevens vandaan komen';
@@ -125,26 +128,12 @@ watch(
 async function opslaan() {
   if (!props.keuze) return;
   melding.value = '';
-  // The server's rule (`verzoek::open_voor`): a request is this fact's when
-  // every field both hold has the same value, over the fields the form sends.
-  const gezet = zonderLeeg(waarden.value);
-  const zelfde = (vast: Record<string, unknown>) =>
-    Object.entries(vast)
-      .filter(([naam]) => naam in gezet)
-      .every(([naam, w]) => gezet[naam] === w);
-  if (!props.keuze.verzoek && (props.open ?? []).some((v) => zelfde(v.vast))) {
-    melding.value = 'Hierom is al gevraagd, en dat verzoek staat nog open. Leg het antwoord vast vanuit dat verzoek, in de lijst open verzoeken.';
-    return;
-  }
   bezig.value = true;
   try {
-    const { cel, handeling, verwijst_naar, verzoek } = props.keuze;
+    const { cel, handeling, verwijst_naar } = props.keuze;
     const velden = zonderLeeg(waarden.value);
-    for (const naam of [...Object.keys(systeem.value), ...Object.keys(uitVerzoek.value)]) delete velden[naam];
-    await props.vastleggen(
-      { cel, feit: handeling.feit, velden, ...(verwijst_naar ? { verwijst_naar } : {}), ...(verzoek ? { verzoek } : {}) },
-      sleutel,
-    );
+    for (const naam of [...Object.keys(systeem.value), ...Object.keys(gegeven.value)]) delete velden[naam];
+    await props.vastleggen({ cel, feit: handeling.feit, velden, ...(verwijst_naar ? { verwijst_naar } : {}) }, sleutel);
     emit('vastgelegd', feitNaam(handeling.feit));
   } catch (e) {
     melding.value = foutTekst(e);

@@ -100,27 +100,22 @@ export function naamVeld(vorm: Indieningsvorm | undefined, weergavenaam?: string
 }
 
 /**
- * Whether a submission is an application: the case's own, which refers to no
- * other record, or a request after a grant (`na_toekenning.aanvragen`), such
- * as a lost card. An objection or an appeal refers to the decision it
- * contests.
+ * Whether a submission is an application: one that refers to no other
+ * record. An objection or an appeal refers to the decision it contests.
  */
-export function isAanvraag(g: Gram, casus: Casus): boolean {
-  return (!g.refers_to && !g.received) || !!casus.na_toekenning?.aanvragen?.some((a) => a.artikel === g.basis);
+export function isAanvraag(g: Gram): boolean {
+  return !g.refers_to && !g.received;
 }
 
 /**
- * What a submission asks for, in words: the title the case gives a request
- * after a grant, such as a lost card; for the case's own application the
+ * What a submission asks for, in words: for the case's own application the
  * title of the case; for anything else, such as an objection, its kind before
  * that title.
  */
 export function gevraagd(g: Gram, casus: Casus): string {
-  const na = casus.na_toekenning?.aanvragen?.find((a) => a.artikel === g.basis);
-  if (na) return na.titel;
   const soort = omschrijving(g, casus, 'indiening');
   if (!casus.titel) return soort;
-  return isAanvraag(g, casus) ? casus.titel : `${soort} ${casus.titel.toLowerCase()}`;
+  return isAanvraag(g) ? casus.titel : `${soort} ${casus.titel.toLowerCase()}`;
 }
 
 /**

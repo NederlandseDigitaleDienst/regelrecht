@@ -3,30 +3,32 @@
 // court that decides on an appeal) what the process allows of it now, which
 // the admin enters on its behalf. Nobody works for such a party in this
 // server; until there is a real link with it, this is how its acts come in.
-// The panel shows of a party only what an input needs: the submissions that
-// wait for its decision, its decisions not sent yet and the requests of the
-// executor it has not answered, never its chronicle. A fact that answers a
-// request, such as the GGD's advice, is recorded from that request only: the
-// request says for whom it is, and answered it leaves the list.
-// The facts it records and the decision forms come from the forms of the
-// process (`GET /api/formulier`), as everywhere in the back office. Laid out
-// as the chronicle: the parties in the sidebar with how much waits for each,
-// the chosen party's work in the main pane beside it. A request opens the
-// sheet that records its answer; a submission being decided takes the main
-// pane (BehandelenPaneel.vue).
+// The panel shows of a party only what an input needs
+// (`GET /api/backoffice/beheer/partijen`): the facts the law requires of it
+// and nobody recorded yet (`open_work`), such as the advice the municipality
+// asks of the GGD on an application, the submissions that wait for its
+// decision and its decisions not sent yet, never its chronicle. A fact the
+// law requires is recorded from its row: the row says for whom it is, the
+// values it takes from the record it is required for come with it, and once
+// recorded it leaves the list. The other facts a party records and the
+// decision forms come from the forms of the process (`GET /api/formulier`),
+// as everywhere in the back office. Laid out as the chronicle: the parties in
+// the sidebar with how much waits for each, the chosen party's work in the
+// main pane beside it. A row of open work opens the sheet that records it; a
+// submission being decided takes the main pane (BehandelenPaneel.vue).
 import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { hoofdletter } from '@regelrecht/frontend-shared/chronolex/waarden';
 import { longDate } from '../gedeeld/datum';
 import InfoKnop from '../gedeeld/InfoKnop.vue';
 import { foutTekst, nieuweSleutel } from '../gedeeld/http';
-import { artikelNaam, omschrijving } from '../gedeeld/keten';
+import { artikelNaam, celNaam, omschrijving } from '../gedeeld/keten';
 import { useMenuactie } from '../gedeeld/schil';
-import type { Gram, Handeling } from '../gedeeld/types';
+import type { Gram, Handeling, OpenWork } from '../gedeeld/types';
 import { beheerApi } from './api';
 import BehandelenPaneel from './BehandelenPaneel.vue';
-import { vastlegNaam } from './feit';
-import { openVerzoeken, usePartijen, voorWie } from './partij';
+import { feitNaam, vastlegNaam } from './feit';
+import { usePartijen, voorWie } from './partij';
 import FeitVastleggen from './FeitVastleggen.vue';
 import { isFeit, useVastlegKeuze } from './vastlegadres';
 import { useBackoffice } from './useBackoffice';
@@ -37,36 +39,19 @@ const { casus, vormen, wie, kronieken, fout, laden, laad } = useBackoffice();
 const { panel, laadAlles } = usePartijen(() => laad(), fout);
 onMounted(laadAlles);
 
-/**
- * Per external party: what waits for it, the facts it records on its own,
- * and per open request the fact that answers it, with the fields the request
- * already holds (`vast`).
- */
+/** Per external party: what waits for it, and the facts it records on its own. */
 const partijen = computed(() =>
-  (panel.value?.partijen ?? []).map((p) => {
-    const alle = vormen.value?.andere_cellen.find((c) => c.cel === p.cel)?.handelingen ?? [];
-    const opVerzoek = panel.value?.antwoord_op_verzoek ?? [];
-    return {
-      ...p,
-      handelingen: alle.filter((h) => !opVerzoek.includes(h.feit)),
-      // An answer without a request: for an applicant with none open, such
-      // as one the policy asked nothing for because they had a card before.
-      zonderVerzoek: alle.filter((h) => opVerzoek.includes(h.feit)),
-      verzoeken: openVerzoeken(p.verzoeken, alle),
-    };
-  }),
-);
-
-/** The open requests the fact being recorded answers, in the party that records it. */
-const openVoorKeuze = computed(
-  () => partijen.value.find((p) => p.cel === keuze.value?.cel)?.verzoeken.filter((v) => v.handeling.feit === keuze.value?.handeling.feit) ?? [],
+  (panel.value?.partijen ?? []).map((p) => ({
+    ...p,
+    handelingen: vormen.value?.andere_cellen.find((c) => c.cel === p.cel)?.handelingen ?? [],
+  })),
 );
 
 const gekozen = computed(() => partijen.value.find((p) => p.cel === props.cel));
 
 /** Every party, in the sidebar, with how many things wait for it. */
 const lijst = computed(() =>
-  partijen.value.map((p) => ({ cel: p.cel, cel_naam: p.cel_naam, aantal: p.verzoeken.length + p.open.length + p.toe_te_zenden.length })),
+  partijen.value.map((p) => ({ cel: p.cel, cel_naam: p.cel_naam, aantal: p.open_work.length + p.open.length + p.toe_te_zenden.length })),
 );
 /** The party chosen in the sidebar, whose work the main pane shows. */
 const partij = computed(() => lijst.value.find((l) => l.cel === props.cel));
@@ -78,45 +63,39 @@ function terug() {
   else void router.push('/backoffice/beheer');
 }
 
-// The fact the sheet records, by the address: for a party, in answer to one of its open requests or without one.
-const { keuze, kies, sluit } = useVastlegKeuze<{ cel: string; handeling: Handeling; verzoek?: string; vast?: Record<string, unknown> }>((a) => {
+type Keuze = { cel: string; handeling: Handeling; verwijst_naar?: string; gegeven?: Record<string, unknown> };
+/** The sheet that records the open work `w` of the party `cel`, for the record it is required for. */
+const keuzeVan = (cel: string, w: OpenWork): Keuze => ({ cel, handeling: w, verwijst_naar: w.record, gegeven: w.given });
+// The fact the sheet records, by the address: for a party, a fact the law requires for a record, or one on its own.
+const { keuze, kies, sluit } = useVastlegKeuze<Keuze>((a) => {
   const p = partijen.value.find((p) => p.cel === a.cel);
   if (!p) return null;
   if (a.bij) {
-    const v = p.verzoeken.find((v) => v.verzoek.id === a.bij && isFeit(v.handeling, a));
-    return v ? { cel: a.cel, handeling: v.handeling, verzoek: v.verzoek.id, vast: v.vast } : null;
+    const w = p.open_work.find((w) => w.record === a.bij && isFeit(w, a));
+    return w ? keuzeVan(a.cel, w) : null;
   }
-  const h = [...p.handelingen, ...p.zonderVerzoek].find((h) => isFeit(h, a));
+  const h = p.handelingen.find((h) => isFeit(h, a));
   return h ? { cel: a.cel, handeling: h } : null;
 });
 /** What was done, shown with the party it was done for. */
 const gedaan = ref<{ cel: string; tekst: string } | null>(null);
 
 // What the admin records for a party on its own, in the bar's Vastleggen
-// menu under the party's name; an answer to an open request starts at the
-// request, in the panel. A party that works in a system of its own has no
-// options there, unless the admin enters for it here after all.
+// menu under the party's name; a fact the law requires for a record starts
+// at its row, in the panel.
 useMenuactie(() => ({
   tekst: 'Vastleggen',
   icoon: 'add',
-  opties: partijen.value.flatMap((p) => [
-    ...p.handelingen.map((h) => ({ tekst: vastlegNaam(h.feit), groep: hoofdletter(p.cel_naam), kies: () => kies({ cel: p.cel, handeling: h }) })),
-    ...p.zonderVerzoek.map((h) => ({
-      tekst: `${vastlegNaam(h.feit)} zonder verzoek`,
-      groep: hoofdletter(p.cel_naam),
-      kies: () => kies({ cel: p.cel, handeling: h }),
-    })),
-  ]),
+  opties: partijen.value.flatMap((p) =>
+    p.handelingen.map((h) => ({ tekst: vastlegNaam(h.feit), groep: hoofdletter(p.cel_naam), kies: () => kies({ cel: p.cel, handeling: h }) })),
+  ),
 }));
 
 /** What the info button beside a party says: how its work is entered here. */
-function overPartij(p: { cel_naam: string; verzoeken: unknown[]; handelingen: unknown[]; zonderVerzoek: unknown[] }): string {
+function overPartij(p: { cel_naam: string; open_work: unknown[]; handelingen: unknown[] }): string {
   return [
-    p.verzoeken.length ? 'Kies een open verzoek om het antwoord vast te leggen.' : '',
+    p.open_work.length ? 'Kies wat de wet van haar vraagt om het vast te leggen.' : '',
     p.handelingen.length ? `Wat ${p.cel_naam} verder doet, legt u vast via Vastleggen in de balk.` : '',
-    p.zonderVerzoek.length
-      ? 'Via Vastleggen legt u een antwoord ook zonder verzoek vast, alleen voor een aanvrager voor wie geen verzoek openstaat, zoals iemand die eerder een besluit kreeg.'
-      : '',
   ]
     .filter(Boolean)
     .join(' ');
@@ -129,6 +108,13 @@ async function vastgelegd(naam: string) {
   else sluit();
   gedaan.value = cel ? { cel, tekst: `${naam} is vastgelegd` } : null;
   await laadAlles();
+}
+
+/** For whom a row of open work is, and who asked for it. */
+function openWerkRegel(w: OpenWork): string {
+  const wie = Object.keys(w.given).length ? `Voor ${voorWie(w.given, vormen.value?.teksten)}` : '';
+  const van = w.from && casus.value ? `gevraagd door ${celNaam(w.from, casus.value)}` : '';
+  return [wie, van].filter(Boolean).join(' · ');
 }
 
 const melding = ref<{ cel: string; tekst: string } | null>(null);
@@ -221,17 +207,17 @@ async function toezenden(cel: string, besluit: Gram) {
             <nldd-spacer size="16"></nldd-spacer>
           </template>
           <template v-if="hier">
-            <nldd-list v-if="hier.verzoeken.length" appearance="simple" :accessible-label="`Open verzoeken aan ${hier.cel_naam}`">
+            <nldd-list v-if="hier.open_work.length" appearance="simple" :accessible-label="`Wat de wet van ${hier.cel_naam} vraagt`">
               <nldd-list-item
-                v-for="v in hier.verzoeken"
-                :key="v.verzoek.id"
+                v-for="w in hier.open_work"
+                :key="`${w.record} ${w.feit}`"
                 size="md"
                 button
-                @click="kies({ cel: hier.cel, handeling: v.handeling, verzoek: v.verzoek.id, vast: v.vast })"
+                @click="kies(keuzeVan(hier.cel, w))"
               >
                 <nldd-text-cell
-                  :text="omschrijving(v.verzoek, casus, 'vastlegging')"
-                  :supporting-text="`Voor ${voorWie(v.vast, vormen?.teksten)} · gevraagd op ${longDate(v.verzoek.recorded_on)}`"
+                  :text="feitNaam(w.feit)"
+                  :supporting-text="openWerkRegel(w)"
                 ></nldd-text-cell>
                 <nldd-spacer-cell size="8"></nldd-spacer-cell>
                 <nldd-icon-cell size="20"><nldd-icon icon="chevron-right"></nldd-icon></nldd-icon-cell>
@@ -266,7 +252,7 @@ async function toezenden(cel: string, besluit: Gram) {
               </nldd-list-item>
             </nldd-list>
             <nldd-inline-dialog
-              v-if="!hier.verzoeken.length && !hier.open.length && !hier.toe_te_zenden.length"
+              v-if="!hier.open_work.length && !hier.open.length && !hier.toe_te_zenden.length"
               heading-level="4"
               :text="`Op dit moment vraagt het proces niets van ${hier.cel_naam}`"
             ></nldd-inline-dialog>
@@ -285,7 +271,6 @@ async function toezenden(cel: string, besluit: Gram) {
     :keuze="keuze"
     :teksten="vormen?.teksten"
     :volgorde="vormen?.volgorde"
-    :open="openVoorKeuze"
     :vastleggen="beheerApi.vastleggen"
     @sluit="sluit"
     @vastgelegd="vastgelegd"

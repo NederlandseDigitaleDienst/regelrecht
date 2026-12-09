@@ -12,7 +12,7 @@ import {
   wetNaam,
 } from '@regelrecht/frontend-shared/chronolex/waarden';
 import { longDate } from './datum';
-import type { BesluitInDePlaats, Casus, Gram, Rechtsmiddel, Rol, Stand, Stukantwoord, VerzoekInDossier } from './types';
+import type { BesluitInDePlaats, Casus, Gram, Rechtsmiddel, Rol, Stand, Stukantwoord } from './types';
 import { wetlink } from './wetlinks';
 
 /** What `g` is, as the server's `stand` says; undefined for a record it does not cover. */
@@ -23,9 +23,6 @@ export const isIndiening = (g: Gram, stand: Pick<Stand, 'rollen'>): boolean => r
 
 /** Whether `g` is a decision. */
 export const isBesluit = (g: Gram, stand: Pick<Stand, 'rollen'>): boolean => rolVan(g, stand) === 'besluit';
-
-/** The records in `grammen` that refer to `id`, in chronicle order. */
-export const verwijzendNaar = (id: string, grammen: Gram[]): Gram[] => grammen.filter((g) => g.refers_to === id);
 
 /** What answers the submission `id` now, as the server's `stand` says. */
 export const antwoordOp = (id: string, stand: Stand): Stukantwoord | undefined => stand.antwoorden[id];
@@ -59,6 +56,15 @@ export function herroeping(id: string, stand: Stand, grammen: Gram[]): Herroepin
 }
 
 /**
+ * The cell a record comes from, as a reader names it: for the receipt of a
+ * copy (`received` beside `refers_to`, RFC-053) the cell that sent it, else
+ * the cell that recorded it. A fact recorded in answer to another cell's
+ * record holds that record as `received` and refers to nothing (RFC-061): it
+ * comes from the cell that recorded it.
+ */
+export const herkomstCel = (g: Gram): string => (g.received && g.refers_to ? g.received.from : g.recording_actor);
+
+/**
  * A revocation in words, with who did it and the record they did it with:
  * `Vernietigd door Rechtbank Wilgendaal (afschrift van de uitspraak van 20
  * november 2026)`. A fact received from another cell names that cell.
@@ -66,7 +72,7 @@ export function herroeping(id: string, stand: Stand, grammen: Gram[]): Herroepin
 export function herroepingTekst(h: Herroeping, casus: Casus, stand: Stand): string {
   const g = h.gram;
   if (!g) return h.woord;
-  const wie = celNaam(g.received?.from ?? g.recording_actor, casus);
+  const wie = celNaam(herkomstCel(g), casus);
   return `${h.woord} door ${wie} (${omschrijving(g, casus, rolVan(g, stand)).toLowerCase()} van ${longDate(g.recorded_on)})`;
 }
 
@@ -106,17 +112,12 @@ export interface Knoop {
  * `eerder` (each id with its place in the list):
  * what it received from another cell when that is among them, such as the
  * decision an appeal to the court contests or the ruling whose copy the
- * municipality received; else the record it refers to; else the one
- * `onder` names for it, such as the request an answer belongs to, which the
- * server knows and the records do not say; else an earlier record among
- * them that one of its fields names, such as the application a request to
- * another party was made for. None for an application.
+ * municipality received; else the record it refers to; else an earlier
+ * record among them that one of its fields names. None for an application.
  */
-function ouderVan(g: Gram, eerder: Map<string, number>, onder: Record<string, string> = {}): string | undefined {
+function ouderVan(g: Gram, eerder: Map<string, number>): string | undefined {
   if (g.received && eerder.has(g.received.id)) return g.received.id;
   if (g.refers_to) return g.refers_to;
-  const gegeven = onder[g.id];
-  if (gegeven && eerder.has(gegeven)) return gegeven;
   // Only a record that came before it: a field can name nothing later, and
   // two records naming each other would otherwise both drop out of the chains.
   const plek = eerder.get(g.id) ?? Infinity;
@@ -133,14 +134,13 @@ const plekken = (grammen: Gram[]): Map<string, number> => new Map(grammen.map((g
  * them is the top of one, with what hangs under it underneath, in the order
  * the records came: application, decision, objection, decision on it,
  * appeal, ruling. A record found in two chronicles (a fact one cell sends
- * another) counts once. `onder` names, per record id, a record it hangs
- * under where the records themselves do not say so ([`onderVerzoeken`]).
+ * another) counts once.
  */
-export function ketens(grammen: Gram[], onder: Record<string, string> = {}): Knoop[] {
+export function ketens(grammen: Gram[]): Knoop[] {
   const uniek = [...new Map(grammen.map((g) => [g.id, g])).values()];
   const ids = new Set(uniek.map((g) => g.id));
   const plek = plekken(uniek);
-  const ouder = (g: Gram) => ouderVan(g, plek, onder);
+  const ouder = (g: Gram) => ouderVan(g, plek);
   const knoop = (g: Gram): Knoop => ({ gram: g, onder: uniek.filter((x) => ouder(x) === g.id).map(knoop) });
   return uniek.filter((g) => {
     const o = ouder(g);
@@ -281,6 +281,17 @@ function artikelStukken(tekst: string): Tekststuk[] {
 export const heeftVerwijzing = (tekst: string | null | undefined, webadressen = false): boolean =>
   !!tekst && verwijzingen(tekst, webadressen).some((s) => typeof s !== 'string');
 
+/**
+ * For a record a cell's system made because the law required it, without a
+ * person (`door_het_systeem` beside a chronicle or a timeline, per record the
+ * article that declares its fact), a line that says so, such as
+ * "Automatisch vastgelegd volgens Beleid ... artikel 5"; else nothing.
+ */
+export function doorHetSysteem(id: string, doorSysteem: Record<string, string> = {}): string {
+  const artikel = doorSysteem[id];
+  return artikel ? `Automatisch vastgelegd volgens ${artikelNaam(artikel)}` : '';
+}
+
 /** The name of the cell `cel` in the case, or its id. */
 export function celNaam(cel: string, casus: Casus): string {
   if (cel === casus.cel) return casus.cel_naam;
@@ -288,17 +299,14 @@ export function celNaam(cel: string, casus: Casus): string {
 }
 
 /**
- * Whether the decision `g` grants what was asked: by the case's outcome, or
- * by the outcome of an application the case offers about a grant
- * (`na_toekenning.aanvragen`), such as a duplicate; undefined when it does
- * not say.
+ * Whether the decision `g` grants what was asked, by the case's outcome;
+ * undefined when it does not say.
  *
  * The outcome is read as a boolean, grant or refuse; an amount or a
  * well-founded objection does not fit in it (issue #2143).
  */
 export function toegewezen(g: Pick<Gram, 'outputs'>, casus: Casus): boolean | undefined {
-  const uitkomsten = [casus.uitkomst, ...(casus.na_toekenning?.aanvragen ?? []).map((a) => a.uitkomst)];
-  const v = uitkomsten.map((u) => (u ? g.outputs?.[u] : undefined)).find((x) => typeof x === 'boolean');
+  const v = casus.uitkomst ? g.outputs?.[casus.uitkomst] : undefined;
   return typeof v === 'boolean' ? v : undefined;
 }
 
@@ -347,20 +355,6 @@ export function besluitNaam(g: Gram, casus: Casus): string {
 export function waarover(g: Gram, grammen: Gram[]): Gram | undefined {
   const id = ouderVan(g, plekken(grammen));
   return id ? grammen.find((x) => x.id === id) : undefined;
-}
-
-/**
- * Per record of a request of the policy, the request it hangs under: the
- * other party's receipt, the answer and the executor's receipt of the
- * answer. The answer names its request by nothing in itself; the server
- * pairs them (`verzoeken` in `GET /api/dossier`).
- */
-export function onderVerzoeken(verzoeken: VerzoekInDossier[]): Record<string, string> {
-  return Object.fromEntries(
-    verzoeken.flatMap((v) =>
-      [v.ontvangen, v.antwoord, v.antwoord_ontvangen].filter((id): id is string => !!id).map((id) => [id, v.verzoek]),
-    ),
-  );
 }
 
 /** The records of the chain under `k`, the top first, each with the record it answers to. */

@@ -5,7 +5,7 @@ description: "A server that runs one legal process on the cells of chronolexogra
 
 RegelHet is a server that runs one legal process for everyone who uses it: a citizen applies, and an employee of the organization that runs the process decides. The steps are those of the chronolexography PoC, whose kern this server uses as a library. What the component adds is what a shared server needs on top of those steps: a store for the chronicles, sessions, roles, and an API for two kinds of users.
 
-This build keeps its chronicles in memory and logs in through a test login only. A store in PostgreSQL and the screens follow in pull requests of their own.
+This build keeps its chronicles in memory and logs in through a test login only. The screens for citizens and for the back office are in `frontend-regelhet/`. A store in PostgreSQL follows in a pull request of its own; until then, citizens and employees see the same records only when one process serves both (`REGELHET_SURFACE=all`).
 
 ## Overview
 
@@ -114,7 +114,9 @@ The keys in requests and answers are those of the kern (`velden`, `bevindingen`,
 
 A citizen's application gets the login field from the login, and every other field the UI spec has the system fill from the server; a request that sends such a field is refused with `422`. A submission that refers to a record must refer to one in the citizen's own dossier. An employee names records by id, and a record outside the executor's chronicle answers `404`, the same as one that does not exist.
 
-The server serves the built screens of its surface from `REGELHET_FRONTEND`, and its API alone when that directory is missing.
+The server serves the built screens of its surface from `REGELHET_FRONTEND`, and its API alone when that directory is missing. The screens are a Vue app in `frontend-regelhet/`, built once per surface into `dist/all`, `dist/burger` and `dist/backoffice`. They read only the routes above: the work queue shows `werkvoorraad` and `open-werk`, and the admin panel shows `beheer/partijen`.
+
+The image `regelrecht-regelhet` (`packages/regelhet/Dockerfile`) holds the server, the three builds of the screens, and the manifest with the directories it names. CI builds it when its files change, but no environment runs it yet: the ZAD deployment has no component for it, and this build runs in test mode only.
 
 ## The timeline of an application
 

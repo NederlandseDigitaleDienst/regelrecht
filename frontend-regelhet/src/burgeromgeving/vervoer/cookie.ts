@@ -23,7 +23,9 @@ export const vervoer: Vervoer = {
     };
   },
   async toegang() {
-    const ik = await cookieSessie.haal<Ik>('/api/ik').catch(() => null);
+    // `/api/ik` answers 401 without a session; ask whether there is one first.
+    const status = await cookieSessie.haal<{ authenticated: boolean }>('/auth/status').catch(() => null);
+    const ik = status?.authenticated ? await cookieSessie.haal<Ik>('/api/ik').catch(() => null) : null;
     return { binnen: !!ik?.burger, naam: ik ? (ik.naam ?? ik.sub) : null };
   },
   toegangScherm: () => import('../../inloggen/DigidSimulatieView.vue'),

@@ -2,20 +2,15 @@
 // The citizen's applications, as one list with a row per application, from
 // the dossier the server derives from the chronicles on every request (`GET
 // /api/dossier`). A row says what was applied for, when and where, how it
-// stands (`stand`: what answers it now), and how far the acts after its grant
-// are, in the words the case gives them (`na_toekenning`), such as "Uw kaart
-// ligt klaar.". The rows are made in gedeeld/dossier.ts, which the list over
-// every process of an organisation shares. Each row opens the application on a page one level deeper,
+// stands (`stand`: what answers it now). The rows are made in
+// gedeeld/dossier.ts. Each row opens the application on a page one level deeper,
 // whose back button returns to the list (StukPaneel.vue). What followed on it
 // opens from there: its decision, and every record in the timeline of the
 // application (gedeeld/TijdlijnLijst.vue, `GET /api/dossier/tijdlijn/{id}`), a
-// decision in BesluitPaneel.vue, a request of the policy in a sheet over the
-// page (gedeeld/VerzoekSheet.vue), anything else in StukPaneel.vue. The
+// decision in BesluitPaneel.vue, anything else in StukPaneel.vue. The
 // letter about a record, such as the acknowledgement of an application,
 // opens from its row in a bottom sheet over the page (gedeeld/BriefSheet.vue), and so
-// does a message from the list of messages. An
-// application about a grant, such as a duplicate, is a row of its own; the way
-// in to one stands on the page of the application whose grant it is about.
+// does a message from the list of messages.
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { leesbaar } from '@regelrecht/frontend-shared/chronolex/waarden';
@@ -39,7 +34,7 @@ import { useBurger } from './useBurger';
 const props = defineProps<{ id?: string }>();
 const route = useRoute();
 const router = useRouter();
-const { casus, vormen, dossier, stand: standVanDossier, vervolg, doorHetSysteem, verzoeken, fout, laden, laad } = useBurger();
+const { casus, vormen, dossier, stand: standVanDossier, fout, laden, laad } = useBurger();
 onMounted(laad);
 // The dossier and a decision in it are one screen, so going back to the
 // dossier after an objection keeps this component: load again on what was
@@ -77,7 +72,6 @@ const tijdlijnVan = (c: Casus) => ({
   teksten: vormen.value?.teksten,
   huidig: props.id,
   opent: (g: Gram) => () => void router.push({ name: 'stuk', params: { id: g.id } }),
-  verzoeken: verzoeken.value,
   bericht: (g: Gram) => (heeftBrief(g, standVanDossier.value, vormen.value?.berichten) ? () => openBrief(g) : undefined),
 });
 /** The letter about `g`, in a sheet over the page that is open. */
@@ -95,24 +89,19 @@ const ingediend = computed(() => {
 const heelDossier = computed<Dossier>(() => ({
   grammen: dossier.value,
   stand: standVanDossier.value,
-  vervolg: vervolg.value,
-  doorHetSysteem: doorHetSysteem.value,
-  verzoeken: verzoeken.value,
 }));
 
 /**
  * Every application in the dossier, as one row each: what was applied for,
- * when and where, how it stands, and how far the acts after its grant are.
- * What followed on it (an investigation, the decision, an objection) opens
- * from the application's own page; an application about its grant, such as
- * a duplicate, is a row of its own.
+ * when and where, and how it stands. What followed on it (an investigation,
+ * the decision, an objection) opens from the application's own page.
  */
 const aanvragen = computed(() => {
   const c = casus.value;
   if (!c) return [];
   return aanvragenVan(c, heelDossier.value).map((a) => ({
     ...a,
-    regel: [`${longDate(a.gram.recorded_on)} · ${celNaam(a.gram.recording_actor, c)}`, a.vervolg].filter(Boolean).join(' · '),
+    regel: `${longDate(a.gram.recorded_on)} · ${celNaam(a.gram.recording_actor, c)}`,
   }));
 });
 /**
@@ -128,7 +117,7 @@ const berichten = computed(() =>
     })
     .reverse(),
 );
-/** What the application of the address offers after its grant, for its own page. */
+/** The application of the address, for the name on its own page. */
 const huidige = computed(() => aanvragen.value.find((a) => a.gram.id === props.id));
 /** How the record of the address stands, an objection as well as an application. */
 const statusVanStuk = computed(() => {
@@ -143,7 +132,6 @@ const statusVanStuk = computed(() => {
 // the error keeps its place.
 const leeg = computed(() => !laden.value && !fout.value && aanvragen.value.length === 0);
 watch(leeg, (l) => (wijsDeWeg.value = l), { immediate: true });
-
 
 /** Whether the record of the address is a decision, which has a pane of its own. */
 const gekozenIsBesluit = computed(() => {
@@ -165,8 +153,6 @@ const gekozenIsBesluit = computed(() => {
       :vormen="vormen"
       :dossier="dossier"
       :stand="standVanDossier"
-      :vervolg="huidige?.vervolg"
-      :aanvragen="huidige?.aanvragen"
       :naam="huidige?.tekst"
       :status="statusVanStuk"
     >

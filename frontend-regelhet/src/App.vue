@@ -57,9 +57,7 @@ watch(
 );
 const rechten = computed<Tab['recht'][]>(() => [
   ...(ik.value?.klok_zetten ? (['klok_zetten'] as const) : []),
-  ...(ik.value?.partijen_invoeren ? (['partijen_invoeren'] as const) : []),
   ...(ik.value ? (['uitvoerder'] as const) : []),
-  ...(ik.value?.cellen.some((c) => c.gegevens_beheren) ? (['gegevens_beheren'] as const) : []),
 ]);
 </script>
 

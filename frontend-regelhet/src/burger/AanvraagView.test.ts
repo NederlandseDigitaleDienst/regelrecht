@@ -33,7 +33,7 @@ vi.mock('./api', () => ({
     casus: async () => ({ ...casus, ...casusErbij }),
     formulier: async () => ({ indieningen: { 'wet#1': vorm }, besluiten: {}, teksten: {}, ...vormenErbij }),
     ik: async () => null,
-    dossier: async () => ({ grammen: dossier(), stand: { rollen: { n: 'indiening', e: 'indiening' }, herroepen: {}, antwoorden }, vervolg: [] }),
+    dossier: async () => ({ grammen: dossier(), stand: { rollen: { n: 'indiening', e: 'indiening' }, herroepen: {}, antwoorden } }),
     tijdlijn: async () => null,
     indienen: (...a: unknown[]) => indienen(...(a as [])),
     systeemwaarden: (artikel: string, velden: Record<string, unknown>) => systeemwaarden(artikel, velden),
@@ -85,12 +85,11 @@ describe('AanvraagView', () => {
     expect(router.currentRoute.value.hash).toBe('');
   });
 
-  it('starts another application on an empty form, under the case\'s own article', async () => {
-    const { w, router } = await dienIn('/burger?artikel=wet%231&op=x#nieuwe-aanvraag');
+  it('starts another application on an empty form', async () => {
+    const { w, router } = await dienIn('/burger#nieuwe-aanvraag');
     await knop(w, 'Doe nog een aanvraag').trigger('click');
     await flushPromises();
     expect(router.currentRoute.value.hash).toBe('#nieuwe-aanvraag');
-    expect(router.currentRoute.value.query).toEqual({});
     expect(w.find('nldd-inline-dialog[variant="success"]').exists()).toBe(false);
     expect(w.find('form').exists()).toBe(true);
     expect(w.text()).not.toContain('Dagtekening');

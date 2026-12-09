@@ -13,8 +13,8 @@ export interface Tab {
   icoon: string;
   /** Other route names the tab is current on, such as a screen under it. */
   ook?: string[];
-  /** A right the account needs to see the tab. */
-  recht?: 'klok_zetten' | 'partijen_invoeren' | 'uitvoerder' | 'gegevens_beheren';
+  /** A right the account needs to see the tab: `klok_zetten` is an admin's. */
+  recht?: 'klok_zetten' | 'uitvoerder';
 }
 
 /** The primary action of a side, as a button in the shell's bar beside the account. */
