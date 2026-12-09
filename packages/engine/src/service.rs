@@ -6326,8 +6326,10 @@ impl LawExecutionService {
                 // RFC-039). Only where a declaration carries one; a value
                 // computed mid-expression has none, and version 1 does not
                 // infer one.
-                if let Some(ref ts) = input.type_spec {
-                    res_ctx.trace_set_type_spec(ts.clone());
+                if let Some(ts) =
+                    crate::trace::reported_type_spec(input.input_type, input.type_spec.as_ref())
+                {
+                    res_ctx.trace_set_type_spec(ts);
                 }
                 res_ctx.trace_set_message(format!(
                     "Resolving from SOURCE {}: {}",
