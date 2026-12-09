@@ -21,6 +21,8 @@ interface OperationLike {
   default?: unknown;
   date_of_birth?: unknown;
   reference_date?: unknown;
+  percentage?: unknown;
+  of?: unknown;
 }
 
 const COMPARISON_OPS = new Set([
@@ -64,8 +66,17 @@ export function findIncompleteOperation(raw: unknown): string | null {
     if ((value.date_of_birth ?? '') === '') return op;
     if ((value.reference_date ?? '') === '') return op;
   }
+  // PERCENTAGE_OF has two structural slots - both must be filled. Empty
+  // strings are the seed values from changeOperationType('PERCENTAGE_OF').
+  if (op === 'PERCENTAGE_OF') {
+    if ((value.percentage ?? '') === '') return op;
+    if ((value.of ?? '') === '') return op;
+  }
   // Recurse into structural slots
-  for (const child of [value.subject, value.value, value.default, value.date_of_birth, value.reference_date]) {
+  for (const child of [
+    value.subject, value.value, value.default, value.date_of_birth, value.reference_date,
+    value.percentage, value.of,
+  ]) {
     const inner = findIncompleteOperation(child);
     if (inner) return inner;
   }
