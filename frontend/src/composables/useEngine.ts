@@ -4,6 +4,7 @@
  * Provides the engine and helpers for loading laws and dependencies.
  */
 import { rawErrorText } from '../lib/userError';
+import { diagnosticsOf, type EngineDiagnostic } from '../lib/engineDiagnostics';
 import { ref, shallowReactive } from 'vue';
 import { apiFetchText } from '../lib/apiFetch';
 import { useCorpus } from '../corpus';
@@ -20,6 +21,8 @@ export interface EditorEngine extends GherkinEngine {
   loadLaw(yaml: string): string;
   /** Like `loadLaw`, but throws `{ error, diagnostics }` (lib/engineDiagnostics). */
   loadLawWithDiagnostics?(yaml: string): string;
+  /** What the type check warns about in a regelwerk without refusing it; loads nothing. */
+  lawWarnings?(yaml: string): unknown;
   unloadLaw(lawId: string): boolean;
   clearDataSources(): void;
   executeWithTrace(
@@ -233,6 +236,23 @@ async function loadLawYaml(
 }
 
 /**
+ * What the engine warns about in a regelwerk without refusing it, such as an
+ * output that ends in a division with no rounding. None from an engine
+ * without the call (a test stub), and none when the call fails: a warning is
+ * advice, and losing it must not stand in the way of the regelwerk.
+ */
+async function lawWarnings(yaml: string): Promise<EngineDiagnostic[]> {
+  const engine = await initEngine();
+  if (!engine.lawWarnings) return [];
+  try {
+    return diagnosticsOf({ diagnostics: engine.lawWarnings(yaml) });
+  } catch (e) {
+    console.warn('Could not read the warnings of the regelwerk:', e);
+    return [];
+  }
+}
+
+/**
  * Unload a law from the engine and forget its scope. Used when a
  * traject switch needs to flush a known dependency so the next
  * resolver call re-fetches from the new scope.
@@ -277,6 +297,8 @@ export function useEngine() {
     loadDependency,
     /** Load raw YAML into the engine */
     loadLawYaml,
+    /** The engine's warnings on raw YAML; loads nothing */
+    lawWarnings,
     /** Unload a single law from the engine */
     unloadLaw,
     /** Unload every tracked law - used on traject switch to flush stale deps */

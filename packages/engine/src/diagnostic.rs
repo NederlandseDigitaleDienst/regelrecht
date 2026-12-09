@@ -13,6 +13,7 @@
 //! record each. An error the engine still builds as a sentence comes out as
 //! one record that holds that sentence and no place.
 
+use crate::typecheck::Finding;
 use regelrecht_law_model::MarkingResolution;
 use serde::Serialize;
 use std::fmt;
@@ -143,6 +144,27 @@ pub struct Diagnostic {
 }
 
 impl Diagnostic {
+    /// A finding of the type check as a record, where `loaded` is the law
+    /// that was being loaded or checked: a finding in another law is one
+    /// about a law that reads it ([`DiagnosticKind::CrossLaw`]).
+    pub fn of_finding(finding: &Finding, loaded: &str) -> Self {
+        Self {
+            severity: finding.severity,
+            kind: if finding.law_id == loaded {
+                DiagnosticKind::TypeCheck
+            } else {
+                DiagnosticKind::CrossLaw
+            },
+            law_id: Some(finding.law_id.clone()),
+            article: Some(finding.article.clone()),
+            place: Some(finding.location.clone()),
+            position: None,
+            rule: Some(finding.rule.code().to_string()),
+            flagged: None,
+            message: finding.message.clone(),
+        }
+    }
+
     /// An error the check reports as a sentence only, with no law, article
     /// or place to go with it.
     pub fn unplaced(kind: DiagnosticKind, message: String) -> Self {
