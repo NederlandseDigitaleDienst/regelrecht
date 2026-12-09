@@ -5392,6 +5392,41 @@ impl LawExecutionService {
         Ok(filled)
     }
 
+    /// The values in `passed` that an article filling an open term of
+    /// `article` (`implements`) declares as a parameter and `article` does
+    /// not: the policies are those that apply with `passed`, as when the term
+    /// is resolved.
+    fn filler_parameters(
+        &self,
+        law: &ArticleBasedLaw,
+        article: &Article,
+        passed: &BTreeMap<String, Value>,
+        res_ctx: &ResolutionContext<'_>,
+    ) -> Result<BTreeMap<String, Value>> {
+        let host = res_ctx.host_of(&law.id, &article.number);
+        let date = res_ctx.reference_date();
+        let own = article.get_parameters();
+        let mut found = BTreeMap::new();
+        for term in article.get_open_terms().into_iter().flatten() {
+            let lookup = self.implementations_of(
+                &law.id,
+                &article.number,
+                term,
+                date,
+                passed,
+                host.as_deref(),
+            )?;
+            for (_, filler) in &lookup.implementations {
+                for (name, value) in Self::filter_parameters_for_article(filler, passed) {
+                    if !own.iter().any(|p| p.name == name) {
+                        found.insert(name, value);
+                    }
+                }
+            }
+        }
+        Ok(found)
+    }
+
     /// Note the caller's findings on the open terms of the policy that
     /// fills a term of `article` (`implements`), and so on: such a policy
     /// leaves a case to the authority with an open term of its own (RFC-048
@@ -6974,6 +7009,11 @@ impl LawExecutionService {
         // regulation did not fill it yet, is not passed, and the trace says
         // so.
         let declared = Self::filter_parameters_for_article(article, &passed);
+        // A policy that fills a term of the article reads the parameters of
+        // the article it fills, so a field of the decision value that such a
+        // policy declares, and the article not, is what the decision was
+        // taken on too: it goes along, as it went when the decision was taken.
+        let for_fillers = self.filler_parameters(target_law, article, &passed, res_ctx)?;
         let mut findings: BTreeMap<String, Value> = BTreeMap::new();
         let mut now_filled: Vec<String> = Vec::new();
         let filled = self.filled_terms(target_law, article, &passed, res_ctx)?;
@@ -7024,6 +7064,7 @@ impl LawExecutionService {
             .chain(given_findings.keys())
             .filter(|name| {
                 !declared.contains_key(*name)
+                    && !for_fillers.contains_key(*name)
                     && !findings.contains_key(*name)
                     && !nested.contains_key(*name)
                     && !now_filled.contains(*name)
@@ -7084,7 +7125,11 @@ impl LawExecutionService {
             );
         }
         // The article runs with both; the decision value keeps them apart.
-        let mut passed_on = declared.clone();
+        // The decision value keeps what a filling policy read among its
+        // fields, so a replay of it reads that too.
+        let mut fields = declared.clone();
+        fields.extend(for_fillers);
+        let mut passed_on = fields.clone();
         passed_on.extend(findings.clone());
 
         // The keys of a cross-law call, one per output computed, and one for
@@ -7214,7 +7259,7 @@ impl LawExecutionService {
                     .collect::<Result<BTreeMap<_, _>>>()?;
                 Value::Object(BTreeMap::from([
                     ("basis".to_string(), Value::String(target.clone())),
-                    ("fields".to_string(), Value::Object(declared)),
+                    ("fields".to_string(), Value::Object(fields)),
                     (
                         "findings".to_string(),
                         Value::Object(findings.into_iter().chain(applied).collect()),

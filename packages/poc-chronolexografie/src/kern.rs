@@ -850,9 +850,6 @@ pub fn vormen(corpus: &Corpus, cell: &Cellen, on: NaiveDate) -> Result<Value> {
         // value of it (`check`), for a caller that computes it as the
         // applicant types ([`controles`]).
         "controles": corpus.ui_spec.controles,
-        // Whether an applicant has one application at a time, per which
-        // fields, and what the portal then says (`single_open`).
-        "een_lopend": corpus.ui_spec.een_lopend,
         // Per form the text of the row that names what a record rests on
         // (`record_ground`).
         "grondslag": corpus.ui_spec.grondslag,
@@ -1636,7 +1633,6 @@ pub fn ui_spec_zonder_grond(corpus: &Corpus) -> Result<Vec<String>> {
     uit.extend(tabellen_zonder_lijst(corpus, on)?);
     uit.extend(controles_zonder_regel(corpus, on)?);
     uit.extend(vragen_zonder_grond(corpus, &corpus.cell()?, on)?);
-    uit.extend(crate::aanvraagregels::perioden_zonder_veld(corpus, on)?);
     uit.extend(crate::aanvraagregels::vormen_zonder_tekstveld(corpus, on)?);
     Ok(uit)
 }
@@ -6873,6 +6869,7 @@ mod tests {
                 "beleid_geneeskundig_advies_gemeente_wilgendaal",
                 "beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal",
                 "besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw",
+                "reductie_aanvraag_gehandicaptenparkeerkaart",
                 "reductie_geldige_gehandicaptenparkeerkaart",
                 "reductie_geneeskundig_advies",
                 "reductie_geneeskundig_onderzoek",
@@ -7454,6 +7451,54 @@ mod tests {
             "permanent_rolstoelgebonden": false,
             "ernstige_beperkingen_andere_dan_loopbeperkingen": false,
         }))
+    }
+
+    /// Art. 10 of the policy: an application that comes in while the
+    /// college has not decided on an earlier one of the same applicant is
+    /// recorded, and the decision on it refuses the card (art. 1). The
+    /// earlier one is decided as usual, and one that comes in after it is
+    /// taken as any other.
+    #[test]
+    fn parkeerkaart_application_while_an_earlier_one_waits_is_refused() {
+        let (corpus, mut cell) = kaart_onderzocht();
+        let eerste =
+            aanvragen(&corpus, &mut cell, &vb_aanvraag(&corpus), day("2026-10-13")).unwrap();
+        let tweede =
+            aanvragen(&corpus, &mut cell, &vb_aanvraag(&corpus), day("2026-10-14")).unwrap();
+        let op_tweede = besluiten(
+            &corpus,
+            &mut cell,
+            &tweede.id,
+            &vb_bevindingen(&corpus),
+            day("2026-10-15"),
+        )
+        .unwrap()
+        .besluit;
+        assert_eq!(
+            op_tweede.fields["eerdere_aanvraag_in_behandeling"],
+            json!(true)
+        );
+        assert_eq!(
+            op_tweede.outputs["gehandicaptenparkeerkaart_verstrekt"],
+            json!(false)
+        );
+        let op_eerste = besluiten(
+            &corpus,
+            &mut cell,
+            &eerste.id,
+            &vb_bevindingen(&corpus),
+            day("2026-10-20"),
+        )
+        .unwrap()
+        .besluit;
+        assert_eq!(
+            op_eerste.fields["eerdere_aanvraag_in_behandeling"],
+            json!(false)
+        );
+        assert_eq!(
+            op_eerste.outputs["gehandicaptenparkeerkaart_verstrekt"],
+            json!(true)
+        );
     }
 
     #[test]

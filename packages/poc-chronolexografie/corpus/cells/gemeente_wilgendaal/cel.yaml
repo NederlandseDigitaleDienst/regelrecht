@@ -6,7 +6,9 @@
 name: Het college van burgemeester en wethouders van de gemeente Wilgendaal
 category: college van burgemeester en wethouders
 # Welke antwoorden de cel geeft, en uit welke eigen reductie (reductions/,
-# RFC-048). Het derde hoort bij de bedrijfsparkeervergunning: hoeveel geldige
+# RFC-048). Of een aanvraag om een gehandicaptenparkeerkaart nog op een
+# besluit wacht, vraagt artikel 10 van het fictieve beleid
+# gehandicaptenparkeerkaart. Het vierde hoort bij de bedrijfsparkeervergunning: hoeveel geldige
 # vergunningen een bedrijf heeft (het fictieve beleid
 # bedrijfsparkeervergunning, artikel 2). Of het onderzoek plaatsvond en wat
 # het advies zegt (artikel 5 van het fictieve beleid
@@ -18,6 +20,7 @@ category: college van burgemeester en wethouders
 answers:
   aanvrager_heeft_geldige_gehandicaptenparkeerkaart: reductie_geldige_gehandicaptenparkeerkaart
   aanvrager_eerder_gehandicaptenparkeerkaart_verstrekt: reductie_geldige_gehandicaptenparkeerkaart
+  aanvrager_heeft_aanvraag_in_behandeling: reductie_aanvraag_gehandicaptenparkeerkaart
   aantal_geldige_bedrijfsparkeervergunningen: reductie_bedrijfsparkeervergunning
   bedrijfsparkeervergunning_geldig_op_peildatum: reductie_bedrijfsparkeervergunning
 # Wie een feit vastlegt dat het beleid van het college vereist (RFC-060). De

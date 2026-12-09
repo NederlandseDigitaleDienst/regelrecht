@@ -28,6 +28,7 @@ Feature: Het besluit op de aanvraag om een gehandicaptenparkeerkaart
   Scenario: Een bestuurder met een langdurige loopbeperking krijgt een kaart voor vijf jaar
     Given the following parameters:
       | bsn_aanvrager                                     | 999990020 |
+      | eerdere_aanvraag_in_behandeling                   | false |
       | kaart_als_bestuurder                              | true |
       | kaart_als_passagier                               | false |
       | besluit_datum                                     | 2026-10-20 |
@@ -55,6 +56,7 @@ Feature: Het besluit op de aanvraag om een gehandicaptenparkeerkaart
     # regeling noemt.
     Given the following parameters:
       | bsn_aanvrager                                     | 999990020 |
+      | eerdere_aanvraag_in_behandeling                   | false |
       | kaart_als_bestuurder                              | true |
       | kaart_als_passagier                               | false |
       | besluit_datum                                     | 2026-10-20 |
@@ -75,6 +77,7 @@ Feature: Het besluit op de aanvraag om een gehandicaptenparkeerkaart
   Scenario: Een passagier die niet afhankelijk is van de hulp van de bestuurder krijgt geen kaart
     Given the following parameters:
       | bsn_aanvrager                                     | 999990020 |
+      | eerdere_aanvraag_in_behandeling                   | false |
       | kaart_als_bestuurder                              | false |
       | kaart_als_passagier                               | true |
       | besluit_datum                                     | 2026-10-20 |
@@ -93,6 +96,7 @@ Feature: Het besluit op de aanvraag om een gehandicaptenparkeerkaart
   Scenario: Wie permanent rolstoelgebonden is, krijgt een kaart als bestuurder en als passagier
     Given the following parameters:
       | bsn_aanvrager                                     | 999990020 |
+      | eerdere_aanvraag_in_behandeling                   | false |
       | kaart_als_bestuurder                              | true |
       | kaart_als_passagier                               | true |
       | besluit_datum                                     | 2026-10-20 |
@@ -114,6 +118,7 @@ Feature: Het besluit op de aanvraag om een gehandicaptenparkeerkaart
     # Het fictieve beleid van de gemeente vult de bevoegdheid van lid 1 zo in.
     Given the following parameters:
       | bsn_aanvrager                                     | 999990020 |
+      | eerdere_aanvraag_in_behandeling                   | false |
       | kaart_als_bestuurder                              | true |
       | kaart_als_passagier                               | false |
       | besluit_datum                                     | 2026-10-20 |
@@ -131,9 +136,34 @@ Feature: Het besluit op de aanvraag om een gehandicaptenparkeerkaart
     Then output "kaart_vermeldt_passagier" is false
     Then output "kaart_geldig_tot" is absent
 
+  Scenario: Op een aanvraag die binnenkwam terwijl een eerdere liep, verstrekt het college geen kaart
+    # Artikel 10 van het fictieve beleid stelt bij ontvangst vast dat een
+    # eerdere aanvraag van de aanvrager in behandeling was; het besluit neemt
+    # dat over uit de aanvraag. Of de aanvrager een geldige kaart heeft,
+    # vraagt het beleid dan niet meer.
+    Given the following parameters:
+      | bsn_aanvrager                                     | 999990020 |
+      | eerdere_aanvraag_in_behandeling                   | true |
+      | kaart_als_bestuurder                              | true |
+      | kaart_als_passagier                               | false |
+      | besluit_datum                                     | 2026-10-20 |
+      | dagtekening                                       | 2026-10-12 |
+    Given the following findings:
+      | langdurige_loopbeperking_volgens_college                          | true |
+      | continu_afhankelijk_van_hulp_bestuurder_volgens_college           | false |
+      | permanent_rolstoelgebonden_volgens_college                        | false |
+      | ernstige_beperkingen_andere_dan_loopbeperkingen_volgens_college   | false |
+    When I evaluate outputs "gehandicaptenparkeerkaart_verstrekt, kaart_vermeldt_bestuurder, kaart_vermeldt_passagier, kaart_geldig_tot" of "besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw"
+    Then the execution succeeds
+    Then output "gehandicaptenparkeerkaart_verstrekt" is false
+    Then output "kaart_vermeldt_bestuurder" is false
+    Then output "kaart_vermeldt_passagier" is false
+    Then output "kaart_geldig_tot" is absent
+
   Scenario: De geldigheidsduur loopt vijf jaar vanaf de dag van afgifte, ook over een schrikkeldag
     Given the following parameters:
       | bsn_aanvrager                                     | 999990020 |
+      | eerdere_aanvraag_in_behandeling                   | false |
       | kaart_als_bestuurder                              | true |
       | kaart_als_passagier                               | false |
       | besluit_datum                                     | 2027-03-01 |
@@ -152,6 +182,7 @@ Feature: Het besluit op de aanvraag om een gehandicaptenparkeerkaart
   Scenario: Een kaart afgegeven op 29 februari is geldig tot en met 28 februari vijf jaar later
     Given the following parameters:
       | bsn_aanvrager                                     | 999990020 |
+      | eerdere_aanvraag_in_behandeling                   | false |
       | kaart_als_bestuurder                              | true |
       | kaart_als_passagier                               | false |
       | besluit_datum                                     | 2028-02-29 |
@@ -170,6 +201,7 @@ Feature: Het besluit op de aanvraag om een gehandicaptenparkeerkaart
   Scenario: Wie als bestuurder en als passagier vraagt en maar voor een in aanmerking komt, krijgt alleen die letter
     Given the following parameters:
       | bsn_aanvrager                                     | 999990020 |
+      | eerdere_aanvraag_in_behandeling                   | false |
       | kaart_als_bestuurder                              | true |
       | kaart_als_passagier                               | true |
       | besluit_datum                                     | 2026-10-20 |
@@ -194,6 +226,7 @@ Feature: Het besluit op de aanvraag om een gehandicaptenparkeerkaart
     # beleid): zonder antwoord was er geen onderzoek, en weigert het college.
     Given the following parameters:
       | bsn_aanvrager                                     | 999990020 |
+      | eerdere_aanvraag_in_behandeling                   | false |
       | kaart_als_bestuurder                              | true |
       | kaart_als_passagier                               | false |
       | besluit_datum                                     | 2031-10-20 |
@@ -216,6 +249,7 @@ Feature: Het besluit op de aanvraag om een gehandicaptenparkeerkaart
     # plaatsvond, vraagt de engine dan niet.
     Given the following parameters:
       | bsn_aanvrager                                     | 999990020 |
+      | eerdere_aanvraag_in_behandeling                   | false |
       | kaart_als_bestuurder                              | true |
       | kaart_als_passagier                               | false |
       | besluit_datum                                     | 2031-10-20 |
@@ -240,6 +274,7 @@ Feature: Het besluit op de aanvraag om een gehandicaptenparkeerkaart
     # Artikel 2, tweede lid, onder b.
     Given the following parameters:
       | bsn_aanvrager                                     | 999990020 |
+      | eerdere_aanvraag_in_behandeling                   | false |
       | kaart_als_bestuurder                              | true |
       | kaart_als_passagier                               | false |
       | besluit_datum                                     | 2031-10-20 |
@@ -264,6 +299,7 @@ Feature: Het besluit op de aanvraag om een gehandicaptenparkeerkaart
     # nooit eerder een kaart: lid 2 staat het niet toe, en lid 1 geldt.
     Given the following parameters:
       | bsn_aanvrager                                     | 999990020 |
+      | eerdere_aanvraag_in_behandeling                   | false |
       | kaart_als_bestuurder                              | true |
       | kaart_als_passagier                               | false |
       | besluit_datum                                     | 2031-10-20 |

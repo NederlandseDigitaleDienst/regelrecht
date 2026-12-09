@@ -2489,3 +2489,58 @@ fn a_finding_on_a_policys_own_term_the_call_does_not_reach_is_dropped_quietly() 
         "{trace}"
     );
 }
+
+/// A policy that fills the ground from a field of the decision the law does
+/// not declare, such as what a hook concluded when the application came in.
+const KORT_BELEID_VELD: &str = r#"
+$id: beleid_kort
+regulatory_layer: UITVOERINGSBELEID
+publication_date: '2025-01-01'
+valid_from: '2025-01-01'
+url: https://example.invalid/beleid-kort
+articles:
+  - number: '1'
+    text: Bij een eerdere aanvraag die nog loopt, is er geen grond.
+    machine_readable:
+      implements:
+        - {law: wet_kort, article: '1', open_term: grond_aanwezig}
+      execution:
+        parameters:
+          - {name: eerdere_loopt, type: boolean}
+        output:
+          - {name: grond_aanwezig, type: boolean}
+        actions:
+          - output: grond_aanwezig
+            value: {operation: NOT, value: $eerdere_loopt}
+"#;
+
+#[test]
+fn a_call_anew_passes_the_field_a_policy_filling_a_term_reads() {
+    let mut service = LawExecutionService::new();
+    service.load_law(KORT).unwrap();
+    service.load_law(KORT_BELEID_VELD).unwrap();
+    for eerdere in [true, false] {
+        let besluit = json!({
+            "basis": "wet_kort#1",
+            "taken_on": "wet_kort#1",
+            "fields": {"dagen": 5, "eerdere_loopt": eerdere},
+            "findings": {},
+            "outputs": {"verleend": !eerdere},
+        });
+        let result = service
+            .evaluate_law_with_trace_and_findings(
+                "wet_kort",
+                &["heroverwogen"],
+                params(json!({ "besluit": besluit })),
+                params(json!({})),
+                DATE,
+            )
+            .unwrap();
+        let value = serde_json::to_value(&result.outputs["heroverwogen"]).unwrap();
+        assert_eq!(value["outputs"]["verleend"], json!(!eerdere), "{eerdere}");
+        // The new decision value keeps it, so a replay reads it too.
+        assert_eq!(value["fields"]["eerdere_loopt"], json!(eerdere));
+        let trace = result.trace.as_ref().unwrap().render_box_drawing();
+        assert!(!trace.contains("does not declare eerdere_loopt"), "{trace}");
+    }
+}

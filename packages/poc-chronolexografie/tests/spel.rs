@@ -1687,6 +1687,23 @@ fn a_fact_another_authority_establishes_is_its_work_while_the_requiring_cell_wai
     assert!(open_work(&forms, "ggd_wilgendaal").is_empty());
 }
 
+/// An application that comes in while an earlier one of the same applicant
+/// waits for a decision is recorded, but the policy asks no advice on it
+/// (art. 9 and 10 of the fictional policy): the GGD gets one request.
+#[test]
+fn an_application_while_an_earlier_one_waits_asks_no_advice() {
+    let mut spel = spel_met("gehandicaptenparkeerkaart");
+    let casus = spel.casus().unwrap();
+    let application = map(common::voorbeeld(&casus, "aanvraag"));
+    let first = spel.aanvragen(&application, dag("2026-10-13")).unwrap();
+    let second = spel.aanvragen(&application, dag("2026-10-14")).unwrap();
+    assert_ne!(first["id"], second["id"]);
+    let forms = spel.vormen(dag("2026-10-14")).unwrap();
+    let work = open_work(&forms, "ggd_wilgendaal");
+    assert_eq!(work.len(), 1, "{work:?}");
+    assert_eq!(work[0]["record"], first["id"]);
+}
+
 #[test]
 fn an_application_without_the_value_a_requirement_needs_requires_nothing() {
     let mut spel = spel_met("gehandicaptenparkeerkaart");
@@ -1790,7 +1807,16 @@ fn a_fact_that_matches_two_requests_names_the_one_it_answers() {
     let casus = spel.casus().unwrap();
     let bsn = voorbeeld_bsn(&casus).to_string();
     let application = map(common::voorbeeld(&casus, "aanvraag"));
-    spel.aanvragen(&application, dag("2026-10-13")).unwrap();
+    // Two requests about one applicant: the first application is decided
+    // on without the advice, which stays asked, before the second comes in
+    // (an application while the first waits asks none).
+    let first = spel.aanvragen(&application, dag("2026-10-13")).unwrap();
+    spel.besluiten(
+        first["id"].as_str().unwrap(),
+        &map(common::voorbeeld(&casus, "bevindingen")),
+        dag("2026-10-13"),
+    )
+    .unwrap();
     let second = spel.aanvragen(&application, dag("2026-10-14")).unwrap();
     let mut fields = findings("2026-10-16");
     fields.insert("bsn_aanvrager".into(), json!(bsn));

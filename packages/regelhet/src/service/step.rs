@@ -10,7 +10,6 @@ use regelrecht_poc_chronolexografie::kern::{
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use super::login::login_field;
 use super::to_value;
 
 /// A submission under `artikel` (the case's own article when absent),
@@ -136,14 +135,6 @@ impl Submit {
                 on,
             )?;
             fields.extend(filled);
-        }
-        // One application at a time, where the UI spec says so
-        // (`single_open`): checked on the chronicles the step runs on, so two
-        // requests at once do not both get through.
-        if corpus.ui_spec.een_lopend.is_some() {
-            let applicant =
-                login_field(corpus).map_err(|e| regelrecht_cel::Error::Setup(e.to_string()))?;
-            aanvraagregels::een_tegelijk(corpus, cellen, article, &applicant, &fields)?;
         }
         // A step keeps its kind: who may take it depends on it.
         let what = Recording::of(article, &fields)
