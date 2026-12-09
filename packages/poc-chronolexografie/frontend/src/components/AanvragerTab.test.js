@@ -6,15 +6,19 @@ import { createApp, nextTick } from 'vue';
 // of this file (`kroniek`), which the page fetches again after the step.
 // Nothing is prefilled, so the form asks no source.
 const kroniek = [];
+// What the cell adds to its forms after a step, such as what a record waits for.
+let vormenErbij = {};
 vi.mock('../api.js', () => ({
   api: {
     voorinvullen: async () => ({}),
     record: async (reference, fields, date) => {
-      kroniek.push({ id: `aanvr${kroniek.length}`, kind: 'AANVRAAG', basis: reference, recorded_on: date, fields });
-      return {};
+      const g = { id: `0000aanvr${kroniek.length}`, kind: 'AANVRAAG', basis: reference, recorded_on: date, recording_actor: 'voorbeeld_autoriteit', fields };
+      kroniek.push(g);
+      return g;
     },
+    watVolgt: async () => ({ laatste_dag: '2026-03-07' }),
     kroniek: async () => ({ grammen: [...kroniek], andere: [] }),
-    vormen: async () => ({ indieningen: { 'voorbeeldwet#1': vormen(KEUZE).aanvraag }, besluiten: {} }),
+    vormen: async () => ({ indieningen: { 'voorbeeldwet#1': vormen(KEUZE).aanvraag }, besluiten: {}, ...vormenErbij }),
     bewaren: async () => ({}),
   },
 }));
@@ -46,6 +50,7 @@ const casus = {
   besluit: 'voorbeeldwet#2',
   beslissing_op_bezwaar: 'algemene_wet_bestuursrecht#7:11',
   uitkomst: 'verleend',
+  indieningen: [{ artikel: 'voorbeeldwet#1', besluit: 'voorbeeldwet#2', cel: 'voorbeeld_autoriteit', cel_naam: 'Voorbeeldautoriteit', soort: 'AANVRAAG' }],
   // A scenario of lines only has no guide, so every form starts from the
   // example values (scenarioInvoer.js): it is at an application step all along.
   scenarios: [{ naam: 'Alleen tekst', stappen: ['De aanvrager vraagt nog eens aan.'] }],
@@ -101,6 +106,7 @@ beforeEach(() => {
     fout: '',
   });
   kroniek.length = 0;
+  vormenErbij = {};
   wisSessie(casus.id);
 });
 
@@ -234,12 +240,18 @@ describe('the choice under Ingelogd als, in a case without a login step', () => 
     await new Promise((r) => setTimeout(r));
     await nextTick();
   };
+  /** From the confirmation after a submission back to the form and Mijn aanvragen. */
+  const naarAanvragen = async () => {
+    el.querySelector('nldd-button[text="Naar mijn aanvragen"]').click();
+    for (let i = 0; i < 3; i++) await nextTick();
+  };
 
   it('stays after a submit, so the form closes on the application of whoever chose', async () => {
     state.vormen = vormen(KEUZE);
     await mount();
     await kies('99970011');
     await indienen();
+    await naarAanvragen();
     expect(kroniek.map((a) => a.fields.kvk_nummer)).toEqual(['99970011']);
     expect(el.querySelector('nldd-simple-section select').value).toBe('99970011');
     expect(knoppen()).not.toContain('Aanvraag indienen');
@@ -264,6 +276,7 @@ describe('the choice under Ingelogd als, in a case without a login step', () => 
 
     // Submitted, a number that is no choice does not become the login.
     await indienen();
+    await naarAanvragen();
     expect(kroniek.map((a) => a.fields.kvk_nummer)).toEqual(['22222222']);
     expect(el.querySelector('nldd-simple-section select').value).toBe('99970011');
   });
@@ -309,5 +322,61 @@ describe('a scenario at an application step', () => {
     await mount();
     expect(knoppen()).toContain('Aanvraag indienen');
     expect(knoppen()).not.toContain('Nieuwe aanvraag');
+  });
+});
+
+describe('the confirmation after a submission', () => {
+  const indienen = async () => {
+    el.querySelector('nldd-button[text="Aanvraag indienen"]').click();
+    for (let i = 0; i < 10; i++) await nextTick();
+    await new Promise((r) => setTimeout(r));
+    await nextTick();
+  };
+  const stappen = () =>
+    [...el.querySelectorAll('nldd-list[accessible-label="Wat er nu gebeurt"] nldd-list-item')].map((r) => [
+      r.querySelector('nldd-step-cell').getAttribute('status'),
+      r.querySelector('nldd-text-cell').getAttribute('text'),
+      r.querySelector('nldd-text-cell').getAttribute('supporting-text'),
+    ]);
+
+  it('takes the place of the form: what happened as the focused h1, the reference, what happens now and one way on', async () => {
+    state.vormen = vormen(KEUZE);
+    vormenErbij = { eigen: { waiting_for: [{ fact: 'beleid#5#advies_uitgebracht', record: '0000aanvr0', authority: 'de adviesdienst', cell: null }] } };
+    await mount();
+    await indienen();
+    const kop = el.querySelector('h1');
+    expect(kop.textContent).toBe('Voorbeeldautoriteit heeft je aanvraag ontvangen');
+    expect(document.activeElement).toBe(kop);
+    expect(el.querySelector('nldd-text').getAttribute('text')).toBe(
+      'Je kenmerk is 00aanvr0. Je diende je aanvraag in op 10 januari 2026; dat is de dagtekening.',
+    );
+    expect(stappen()).toEqual([
+      ['past', 'Aanvraag ontvangen', '10 januari 2026 · Voorbeeldautoriteit'],
+      ['current', 'Advies uitgebracht', 'Aan zet: de adviesdienst'],
+      ['future', 'Besluit op je aanvraag', 'Aan zet: Voorbeeldautoriteit'],
+    ]);
+    expect(knoppen()).toEqual(['Naar mijn aanvragen']);
+    expect(document.title).toMatch(/^Aanvraag ontvangen\b/);
+    expect(el.querySelector('nldd-one-half-one-half-section')).toBeNull();
+  });
+
+  it('names the last day to decide where the UI spec names the outcome that holds it', async () => {
+    state.vormen = vormen(KEUZE);
+    vormenErbij = { uiterste_datum: 'laatste_dag' };
+    await mount();
+    await indienen();
+    expect(stappen().at(-1)).toEqual(['current', 'Besluit op je aanvraag', 'Aan zet: Voorbeeldautoriteit · Uiterlijk op 7 maart 2026']);
+  });
+
+  it('goes back to the form and Mijn aanvragen, with the page title as it was', async () => {
+    state.vormen = vormen(KEUZE);
+    const titel = document.title;
+    await mount();
+    await indienen();
+    el.querySelector('nldd-button[text="Naar mijn aanvragen"]').click();
+    for (let i = 0; i < 3; i++) await nextTick();
+    expect(el.querySelector('h1')).toBeNull();
+    expect(el.querySelector('nldd-one-half-one-half-section')).not.toBeNull();
+    expect(document.title).toBe(titel);
   });
 });

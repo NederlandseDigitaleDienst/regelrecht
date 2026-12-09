@@ -7,7 +7,9 @@
 // beroep een indiening bij de rechtbank met een afschrift ervan (RFC-053).
 // Of ze ontvankelijk zijn, beslist de wet, niet deze pagina. Een formulier
 // staat ingevuld zolang je een scenario volgt (scenarioInvoer.js).
-import { computed, nextTick, ref, watch } from 'vue';
+// After a submission the tab shows the confirmation of it instead (ontvangen.js),
+// until the applicant goes on to Mijn aanvragen.
+import { computed, nextTick, onUnmounted, ref, watch } from 'vue';
 import { api } from '../api.js';
 import { awb } from '../awb.js';
 import { beroepApi } from '../beroep.js';
@@ -17,6 +19,7 @@ import {
   bezwaarBasis,
   dossier,
   geldendBesluit,
+  hoofdletter,
   inBehandeling,
   isBesluit,
   kort,
@@ -51,7 +54,9 @@ import {
   nietIngelogdTekst,
 } from '../inlogstap.js';
 import { inlogScherm, keuzeVan, sessieVan, wisSessie, zetKeuze } from '../sessie.js';
+import { ontvangenKop, ontvangenStappen, ontvangenTekst, soortVan } from '../ontvangen.js';
 import ArtikelLink from './ArtikelLink.vue';
+import IndieningBevestiging from '@regelrecht/frontend-shared/components/IndieningBevestiging.vue';
 import VeldInvoer from '@regelrecht/frontend-shared/components/chronolex/VeldInvoer.vue';
 import FormShell from '@regelrecht/frontend-shared/components/FormShell.vue';
 
@@ -210,9 +215,51 @@ async function openNieuweAanvraag() {
   formulierVelden.value?.querySelector(VELD)?.focus();
 }
 
+// What was just submitted, which the tab confirms (ontvangen.js), with the last
+// day to decide on it where the UI spec names the outcome that holds it.
+const ontvangen = ref(null);
+const uiterste = ref(undefined);
+const uitersteGeladen = ref(false);
+async function bevestig(g) {
+  uiterste.value = undefined;
+  uitersteGeladen.value = false;
+  ontvangen.value = g;
+  const naam = state.vormen?.uiterste_datum;
+  try {
+    if (naam) uiterste.value = (await api.watVolgt(g.id))?.[naam];
+  } catch {
+    // Without the day the decision stands in the list without one.
+  } finally {
+    uitersteGeladen.value = true;
+  }
+}
+const ontvangenStappenNu = computed(() =>
+  ontvangen.value && uitersteGeladen.value
+    ? ontvangenStappen(ontvangen.value, state.casus, state.vormen, uiterste.value)
+    : null,
+);
+// The outcome in front of the page title while the confirmation shows; the
+// title as it was when the confirmation came is what returns.
+let titel = null;
+watch(ontvangen, (g, eerder) => {
+  if (g && !eerder) titel = document.title;
+  if (titel === null) return;
+  document.title = g ? [`${hoofdletter(soortVan(g))} ontvangen`, titel].filter(Boolean).join(' · ') : titel;
+  if (!g) titel = null;
+});
+onUnmounted(() => {
+  if (titel !== null) document.title = titel;
+});
+// Another case or a scenario that begins anew takes the record away, and with
+// it what the confirmation says.
+watch([() => state.casus?.id, () => state.begonnen], () => {
+  ontvangen.value = null;
+});
+
 async function indienen() {
   const door = wie.value;
-  if (await stap(() => awb.aanvragen(zonderLeeg(aanvraag.value), state.datum))) {
+  const g = await stap(() => awb.aanvragen(zonderLeeg(aanvraag.value), state.datum));
+  if (g) {
     // Who applied stays logged in once the form starts empty again; a number
     // typed in the form that is no choice of the login leaves the choice be.
     if (inloggen.value && !inlogstap.value && (door === undefined || gekozen(inloggen.value, door))) {
@@ -220,6 +267,7 @@ async function indienen() {
     }
     aanvraagVorm.wis('aanvraag');
     nieuweAanvraag.value = false;
+    await bevestig(g);
   }
 }
 
@@ -281,15 +329,25 @@ async function indienenTegen() {
   if (ok) {
     indieningVorm.wis(besluit.id);
     tegen.value = null;
+    await bevestig(ok);
   }
 }
 
 </script>
 
 <template>
+  <nldd-simple-section v-if="ontvangen">
+    <IndieningBevestiging
+      :kop="ontvangenKop(ontvangen)"
+      :tekst="ontvangenTekst(ontvangen)"
+      :stappen="ontvangenStappenNu"
+      :actie="{ tekst: 'Naar mijn aanvragen' }"
+      @actie="ontvangen = null"
+    />
+  </nldd-simple-section>
   <!-- Logging in comes first, on its own: it holds for the new application
        and for the ones made before alike. -->
-  <nldd-simple-section v-if="inloggen">
+  <nldd-simple-section v-if="inloggen && !ontvangen">
     <nldd-container max-width="560px">
       <nldd-card>
         <nldd-container padding="16">
@@ -331,7 +389,7 @@ async function indienenTegen() {
 
   <!-- The form on the left, what was submitted on the right; on a narrow
        screen Mijn aanvragen falls below the form. -->
-  <nldd-one-half-one-half-section>
+  <nldd-one-half-one-half-section v-if="!ontvangen">
     <nldd-container slot="left" gap="16">
       <nldd-title heading-level="2" size="display-3" :text="`Aanvraag: ${state.casus.titel.toLowerCase()}`">
         <p slot="supporting-text">

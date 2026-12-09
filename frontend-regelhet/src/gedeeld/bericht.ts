@@ -10,7 +10,7 @@
 import { isUnknown } from '@regelrecht/frontend-shared';
 import { longDate } from './datum';
 import { kaalSchermveld, stukWaarde } from './formulier';
-import { artikelNaam, isBesluit, rolVan } from './keten';
+import { artikelNaam, isBesluit, kenmerk, rolVan } from './keten';
 import type { Berichtenspec, Berichtplek, Gram, Puntvorm, Rol, Sleutelbron, Stand, Template, Templatedeel, Uitvoeruitleg, Vormen, Waarom } from './types';
 
 /** One step of the chain of a decision, as `waarom` gives it. */
@@ -457,7 +457,7 @@ export function maakBericht(template: Template, b: Berichtbronnen, spec?: Berich
     ondertekenaar: rol,
     geadresseerde,
     datum: longDate(gram.recorded_on),
-    kenmerk: gram.id.slice(0, 8).toUpperCase(),
+    kenmerk: kenmerk(gram),
     aanhef: template.aanhef,
     slot: template.slot,
     status: b.concept ? 'concept' : 'vastgesteld',

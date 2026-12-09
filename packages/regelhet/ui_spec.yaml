@@ -164,6 +164,16 @@ elements:
         label: Duur van die termijn in weken
       - name: motivering_vereist
         label: Het besluit moet gemotiveerd worden
+  # De laatste dag om op een aanvraag te beslissen: de uitkomst van de haak
+  # van de Awb op de aanvraag (de redelijke termijn, artikel 4:13). Het
+  # besluitscherm noemt haar in zijn kop, de pagina na het indienen bij het
+  # besluit onder "Wat er nu gebeurt".
+  - id: UI7
+    element: beslistermijn
+    deadline: redelijke_beslistermijn_einddatum
+    fields:
+      - name: redelijke_beslistermijn_einddatum
+        label: Uiterste dag voor het besluit
   # De aanvraag om een duplicaat van een kaart die kwijt is (artikel 52 van
   # het BABW). Burgerservicenummer, naam, dagtekening en ondertekening vult
   # het systeem zoals bij de aanvraag (UI1); de burger vult de rest.

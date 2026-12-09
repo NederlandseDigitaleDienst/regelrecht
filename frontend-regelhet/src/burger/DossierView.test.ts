@@ -80,10 +80,10 @@ describe('the dossier', () => {
     dossier.mockReset().mockResolvedValueOnce([aanvraag]).mockResolvedValueOnce([aanvraag, besluit, bezwaar]);
     const { w, router } = await toon('/burger');
     expect(dossier).toHaveBeenCalledTimes(1);
-    await router.push({ name: 'dossier', query: { ingediend: 'BEZWAAR' } });
+    await router.push({ name: 'ontvangen', params: { ontvangen: 'c' } });
     await flushPromises();
     expect(dossier).toHaveBeenCalledTimes(2);
-    expect(w.find('nldd-banner').attributes('text')).toBe('Uw bezwaar is ingediend');
+    expect(w.find('h1').text()).toBe('We hebben uw bezwaar ontvangen');
   }, 20_000);
 
   it('shows one row per application, with how it stands, that opens the application alone', async () => {

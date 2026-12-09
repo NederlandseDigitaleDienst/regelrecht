@@ -155,7 +155,8 @@
 //! An element may carry `deadline: <outcome>`: the outcome that holds the last
 //! day to decide on a submission, such as the end of the term of Awb 4:13
 //! ([`UiSpec::uiterste_datum`]). The screen on which a decision is taken names
-//! that day and today in its heading. One outcome at most over every element.
+//! that day and today in its heading, and the page after a submission names it
+//! beside the decision still to come. One outcome at most over every element.
 //!
 //! An element may carry `known_first: true`: the application form shows what
 //! is already known (what the system fills and what a source prefills) above

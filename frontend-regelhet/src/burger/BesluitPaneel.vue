@@ -127,9 +127,10 @@ async function indienen() {
   if (!k || !b) return;
   await voer(
     (sleutel) => burgerApi.indienen({ artikel: k.artikel, op: b.id, velden: zonderLeeg(waarden.value) }, sleutel),
-    async () => {
+    // The page after a submission confirms it, with what happens now (OntvangenPaneel.vue).
+    async (g) => {
       open.value = false;
-      await router.push({ name: 'dossier', query: { ingediend: k.soort } });
+      await router.push({ name: 'ontvangen', params: { ontvangen: g.id } });
     },
   );
 }

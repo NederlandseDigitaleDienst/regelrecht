@@ -149,6 +149,9 @@ export const api = {
   // The page keeps who is logged in; the cell does not (sessie.js).
   inloggen: (gebruikersnaam, wachtwoord, datum, dienst = null) =>
     roep((p) => p.inloggen(gebruikersnaam, wachtwoord, datum, dienst ?? undefined)),
+  // What follows from the submission `id`: the outputs of the article that
+  // established it and of the hooks on it, such as the last day to decide.
+  watVolgt: (id) => roep((p) => p.watVolgt(id)),
   logboek: () => roep((p) => p.logboek()),
   reset: () => roep((p) => p.reset()),
   // Het spel tot nu toe (de casus en de kroniek van elke cel), om een

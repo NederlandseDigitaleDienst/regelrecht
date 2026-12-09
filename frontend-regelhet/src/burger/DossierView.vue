@@ -10,10 +10,10 @@
 // decision in BesluitPaneel.vue, anything else in StukPaneel.vue. The
 // letter about a record, such as the acknowledgement of an application,
 // opens from its row in a bottom sheet over the page (gedeeld/BriefSheet.vue), and so
-// does a message from the list of messages.
+// does a message from the list of messages. What the citizen just submitted
+// shows on a page of its own (OntvangenPaneel.vue), with the timeline of it.
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { leesbaar } from '@regelrecht/frontend-shared/chronolex/waarden';
 import { longDate } from '../gedeeld/datum';
 import { aanvraagStand, aanvragen as aanvragenVan } from '../gedeeld/dossier';
 import type { Dossier } from '../gedeeld/dossier';
@@ -28,27 +28,29 @@ import AanvraagView from './AanvraagView.vue';
 import { AANVRAAG, AANVRAAG_WETTEN } from './routes';
 import { burgerApi } from './api';
 import BesluitPaneel from './BesluitPaneel.vue';
+import OntvangenPaneel from './OntvangenPaneel.vue';
 import StukPaneel from './StukPaneel.vue';
 import { useBurger } from './useBurger';
 
-const props = defineProps<{ id?: string }>();
+/** `id`: the record open beside the dossier; `ontvangen`: what the citizen just submitted. */
+const props = defineProps<{ id?: string; ontvangen?: string }>();
 const route = useRoute();
 const router = useRouter();
 const { casus, vormen, dossier, stand: standVanDossier, fout, laden, laad } = useBurger();
 onMounted(laad);
-// The dossier and a decision in it are one screen, so going back to the
-// dossier after an objection keeps this component: load again on what was
+// The dossier, a record in it and the page after a submission are one
+// screen, so going to that page keeps this component: load again on what was
 // submitted, or the new record would not show.
-watch(() => route.query.ingediend, (soort) => soort && laad());
+watch(() => props.ontvangen, (id) => id && laad());
 
-// The timeline of the application the chosen record belongs to, again when
-// another record is chosen or the dossier loads anew. Only the answer to the
-// last request counts.
+// The timeline of the application the chosen record belongs to, or of what
+// was just submitted, again when another record is chosen or the dossier
+// loads anew. Only the answer to the last request counts.
 const tijdlijn = ref<Tijdlijn | null>(null);
 const tijdlijnFout = ref('');
 let tijdlijnVraag = 0;
 watch(
-  () => [props.id, laden.value] as const,
+  () => [props.id ?? props.ontvangen, laden.value] as const,
   async ([id, bezig], vorige) => {
     if (id !== vorige?.[0]) tijdlijn.value = null;
     if (!id || bezig) return;
@@ -76,14 +78,6 @@ const tijdlijnVan = (c: Casus) => ({
 });
 /** The letter about `g`, in a sheet over the page that is open. */
 const openBrief = (g: Gram) => void router.push({ path: route.path, query: route.query, hash: berichtHash(g.id) });
-
-/** What the citizen just submitted, as its kind in words, from the address. */
-const ingediend = computed(() => {
-  const soort = route.query.ingediend;
-  // Only a kind the case knows: the address does not get to say what was submitted.
-  const bekend = typeof soort === 'string' && casus.value?.indieningen.some((i) => i.soort === soort);
-  return bekend ? leesbaar(soort.toLowerCase()) : '';
-});
 
 /** The dossier as one value, for the rows made of it (gedeeld/dossier.ts). */
 const heelDossier = computed<Dossier>(() => ({
@@ -143,7 +137,16 @@ const gekozenIsBesluit = computed(() => {
 
 <template>
   <template v-if="!leeg">
-    <BesluitPaneel v-if="id && casus && gekozenIsBesluit" :id="id" :casus="casus" :vormen="vormen" :dossier="dossier" :stand="standVanDossier">
+    <OntvangenPaneel
+      v-if="ontvangen && casus && !laden"
+      :id="ontvangen"
+      :casus="casus"
+      :vormen="vormen"
+      :dossier="dossier"
+      :tijdlijn="tijdlijn"
+      :tijdlijn-fout="tijdlijnFout"
+    />
+    <BesluitPaneel v-else-if="id && casus && gekozenIsBesluit" :id="id" :casus="casus" :vormen="vormen" :dossier="dossier" :stand="standVanDossier">
       <template #naast><TijdlijnLijst v-bind="tijdlijnVan(casus)" /></template>
     </BesluitPaneel>
     <StukPaneel
@@ -158,7 +161,7 @@ const gekozenIsBesluit = computed(() => {
     >
       <template #naast><TijdlijnLijst v-bind="tijdlijnVan(casus)" /></template>
     </StukPaneel>
-    <nldd-page v-else-if="id" landmarks="page">
+    <nldd-page v-else-if="id || ontvangen" landmarks="page">
       <nldd-simple-section>
         <nldd-activity-indicator text="Het stuk laden" show-text></nldd-activity-indicator>
       </nldd-simple-section>
@@ -171,14 +174,6 @@ const gekozenIsBesluit = computed(() => {
         <nldd-activity-indicator v-if="laden" text="Uw aanvragen laden" show-text></nldd-activity-indicator>
         <nldd-inline-dialog v-else-if="fout" icon="warning" icon-color="critical" text="Uw aanvragen laden niet" :supporting-text="fout"></nldd-inline-dialog>
         <template v-else-if="casus">
-          <template v-if="ingediend">
-            <nldd-banner
-              variant="success"
-              :text="`Uw ${ingediend} is ingediend`"
-              supporting-text="Het besluit verschijnt hier zodra een medewerker klaar is."
-            ></nldd-banner>
-            <nldd-spacer size="16"></nldd-spacer>
-          </template>
           <nldd-list appearance="simple" accessible-label="Mijn aanvragen">
             <nldd-list-item
               v-for="r in aanvragen"
@@ -237,6 +232,5 @@ const gekozenIsBesluit = computed(() => {
   <AanvraagView
     :open="route.hash === AANVRAAG || route.hash === AANVRAAG_WETTEN"
     @sluit="router.push({ path: route.path })"
-    @ingediend="laad"
   />
 </template>

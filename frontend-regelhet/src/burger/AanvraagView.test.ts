@@ -1,5 +1,5 @@
-// After submitting, the sheet says the application is in and offers two ways
-// on: open it in the dossier, or start another on an empty form.
+// The application form in its sheet. After submitting, the citizen lands on
+// the page that confirms it (OntvangenPaneel.test.ts).
 import { flushPromises, mount } from '@vue/test-utils';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryHistory, createRouter } from 'vue-router';
@@ -62,37 +62,22 @@ describe('AanvraagView', () => {
     antwoorden = { n: { soort: 'open' } };
   });
 
-  it('says the application is in, and the dossier beside it loads it', async () => {
-    const { w } = await dienIn();
+  it('lands on the page that confirms it, on an address of its own that replaces the form', async () => {
+    // Once in, the dossier holds it.
+    indienen.mockImplementationOnce(async () => {
+      dossier.mockReturnValue([nieuw]);
+      return nieuw;
+    });
+    const { w, router } = await dienIn();
     expect(indienen).toHaveBeenCalledTimes(1);
-    const dialoog = w.find('nldd-inline-dialog[variant="success"]');
-    expect(dialoog.attributes('text')).toBe('Aanvraag ingediend');
-    // The day of submission, as recorded, is named here and not on the form before it.
-    expect(dialoog.attributes('supporting-text')).toBe(
-      'Ingediend bij gemeente Voorbeeld op 13 oktober 2026. Dat is de dagtekening van uw aanvraag. ' +
-        'Het besluit verschijnt in uw dossier zodra een medewerker klaar is.',
-    );
-    expect(w.find('form').exists()).toBe(false);
+    expect(router.currentRoute.value.name).toBe('ontvangen');
+    expect(router.currentRoute.value.path).toBe('/burger/ontvangen/n');
+    expect(router.currentRoute.value.hash).toBe('');
+    // The sheet with the form has closed.
+    expect(w.find('nldd-sheet').attributes('open')).toBeUndefined();
+    expect(w.find('h1').text()).toBe('We hebben uw aanvraag ontvangen');
     // Loaded when the dossier and the sheet opened, and again after submitting.
     expect(dossier.mock.calls.length).toBeGreaterThanOrEqual(3);
-  });
-
-  it('opens what was submitted in the dossier, which closes the sheet', async () => {
-    const { w, router } = await dienIn();
-    await knop(w, 'Bekijk aanvraag').trigger('click');
-    await flushPromises();
-    expect(router.currentRoute.value.path).toBe('/burger/dossier/n');
-    expect(router.currentRoute.value.hash).toBe('');
-  });
-
-  it('starts another application on an empty form', async () => {
-    const { w, router } = await dienIn('/burger#nieuwe-aanvraag');
-    await knop(w, 'Doe nog een aanvraag').trigger('click');
-    await flushPromises();
-    expect(router.currentRoute.value.hash).toBe('#nieuwe-aanvraag');
-    expect(w.find('nldd-inline-dialog[variant="success"]').exists()).toBe(false);
-    expect(w.find('form').exists()).toBe(true);
-    expect(w.text()).not.toContain('Dagtekening');
   });
 
   it('groups the values the law asks for per article, each with who fills it', async () => {
@@ -492,13 +477,6 @@ describe('AanvraagView', () => {
       expect(indienen).toHaveBeenCalledTimes(1);
     });
 
-    it('offers no other application after one, where every application counts', async () => {
-      vormenErbij = { een_lopend: { na_besluit: 'allow' } };
-      const { w } = await dienIn();
-      expect(indienen).toHaveBeenCalledTimes(1);
-      expect(knop(w, 'Bekijk aanvraag')).toBeDefined();
-      expect(knop(w, 'Doe nog een aanvraag')).toBeUndefined();
-    });
   });
 
   describe('the shape of a field (format)', () => {
