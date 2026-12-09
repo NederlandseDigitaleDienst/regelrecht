@@ -31,6 +31,15 @@ type EditableNode = Omit<OperationNode, 'in' | 'as' | 'combine'> & {
   in?: unknown;
   as?: unknown;
   combine?: unknown;
+  // Slots of operations this form does not edit (ROUND, DATE_ADD, DATE_PART,
+  // START_OF), named so a type change can drop them.
+  precision?: unknown;
+  part?: unknown;
+  unit?: unknown;
+  years?: unknown;
+  months?: unknown;
+  weeks?: unknown;
+  days?: unknown;
 };
 
 /** Which slot of the node a value row reads and writes. */
@@ -509,6 +518,14 @@ function changeOperationType(newType: string) {
     delete node.in;
     delete node.date_of_birth;
     delete node.reference_date;
+    delete node.precision;
+    delete node.date;
+    delete node.part;
+    delete node.unit;
+    delete node.years;
+    delete node.months;
+    delete node.weeks;
+    delete node.days;
   }
 
   // Switching to anything else drops the PERCENTAGE_OF-only fields, for the

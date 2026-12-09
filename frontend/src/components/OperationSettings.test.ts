@@ -510,6 +510,17 @@ describe('OperationSettings - PERCENTAGE_OF op', () => {
       expect(node).toEqual({ operation: 'PERCENTAGE_OF', percentage: '', of: '' });
     });
 
+    it.each([
+      { operation: 'ROUND', value: '$a', precision: 2 },
+      { operation: 'DATE_ADD', date: '$d', years: 1, months: 2, weeks: 3, days: 4 },
+      { operation: 'DATE_PART', date: '$d', part: 'year' },
+      { operation: 'START_OF', date: '$d', unit: 'month' },
+    ])('to PERCENTAGE_OF from $operation keeps no slot of the old operation', (start) => {
+      const node: TestNode = { ...start };
+      mountOp(node, { lawSchema: V090 }).vm.changeOperationType('PERCENTAGE_OF');
+      expect(node).toEqual({ operation: 'PERCENTAGE_OF', percentage: '', of: '' });
+    });
+
     it.each(['ADD', 'EQUALS', 'AND', 'IF', 'SWITCH', 'NOT', 'AGE', 'DATE_DIFF', 'FOREACH'])(
       'away from PERCENTAGE_OF to %s drops percentage and of',
       (newType) => {
