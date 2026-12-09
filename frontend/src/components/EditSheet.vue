@@ -515,8 +515,8 @@ const sectionLabels: Record<string, string> = {
                     </nldd-dropdown>
                   </nldd-cell>
                 </nldd-list-item>
-                <!-- Money is always eurocent (the corpus convention); the user
-                     types euros. -->
+                <!-- Money is `type: amount`, counted in eurocent and written
+                     without a unit (RFC-055); the user types euros. -->
                 <nldd-list-item v-else-if="def.type === 'amount'" size="md">
                   <nldd-text-cell text="Eenheid" max-width="140px"></nldd-text-cell>
                   <nldd-spacer-cell size="8"></nldd-spacer-cell>

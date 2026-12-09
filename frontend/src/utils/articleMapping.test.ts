@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildTypeMap, buildExternalFieldTypeMap, type FieldDeclaration } from './articleMapping';
+import { buildTypeMap, buildExternalFieldTypeMap, buildOutputTypeMap, type FieldDeclaration } from './articleMapping';
 
 describe('buildTypeMap', () => {
   it('maps parameter and input names to their declared type', () => {
@@ -31,6 +31,20 @@ describe('buildTypeMap', () => {
       },
     ];
     expect(buildTypeMap(articles).get('inkomen')).toEqual({ type: 'amount', unit: 'eurocent', nullable: false });
+  });
+
+  it('gives an amount without a unit (schema v0.9.0) the unit eurocent', () => {
+    const articles = [
+      { number: '3', machine_readable: { execution: { parameters: [{ name: 'inkomen', type: 'amount' }] } } },
+    ];
+    expect(buildTypeMap(articles).get('inkomen')).toEqual({ type: 'amount', unit: 'eurocent', nullable: false });
+  });
+
+  it('reads eurocent on a number as an amount, as an older schema does', () => {
+    const articles = [
+      { number: '3', machine_readable: { execution: { input: [{ name: 'huur', type: 'number', type_spec: { unit: 'eurocent' } }] } } },
+    ];
+    expect(buildTypeMap(articles).get('huur')).toEqual({ type: 'amount', unit: 'eurocent', nullable: false });
   });
 
   it('lets parameter types override input types on name collision', () => {
@@ -186,5 +200,32 @@ describe('buildExternalFieldTypeMap', () => {
   it('tolerates empty / missing docs and articles without machine_readable', () => {
     expect(buildExternalFieldTypeMap(undefined).size).toBe(0);
     expect(buildExternalFieldTypeMap([null, { articles: [{}] }]).size).toBe(0);
+  });
+});
+
+describe('buildOutputTypeMap', () => {
+  it('marks an amount as eurocent with or without a unit, and leaves other units alone', () => {
+    const articles = [
+      {
+        number: '1',
+        machine_readable: {
+          execution: {
+            output: [
+              { name: 'toeslag', type: 'amount' },
+              { name: 'oud_bedrag', type: 'amount', type_spec: { unit: 'eurocent' } },
+              { name: 'in_euro', type: 'amount', type_spec: { unit: 'euro' } },
+              { name: 'aandeel', type: 'number', type_spec: { unit: 'percentage' } },
+              { name: 'teller', type: 'number' },
+            ],
+          },
+        },
+      },
+    ];
+    const map = buildOutputTypeMap(articles);
+    expect(map.get('toeslag')).toEqual({ type: 'amount', unit: 'eurocent' });
+    expect(map.get('oud_bedrag')).toEqual({ type: 'amount', unit: 'eurocent' });
+    expect(map.get('in_euro')).toEqual({ type: 'amount', unit: 'euro' });
+    expect(map.get('aandeel')).toEqual({ type: 'number', unit: 'percentage' });
+    expect(map.get('teller')).toEqual({ type: 'number', unit: null });
   });
 });

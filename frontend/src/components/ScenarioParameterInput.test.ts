@@ -100,8 +100,22 @@ describe('ScenarioParameterInput', () => {
       expect(lastUpdate(wrapper)).toBe(150000);
     });
 
-    it('emits the raw number when no unit is declared', () => {
+    // Schema v0.9.0: an amount declares no unit and counts in eurocents.
+    it('displays an amount without a unit in euros', () => {
+      const wrapper = mountInput({ type: 'amount', unit: null, value: 109171 });
+      expect(wrapper.find('nldd-number-field').attributes('value')).toBe('1091.71');
+    });
+
+    it('emits eurocents for an amount without a unit', () => {
       const wrapper = mountInput({ type: 'amount', unit: null, value: '' });
+      wrapper.find('nldd-number-field').element.dispatchEvent(
+        new CustomEvent('change', { detail: { value: '1500' } }),
+      );
+      expect(lastUpdate(wrapper)).toBe(150000);
+    });
+
+    it('emits the raw number for an amount in euro (older schema)', () => {
+      const wrapper = mountInput({ type: 'amount', unit: 'euro', value: '' });
       wrapper.find('nldd-number-field').element.dispatchEvent(
         new CustomEvent('change', { detail: { value: '1500' } }),
       );

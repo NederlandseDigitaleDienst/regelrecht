@@ -179,10 +179,10 @@ describe('EditSheet', () => {
       wrapper.vm.save();
       await nextTick();
 
+      // An amount writes no unit (schema v0.9.0, RFC-055).
       expect(firstSave(wrapper.emitted('save')).data).toEqual({
         value: 3971900,
         type: 'amount',
-        type_spec: { unit: 'eurocent' },
       });
     });
 

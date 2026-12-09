@@ -23,7 +23,8 @@ describe('definitionForm', () => {
       ['a bare list', ['A', 'B']],
       ['a structured value without a type', { value: 5587500 }],
       ['a list without a type', { value: ['HUWELIJK', 'GEREGISTREERD_PARTNERSCHAP'] }],
-      ['an amount in eurocent', { value: 3971900, type: 'amount', type_spec: { unit: 'eurocent' } }],
+      ['an amount (schema v0.9.0)', { value: 3971900, type: 'amount' }],
+      ['an amount with the legacy unit eurocent', { value: 3971900, type: 'amount', type_spec: { unit: 'eurocent' } }],
       ['a ratio', { value: 0.01896, type: 'number', type_spec: { unit: 'ratio' } }],
       ['a percentage', { value: 13.7, type: 'number', type_spec: { unit: 'percentage' } }],
       ['a duration', { value: 4, type: 'number', type_spec: { unit: 'years' } }],
@@ -83,11 +84,25 @@ describe('definitionForm', () => {
   });
 
   describe('changing the type', () => {
-    it('writes eurocent for an amount', () => {
+    it('writes an amount without a unit', () => {
       const form = toForm({ value: 100 });
       changeType(form, 'amount');
       form.number = 12.34;
-      expect(fromForm(form, { value: 100 })).toEqual({ value: 1234, type: 'amount', type_spec: { unit: 'eurocent' } });
+      expect(fromForm(form, { value: 100 })).toEqual({ value: 1234, type: 'amount' });
+    });
+
+    it('drops a number unit when the value becomes an amount', () => {
+      const raw = { value: 4, type: 'number', type_spec: { unit: 'years', precision: 0 } };
+      const form = toForm(raw);
+      changeType(form, 'amount');
+      expect(fromForm(form, raw)).toEqual({ value: 4, type: 'amount', type_spec: { precision: 0 } });
+    });
+
+    it('keeps the legacy unit eurocent on an amount the user edits', () => {
+      const raw = { value: 3971900, type: 'amount', type_spec: { unit: 'eurocent' } };
+      const form = toForm(raw);
+      form.number = 40000;
+      expect(fromForm(form, raw)).toEqual({ ...raw, value: 4000000 });
     });
 
     it('drops a number unit when the value stops being a number', () => {
@@ -129,7 +144,7 @@ describe('definitionForm', () => {
       const form = toForm(3971900);
       changeType(form, 'amount');
       expect(form.number).toBe(39719);
-      expect(fromForm(form, 3971900)).toEqual({ value: 3971900, type: 'amount', type_spec: { unit: 'eurocent' } });
+      expect(fromForm(form, 3971900)).toEqual({ value: 3971900, type: 'amount' });
     });
 
     it('keeps eurocent when an amount becomes a number', () => {
@@ -151,7 +166,7 @@ describe('definitionForm', () => {
     it.each([0.04273, 13.7, 0.5])('keeps %s exact when it becomes an amount and back', (n) => {
       const form = toForm(n);
       changeType(form, 'amount');
-      expect(fromForm(form, n)).toEqual({ value: n, type: 'amount', type_spec: { unit: 'eurocent' } });
+      expect(fromForm(form, n)).toEqual({ value: n, type: 'amount' });
       changeType(form, 'number');
       expect(form.number).toBe(n);
       expect(fromForm(form, n)).toEqual({ value: n, type: 'number' });
@@ -184,7 +199,7 @@ describe('definitionForm', () => {
       ['a map without value', { algemene_volmacht: 'x', bijzondere_volmacht: 'y' }, 'samengestelde definitie zonder value'],
       ['a null value', { value: null, type: 'number' }, 'lege waarde'],
       ['a number in eurocent', { value: 5, type: 'number', type_spec: { unit: 'eurocent' } }, 'getal in eurocent'],
-      ['an amount without a unit', { value: 5, type: 'amount' }, 'bedrag zonder eenheid'],
+      ['an amount in euro', { value: 5, type: 'amount', type_spec: { unit: 'euro' } }, 'bedrag in euro'],
       ['a boolean stored as text', { value: 'true', type: 'boolean' }, 'waarde die niet past bij type boolean'],
       ['a number stored as text', { value: 'abc', type: 'number' }, 'waarde die niet past bij type number'],
       ['a text stored as a number', { value: 5, type: 'string' }, 'waarde die niet past bij type string'],
@@ -234,6 +249,8 @@ describe('definitionForm', () => {
   it('formats a definition for reading by its unit, and nothing else', () => {
     // Intl puts a non-breaking space between the sign and the amount.
     expect(formatDefinitionValue(3971900, 'eurocent')).toBe('€\u00a039.719,00');
+    expect(formatDefinitionValue(3971900, undefined, 'amount')).toBe('€\u00a039.719,00');
+    expect(formatDefinitionValue(397, 'euro', 'amount')).toBe('€\u00a0397,00');
     expect(formatDefinitionValue(13.7, 'percentage')).toBe('13,7%');
     expect(formatDefinitionValue(0.01896, 'ratio')).toBe('0,01896 (1,896%)');
     expect(formatDefinitionValue(4, 'years')).toBe('4 jaar');

@@ -4,7 +4,7 @@
  * graph trace panes.
  */
 
-import { isUnknown, missingFacts } from '@regelrecht/frontend-shared';
+import { isUnknown, missingFacts, moneyUnit } from '@regelrecht/frontend-shared';
 
 /** One scenario assertion as the form mapper builds it; only the fields read here. */
 interface AssertionLike {
@@ -65,19 +65,22 @@ const EURO_FORMATTER = new Intl.NumberFormat('nl-NL', {
 /**
  * Euro rendering of a value, or '' when the field isn't money.
  *
- * The declared `type_spec.unit` is the only signal, matching the engine
+ * The unit is the only signal here, matching the engine
  * (`packages/engine/src/signatures/measure.rs`): a unit labels the value, it never states a
  * conversion the engine performs. `eurocent` stores cents so display divides by
- * 100; `euro` already stores euros. An unannotated or unknown unit gets no
+ * 100; `euro` already stores euros. Callers that know the declaration pass the
+ * unit `moneyUnit` gives it, so an amount without a unit (schema v0.9.0)
+ * arrives here as `eurocent`; the engine trace reports that unit for every
+ * amount step itself. An unannotated or unknown unit gets no
  * currency form at all — guessing from the field name used to hand
  * `toetsingsinkomen` a raw cent count and a name-matched integer a euro sign it
  * had not earned.
  */
 function euroText(value: unknown, unit: string | null | undefined): string {
   if (typeof value !== 'number' || !Number.isFinite(value)) return '';
-  if (unit === 'eurocent') return EURO_FORMATTER.format(value / 100);
-  if (unit === 'euro') return EURO_FORMATTER.format(value);
-  return '';
+  const money = moneyUnit(null, unit);
+  if (!money) return '';
+  return EURO_FORMATTER.format(money === 'eurocent' ? value / 100 : value);
 }
 
 /**

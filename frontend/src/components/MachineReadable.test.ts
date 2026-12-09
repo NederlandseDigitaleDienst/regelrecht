@@ -224,6 +224,12 @@ describe('MachineReadable', () => {
       expect(cells.some(t => /1\.500,00/.test(t))).toBe(true);
     });
 
+    it('formats an amount without a unit (schema v0.9.0) as currency', () => {
+      const wrapper = mountEditable({ definitions: { maximum_bedrag: { value: 275050, type: 'amount' } } });
+      const cells = wrapper.findAll('nldd-text-cell').map(c => `${c.attributes('text') || ''} ${c.text()}`);
+      expect(cells.some(t => /2\.750,50/.test(t))).toBe(true);
+    });
+
     it('shows plain number when no unit', () => {
       const wrapper = mountEditable();
       // The value sits in the `text` attribute (read-only cells) or as
