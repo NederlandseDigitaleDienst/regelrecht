@@ -129,4 +129,10 @@ mod tests {
                 .is_some_and(|f| f.starts_with("refused: "))
         );
     }
+
+    #[test]
+    fn a_server_at_capacity_answers_503() {
+        let e = ApiError::from(ServiceError::AtCapacity);
+        assert_eq!(e.status(), StatusCode::SERVICE_UNAVAILABLE);
+    }
 }

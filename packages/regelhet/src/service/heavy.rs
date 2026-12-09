@@ -69,3 +69,21 @@ impl Turns {
         }
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_heavy_evaluation_past_the_limit_waits_and_is_refused_after_the_wait() {
+        let turns = Turns::new(HeavyWork {
+            limit: NonZeroUsize::MIN,
+            wait: Duration::from_millis(10),
+        });
+        let first = turns.take().await.unwrap();
+        assert!(matches!(turns.take().await, Err(ServiceError::AtCapacity)));
+        drop(first);
+        assert!(turns.take().await.is_ok());
+    }
+}
