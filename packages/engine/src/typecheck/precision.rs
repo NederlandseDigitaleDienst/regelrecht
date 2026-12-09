@@ -46,6 +46,9 @@ use std::collections::BTreeMap;
 /// the end of a message.
 const REMEDY: &str = "round where the legal text says how, or declare no precision";
 
+/// What `PERCENTAGE_OF` divides the product of its operands by.
+const HUNDREDTHS: i64 = 100;
+
 /// How often the primes of ten divide a number at the least, as far as the
 /// expression shows: negative for a prime in the denominator. A value has as
 /// many decimals as the larger of the two counts below zero.
@@ -198,6 +201,7 @@ impl Shown {
             }
             Operation::Multiply => Shown::product(operands),
             Operation::Divide => Shown::quotient(operands),
+            Operation::PercentageOf => Shown::percentage_of(operands),
             // What the operand shows, for [`Shown::rounded`] to round.
             Operation::Round | Operation::Ceil | Operation::Floor => Shown::either(operands),
             _ => Shown::default(),
@@ -250,6 +254,23 @@ impl Shown {
             }
         }
         Shown::counted(powers)
+    }
+
+    /// A percentage of a number: their product divided by a hundred, which
+    /// divides evenly. An unrounded division on either side leaves any
+    /// number of decimals: no percentage is written to undo one, as the
+    /// `12` in `X ÷ 12 × 12` is.
+    fn percentage_of(operands: &[Shown]) -> Shown {
+        if operands
+            .iter()
+            .any(|operand| operand.decimals == Decimals::Unbounded)
+        {
+            return Shown::unbounded();
+        }
+        Shown::quotient(&[
+            Shown::product(operands),
+            Shown::literal(&Value::Int(HUNDREDTHS)),
+        ])
     }
 
     /// Why a value that shows this does not keep `precision` decimals, or
@@ -525,6 +546,42 @@ actions:
             REPORTED,
             "can have 3 decimals",
         );
+    }
+
+    /// `PERCENTAGE_OF` of `percentage` and `of`, as the value of the action.
+    fn percentage_of(percentage: &str, of: &str) -> String {
+        format!(
+            "    value:\n      operation: PERCENTAGE_OF\n      percentage: {percentage}\n      \
+             of: {of}\n"
+        )
+    }
+
+    #[test]
+    fn p1_a_percentage_of_a_number_has_the_decimals_of_a_division_by_a_hundred() {
+        let share = percentage_of("21", "$inkomen");
+        assert_one(
+            &findings("precision: 0", &share),
+            Rule::P1,
+            REPORTED,
+            "the PERCENTAGE_OF can have 2 decimals, with no ROUND, CEIL or FLOOR after it",
+        );
+        assert_clean("precision: 2", &share);
+        // A percentage with decimals of its own adds them.
+        let finer = percentage_of("5.5", "$inkomen");
+        assert_one(
+            &findings("precision: 2", &finer),
+            Rule::P1,
+            REPORTED,
+            "can have 3 decimals",
+        );
+        // Fifty percent is a half, and a hundred percent the number itself.
+        assert_clean("precision: 1", &percentage_of("50", "$inkomen"));
+        assert_clean("precision: 0", &percentage_of("100", "$inkomen"));
+        // It is no division that ends an output without a rounding (P2).
+        assert_clean("", &share);
+        let rounded = "    value:\n      operation: ROUND\n      precision: 0\n      value:\n        \
+                       operation: PERCENTAGE_OF\n        percentage: 21\n        of: $inkomen\n";
+        assert_clean("precision: 0", rounded);
     }
 
     #[test]
@@ -1188,6 +1245,24 @@ articles:
             Some(0)
         );
         assert_eq!(product(&[Shown::unbounded(), written("12")]), Some(0));
+    }
+
+    #[test]
+    fn a_percentage_of_a_number_divides_their_product_by_a_hundred() {
+        let field = Shown::default();
+        let share =
+            |operands: &[Shown]| decimals(Shown::of_operation(Operation::PercentageOf, operands));
+        assert_eq!(share(&[field, field]), Some(2));
+        assert_eq!(share(&[written("21"), field]), Some(2));
+        assert_eq!(share(&[written("5.5"), field]), Some(3));
+        assert_eq!(share(&[written("50"), field]), Some(1));
+        assert_eq!(share(&[written("100"), field]), Some(0));
+        assert_eq!(share(&[written("21"), written("0.5")]), Some(3));
+        // Rounded to hundreds, a percentage of it is whole again.
+        assert_eq!(share(&[written("21"), field.rounded(-2)]), Some(0));
+        // An unrounded division on either side leaves any number of them.
+        assert_eq!(share(&[Shown::unbounded(), field]), None);
+        assert_eq!(share(&[written("21"), Shown::unbounded()]), None);
     }
 
     #[test]
