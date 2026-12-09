@@ -61,6 +61,9 @@
 //!   RFC-037's rules T1 to T3. An operand whose type is not known fits every
 //!   row, so the rule fires only on operands no row admits whatever the
 //!   unknown ones turn out to be.
+//!   A row that names its operands is held to what it names as well: `IN`
+//!   gives its array as `value` or as `values`, one of the two, and a count
+//!   of `DATE_ADD` or a part of `DATE` written out is a whole number.
 //! - **T4** A value assigned to an output has the output's type: a literal
 //!   and a `RECORD` (schema v0.8.22), which is an object, since RFC-037, and
 //!   since RFC-055 every value whose type the checker knows, where an
@@ -1733,6 +1736,22 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
         }
     }
 
+    /// T6 for a count a date operation names (a count of `DATE_ADD`, a part
+    /// of `DATE`): one the rulework writes out is a whole number. The engine
+    /// refuses `1.5` at run time and never cuts it off; a count that is
+    /// computed is held there.
+    fn whole(&mut self, name: &str, part: &str, count: &ActionValue) {
+        let ActionValue::Literal(Value::Decimal(number)) = count else {
+            return;
+        };
+        if !number.is_integer() {
+            self.report(
+                Rule::T6,
+                format!("{name} '{part}' takes a whole number, and {number} is not one"),
+            );
+        }
+    }
+
     /// The operand where a row asks a date (RFC-055, conversion 1): a string
     /// the rulework writes out as a day is a date there. One that is no day
     /// is the engine's `InvalidDate` at run time; it is reported here, and
@@ -1931,6 +1950,15 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
         facts: &Facts,
     ) -> Info {
         let subject = self.check_expr(subject, facts, OPERAND);
+        // The engine refuses both forms at run time, in these words.
+        match (value, values) {
+            (Some(_), Some(_)) => self.report(
+                Rule::T6,
+                format!("{name} takes 'values' or 'value', not both"),
+            ),
+            (None, None) => self.report(Rule::T6, format!("{name} requires 'values' or 'value'")),
+            _ => {}
+        }
         if let Some(value) = value {
             let array = self.check_expr(value, facts, OPERAND);
             if array.ty.is_some_and(|ty| ty != Ty::Array) {
@@ -2206,12 +2234,16 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
                             Operand::of(&info),
                             Kind::Number,
                         );
+                        self.whole(name, part.name(), count);
                         self.count(name, part, &info);
                     }
                 }
                 Info::present(Some(Ty::Date), "the DATE_ADD")
             }
             ActionOperation::Date { year, month, day } => {
+                for (part, value) in [("year", year), ("month", month), ("day", day)] {
+                    self.whole(name, part, value);
+                }
                 self.positional(Operation::Date, &[year, month, day], facts, false)
             }
             ActionOperation::DayOfWeek { date } => {
@@ -5171,6 +5203,60 @@ actions:
             "date",
             "    operation: DATE_ADD\n    date: '2025-01-31'\n    months: $aantal\n    days: $rij.dagen\n",
         ));
+    }
+
+    #[test]
+    fn a_count_of_date_add_written_out_is_a_whole_number() {
+        for part in ["years", "months", "weeks", "days"] {
+            t6_only(
+                "date",
+                &format!("    operation: DATE_ADD\n    date: $datum\n    {part}: 1.5\n"),
+                &format!("DATE_ADD '{part}' takes a whole number, and 1.5 is not one"),
+            );
+        }
+        // A whole number written as a decimal is one, as it is at run time,
+        // and so is a negative count.
+        assert_clean(&t6_law(
+            "date",
+            "    operation: DATE_ADD\n    date: $datum\n    years: 2.0\n    months: -1\n    days: 0\n",
+        ));
+    }
+
+    #[test]
+    fn a_part_of_date_written_out_is_a_whole_number() {
+        for (part, parts) in [
+            ("year", "year: 2025.5\n    month: 1\n    day: 1"),
+            ("month", "year: 2025\n    month: 1.5\n    day: 1"),
+            ("day", "year: 2025\n    month: 1\n    day: 0.25"),
+        ] {
+            t6_only(
+                "date",
+                &format!("    operation: DATE\n    {parts}\n"),
+                &format!("DATE '{part}' takes a whole number, and "),
+            );
+        }
+        assert_clean(&t6_law(
+            "date",
+            "    operation: DATE\n    year: 2025.0\n    month: $aantal\n    day: 1\n",
+        ));
+    }
+
+    #[test]
+    fn in_gives_its_array_as_value_or_as_values_and_not_as_both() {
+        for operation in ["IN", "NOT_IN"] {
+            t6_only(
+                "boolean",
+                &format!(
+                    "    operation: {operation}\n    subject: $naam\n    value: $rijen\n    values:\n      - a\n"
+                ),
+                &format!("{operation} takes 'values' or 'value', not both"),
+            );
+            t6_only(
+                "boolean",
+                &format!("    operation: {operation}\n    subject: $naam\n"),
+                &format!("{operation} requires 'values' or 'value'"),
+            );
+        }
     }
 
     #[test]
