@@ -33,7 +33,7 @@ impl State {
         }
     }
 
-    /// Append every record of `appends`, as recorded by `recorded_by`. The
+    /// Append every record of `appends`, each by the actor `actor_of` names. The
     /// caller checked the heads and the ids.
     fn write(&mut self, appends: Vec<CellAppend>, actor_of: impl Fn(&Gram) -> Option<Actor>) {
         for append in appends {

@@ -830,8 +830,10 @@ fn appended(
         .map(|a| a.cell.as_str())
         .collect();
     if grown.len() > 1 {
-        return Err(ServiceError::Internal(format!(
-            "the step recorded in the chronicles of {}; a step records in one cell's chronicle",
+        // The request is valid; this server does not support the step yet.
+        // A retry cannot help, so it is a refusal and not a server fault.
+        return Err(ServiceError::Refused(format!(
+            "this server does not support this step yet: it would record in the chronicles of {}, and a step records in one cell's chronicle",
             grown.join(", ")
         )));
     }
