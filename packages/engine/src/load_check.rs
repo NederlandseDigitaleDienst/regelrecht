@@ -486,6 +486,78 @@ fn contains_distinct(value: &ActionValue) -> bool {
     ) || op.operands().into_iter().any(contains_distinct)
 }
 
+/// Whether a `PERCENTAGE_OF` sits anywhere in `value`.
+fn contains_percentage_of(value: &ActionValue) -> bool {
+    let ActionValue::Operation(op) = value else {
+        return false;
+    };
+    matches!(op.as_ref(), ActionOperation::PercentageOf { .. })
+        || op.operands().into_iter().any(contains_percentage_of)
+}
+
+/// Refuse what schema v0.9.0 introduced (RFC-055) in a file that declares an
+/// earlier version: the operation `PERCENTAGE_OF`, and `type_spec` on an
+/// open term or on a property of a projection's state. The schema refuses
+/// them there too; the loader repeats that because a document can reach the
+/// engine without passing schema validation, and would otherwise run a
+/// construct its version does not have. The walk for the operation is that
+/// of [`reject_combine_before_its_version`]: every action
+/// [`placed_actions`] lists, into every operand.
+///
+/// The units v0.9.0 dropped and its shape of a definition have no gate: a
+/// file on an earlier version reads those as before.
+pub(crate) fn reject_constructs_before_v0_9_0(law: &ArticleBasedLaw) -> Result<()> {
+    if from_version(law, (0, 9, 0)) {
+        return Ok(());
+    }
+    for (where_, section) in sections(law) {
+        let refuse = |place: Place, what: String| -> Result<()> {
+            Err(where_.refuse(
+                place,
+                format!(
+                    "law '{}' {where_}: {what}, which schema v0.9.0 introduced; declare v0.9.0 \
+                     or later",
+                    law.id
+                ),
+            ))
+        };
+        let typed_term = section
+            .open_terms
+            .iter()
+            .flatten()
+            .find(|term| term.type_spec.is_some());
+        if let Some(term) = typed_term {
+            return refuse(
+                Place::Article,
+                format!("open term '{}' has a type_spec", term.id),
+            );
+        }
+        let typed_property = section
+            .projection
+            .iter()
+            .flat_map(|projection| &projection.state)
+            .find(|property| property.type_spec.is_some());
+        if let Some(property) = typed_property {
+            return refuse(
+                Place::Article,
+                format!("state property '{}' has a type_spec", property.name),
+            );
+        }
+        for (place, action) in placed_actions(section) {
+            if action.operands().any(contains_percentage_of) {
+                return refuse(
+                    place,
+                    format!(
+                        "action for output '{}' has a PERCENTAGE_OF",
+                        action.output.as_deref().unwrap_or("(unnamed)")
+                    ),
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Refuse a reading of a chronicle (`source.decisions`, `source.facts`)
 /// outside a `REDUCTIE`, the keys that act on law and a holder
 /// (`competent_authority`) in a `REDUCTIE`, and a misplaced answer of a
@@ -2572,6 +2644,166 @@ articles:
         );
         let new: ArticleBasedLaw = serde_yaml_ng::from_str(&law("v0.8.21")).unwrap();
         reject_combine_before_its_version(&new).unwrap();
+    }
+
+    /// A law under `version` whose open term defaults to a percentage of an
+    /// amount, with the PERCENTAGE_OF nested in an IF.
+    fn percentage_of_in_open_term_default(version: &str) -> String {
+        format!(
+            r#"
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-{version}/schema/{version}/schema.json
+$id: percentage_gate
+regulatory_layer: WET
+publication_date: '2025-01-01'
+articles:
+  - number: '1'
+    text: t
+    machine_readable:
+      open_terms:
+        - id: korting
+          type: amount
+          required: false
+          default:
+            actions:
+              - output: korting
+                value:
+                  operation: IF
+                  cases:
+                    - when: true
+                      then:
+                        operation: PERCENTAGE_OF
+                        percentage: 5
+                        of: 20000
+                  default: 0
+"#
+        )
+    }
+
+    #[test]
+    fn percentage_of_nested_in_an_open_term_default_is_refused_before_v0_9_0() {
+        let old = percentage_of_in_open_term_default("v0.8.27");
+        let law: ArticleBasedLaw = serde_yaml_ng::from_str(&old).unwrap();
+        let err = reject_constructs_before_v0_9_0(&law).unwrap_err();
+        assert!(
+            err.to_string()
+                .contains("output 'korting' has a PERCENTAGE_OF")
+                && err.to_string().contains("v0.9.0"),
+            "{err}"
+        );
+        let new = percentage_of_in_open_term_default("v0.9.0");
+        let law: ArticleBasedLaw = serde_yaml_ng::from_str(&new).unwrap();
+        reject_constructs_before_v0_9_0(&law).unwrap();
+    }
+
+    #[test]
+    fn percentage_of_in_an_execution_action_is_refused_before_v0_9_0() {
+        let law = |version: &str| {
+            format!(
+                r#"
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-{version}/schema/{version}/schema.json
+$id: percentage_in_action
+regulatory_layer: WET
+publication_date: '2025-01-01'
+articles:
+  - number: '1'
+    text: t
+    machine_readable:
+      execution:
+        output:
+          - name: korting
+            type: amount
+        actions:
+          - output: korting
+            value:
+              operation: ADD
+              values:
+                - 100
+                - operation: PERCENTAGE_OF
+                  percentage: 5
+                  of: 20000
+"#
+            )
+        };
+        let err = <ArticleBasedLaw as crate::article::LawLoad>::from_yaml_str(&law("v0.8.27"))
+            .unwrap_err();
+        assert!(
+            err.to_string().contains("PERCENTAGE_OF") && err.to_string().contains("v0.9.0"),
+            "{err}"
+        );
+        <ArticleBasedLaw as crate::article::LawLoad>::from_yaml_str(&law("v0.9.0")).unwrap();
+    }
+
+    #[test]
+    fn a_type_spec_on_an_open_term_is_refused_before_v0_9_0() {
+        let law = |version: &str| {
+            format!(
+                r#"
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-{version}/schema/{version}/schema.json
+$id: typed_open_term
+regulatory_layer: WET
+publication_date: '2025-01-01'
+articles:
+  - number: '1'
+    text: t
+    machine_readable:
+      open_terms:
+        - id: drempel
+          type: amount
+          type_spec:
+            unit: eurocent
+"#
+            )
+        };
+        let old: ArticleBasedLaw = serde_yaml_ng::from_str(&law("v0.8.27")).unwrap();
+        let err = reject_constructs_before_v0_9_0(&old).unwrap_err();
+        assert!(
+            err.to_string()
+                .contains("open term 'drempel' has a type_spec")
+                && err.to_string().contains("v0.9.0"),
+            "{err}"
+        );
+        let new: ArticleBasedLaw = serde_yaml_ng::from_str(&law("v0.9.0")).unwrap();
+        reject_constructs_before_v0_9_0(&new).unwrap();
+    }
+
+    #[test]
+    fn a_type_spec_on_a_state_property_is_refused_before_v0_9_0() {
+        let law = |version: &str| {
+            format!(
+                r#"
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-{version}/schema/{version}/schema.json
+$id: typed_state_property
+regulatory_layer: REDUCTIE
+publication_date: '2025-01-01'
+articles:
+  - number: stand
+    text: t
+    machine_readable:
+      projection:
+        per: elders#1
+        state:
+          - name: bedrag
+            type: amount
+            type_spec:
+              unit: eurocent
+        steps:
+          - record: elders#1
+            actions:
+              - output: bedrag
+                value: $record.bedrag
+"#
+            )
+        };
+        let old: ArticleBasedLaw = serde_yaml_ng::from_str(&law("v0.8.27")).unwrap();
+        let err = reject_constructs_before_v0_9_0(&old).unwrap_err();
+        assert!(
+            err.to_string()
+                .contains("state property 'bedrag' has a type_spec")
+                && err.to_string().contains("v0.9.0"),
+            "{err}"
+        );
+        let new: ArticleBasedLaw = serde_yaml_ng::from_str(&law("v0.9.0")).unwrap();
+        reject_constructs_before_v0_9_0(&new).unwrap();
     }
 
     /// A law under `version` whose open term defaults to a RECORD with
