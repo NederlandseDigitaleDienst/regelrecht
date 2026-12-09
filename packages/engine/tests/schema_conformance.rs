@@ -104,7 +104,7 @@ const KNOWN_GAPS: &[&str] = &[
     "start_of_week_unit.yaml", // schema pins START_OF `in` to year|month; model reads any string, engine errors at runtime (same family as date_part_plural_unit)
     "eurocent_on_amount_v0_9_0.yaml", // schema v0.9.0 drops `eurocent`; the model reads `type_spec.unit` as a string, because older versions carry `euro` and `eurocent` and RFC-055 reads them there
     "unit_on_amount_v0_9_0.yaml", // schema v0.9.0 allows a unit only on a `number` (`if`/`then`); the model reads a unit on any field, as every older version allowed
-    "definition_unknown_key.yaml", // schema v0.9.0 closes the structured definition; the model reads a mapping with another key as a bare value, as every older version allowed
+    "definition_unknown_key.yaml", // schema v0.9.0 closes the structured definition; the model parses it as `Structured` and ignores the unknown key (the untagged enum denies no fields), as every older version allowed
     //
     // -- Required fields the model does not enforce. Metadata-completeness
     // errors the schema gate catches as long as the file passes CI; the model
