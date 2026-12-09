@@ -131,7 +131,7 @@ elements:
         on_form:
           wet_vermindering_afdracht_loonbelasting_en_premie_voor_de_volksverzekeringen#23:
             label: Loon en kosten van eerdere verklaringen dit jaar, in centen
-            help: Alleen nodig als u met een vast bedrag per uur rekent. Vul 0 in als dit uw eerste aanvraag van het jaar is.
+            help: Vul 0 in als dit uw eerste aanvraag van het jaar is.
       - name: was_geen_inhoudingsplichtige_in_vijf_voorafgaande_jaren
         on_form:
           wet_vermindering_afdracht_loonbelasting_en_premie_voor_de_volksverzekeringen#23:
