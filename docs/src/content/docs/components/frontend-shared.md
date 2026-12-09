@@ -59,6 +59,10 @@ The shell is tested in RegelHet (`frontend-regelhet/src/gedeeld/FormShell.test.t
 
 Three files carry what a decision shows after the form. `chronolex/keten.ts` turns the chain of a decision, as the core condenses the engine's trace, into a tree of steps in words and says where each step comes from: law, policy, a reduction or a finding. `KetenStap.vue` draws one step as a row of an `nldd-list` tree. The app passes in how it names a rulework and a field. `chronolex/weigering.ts` puts a structured refusal of the cell into Dutch; the RegelHet screens call it. `keten.ts` and `weigering.ts` have their tests next to them.
 
+### The confirmation after a submission (`./components/IndieningBevestiging.vue`, `./stappen`)
+
+`IndieningBevestiging.vue` draws the page after a submission in the extended form of the design system's [confirmation pattern](https://design.digitaledienst.overheid.nl/patronen/form-confirmation/). It shows what happened as the `h1`, the reference under it, a list of what happens now, and one secondary button to go on. The focus goes to the heading when the page shows. The app supplies the rows of the list, what is done and what is open, from what its server or cell says, and it sets the page title, since each app names its pages its own way. RegelHet and the chronolexography PoC both use it. `stappen.ts` gives each row of such a list its `status` and `position` for `nldd-step-cell`, and the RegelHet timeline uses it too.
+
 ### The Gherkin runner (`./gherkin`)
 
 A JavaScript runner for the canonical scenario language in `bdd/grammar.yaml`, run against the WASM build of the engine. The editor's scenario builder and the demo's scenario page both run on it.

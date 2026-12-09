@@ -216,7 +216,7 @@ export interface Vormen {
    * decider must add one, and the field's name while a text applies.
    */
   motivering?: { field: string; templates?: Record<string, string>; required_on?: string[]; label?: string } | null;
-  /** The outcome that holds the last day to decide on a submission (`deadline`): the decision sheet names it and today in its heading. */
+  /** The outcome that holds the last day to decide on a submission (`deadline`): the decision sheet names it and today in its heading, the page after a submission beside the decision to come. */
   uiterste_datum?: string | null;
   /** Whether the work queue offers a search field and a filter on the applicant and the status (`queue_search`). */
   werkvoorraad_zoeken?: boolean;

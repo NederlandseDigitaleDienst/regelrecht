@@ -8,7 +8,9 @@
 // decision before, still works for links already given out. The application
 // form is a sheet over whatever is open, so it hangs off the address of that
 // screen as `#nieuwe-aanvraag` instead of being a screen of its own: closing
-// it leaves the record you were reading where it was.
+// it leaves the record you were reading where it was. What the citizen just
+// submitted has a page of its own, `/burger/ontvangen/<id>`, so reloading it
+// sends nothing again.
 import { RouterView } from 'vue-router';
 import type { RouteRecordRaw } from 'vue-router';
 
@@ -44,6 +46,8 @@ export const burgerRoutes: RouteRecordRaw[] = [
         component: () => import('./DossierView.vue'),
         props: true,
       },
+      // The page after a submission, on an address of its own (OntvangenPaneel.vue).
+      { path: 'ontvangen/:ontvangen', name: 'ontvangen', component: () => import('./DossierView.vue'), props: true },
     ],
   },
 ];

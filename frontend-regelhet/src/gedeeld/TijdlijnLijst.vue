@@ -14,6 +14,7 @@
 // record (`bericht`), a row with one has an info button that opens the
 // letter instead of the record.
 import { computed } from 'vue';
+import { opHetSpoor } from '@regelrecht/frontend-shared/stappen';
 import { regels, stap } from './tijdlijn';
 import type { Kant, Regel } from './tijdlijn';
 import TekstCel from './TekstCel.vue';
@@ -45,10 +46,10 @@ interface Lijnrij {
   brief?: () => void;
 }
 
-const lijn = computed((): Lijnrij[] => {
+const lijn = computed(() => {
   const t = props.tijdlijn;
   if (!t) return [];
-  return [
+  return opHetSpoor<Lijnrij>([
     ...regels(t, props.casus).map((r): Lijnrij => ({
       sleutel: r.gram.id,
       gedaan: true,
@@ -59,18 +60,10 @@ const lijn = computed((): Lijnrij[] => {
       brief: props.bericht?.(r.gram),
     })),
     ...t.volgende.map((s, j): Lijnrij => ({ sleutel: `volgende-${j}`, gedaan: false, ...stap(s, t, props.casus, props.kant, props.teksten) })),
-  ];
+  ]);
 });
-const eersteOpen = computed(() => lijn.value.findIndex((r) => !r.gedaan));
-// `!`: `i` is the index of a row of `lijn`, as the template passes it.
-const status = (i: number) => (lijn.value[i]!.gedaan ? 'past' : i === eersteOpen.value ? 'current' : 'future');
-/** Where row `i` stands, for the track of the step cells. */
-function positie(i: number): 'first' | 'between' | 'last' | 'only' {
-  const n = lijn.value.length;
-  if (n === 1) return 'only';
-  if (i === 0) return 'first';
-  return i === n - 1 ? 'last' : 'between';
-}
+/** Whether nothing is open: every row is done. */
+const nietsOpen = computed(() => lijn.value.every((r) => r.gedaan));
 </script>
 
 <template>
@@ -81,12 +74,12 @@ function positie(i: number): 'first' | 'between' | 'last' | 'only' {
       <nldd-inline-dialog v-if="fout" icon="warning" icon-color="critical" text="De tijdlijn laadt niet" :supporting-text="fout"></nldd-inline-dialog>
       <nldd-activity-indicator v-else-if="!tijdlijn" text="De tijdlijn laden" show-text></nldd-activity-indicator>
       <nldd-list v-else appearance="simple" accessible-label="Tijdlijn van de aanvraag">
-        <nldd-list-item v-for="(r, i) in lijn" :key="r.sleutel" size="md">
+        <nldd-list-item v-for="r in lijn" :key="r.sleutel" size="md">
           <nldd-step-cell
             size="md"
             level="major"
-            :status="status(i)"
-            :position="positie(i)"
+            :status="r.status"
+            :position="r.positie"
             :icon="r.gedaan ? 'check-mark' : undefined"
           ></nldd-step-cell>
           <nldd-spacer-cell size="12"></nldd-spacer-cell>
@@ -122,7 +115,7 @@ function positie(i: number): 'first' | 'between' | 'last' | 'only' {
           </template>
         </nldd-list-item>
       </nldd-list>
-      <template v-if="tijdlijn && eersteOpen < 0">
+      <template v-if="tijdlijn && nietsOpen">
         <nldd-spacer size="8"></nldd-spacer>
         <nldd-text size="sm" color="secondary"><p>Er staat nu niets open bij deze aanvraag.</p></nldd-text>
       </template>

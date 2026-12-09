@@ -292,6 +292,13 @@ export function doorHetSysteem(id: string, doorSysteem: Record<string, string> =
   return artikel ? `Automatisch vastgelegd volgens ${artikelNaam(artikel)}` : '';
 }
 
+/**
+ * The reference of a record a reader quotes when they call or write, such as
+ * the letter's "Onze referentie" and the confirmation after a submission: the
+ * start of its id, in capitals.
+ */
+export const kenmerk = (g: Pick<Gram, 'id'>): string => g.id.slice(0, 8).toUpperCase();
+
 /** The name of the cell `cel` in the case, or its id. */
 export function celNaam(cel: string, casus: Casus): string {
   if (cel === casus.cel) return casus.cel_naam;

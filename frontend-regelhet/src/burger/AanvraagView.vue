@@ -23,13 +23,13 @@
 // application; where the applicant chooses the period on the form, the
 // message stands above the form once the period is one applied for, and the
 // form has no button to submit.
-// Once submitted, the sheet says so and offers to
-// open the application in the dossier or to start another.
+// Once submitted, the sheet closes and the citizen lands on the page that
+// confirms it, on an address of its own (OntvangenPaneel.vue); the address
+// replaces the sheet's, so the browser's back button does not reopen the form.
 import FormShell from '@regelrecht/frontend-shared/components/FormShell.vue';
-import { hoofdletter, kleineLetter, leesbaar } from '@regelrecht/frontend-shared/chronolex/waarden';
+import { kleineLetter } from '@regelrecht/frontend-shared/chronolex/waarden';
 import { computed, onUnmounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { longDate } from '../gedeeld/datum';
 import { aanvraagformulier, aanvraagVelden, beginwaarden, controlemeldingen, herkomsten, ingevuld, schermveld, voorgevuldeWaarden, zichtbaar } from '../gedeeld/formulier';
 import type { Gecontroleerd } from '../gedeeld/formulier';
 import { inDeWeg, lopendMelding, wachtOpBesluit } from '../gedeeld/eenLopend';
@@ -42,7 +42,7 @@ import { AANVRAAG, AANVRAAG_WETTEN } from './routes';
 import { useBurger } from './useBurger';
 
 const props = defineProps<{ open: boolean }>();
-const emit = defineEmits<{ sluit: []; ingediend: [] }>();
+const emit = defineEmits<{ sluit: [] }>();
 
 const router = useRouter();
 const route = useRoute();
@@ -57,12 +57,7 @@ const bewerkt = ref<Set<string>>(new Set());
 // a page of its own, which the introduction links to. Which page shows follows
 // from the address, so that link is a link and the browser's back button
 // returns from it.
-// After submitting, the sheet shows what was submitted until it closes or
-// another application begins.
-const ingediend = ref<Gram | null>(null);
-const pagina = computed(() => (ingediend.value ? 'ingediend' : route.hash === AANVRAAG_WETTEN ? 'herkomst' : 'formulier'));
-/** What was submitted, in words: `Aanvraag`. */
-const soortIngediend = computed(() => hoofdletter(leesbaar((vorm.value?.soort ?? 'aanvraag').toLowerCase())));
+const pagina = computed(() => (route.hash === AANVRAAG_WETTEN ? 'herkomst' : 'formulier'));
 // One key per filled-in form: a click sent twice records one application.
 const { bezig, fout: melding, voer, nieuweActie } = useActie();
 
@@ -216,7 +211,7 @@ const eenLopend = computed(() => vormen.value?.een_lopend);
 const lopend = computed(() => {
   const c = casus.value;
   const v = vorm.value;
-  if (!c || !v || !eenLopend.value || ingediend.value) return undefined;
+  if (!c || !v || !eenLopend.value) return undefined;
   const systeem = Object.fromEntries(Object.entries(v.systeem ?? {}).flatMap(([naam, hoe]) => ('waarde' in hoe ? [[naam, hoe.waarde]] : [])));
   return inDeWeg(eenLopend.value, c, dossier.value, stand.value, { ...systeem, ...teVersturen() });
 });
@@ -228,12 +223,9 @@ const kiestPeriode = computed(() => (eenLopend.value?.per ?? []).some((p) => !(p
 /** What the sheet says of the application that stands in the way. */
 const lopendTekst = computed(() => (lopend.value ? lopendMelding(eenLopend.value, lopend.value, stand.value) : ''));
 const lopendKop = computed(() => (lopend.value && wachtOpBesluit(lopend.value, stand.value) ? 'U hebt al een lopende aanvraag' : 'U hebt deze aanvraag al gedaan'));
-/** Whether another application can follow the one just submitted: not where every application of the applicant counts. */
-const nogEenMag = computed(() => !eenLopend.value || !!eenLopend.value.per?.length);
 
 /** An empty form, with a key of its own. */
 async function begin() {
-  ingediend.value = null;
   melding.value = '';
   nieuweActie();
   beoordeeld.value = false;
@@ -251,17 +243,8 @@ watch(
   { immediate: true },
 );
 
-// The day of submission is the server's when it records the application, so
-// it is named once it is known, not on the form.
-const bevestiging = (g: Gram) =>
-  `Ingediend${casus.value ? ` bij ${casus.value.cel_naam}` : ''} op ${longDate(g.recorded_on)}. ` +
-  `Dat is de dagtekening van uw ${soortIngediend.value.toLowerCase()}. ` +
-  'Het besluit verschijnt in uw dossier zodra een medewerker klaar is.';
-
-/** Open what was just submitted in the dossier, which closes the sheet. */
+/** Open an application in the dossier, which closes the sheet. */
 const bekijk = (g: Gram) => router.push({ name: 'stuk', params: { id: g.id } });
-/** Another application, on an empty form. */
-const nogEen = begin;
 
 async function indienen() {
   if (!vorm.value || !casus.value) return;
@@ -287,11 +270,9 @@ async function indienen() {
         { artikel: artikel.value, velden: inVorm(vormen.value?.veldvorm, teVersturen()) },
         sleutel,
       ),
-    (g) => {
-      ingediend.value = g;
-      // The dossier beside the sheet shows the new record.
-      emit('ingediend');
-    },
+    // The day of submission and the reference are the server's, so the page
+    // after the form names them, once they are known.
+    (g) => router.replace({ name: 'ontvangen', params: { ontvangen: g.id } }),
   );
 }
 </script>
@@ -306,21 +287,10 @@ async function indienen() {
           :text="pagina === 'herkomst' ? 'Waar deze gegevens vandaan komen' : 'Nieuwe aanvraag'"
           :back-text="pagina === 'herkomst' ? 'Nieuwe aanvraag' : ''"
           :back-href="pagina === 'herkomst' ? AANVRAAG : ''"
-          :collapse-anchor="pagina === 'herkomst' ? 'aanvraag-wetten-titel' : pagina === 'formulier' ? 'aanvraag-titel' : undefined"
-          :dismiss-text="pagina === 'ingediend' ? 'Sluit' : 'Annuleer'"
+          :collapse-anchor="pagina === 'herkomst' ? 'aanvraag-wetten-titel' : 'aanvraag-titel'"
+          dismiss-text="Annuleer"
         ></nldd-top-title-bar>
-        <nldd-simple-section v-if="ingediend">
-          <nldd-inline-dialog
-            variant="success"
-            heading-level="3"
-            :text="`${soortIngediend} ingediend`"
-            :supporting-text="bevestiging(ingediend)"
-          >
-            <nldd-button slot="actions" appearance="primary" :text="`Bekijk ${soortIngediend.toLowerCase()}`" @click="bekijk(ingediend)"></nldd-button>
-            <nldd-button v-if="nogEenMag" slot="actions" appearance="secondary" :text="`Doe nog een ${soortIngediend.toLowerCase()}`" @click="nogEen"></nldd-button>
-          </nldd-inline-dialog>
-        </nldd-simple-section>
-        <nldd-simple-section v-else-if="pagina === 'herkomst'">
+        <nldd-simple-section v-if="pagina === 'herkomst'">
           <nldd-container>
             <nldd-title id="aanvraag-wetten-titel" size="display-2" heading-level="2" text="Waar deze gegevens vandaan komen"></nldd-title>
             <nldd-spacer size="8"></nldd-spacer>
