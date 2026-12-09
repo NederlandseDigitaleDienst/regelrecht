@@ -751,11 +751,12 @@ actions:
         finding
     }
 
-    /// As [`only`], for a finding that is reported and does not refuse.
-    fn reported(output: &str, action: &str, rule: Rule, needle: &str) {
+    /// As [`only`], for a finding only RFC-055 makes: it refuses since the
+    /// corpora were brought along.
+    fn refused_since_rfc_055(output: &str, action: &str, rule: Rule, needle: &str) {
         let finding = only(output, action, rule, needle);
         assert_eq!(finding.severity, REPORTED, "{action}");
-        assert!(!finding.refuses(), "{action}");
+        assert!(finding.refuses(), "{action}");
     }
 
     /// As [`only`], for a finding RFC-023's pass made too: it refuses.
@@ -772,7 +773,7 @@ actions:
         assert_clean("number days", &values("SUBTRACT", &["$dagen", "$dagen"]));
         assert_clean("number", &values("MAX", &["$aantal", "5"]));
         for operation in ["ADD", "SUBTRACT", "MIN", "MAX"] {
-            reported(
+            refused_since_rfc_055(
                 "amount",
                 &values(operation, &["$bedrag", "$aantal"]),
                 Rule::U1,
@@ -782,7 +783,7 @@ actions:
                 ),
             );
         }
-        reported(
+        refused_since_rfc_055(
             "amount",
             &values("ADD", &["$bedrag", "5000"]),
             Rule::U1,
@@ -811,7 +812,7 @@ actions:
     #[test]
     fn u1_a_parameter_declared_amount_is_an_amount() {
         assert_clean("amount", &values("ADD", &["$betaald", "$bedrag"]));
-        reported(
+        refused_since_rfc_055(
             "amount",
             &values("ADD", &["$betaald", "$aantal"]),
             Rule::U1,
@@ -879,7 +880,7 @@ actions:
         assert_clean("amount", &values("ADD", &["$bedrag", "$rij.bedrag"]));
         assert_clean("number days", &values("ADD", &["$dagen", "$rij.dagen"]));
         // It hides no mismatch among the others.
-        reported(
+        refused_since_rfc_055(
             "amount",
             &values("ADD", &["$bedrag", "$rij.bedrag", "$dagen"]),
             Rule::U1,
@@ -925,16 +926,15 @@ actions:
         refused("amount", nested, "cannot combine amount and days");
         // It held the declared units against each other whatever stood
         // beside them, so a string among the outcomes of an IF does not
-        // turn its refusal into a report.
+        // take its refusal away.
         let outcomes = "    value:\n      operation: IF\n      cases:\n        - when: {operation: GREATER_THAN, subject: $aantal, value: 1}\n          then: $dagen\n        - when: {operation: GREATER_THAN, subject: $aantal, value: 0}\n          then: $toeslag\n      default: $tekst\n";
         let findings = found("amount", outcomes);
-        let refusals: Vec<&Finding> = findings.iter().filter(|f| f.refuses()).collect();
-        assert_eq!(refusals.len(), 1, "{findings:#?}");
-        assert_eq!(refusals[0].rule, Rule::U1);
         assert!(
-            refusals[0]
-                .message
-                .contains("Unit mismatch in IF: cannot combine days and amount"),
+            findings.iter().any(|finding| finding.refuses()
+                && finding.rule == Rule::U1
+                && finding
+                    .message
+                    .contains("Unit mismatch in IF: cannot combine days and amount")),
             "{findings:#?}"
         );
     }
@@ -1002,7 +1002,7 @@ actions:
         // A daily amount times a number of days, which RFC-023 refused.
         assert_clean("amount", &values("MULTIPLY", &["$toeslag", "$dagen"]));
         // A percentage of an amount is no product: RFC-023 accepted it.
-        reported(
+        refused_since_rfc_055(
             "amount",
             &values("MULTIPLY", &["$toeslag", "$procent"]),
             Rule::U1,
@@ -1038,13 +1038,13 @@ actions:
         assert_clean("amount", &percentage_of("$rij.tarief", "$bedrag"));
         assert_clean("number", &percentage_of("$procent", "$rij.grondslag"));
         // The result is an amount, which a number output does not take.
-        reported(
+        refused_since_rfc_055(
             "number",
             &percentage_of("$procent", "$bedrag"),
             Rule::T4,
             "output is declared number but the PERCENTAGE_OF is an amount",
         );
-        reported(
+        refused_since_rfc_055(
             "number",
             &percentage_of("$procent", "$dagen"),
             Rule::U1,
@@ -1078,7 +1078,7 @@ actions:
             );
         }
         // No measure is claimed for what a refused operation gives.
-        reported(
+        refused_since_rfc_055(
             "number days",
             &percentage_of("$aandeel", "$bedrag"),
             Rule::U1,
@@ -1094,13 +1094,13 @@ actions:
 
     #[test]
     fn t6_percentage_of_takes_numbers_only() {
-        reported(
+        refused_since_rfc_055(
             "amount",
             &percentage_of("$tekst", "$bedrag"),
             Rule::T6,
             "PERCENTAGE_OF is not defined for (string, number)",
         );
-        reported(
+        refused_since_rfc_055(
             "number",
             &percentage_of("$procent", "$datum"),
             Rule::T6,
@@ -1118,13 +1118,13 @@ actions:
         assert_clean("number ratio", &values("DIVIDE", &["$bedrag", "$toeslag"]));
         assert_clean("number", &values("DIVIDE", &["$dagen", "$dagen"]));
         // One dimension, two units: RFC-023 called it a ratio.
-        reported(
+        refused_since_rfc_055(
             "number",
             &values("DIVIDE", &["$maanden", "$dagen"]),
             Rule::U1,
             "Unit mismatch in DIVIDE: cannot combine months and days",
         );
-        reported(
+        refused_since_rfc_055(
             "number",
             &values("DIVIDE", &["$aantal", "$bedrag"]),
             Rule::U1,
@@ -1141,7 +1141,7 @@ actions:
             "boolean",
             "    value:\n      operation: IN\n      subject: $bedrag\n      values:\n        - 100\n        - $toeslag\n",
         );
-        reported(
+        refused_since_rfc_055(
             "boolean",
             &compared("LESS_THAN", "$bedrag", "$dagen"),
             Rule::U1,
@@ -1187,7 +1187,7 @@ actions:
         };
         assert_clean("amount", &rounded("$bedrag"));
         assert_clean("number days", &rounded("$dagen"));
-        reported(
+        refused_since_rfc_055(
             "number",
             &rounded("$dagen"),
             Rule::U1,
@@ -1205,7 +1205,7 @@ actions:
         // An element of a collection has no declared measure.
         assert_clean("amount", &sum("$regel.bedrag"));
         assert_clean("number", &sum("$regel.bedrag"));
-        reported(
+        refused_since_rfc_055(
             "number",
             &sum("$bedrag"),
             Rule::T4,
@@ -1219,13 +1219,13 @@ actions:
     fn u1_an_age_is_in_years_and_a_date_difference_in_the_unit_it_names() {
         let age = "    value:\n      operation: AGE\n      date_of_birth: $datum\n      reference_date: $referencedate\n";
         assert_clean("number years", age);
-        reported(
+        refused_since_rfc_055(
             "number",
             age,
             Rule::U1,
             "the AGE is in years and the output declares no unit; declare `type_spec.unit: years`",
         );
-        reported(
+        refused_since_rfc_055(
             "number months",
             age,
             Rule::U1,
@@ -1237,7 +1237,7 @@ actions:
             )
         };
         assert_clean("number days", &difference("days"));
-        reported(
+        refused_since_rfc_055(
             "number days",
             &difference("months"),
             Rule::U1,
@@ -1273,13 +1273,13 @@ actions:
         assert_clean("date", &add("6"));
         assert_clean("date", &add("$maanden"));
         assert_clean("date", &add("$rij.termijn"));
-        reported(
+        refused_since_rfc_055(
             "date",
             &add("$dagen"),
             Rule::U1,
             "DATE_ADD 'months' takes a plain number or a number in months, and 'dagen' is in days",
         );
-        reported("date", &add("$bedrag"), Rule::U1, "'bedrag' is an amount");
+        refused_since_rfc_055("date", &add("$bedrag"), Rule::U1, "'bedrag' is an amount");
     }
 
     #[test]
@@ -1292,13 +1292,13 @@ actions:
         assert_clean("date", &date("$referencedate.year"));
         assert_clean("date", &date("$aantal"));
         // A part of the reference date is one too, and no amount.
-        reported(
+        refused_since_rfc_055(
             "amount",
             &values("ADD", &["$bedrag", "$referencedate.year"]),
             Rule::U1,
             "'referencedate.year' is a plain number",
         );
-        reported(
+        refused_since_rfc_055(
             "date",
             &date("$bedrag"),
             Rule::U1,
@@ -1310,19 +1310,19 @@ actions:
 
     #[test]
     fn t4_an_amount_is_no_value_for_a_number_output() {
-        reported(
+        refused_since_rfc_055(
             "number",
             "    value: $bedrag\n",
             Rule::T4,
             "output is declared number but 'bedrag' is an amount; declare the output amount",
         );
-        reported(
+        refused_since_rfc_055(
             "number",
             &values("ADD", &["$bedrag", "$toeslag"]),
             Rule::T4,
             "the ADD is an amount",
         );
-        reported(
+        refused_since_rfc_055(
             "number",
             &choice("$aantal", "$bedrag"),
             Rule::T4,
@@ -1338,25 +1338,25 @@ actions:
     #[test]
     fn u1_an_output_takes_a_number_in_its_unit_and_declares_the_unit_its_value_has() {
         assert_clean("number days", "    value: $dagen\n");
-        reported(
+        refused_since_rfc_055(
             "number",
             "    value: $dagen\n",
             Rule::U1,
             "'dagen' is in days and the output declares no unit",
         );
-        reported(
+        refused_since_rfc_055(
             "number months",
             "    value: $dagen\n",
             Rule::U1,
             "output is in months but 'dagen' is in days",
         );
-        reported(
+        refused_since_rfc_055(
             "amount",
             "    value: $dagen\n",
             Rule::U1,
             "output is an amount but 'dagen' is in days",
         );
-        reported(
+        refused_since_rfc_055(
             "number days",
             "    value: $bedrag\n",
             Rule::U1,
@@ -1382,19 +1382,19 @@ actions:
         );
         assert!(branch.refuses());
         // A reference and the result of an operation are held since RFC-055.
-        reported(
+        refused_since_rfc_055(
             "number",
             "    value: $datum\n",
             Rule::T4,
             "output is declared number but is assigned 'datum', which is a date",
         );
-        reported(
+        refused_since_rfc_055(
             "string",
             &compared("EQUALS", "$aantal", "1"),
             Rule::T4,
             "output is declared string but is assigned the EQUALS, which gives a boolean",
         );
-        reported(
+        refused_since_rfc_055(
             "boolean",
             &choice("$rij.veld", "$aantal"),
             Rule::T4,
@@ -1412,13 +1412,13 @@ actions:
         assert_clean("number days", &values("ADD", &["$dagen", "$gegeven"]));
         // RFC-023's pass did not see the unit of a parameter, so a mismatch
         // with it is reported and does not refuse the rulework.
-        reported(
+        refused_since_rfc_055(
             "number days",
             &values("ADD", &["$maanden", "$termijn"]),
             Rule::U1,
             "Unit mismatch in ADD",
         );
-        reported(
+        refused_since_rfc_055(
             "amount",
             &values("ADD", &["$bedrag", "$termijn"]),
             Rule::U1,
@@ -1427,7 +1427,7 @@ actions:
     }
 
     #[test]
-    fn u1_the_unit_euro_on_a_parameter_is_reported() {
+    fn u1_the_unit_euro_on_a_parameter_is_refused() {
         let findings = check(
             "parameters:\n  - name: prijs\n    type: number\n    type_spec:\n      unit: euro\n\
              output:\n  - name: x\n    type: number\nactions:\n  - output: x\n    value: 1\n",
@@ -1435,13 +1435,13 @@ actions:
         assert_eq!(rules(&findings), vec![Rule::U1], "{findings:#?}");
         assert_eq!(findings[0].location.to_string(), "parameter 'prijs'");
         assert!(findings[0].message.contains("the unit euro is not read"));
-        assert!(!findings[0].refuses());
+        assert!(findings[0].refuses());
     }
 
     // -- units of the released schemas -------------------------------------------
 
     #[test]
-    fn u1_eurocent_on_a_number_is_an_amount_and_euro_is_reported() {
+    fn u1_eurocent_on_a_number_is_an_amount_and_euro_is_refused() {
         let law_of = |ty: &str, unit: &str| {
             format!(
                 "input:\n  - name: prijs\n    type: {ty}\n    type_spec:\n      unit: {unit}\n    source: {{}}\n  - name: bedrag\n    type: amount\n    type_spec:\n      unit: eurocent\n    source: {{}}\noutput:\n  - name: x\n    type: amount\nactions:\n  - output: x\n    operation: ADD\n    values:\n      - $prijs\n      - $bedrag\n"
@@ -1454,7 +1454,7 @@ actions:
         assert_eq!(rules(&findings), vec![Rule::U1, Rule::U1], "{findings:#?}");
         assert_eq!(findings[0].location.to_string(), "input 'prijs'");
         assert!(findings[0].message.contains("the unit euro is not read"));
-        assert!(!findings[0].refuses());
+        assert!(findings[0].refuses());
         assert!(
             findings[1]
                 .message
@@ -1560,7 +1560,7 @@ actions:
         assert!(other_type[0].message.contains(
             "'gelezen' is declared number and takes 'uitkomst' from bron, which is declared amount"
         ));
-        assert!(!other_type[0].refuses());
+        assert!(other_type[0].refuses());
         assert_eq!(other_type[0].location.to_string(), "input 'gelezen'");
         assert_eq!(rules(&reading("number", "string")), vec![Rule::T4]);
         let other_unit = reading("number months", "number days");

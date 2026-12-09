@@ -16,9 +16,9 @@
 //!
 //! A field that declares a `precision` takes no number with more decimals
 //! ([`keep_precision`]). Such a value is never rounded to fit: every rounding
-//! is one the rulework writes (RFC-055, "Precision"). While the corpora are
-//! brought along it is reported and let through as it is, and
-//! [`crate::typecheck::REPORTED`] is the switch that makes it a refusal.
+//! is one the rulework writes (RFC-055, "Precision"). It is refused, under
+//! the severity the type check gives its own findings of RFC-055
+//! ([`crate::typecheck::REPORTED`]).
 
 use crate::diagnostic::Severity;
 use crate::error::{EngineError, Result};
@@ -96,14 +96,13 @@ pub(crate) fn hold(
 /// number has no more decimals than that. A field that declares none, and a
 /// value that is no number, pass. `role` and `name` are as for [`admit`].
 ///
-/// A number with more decimals is reported under [`REPORTED`]: logged and
-/// let through as it is while that is a warning, and refused once it is an
-/// error. It is never rounded.
+/// A number with more decimals is settled under [`REPORTED`], which is an
+/// error: it is refused, and never rounded.
 ///
 /// # Errors
 ///
 /// [`EngineError::PrecisionExceeded`] for a number with more decimals than
-/// declared, when [`REPORTED`] refuses.
+/// declared.
 pub(crate) fn keep_precision(
     law_id: &str,
     role: &str,

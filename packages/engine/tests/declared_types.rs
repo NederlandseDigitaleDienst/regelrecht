@@ -377,8 +377,7 @@ fn a_decimal_is_refused_in_a_string_input() {
 }
 
 /// A law that passes a number and a date on to `wet_velden`, whose fields
-/// declare them `string`, and that computes an integer for an output it
-/// declares `string`.
+/// declare them `string`.
 const CALLER: &str = r#"
 $id: wet_aanroeper
 regulatory_layer: WET
@@ -416,15 +415,11 @@ articles:
             type: string
           - name: dag_doorgegeven
             type: string
-          - name: getal_als_tekst
-            type: string
         actions:
           - output: code_doorgegeven
             value: $code_als_tekst
           - output: dag_doorgegeven
             value: $dag_als_tekst
-          - output: getal_als_tekst
-            value: $getal
 "#;
 
 fn caller() -> LawExecutionService {
@@ -463,11 +458,42 @@ fn a_date_one_law_passes_to_a_string_parameter_of_another_arrives_as_its_text() 
 #[test]
 fn an_integer_the_law_computes_for_a_string_output_is_refused() {
     // The conversions are for values whose writer the format does not
-    // control; the law that computes an output declares it as it is.
-    let error = caller_output("getal_als_tekst").unwrap_err();
+    // control; the law that computes an output declares it as it is. Where
+    // the type check sees the integer it refuses the law (rule T4), so this
+    // one reads it from a record, whose fields nothing declares.
+    let law = r#"
+$id: wet_berekend_getal
+regulatory_layer: WET
+publication_date: '2025-01-01'
+valid_from: '2025-01-01'
+articles:
+  - number: '1'
+    text: Het kenmerk is het nummer uit de registratie.
+    machine_readable:
+      execution:
+        parameters:
+          - name: rij
+            type: object
+        output:
+          - name: getal_als_tekst
+            type: string
+        actions:
+          - output: getal_als_tekst
+            value: $rij.getal
+"#;
+    let mut service = LawExecutionService::new();
+    service.load_law(law).unwrap();
+    let error = service
+        .evaluate_law_output(
+            "wet_berekend_getal",
+            "getal_als_tekst",
+            params(json!({ "rij": { "getal": 6201 } })),
+            DATE,
+        )
+        .unwrap_err();
     assert!(
         matches!(&error, EngineError::TypeMismatch { expected, actual }
-            if expected.contains("string for output 'getal_als_tekst' of wet_aanroeper")
+            if expected.contains("string for output 'getal_als_tekst' of wet_berekend_getal")
                 && actual == "number"),
         "{error}"
     );
@@ -754,7 +780,9 @@ articles:
 #[test]
 fn a_date_the_law_computes_for_a_string_output_is_refused() {
     // A date becomes its text only where it enters a `string` field
-    // (conversion 6), not where the law computes it.
+    // (conversion 6), not where the law computes it. Where the type check
+    // sees the date it refuses the law (rule T4), so this one takes it out
+    // of a list, whose elements nothing declares.
     let law = r#"
 $id: wet_berekend
 regulatory_layer: WET
@@ -771,9 +799,16 @@ articles:
         actions:
           - output: einddatum
             value:
-              operation: DATE_ADD
-              date: '2025-01-31'
-              months: 1
+              operation: FOREACH
+              collection:
+                operation: LIST
+                items:
+                  - operation: DATE_ADD
+                    date: '2025-01-31'
+                    months: 1
+              as: dag
+              body: $dag
+              combine: ONLY
 "#;
     let mut service = LawExecutionService::new();
     service.load_law(law).unwrap();
@@ -864,13 +899,13 @@ articles:
       execution:
         input:
           - name: termijn
-            type: string
+            type: number
             source:
               regulation: wet_gastheer
               output: termijn_weken
         output:
           - name: gevolg
-            type: string
+            type: number
         actions:
           - output: gevolg
             value: $termijn
@@ -886,12 +921,9 @@ articles:
             .evaluate_law_output("wet_afwijkend", "gevolg", BTreeMap::new(), DATE)
             .map(|result| result.outputs["gevolg"].clone())
     };
-    // A number in its place arrives as its text in the reading law's string
-    // input (conversion 7), so the override applied.
-    assert_eq!(
-        gevolg(&special("4", "number")).unwrap(),
-        Value::String("4".to_string())
-    );
+    // A number in its place reaches the reading law, so the override
+    // applied.
+    assert_eq!(gevolg(&special("4", "number")).unwrap(), Value::Int(4));
     let error = gevolg(&special("vier", "string")).unwrap_err();
     assert!(
         matches!(&error, EngineError::TypeMismatch { expected, actual }

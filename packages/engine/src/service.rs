@@ -1810,7 +1810,7 @@ fn admit_input(law_id: &str, input: &crate::article::Input, value: Value) -> Res
 /// What the pre hooks of `article` produced, each value under the name of an
 /// input held against that input's `precision` ([`keep_precision`]). Nothing
 /// is converted and no type is refused here: a hook value passes as it is,
-/// and holding its type comes with the switch of [`crate::typecheck::REPORTED`].
+/// and its type is not held yet.
 /// A hook output under another name is not looked at.
 fn keep_hook_inputs(
     law: &ArticleBasedLaw,
@@ -1833,9 +1833,8 @@ fn keep_hook_inputs(
 
 /// A value a hook produced under the name of an output `article` declares
 /// and no action of it computed: held against the output's `precision`, as
-/// what an action computes for it is (RFC-055). Its type is not held and the
-/// value is not converted; that comes with the switch of
-/// [`crate::typecheck::REPORTED`].
+/// what an action computes for it is (RFC-055). Its type is not held yet and
+/// the value is not converted.
 fn keep_hook_output(
     law: &ArticleBasedLaw,
     article: &Article,
@@ -15289,7 +15288,7 @@ articles:
           output: bedrag
       open_terms:
         - id: tarief
-          type: amount
+          type: number
           required: true
       execution:
         output:
