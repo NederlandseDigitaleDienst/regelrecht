@@ -16,21 +16,16 @@
 //! after every step ([`crate::kern::systeemfeiten_vastleggen`]). A fact
 //! another authority establishes, the cell waits for ([`Waiting`]).
 //!
-//! A fact required for a submission that no longer waits for a decision,
-//! such as an advice on an application the college decided without it, is
-//! no longer work and nobody waits for it: the decision did not wait for it
-//! either. Once that decision is revoked and the submission waits again, so
-//! does the fact ([`settled`]).
-//!
 //! Nothing here is kept beside the chronicles: each list is derived from
 //! them anew.
 
 use chrono::NaiveDate;
 use regelrecht_cel::{Error, Executor, PendingFact, RecordedBy};
+use regelrecht_engine::LawExecutionService;
 use serde::Serialize;
 use serde_json::{Map, Value};
 
-use crate::kern::{Cellen, Corpus, Result};
+use crate::kern::{Cellen, Result};
 
 /// A fact a cell records by hand for one record ([`open_work`]).
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -71,20 +66,21 @@ pub struct Waiting {
 ///
 /// When `cell` is no cell of the case, and when a cell cannot derive its
 /// pending facts.
-pub fn open_work(corpus: &Corpus, cells: &Cellen, cell: &str) -> Result<Vec<OpenWork>> {
-    let service = corpus.service()?;
+pub fn open_work(
+    service: &LawExecutionService,
+    cells: &Cellen,
+    cell: &str,
+) -> Result<Vec<OpenWork>> {
     let (recording_cell, sphere) = cells.voor(cell)?;
     let own = recording_cell
         .pending_facts(service, &sphere)?
         .into_iter()
         .filter(|p| p.recorded_by == RecordedBy::Here(Executor::Person))
         .map(|p| open(p, None));
-    let mut requested = Vec::new();
-    for request in recording_cell.requests_due(service, &sphere)? {
-        if !settled(corpus, cells, &request.pending.refers_to)? {
-            requested.push(open(request.pending, Some(request.from)));
-        }
-    }
+    let requested = recording_cell
+        .requests_due(service, &sphere)?
+        .into_iter()
+        .map(|r| open(r.pending, Some(r.from)));
     let mut work: Vec<OpenWork> = own.chain(requested).collect();
     work.sort_by_key(|o| o.since);
     Ok(work)
@@ -106,39 +102,25 @@ fn open(pending: PendingFact, from: Option<String>) -> OpenWork {
 /// # Errors
 ///
 /// As [`open_work`].
-pub fn waiting_for(corpus: &Corpus, cells: &Cellen, cell: &str) -> Result<Vec<Waiting>> {
+pub fn waiting_for(
+    service: &LawExecutionService,
+    cells: &Cellen,
+    cell: &str,
+) -> Result<Vec<Waiting>> {
     let (waiting_cell, sphere) = cells.voor(cell)?;
-    let mut waiting = Vec::new();
-    for p in waiting_cell.pending_facts(corpus.service()?, &sphere)? {
-        if let RecordedBy::Elsewhere(awaited) = p.recorded_by
-            && !settled(corpus, cells, &p.refers_to)?
-        {
-            waiting.push(Waiting {
+    Ok(waiting_cell
+        .pending_facts(service, &sphere)?
+        .into_iter()
+        .filter_map(|p| match p.recorded_by {
+            RecordedBy::Elsewhere(awaited) => Some(Waiting {
                 fact: p.fact,
                 record: p.refers_to,
                 authority: awaited.authority,
                 cell: awaited.cell,
-            });
-        }
-    }
-    Ok(waiting)
-}
-
-/// Whether `record` is a submission that no longer waits for a decision:
-/// decided on, or replaced, and not revoked since ([`crate::stand::Antwoord::wacht`]).
-/// Any other record is not settled this way.
-///
-/// # Errors
-///
-/// When `record` is in no chronicle of the case, or its chronicle's process
-/// cannot be derived ([`Corpus::stand`]).
-fn settled(corpus: &Corpus, cells: &Cellen, record: &str) -> Result<bool> {
-    let (holder, _) = cells.voor(cells.houder(record)?)?;
-    let stand = corpus.stand(holder.grams())?;
-    Ok(stand
-        .antwoorden
-        .get(record)
-        .is_some_and(|answer| answer.wacht().is_none()))
+            }),
+            RecordedBy::Here(_) => None,
+        })
+        .collect())
 }
 
 /// The record whose request the fact `fact` with `fields`, recorded by
@@ -154,14 +136,14 @@ fn settled(corpus: &Corpus, cells: &Cellen, record: &str) -> Result<bool> {
 /// Refused when more than one request matches: which one the fact answers,
 /// the one who records it says, by naming its record. And as [`open_work`].
 pub fn answered_record(
-    corpus: &Corpus,
+    service: &LawExecutionService,
     cells: &Cellen,
     cell: &str,
     fact: &str,
     fields: &Map<String, Value>,
     on: NaiveDate,
 ) -> Result<Option<String>> {
-    let mut matching = open_work(corpus, cells, cell)?.into_iter().filter(|o| {
+    let mut matching = open_work(service, cells, cell)?.into_iter().filter(|o| {
         o.from.is_some()
             && o.fact == fact
             && o.since <= on

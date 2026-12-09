@@ -1783,31 +1783,6 @@ fn a_decision_outside_the_condition_of_a_requirement_requires_nothing() {
 }
 
 #[test]
-fn a_request_for_a_record_already_decided_is_no_longer_open() {
-    let mut spel = spel_met("gehandicaptenparkeerkaart");
-    let casus = spel.casus().unwrap();
-    let submitted = spel
-        .aanvragen(
-            &map(common::voorbeeld(&casus, "aanvraag")),
-            dag("2026-10-13"),
-        )
-        .unwrap();
-    let forms = spel.vormen(dag("2026-10-13")).unwrap();
-    assert_eq!(forms["eigen"]["waiting_for"].as_array().unwrap().len(), 1);
-    assert_eq!(open_work(&forms, "ggd_wilgendaal").len(), 1);
-    // The college decides without the advice it asked for.
-    spel.besluiten(
-        submitted["id"].as_str().unwrap(),
-        &map(common::voorbeeld(&casus, "bevindingen")),
-        dag("2026-10-20"),
-    )
-    .unwrap();
-    let forms = spel.vormen(dag("2026-10-20")).unwrap();
-    assert!(forms["eigen"]["waiting_for"].as_array().unwrap().is_empty());
-    assert!(open_work(&forms, "ggd_wilgendaal").is_empty());
-}
-
-#[test]
 fn a_fact_that_matches_two_requests_names_the_one_it_answers() {
     let mut spel = spel_met("gehandicaptenparkeerkaart");
     let casus = spel.casus().unwrap();
