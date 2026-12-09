@@ -183,6 +183,9 @@ exclude_re = [
     # JS-contract; het ligt vast in de tests van de aanroeper in frontend-demo
     # en in de levensloop-integratietest, die dezelfde fasen langsloopt.
     'engine/src/wasm\.rs.*WasmEngine::execute_stage',
+    # law_warnings serialiseert naar een JsValue en doet verder niets: de
+    # records komen uit warnings_of, en die ligt vast in een native test.
+    'engine/src/wasm\.rs.*WasmEngine::law_warnings',
     'engine/src/wasm\.rs.*WasmEngine::get_law_info',
     'engine/src/wasm\.rs.*WasmEngine::resolve_note\b',
     'engine/src/wasm\.rs.*WasmEngine::resolve_notes',

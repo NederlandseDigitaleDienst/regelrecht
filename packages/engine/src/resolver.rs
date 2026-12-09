@@ -6055,4 +6055,29 @@ articles:
         );
         assert!(window(day(2024, 1, 1), day(2025, 1, 1)).overlaps(&window(day(2025, 1, 1), None)));
     }
+
+    /// The warnings of a law that is not loaded are found against the loaded
+    /// set: an output that divides what it reads from another law ends in
+    /// unbounded decimals (P2) only because the output it reads does.
+    #[test]
+    fn type_warnings_read_the_other_laws_from_the_loaded_set() {
+        let source = law_with_execution(
+            "bron",
+            "parameters:\n  - name: jaar\n    type: number\noutput:\n  - name: twaalfde\n    type: number\nactions:\n  - output: twaalfde\n    value:\n      operation: DIVIDE\n      values:\n        - $jaar\n        - 12\n",
+        );
+        let reader = law_with_execution(
+            "afnemer",
+            "input:\n  - name: gelezen\n    type: number\n    source:\n      regulation: bron\n      output: twaalfde\noutput:\n  - name: kwart\n    type: number\nactions:\n  - output: kwart\n    value:\n      operation: DIVIDE\n      values:\n        - $gelezen\n        - 4\n",
+        );
+        let mut resolver = RuleResolver::new();
+        assert!(resolver.type_warnings(&reader).is_empty());
+
+        resolver.load_law(source).unwrap();
+        let warnings = resolver.type_warnings(&reader);
+
+        assert_eq!(warnings.len(), 1, "{warnings:?}");
+        assert_eq!(warnings[0].rule, crate::typecheck::Rule::P2);
+        assert_eq!(warnings[0].law_id, "afnemer");
+        assert!(!resolver.has_law("afnemer"));
+    }
 }
