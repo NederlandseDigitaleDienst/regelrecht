@@ -8,8 +8,10 @@ see, the code is right. All examples are fictional.
 
 Kinds, which U1 is about: every number is an `amount` (money, in eurocents),
 a number in one unit (`years`, `months`, `weeks`, `days`, `ratio`,
-`percentage`), or plain. The tables of what each operation takes are in
-`docs/src/content/rfcs/rfc-055.md` under Amounts and units.
+`percentage`), or plain. The tables of what each operation takes are on the docs page
+`docs/src/content/docs/reference/operation-signatures.mdx`, generated from the
+engine's signature table; the reasoning is in `docs/src/content/rfcs/rfc-055.md`
+under Amounts and units.
 
 ## T6: operands no signature admits
 
@@ -114,6 +116,14 @@ One operand of the inner operation has no declared kind (a field of a record,
 a `FOREACH` element), so its result is one of the kinds the table gives, and
 none of them fits beside the other operand. The expression mixes two kinds
 whatever the field holds: judgement, read the text to see which was meant.
+The same holds where such a result is stored or counted:
+
+```
+[U1] output is in months but the MULTIPLY is an amount or in days
+```
+
+and as the `months:` (or another count) of a `DATE_ADD`. A `DIVIDE` of the
+same operands loads, because its result may be a plain number.
 
 **An output without the unit of its value.**
 
