@@ -78,7 +78,10 @@ const formvelden = computed<Formulierveld[]>(() => [
     const v = { ...s, groep: '' };
     const naam = v.veld.naam;
     const hoe = systeem.value[naam];
-    if (!hoe) return v;
+    // A fact is recorded whole: the server refuses one without a value the
+    // law does not let be empty, so the form asks for it before it goes. Not
+    // a checkbox: unchecked is a value too.
+    if (!hoe) return !v.veld.mag_leeg && v.veld.type !== 'boolean' ? { ...v, verplicht: true } : v;
     return {
       ...v,
       systeem: {

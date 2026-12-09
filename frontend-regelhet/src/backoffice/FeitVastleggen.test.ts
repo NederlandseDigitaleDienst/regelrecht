@@ -37,6 +37,21 @@ describe('FeitVastleggen', () => {
     expect(velden.map((v) => v.veld.naam)).toEqual(['bsn_aanvrager', 'datum_onderzoek']);
   });
 
+  it('requires a field the law does not let be empty, but no checkbox and no field that may stay empty', async () => {
+    const velden = [
+      { naam: 'datum_onderzoek', type: 'date', basis: 'beleid#5' },
+      { naam: 'toelichting', type: 'string', mag_leeg: true, basis: 'beleid#5' },
+      { naam: 'loopbeperking', type: 'boolean', basis: 'beleid#5' },
+    ];
+    const { w } = await open({ cel: 'adviseur', handeling: { feit: 'beleid#5#advies_uitgebracht', velden } });
+    const verplicht = (w.findComponent(SpecFormulier).props('velden') as { veld: { naam: string }; verplicht?: boolean }[]).map((v) => [v.veld.naam, !!v.verplicht]);
+    expect(verplicht).toEqual([
+      ['datum_onderzoek', true],
+      ['toelichting', false],
+      ['loopbeperking', false],
+    ]);
+  });
+
   it('takes from the record what the law fills from it, and sends only the rest with the record', async () => {
     const { w, vastleggen } = await open({ cel: 'adviseur', handeling, verwijst_naar: 'v1', gegeven: { bsn_aanvrager: '999990020' } });
     // Every field goes to the form; the one taken from the record is fixed there.
