@@ -1122,7 +1122,7 @@
         },
         "type_spec": {
           "type": "object",
-          "description": "Additional type specifications for numeric and temporal values. Since v0.9.0 (RFC-055) a unit is declared only on a `number`: a unit on an `amount` or on any other type is refused. An `amount` is money in eurocents and declares no unit.",
+          "description": "Additional type specifications: the unit, precision and bounds of a number, and for a form the choices of a value or the element type of a list. No other key is allowed. Since v0.9.0 (RFC-055) a unit is declared only on a `number`: a unit on an `amount` or on any other type is refused. An `amount` is money in eurocents and declares no unit.",
           "properties": {
             "unit": {
               "type": "string",
@@ -1148,8 +1148,41 @@
             "max": {
               "type": "number",
               "description": "Maximum allowed value. Parsed as metadata and not yet enforced by the engine."
+            },
+            "enum": {
+              "type": "array",
+              "description": "The values this field may take, for a field that is a choice from a fixed list. Metadata for a form that asks for the value; the engine does not enforce it.",
+              "items": {
+                "type": [
+                  "string",
+                  "number"
+                ]
+              },
+              "minItems": 1
+            },
+            "enum_labels": {
+              "type": "object",
+              "description": "A label to show for each value in `enum`, keyed by that value. Metadata for a form that asks for the value; the engine does not read it.",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "item_type": {
+              "type": "string",
+              "description": "The type of each element of an `array` field. Metadata; the engine does not enforce it.",
+              "enum": [
+                "string",
+                "number",
+                "boolean",
+                "amount",
+                "object",
+                "array",
+                "date",
+                "decision"
+              ]
             }
           },
+          "additionalProperties": false,
           "examples": [
             {
               "unit": "months"
@@ -2849,8 +2882,41 @@
                   "max": {
                     "type": "number",
                     "description": "Maximum allowed value. Parsed as metadata and not yet enforced by the engine."
+                  },
+                  "enum": {
+                    "type": "array",
+                    "description": "The values this field may take, for a field that is a choice from a fixed list. Metadata for a form that asks for the value; the engine does not enforce it.",
+                    "items": {
+                      "type": [
+                        "string",
+                        "number"
+                      ]
+                    },
+                    "minItems": 1
+                  },
+                  "enum_labels": {
+                    "type": "object",
+                    "description": "A label to show for each value in `enum`, keyed by that value. Metadata for a form that asks for the value; the engine does not read it.",
+                    "additionalProperties": {
+                      "type": "string"
+                    }
+                  },
+                  "item_type": {
+                    "type": "string",
+                    "description": "The type of each element of an `array` field. Metadata; the engine does not enforce it.",
+                    "enum": [
+                      "string",
+                      "number",
+                      "boolean",
+                      "amount",
+                      "object",
+                      "array",
+                      "date",
+                      "decision"
+                    ]
                   }
                 },
+                "additionalProperties": false,
                 "examples": [
                   {
                     "unit": "months"
@@ -3110,8 +3176,41 @@
                       "max": {
                         "type": "number",
                         "description": "Maximum allowed value. Parsed as metadata and not yet enforced by the engine."
+                      },
+                      "enum": {
+                        "type": "array",
+                        "description": "The values this field may take, for a field that is a choice from a fixed list. Metadata for a form that asks for the value; the engine does not enforce it.",
+                        "items": {
+                          "type": [
+                            "string",
+                            "number"
+                          ]
+                        },
+                        "minItems": 1
+                      },
+                      "enum_labels": {
+                        "type": "object",
+                        "description": "A label to show for each value in `enum`, keyed by that value. Metadata for a form that asks for the value; the engine does not read it.",
+                        "additionalProperties": {
+                          "type": "string"
+                        }
+                      },
+                      "item_type": {
+                        "type": "string",
+                        "description": "The type of each element of an `array` field. Metadata; the engine does not enforce it.",
+                        "enum": [
+                          "string",
+                          "number",
+                          "boolean",
+                          "amount",
+                          "object",
+                          "array",
+                          "date",
+                          "decision"
+                        ]
                       }
                     },
+                    "additionalProperties": false,
                     "examples": [
                       {
                         "unit": "months"
@@ -3402,8 +3501,41 @@
                       "max": {
                         "type": "number",
                         "description": "Maximum allowed value. Parsed as metadata and not yet enforced by the engine."
+                      },
+                      "enum": {
+                        "type": "array",
+                        "description": "The values this field may take, for a field that is a choice from a fixed list. Metadata for a form that asks for the value; the engine does not enforce it.",
+                        "items": {
+                          "type": [
+                            "string",
+                            "number"
+                          ]
+                        },
+                        "minItems": 1
+                      },
+                      "enum_labels": {
+                        "type": "object",
+                        "description": "A label to show for each value in `enum`, keyed by that value. Metadata for a form that asks for the value; the engine does not read it.",
+                        "additionalProperties": {
+                          "type": "string"
+                        }
+                      },
+                      "item_type": {
+                        "type": "string",
+                        "description": "The type of each element of an `array` field. Metadata; the engine does not enforce it.",
+                        "enum": [
+                          "string",
+                          "number",
+                          "boolean",
+                          "amount",
+                          "object",
+                          "array",
+                          "date",
+                          "decision"
+                        ]
                       }
                     },
+                    "additionalProperties": false,
                     "examples": [
                       {
                         "unit": "months"
