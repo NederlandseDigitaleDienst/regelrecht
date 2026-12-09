@@ -221,7 +221,7 @@ describe('RegelRijm covers the schema', () => {
   it('lends no money to a plain number beside an amount in a sum or an extreme', () => {
     const c: ArticleContext = { declared: new Map<string, Unit>([['bedrag', 'eurocent'], ['dagen', 'days']]), vocab: makeVocabulary() };
     const read = (value: unknown) => renderAction({ output: 'u', value }, { ctx: c }).text;
-    // The engine reports 5000 here as a unit mismatch (U1); the reading does not dress it up as € 50,00.
+    // The engine refuses 5000 here as a unit mismatch (U1); the reading does not dress it up as € 50,00.
     expect(read({ operation: 'ADD', values: ['$bedrag', 5000] })).toBe('[u] wordt: [bedrag] plus 5000');
     expect(read({ operation: 'MAX', values: [0, '$bedrag'] })).toBe('[u] wordt: de grootste van ( 0; [bedrag] )');
     // A unit that is not money still takes a plain number beside it.

@@ -590,8 +590,9 @@ definitions:
 ```
 
 Money is `type: amount` without a unit, as above. A plain number beside an
-amount in `ADD`, `SUBTRACT`, `MIN` or `MAX` is reported by the engine's type
-checker unless it is the literal `0`, so a sum of money the formula needs goes in a definition with
+amount in `ADD`, `SUBTRACT`, `MIN` or `MAX` is refused by the engine's type
+checker unless it is the literal `0`, so a sum of money the formula needs goes
+in a definition with
 `type: amount`, never inline. A duration takes its unit
 (`years`, `months`, `weeks`, `days`). A share takes the unit that matches how
 its value is written: `ratio` where 1 is the whole (`0.05` for 5 percent),
