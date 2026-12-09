@@ -10,8 +10,8 @@ valid_from: '2026-01-01'
 # Artikel 2 tot en met 4 en artikel 7 koppelen open begrippen aan de
 # antwoorden van cellen (source.reduction, RFC-048): het college ontleent wat
 # het anders per aanvraag vaststelt aan wat een cel uit haar kroniek haalt:
-# zijn eigen cel, met de adviezen die het van de GGD ontving (artikel 5), en
-# bij artikel 4 de cel van de GGD, die het onderzoek verricht.
+# bij artikel 2 en 3 zijn eigen cel, bij artikel 4 en 7 de cel van de GGD, die
+# het onderzoek verricht en het advies uitbrengt (artikel 5).
 # Buiten de cellen geeft een koppeling niets. Wat dan geldt, zegt elk artikel
 # zelf, met een eigen open begrip (decided_per_case_by): bij artikel 2 en 3
 # stelt het college het zelf vast, bij artikel 4 geldt zonder vaststelling dat
@@ -296,8 +296,7 @@ articles:
 
       1 Wie het geneeskundig onderzoek verricht (artikel 3, eerste lid, van
       de Regeling gehandicaptenparkeerkaart), brengt het college daarover een
-      schriftelijk geneeskundig advies uit. Het college legt het ontvangen
-      advies vast.
+      schriftelijk geneeskundig advies uit.
 
       2 Het advies vermeldt de aanvrager, de dag van het onderzoek en, voor
       elk gegeven dat artikel 1, eerste lid, onder a tot en met d, van de
@@ -320,34 +319,36 @@ articles:
       # 3, eerste lid: "een vanwege het gemeentelijk gezag aangewezen
       # deskundige") en beslist op het advies; wat het advies moet bevatten,
       # bepaalt dus wie het vraagt. Een protocol van de GGD bindt het college
-      # niet, en de GGD vult geen begrip van artikel 49 in.
+      # niet, en de GGD vult geen begrip van artikel 49 in: zij zegt wat haar
+      # advies vermeldt (de begrippen advies_* hieronder), en artikel 6 van
+      # dit beleid laat het college daar zijn oordeel op baseren.
       # Het advies is een feit (requires, fact), dat vastlegt wie het
       # onderzoek verricht (competent_authority, RFC-051). De parameters heten
       # naar de oordelen van artikel 49 van het BABW. De oordelen uit het
-      # advies zijn open begrippen van dit artikel, die het college beantwoordt
-      # uit de adviezen die het ontving. Hun namen beginnen met advies_, omdat een
-      # begrip niet zo mag heten als een parameter van hetzelfde artikel.
+      # advies zijn open begrippen van dit artikel, die beantwoordt wie het
+      # advies uitbracht, uit haar eigen kroniek. Hun namen beginnen met
+      # advies_, omdat een begrip niet zo mag heten als een parameter van
+      # hetzelfde artikel.
       # Niet verplicht: zonder advies is er geen oordeel uit het advies, en
       # oordeelt het college zelf (artikel 6, tweede lid).
       # Eigen keuze van Wilgendaal (artikel 4): een advies geldt ook als
       # bewijs van het onderzoek, zodat onderzoek en advies voor de bezoeker
       # één handeling kunnen zijn. De GGD kan het onderzoek ook los vastleggen,
       # bij artikel 3 van de regeling.
-      # Het advies gaat als bericht naar het college (lid 1): wie onderzocht,
-      # legt geneeskundig_advies_uitgebracht vast, en de cel van het college
-      # legt in haar eigen kroniek geneeskundig_advies_ontvangen vast, met
-      # dezelfde gegevens. Zo leest het besluit het advies uit de eigen
-      # kroniek, en vraagt het de GGD niets. Een feit van hetzelfde artikel
-      # met dezelfde parameters waarvoor de ontvangende cel bevoegd is, is de
-      # ontvangst: dat zegt de app uit dit artikel, en er is geen aparte stap
-      # voor.
+      # Wie onderzocht, legt geneeskundig_advies_uitgebracht vast in haar
+      # eigen kroniek, en het college legt het niet over. Een stap schrijft
+      # in één kroniek, en een reductie leest alleen de kroniek van haar
+      # eigen cel. Het besluit vraagt dus de cel van wie het advies uitbracht
+      # wat het advies zegt (artikel 7).
       # Welk advies telt (lid 3), voert het college uit met zijn fictieve
       # beleid beleid_geneeskundig_advies_gemeente_wilgendaal, dat zijn
       # reductie aanroept. Dat beleid volgt lid 3 en stelt zelf geen norm.
       open_terms:
         - id: advies_langdurige_loopbeperking
           competent_authority:
-            - name: college van burgemeester en wethouders
+            - name: Gemeentelijke Gezondheidsdienst
+              type: CATEGORY
+            - name: vanwege het gemeentelijk gezag aangewezen deskundige
               type: CATEGORY
           type: boolean
           required: false
@@ -355,14 +356,16 @@ articles:
             wie het geneeskundig onderzoek verricht: de Gemeentelijke
             Gezondheidsdienst of de aangewezen deskundige (artikel 3, eerste
             lid, van de Regeling gehandicaptenparkeerkaart), in het advies dat
-            het college ontving
+            zij uitbracht
           description: >-
             Of de aanvrager volgens het advies dat voor de aanvraag telt een
             langdurige loopbeperking heeft (artikel 1, eerste lid, onder a en
             b, van de regeling).
         - id: advies_continu_afhankelijk_van_hulp_bestuurder
           competent_authority:
-            - name: college van burgemeester en wethouders
+            - name: Gemeentelijke Gezondheidsdienst
+              type: CATEGORY
+            - name: vanwege het gemeentelijk gezag aangewezen deskundige
               type: CATEGORY
           type: boolean
           required: false
@@ -370,14 +373,16 @@ articles:
             wie het geneeskundig onderzoek verricht: de Gemeentelijke
             Gezondheidsdienst of de aangewezen deskundige (artikel 3, eerste
             lid, van de Regeling gehandicaptenparkeerkaart), in het advies dat
-            het college ontving
+            zij uitbracht
           description: >-
             Of de aanvrager volgens het advies voor het vervoer van deur tot
             deur continu afhankelijk is van de hulp van de bestuurder (artikel
             1, eerste lid, onder b, van de regeling).
         - id: advies_permanent_rolstoelgebonden
           competent_authority:
-            - name: college van burgemeester en wethouders
+            - name: Gemeentelijke Gezondheidsdienst
+              type: CATEGORY
+            - name: vanwege het gemeentelijk gezag aangewezen deskundige
               type: CATEGORY
           type: boolean
           required: false
@@ -385,13 +390,15 @@ articles:
             wie het geneeskundig onderzoek verricht: de Gemeentelijke
             Gezondheidsdienst of de aangewezen deskundige (artikel 3, eerste
             lid, van de Regeling gehandicaptenparkeerkaart), in het advies dat
-            het college ontving
+            zij uitbracht
           description: >-
             Of de aanvrager volgens het advies permanent rolstoelgebonden is
             (artikel 1, eerste lid, onder c, van de regeling).
         - id: advies_ernstige_beperkingen_andere_dan_loopbeperkingen
           competent_authority:
-            - name: college van burgemeester en wethouders
+            - name: Gemeentelijke Gezondheidsdienst
+              type: CATEGORY
+            - name: vanwege het gemeentelijk gezag aangewezen deskundige
               type: CATEGORY
           type: boolean
           required: false
@@ -399,7 +406,7 @@ articles:
             wie het geneeskundig onderzoek verricht: de Gemeentelijke
             Gezondheidsdienst of de aangewezen deskundige (artikel 3, eerste
             lid, van de Regeling gehandicaptenparkeerkaart), in het advies dat
-            het college ontving
+            zij uitbracht
           description: >-
             Of de aanvrager volgens het advies aantoonbare ernstige
             beperkingen heeft, andere dan loopbeperkingen (artikel 1, eerste
@@ -415,21 +422,6 @@ articles:
             - name: Gemeentelijke Gezondheidsdienst
               type: CATEGORY
             - name: vanwege het gemeentelijk gezag aangewezen deskundige
-              type: CATEGORY
-          parameters:
-            - bsn_aanvrager
-            - datum_onderzoek
-            - langdurige_loopbeperking
-            - continu_afhankelijk_van_hulp_bestuurder
-            - permanent_rolstoelgebonden
-            - ernstige_beperkingen_andere_dan_loopbeperkingen
-        - fact: geneeskundig_advies_ontvangen
-          description: >-
-            Dat het college het advies ontving dat wie het geneeskundig
-            onderzoek verrichtte uitbracht, met wat dat advies vermeldt (lid 1
-            en 2).
-          competent_authority:
-            - name: college van burgemeester en wethouders
               type: CATEGORY
           parameters:
             - bsn_aanvrager
@@ -526,7 +518,7 @@ articles:
       # het college laat (implements, RFC-045), uit het advies van artikel 5.
       # Dat advies leest dit artikel bij artikel 5 (source.regulation), zodat
       # de engine de begrippen daar vraagt aan wie ze mag beantwoorden: de
-      # cel van het college, uit de adviezen die zij ontving (RFC-051).
+      # cel van de GGD, uit de adviezen die zij uitbracht (RFC-051).
       # Lid 2: zonder advies over een gegeven geldt het oordeel van het
       # college zelf, een eigen open begrip van dit artikel per gegeven
       # (decided_per_case_by), dat de engine alleen vraagt als het advies er
@@ -757,13 +749,16 @@ articles:
     text: >-
       FICTIEF, eigen keuze in de modellering: geen bekendgemaakt beleid. Wat
       het advies dat voor de aanvraag telt over elk gegeven zegt (artikel 5),
-      ontleent het college aan het antwoord van zijn eigen cel over de
-      adviezen die het ontving. Geeft die cel geen antwoord, dan stelt het
-      college vast wat het schriftelijke advies opgeeft.
+      ontleent het college aan het antwoord van wie het advies uitbracht.
+      Geeft die geen antwoord, dan stelt het college vast wat het
+      schriftelijke advies opgeeft.
     url: https://wetten.overheid.nl/BWBR0012625/2013-01-01#Artikel3
     machine_readable:
-      # De begrippen van artikel 5 noemen wie bevoegd is: het college, dat het
-      # advies ontving (competent_authority). Zwijgt zijn cel, dan
+      # De begrippen van artikel 5 noemen wie bevoegd is: wie het advies
+      # uitbracht (competent_authority, RFC-048 §4). De engine vraagt het dus
+      # de cel van de GGD, die het uit haar eigen kroniek haalt; het college
+      # ontvangt dat antwoord op grond van dit, zijn eigen, beleid (RFC-056),
+      # zoals bij artikel 4. Zwijgt die cel, dan
       # stelt het college vast wat het schriftelijke advies (artikel 5,
       # eerste lid) opgeeft: een eigen open begrip per gegeven, niet
       # verplicht. Geen wet of beleid laat dat oordeel aan de GGD, dus
@@ -985,8 +980,7 @@ articles:
       # kroniek vastlegt met de aanvraag als received. Tot dan wacht het
       # college; dat het verzoek beantwoord is, leest het in de kroniek van
       # die cel. Het burgerservicenummer neemt het advies over uit de
-      # aanvraag. Dat het college het ontvangen advies vastlegt, zegt artikel
-      # 5, eerste lid, en verandert hier niet.
+      # aanvraag.
       # Lid 2: zonder burgerservicenummer is niet te zeggen wie onderzocht moet
       # worden. Zo'n aanvraag landt gewoon; het college kan haar laten
       # aanvullen (Awb 4:5).

@@ -4,40 +4,38 @@ $id: reductie_geneeskundig_advies
 regulatory_layer: REDUCTIE
 publication_date: '2025-12-01'
 valid_from: '2026-01-01'
-# Geen regelgeving: een reductie van het college van de (fictieve) gemeente
-# Wilgendaal over zijn eigen kroniek (RFC-022 §4.1, RFC-048, RFC-051), over
-# het geneeskundig advies, met een aggregaat en twee read models in één
-# bestand (schema v0.8.19). Artikel advies is een aggregaat per ontvangen
-# advies: het feit geneeskundig_advies_ontvangen, dat artikel 5 van het
-# fictieve beleid beleid_gehandicaptenparkeerkaart_gemeente_wilgendaal
-# vereist, en wat ernaar verwijst. Artikel 5 vereist ook het feit
-# geneeskundig_advies_uitgebracht, dat de GGD in haar eigen kroniek vastlegt;
-# daarom noemt per het feit bij naam (schema v0.8.18). De staat houdt wat het
-# advies vermeldt, onder de namen van het feit.
+# Geen regelgeving: een reductie van de (fictieve) GGD Wilgendaal over haar
+# eigen kroniek (RFC-022 §4.1, RFC-048, RFC-051), over het geneeskundig
+# advies, met een aggregaat en een read model in één bestand (schema
+# v0.8.19). Artikel advies is een aggregaat per uitgebracht advies: het feit
+# geneeskundig_advies_uitgebracht, dat artikel 5 van het fictieve beleid
+# beleid_gehandicaptenparkeerkaart_gemeente_wilgendaal vereist en dat de GGD
+# in haar eigen kroniek vastlegt. De staat houdt wat het advies vermeldt,
+# onder de namen van het feit.
 # Het artikel geneeskundig_advies is een read model over die aggregaten
-# (source.projections). Welk advies telt, zegt het fictieve beleid
-# beleid_geneeskundig_advies_gemeente_wilgendaal; het read model geeft het de
-# adviezen mee (source.regulation). De cel van de gemeente geeft de uitvoer
-# als antwoorden (cel.yaml, answers): de vier oordelen uit het advies, die
-# artikel 7 van het beleid koppelt aan de open begrippen van artikel 5. Of
-# het onderzoek plaatsvond, beantwoordt niet de gemeente maar de GGD, die het
-# verricht (artikel 3 van de regeling; reductie_geneeskundig_onderzoek in de
-# cel van de GGD). Er is geen
+# (source.projections). Welk advies voor een aanvraag telt, zegt het fictieve
+# beleid beleid_geneeskundig_advies_gemeente_wilgendaal; het read model geeft
+# het de adviezen mee (source.regulation). De gemeente vraagt de cel van de
+# GGD wat het advies zegt; de cel geeft de uitvoer als antwoorden (cel.yaml,
+# answers): de vier oordelen uit het advies, die artikel 7 van het beleid
+# koppelt aan de open begrippen van artikel 5. De gemeente legt het advies
+# niet zelf vast: een stap schrijft in één kroniek, en wie iets uit een
+# andere kroniek wil weten, vraagt de cel die haar houdt. Er is geen
 # bekendmaking; de url wijst naar artikel 3 van de regeling, dat zegt wie
 # onderzoekt.
 url: https://wetten.overheid.nl/BWBR0012625/2013-01-01#Artikel3
-name: Geneeskundig advies bij de gemeente Wilgendaal (reductie)
+name: Geneeskundig advies bij de GGD Wilgendaal (reductie)
 articles:
   - number: advies
     text: >-
-      Geen regelgeving. Het systeem van de gemeente houdt door middel van een
-      chronolexografische reductie op zijn eigen kroniek per ontvangen advies
-      bij over wie het gaat, van een onderzoek op welke dag, en wat het advies
-      over elk gegeven zegt.
+      Geen regelgeving. Het systeem van de GGD houdt door middel van een
+      chronolexografische reductie op haar eigen kroniek per uitgebracht
+      advies bij over wie het gaat, van een onderzoek op welke dag, en wat het
+      advies over elk gegeven zegt.
     url: https://wetten.overheid.nl/BWBR0012625/2013-01-01#Artikel3
     machine_readable:
       projection:
-        per: beleid_gehandicaptenparkeerkaart_gemeente_wilgendaal#5#geneeskundig_advies_ontvangen
+        per: beleid_gehandicaptenparkeerkaart_gemeente_wilgendaal#5#geneeskundig_advies_uitgebracht
         state:
           - name: bsn_aanvrager
             type: string
@@ -52,7 +50,7 @@ articles:
           - name: ernstige_beperkingen_andere_dan_loopbeperkingen
             type: boolean
         steps:
-          - record: beleid_gehandicaptenparkeerkaart_gemeente_wilgendaal#5#geneeskundig_advies_ontvangen
+          - record: beleid_gehandicaptenparkeerkaart_gemeente_wilgendaal#5#geneeskundig_advies_uitgebracht
             actions:
               - output: bsn_aanvrager
                 value: $record.bsn_aanvrager
@@ -68,11 +66,11 @@ articles:
                 value: $record.ernstige_beperkingen_andere_dan_loopbeperkingen
   - number: geneeskundig_advies
     text: >-
-      Geen regelgeving. Het systeem van de gemeente kijkt door middel van een
-      chronolexografische reductie op zijn eigen kroniek welke adviezen het
-      over de aanvrager ontving, en past daarop het beleid toe:
-      het advies van het laatste onderzoek voor de aanvraag telt. Vindt het
-      systeem er geen, dan zwijgt het, en oordeelt het college zelf.
+      Geen regelgeving. Het systeem van de GGD kijkt door middel van een
+      chronolexografische reductie op haar eigen kroniek welke adviezen zij
+      over de aanvrager uitbracht, en past daarop het beleid van de gemeente
+      toe: het advies van het laatste onderzoek voor de aanvraag telt. Vindt
+      het systeem er geen, dan zwijgt het, en oordeelt het college zelf.
     url: https://wetten.overheid.nl/BWBR0012625/2013-01-01#Artikel3
     machine_readable:
       execution:
@@ -90,7 +88,7 @@ articles:
             type: date
             description: De dag waarop het college op de aanvraag besluit.
         input:
-          # De ontvangen adviezen over de aanvrager, één rij per aggregaat,
+          # De uitgebrachte adviezen over de aanvrager, één rij per aggregaat,
           # met bsn_aanvrager, datum_onderzoek en de vier gegevens.
           - name: adviezen
             type: array

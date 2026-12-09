@@ -304,17 +304,14 @@ impl Corpus {
     /// school's own holidays in its policy, the cell answers whether leave
     /// falls outside the school holidays and the head is not asked.
     pub fn cell(&self) -> Result<Cellen> {
-        let mut eigen =
-            self.begonnen(&self.casus.cel, &self.cell_dir, self.casus.begin.as_ref())?;
-        let service = self.service()?;
-        let mut andere: Vec<Cell> = Vec::new();
-        for (a, dir) in self.casus.andere_cellen.iter().zip(&self.andere_dirs) {
-            let cel = self.begonnen(&a.cel, dir, a.begin.as_ref())?;
-            for gram in cel.grams() {
-                ontvangen(service, &mut eigen, gram)?;
-            }
-            andere.push(cel);
-        }
+        let eigen = self.begonnen(&self.casus.cel, &self.cell_dir, self.casus.begin.as_ref())?;
+        let andere = self
+            .casus
+            .andere_cellen
+            .iter()
+            .zip(&self.andere_dirs)
+            .map(|(a, dir)| self.begonnen(&a.cel, dir, a.begin.as_ref()))
+            .collect::<Result<Vec<Cell>>>()?;
         Ok(Cellen { eigen, andere })
     }
 
@@ -2136,8 +2133,7 @@ fn handelingen(
 
 /// What the case's own cell records by hand while it handles the case, such
 /// as a payment on its decision: the facts of the regelwerken of the case
-/// that name it as who establishes them, without those it records as the
-/// receipt of a fact of another cell ([`afleveren`]) or of a copy of a
+/// that name it as who establishes them, without the receipt of a copy of a
 /// decision. A fact that names no one, the case's cell does not record
 /// during the case, unlike another cell: the law has to give it that task.
 /// Each fact comes with its fields, as for another cell ([`handelingen`]).
@@ -2159,10 +2155,7 @@ fn eigen_handelingen(
         .collect();
     let mut feiten = Vec::new();
     for feit in benoemde_feiten(service, corpus, eigen, on) {
-        if !afschriften.contains(&feit.as_str())
-            && !required_by_hook(service, &feit, on)
-            && !is_ontvangst(service, &feit, eigen.authority(), on)?
-        {
+        if !afschriften.contains(&feit.as_str()) && !required_by_hook(service, &feit, on) {
             feiten.push(feit);
         }
     }
@@ -2289,47 +2282,6 @@ fn benoemde_feiten(
         }
     }
     feiten
-}
-
-/// Whether the cell of `authority` records `feit` as the receipt of another
-/// fact of the same article ([`shape::receipt_of`]), as the municipality
-/// records the advice the GGD sent it. Such a fact arrives on its own.
-///
-/// Of two facts that hold the same parameters, the one the article lists
-/// first is sent and the later one is its receipt: the GGD's advice before
-/// the municipality's receipt, the municipality's request before the GGD's.
-/// So the case's cell records by hand a fact it sends to another cell, such
-/// as a message it forwards to the court, and never the receipt of one.
-fn is_ontvangst(
-    service: &LawExecutionService,
-    feit: &str,
-    authority: &Authority,
-    on: NaiveDate,
-) -> Result<bool> {
-    let (basis, _) = shape::split_fact(feit)?;
-    let Some((law, nummer)) = basis.split_once('#') else {
-        return Ok(false);
-    };
-    let Some(article) = service
-        .resolver()
-        .get_law_for_date(law, Some(on))
-        .and_then(|l| l.find_article_by_number(nummer))
-    else {
-        return Ok(false);
-    };
-    let (_, naam) = shape::split_fact(feit)?;
-    for ander in article
-        .get_requires()
-        .iter()
-        .filter_map(|r| r.fact.as_deref())
-        .take_while(|f| *f != naam)
-    {
-        let ander = format!("{basis}#{ander}");
-        if shape::receipt_of(service, &ander, on, authority)?.as_deref() == Some(feit) {
-            return Ok(true);
-        }
-    }
-    Ok(false)
 }
 
 /// Each fact of `feiten` with the fields the article that requires it lists.
@@ -2756,14 +2708,10 @@ pub fn record(
                 Some(open) => record_open(service, cells, &cell, &open, fields, on)?,
                 None => record_as_fact(corpus, cells, &cell, reference, fields, refers_to, on)?,
             };
-            // A fact a system records after this one (`after`) follows now.
-            let all: Vec<String> = std::iter::once(&cells.eigen)
-                .chain(&cells.andere)
-                .map(|c| c.recording_actor().to_string())
-                .collect();
-            for c in all {
-                systeemfeiten_vastleggen(service, cells, &c, on)?;
-            }
+            // A fact the system of this cell records after this one
+            // (`after`) follows now. Another cell is not written to: a step
+            // records in one chronicle.
+            systeemfeiten_vastleggen(service, cells, &cell, on)?;
             Ok(Recorded::Gram(gram))
         }
         Establishes::Submission => {
@@ -2913,10 +2861,10 @@ fn pending_for(
 
 /// The cell `cell` records the open fact `open`: holding another cell's
 /// record as `received` ([`Cell::record_requested_fact`]) or referring to its
-/// own record ([`Cell::record_pending_fact`]). What the fact sends another
-/// cell arrives there ([`afleveren`]). A value in `fields` that the fact
-/// takes from that record is left out when it is the same, so a form may
-/// show it; when it differs, the cell refuses it.
+/// own record ([`Cell::record_pending_fact`]). Only that cell's chronicle
+/// changes: the cell that asked reads the fact by asking this one. A value
+/// in `fields` that the fact takes from that record is left out when it is
+/// the same, so a form may show it; when it differs, the cell refuses it.
 fn record_open(
     service: &LawExecutionService,
     cells: &mut Cellen,
@@ -2931,23 +2879,15 @@ fn record_open(
         .filter(|(k, v)| given.get(*k) != Some(v))
         .map(|(k, v)| (k.clone(), v.clone()))
         .collect();
-    let record = |cells: &mut Cellen| -> Result<Gram> {
-        let (recording_cell, sphere) = cells.splits_voor(cell)?;
-        let gram = match open {
-            OpenFact::Requested(request) => {
-                recording_cell.record_requested_fact(service, &sphere, request, &supplied, on)?
-            }
-            OpenFact::Pending(pending) => {
-                recording_cell.record_pending_fact(service, &sphere, pending, &supplied, on)?
-            }
-        };
-        afleveren(service, cells, &gram)?;
-        Ok(gram)
-    };
-    // The fact and its receipts land together or not at all, as for any
-    // fact ([`record_as_fact`]): try it first.
-    record(&mut cells.sandbox())?;
-    record(cells)
+    let (recording_cell, sphere) = cells.splits_voor(cell)?;
+    match open {
+        OpenFact::Requested(request) => {
+            recording_cell.record_requested_fact(service, &sphere, request, &supplied, on)
+        }
+        OpenFact::Pending(pending) => {
+            recording_cell.record_pending_fact(service, &sphere, pending, &supplied, on)
+        }
+    }
 }
 
 /// Whether `record` names a submission that asks for the decision of the
@@ -2995,8 +2935,7 @@ fn same_cell(given: Option<&str>, cell: &str, what: &str) -> Result<()> {
 /// (`<regulation>#<article>#<fact>`) on `on` (RFC-051), for [`record`]:
 /// another cell of the sphere, such as the GGD recording its advice, or the
 /// case's own cell while it handles the case, such as a payment on its
-/// decision. What the fact of another cell sends the case's cell arrives on
-/// its own ([`afleveren`]). `verwijst_naar` is the earlier record in the
+/// decision. Only the chronicle of `cel` changes. `verwijst_naar` is the earlier record in the
 /// chronicle of `cel` the fact is about (`refers_to`, schema v0.8.17), as a
 /// correction refers to the registration it corrects and a payment to the
 /// decision it is made on: by its id, or by the kenmerk the case gives it in
@@ -3042,19 +2981,7 @@ fn record_as_fact(
         Some(naar) => Some(verwezen(corpus, cellen, cel, naar)?),
         None => None,
     };
-    let refers_to = refers_to.as_deref();
-    // The fact and its receipt land together or not at all: the case's cell
-    // can refuse the receipt after the other cell took the fact. Try it first.
-    leg_vast(
-        service,
-        &mut cellen.sandbox(),
-        cel,
-        feit,
-        velden,
-        refers_to,
-        on,
-    )?;
-    leg_vast(service, cellen, cel, feit, velden, refers_to, on)
+    leg_vast(service, cellen, cel, feit, velden, refers_to.as_deref(), on)
 }
 
 /// The id of the record of `cel` that `naar` names: a record of its
@@ -3106,8 +3033,7 @@ fn verwezen(corpus: &Corpus, cellen: &Cellen, cel: &str, naar: &str) -> Result<S
         })
 }
 
-/// The cell `cel` records `feit`, and what that fact sends another cell
-/// arrives there ([`afleveren`]).
+/// The cell `cel` records `feit` in its own chronicle, and in no other.
 pub(crate) fn leg_vast(
     service: &LawExecutionService,
     cellen: &mut Cellen,
@@ -3118,9 +3044,7 @@ pub(crate) fn leg_vast(
     on: NaiveDate,
 ) -> Result<Gram> {
     let (cell, _) = cellen.splits_voor(cel)?;
-    let gram = cell.record_executogram_referring(service, feit, velden, refers_to, on)?;
-    afleveren(service, cellen, &gram)?;
-    Ok(gram)
+    cell.record_executogram_referring(service, feit, velden, refers_to, on)
 }
 
 /// A cell of the case records the fact `feit` as its own system recorded it
@@ -3128,15 +3052,13 @@ pub(crate) fn leg_vast(
 /// latest record here when that is later, since a chronicle only grows
 /// forward in time ([`Cellen::laatste_dag`]): a server that runs the
 /// case for one cell takes over what the server of another cell sends it
-/// over a link, and what the fact sends a cell arrives as for any fact
-/// ([`afleveren`]). Unlike [`record`] this does not ask whether a form
-/// offers the cell the fact: the cell's own system decided that, and this
-/// chronicle follows it. The fact and its receipts land together or not at
-/// all.
+/// over a link. Only the chronicle of `cel` changes. Unlike [`record`]
+/// this does not ask whether a form offers the cell the fact: the cell's
+/// own system decided that, and this chronicle follows it.
 ///
 /// # Errors
 ///
-/// Refused when `cel` is no cell of the case, and whatever the cells refuse
+/// Refused when `cel` is no cell of the case, and whatever the cell refuses
 /// to record, such as a fact no article in force on `on` requires or a
 /// value of the wrong type.
 pub fn overnemen(
@@ -3149,72 +3071,7 @@ pub fn overnemen(
 ) -> Result<Gram> {
     let service = corpus.service()?;
     let on = cellen.laatste_dag().map_or(on, |last| last.max(on));
-    leg_vast(service, &mut cellen.sandbox(), cel, feit, velden, None, on)?;
     leg_vast(service, cellen, cel, feit, velden, None, on)
-}
-
-/// The cells of the case, other than the one that recorded it, that record
-/// a receipt of the executogram `gram` ([`afleveren`]): where a server that
-/// does not hold those cells itself has to send it.
-///
-/// # Errors
-///
-/// When the article of the fact cannot be read.
-pub fn ontvangers(
-    service: &LawExecutionService,
-    cellen: &Cellen,
-    gram: &Gram,
-) -> Result<Vec<String>> {
-    let Some(fact) = &gram.fact else {
-        return Ok(Vec::new());
-    };
-    let feit = format!("{}#{fact}", gram.basis);
-    let mut cells = Vec::new();
-    for cell in std::iter::once(&cellen.eigen).chain(&cellen.andere) {
-        if cell.recording_actor() != gram.recording_actor
-            && shape::receipt_of(service, &feit, gram.recorded_on, cell.authority())?.is_some()
-        {
-            cells.push(cell.recording_actor().to_string());
-        }
-    }
-    Ok(cells)
-}
-
-/// Deliver the executogram `gram` to every other cell of the case for which
-/// the article of its fact requires a receipt ([`shape::receipt_of`]): that
-/// cell records it in its own chronicle on the same day, with the same
-/// values, and reads it from there. One mechanism carries both directions:
-/// the advice of another cell reaches the case's cell, and a fact of the
-/// case's cell reaches another, each without a step of its own. The receipt holds no link to `gram`: a
-/// chronicle only keeps `received` on the receipt of a copy of a decision
-/// (RFC-053), and neither is one.
-fn afleveren(service: &LawExecutionService, cellen: &mut Cellen, gram: &Gram) -> Result<()> {
-    for cell in std::iter::once(&mut cellen.eigen).chain(cellen.andere.iter_mut()) {
-        if cell.recording_actor() != gram.recording_actor {
-            ontvangen(service, cell, gram)?;
-        }
-    }
-    Ok(())
-}
-
-/// The cell `cell` records the receipt of the executogram `gram` of another
-/// cell, where the article of its fact requires one it establishes
-/// ([`afleveren`]).
-fn ontvangen(service: &LawExecutionService, cell: &mut Cell, gram: &Gram) -> Result<()> {
-    let Some(fact) = &gram.fact else {
-        return Ok(());
-    };
-    let feit = format!("{}#{fact}", gram.basis);
-    let on = gram.recorded_on;
-    if let Some(ontvangst) = shape::receipt_of(service, &feit, on, cell.authority())? {
-        let velden: Map<String, Value> = gram
-            .fields
-            .iter()
-            .map(|(k, v)| (k.clone(), v.clone()))
-            .collect();
-        cell.record_executogram(service, &ontvangst, &velden, on)?;
-    }
-    Ok(())
 }
 
 /// A submission under `artikel` (`<law>#<article>`), received on `on`, in
@@ -3270,10 +3127,9 @@ fn record_as_submission(
 
 /// The cell `cel` records every pending fact it gives to a system
 /// (`requires[].when`, `executors`, RFC-060), through a simulated system that
-/// lets each succeed at once: the poc has no real coupling. Each fact it
-/// records goes to the other cells of the case as any recorded fact does
-/// ([`afleveren`]). A fact for a person stays pending until that person
-/// records it.
+/// lets each succeed at once: the poc has no real coupling. Each fact lands
+/// in the chronicle of `cel` and in no other. A fact for a person stays
+/// pending until that person records it.
 ///
 /// # Errors
 ///
@@ -3288,11 +3144,6 @@ pub fn systeemfeiten_vastleggen(
 ) -> Result<Vec<Gram>> {
     let (cell, sfeer) = cellen.splits_voor(cel)?;
     let run = cell.record_system_facts(service, &sfeer, &mut Simulated, on)?;
-    // Deliver what is recorded first: it is no longer pending, so no later
-    // run would deliver it.
-    for gram in &run.recorded {
-        afleveren(service, cellen, gram)?;
-    }
     if let Some((pending, _, why)) = run.unrecorded.first() {
         return Err(Error::Refused(format!(
             "the system did the work for {} on '{}', but the fact is not recorded: {why}",
@@ -7667,21 +7518,27 @@ mod tests {
                 "kaart_als_passagier"
             ])
         );
-        // The advice, in both chronicles: the parameters of its fact.
-        for gram in [&cell.grams()[0], &cell.andere[0].grams()[0]] {
-            assert_eq!(eigen(&gram.id).as_array().unwrap().len(), 6, "{}", gram.id);
-        }
+        // The advice, in the GGD's chronicle: the parameters of its fact.
+        let advies = &cell.andere[0].grams()[0];
+        assert_eq!(
+            eigen(&advies.id).as_array().unwrap().len(),
+            6,
+            "{}",
+            advies.id
+        );
     }
 
     #[test]
-    fn parkeerkaart_a_refused_receipt_leaves_both_chronicles_as_they_were() {
-        // The municipality's chronicle is at 20 October, the GGD's is empty:
-        // only the receipt of an advice of the 16th is refused.
+    fn parkeerkaart_the_advice_stays_in_the_chronicle_of_the_ggd() {
+        // The municipality's chronicle is at 20 October; the GGD keeps a
+        // chronicle of its own, so its advice of the 16th lands there, and
+        // the municipality's chronicle does not change.
         let (corpus, mut cell) = kaart();
         let voorbeeld = vb_aanvraag(&corpus);
         aanvragen(&corpus, &mut cell, &voorbeeld, day("2026-10-20")).unwrap();
+        let gemeente = cell.grams().to_vec();
         let bsn = voorbeeld["bsn_aanvrager"].as_str().unwrap();
-        let e = record_fact(
+        let gram = record_fact(
             &corpus,
             &mut cell,
             "ggd_wilgendaal",
@@ -7689,36 +7546,10 @@ mod tests {
             &advies(bsn, "2026-10-16", true),
             day("2026-10-16"),
         )
-        .unwrap_err();
-        assert!(e.to_string().contains("back in time"), "{e}");
-        assert_eq!(cell.grams().len(), 1);
-        assert!(cell.andere[0].grams().is_empty());
-    }
-
-    #[test]
-    fn parkeerkaart_an_advice_reaches_the_municipality_without_a_step() {
-        let (corpus, mut cell) = kaart();
-        let vooraf = cell.grams().len();
-        let gram = record_fact(
-            &corpus,
-            &mut cell,
-            "ggd_wilgendaal",
-            ADVIES,
-            &advies("999990032", "2026-10-16", true),
-            day("2026-10-16"),
-        )
         .unwrap();
         assert_eq!(gram.recording_actor, "ggd_wilgendaal");
         assert_eq!(cell.andere[0].grams().last().unwrap().id, gram.id);
-
-        let ontvangen = &cell.grams()[vooraf];
-        assert_eq!(ontvangen.recording_actor, "gemeente_wilgendaal");
-        assert_eq!(
-            ontvangen.fact.as_deref(),
-            Some("geneeskundig_advies_ontvangen")
-        );
-        assert_eq!(ontvangen.recorded_on, day("2026-10-16"));
-        assert_eq!(ontvangen.fields, gram.fields);
+        assert_eq!(cell.grams(), gemeente.as_slice());
     }
 
     #[test]
@@ -7779,7 +7610,7 @@ mod tests {
             .find(|a| a["antwoord"] == json!("advies_langdurige_loopbeperking"))
             .unwrap_or_else(|| panic!("{:#?}", kaart.waarom.as_ref().unwrap().antwoorden));
         assert_eq!(antwoord["reductie"], json!("reductie_geneeskundig_advies"));
-        assert_eq!(antwoord["door"], json!("gemeente_wilgendaal"));
+        assert_eq!(antwoord["door"], json!("ggd_wilgendaal"));
         assert_eq!(antwoord["waarde"], json!(true));
         // The preview asks the college nothing on the criteria.
         let mut aanvraag = vb_aanvraag(&corpus);
@@ -7998,14 +7829,12 @@ mod tests {
 
         // The log, newest first: art. 49 runs, the policy fills its term,
         // and in it the cell answers. The GGD's advices are in the GGD's own
-        // chronicle and, as received, in the municipality's;
-        // the log shows both, as the facts they are. The first card was
-        // ordered by the municipality's system once it was granted (the
-        // policy on issued cards, art. 5): seven entries of the
-        // municipality and two executograms of the GGD.
+        // chronicle only. The first card was ordered by the municipality's
+        // system once it was granted (the policy on issued cards, art. 5):
+        // five entries of the municipality and two executograms of the GGD.
         let log = serde_json::to_value(logboek(&corpus, &cell).unwrap()).unwrap();
         let stappen = log.as_array().unwrap();
-        assert_eq!(stappen.len(), 9);
+        assert_eq!(stappen.len(), 7);
         assert!(
             stappen
                 .iter()

@@ -105,8 +105,8 @@ voorbeeld:
 # Een advies is het feit dat artikel 5 van het fictieve beleid van Wilgendaal
 # vereist, en geldt volgens artikel 4 van dat beleid ook als bewijs van het
 # onderzoek: of het onderzoek plaatsvond, beantwoordt de GGD uit haar eigen
-# kroniek. Het advies gaat als bericht naar de gemeente, die het in haar
-# eigen kroniek vastlegt.
+# kroniek. Wat het advies zegt, beantwoordt zij ook: de gemeente legt het niet
+# over in haar eigen kroniek, want een stap schrijft in één kroniek.
 andere_cellen:
   - cel: ggd_wilgendaal
     cel_naam: GGD Wilgendaal
@@ -154,7 +154,7 @@ scenarios:
           Klik bij GGD Wilgendaal onder "Vastleggen: Geneeskundig advies
           uitgebracht" op Vastleggen.
         gezien: >-
-          Het advies staat in de kroniek van de GGD en van de gemeente.
+          Het advies staat alleen in de kroniek van de GGD.
       - stap: beslissen
         verwijst_naar: aanvraag
         verhaal: >-
@@ -194,7 +194,7 @@ scenarios:
           Klik bij GGD Wilgendaal onder "Vastleggen: Geneeskundig advies
           uitgebracht" op Vastleggen.
         gezien: >-
-          Het advies staat in de kroniek van de GGD en van de gemeente.
+          Het advies staat alleen in de kroniek van de GGD.
       - stap: beslissen
         verwijst_naar: aanvraag
         verhaal: >-
@@ -320,7 +320,7 @@ scenarios:
           Klik bij GGD Wilgendaal onder "Vastleggen: Geneeskundig advies
           uitgebracht" op Vastleggen.
         gezien: >-
-          Het nieuwe advies staat in de kroniek van de GGD en van de gemeente.
+          Het nieuwe advies staat alleen in de kroniek van de GGD.
       - stap: beslissen
         verwijst_naar: bezwaar
         verhaal: >-
