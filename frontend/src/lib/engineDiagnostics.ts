@@ -4,7 +4,8 @@
  *
  * `loadLawWithDiagnostics` (packages/engine/src/wasm.rs) throws
  * `{ error, diagnostics }`: the sentence the engine has always given, and the
- * same problems apart, each with the article and place it is about. The
+ * same problems apart, each with the article and place it is about. A load
+ * that succeeds returns the warnings as the same kind of record. The
  * records are factual and in the engine's English; what the user reads is
  * written here.
  */

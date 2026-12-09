@@ -467,6 +467,23 @@ impl RuleResolver {
     ///
     /// Enforces [`config::MAX_LOADED_LAWS`] to prevent memory exhaustion.
     pub fn load_law(&mut self, law: ArticleBasedLaw) -> Result<()> {
+        self.load_law_with_warnings(law).map(drop)
+    }
+
+    /// Load a law as [`Self::load_law`] does, and give what the type check
+    /// warns about in it: the findings that do not refuse it (RFC-055, rules
+    /// U2 and P2), held against the loaded set with the law standing in for
+    /// its own id. Loading logs them; an editor shows them where the author
+    /// can act on them, without checking the law a second time.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::load_law`]: a load check or the type check refuses the
+    /// law, or the maximum number of laws would be exceeded.
+    pub fn load_law_with_warnings(
+        &mut self,
+        law: ArticleBasedLaw,
+    ) -> Result<Vec<crate::typecheck::Finding>> {
         // RFC-036: an unknown is produced by resolution, never written by a
         // law. Refuse a document that carries the serialized sentinel.
         crate::load_check::reject_unknown_literals(&law)?;
@@ -540,7 +557,7 @@ impl RuleResolver {
         // [`Self::hook_coupling_warnings`].
         let law_id = law.id.clone();
         self.insert_law(law)?;
-        for finding in reported {
+        for finding in &reported {
             tracing::warn!(law_id = %law_id, "type check: {finding}");
         }
         for finding in consumer_reports {
@@ -549,26 +566,7 @@ impl RuleResolver {
         for warning in self.hook_coupling_warnings_touching(Some(&law_id)) {
             tracing::warn!(law_id = %law_id, "{warning}");
         }
-        Ok(())
-    }
-
-    /// What the type check warns about in `law`, held against the loaded set
-    /// with `law` standing in for its own id: the findings that do not
-    /// refuse it (RFC-055, rules U2 and P2). Loading logs them; this lists
-    /// them for an editor, which shows them where the author can act on
-    /// them.
-    pub fn type_warnings(&self, law: &ArticleBasedLaw) -> Vec<crate::typecheck::Finding> {
-        let lookup = |id: &str| {
-            if id == law.id {
-                Some(law)
-            } else {
-                self.get_law(id)
-            }
-        };
-        crate::typecheck::check_law(law, &lookup)
-            .into_iter()
-            .filter(|finding| !finding.refuses())
-            .collect()
+        Ok(reported)
     }
 
     /// The type check of every loaded law that reads `law`, held against
@@ -6056,28 +6054,37 @@ articles:
         assert!(window(day(2024, 1, 1), day(2025, 1, 1)).overlaps(&window(day(2025, 1, 1), None)));
     }
 
-    /// The warnings of a law that is not loaded are found against the loaded
-    /// set: an output that divides what it reads from another law ends in
-    /// unbounded decimals (P2) only because the output it reads does.
+    /// The warnings a load gives are found against the loaded set: an output
+    /// that divides what it reads from another law ends in unbounded decimals
+    /// (P2) only because the output it reads does. Without that law there is
+    /// nothing to warn about, and the law that does not warn loads too.
     #[test]
-    fn type_warnings_read_the_other_laws_from_the_loaded_set() {
-        let source = law_with_execution(
-            "bron",
-            "parameters:\n  - name: jaar\n    type: number\noutput:\n  - name: twaalfde\n    type: number\nactions:\n  - output: twaalfde\n    value:\n      operation: DIVIDE\n      values:\n        - $jaar\n        - 12\n",
-        );
-        let reader = law_with_execution(
-            "afnemer",
-            "input:\n  - name: gelezen\n    type: number\n    source:\n      regulation: bron\n      output: twaalfde\noutput:\n  - name: kwart\n    type: number\nactions:\n  - output: kwart\n    value:\n      operation: DIVIDE\n      values:\n        - $gelezen\n        - 4\n",
-        );
-        let mut resolver = RuleResolver::new();
-        assert!(resolver.type_warnings(&reader).is_empty());
+    fn the_warnings_of_a_load_read_the_other_laws_from_the_loaded_set() {
+        let source = || {
+            law_with_execution(
+                "bron",
+                "parameters:\n  - name: jaar\n    type: number\noutput:\n  - name: twaalfde\n    type: number\nactions:\n  - output: twaalfde\n    value:\n      operation: DIVIDE\n      values:\n        - $jaar\n        - 12\n",
+            )
+        };
+        let reader = || {
+            law_with_execution(
+                "afnemer",
+                "input:\n  - name: gelezen\n    type: number\n    source:\n      regulation: bron\n      output: twaalfde\noutput:\n  - name: kwart\n    type: number\nactions:\n  - output: kwart\n    value:\n      operation: DIVIDE\n      values:\n        - $gelezen\n        - 4\n",
+            )
+        };
+        let mut alone = RuleResolver::new();
+        assert!(alone.load_law_with_warnings(reader()).unwrap().is_empty());
+        assert!(alone.has_law("afnemer"));
 
-        resolver.load_law(source).unwrap();
-        let warnings = resolver.type_warnings(&reader);
+        let mut resolver = RuleResolver::new();
+        let of_source = resolver.load_law_with_warnings(source()).unwrap();
+        assert_eq!(of_source.len(), 1, "{of_source:?}");
+        assert_eq!(of_source[0].law_id, "bron");
+        let warnings = resolver.load_law_with_warnings(reader()).unwrap();
 
         assert_eq!(warnings.len(), 1, "{warnings:?}");
         assert_eq!(warnings[0].rule, crate::typecheck::Rule::P2);
         assert_eq!(warnings[0].law_id, "afnemer");
-        assert!(!resolver.has_law("afnemer"));
+        assert!(resolver.has_law("afnemer"));
     }
 }

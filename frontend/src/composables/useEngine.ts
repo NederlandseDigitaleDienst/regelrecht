@@ -19,10 +19,11 @@ import type { GherkinEngine } from '@regelrecht/frontend-shared/gherkin';
  */
 export interface EditorEngine extends GherkinEngine {
   loadLaw(yaml: string): string;
-  /** Like `loadLaw`, but throws `{ error, diagnostics }` (lib/engineDiagnostics). */
-  loadLawWithDiagnostics?(yaml: string): string;
-  /** What the type check warns about in a regelwerk without refusing it; loads nothing. */
-  lawWarnings?(yaml: string): unknown;
+  /**
+   * Like `loadLaw`, but returns `{ law_id, warnings }` and throws
+   * `{ error, diagnostics }` (lib/engineDiagnostics).
+   */
+  loadLawWithDiagnostics?(yaml: string): unknown;
   unloadLaw(lawId: string): boolean;
   clearDataSources(): void;
   executeWithTrace(
@@ -196,6 +197,11 @@ export function loadLawVersions(
  * Re-loads (same `lawId`) unload the previous copy first so the
  * engine sees the new YAML - `engine.loadLaw` on a known id is a no-op
  * in the WASM binding.
+ *
+ * Resolves to what the engine warns about in the regelwerk without refusing
+ * it, such as an output that ends in a division with no rounding. They come
+ * from the load itself, so the regelwerk is checked once. None from an
+ * engine without the call (a test stub).
  */
 async function loadLawYaml(
   yaml: string,
@@ -207,21 +213,21 @@ async function loadLawYaml(
    * replaces the version with its own valid_from.
    */
   otherVersions: readonly string[] = [],
-): Promise<string> {
+): Promise<EngineDiagnostic[]> {
   const engine = await initEngine();
   if (lawId && engine.hasLaw(lawId)) engine.unloadLaw(lawId);
   if (lawId) loadLawVersions(engine, [...otherVersions], lawId);
   try {
     // The regelwerk on screen: ask for the problems apart, so the editor can
     // point at them. An engine without the call (a test stub) loads as before.
-    const result = engine.loadLawWithDiagnostics
-      ? engine.loadLawWithDiagnostics(yaml)
-      : engine.loadLaw(yaml);
+    let warnings: EngineDiagnostic[] = [];
+    if (engine.loadLawWithDiagnostics) warnings = warningsOf(engine.loadLawWithDiagnostics(yaml));
+    else engine.loadLaw(yaml);
     if (lawId) {
       loadedScopes.set(lawId, trajectRef || '');
       lawLoadErrors.delete(lawId);
     }
-    return result;
+    return warnings;
   } catch (e) {
     if (lawId) {
       // Without the edited version, a scenario on its dates would run on an
@@ -235,21 +241,9 @@ async function loadLawYaml(
   }
 }
 
-/**
- * What the engine warns about in a regelwerk without refusing it, such as an
- * output that ends in a division with no rounding. None from an engine
- * without the call (a test stub), and none when the call fails: a warning is
- * advice, and losing it must not stand in the way of the regelwerk.
- */
-async function lawWarnings(yaml: string): Promise<EngineDiagnostic[]> {
-  const engine = await initEngine();
-  if (!engine.lawWarnings) return [];
-  try {
-    return diagnosticsOf({ diagnostics: engine.lawWarnings(yaml) });
-  } catch (e) {
-    console.warn('Could not read the warnings of the regelwerk:', e);
-    return [];
-  }
+/** The warnings in what `loadLawWithDiagnostics` returned; none when it gave no list. */
+export function warningsOf(loaded: unknown): EngineDiagnostic[] {
+  return diagnosticsOf({ diagnostics: (loaded as { warnings?: unknown } | null)?.warnings });
 }
 
 /**
@@ -298,7 +292,6 @@ export function useEngine() {
     /** Load raw YAML into the engine */
     loadLawYaml,
     /** The engine's warnings on raw YAML; loads nothing */
-    lawWarnings,
     /** Unload a single law from the engine */
     unloadLaw,
     /** Unload every tracked law - used on traject switch to flush stale deps */

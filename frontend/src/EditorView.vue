@@ -1583,7 +1583,6 @@ const {
   initEngine,
   getEngine,
   loadLawYaml,
-  lawWarnings,
   unloadAllLaws,
 } = useEngine();
 initEngine().catch(() => {});
@@ -1808,10 +1807,9 @@ async function reloadEngineLaw(lawYaml: string | null, isReady: boolean) {
   try {
     const others = await otherSavedVersionsOf(id, lawValidFrom.value);
     if (!isCurrent() || lawId.value !== id || activeTrajectRef.value !== trajectRef) return;
-    await loadLawYaml(lawYaml, id, trajectRef, others);
+    // The load gives the warnings too, so each edit is checked once.
+    const warnings = await loadLawYaml(lawYaml, id, trajectRef, others);
     engineLoadError.value = null;
-    // After the load, so the warnings are held against the same set of laws.
-    const warnings = await lawWarnings(lawYaml);
     if (isCurrent() && lawId.value === id && activeTrajectRef.value === trajectRef) engineWarnings.value = warnings;
   } catch (e) {
     // A newer load, or another regelwerk, has the say by now.
