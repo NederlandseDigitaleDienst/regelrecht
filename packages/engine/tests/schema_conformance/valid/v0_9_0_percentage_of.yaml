@@ -21,6 +21,7 @@ articles:
         HEFFINGSVRIJE_VOET:
           value: 500000
           type: amount
+          description: Fictieve heffingsvrije voet
           type_spec:
             precision: 0
         MAXIMUM_TARIEF:

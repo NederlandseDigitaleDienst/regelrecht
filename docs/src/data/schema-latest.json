@@ -3042,9 +3042,9 @@
         },
         "definitions": {
           "type": "object",
-          "description": "Definitions and constants, by name, each read as `$naam`. Since v0.9.0 an entry is a bare value or a mapping of `value`, `type` and `type_spec` and nothing else (RFC-055).",
+          "description": "Definitions and constants, by name, each read as `$naam`. Since v0.9.0 an entry is a bare value or a mapping of `value`, `type`, `type_spec` and `description` and nothing else (RFC-055).",
           "additionalProperties": {
-            "description": "One constant of `definitions`. Either a bare value that is not a mapping (`naam: 123`, a string, a boolean, null or a list), or a mapping with `value` and optionally `type` and `type_spec`, and no other key, so a misspelled key or unit is refused (RFC-055). A constant that holds money declares `type: amount`; one in a unit declares `type: number` with `type_spec.unit`.",
+            "description": "One constant of `definitions`. Either a bare value that is not a mapping (`naam: 123`, a string, a boolean, null or a list), or a mapping with `value` and optionally `type`, `type_spec` and `description`, and no other key, so a misspelled key or unit is refused (RFC-055). A constant that holds money declares `type: amount`; one in a unit declares `type: number` with `type_spec.unit`.",
             "oneOf": [
               {
                 "type": [
@@ -3064,6 +3064,10 @@
                 "properties": {
                   "value": {
                     "description": "The value of the constant. An amount is written in eurocents."
+                  },
+                  "description": {
+                    "type": "string",
+                    "description": "What the constant stands for, for a reader. The engine does not read it."
                   },
                   "type": {
                     "type": "string",

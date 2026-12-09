@@ -1192,7 +1192,7 @@ pub struct Execution {
 /// declare its quantity-kind (RFC-023).
 ///
 /// Since schema v0.9.0 (RFC-055) the structured form takes no key besides
-/// `value`, `type` and `type_spec`, and a bare value is never a mapping. The
+/// `value`, `type`, `type_spec` and `description`, and a bare value is never a mapping. The
 /// model reads every version, where a bare mapping and other keys were
 /// allowed, so the schema enforces that shape and the model does not.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1205,6 +1205,9 @@ pub enum Definition {
         def_type: Option<ParameterType>,
         #[serde(default)]
         type_spec: Option<TypeSpec>,
+        /// What the constant stands for, for a reader; the engine does not read it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        description: Option<String>,
     },
     /// Simple value (for backward compatibility)
     Simple(Value),
