@@ -72,21 +72,21 @@ describe('the way back after the test login', () => {
 });
 
 describe('the test login', () => {
-  it('shows a failed login in a dialog over the accounts, and stays', async () => {
+  it('shows a failed login above the accounts, and stays', async () => {
     testpersonen.mockResolvedValue([{ soort: 'beheerder', sub: 'b', rollen: [] }]);
     testlogin.mockRejectedValue(new ApiError('De server weigert dit', { status: 422 }));
     const { w, router } = await open({});
-    expect(w.find('nldd-modal-dialog').attributes('open')).toBeUndefined();
+    expect(w.find('nldd-banner').exists()).toBe(false);
     await w.find('nldd-list-item').trigger('click');
     await flushPromises();
-    const melding = w.find('nldd-modal-dialog');
-    expect(melding.attributes('open')).toBeDefined();
+    const melding = w.find('nldd-banner');
+    expect(melding.attributes('variant')).toBe('critical');
     expect(melding.attributes('text')).toBe('Inloggen lukt niet');
     expect(melding.attributes('supporting-text')).toBe('De server weigert dit');
     expect(w.find('nldd-list[accessible-label="Testaccounts"]').exists()).toBe(true);
     expect(router.currentRoute.value.path).toBe('/inloggen');
-    await melding.find('nldd-button').trigger('click');
-    expect(w.find('nldd-modal-dialog').attributes('open')).toBeUndefined();
+    await melding.trigger('dismiss');
+    expect(w.find('nldd-banner').exists()).toBe(false);
   });
 
   it("puts an avatar before every account, falling back on an admin's icon for an admin or decider and a user's for the others", async () => {

@@ -106,9 +106,9 @@ describe('the simulated DigiD', () => {
     await veld(w, 'BSN').trigger('input', { detail: { value: '999990033' } });
     await knop(w, 'Inloggen').trigger('click');
     await flushPromises();
-    const modal = w.find('nldd-modal-dialog');
-    expect(modal.attributes('open')).toBeDefined();
-    expect(modal.attributes('supporting-text')).toBe('Dit BSN haalt de elfproef niet. Kijk de cijfers na.');
+    const melding = w.find('nldd-banner[variant="critical"]');
+    expect(melding.attributes('text')).toBe('Inloggen lukt niet');
+    expect(melding.attributes('supporting-text')).toBe('Dit BSN haalt de elfproef niet. Kijk de cijfers na.');
     expect(router.currentRoute.value.path).toBe('/toegang');
   });
 });

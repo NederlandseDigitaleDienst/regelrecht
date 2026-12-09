@@ -231,6 +231,17 @@ const wijzen = computed(
                 @click.prevent="open(t)"
               ></nldd-tab-bar-item>
             </nldd-tab-bar>
+            <nldd-menu-group slot="overflow" text="Onderdelen">
+              <nldd-menu-item
+                v-for="t in zichtbaar"
+                :key="t.naam"
+                type="radio"
+                :text="t.tekst"
+                :icon="t.icoon"
+                :selected="huidig(t) || undefined"
+                @select="open(t)"
+              ></nldd-menu-item>
+            </nldd-menu-group>
           </nldd-toolbar-item>
           <nldd-toolbar-item v-if="actie" slot="end" :priority="2">
             <nldd-button appearance="primary" :text="actie.tekst" :start-icon="actie.icoon" @click="ga(actie.hash)"></nldd-button>
@@ -255,6 +266,11 @@ const wijzen = computed(
                 <AccountMenuItems :naam="naam" :onder="onder" :afmeld-tekst="afmeldTekst" :gereedschap="gereedschapItems" kop @afmelden="emit('afmelden')" />
               </nldd-menu>
             </nldd-icon-button>
+            <nldd-menu-item slot="overflow" icon="account" text="Account">
+              <nldd-menu>
+                <AccountMenuItems :naam="naam" :afmeld-tekst="afmeldTekst" :gereedschap="gereedschapItems" @afmelden="emit('afmelden')" />
+              </nldd-menu>
+            </nldd-menu-item>
           </nldd-toolbar-item>
         </nldd-toolbar>
       </nldd-container>

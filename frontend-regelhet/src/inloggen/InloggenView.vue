@@ -22,9 +22,8 @@ const terug = computed(() => terugNaar(route.query.terug, props.naar, ''));
 const personen = ref<Persona[]>([]);
 const geladen = ref(false);
 const fout = ref('');
-/** Why the last attempt to log in failed, shown in a dialog over the screen. */
+/** Why the last attempt to log in failed, shown above the accounts until the next attempt. */
 const waarom = ref('');
-const mislukt = ref(false);
 
 onMounted(async () => {
   try {
@@ -37,7 +36,7 @@ onMounted(async () => {
 });
 
 async function kies(p: Persona) {
-  mislukt.value = false;
+  waarom.value = '';
   try {
     // A citizen logs in as the simulated DigiD does it: by number and name.
     if (p.soort === 'burger' && p.identiteit) await inloggenApi.digid(p.identiteit, p.naam ?? personaNaam(p));
@@ -48,7 +47,6 @@ async function kies(p: Persona) {
     await router.push(terug.value || startpagina(wie));
   } catch (e) {
     waarom.value = foutTekst(e);
-    mislukt.value = true;
   }
 }
 </script>
@@ -60,6 +58,10 @@ async function kies(p: Persona) {
       <nldd-title id="inloggen-titel" size="display-3"><h3>Inloggen</h3></nldd-title>
       <nldd-spacer size="16"></nldd-spacer>
       <nldd-container>
+        <template v-if="waarom">
+          <nldd-banner variant="critical" text="Inloggen lukt niet" :supporting-text="waarom" dismissible @dismiss="waarom = ''"></nldd-banner>
+          <nldd-spacer size="16"></nldd-spacer>
+        </template>
         <template v-if="geladen">
           <nldd-text>
             <p>Kies een account om mee in te loggen. In deze testomgeving logt u in zonder wachtwoord; dat kan alleen in de testmodus. Elk account is verzonnen.</p>
@@ -86,15 +88,4 @@ async function kies(p: Persona) {
     </nldd-simple-section>
   </nldd-page>
 
-  <Teleport to="body">
-    <nldd-modal-dialog
-      variant="alert"
-      :open="mislukt || undefined"
-      text="Inloggen lukt niet"
-      :supporting-text="waarom"
-      @close="mislukt = false"
-    >
-      <nldd-button slot="actions" appearance="primary" text="Sluit" @click="mislukt = false"></nldd-button>
-    </nldd-modal-dialog>
-  </Teleport>
 </template>
