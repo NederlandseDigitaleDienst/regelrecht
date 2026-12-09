@@ -1,0 +1,135 @@
+---
+# De patroongrammatica voor Nederlandse regelgeving: vaste formuleringen die de Aanwijzingen
+# voor de regelgeving voorschrijven, en de positie van Hohfeld die eruit volgt.
+#
+# Elk patroon rust op een aanwijzing (bron) en citeert woorden uit haar tekst of toelichting
+# (citaat). Een test controleert dat het citaat er letterlijk in staat, in
+# corpus-poc/bronnen/aanwijzingen-voor-de-regelgeving/. De patronen zijn taalgebonden, niet
+# rechtsgebiedgebonden: de Aanwijzingen gelden voor alle regelgeving van het Rijk.
+#
+# Zekerheid:
+#   hoog       een modelformule die de Aanwijzingen voorschrijven;
+#   laag       een formulering die de Aanwijzingen afraden maar die een positie wel aanwijst;
+#   onbeslist  de woorden wijzen geen positie aan: de lezing is een vraag, geen gok.
+#
+# Gemeenten en waterschappen hoeven de Aanwijzingen niet te volgen. Op hun verordeningen is
+# de trefzekerheid van deze patronen iets om te meten, niet om aan te nemen.
+taal: nl
+bron: aanwijzingen_voor_de_regelgeving
+patronen:
+  - id: is-bevoegd-tot
+    bron: '5.42'
+    citaat: is bevoegd tot
+    vorm: '{houder} is bevoegd tot {handeling}'
+    positie: bevoegdheid
+    zekerheid: hoog
+    uitleg: >-
+      De modelformule voor het toekennen van een bevoegdheid tot een last onder bestuursdwang
+      of dwangsom. "Is bevoegd tot" kent een bevoegdheid toe, ook buiten de handhaving.
+    voorbeeld: Het college is bevoegd tot oplegging van een last onder bestuursdwang.
+    tegenvoorbeeld: Het college is belast met de uitvoering.
+
+  - id: hardheidsclausule
+    bron: '5.26'
+    citaat: buiten toepassing laten of daarvan afwijken
+    vorm: '{houder} kan {handeling} buiten toepassing laten of daarvan afwijken'
+    positie: bevoegdheid
+    zekerheid: hoog
+    uitleg: >-
+      De modelhardheidsclausule: een bestuursorgaan mag een artikel buiten toepassing laten.
+      Dat is een bevoegdheid om van de regel af te wijken.
+    voorbeeld: Het college kan artikel 3 buiten toepassing laten of daarvan afwijken voor zover dat redelijk is.
+    tegenvoorbeeld: Artikel 3 is niet van toepassing.
+
+  - id: beleidsregels-vaststellen
+    bron: '2.43'
+    citaat: kan beleidsregels vaststellen
+    vorm: '{houder} kan beleidsregels vaststellen {handeling}'
+    positie: bevoegdheid
+    zekerheid: hoog
+    uitleg: De modelformule voor de bevoegdheid om beleidsregels vast te stellen.
+    voorbeeld: Het college kan beleidsregels vaststellen over de toepassing van artikel 4.
+    tegenvoorbeeld: Het college stelt de beleidsregels bekend.
+
+  - id: nadere-regels-stellen
+    bron: '2.29'
+    citaat: nadere regels stellen
+    vorm: '{houder} kan nadere regels stellen {handeling}'
+    positie: bevoegdheid
+    zekerheid: hoog
+    uitleg: >-
+      De vaste term voor gedelegeerde regelgevende bevoegdheid. Wie nadere regels kan stellen,
+      kan de positie van anderen veranderen.
+    voorbeeld: Het college kan nadere regels stellen over de wijze van indienen.
+    tegenvoorbeeld: De regels zijn eerder gesteld.
+
+  - id: regels-stellen
+    bron: '2.29'
+    citaat: regels stellen
+    vorm: '{houder} kan regels stellen {handeling}'
+    positie: bevoegdheid
+    zekerheid: hoog
+    uitleg: >-
+      De vaste term voor gedelegeerde regelgevende bevoegdheid over een onderwerp waarover nog
+      niets is geregeld; "nadere regels stellen" is de term als er al iets geregeld is.
+    voorbeeld: Het college kan regels stellen over ontheffing van de belasting.
+    tegenvoorbeeld: De raad heeft regels gesteld.
+
+  - id: belast-met-toezicht
+    bron: '5.36'
+    citaat: met het toezicht op de naleving van
+    vorm: Met het toezicht op de naleving van {handeling} zijn belast {houder}
+    positie: bevoegdheid
+    zekerheid: hoog
+    uitleg: >-
+      Het model voor het aanwijzen van toezichthouders. Een toezichthouder krijgt daarmee de
+      bevoegdheden uit titel 5.2 van de Algemene wet bestuursrecht.
+    voorbeeld: Met het toezicht op de naleving van deze verordening zijn belast de door het college aangewezen ambtenaren.
+    tegenvoorbeeld: Het toezicht wordt gehouden door de raad.
+
+  - id: beschikt-niet-over
+    bron: '5.37'
+    citaat: beschikt niet over de
+    vorm: '{houder} beschikt niet over de {handeling}'
+    positie: onbevoegdheid
+    zekerheid: hoog
+    uitleg: Het model voor het uitsluiten van toezichtsbevoegdheden.
+    voorbeeld: De toezichthouder beschikt niet over de bevoegdheid, genoemd in artikel 5:19.
+    tegenvoorbeeld: De toezichthouder beschikt over alle bevoegdheden.
+
+  - id: dient-te
+    bron: '3.2'
+    citaat: dienen
+    vorm: '{houder} dient {handeling}'
+    positie: plicht
+    zekerheid: laag
+    uitleg: >-
+      De Aanwijzingen raden "dienen" af en schrijven de tegenwoordige tijd voor. Waar het toch
+      staat, wijst het een plicht aan. Een plicht in de tegenwoordige tijd ("wordt gemotiveerd")
+      leest geen enkel patroon: die blijft voor een annotatie.
+    voorbeeld: De aanvrager dient de gegevens te verstrekken.
+    tegenvoorbeeld: Het verzoek wordt gemotiveerd.
+
+  - id: moet
+    bron: '3.2'
+    citaat: moeten
+    vorm: '{houder} moet {handeling}'
+    positie: plicht
+    zekerheid: laag
+    uitleg: >-
+      Als "dient te": afgeraden, maar waar het staat een plicht.
+    voorbeeld: De houder moet de hond aanlijnen.
+    tegenvoorbeeld: De houder mag de hond loslaten.
+
+  - id: losse-kan
+    bron: '2.14'
+    citaat: discretionaire bevoegdheden
+    vorm: '{houder} kan {handeling}'
+    positie: null
+    zekerheid: onbeslist
+    uitleg: >-
+      De Aanwijzingen schrijven voor "kan" geen formule voor. Een losse "kan" is soms een
+      discretionaire bevoegdheid (aanwijzing 2.14), soms een vrijheid, soms alleen een
+      mogelijkheid. De grammatica beslist het daarom niet: het is een vraag.
+    voorbeeld: Het college kan in bijzondere omstandigheden kwijtschelding verlenen.
+    tegenvoorbeeld: Het college verleent kwijtschelding.

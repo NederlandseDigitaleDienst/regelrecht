@@ -1,0 +1,90 @@
+# FICTIEF testcorpus voor de demo "RR Regelwerk aan de winkel" — geen geldende regelgeving.
+slug: ommerkerk-kwijtschelding
+titel: Kwijtschelding gemeentelijke belastingen
+status: gepubliceerd
+domein: Belastingen
+samenvatting: >-
+  Machine-leesbare uitleg van de Verordening kwijtschelding gemeentelijke belastingen Ommerkerk 2026
+  en de beleidsregels daarbij: wie met een laag inkomen en weinig vermogen kwijtschelding krijgt van
+  de afvalstoffenheffing en de rioolheffing, en voor welk bedrag.
+uitvoerder:
+  id: gm-ommerkerk
+  naam: Gemeente Ommerkerk
+  soort: gemeente
+bevoegd_gezag:
+  naam: College van burgemeester en wethouders van Ommerkerk
+  oin: '99999999000000000102'
+  scope:
+    gemeente_code: GM9902
+ondertekenaar:
+  functie: Wethouder Financiën
+grondslag:
+  - wet: Gemeentewet
+    artikel: '255'
+    omschrijving: Kwijtschelding van gemeentelijke belastingen
+regelwerken:
+  - id: demo_verordening_kwijtschelding_ommerkerk
+    versie: '2026-10-01'
+    pad: regels/demo_verordening_kwijtschelding_ommerkerk/2026-10-01.yaml
+    bron_vastgesteld_door: Gemeenteraad van Ommerkerk
+  - id: demo_beleidsregel_kwijtschelding_ommerkerk
+    versie: '2026-10-01'
+    pad: regels/demo_beleidsregel_kwijtschelding_ommerkerk/2026-10-01.yaml
+    bron_vastgesteld_door: College van burgemeester en wethouders van Ommerkerk
+analyse:
+  uitgevoerd_door: Team Belastingen Ommerkerk
+  afgerond_op: '2026-09-04'
+  conclusie: >-
+    De regelwerken geven de verordening en de beleidsregels getrouw weer. Eén markering is aanvaard
+    en één bevinding van lage ernst geaccepteerd; het stelsel is klaar voor vaststelling.
+  controles:
+    - naam: Schemavalidatie
+      uitkomst: geslaagd
+      toelichting: Beide regelwerken voldoen aan schema v0.8.25, inclusief de eenhedencontrole.
+    - naam: Letter-getrouwheid
+      uitkomst: met-bevindingen
+      toelichting: >-
+        Elke berekening is herleid tot een lid van de verordening of de beleidsregels. Eén bevinding
+        van lage ernst is geaccepteerd (B-1).
+    - naam: Bronverwijzingen
+      uitkomst: geslaagd
+      toelichting: >-
+        De verordening verwijst naar artikel 255 Gemeentewet; de beleidsregels vullen de twee open
+        termen van artikel 4 van de verordening in.
+    - naam: Open normen en markeringen
+      uitkomst: geslaagd
+      toelichting: >-
+        Eén open norm wordt per geval door het college beoordeeld; één markering is besproken en
+        aanvaard.
+  bevindingen:
+    - id: B-1
+      ernst: laag
+      status: geaccepteerd
+      tekst: >-
+        Artikel 1, onder d, trekt de woonlasten die niet door huurtoeslag worden gedekt af van het
+        netto inkomen. Het regelwerk rekent die aftrek niet zelf uit, maar neemt het netto besteedbaar
+        inkomen als opgegeven waarde uit de aanvraag.
+  open_normen:
+    - regelwerk: demo_verordening_kwijtschelding_ommerkerk
+      artikel: '4'
+      open_term: bijzondere_omstandigheden
+      omschrijving: Of zich bijzondere omstandigheden voordoen die volledige kwijtschelding rechtvaardigen (vijfde lid).
+      beoordeeld_door: College van burgemeester en wethouders, per geval en gemotiveerd
+  markeringen:
+    - regelwerk: demo_verordening_kwijtschelding_ommerkerk
+      artikel: '4'
+      omschrijving: >-
+        De verdeling van de betalingscapaciteit naar evenredigheid over meer dan één aanslag (zesde
+        lid) past niet in het format, dat met één aanslag per uitvoering rekent.
+      aanvaard: true
+      behandeling: >-
+        De behandelaar verdeelt de betalingscapaciteit over de aanslagen en voert per aanslag het
+        aandeel in; de engine rekent daarna per aanslag.
+vaststelling:
+  datum: '2026-09-15'
+  kenmerk: 'B&W-2026-0412'
+  geldig_vanaf: '2026-10-01'
+rondes:
+  - nummer: 1
+    datum: '2026-09-04'
+    aanleiding: opbouw

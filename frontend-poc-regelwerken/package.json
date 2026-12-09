@@ -1,0 +1,27 @@
+{
+  "name": "poc-regelwerken",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "PoC: validatie en attestatie. Regelwerken rijden rondes op een testbaan met de echte engine, en een bestuurder attesteert een gesloten ronde, zodat iedereen de echtheid zelf kan nagaan",
+  "scripts": {
+    "predev": "node scripts/copy-wasm.js",
+    "dev": "vite",
+    "prebuild": "node scripts/copy-wasm.js",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@nldd/design-system": "^0.29.1",
+    "@regelrecht/frontend-shared": "*",
+    "js-yaml": "^5.4.3",
+    "marked": "^18.3.0",
+    "vue": "^3.5.46"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^6.0.11",
+    "vite": "^8.4.0",
+    "vitest": "^5.1.2"
+  }
+}

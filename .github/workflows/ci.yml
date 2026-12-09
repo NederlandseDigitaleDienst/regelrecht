@@ -70,6 +70,7 @@ jobs:
               - frontend-poc-regels-op-een-plek/**
               - frontend-poc-napp/**
               - frontend-poc-wetsgeschiedenis/**
+              - frontend-poc-regelwerken/**
               - corpus-poc/**
               - pocs/**
               - packages/frontend-shared/**
@@ -1214,6 +1215,8 @@ jobs:
         run: |
           npm test -w frontend-poc-terugbetaalregimes
           npm test -w frontend-poc-nieuwkomersbekostiging
+          # De testbaan rijdt de rondes van het testcorpus op de engine uit de download.
+          npm test -w frontend-poc-regelwerken
           # Zonder de bron (die staat niet in deze repository) slaat de vergelijking met de
           # vooraf gerekende uitkomst zich over; de rest draait wel.
           npm test -w frontend-poc-regels-op-een-plek

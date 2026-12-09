@@ -1,0 +1,591 @@
+---
+# De Aanwijzingen voor de regelgeving, letterlijk, voor zover ze gaan over hoe een norm een
+# plicht, bevoegdheid, vrijheid of aanspraak formuleert, en over attributie en delegatie.
+# Bron voor de patroongrammatica van de relatielaag. Geen interpretatie in dit bestand.
+#
+# Herkomst en bewerking:
+# - Tekst overgenomen uit de doorlopende versie op kcbr.nl (printversie van het instrument,
+#   downloaddatum 7-12-2026). Volgens kcbr.nl is de 12e wijziging (Stcrt. 2024, 20921) op
+#   1 juli 2024 in werking getreden en is de 13e wijziging nog in voorbereiding (inwerkingtreding
+#   voorzien in 2026); die is dus niet verwerkt. wetten.overheid.nl (BWBR0005730) weigerde
+#   geautomatiseerde toegang; de Staatscourant-tekst van de 12e wijziging is niet geraadpleegd.
+# - Gecontroleerd tegen de KCBR-pdf "Aanwijzingen voor de regelgeving (2022)" (bijgewerkt t/m
+#   de 11e wijziging): https://www.kcbr.nl/sites/default/files/2022-10/Aanwijzingen%20voor%20de%20regelgeving%20(2022).pdf
+#   Waar de tekst gelijk is, zijn de onderdeelletters (a., b., ...) uit die pdf overgenomen: de
+#   KCBR-printversie toont geneste opsommingen als 1., 2., ... Verder woord voor woord gelijk.
+#   Door de 12e wijziging gewijzigd t.o.v. 2022 (hier in de nieuwe tekst): 2.11 (tweede lid
+#   nieuw), 2.36 (toelichting), 5.14, 5.25.
+# - Afgebroken regels binnen een lid of alinea zijn samengevoegd; leden, onderdelen en
+#   modelformules staan op een eigen regel. Aanhalingstekens recht, zoals op kcbr.nl.
+# - Toelichting: letterlijke uittreksels; [weggelaten] markeert weggelaten alinea's of zinsdelen.
+#   Haken als [aanduiding bestuursorgaan] en […] in tekst en modellen staan zo in de bron.
+$id: aanwijzingen_voor_de_regelgeving
+bwb_id: BWBR0005730
+titel: Aanwijzingen voor de regelgeving
+versie: '2024-07-01'       # in werking vanaf (12e wijziging, Stcrt. 2024, 20921)
+bron: https://www.kcbr.nl/print-instrument/12976
+geraadpleegd: '2026-12-07'
+ontbreekt:
+  - nummer: '5.42'
+    reden: >-
+      Toelichting, eerste alinea en slot van de tweede alinea weggelaten: in de tekstextractie
+      van de KCBR-printversie vielen gedachtestreepjes weg, zodat de letterlijke tekst niet
+      zeker was.
+aanwijzingen:
+  - nummer: '2.11'
+    hoofdstuk: 'Hoofdstuk 2 Algemene onderwerpen van regelgeving; § 2.1 Uitgangspunten voor het gebruik van regelgeving als instrument'
+    titel: 'Evenredigheid'
+    tekst: |-
+      1. De voor een of meer belanghebbenden nadelige gevolgen van een voorgenomen regeling mogen niet onevenredig zijn in verhouding tot de daarmee te dienen doelen.
+      2. Waar nodig voorziet een regeling in voldoende mogelijkheden om het bestuursorgaan in staat te stellen een besluit met onevenredige hardheid in een concreet geval te voorkomen.
+    toelichting: |-
+      [weggelaten]
+      Tweede lid. Ten tijde van het tot stand brengen van regelingen zijn de concrete situaties waarin deze toegepast moeten worden meestal nog niet volledig bekend. Om bij de toepassing daarvan toch recht te kunnen doen aan de menselijke maat moeten regelingen voldoende mogelijkheden bieden aan het bestuursorgaan om onevenredige besluiten te kunnen voorkomen. Daarbij valt met name te denken aan:
+      categorisering in de normstelling:
+      hierbij voorziet de regel voor verschillende categorieën in verschillende uitkomsten (voorbeeld: verschillende boetehoogtes);
+      beoordelingsruimte:
+      hierbij wordt de inhoud van het besluit afhankelijk gesteld van een beoordeling door het bestuursorgaan van de feitelijke omstandigheden van het geval (voorbeeld: de vereiste mate van schuld/opzet);
+      beslisruimte:
+      hierbij wordt het bestuursorgaan een discretionaire bevoegdheid gegeven om de toepassing van de regel geheel of gedeeltelijk te mitigeren (voorbeeld: een bevoegdheid, in plaats van een verplichting, om een aanvraag af te wijzen wanneer niet geheel wordt voldaan aan bepaalde vormvoorschriften of termijnen);
+      nadeelcompensatie:
+      hierbij wordt voorzien in de mogelijkheid om bij een besluit dat meerdere betrokkenen raakt onevenredige hardheid ten aanzien van één of enkelen weg te nemen;
+      vrijstellings-/ontheffingsmogelijkheden:
+      hierbij wordt voorzien in de mogelijkheid om een nader aan te wijzen groep van gevallen of individueel geval uit te zonderen van de werking van de regeling (zie aanwijzing 5.17).
+      Voor zover niet vaststaat dat de primaire normstelling voldoende ruimte zal bieden om onevenredige besluiten te voorkomen, kan daarnaast worden gedacht aan de opname van een algemene hardheidsclausule, zie aanwijzing 5.25.
+    onderwerp: [discretie, bevoegdheid]
+  - nummer: '2.14'
+    hoofdstuk: 'Hoofdstuk 2 Algemene onderwerpen van regelgeving; § 2.1 Uitgangspunten voor het gebruik van regelgeving als instrument'
+    titel: 'Normering bestuursbevoegdheden'
+    tekst: |-
+      1. Bij de toekenning van bestuursbevoegdheden wordt de uitoefening daarvan zoveel mogelijk genormeerd.
+      2. Met het oog hierop worden discretionaire bevoegdheden en bevoegdheden met vage toepassingscriteria niet toegekend, tenzij daarvoor goede gronden zijn.
+    toelichting: |-
+      Teneinde de burger voldoende rechtswaarborgen te bieden, behoren bestuursbevoegdheden zo nauwkeurig mogelijk wettelijk te worden ingekaderd. Dit geldt evenzeer voor bestuursinstrumenten die de overheid op zich ook zonder wettelijke grondslag zou kunnen hanteren (bijvoorbeeld het verlenen van incidentele subsidies). Zie ook aanwijzing 2.8.
+      Met het oog op de wenselijkheid rechtswaarborgen te bieden, dient ook ten aanzien van elke bevoegdheid te worden bezien in welke mate rechtsbescherming noodzakelijk is. Daarbij geldt als uitgangspunt het in de Algemene wet bestuursrecht neergelegde stelsel van rechtsbescherming. Zie verder paragraaf 5.11.
+    onderwerp: [bevoegdheid, discretie]
+  - nummer: '2.17'
+    hoofdstuk: 'Hoofdstuk 2 Algemene onderwerpen van regelgeving; § 2.3 Algemeen verbindende voorschriften'
+    titel: 'Begrip algemeen verbindend voorschrift'
+    tekst: |-
+      Als algemeen verbindend voorschrift, vastgesteld vanwege het Rijk, wordt beschouwd een naar buiten werkende algemene regel, vastgesteld bij of krachtens wet dan wel, in bijzondere gevallen, bij of krachtens zelfstandige algemene maatregel van bestuur.
+    toelichting: |-
+      [weggelaten]
+      Consequentie van deze aanwijzing is ook dat algemeen verbindende voorschriften zonder delegatie door een wet of een algemene maatregel van bestuur niet kunnen worden vastgesteld bij ministeriële regeling.
+      [weggelaten]
+    onderwerp: [attributie, delegatie]
+  - nummer: '2.18'
+    hoofdstuk: 'Hoofdstuk 2 Algemene onderwerpen van regelgeving; § 2.3 Algemeen verbindende voorschriften'
+    titel: 'Vaststelling algemeen verbindende voorschriften'
+    tekst: |-
+      Algemeen verbindende voorschriften worden vanwege het Rijk niet op andere wijze vastgesteld dan bij:
+      a. wet;
+      b. algemene maatregel van bestuur;
+      c. ministeriële regeling; of
+      d. regeling van een zelfstandig bestuursorgaan met inachtneming van aanwijzing 5.10.
+    toelichting: |-
+      [weggelaten]
+      Deze aanwijzing houdt ook in dat de bevoegdheid tot vaststelling van algemeen verbindende voorschriften niet mag worden toegekend aan een ambtelijke functionaris die geen zelfstandig bestuursorgaan is. Aan zo'n functionaris kan wel de bevoegdheid worden toegekend regels te geven omtrent het functioneren van zijn eigen organisatie.
+    onderwerp: [attributie]
+  - nummer: '2.19'
+    hoofdstuk: 'Hoofdstuk 2 Algemene onderwerpen van regelgeving; § 2.3 Algemeen verbindende voorschriften'
+    titel: 'Primaat van de wetgever'
+    tekst: |-
+      Bij verdeling van de elementen van een regeling over de wet en algemeen verbindende voorschriften van lager niveau bevat de wet ten minste de hoofdelementen van de regeling. Bij de keuze welke elementen in de wet zelf regeling moeten vinden en ter zake van welke elementen delegatie is toegestaan, dient het primaat van de wetgever als richtsnoer.
+    toelichting: |-
+      [weggelaten]
+      Gelet op het vorenstaande dient voor de keuze welke elementen van een regeling in de wet moeten worden geregeld en ter zake van welke elementen delegatie toelaatbaar is, steeds te worden onderzocht welke elementen van een regeling zo gewichtig zijn dat de volksvertegenwoordiging rechtstreeks bij de vaststelling moet worden betrokken. Aldus moeten ten minste de hoofdelementen van een regeling in de wet worden opgenomen.
+      Hoofdelementen van de regeling. Hoofdelementen zijn in ieder geval de reikwijdte en de structurele elementen van de regeling. Veelal zullen daartoe ook de voornaamste duurzame normen behoren. Het kan echter uit een oogpunt van toegankelijke regelgeving beter zijn om in de wet over een bepaald onderwerp geen materiële normen op te nemen, maar aan de lagere wetgever over te laten een integrale materiële regeling tot stand te brengen.
+      [weggelaten]
+    onderwerp: [attributie, delegatie]
+  - nummer: '2.20'
+    hoofdstuk: 'Hoofdstuk 2 Algemene onderwerpen van regelgeving; § 2.3 Algemeen verbindende voorschriften'
+    titel: 'Grondwettelijke delegatieverboden'
+    tekst: |-
+      1. In ieder geval worden in de wet opgenomen voorschriften ten aanzien van onderwerpen waarvoor de Grondwet een regeling bij wet eist en geen delegatie toelaat.
+      2. Een in de Grondwet neergelegd verbod tot delegatie houdt in dat:
+      a. alle wezenlijke bepalingen ten aanzien van het betrokken onderwerp in de wet worden vastgelegd; en
+      b. in de wet niet wordt volstaan met het toekennen van algemene bestuursbevoegdheden waarvan de invulling geheel of grotendeels aan bestuursorganen wordt overgelaten.
+    toelichting: |-
+      [weggelaten]
+      Delegatie is slechts toegestaan, indien in de Grondwet de formulering "bij of krachtens de wet" of enigerlei vorm van het werkwoord "regelen" of de zelfstandige naamwoorden "regels" of "regeling" zijn gebruikt. Een grondwettelijk delegatieverbod laat overigens onverlet dat het stellen van als uitvoering te beschouwen regels over details toch aan een lagere regelgever mag worden overgelaten (zie aanwijzing 2.26), met uitzondering van grondwettelijke delegatieverboden inzake klassieke grondrechten (zie Kamerstukken II 1975/76, 13872, nr. 3, p. 22 e.v.). Laat de Grondwet wel delegatie toe, dan dient een afweging plaats te vinden zoals in aanwijzing 2.19 is beschreven.
+      [weggelaten]
+    onderwerp: [attributie, delegatie]
+  - nummer: '2.21'
+    hoofdstuk: 'Hoofdstuk 2 Algemene onderwerpen van regelgeving; § 2.3 Algemeen verbindende voorschriften'
+    titel: 'Bij wet vast te stellen voorschriften'
+    tekst: |-
+      Zoveel mogelijk worden in de wet opgenomen voorschriften:
+      a. die de grondslag vormen voor een stelsel van vergunningen of een stelsel waarbij anderszins de toelaatbaarheid van handelingen afhankelijk wordt gesteld van toestemming van de overheid;
+      b. die andere overheden in medebewind roepen;
+      c. waarbij bestuursorganen in het leven worden geroepen;
+      d. betreffende rechtsbescherming;
+      e. inzake sancties van bestuursrechtelijke of civielrechtelijke aard;
+      f. waarbij toezichts- of opsporingsbevoegdheden worden toegekend;
+      g. omtrent rechten en verplichtingen van burgers jegens elkaar;
+      h. die beogen aan de burger procedurele waarborgen te bieden ten aanzien van het gebruik van bevoegdheden door de overheid.
+    toelichting: |-
+      [weggelaten]
+      Onderdeel a: vergunningenstelsels. Dit onderdeel laat de mogelijkheid open dat een vergunningenstelsel niet in de wet zelf in het leven wordt geroepen, maar dat in de wet wordt volstaan met het uitdrukkelijk opnemen van de mogelijkheid dat bij algemene maatregel van bestuur voor nader omschreven gedragingen een vergunningplicht wordt ingesteld.
+      Onderdeel a geldt ook indien vergunningen niet met die term worden aangeduid maar met een andere benaming zoals erkenning. Het voorschrift heeft echter geen betrekking op gevallen waarin op basis van bijzondere omstandigheden ontheffing kan worden verleend van een verbod of gebod.
+      [weggelaten]
+    onderwerp: [attributie, delegatie, verbod]
+  - nummer: '2.22'
+    hoofdstuk: 'Hoofdstuk 2 Algemene onderwerpen van regelgeving; § 2.3 Algemeen verbindende voorschriften'
+    titel: 'Zelfstandige amvb'
+    tekst: |-
+      Voor het vaststellen van algemeen verbindende voorschriften wordt een zelfstandige algemene maatregel van bestuur niet gebruikt, behoudens in uitzonderlijke situaties bij wijze van tijdelijke voorziening.
+    toelichting: |-
+      [weggelaten]
+      Beperkingen vanwege het primaat van de wetgever. Ook in de gevallen waarin de Grondwet het vaststellen van algemeen verbindende voorschriften bij zelfstandige algemene maatregel van bestuur niet uitsluit, is die weg ongewenst aangezien daarmee geen recht wordt gedaan aan het primaat van de wetgever (zie aanwijzing 2.19). Bepalingen die de aan de betrokkenen toekomende rechten en vrijheden inperken, kunnen naar huidige rechtsopvatting niet bij zelfstandige algemene maatregel van bestuur worden vastgesteld. Dit geldt steeds voor het stellen van voorschriften die door middel van bestuursdwang worden gehandhaafd. In andere gevallen, zoals algemeen verbindende voorschriften die financiële aanspraken regelen, kan in uitzonderlijke situaties zo nodig een zelfstandige algemene maatregel van bestuur worden vastgesteld, doch ook dan nog slechts voor het treffen van een tijdelijke voorziening.
+      [weggelaten]
+    onderwerp: [attributie]
+  - nummer: '2.23'
+    hoofdstuk: 'Hoofdstuk 2 Algemene onderwerpen van regelgeving; § 2.4 Delegatie en mandaat van regelgevende bevoegdheid'
+    titel: 'Begrenzing delegatie'
+    tekst: |-
+      Delegatie van regelgevende bevoegdheid wordt in de delegerende regeling zo concreet en nauwkeurig mogelijk begrensd.
+    toelichting: |-
+      Voor de begrenzing van gedelegeerde regelgevende bevoegdheid kan worden gedacht aan het concretiseren van de omstandigheden waarin van de gedelegeerde bevoegdheid gebruik mag worden gemaakt, van de te regelen onderwerpen en van de doeleinden waartoe zij mag worden gebruikt.
+    onderwerp: [delegatie]
+  - nummer: '2.24'
+    hoofdstuk: 'Hoofdstuk 2 Algemene onderwerpen van regelgeving; § 2.4 Delegatie en mandaat van regelgevende bevoegdheid'
+    titel: 'Toelaatbaarheid delegatie aan minister'
+    tekst: |-
+      1. Delegatie van regelgevende bevoegdheid aan een minister wordt beperkt tot voorschriften van administratieve aard, uitwerking van de details van een regeling, voorschriften die dikwijls wijziging behoeven en voorschriften waarvan te voorzien is dat zij mogelijk met grote spoed moeten worden vastgesteld.
+      2. Delegatie van regelgevende bevoegdheid aan een minister is ook toegestaan indien het gaat om het verwerken in de Nederlandse wetgeving van internationale regelingen die de Nederlandse wetgever, behoudens op ondergeschikte punten, geen ruimte laten voor het maken van keuzen van beleidsinhoudelijke aard.
+    toelichting: |-
+      Indien delegatie plaatsvindt verdient het de voorkeur dat de bevoegdheid wordt toegekend bij algemene maatregel van bestuur regels te stellen. Slechts in bepaalde gevallen is delegatie of subdelegatie aan een minister geoorloofd. Deze aanwijzing geeft aan welke gevallen dit zijn. Onder omstandigheden kan het ook gaan om een (tijdelijke) ministeriële regeling die de instelling van een vergunningplicht inhoudt (vgl. artikel 2 van de Wet op bijzondere medische verrichtingen). Zie ook aanwijzing 9.8. De aanwijzing ziet niet op rechtspositionele regelingen ten aanzien van overheidspersoneel, aangezien deze in belangrijke mate een intern karakter hebben.
+    onderwerp: [delegatie, subdelegatie]
+  - nummer: '2.25'
+    hoofdstuk: 'Hoofdstuk 2 Algemene onderwerpen van regelgeving; § 2.4 Delegatie en mandaat van regelgevende bevoegdheid'
+    titel: 'Rechtstreekse delegatie aan minister'
+    tekst: |-
+      Delegatie van regelgevende bevoegdheid aan een minister geschiedt, indien mogelijk, rechtstreeks in de wet.
+    toelichting: |-
+      Indien bij het formuleren van een wet reeds vaststaat dat bepaalde voorschriften bij ministeriële regeling moeten worden gegeven, dient, indien dit wetgevingstechnisch niet tot problemen leidt, het stellen van die regels in de wet rechtstreeks aan de betrokken minister te worden gedelegeerd. Er wordt dan niet gekozen voor delegatie aan de regering, die op haar beurt dan weer aan de minister delegeert. Daarvoor is bijvoorbeeld reden als ten tijde van het formuleren van de wet wel voorzienbaar is dat er onderwerpen zullen zijn die voor opneming in een ministeriële regeling in aanmerking komen (volgens de criteria van aanwijzing 2.24), maar nog onvoldoende duidelijk is in welke mate de meer wezenlijke aspecten van die onderwerpen in een algemene maatregel van bestuur een plaats behoren te krijgen.
+    onderwerp: [delegatie]
+  - nummer: '2.26'
+    hoofdstuk: 'Hoofdstuk 2 Algemene onderwerpen van regelgeving; § 2.4 Delegatie en mandaat van regelgevende bevoegdheid'
+    titel: 'Terminologie bij delegatie en subdelegatie'
+    tekst: |-
+      1. Voor delegatie van regelgevende bevoegdheid aan de regering wordt de formulering "bij algemene maatregel van [rijks]bestuur" gebruikt.
+      2. Om subdelegatie door de regering mogelijk te maken wordt de formulering "bij of krachtens algemene maatregel van [rijks]bestuur" gebruikt.
+    toelichting: |-
+      Door de formulering "bij algemene maatregel van bestuur" wordt subdelegatie van regelgevende bevoegdheid door de regering uitgesloten (zie HR 25 januari 1926, NJ 1926, 246, en HR 26 november 1957, NJ 1958, 53). Niettemin is in de jurisprudentie wel geaccepteerd dat, indien deze formulering wordt gehanteerd, in de betrokken algemene maatregel van bestuur aan een minister wordt overgelaten een regeling vast te stellen ter uitwerking van in de maatregel genoemde detailpunten ten behoeve van de toepassing van de bij de maatregel getroffen regeling in de praktijk (HR 8 mei 1953, NJ 1953, 614, en HR 11 januari 1977, ECLI:NL:HR:1977:AC1784). Dit wordt dan niet beschouwd als subdelegatie van regelgevende bevoegdheid, maar als het aan een minister overlaten van uitvoering van de bij algemene maatregel van bestuur getroffen regeling. Het verdient evenwel aanbeveling niet van deze mogelijkheid uit te gaan, maar altijd de formulering "bij of krachtens" te gebruiken indien het wenselijk is ook subdelegatie mogelijk te maken. In oude wetgeving kan het nog voorkomen dat niet de formulering "bij of krachtens" is gebruikt, terwijl het niet de bedoeling was subdelegatie uit te sluiten. In een dergelijk geval kan soms uit de wetsgeschiedenis of de jurisprudentie worden afgeleid dat subdelegatie geoorloofd is.
+      In de Grondwet wordt de bevoegdheid tot delegatie van regelgevende bevoegdheid door de wetgever, behalve door de formulering "bij of krachtens", ook tot uitdrukking gebracht door het gebruik van enigerlei vorm van het werkwoord "regelen" dan wel van de zelfstandige naamwoorden "regels" of "regeling". Een dergelijk gebruik van deze termen is evenwel beperkt tot de Grondwet.
+    onderwerp: [delegatie, subdelegatie, modelformule]
+  - nummer: '2.28'
+    hoofdstuk: 'Hoofdstuk 2 Algemene onderwerpen van regelgeving; § 2.4 Delegatie en mandaat van regelgevende bevoegdheid'
+    titel: 'Terminologie bij delegatie aan minister'
+    tekst: |-
+      1. Voor delegatie van regelgevende bevoegdheid aan een minister wordt de formulering "bij ministeriële regeling" of "bij regeling van Onze Minister" gebruikt.
+      2. Indien uit de delegerende regeling niet reeds voortvloeit welke minister bevoegd is, of indien een afwijkende bevoegdheidstoedeling is beoogd, wordt de formulering "bij regeling van Onze Minister van/voor …" gebruikt.
+      3. Indien het wenselijk is te bepalen dat een ministeriële regeling onder verantwoordelijkheid van meer dan een bewindspersoon wordt vastgesteld, wordt daarvoor de formulering "bij regeling van Onze Minister van/voor…, handelende in overeenstemming met Onze Minister van/voor …" gebruikt, tenzij "Onze Minister" in de delegerende regeling reeds is gedefinieerd als: "Onze Minister van/voor…, handelende in overeenstemming met Onze Minister van/voor …".
+    toelichting: |-
+      Ook een door een staatssecretaris vastgestelde regeling wordt aangeduid als ministeriële regeling. Zie aanwijzing 3.26.
+      Tweede lid. Ook voor een ministeriële regeling geldt dat in het algemeen uit de te regelen materie of uit de (ondertekening van de) delegerende regeling blijkt welke bewindspersoon bevoegd is. Indien daarover echter onduidelijkheid kan bestaan of indien een afwijkende bevoegdheidstoedeling is beoogd, dient in de delegerende regeling de formulering "bij regeling van Onze Minister van/voor …" te worden gebruikt. Aangezien bij ministeriële regelingen, anders dan bij wetten en algemene maatregelen van bestuur, de ondertekening door de bewindspersoon of bewindspersonen de vaststelling van de regeling inhoudt, kan in laatstbedoeld geval de regeling slechts worden ondertekend door degene aan wie de regelgevende bevoegdheid is gedelegeerd.
+      Derde lid. Het vaststellen van een ministeriële regeling door één bewindspersoon in overeenstemming met een of meer andere bewindspersonen, heeft tot gevolg dat de regeling alleen kan worden vastgesteld indien tussen de betrokken bewindspersonen overeenstemming bestaat en dat de regeling uitsluitend door de eerstgenoemde bewindspersoon wordt ondertekend (zie aanwijzing 4.33).
+    onderwerp: [delegatie, modelformule]
+  - nummer: '2.29'
+    hoofdstuk: 'Hoofdstuk 2 Algemene onderwerpen van regelgeving; § 2.4 Delegatie en mandaat van regelgevende bevoegdheid'
+    titel: 'Terminologie "regels" en "nadere regels"'
+    tekst: |-
+      Bij delegatie van regelgevende bevoegdheid wordt over "regels stellen" gesproken, indien in de delegerende regeling over het betrokken onderwerp nog niets is geregeld. In andere gevallen wordt over "nadere regels stellen" gesproken.
+    onderwerp: [delegatie, modelformule]
+  - nummer: '2.30'
+    hoofdstuk: 'Hoofdstuk 2 Algemene onderwerpen van regelgeving; § 2.4 Delegatie en mandaat van regelgevende bevoegdheid'
+    titel: 'Geen mandaat van regelgevende bevoegdheid'
+    tekst: |-
+      In een regeling wordt, behoudens in bijzondere omstandigheden, niet voorzien in mandaatverlening van regelgevende bevoegdheid.
+    toelichting: |-
+      De figuur van mandaat tot het vaststellen van algemeen verbindende voorschriften aan bijvoorbeeld een secretaris-generaal of directeur-generaal is over het algemeen onwenselijk en onnodig. Het is van belang dat de politiek verantwoordelijke bewindspersoon zelf de regeling vaststelt. Zie ook artikel 10:3, tweede lid, Awb.
+      Zie voor voorbeelden van mandaatverlening in bijzondere omstandigheden: artikel 31a van de Gezondheids- en welzijnswet voor dieren en artikel 5.2 van de Wet dieren.
+    onderwerp: [mandaat]
+  - nummer: '2.31'
+    hoofdstuk: 'Hoofdstuk 2 Algemene onderwerpen van regelgeving; § 2.4 Delegatie en mandaat van regelgevende bevoegdheid'
+    titel: 'Afwijking bij lagere regelgeving'
+    tekst: |-
+      1. In een hogere regeling wordt niet toegestaan dat daarvan bij lagere regeling wordt afgeweken.
+      2. Het eerste lid is niet van toepassing indien het wenselijk is in de hogere regeling de mogelijkheid te creëren voor:
+      a. afwijkende regelingen die bij wijze van experiment worden ingevoerd;
+      b. afwijkende regelingen ten behoeve van noodsituaties.
+    toelichting: |-
+      Een lagere regelgever heeft niet de bevoegdheid om van een regeling van een hogere regelgever af te wijken, tenzij de hogere regelgever de lagere regelgever daartoe bevoegd verklaart. Met de term afwijken wordt gedoeld op de situatie dat de lagere regelgeving bepalingen bevat die niet slechts uitwerking of invulling inhouden van formeelwettelijke bepalingen, maar daarmee als het ware "strijdig" zijn. Ook al is een dergelijke constructie strikt genomen geoorloofd, zij leidt tot onoverzichtelijke regelgeving en dient derhalve in beginsel niet te worden toegepast.
+      [weggelaten] Van de hier bedoelde gevallen dient overigens te worden onderscheiden dat wordt toegestaan dat bij lagere regeling uitzonderingen op een voorschrift in een hogere regeling worden gemaakt onder het stellen van voorwaarden of eisen en onder aanwijzing van een bepaalde groep of situatie of een tijdsperiode. Dit betreft in het bijzonder de figuur van de vrijstelling of ontheffing. Een dergelijke opzet is zeker aanvaardbaar en soms zelfs de meest voor de hand liggende.
+    onderwerp: [delegatie]
+  - nummer: '2.32'
+    hoofdstuk: 'Hoofdstuk 2 Algemene onderwerpen van regelgeving; § 2.4 Delegatie en mandaat van regelgevende bevoegdheid'
+    titel: 'Wijziging door lagere regeling'
+    tekst: |-
+      1. In een hogere regeling wordt niet toegestaan dat deze bij lagere regeling wordt gewijzigd.
+      2. Het eerste lid is niet van toepassing op:
+      a. het volgens vaste systematiek aanpassen van bedragen, tarieven en percentages;
+      b. wetstechnische aanpassingen van verwijzingen naar bindende EU-rechtshandelingen en verdragen of onderdelen daarvan.
+      3. In een delegatiebepaling waarin wijziging van een hogere regeling door een lagere regeling mogelijk wordt gemaakt, wordt, evenals in de lagere regeling, uitsluitend de term "wijzigen" of "vervangen" gebruikt.
+    toelichting: |-
+      [weggelaten]
+      Derde lid. Gebruik van andere termen (zoals herzien, aanpassen, in de plaats treden, indexeren) leidt tot onduidelijke delegatieopdrachten. Om die reden wordt in de delegatiebepaling de term "wijzigen" of "vervangen" gebruikt en wordt de gedelegeerde regeling als een wijzigingsregeling vormgegeven. Ook wetsbepalingen die opdracht geven tot wijziging of vervanging "van rechtswege" worden niet gebruikt. Zie ook aanwijzing 6.1.
+    onderwerp: [delegatie]
+  - nummer: '2.35'
+    hoofdstuk: 'Hoofdstuk 2 Algemene onderwerpen van regelgeving; § 2.5 Parlementaire betrokkenheid bij gedelegeerde regelgeving'
+    titel: 'Voorhangprocedures'
+    tekst: |-
+      In de wet wordt geen formele betrokkenheid van het parlement bij gedelegeerde regelgeving geregeld tenzij daarvoor bijzondere redenen bestaan.
+    toelichting: |-
+      [weggelaten]
+      Vormen van parlementaire betrokkenheid. Er zijn vier vormen van parlementaire betrokkenheid te onderscheiden, te weten: gecontroleerde delegatie (aanwijzing 2.36), voorwaardelijke delegatie (aanwijzing 2.37), tijdelijke delegatie (aanwijzing 2.39) en delegatie onder het vereiste van goedkeuring bij wet (aanwijzing 2.40), elk met een andere mate van betrokkenheid van het parlement.
+      [weggelaten]
+    onderwerp: [delegatie]
+  - nummer: '2.36'
+    hoofdstuk: 'Hoofdstuk 2 Algemene onderwerpen van regelgeving; § 2.5 Parlementaire betrokkenheid bij gedelegeerde regelgeving'
+    titel: 'Gecontroleerde delegatie'
+    tekst: |-
+      1. Gecontroleerde delegatie wordt slechts toegepast ingeval een materie regeling bij wet rechtvaardigt maar zich daarvoor toch niet goed leent vanwege haar sterk technische karakter, de noodzaak van snelle wijzigingen of de grote omvang van de te stellen regels.
+      2. Voor gecontroleerde delegatie wordt het volgende model gebruikt:
+      De voordracht voor een krachtens artikel […] vast te stellen algemene maatregel van bestuur wordt niet eerder gedaan dan vier weken nadat het ontwerp aan beide Kamers der Staten-Generaal is overgelegd.
+    toelichting: |-
+      Eerste lid. Gecontroleerde delegatie houdt in dat voorschriften bij lagere regeling kunnen worden vastgesteld maar dat een ontwerp daarvan ter kennis van het parlement wordt gebracht. Het parlement moet dan enige tijd in de gelegenheid worden gesteld opmerkingen over het ontwerp te maken en daarover met de betrokken bewindspersoon van gedachten te wisselen. Het ontwerp moet voorafgaand aan overlegging aan de beide Kamers van de Staten-Generaal in de ministerraad zijn behandeld, tenzij er bijzondere redenen zijn hiervan af te wijken en hierover overeenstemming is bereikt met het Ministerie van Algemene Zaken. Zie in dit verband artikel 4, tweede lid, aanhef en onder d, van het reglement van orde voor de ministerraad. Bij behandeling in de ministerraad geldt dat de eerstverantwoordelijke minister tevens wordt gemachtigd tot het doen van de voordracht aan de Koning met het oog op toezending van het ontwerp om advies aan de Afdeling advisering van de Raad van State na afloop van de voorhangprocedure, mits geen ingrijpende wijzigingen worden aangebracht.
+      [weggelaten]
+    onderwerp: [delegatie, voorwaarde, modelformule]
+  - nummer: '2.37'
+    hoofdstuk: 'Hoofdstuk 2 Algemene onderwerpen van regelgeving; § 2.5 Parlementaire betrokkenheid bij gedelegeerde regelgeving'
+    titel: 'Voorwaardelijke delegatie'
+    tekst: |-
+      1. Met toepassing van voorwaardelijke delegatie wordt grote terughoudendheid betracht. Zij wordt slechts toegepast indien in het algemeen voor de regeling van een materie kan worden volstaan met een lagere regeling, maar het wenselijk is de mogelijkheid open te houden dat in bepaalde gevallen voor de totstandkoming de wetsprocedure wordt gevolgd.
+      2. Voor voorwaardelijke delegatie wordt het volgende model gebruikt:
+      Een krachtens artikel […] vastgestelde algemene maatregel van bestuur wordt aan de beide Kamers der Staten-Generaal overgelegd. Hij treedt in werking op een tijdstip dat nadat vier weken na de overlegging zijn verstreken bij koninklijk besluit wordt vastgesteld, tenzij binnen die termijn door of namens een van de Kamers of door ten minste een vijfde van het grondwettelijk aantal leden van een van de Kamers de wens te kennen wordt gegeven dat [het onderwerp / de inwerkingtreding] van de algemene maatregel van bestuur bij wet wordt geregeld. In dat geval wordt een daartoe strekkend voorstel van wet zo spoedig mogelijk ingediend. Indien het voorstel van wet wordt ingetrokken of indien een van de Kamers der Staten-Generaal besluit het voorstel niet aan te nemen, wordt de algemene maatregel van bestuur ingetrokken.
+    toelichting: |-
+      Eerste lid. Van voorwaardelijke delegatie is sprake indien een lagere regeling voor haar inwerkingtreding moet worden voorgelegd aan het parlement en het parlement of een gedeelte daarvan dan binnen een bepaalde termijn vaststelling van de betrokken regeling bij wet kan eisen.
+      [weggelaten]
+    onderwerp: [delegatie, voorwaarde, modelformule]
+  - nummer: '2.39'
+    hoofdstuk: 'Hoofdstuk 2 Algemene onderwerpen van regelgeving; § 2.5 Parlementaire betrokkenheid bij gedelegeerde regelgeving'
+    titel: 'Tijdelijke delegatie'
+    tekst: |-
+      1. Tijdelijke delegatie blijft beperkt tot gevallen waarin te stellen voorschriften gelet op hun betekenis bij wet moeten worden vastgesteld maar de totstandkoming van een wet niet kan worden afgewacht.
+      2. Voor tijdelijke delegatie wordt het volgende model gebruikt:
+      Na de plaatsing in [het Staatsblad / de Staatscourant] van een krachtens artikel […] vastgestelde [algemene maatregel van bestuur / ministeriële regeling] wordt een voorstel van wet tot regeling van het betrokken onderwerp zo spoedig mogelijk bij de Tweede Kamer der Staten-Generaal ingediend. Indien het voorstel wordt ingetrokken of indien een van de beide Kamers der Staten-Generaal besluit het voorstel niet aan te nemen, wordt de [algemene maatregel van bestuur / ministeriële regeling] onverwijld ingetrokken. Wordt het voorstel tot wet verheven, dan wordt de [algemene maatregel van bestuur / ministeriële regeling] ingetrokken op het tijdstip van inwerkingtreding van die wet.
+    toelichting: |-
+      Eerste lid. Tijdelijke delegatie houdt in dat voorschriften tijdelijk bij een algemene maatregel van bestuur of eventueel een ministeriële regeling kunnen worden vastgesteld maar dat deze algemene maatregel van bestuur of ministeriële regeling op korte termijn moet worden vervangen door een wet. Voor deze constructie kan aanleiding zijn indien met betrekking tot een materie die op zich regeling bij wet behoeft, snelle interventie is geboden of anticipatie op nieuwe maatregelen moet worden voorkomen (bijvoorbeeld bij sociaaleconomische regelgeving).
+      [weggelaten]
+    onderwerp: [delegatie, modelformule]
+  - nummer: '2.40'
+    hoofdstuk: 'Hoofdstuk 2 Algemene onderwerpen van regelgeving; § 2.5 Parlementaire betrokkenheid bij gedelegeerde regelgeving'
+    titel: 'Delegatie onder het vereiste van goedkeuring bij wet'
+    tekst: |-
+      1. Delegatie onder het vereiste van goedkeuring bij wet blijft beperkt tot gevallen waarin tijdelijke delegatie aanvaardbaar is en het gaat om regelingen die de Tweede Kamer in beginsel slechts kan goedkeuren of weigeren goed te keuren.
+      2. Voor delegatie onder het vereiste van goedkeuring bij wet wordt het volgende model gebruikt:
+      Na het tot stand komen van een krachtens artikel […] vastgestelde [algemene maatregel van bestuur / ministeriële regeling] wordt zo spoedig mogelijk maar uiterlijk binnen acht weken een voorstel van wet tot goedkeuring van de [algemene maatregel van bestuur / ministeriële regeling] bij de Tweede Kamer der Staten-Generaal ingediend. Indien het voorstel wordt ingetrokken of indien een van de Kamers der Staten-Generaal tot het niet-aannemen van het voorstel besluit, wordt de [algemene maatregel van bestuur / ministeriële regeling] onverwijld ingetrokken.
+    toelichting: |-
+      Eerste lid. Een bezwaar van de figuur van delegatie onder goedkeuring bij wet is dat de Tweede Kamer aanleiding kan zien bij de behandeling van de goedkeuringswet wijzigingen aan te brengen in de goed te keuren regeling. Hierdoor ontstaat een onoverzichtelijke situatie. Om die reden moet deze figuur worden beperkt tot regelingen die zich niet lenen voor partiële aanpassing maar die de Tweede Kamer in beginsel slechts kan goedkeuren of weigeren goed te keuren.
+    onderwerp: [delegatie, voorwaarde, modelformule]
+  - nummer: '2.43'
+    hoofdstuk: 'Hoofdstuk 2 Algemene onderwerpen van regelgeving; § 2.7 Beleidsregels'
+    titel: 'Expliciete aanduiding beleidsregel'
+    tekst: |-
+      In een wettelijk voorschrift op grond waarvan een beleidsregel wordt vastgesteld en in het opschrift en de citeertitel van de beleidsregel, wordt het woord "beleidsregel" uitdrukkelijk gebruikt.
+    toelichting: |-
+      In de bestaande wetgevingstraditie wordt met het toekennen van een regelgevende bevoegdheid in het algemeen de bevoegdheid tot het stellen van algemeen verbindende voorschriften bedoeld, tenzij duidelijk blijkt van een andere bedoeling van de wetgever. Die andere bedoeling wordt tot uitdrukking gebracht door in de wettekst uitdrukkelijk het woord beleidsregel te gebruiken. Voorbeeld: [aanduiding bestuursorgaan] kan beleidsregels vaststellen over (…).
+      [weggelaten]
+    onderwerp: [bevoegdheid, modelformule]
+  - nummer: '2.44'
+    hoofdstuk: 'Hoofdstuk 2 Algemene onderwerpen van regelgeving; § 2.7 Beleidsregels'
+    titel: 'Beleidsregel krachtens mandaat'
+    tekst: |-
+      Bij de vaststelling van een beleidsregel krachtens mandaat geschiedt deze vaststelling ten minste op het niveau van directeur-generaal of een daarmee vergelijkbare functionaris.
+    onderwerp: [mandaat]
+  - nummer: '2.47'
+    hoofdstuk: 'Hoofdstuk 2 Algemene onderwerpen van regelgeving; § 2.8 Harmonisatie'
+    titel: 'Terminologie Algemene wet bestuursrecht'
+    tekst: |-
+      1. De termen bestuursorgaan, belanghebbende, besluit, beschikking, aanvraag, beleidsregel, bestuursrechter, bezwaar, administratief beroep, beroep, subsidie, subsidieplafond, dwangbevel, overtreder, toezichthouder, last onder bestuursdwang, last onder dwangsom, bestuurlijke boete, mandaat en delegatie worden in bestuursrechtelijke regelingen die gelden in het Europese deel van Nederland, gebruikt in de betekenis die daaraan is gegeven in de Algemene wet bestuursrecht.
+      2. De termen adviseur, overtreding, bestuurlijke sanctie, herstelsanctie, bestraffende sanctie en goedkeuring worden in bestuursrechtelijke regelingen die gelden in het Europese deel van Nederland, zoveel mogelijk gebruikt in de betekenis die daaraan is gegeven in de Algemene wet bestuursrecht.
+      3. In bestuursrechtelijke regelingen die gelden in Bonaire, Sint Eustatius en Saba, wordt aangesloten bij de terminologie van de Wet administratieve rechtspraak BES.
+    onderwerp: [mandaat, delegatie]
+  - nummer: '3.2'
+    hoofdstuk: 'Hoofdstuk 3 Aspecten van vormgeving; § 3.1 Algemene terminologische punten'
+    titel: 'Terminologie "moeten" en "dienen"'
+    tekst: |-
+      Voorschriften worden niet met behulp van de werkwoorden "moeten" of "dienen" geformuleerd, tenzij dit onvermijdelijk is.
+    toelichting: |-
+      Dus bijvoorbeeld niet: "Het verzoekschrift dient te worden gemotiveerd", maar: "Het verzoekschrift wordt gemotiveerd". Deze aanwijzing heeft alleen betrekking op de formulering van voorschriften in de regeling zelf. Tegen gebruik van de woorden "moeten" of "dienen" in de toelichting bij een regeling bestaat geen bezwaar.
+    onderwerp: [plicht]
+  - nummer: '3.4'
+    hoofdstuk: 'Hoofdstuk 3 Aspecten van vormgeving; § 3.1 Algemene terminologische punten'
+    titel: 'Terminologie uitvoeringsregelingen'
+    tekst: |-
+      Voor de terminologie van een uitvoeringsregeling wordt aangesloten bij die van de regeling waarop zij is gebaseerd.
+    onderwerp: [delegatie]
+  - nummer: '3.11'
+    hoofdstuk: 'Hoofdstuk 3 Aspecten van vormgeving; § 3.1 Algemene terminologische punten'
+    titel: 'Uitdrukking "voor zover"'
+    tekst: |-
+      1. In plaats van "indien en voor zover" wordt de uitdrukking "voor zover" gebruikt.
+      2. De uitdrukking "voor zover" wordt in een wettelijk voorschrift slechts gebruikt in de betekenis van "in de mate dat".
+    toelichting: |-
+      Een aanspraak op vergoeding van schade "indien" deze een bepaald bedrag te boven gaat, geeft aanspraak op vergoeding van de volledige schade, wanneer aan de voorwaarde is voldaan dat deze hoger is dan het drempelbedrag. Een aanspraak op vergoeding van schade "voor zover" deze meer bedraagt dan een bepaald bedrag, geeft daarentegen slechts aanspraak op vergoeding voor het deel van de schade dat dat bedrag te boven gaat.
+    onderwerp: [voorwaarde, aanspraak]
+  - nummer: '3.23'
+    hoofdstuk: 'Hoofdstuk 3 Aspecten van vormgeving; § 3.2 Aanduiding van ministers en staatssecretarissen'
+    titel: 'Aanduiding "Onze Minister"'
+    tekst: |-
+      In een wet, een algemene maatregel van bestuur of een koninklijk besluit wordt een minister aangeduid met "Onze Minister van [aanduiding ministerie] / Onze Minister voor [aanduiding minister zonder portefeuille]" of, indien die aanduiding in de begripsbepalingen is gedefinieerd, met "Onze Minister".
+    toelichting: |-
+      De aanduiding "Onze Minister (van/voor …)" wordt alleen gebruikt in regelingen die door de Koning worden vastgesteld. In ministeriële regelingen wordt een minister aangeduid als "de Minister (van/voor …)". Zie voor de aanduiding van staatssecretarissen aanwijzing 3.26.
+      [weggelaten]
+    onderwerp: [attributie, modelformule]
+  - nummer: '5.9'
+    hoofdstuk: 'Hoofdstuk 5 Bijzondere bestanddelen van regelingen; § 5.4 Zelfstandige bestuursorganen'
+    titel: 'Instelling bij of krachtens de wet'
+    tekst: |-
+      1. Een zelfstandig bestuursorgaan wordt bij of in bijzondere gevallen krachtens de wet ingesteld.
+      2. Het toekennen van openbaar gezag geschiedt bij of in bijzondere gevallen krachtens de wet.
+      3. Voor de verstrekking van subsidies kan met inachtneming van artikel 4:23 van de Algemene wet bestuursrecht worden afgeweken van het tweede lid.
+    toelichting: |-
+      Eerste lid. Instelling bij wet is aangewezen in verband met de beperkte ministeriële verantwoordelijkheid voor een zelfstandig bestuursorgaan. Omdat de mogelijkheden van parlementaire controle op de uitoefening van de desbetreffende taak niet volledig zijn, is het noodzakelijk dat de Staten-Generaal zich over het instellen van een zelfstandig bestuursorgaan kunnen uitspreken. In bijzondere gevallen is instelling krachtens de wet mogelijk, bijvoorbeeld indien de regeling een hele categorie gelijksoortige zelfstandige bestuursorganen betreft (bijvoorbeeld landelijk gespreide organen op een bepaald taakgebied). In een dergelijk geval worden de algemene kenmerken van deze organen bij wet geregeld, maar de afzonderlijke organen kunnen dan krachtens wet worden ingesteld.
+      Tweede lid. Uitgangspunt is dat toekenning van openbaar gezag aan een zelfstandig bestuursorgaan bij formele wet geschiedt. Niet iedere toekenning van openbaar gezag is echter zo gewichtig dat de volksvertegenwoordiging daarbij rechtstreeks moet worden betrokken. Afhankelijk van de aard van de taak kan dan volstaan worden met opneming in een lagere regeling. Overigens is ook voor belangrijke bestuurstaken die niet gepaard gaan met het uitoefenen van openbaar gezag (zoals het verrichten van feitelijke uitvoeringshandelingen, bijvoorbeeld het geven van openbaar onderwijs), een wettelijke basis wenselijk of vereist. Het toekennen van verschillende taken wordt gemotiveerd.
+    onderwerp: [attributie, delegatie]
+  - nummer: '5.10'
+    hoofdstuk: 'Hoofdstuk 5 Bijzondere bestanddelen van regelingen; § 5.4 Zelfstandige bestuursorganen'
+    titel: 'Regelgevende bevoegdheid'
+    tekst: |-
+      1. Regelgevende bevoegdheden worden aan een zelfstandig bestuursorgaan uitsluitend toegekend:
+      a. voor zover het organisatorische of technische onderwerpen betreft; of
+      b. in bijzondere gevallen mits voorzien is in de bevoegdheid tot goedkeuring van de regeling door een minister.
+      2. Aan een zelfstandig bestuursorgaan wordt geen adviestaak opgedragen ten aanzien van algemeen verbindende voorschriften of te voeren beleid van het Rijk.
+    toelichting: |-
+      Algemeen verbindende voorschriften worden in beginsel niet vastgesteld door anderen dan regering (en Staten-Generaal), ministers, provincies, gemeenten of waterschappen. Daarnaast kan op grond van artikel 134 van de Grondwet die bevoegdheid worden toegekend aan een orgaan van een openbaar lichaam van beroep of bedrijf of een ander openbaar lichaam. Het is in dat licht in beperkte mate aanvaardbaar dat aan een zelfstandig bestuursorgaan regelgevende bevoegdheid wordt toegekend. Niet uitgesloten is dat in bijzondere gevallen over andere dan organisatorische of technische onderwerpen regels worden gesteld, doch uitsluitend indien voorzien is in ministeriële goedkeuring. Aan de motivering hiervan in de toelichting worden vanwege het uitzonderlijk karakter zware eisen gesteld.
+      Indien een wet het mogelijk maakt dat aan een bij de uitvoering van die wet betrokken zelfstandig bestuursorgaan regelgevende bevoegdheid wordt toegekend, voorziet de formulering "bij of krachtens algemene maatregel van bestuur" (zie aanwijzing 2.26) tevens in de mogelijkheid van subdelegatie aan dat zelfstandige bestuursorgaan.
+    voorbeeld: |-
+      Voorbeeld bij het eerste lid, onderdeel a
+      De Autoriteit Financiële Markten kan regels stellen met betrekking tot de wijze waarop de informatie, bedoeld in het eerste lid, wordt opgenomen in de jaarrekening. (Artikel 124, tweede lid, van het Besluit Gedragstoezicht financiële ondernemingen Wft)
+      Voorbeeld bij het eerste lid, onderdeel b
+      Het UWV kan nadere regels stellen met betrekking tot de premie. De door het UWV (…) gestelde regels behoeven de goedkeuring van Onze Minister. (Artikel 73, tweede en derde lid, van de Wet financiering sociale verzekeringen)
+    onderwerp: [delegatie, attributie, bevoegdheid]
+  - nummer: '5.14'
+    hoofdstuk: 'Hoofdstuk 5 Bijzondere bestanddelen van regelingen; § 5.4 Zelfstandige bestuursorganen'
+    titel: 'Bevoegdheid minister'
+    tekst: |-
+      Aan een minister wordt niet de bevoegdheid toegekend bijzondere aanwijzingen te geven aan een zelfstandig bestuursorgaan.
+    toelichting: |-
+      Indien de minister bevoegd is bijzondere aanwijzingen ofwel aanwijzingen voor een concreet geval te geven, kan niet meer van "zelfstandigheid" gesproken worden en resteert er materieel niets anders dan een aan de minister ondergeschikt orgaan met een bij de wet geattribueerde bevoegdheid.
+    onderwerp: [bevoegdheid]
+  - nummer: '5.17'
+    hoofdstuk: 'Hoofdstuk 5 Bijzondere bestanddelen van regelingen; § 5.5 Toekenning en terminologie van bestuursbevoegdheden'
+    titel: 'Vrijstelling, ontheffing, vergunning en erkenning'
+    tekst: |-
+      1. Voor een besluit waarbij een uitzondering op een wettelijk verbod of gebod wordt gemaakt voor een categorie van gevallen, wordt de term "vrijstelling" gebruikt.
+      2. Voor een beschikking waarbij in een individueel geval een uitzondering op een wettelijk verbod of gebod wordt gemaakt, wordt de term "ontheffing" gebruikt.
+      3. Voor een beschikking waarbij een bepaalde handeling wordt toegestaan, wordt de term "vergunning" gebruikt.
+      4. Voor een beschikking waarbij wordt vastgesteld dat een persoon of instelling aan bepaalde eisen voldoet, wordt de term "erkenning" gebruikt.
+    toelichting: |-
+      Het gebruik van andere termen voor deze figuren zoals toestemming, instemming of verlof wordt vermeden. Zie aanwijzing 5.29 voor vergunningen in de zin van artikel 2, eerste lid, van de Dienstenwet.
+    onderwerp: [verbod, bevoegdheid]
+  - nummer: '5.18'
+    hoofdstuk: 'Hoofdstuk 5 Bijzondere bestanddelen van regelingen; § 5.5 Toekenning en terminologie van bestuursbevoegdheden'
+    titel: 'Goedkeuring en verklaring van geen bezwaar'
+    tekst: |-
+      1. Voor de voor de inwerkingtreding van een besluit van een bestuursorgaan vereiste toestemming van een ander bestuursorgaan wordt de term "goedkeuring" gebruikt.
+      2. Voor de voor het nemen van een besluit door een bestuursorgaan vereiste toestemming van een ander bestuursorgaan wordt de term "verklaring van geen bezwaar" gebruikt.
+    toelichting: |-
+      Zowel bij goedkeuring als bij een verklaring van geen bezwaar is sprake van voorafgaand toezicht op bestuursorganen. Het verschil is dat een besluit omtrent goedkeuring wordt genomen ten aanzien van een al bestaand maar nog niet werkend besluit, terwijl een verklaring van geen bezwaar een belemmering opheft voor het onder toezicht gestelde orgaan om een bepaald besluit te nemen.
+    onderwerp: [bevoegdheid, voorwaarde]
+  - nummer: '5.19'
+    hoofdstuk: 'Hoofdstuk 5 Bijzondere bestanddelen van regelingen; § 5.5 Toekenning en terminologie van bestuursbevoegdheden'
+    titel: 'Terminologie "beperking"'
+    tekst: |-
+      Indien de bevoegdheid wordt toegekend om bij het verlenen van een vrijstelling, ontheffing of vergunning een begrenzing naar tijd of plaats dan wel anderszins aan te brengen, wordt de term "beperking" gebruikt.
+    toelichting: |-
+      Naast begrenzingen naar tijd of plaats kan worden gedacht aan een begrenzing ten aanzien van het aantal te verrichten handelingen of een begrenzing in de aard van de te verrichten handelingen.
+    onderwerp: [bevoegdheid, voorwaarde]
+  - nummer: '5.20'
+    hoofdstuk: 'Hoofdstuk 5 Bijzondere bestanddelen van regelingen; § 5.5 Toekenning en terminologie van bestuursbevoegdheden'
+    titel: 'Handhaving beschikkingsvoorschriften'
+    tekst: |-
+      1. Indien wordt beoogd de verplichtingen van een belanghebbende die hem bij het geven van een beschikking zijn opgelegd, door middel van straffen te handhaven, wordt deze strafbaarstelling uitdrukkelijk geregeld.
+      2. Voor dergelijke en andere bij het geven van een beschikking op te leggen verplichtingen wordt de term "voorschriften" gebruikt.
+    toelichting: |-
+      Het is niet juist het handelen in strijd met de voorschriften bij een vergunning als handelen zonder vergunning en op die grond strafbaar te beschouwen. Een voorbeeld van een juiste wijze van strafbaarstelling biedt artikel 6 juncto artikel 54 van de Wet wapens en munitie. De term "voorwaarden" wordt niet gebruikt voor verplichtingen als bedoeld in deze aanwijzing.
+      Tweede lid. In titel 4.2 Awb (Subsidies) wordt ook voor de aan een subsidiebeschikking te verbinden voorschriften de overkoepelende term "verplichtingen" gebruikt.
+    onderwerp: [plicht, voorwaarde]
+  - nummer: '5.21'
+    hoofdstuk: 'Hoofdstuk 5 Bijzondere bestanddelen van regelingen; § 5.5 Toekenning en terminologie van bestuursbevoegdheden'
+    titel: 'Intrekking of wijziging van een beschikking'
+    tekst: |-
+      1. Indien het nodig is een op een regeling berustende beschikking te kunnen intrekken of wijzigen, wordt de bevoegdheid daartoe uitdrukkelijk geregeld.
+      2. De gronden voor het intrekken of wijzigen van een beschikking worden in de regeling gespecificeerd.
+    toelichting: |-
+      Eerste lid. In het algemeen verdient het de voorkeur de intrekkings- of wijzigingsbevoegdheid als discretionaire bevoegdheid te verlenen. Dit stelt het bestuursorgaan in de gelegenheid te beoordelen of intrekking of wijziging in een bepaald geval, mede gelet op het evenredigheidsbeginsel, de juiste maatregel is.
+      [weggelaten]
+    onderwerp: [bevoegdheid, discretie]
+  - nummer: '5.22'
+    hoofdstuk: 'Hoofdstuk 5 Bijzondere bestanddelen van regelingen; § 5.5 Toekenning en terminologie van bestuursbevoegdheden'
+    titel: 'Delegatie aan ondergeschikten'
+    tekst: |-
+      In een wet wordt geen delegatie van bestuursbevoegdheden aan ondergeschikten mogelijk gemaakt.
+    toelichting: |-
+      Deze aanwijzing ziet alleen op delegatie van bestuursbevoegdheden via een wet in formele zin. Voor wetgeving in materiële zin geldt artikel 10:14 Awb.
+    onderwerp: [delegatie]
+  - nummer: '5.23'
+    hoofdstuk: 'Hoofdstuk 5 Bijzondere bestanddelen van regelingen; § 5.5 Toekenning en terminologie van bestuursbevoegdheden'
+    titel: 'Toekenning bevoegdheden aan decentrale overheden'
+    tekst: |-
+      1. Indien bevoegdheden aan gemeenten, provincies of de openbare lichamen Bonaire, Sint Eustatius en Saba worden toegekend:
+      a. wordt de bevoegdheid tot het vaststellen van algemeen verbindende voorschriften, het vaststellen van de kaders van het beleid en het nemen van een besluit dat een sterke democratische legitimatie nodig heeft, in beginsel toegekend aan de gemeenteraad, provinciale staten of de eilandsraad;
+      b. wordt de bevoegdheid tot het vaststellen of uitvoeren van beleid en het vaststellen van besluiten, niet zijnde algemeen verbindende voorschriften, in beginsel toegekend aan het college van burgemeester en wethouders, gedeputeerde staten of het bestuurscollege.
+      2. De termen "gemeentebestuur", "provinciebestuur" en "eilandsbestuur" worden vermeden. De term "gemeente" of "provincie" wordt uitsluitend gehanteerd als aanduiding van de rechtspersoon gemeente of provincie of het gebied van de gemeente of provincie.
+      3. De term "openbare lichamen" als aanduiding van de rechtspersonen openbaar lichaam Bonaire, openbaar lichaam Sint Eustatius of openbaar lichaam Saba of als aanduiding van het gebied van die openbare lichamen, wordt uitsluitend gebruikt, indien uit de regeling volgt dat de openbare lichamen Bonaire, Sint Eustatius en Saba bedoeld zijn.
+    onderwerp: [attributie, bevoegdheid]
+  - nummer: '5.25'
+    hoofdstuk: 'Hoofdstuk 5 Bijzondere bestanddelen van regelingen; § 5.5 Toekenning en terminologie van bestuursbevoegdheden'
+    titel: 'Hardheidsclausule'
+    tekst: |-
+      1. In een regeling wordt een hardheidsclausule opgenomen, indien er aanleiding is om te verwachten dat, gelet op het doel en de strekking van de regeling, de toepassing van de regeling kan leiden tot onbillijkheden van overwegende aard in niet precies te voorziene gevallen of groepen van gevallen.
+      2. Alvorens een hardheidsclausule op te nemen, wordt bezien of toepassing kan worden gegeven aan aanwijzing 2.11, tweede lid.
+      3. In een regeling wordt geen hardheidsclausule opgenomen voor situaties waarin het buiten toepassing laten of het afwijken van de regeling nadelige effecten heeft of in het algemeen kan hebben voor derden-belanghebbenden.
+      4. Indien de toepassing van een hardheidsclausule voor bepaalde gevallen voldoende is uitgekristalliseerd en daardoor een bestendig karakter heeft gekregen, wordt dit bestendige beleid in een algemeen verbindend voorschrift neergelegd.
+    toelichting: |-
+      Deze aanwijzing ziet op hardheidsclausules in de klassieke zin van het woord, dat wil zeggen: bepalingen van algemene aard die voorzien in de mogelijkheid voor het bestuursorgaan om af te wijken van een dwingendrechtelijk voorgeschreven resultaat, op grond van het criterium dat dat resultaat, gelet op het belang van doel of strekking van de regeling, zou leiden tot een onbillijkheid van overwegende aard.
+      Van een hardheidsclausule wordt alleen gebruik gemaakt wanneer de ruimte voor maatwerk niet op een andere wijze in de regeling kan worden geboden. Bepalingen waarin discretionaire bevoegdheden worden toegekend waaraan concrete en specifieke voorwaarden zijn verbonden, vallen buiten de reikwijdte van deze aanwijzing.
+      [weggelaten]
+      Tweede lid. Een hardheidsclausule in de bovenbedoelde zin geeft ruimte voor een inbreuk op het primaat van de wetgever, doordat het bestuursorgaan een besluit kan nemen met een niet vooraf door de wetgever voorziene (of zelfs: gewenste) inhoud. Dit mogelijke principiële bezwaar brengt mee dat eerst wordt onderzocht of toepassing kan worden gegeven aan aanwijzing 2.11, tweede lid, waarmee de wetgever de ruimte en de criteria bepaalt om de met de wet beoogde beleidsdoelen te realiseren.
+      [weggelaten]
+    onderwerp: [discretie, bevoegdheid]
+  - nummer: '5.26'
+    hoofdstuk: 'Hoofdstuk 5 Bijzondere bestanddelen van regelingen; § 5.5 Toekenning en terminologie van bestuursbevoegdheden'
+    titel: 'Model hardheidsclausule'
+    tekst: |-
+      1. Indien in een regeling een hardheidsclausule wordt opgenomen, wordt zo concreet en nauwkeurig mogelijk aangegeven op welke onderdelen van de regeling de clausule van toepassing is.
+      2. Voor een hardheidsclausule wordt het volgende model als uitgangspunt genomen:
+      [aanduiding bestuursorgaan] kan artikel … buiten toepassing laten of daarvan afwijken voor zover toepassing gelet op het belang van [aanduiding doel of strekking van de regeling] zal leiden tot een onbillijkheid van overwegende aard.
+    toelichting: |-
+      Eerste lid. Gelet op de bij aanwijzing 5.25 genoemde mogelijke bezwaren van het opnemen van hardheidsclausules in regelingen, is in deze aanwijzing vastgelegd dat zo concreet en nauwkeurig mogelijk wordt aangegeven op welke onderdelen van de regeling deze clausule van toepassing is. Daarmee blijft onverlet de mogelijkheid van een algemene hardheidsclausule in een algemene wet die geldt voor een aantal bijzondere wetten, zoals het geval is in de belastingwetgeving.
+      Tweede lid. In de zinsnede "gelet op het belang van …" moet zo concreet mogelijk het doel of de strekking van de regeling worden omschreven. Als dit niet goed mogelijk is, kan de volgende formulering worden gebruikt: "gelet op het belang dat dit artikel / deze regeling beoogt te beschermen". Een hardheidsclausule impliceert geen delegatie van regelgevende bevoegdheid: hij geeft slechts een beschikkingsbevoegdheid.
+    onderwerp: [discretie, bevoegdheid, modelformule]
+  - nummer: '5.35'
+    hoofdstuk: 'Hoofdstuk 5 Bijzondere bestanddelen van regelingen; § 5.9 Toezicht op de naleving en opsporing'
+    titel: 'Terminologie "toezicht" en "opsporing"'
+    tekst: |-
+      1. De werkzaamheden die door of namens een bestuursorgaan worden verricht om na te gaan of voorschriften worden nageleefd, worden aangeduid als "toezicht op de naleving" van die voorschriften.
+      2. De werkzaamheden ter vaststelling in concrete gevallen of een strafbaar feit is gepleegd op basis van een redelijk vermoeden dat dit het geval is, worden aangeduid als "opsporing" van die feiten.
+    onderwerp: [bevoegdheid]
+  - nummer: '5.36'
+    hoofdstuk: 'Hoofdstuk 5 Bijzondere bestanddelen van regelingen; § 5.9 Toezicht op de naleving en opsporing'
+    titel: 'Aanwijzing toezichthouders'
+    tekst: |-
+      Voor de regeling van de aanwijzing van toezichthouders worden de volgende modellen gebruikt:
+      a. bij aanwijzing van toezichthouders bij de wet:
+      Met het toezicht op de naleving van [aanduiding desbetreffende voorschriften] zijn belast [aanduiding ambtenaren of andere personen].
+      b. bij aanwijzing van toezichthouders krachtens de wet:
+      1. Met het toezicht op de naleving van [aanduiding desbetreffende voorschriften] zijn belast de bij besluit van [aanduiding bestuursorgaan] aangewezen [ambtenaren / personen].
+      2. Van een besluit als bedoeld in het eerste lid wordt mededeling gedaan door plaatsing in de Staatscourant.
+    toelichting: |-
+      De bevoegdheden die toezichthouders hebben bij de uitoefening van hun taak zijn ten algemene geregeld in titel 5.2 Awb. Krachtens artikel 5:14 van die wet kunnen de bevoegdheden onder andere bij wettelijk voorschrift worden beperkt. Zie hiervoor het model in aanwijzing 5.37.
+      [weggelaten]
+    onderwerp: [attributie, bevoegdheid, modelformule]
+  - nummer: '5.37'
+    hoofdstuk: 'Hoofdstuk 5 Bijzondere bestanddelen van regelingen; § 5.9 Toezicht op de naleving en opsporing'
+    titel: 'Uitsluiten toezichtsbevoegdheden'
+    tekst: |-
+      Voor het uitsluiten van toezichtsbevoegdheden wordt het volgende model gebruikt:
+      De toezichthouder beschikt niet over de [bevoegdheid / bevoegdheden], genoemd in [artikel / de artikelen …] van de Algemene wet bestuursrecht.
+    toelichting: |-
+      Als regel worden, gelet op de samenhang tussen beide bevoegdheden, de bevoegdheden met betrekking tot onderzoek van zaken (artikel 5:18 Awb) en de bevoegdheden met betrekking tot onderzoek van vervoermiddelen (artikel 5:19 Awb) steeds gezamenlijk uitgesloten. De bevoegdheden tot het vorderen van inlichtingen (artikel 5:16 Awb) en het vorderen van inzage van een identiteitsbewijs (artikel 5:16a Awb) worden, gelet op het basale karakter van deze bevoegdheden, nimmer uitgesloten. Zie overigens deel 2, paragraaf 5.7, van de memorie van toelichting bij de Aanpassingswet derde tranche Awb I (Kamerstukken II 1996/97, 25280, nr. 3).
+    onderwerp: [bevoegdheid, modelformule]
+  - nummer: '5.40'
+    hoofdstuk: 'Hoofdstuk 5 Bijzondere bestanddelen van regelingen; § 5.10 Sancties'
+    titel: 'Bestuurlijke sancties'
+    tekst: |-
+      Als bestuurlijke sancties worden met name de volgende mogelijkheden overwogen: intrekken of schorsen van een beschikking, opleggen van een last onder bestuursdwang, opleggen van een last onder dwangsom of opleggen van een bestuurlijke boete.
+    toelichting: |-
+      Er zijn vier bestuurlijke sancties die vanwege hun algemene karakter in een groot aantal gevallen en voor regelgeving van uiteenlopende aard in aanmerking komen als handhavingsmiddel. Voor het verlenen van de bevoegdheid tot het toepassen van een last onder bestuursdwang en een last onder dwangsom (beide herstelsancties) is in aanwijzing 5.42 een model opgenomen. Titel 5.3 Awb (herstelsancties) bevat algemene regels over het opleggen van een last onder bestuursdwang (afdeling 5.3.1) en het opleggen van een last onder dwangsom (afdeling 5.3.2). Een bevoegdheid tot toepassing van een last onder bestuursdwang impliceert automatisch een bevoegdheid tot het opleggen van een last onder dwangsom (zie artikel 5:32, eerste lid, Awb). Het opleggen van een bestuurlijke boete (bestraffende sanctie) is geregeld in titel 5.4 Awb. De titels 5.3 en 5.4 Awb gelden niet in Bonaire, Sint Eustatius en Saba. In een regeling die (mede) voor die eilanden geldt, moet worden voorzien in een nadere regeling van de bevoegdheid tot het toepassen van bestuursdwang of het opleggen van een last onder dwangsom.
+      [weggelaten]
+    onderwerp: [bevoegdheid]
+  - nummer: '5.41'
+    hoofdstuk: 'Hoofdstuk 5 Bijzondere bestanddelen van regelingen; § 5.10 Sancties'
+    titel: 'Intrekking of schorsing beschikking'
+    tekst: |-
+      1. Indien intrekking of schorsing van een beschikking bij wijze van sanctie mogelijk moet zijn, wordt de bevoegdheid daartoe uitdrukkelijk geregeld.
+      2. De gronden die kunnen of moeten leiden tot het intrekken of schorsen van een beschikking bij wijze van sanctie, worden in de regeling gespecificeerd.
+    toelichting: |-
+      Onder omstandigheden kan het ook aangewezen zijn wijziging van een beschikking bij wijze van sanctie mogelijk te maken. Zie bijvoorbeeld artikel 10 van de Wet toezicht accountantsorganisaties.
+      Zie ook aanwijzing 5.21, tweede lid.
+    onderwerp: [bevoegdheid, voorwaarde]
+  - nummer: '5.42'
+    hoofdstuk: 'Hoofdstuk 5 Bijzondere bestanddelen van regelingen; § 5.10 Sancties'
+    titel: 'Bestuursdwang en dwangsom'
+    tekst: |-
+      Voor het verlenen van de bevoegdheid tot oplegging van een last onder bestuursdwang of een last onder dwangsom wordt het volgende model gebruikt:
+      [aanduiding bestuursorgaan] is bevoegd tot oplegging van een [last onder bestuursdwang / last onder dwangsom] ter handhaving van [aanduiding desbetreffende verplichtingen].
+    toelichting: |-
+      [weggelaten]
+      Uit artikel 5:32 Awb volgt dat een bestuursorgaan dat bevoegd is een last onder bestuursdwang op te leggen, in plaats daarvan ook een last onder dwangsom kan opleggen. Om een last onder bestuursdwang en last onder dwangsom beide mogelijk te maken hoeft dus slechts de bevoegdheid tot oplegging van een last onder bestuursdwang te worden geregeld. [weggelaten]
+    onderwerp: [bevoegdheid, modelformule]
+  - nummer: '5.43'
+    hoofdstuk: 'Hoofdstuk 5 Bijzondere bestanddelen van regelingen; § 5.10 Sancties'
+    titel: 'Maximale bestuurlijke boetehoogte'
+    tekst: |-
+      1. Bij het vaststellen van een maximale bestuurlijke boetehoogte wordt verwezen naar een van de boetecategorieën in het Wetboek van Strafrecht, tenzij het noodzakelijk is aan te sluiten bij afwijkende bedragen in een bestaand stelsel.
+      2. Voor de bepaling waarin een maximale bestuurlijke boetehoogte wordt vastgesteld, wordt het volgende model gebruikt:
+      De op grond van [artikel … / de artikelen …] op te leggen bestuurlijke boete bedraagt ten hoogste het bedrag dat is vastgesteld voor de […] categorie, bedoeld in [artikel 23, vierde lid, van het Wetboek van Strafrecht / artikel 27, vierde lid, van het Wetboek van Strafrecht BES].
+      3. Indien het vanwege de afschrikkende werking of grote financiële belangen noodzakelijk is om aan ondernemingen een zeer hoge bestuurlijke boete te kunnen opleggen die aansluit bij de hoogste boetecategorie in het Wetboek van Strafrecht of die, indien dat meer is, gerelateerd is aan de omzet van de desbetreffende onderneming, wordt het volgende model gebruikt:
+      De op grond van [artikel … / de artikelen …] op te leggen bestuurlijke boete bedraagt ten hoogste het bedrag dat is vastgesteld voor de zesde categorie, bedoeld in [artikel 23, vierde lid, van het Wetboek van Strafrecht / artikel 27, vierde lid, van het Wetboek van Strafrecht BES] of, indien dat meer is, ten hoogste 10% van de omzet van de onderneming, onderscheidenlijk, indien de overtreding door een ondernemersvereniging is begaan, van de gezamenlijke omzet van de ondernemingen die van de vereniging deel uitmaken, in het boekjaar voorafgaande aan de beschikking waarin de bestuurlijke boete wordt opgelegd.
+    onderwerp: [bevoegdheid, modelformule]
+  - nummer: '5.44'
+    hoofdstuk: 'Hoofdstuk 5 Bijzondere bestanddelen van regelingen; § 5.10 Sancties'
+    titel: 'Omschrijving met sancties bedreigde feiten'
+    tekst: |-
+      Door sancties te handhaven bepalingen worden zo nauwkeurig mogelijk geformuleerd.
+    toelichting: |-
+      In het bijzonder bij bepalingen die door strafsancties of bestuurlijke sancties worden gehandhaafd is de rechtszekerheid van groot belang. De burger moet uit de bepalingen precies kunnen afleiden in welke gevallen een gedraging tot toepassing van een sanctie kan leiden. Als daarover door verwijzing naar andere bepalingen onduidelijkheid kan ontstaan betekent dat dus dat die verwijzing achterwege moet blijven (zie aanwijzing 3.27). Zie ook artikel 5:4, tweede lid, Awb.
+    onderwerp: [verbod, plicht]
+  - nummer: '5.45'
+    hoofdstuk: 'Hoofdstuk 5 Bijzondere bestanddelen van regelingen; § 5.10 Sancties'
+    titel: 'Strafsancties'
+    tekst: |-
+      1. Indien de omschrijving van een strafbaar feit aan een lagere regeling wordt overgelaten, wordt in de wet geregeld welke straf kan worden opgelegd.
+      2. De geldboete die ten hoogste kan worden opgelegd, wordt aangegeven door het noemen van een van de geldboetecategorieën, vermeld in artikel 23, vierde lid, van het Wetboek van Strafrecht, onderscheidenlijk artikel 27, vierde lid, van het Wetboek van Strafrecht BES.
+      3. Voor de strafbaarstelling van een feit dat niet alleen met een geldboete maar ook met een vrijheidsstraf wordt bedreigd, wordt het volgende model gebruikt:
+      Overtreding van artikel … wordt gestraft met [gevangenisstraf / hechtenis] van ten hoogste [aantal maanden of jaren] of een geldboete van de … categorie.
+    toelichting: |-
+      Eerste lid. De strafsanctie op de overtreding van een voorschrift in een algemene maatregel van bestuur (of een ministeriële regeling) kan ingevolge artikel 89, tweede en vierde lid, van de Grondwet niet in dat besluit (of die ministeriële regeling) worden geregeld. De wet dient de strafsoort en de maximaal op te leggen straf te bepalen.
+      [weggelaten]
+    onderwerp: [verbod, delegatie, modelformule]
+  - nummer: '5.46'
+    hoofdstuk: 'Hoofdstuk 5 Bijzondere bestanddelen van regelingen; § 5.10 Sancties'
+    titel: 'Misdrijven en overtredingen'
+    tekst: |-
+      Ten aanzien van elk strafbaar feit dat door een wet in het leven wordt geroepen of dat krachtens een wet bij lagere regeling in het leven kan worden geroepen, wordt in de wet aangegeven of het een misdrijf of een overtreding is. Daarvoor worden de volgende modellen gebruikt:
+      A. De in artikel … strafbaar gestelde feiten zijn misdrijven.
+      B. De [in / krachtens] artikel … strafbaar gestelde feiten zijn overtredingen.
+    toelichting: |-
+      Strafbare feiten die als misdrijf kwalificeren kunnen slechts bij wet in het leven worden geroepen. De delictsomschrijving wordt dan in de wet zelf opgenomen. Bij overtredingen kan, indien de wet de omschrijving van het strafbare feit aan een lagere regeling overlaat, de delictsomschrijving ook in die lagere regeling worden opgenomen.
+      [weggelaten]
+    onderwerp: [verbod, delegatie, modelformule]
+  - nummer: '5.57'
+    hoofdstuk: 'Hoofdstuk 5 Bijzondere bestanddelen van regelingen; § 5.12 Doorberekening van toelatings- en handhavingskosten'
+    titel: 'Modelbepalingen doorberekening kosten'
+    tekst: |-
+      1. Indien het wenselijk is kosten voor het in behandeling nemen van een aanvraag door te berekenen, wordt het volgende model als uitgangspunt genomen:
+      1. [Naam bestuursorgaan] brengt de kosten die samenhangen met het in behandeling nemen van de aanvraag en de afgifte van [de vergunning / de ontheffing / het diploma / de concessie etc.] en van de overige documenten die bij of krachtens deze wet worden afgegeven [, alsmede van duplicaten en gewaarmerkte afschriften van deze documenten], ten laste van de aanvrager van het document.
+      2. De bedragen ter vergoeding van de kosten worden bij ministeriële regeling vastgesteld.
+      2. Indien het wenselijk is kosten voor het verrichten van werkzaamheden en diensten door te berekenen, wordt het volgende model als uitgangspunt genomen:
+      1. [Naam bestuursorgaan] brengt de kosten die samenhangen met het verrichten van werkzaamheden als bedoeld in artikel … ten laste van degene ten behoeve van wie deze werkzaamheden worden verricht.
+      2. De bedragen ter vergoeding van de kosten worden bij ministeriële regeling vastgesteld.
+      3. Indien het wenselijk is bedragen in de wet op te nemen en vervolgens via indexering aan te passen, wordt in plaats van een tweede lid dat voorziet in vaststelling van de bedragen bij ministeriële regeling het volgende model als uitgangspunt genomen:
+      2. De bedragen ter vergoeding van de kosten zijn als volgt: …
+      3. De bedragen kunnen bij ministeriële regeling worden gewijzigd voor zover de [naam index, bijvoorbeeld de consumentenprijsindex] daartoe aanleiding geeft.
+    onderwerp: [plicht, delegatie, modelformule]
+  - nummer: '9.8'
+    hoofdstuk: 'Hoofdstuk 9 Voorbereiding, totstandkoming en implementatie van bindende EU-rechtshandelingen; § 9.2 Algemene uitgangspunten bij implementatie'
+    titel: 'Delegatie bij EU-implementatie'
+    tekst: |-
+      Bij de afweging op welk niveau van regeling implementatie dient plaats te vinden, komt, onverminderd de aanwijzingen 2.20 en 2.21, delegatie van regelgevende bevoegdheid eerder in aanmerking naarmate:
+      a. de te implementeren bindende EU-rechtshandeling de Nederlandse wetgever bij de uitvoering minder ruimte laat voor het maken van keuzen van beleidsinhoudelijke aard;
+      b. de te implementeren bindende EU-rechtshandeling gedetailleerder van aard is;
+      c. de termijn waarbinnen volgens de te implementeren bindende EU-rechtshandeling de implementatie moet geschieden korter is;
+      d. verwacht mag worden dat in de toekomst de te implementeren bindende EU-rechtshandelingen vaker wijzigingen zal ondergaan;
+      e. in het bestaande systeem van regelgeving waarin de implementatieregeling een plaats zal krijgen, vaker is gekozen voor delegatie van regelgevende bevoegdheid.
+    toelichting: |-
+      Aan de in deze aanwijzing bedoelde afweging moet steeds de vraag vooraf gaan of de Grondwet dan wel het primaat van de wetgever vereist dat voorschriften in de wet zelf moeten worden opgenomen: zie de aanwijzingen 2.20 en 2.21. Wat het primaat van de wetgever betreft, brengt het karakter van implementatieregelgeving – uitvoering van bindende EU-rechtshandelingen die integrerend onderdeel uitmaken van de Nederlandse rechtsorde – met zich mee dat daaraan een andere invulling kan worden gegeven. De onderhavige aanwijzing moet dan ook worden gezien als een nuancering ten opzichte van aanwijzing 2.19, tweede zin, en bevat enkele richtsnoeren voor het kiezen voor gedelegeerde regelgeving bij implementatie. Ingevolge aanwijzing 2.31 wordt ten behoeve van implementatie niet voorzien in delegatiebepalingen die afwijking van hogere regelgeving door lagere mogelijk maken.
+    onderwerp: [delegatie]

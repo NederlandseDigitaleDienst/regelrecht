@@ -1,0 +1,104 @@
+# FICTIEF testcorpus voor de demo "RR Regelwerk aan de winkel" — geen geldende regelgeving.
+---
+$schema: https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.8.25/schema/v0.8.25/schema.json
+$id: demo_beleidsregel_kwijtschelding_lage_weiden
+regulatory_layer: BELEIDSREGEL
+publication_date: '2026-06-30'
+valid_from: '2027-01-01'
+waterschap_code: WS9901
+officiele_titel: Uitvoeringsregels kwijtschelding Waterschap Lage Weiden 2027
+name: Uitvoeringsregels kwijtschelding Waterschap Lage Weiden 2027
+url: https://example.org/regelwerken/lage-weiden/uitvoeringsregels-kwijtschelding-2027
+competent_authority:
+  name: dagelijks bestuur van het waterschap
+  type: CATEGORY
+preamble:
+  text: >-
+    Het dagelijks bestuur van Waterschap Lage Weiden; gelet op artikel 3, derde lid, van de
+    Kwijtscheldingsverordening Waterschap Lage Weiden 2027; besluit vast te stellen de
+    Uitvoeringsregels kwijtschelding Waterschap Lage Weiden 2027.
+articles:
+  - number: '1'
+    text: |-
+      **Vermogensgrens**
+
+      De vermogensgrens bedraagt € 2.500.
+    url: https://example.org/regelwerken/lage-weiden/uitvoeringsregels-kwijtschelding-2027#artikel1
+    machine_readable:
+      implements:
+        - law: demo_verordening_kwijtschelding_lage_weiden
+          article: '3'
+          open_term: vermogensgrens
+          gelet_op: >-
+            Gelet op artikel 3, derde lid, van de Kwijtscheldingsverordening Waterschap Lage Weiden
+            2027
+      definitions:
+        VERMOGENSGRENS:
+          value: 250000
+          type: amount
+          type_spec:
+            unit: eurocent
+      execution:
+        produces:
+          legal_character: BESLUIT_VAN_ALGEMENE_STREKKING
+          decision_type: BELEIDSREGEL
+        output:
+          - name: vermogensgrens
+            type: amount
+            type_spec:
+              unit: eurocent
+        actions:
+          - output: vermogensgrens
+            value: $VERMOGENSGRENS
+
+  - number: '2'
+    text: |-
+      **Ambtshalve kwijtschelding**
+
+      Aan een belastingplichtige aan wie voor het voorgaande belastingjaar volledige kwijtschelding is
+      verleend, wordt zonder verzoek kwijtschelding verleend indien uit een geautomatiseerde toetsing
+      blijkt dat zijn inkomen en vermogen sindsdien niet zodanig zijn gewijzigd dat hij niet langer
+      voor kwijtschelding in aanmerking komt.
+    url: https://example.org/regelwerken/lage-weiden/uitvoeringsregels-kwijtschelding-2027#artikel2
+    machine_readable:
+      execution:
+        produces:
+          legal_character: TOETS
+        parameters:
+          - name: bsn
+            type: string
+            required: true
+        input:
+          - name: vorig_jaar_volledige_kwijtschelding
+            type: boolean
+            source:
+              description: Kwijtscheldingsadministratie van het waterschap, voorgaand belastingjaar
+          - name: toetsing_inkomen_en_vermogen_positief
+            type: boolean
+            source:
+              description: >-
+                Uitkomst van de geautomatiseerde toetsing van inkomen en vermogen voor het lopende
+                belastingjaar
+        output:
+          - name: ambtshalve_kwijtschelding
+            type: boolean
+            description: Of zonder verzoek kwijtschelding wordt verleend
+        actions:
+          - output: ambtshalve_kwijtschelding
+            value:
+              operation: AND
+              conditions:
+                - operation: EQUALS
+                  subject: $vorig_jaar_volledige_kwijtschelding
+                  value: true
+                - operation: EQUALS
+                  subject: $toetsing_inkomen_en_vermogen_positief
+                  value: true
+
+  - number: '3'
+    text: |-
+      **Citeertitel**
+
+      Deze uitvoeringsregels worden aangehaald als: Uitvoeringsregels kwijtschelding Waterschap Lage
+      Weiden 2027.
+    url: https://example.org/regelwerken/lage-weiden/uitvoeringsregels-kwijtschelding-2027#artikel3

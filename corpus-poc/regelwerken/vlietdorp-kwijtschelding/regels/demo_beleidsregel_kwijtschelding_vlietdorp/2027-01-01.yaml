@@ -1,0 +1,89 @@
+# FICTIEF testcorpus voor de demo "RR Regelwerk aan de winkel" — geen geldende regelgeving.
+---
+$schema: https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.8.25/schema/v0.8.25/schema.json
+$id: demo_beleidsregel_kwijtschelding_vlietdorp
+regulatory_layer: BELEIDSREGEL
+publication_date: '2026-12-03'
+valid_from: '2027-01-01'
+gemeente_code: GM9901
+officiele_titel: Beleidsregels kwijtschelding gemeentelijke belastingen Vlietdorp 2027
+name: Beleidsregels kwijtschelding gemeentelijke belastingen Vlietdorp 2027
+url: https://example.org/regelwerken/vlietdorp/beleidsregels-kwijtschelding-2027
+competent_authority:
+  name: college van burgemeester en wethouders
+  type: CATEGORY
+preamble:
+  text: >-
+    Het college van burgemeester en wethouders van Vlietdorp; gelet op artikel 4, tweede en vierde
+    lid, van de Verordening kwijtschelding gemeentelijke belastingen Vlietdorp 2027; besluit vast te
+    stellen de Beleidsregels kwijtschelding gemeentelijke belastingen Vlietdorp 2027.
+articles:
+  - number: '1'
+    text: |-
+      **Aanwendingspercentage**
+
+      Van de betalingscapaciteit wordt 80 procent aangewend voor de betaling van de aanslag.
+    url: https://example.org/regelwerken/vlietdorp/beleidsregels-kwijtschelding-2027#artikel1
+    machine_readable:
+      implements:
+        - law: demo_verordening_kwijtschelding_vlietdorp
+          article: '4'
+          open_term: aanwendingspercentage
+          gelet_op: >-
+            Gelet op artikel 4, tweede lid, van de Verordening kwijtschelding gemeentelijke
+            belastingen Vlietdorp 2027
+      definitions:
+        AANWENDINGSPERCENTAGE: 80
+      execution:
+        produces:
+          legal_character: BESLUIT_VAN_ALGEMENE_STREKKING
+          decision_type: BELEIDSREGEL
+        output:
+          - name: aanwendingspercentage
+            type: number
+            description: Aan te wenden deel van de betalingscapaciteit, in procenten
+        actions:
+          - output: aanwendingspercentage
+            value: $AANWENDINGSPERCENTAGE
+
+  - number: '2'
+    text: |-
+      **Vermogensgrens**
+
+      De vermogensgrens bedraagt € 2.000.
+    url: https://example.org/regelwerken/vlietdorp/beleidsregels-kwijtschelding-2027#artikel2
+    machine_readable:
+      implements:
+        - law: demo_verordening_kwijtschelding_vlietdorp
+          article: '4'
+          open_term: vermogensgrens
+          gelet_op: >-
+            Gelet op artikel 4, vierde lid, van de Verordening kwijtschelding gemeentelijke
+            belastingen Vlietdorp 2027
+      definitions:
+        VERMOGENSGRENS:
+          value: 200000
+          type: amount
+          type_spec:
+            unit: eurocent
+      execution:
+        produces:
+          legal_character: BESLUIT_VAN_ALGEMENE_STREKKING
+          decision_type: BELEIDSREGEL
+        output:
+          - name: vermogensgrens
+            type: amount
+            type_spec:
+              unit: eurocent
+            description: Vermogen waarboven geen kwijtschelding wordt verleend
+        actions:
+          - output: vermogensgrens
+            value: $VERMOGENSGRENS
+
+  - number: '3'
+    text: |-
+      **Citeertitel**
+
+      Deze beleidsregels worden aangehaald als: Beleidsregels kwijtschelding gemeentelijke belastingen
+      Vlietdorp 2027.
+    url: https://example.org/regelwerken/vlietdorp/beleidsregels-kwijtschelding-2027#artikel3

@@ -1,0 +1,78 @@
+# FICTIEF testcorpus voor de demo "RR Regelwerk aan de winkel" — geen geldende regelgeving.
+---
+$schema: https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.8.25/schema/v0.8.25/schema.json
+$id: demo_beleidsregel_hondenbelasting_vlietdorp
+regulatory_layer: BELEIDSREGEL
+publication_date: '2026-12-03'
+valid_from: '2027-01-01'
+gemeente_code: GM9901
+officiele_titel: Beleidsregel ontheffing hondenbelasting Vlietdorp 2027
+name: Beleidsregel ontheffing hondenbelasting Vlietdorp 2027
+url: https://example.org/regelwerken/vlietdorp/beleidsregel-ontheffing-hondenbelasting-2027
+competent_authority:
+  name: college van burgemeester en wethouders
+  type: CATEGORY
+preamble:
+  text: >-
+    Het college van burgemeester en wethouders van Vlietdorp; gelet op artikel 6 van de Verordening
+    hondenbelasting Vlietdorp 2027; besluit vast te stellen de Beleidsregel ontheffing
+    hondenbelasting Vlietdorp 2027.
+articles:
+  - number: '1'
+    text: |-
+      **Ontheffing naar tijdsgelang**
+
+      Eindigt het houden van een hond in de loop van het belastingjaar, dan wordt op verzoek ontheffing
+      verleend voor zoveel twaalfde gedeelten van de belasting als er na de beëindiging nog volle
+      kalendermaanden in dat belastingjaar overblijven. Het bedrag van de ontheffing wordt afgerond op
+      hele centen naar beneden.
+    url: https://example.org/regelwerken/vlietdorp/beleidsregel-ontheffing-hondenbelasting-2027#artikel1
+    machine_readable:
+      execution:
+        produces:
+          legal_character: BESCHIKKING
+          decision_type: TOEKENNING
+        parameters:
+          - name: bsn
+            type: string
+            required: true
+          - name: resterende_volle_maanden
+            type: number
+            required: true
+            description: Volle kalendermaanden die na de beëindiging in het belastingjaar overblijven
+        input:
+          - name: belastingbedrag
+            type: amount
+            type_spec:
+              unit: eurocent
+            source:
+              regulation: demo_verordening_hondenbelasting_vlietdorp
+              output: belastingbedrag
+              parameters:
+                bsn: $bsn
+        output:
+          - name: ontheffing_bedrag
+            type: amount
+            type_spec:
+              unit: eurocent
+              precision: 0
+        actions:
+          - output: ontheffing_bedrag
+            value:
+              operation: FLOOR
+              precision: 0
+              value:
+                operation: DIVIDE
+                values:
+                  - operation: MULTIPLY
+                    values:
+                      - $belastingbedrag
+                      - $resterende_volle_maanden
+                  - 12
+
+  - number: '2'
+    text: |-
+      **Citeertitel**
+
+      Deze beleidsregel wordt aangehaald als: Beleidsregel ontheffing hondenbelasting Vlietdorp 2027.
+    url: https://example.org/regelwerken/vlietdorp/beleidsregel-ontheffing-hondenbelasting-2027#artikel2

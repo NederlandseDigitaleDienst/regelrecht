@@ -1,0 +1,67 @@
+/* Global rules for the presentation, after frontend-demo/src/presentation/presentation.css:
+ * the Rijksoverheid serif for the slide titles, room for the rail next to the app, and the
+ * pulse on what a slide points at. */
+@font-face {
+  font-family: 'RijksoverheidSerif';
+  src: url('./fonts/ROserifwebregular.woff') format('woff');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'RijksoverheidSerif';
+  src: url('./fonts/ROserifwebbold.woff') format('woff');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'RijksoverheidSerif';
+  src: url('./fonts/ROserifwebitalic.woff') format('woff');
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+
+/* The app moves right while the rail is open; a full-screen slide covers it. */
+html.rr-presenting body {
+  padding-left: 36vw;
+  transition: padding-left 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+html.rr-presenting.rr-presenting-full body {
+  padding-left: 0;
+}
+
+.rr-present-pulse {
+  --pulse: var(--primitives-color-lintblauw-750);
+  animation: rr-present-pulse 1.4s ease-in-out;
+}
+@keyframes rr-present-pulse {
+  0% {
+    box-shadow: 0 0 0 0 transparent;
+    outline: 2px solid transparent;
+  }
+  50% {
+    box-shadow: 0 0 0 10px color-mix(in srgb, var(--pulse) 40%, transparent);
+    outline: 2px solid color-mix(in srgb, var(--pulse) 90%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+    outline: 2px solid transparent;
+  }
+}
+
+@media (max-width: 1024px) {
+  html.rr-presenting body {
+    padding-left: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html.rr-presenting body {
+    transition: none;
+  }
+  .rr-present-pulse {
+    animation: none;
+    outline: 2px solid var(--primitives-color-lintblauw-750);
+  }
+}

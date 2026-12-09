@@ -1,0 +1,109 @@
+# FICTIEF testcorpus voor de demo "RR Regelwerk aan de winkel" — geen geldende regelgeving.
+---
+$schema: https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.8.25/schema/v0.8.25/schema.json
+$id: demo_normbedragen_gebruiksgoederen_rivierland
+regulatory_layer: UITVOERINGSBELEID
+publication_date: '2026-10-27'
+valid_from: '2026-11-01'
+organisation: Sociale Dienst Rivierland
+name: Normbedragen duurzame gebruiksgoederen Sociale Dienst Rivierland 2026
+url: https://example.org/regelwerken/rivierland/normbedragen-gebruiksgoederen-2026
+competent_authority:
+  name: dagelijks bestuur van de Sociale Dienst Rivierland
+  type: INSTANCE
+articles:
+  - number: '1'
+    text: |-
+      **Normbedragen**
+
+      Voor de volgende duurzame gebruiksgoederen gelden de volgende normbedragen:
+      a. wasmachine: € 450;
+      b. koelkast: € 400;
+      c. kookplaat: € 300;
+      d. bed met matras: € 350;
+      e. stofzuiger: € 120.
+      Voor een ander duurzaam gebruiksgoed geldt geen normbedrag.
+    url: https://example.org/regelwerken/rivierland/normbedragen-gebruiksgoederen-2026#artikel1
+    machine_readable:
+      definitions:
+        NORMBEDRAG_WASMACHINE:
+          value: 45000
+          type: amount
+          type_spec:
+            unit: eurocent
+        NORMBEDRAG_KOELKAST:
+          value: 40000
+          type: amount
+          type_spec:
+            unit: eurocent
+        NORMBEDRAG_KOOKPLAAT:
+          value: 30000
+          type: amount
+          type_spec:
+            unit: eurocent
+        NORMBEDRAG_BED_MET_MATRAS:
+          value: 35000
+          type: amount
+          type_spec:
+            unit: eurocent
+        NORMBEDRAG_STOFZUIGER:
+          value: 12000
+          type: amount
+          type_spec:
+            unit: eurocent
+      execution:
+        produces:
+          legal_character: WAARDEBEPALING
+        parameters:
+          - name: gebruiksgoed
+            type: string
+            required: true
+            description: Het duurzame gebruiksgoed waarvoor bijzondere bijstand wordt gevraagd
+        output:
+          - name: heeft_normbedrag
+            type: boolean
+          - name: normbedrag
+            type: amount
+            type_spec:
+              unit: eurocent
+        actions:
+          - output: heeft_normbedrag
+            value:
+              operation: IN
+              subject: $gebruiksgoed
+              values:
+                - wasmachine
+                - koelkast
+                - kookplaat
+                - bed_met_matras
+                - stofzuiger
+          - output: normbedrag
+            value:
+              operation: IF
+              cases:
+                - when:
+                    operation: EQUALS
+                    subject: $gebruiksgoed
+                    value: wasmachine
+                  then: $NORMBEDRAG_WASMACHINE
+                - when:
+                    operation: EQUALS
+                    subject: $gebruiksgoed
+                    value: koelkast
+                  then: $NORMBEDRAG_KOELKAST
+                - when:
+                    operation: EQUALS
+                    subject: $gebruiksgoed
+                    value: kookplaat
+                  then: $NORMBEDRAG_KOOKPLAAT
+                - when:
+                    operation: EQUALS
+                    subject: $gebruiksgoed
+                    value: bed_met_matras
+                  then: $NORMBEDRAG_BED_MET_MATRAS
+                - when:
+                    operation: EQUALS
+                    subject: $gebruiksgoed
+                    value: stofzuiger
+                  then: $NORMBEDRAG_STOFZUIGER
+              default: 0

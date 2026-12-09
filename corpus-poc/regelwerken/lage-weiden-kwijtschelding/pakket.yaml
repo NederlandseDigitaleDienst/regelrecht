@@ -1,0 +1,77 @@
+# FICTIEF testcorpus voor de demo "RR Regelwerk aan de winkel" — geen geldende regelgeving.
+slug: lage-weiden-kwijtschelding
+titel: Kwijtschelding waterschapsbelastingen
+status: gepubliceerd
+domein: Belastingen
+samenvatting: >-
+  Machine-leesbare uitleg van de Kwijtscheldingsverordening Waterschap Lage Weiden 2027 en de
+  uitvoeringsregels daarbij: wie met een laag inkomen en weinig vermogen kwijtschelding krijgt van de
+  watersysteemheffing ingezetenen en de zuiveringsheffing, en wanneer dat zonder verzoek gebeurt.
+uitvoerder:
+  id: ws-lage-weiden
+  naam: Waterschap Lage Weiden
+  soort: waterschap
+bevoegd_gezag:
+  naam: Dagelijks bestuur van Waterschap Lage Weiden
+  oin: '99999999000000000103'
+  scope:
+    waterschap_code: WS9901
+ondertekenaar:
+  functie: Dijkgraaf
+grondslag:
+  - wet: Invorderingswet 1990
+    artikel: '26'
+    omschrijving: Kwijtschelding bij de invordering van belastingen
+regelwerken:
+  - id: demo_verordening_kwijtschelding_lage_weiden
+    versie: '2027-01-01'
+    pad: regels/demo_verordening_kwijtschelding_lage_weiden/2027-01-01.yaml
+    bron_vastgesteld_door: Algemeen bestuur van Waterschap Lage Weiden
+  - id: demo_beleidsregel_kwijtschelding_lage_weiden
+    versie: '2027-01-01'
+    pad: regels/demo_beleidsregel_kwijtschelding_lage_weiden/2027-01-01.yaml
+    bron_vastgesteld_door: Dagelijks bestuur van Waterschap Lage Weiden
+analyse:
+  uitgevoerd_door: Team Heffingen Lage Weiden
+  afgerond_op: '2026-06-26'
+  conclusie: >-
+    De regelwerken geven de verordening en de uitvoeringsregels getrouw weer. De vermogensgrens is
+    ingevuld bij uitvoeringsregel; de onbillijkheid van overwegende aard blijft een oordeel per geval.
+    Er staat geen open bevinding; het stelsel is klaar voor vaststelling.
+  controles:
+    - naam: Schemavalidatie
+      uitkomst: geslaagd
+      toelichting: Beide regelwerken voldoen aan schema v0.8.25, inclusief de eenhedencontrole.
+    - naam: Letter-getrouwheid
+      uitkomst: met-bevindingen
+      toelichting: >-
+        Elke berekening is herleid tot een lid van de verordening of de uitvoeringsregels. Eén
+        bevinding van lage ernst is geaccepteerd (B-1).
+    - naam: Bronverwijzingen
+      uitkomst: geslaagd
+      toelichting: >-
+        De verordening verwijst naar artikel 26 Invorderingswet 1990; artikel 1 van de
+        uitvoeringsregels vult de open term vermogensgrens van artikel 3 in en vindt die terug.
+  bevindingen:
+    - id: B-1
+      ernst: laag
+      status: geaccepteerd
+      tekst: >-
+        Artikel 2 van de uitvoeringsregels laat ambtshalve kwijtschelding afhangen van een
+        geautomatiseerde toetsing van inkomen en vermogen. Het regelwerk voert die toetsing niet zelf
+        uit, maar neemt de uitkomst als opgegeven waarde.
+  open_normen:
+    - regelwerk: demo_verordening_kwijtschelding_lage_weiden
+      artikel: '3'
+      open_term: onbillijkheid_van_overwegende_aard
+      omschrijving: Of invordering zou leiden tot een onbillijkheid van overwegende aard (vierde lid).
+      beoordeeld_door: Dagelijks bestuur, per geval en gemotiveerd
+  markeringen: []
+vaststelling:
+  datum: '2026-07-07'
+  kenmerk: 'DB-2026-0188'
+  geldig_vanaf: '2027-01-01'
+rondes:
+  - nummer: 1
+    datum: '2026-06-26'
+    aanleiding: opbouw

@@ -1,0 +1,117 @@
+# FICTIEF testcorpus voor de demo "RR Regelwerk aan de winkel" — geen geldende regelgeving.
+slug: vlietdorp-kwijtschelding
+titel: Kwijtschelding gemeentelijke belastingen
+status: ter-vaststelling
+domein: Belastingen
+samenvatting: >-
+  Machine-leesbare uitleg van de Verordening kwijtschelding gemeentelijke belastingen Vlietdorp 2027
+  en de beleidsregels daarbij: wie met een laag inkomen en weinig vermogen kwijtschelding krijgt van
+  de afvalstoffenheffing en de rioolheffing, en voor welk bedrag.
+uitvoerder:
+  id: gm-vlietdorp
+  naam: Gemeente Vlietdorp
+  soort: gemeente
+bevoegd_gezag:
+  naam: College van burgemeester en wethouders van Vlietdorp
+  oin: '99999999000000000101'
+  scope:
+    gemeente_code: GM9901
+ondertekenaar:
+  functie: Wethouder Financiën
+grondslag:
+  - wet: Gemeentewet
+    artikel: '255'
+    omschrijving: Kwijtschelding van gemeentelijke belastingen
+gebaseerd_op:
+  slug: ommerkerk-kwijtschelding
+  wijzigingen:
+    - Kosten van bestaan op 100% van de netto bijstandsnorm in plaats van 95% (verordening, artikel 3)
+regelwerken:
+  - id: demo_verordening_kwijtschelding_vlietdorp
+    versie: '2027-01-01'
+    pad: regels/demo_verordening_kwijtschelding_vlietdorp/2027-01-01.yaml
+    bron_vastgesteld_door: Gemeenteraad van Vlietdorp
+  - id: demo_beleidsregel_kwijtschelding_vlietdorp
+    versie: '2027-01-01'
+    pad: regels/demo_beleidsregel_kwijtschelding_vlietdorp/2027-01-01.yaml
+    bron_vastgesteld_door: College van burgemeester en wethouders van Vlietdorp
+analyse:
+  uitgevoerd_door: Team Regelanalyse Vlietdorp
+  afgerond_op: '2026-11-27'
+  conclusie: >-
+    De regelwerken geven de verordening en de beleidsregels getrouw weer en verschillen van die van
+    Ommerkerk alleen in de kosten van bestaan. Er staat geen open bevinding meer; het stelsel is klaar
+    voor vaststelling.
+  controles:
+    - naam: Schemavalidatie
+      uitkomst: geslaagd
+      toelichting: Beide regelwerken voldoen aan schema v0.8.25, inclusief de eenhedencontrole.
+    - naam: Letter-getrouwheid
+      uitkomst: met-bevindingen
+      toelichting: >-
+        Elke berekening is herleid tot een lid van de verordening of de beleidsregels. Eén bevinding
+        van lage ernst is geaccepteerd (B-1).
+    - naam: Bronverwijzingen
+      uitkomst: geslaagd
+      toelichting: >-
+        De verordening verwijst naar artikel 255 Gemeentewet; de beleidsregels vullen de twee open
+        termen van artikel 4 van de verordening in, en elke invulling vindt haar open term.
+    - naam: Vergelijking met Ommerkerk
+      uitkomst: geslaagd
+      toelichting: >-
+        Het enige inhoudelijke verschil zit in artikel 3 (100% in plaats van 95%). Voorbeeld: bij een
+        netto besteedbaar inkomen van € 1.120 per maand en een netto bijstandsnorm van € 1.100 geeft
+        Vlietdorp € 188 kwijtschelding op een aanslag van € 380; Ommerkerk geeft in dat geval niets.
+  bevindingen:
+    - id: B-1
+      ernst: laag
+      status: geaccepteerd
+      tekst: >-
+        Artikel 1, onder d, trekt de woonlasten die niet door huurtoeslag worden gedekt af van het
+        netto inkomen. Het regelwerk rekent die aftrek niet zelf uit, maar neemt het netto besteedbaar
+        inkomen als opgegeven waarde uit de aanvraag.
+    - id: B-2
+      ernst: midden
+      status: opgelost
+      tekst: >-
+        Bij het overnemen van het Ommerkerkse regelwerk bleef in artikel 3 het percentage van 95
+        staan. Aangepast naar 100, zoals de Vlietdorpse verordening bepaalt.
+  open_normen:
+    - regelwerk: demo_verordening_kwijtschelding_vlietdorp
+      artikel: '4'
+      open_term: bijzondere_omstandigheden
+      omschrijving: Of zich bijzondere omstandigheden voordoen die volledige kwijtschelding rechtvaardigen (vijfde lid).
+      beoordeeld_door: College van burgemeester en wethouders, per geval en gemotiveerd
+  # Artikelen met tekst maar zonder logica, bewust: de testbaan telt ze dan niet als blinde vlek.
+  zonder_logica_aanvaard:
+    - regelwerk: demo_verordening_kwijtschelding_vlietdorp
+      artikel: '5'
+      reden: >-
+        De termijn voor het verzoek en de gegevens bij het verzoek horen bij de laag van de aanvraag
+        (Awb), niet bij de berekening. Open rechtsvraag: welke gegevens haalt het college zelf uit
+        registers, en welke vraagt het aan de belastingplichtige?
+  markeringen:
+    - regelwerk: demo_verordening_kwijtschelding_vlietdorp
+      artikel: '4'
+      omschrijving: >-
+        De verdeling van de betalingscapaciteit naar evenredigheid over meer dan één aanslag (zesde
+        lid) past niet in het format, dat met één aanslag per uitvoering rekent.
+      aanvaard: true
+      behandeling: >-
+        De behandelaar verdeelt de betalingscapaciteit over de aanslagen en voert per aanslag het
+        aandeel in; de engine rekent daarna per aanslag.
+# De rondes op de testbaan. Elke ronde rijdt een vastgepinde bouwstand: de regelwerken uit
+# `regelwerken`, behalve waar `regels` voor die ronde een eerdere bouwstand noemt.
+rondes:
+  - nummer: 1
+    datum: '2026-11-13'
+    aanleiding: opbouw
+    notitie: >-
+      Overgenomen van Ommerkerk. Het voorbeeld uit de analyse (inkomen € 1.120, norm € 1.100) geeft
+      geen kwijtschelding: in artikel 3 rekent de bouwstand nog met 95%, waar de tekst 100% zegt.
+    regels:
+      demo_verordening_kwijtschelding_vlietdorp: rondes/1/demo_verordening_kwijtschelding_vlietdorp-2027-01-01.yaml
+  - nummer: 2
+    datum: '2026-11-27'
+    aanleiding: herstel
+    notitie: Artikel 3 rekent met 100%, zoals de verordening bepaalt (B-2 opgelost).

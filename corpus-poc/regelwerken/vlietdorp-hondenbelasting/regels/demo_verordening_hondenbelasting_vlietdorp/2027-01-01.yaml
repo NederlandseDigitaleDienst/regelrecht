@@ -1,0 +1,213 @@
+# FICTIEF testcorpus voor de demo "RR Regelwerk aan de winkel" — geen geldende regelgeving.
+---
+$schema: https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.8.25/schema/v0.8.25/schema.json
+$id: demo_verordening_hondenbelasting_vlietdorp
+regulatory_layer: GEMEENTELIJKE_VERORDENING
+publication_date: '2026-12-03'
+valid_from: '2027-01-01'
+gemeente_code: GM9901
+officiele_titel: Verordening hondenbelasting Vlietdorp 2027
+name: Verordening hondenbelasting Vlietdorp 2027
+url: https://example.org/regelwerken/vlietdorp/verordening-hondenbelasting-2027
+legal_basis:
+  - law_id: gemeentewet
+    article: '226'
+    description: Hondenbelasting ter zake van het houden van een hond
+preamble:
+  text: >-
+    De raad van de gemeente Vlietdorp; gelezen het voorstel van burgemeester en wethouders; gelet op
+    artikel 226 van de Gemeentewet; besluit vast te stellen de Verordening hondenbelasting Vlietdorp
+    2027.
+articles:
+  - number: '1'
+    text: |-
+      **Begripsbepalingen**
+
+      In deze verordening wordt verstaan onder:
+      a. college: het college van burgemeester en wethouders van Vlietdorp;
+      b. hulphond: een blindengeleidehond of een andere assistentiehond die is opgeleid om een persoon
+      met een beperking bij te staan.
+    url: https://example.org/regelwerken/vlietdorp/verordening-hondenbelasting-2027#artikel1
+
+  - number: '2'
+    text: |-
+      **Belastbaar feit**
+
+      Onder de naam hondenbelasting wordt een directe belasting geheven ter zake van het houden van een
+      hond.
+    url: https://example.org/regelwerken/vlietdorp/verordening-hondenbelasting-2027#artikel2
+
+  - number: '3'
+    text: |-
+      **Belastingplicht**
+
+      1. De belasting wordt geheven van de houder van de hond.
+      2. Worden honden gehouden door leden van eenzelfde huishouden, dan wordt het hoofd van het
+      huishouden als houder van die honden aangemerkt.
+    url: https://example.org/regelwerken/vlietdorp/verordening-hondenbelasting-2027#artikel3
+    machine_readable:
+      competent_authority:
+        name: college van burgemeester en wethouders
+        type: CATEGORY
+      markings:
+        - about: het hoofd van het huishouden als houder aanmerken
+          reason: >-
+            Lid 2 stelt een regel over de leden van een huishouden: het telt de honden van alle leden
+            samen en wijst één van hen aan als houder. Het format bindt een uitkomst aan één subject en
+            kent geen vorm om over de leden van een huishouden te kwantificeren en daaruit één persoon
+            aan te wijzen.
+          resolution: model
+          resolved_by: >-
+            Een vorm voor een regel over de leden van een huishouden die waarden van de leden
+            samenneemt en één lid als subject aanwijst
+          target: []
+          legal_text_excerpt: >-
+            dan wordt het hoofd van het huishouden als houder van die honden aangemerkt
+          accepted: false
+      execution:
+        produces:
+          legal_character: WAARDEBEPALING
+        parameters:
+          - name: bsn
+            type: string
+            required: true
+        input:
+          - name: aantal_honden
+            type: number
+            source:
+              description: Aantal honden dat de belastingplichtige houdt, uit de hondenregistratie
+        output:
+          - name: is_belastingplichtig
+            type: boolean
+        actions:
+          - output: is_belastingplichtig
+            value:
+              operation: GREATER_THAN
+              subject: $aantal_honden
+              value: 0
+
+  - number: '4'
+    text: |-
+      **Vrijstelling**
+
+      De belasting wordt niet geheven ter zake van het houden van een hulphond.
+    url: https://example.org/regelwerken/vlietdorp/verordening-hondenbelasting-2027#artikel4
+
+  - number: '5'
+    text: |-
+      **Tarief**
+
+      1. De belasting bedraagt per belastingjaar:
+      a. voor de eerste hond: € 84,00;
+      b. voor de tweede hond: € 126,00;
+      c. voor elke volgende hond: € 168,00.
+      2. Voor de toepassing van het eerste lid worden honden die op grond van artikel 4 zijn
+      vrijgesteld, niet meegeteld.
+    url: https://example.org/regelwerken/vlietdorp/verordening-hondenbelasting-2027#artikel5
+    machine_readable:
+      competent_authority:
+        name: college van burgemeester en wethouders
+        type: CATEGORY
+      definitions:
+        TARIEF_EERSTE_HOND:
+          value: 8400
+          type: amount
+          type_spec:
+            unit: eurocent
+        TARIEF_TWEEDE_HOND:
+          value: 12600
+          type: amount
+          type_spec:
+            unit: eurocent
+        TARIEF_VOLGENDE_HOND:
+          value: 16800
+          type: amount
+          type_spec:
+            unit: eurocent
+      execution:
+        produces:
+          legal_character: BESCHIKKING
+          decision_type: AANSLAG
+        parameters:
+          - name: bsn
+            type: string
+            required: true
+        input:
+          - name: aantal_honden
+            type: number
+            source:
+              description: Aantal honden dat de belastingplichtige houdt, uit de hondenregistratie
+          - name: aantal_hulphonden
+            type: number
+            source:
+              description: Aantal daarvan dat als hulphond is geregistreerd
+        output:
+          - name: belastingbedrag
+            type: amount
+            type_spec:
+              unit: eurocent
+              precision: 0
+        actions:
+          # Zie bevinding B-1 in pakket.yaml (open, ernst hoog): de rangorde
+          # hieronder telt over alle honden, ook de vrijgestelde hulphonden,
+          # en trekt daarna per hulphond het tarief van de eerste hond af.
+          # Lid 2 laat de vrijgestelde honden buiten de rangorde.
+          - output: belastingbedrag
+            value:
+              operation: MAX
+              values:
+                - operation: SUBTRACT
+                  values:
+                    - operation: ADD
+                      values:
+                        - operation: MULTIPLY
+                          values:
+                            - operation: MIN
+                              values:
+                                - $aantal_honden
+                                - 1
+                            - $TARIEF_EERSTE_HOND
+                        - operation: MULTIPLY
+                          values:
+                            - operation: MIN
+                              values:
+                                - operation: MAX
+                                  values:
+                                    - operation: SUBTRACT
+                                      values:
+                                        - $aantal_honden
+                                        - 1
+                                    - 0
+                                - 1
+                            - $TARIEF_TWEEDE_HOND
+                        - operation: MULTIPLY
+                          values:
+                            - operation: MAX
+                              values:
+                                - operation: SUBTRACT
+                                  values:
+                                    - $aantal_honden
+                                    - 2
+                                - 0
+                            - $TARIEF_VOLGENDE_HOND
+                    - operation: MULTIPLY
+                      values:
+                        - $aantal_hulphonden
+                        - $TARIEF_EERSTE_HOND
+                - 0
+
+  - number: '6'
+    text: |-
+      **Ontheffing**
+
+      Het college kan regels stellen over ontheffing van de belasting wanneer het houden van een hond in
+      de loop van het belastingjaar eindigt.
+    url: https://example.org/regelwerken/vlietdorp/verordening-hondenbelasting-2027#artikel6
+
+  - number: '7'
+    text: |-
+      **Inwerkingtreding en citeertitel**
+
+      1. Deze verordening treedt in werking op 1 januari 2027.
+      2. Deze verordening wordt aangehaald als: Verordening hondenbelasting Vlietdorp 2027.
+    url: https://example.org/regelwerken/vlietdorp/verordening-hondenbelasting-2027#artikel7

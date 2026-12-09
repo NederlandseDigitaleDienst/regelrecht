@@ -1,0 +1,224 @@
+# FICTIEF testcorpus voor de demo "RR Regelwerk aan de winkel" — geen geldende regelgeving.
+---
+$schema: https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.8.25/schema/v0.8.25/schema.json
+$id: demo_verordening_kwijtschelding_lage_weiden
+regulatory_layer: WATERSCHAPS_VERORDENING
+publication_date: '2026-06-24'
+valid_from: '2027-01-01'
+waterschap_code: WS9901
+officiele_titel: Kwijtscheldingsverordening Waterschap Lage Weiden 2027
+name: Kwijtscheldingsverordening Waterschap Lage Weiden 2027
+url: https://example.org/regelwerken/lage-weiden/kwijtscheldingsverordening-2027
+legal_basis:
+  - law_id: invorderingswet_1990
+    article: '26'
+    description: Kwijtschelding bij de invordering van belastingen
+preamble:
+  text: >-
+    Het algemeen bestuur van Waterschap Lage Weiden; gelezen het voorstel van het dagelijks bestuur;
+    gelet op artikel 26 van de Invorderingswet 1990 en de Waterschapswet; besluit vast te stellen de
+    Kwijtscheldingsverordening Waterschap Lage Weiden 2027.
+articles:
+  - number: '1'
+    text: |-
+      **Begripsbepalingen**
+
+      In deze verordening wordt verstaan onder:
+      a. dagelijks bestuur: het dagelijks bestuur van Waterschap Lage Weiden;
+      b. belastingplichtige: de natuurlijke persoon aan wie een aanslag in een van de heffingen,
+      genoemd in artikel 2, is opgelegd;
+      c. netto bijstandsnorm: de voor de belastingplichtige geldende netto bijstandsnorm op grond van
+      de Participatiewet, per maand;
+      d. netto besteedbaar inkomen: het netto inkomen van de belastingplichtige en zijn partner per
+      maand, verminderd met de woonlasten die niet door huurtoeslag worden gedekt.
+    url: https://example.org/regelwerken/lage-weiden/kwijtscheldingsverordening-2027#artikel1
+
+  - number: '2'
+    text: |-
+      **Kwijtscheldbare heffingen**
+
+      Kwijtschelding kan worden verleend voor de watersysteemheffing ingezetenen en de
+      zuiveringsheffing voor woonruimten.
+    url: https://example.org/regelwerken/lage-weiden/kwijtscheldingsverordening-2027#artikel2
+    machine_readable:
+      competent_authority:
+        name: dagelijks bestuur van het waterschap
+        type: CATEGORY
+      execution:
+        produces:
+          legal_character: WAARDEBEPALING
+        parameters:
+          - name: heffing
+            type: string
+            required: true
+            description: De heffing waarvoor kwijtschelding wordt gevraagd
+        output:
+          - name: heffing_is_kwijtscheldbaar
+            type: boolean
+        actions:
+          - output: heffing_is_kwijtscheldbaar
+            value:
+              operation: IN
+              subject: $heffing
+              values:
+                - watersysteemheffing_ingezetenen
+                - zuiveringsheffing_woonruimten
+
+  - number: '3'
+    text: |-
+      **Kwijtschelding**
+
+      1. Bij de berekening van de betalingscapaciteit worden de kosten van bestaan gesteld op 100
+      procent van de netto bijstandsnorm.
+      2. De betalingscapaciteit is twaalf maal het bedrag waarmee het netto besteedbaar inkomen per
+      maand de kosten van bestaan te boven gaat. Daarvan wordt 80 procent aangewend voor de betaling
+      van de aanslag, afgerond op hele centen naar beneden.
+      3. Kwijtschelding wordt verleend voor het deel van de aanslag dat het aan te wenden bedrag te
+      boven gaat, tenzij het vermogen van de belastingplichtige de vermogensgrens te boven gaat die
+      het dagelijks bestuur bij beleidsregel vaststelt.
+      4. Het dagelijks bestuur kan volledige kwijtschelding verlenen indien invordering zou leiden tot
+      een onbillijkheid van overwegende aard.
+    url: https://example.org/regelwerken/lage-weiden/kwijtscheldingsverordening-2027#artikel3
+    machine_readable:
+      competent_authority:
+        name: dagelijks bestuur van het waterschap
+        type: CATEGORY
+      definitions:
+        KOSTEN_VAN_BESTAAN_PERCENTAGE: 100
+        AANWENDINGSPERCENTAGE: 80
+      open_terms:
+        - id: vermogensgrens
+          type: amount
+          required: true
+          delegated_to: dagelijks bestuur
+          delegation_type: BELEIDSREGEL
+          legal_basis: artikel 3, derde lid, Kwijtscheldingsverordening Waterschap Lage Weiden 2027
+          description: Het vermogen waarboven geen kwijtschelding wordt verleend, in eurocent
+        # Lid 4 wijst geen regeling aan die de onbillijkheid invult: het dagelijks
+        # bestuur oordeelt per geval en motiveert dat oordeel.
+        - id: onbillijkheid_van_overwegende_aard
+          type: boolean
+          required: true
+          decided_per_case_by: het dagelijks bestuur (artikel 3, vierde lid)
+          description: >-
+            Of het dagelijks bestuur oordeelt dat invordering tot een onbillijkheid van overwegende
+            aard zou leiden
+      execution:
+        produces:
+          legal_character: BESCHIKKING
+          decision_type: TOEKENNING
+        parameters:
+          - name: bsn
+            type: string
+            required: true
+          - name: heffing
+            type: string
+            required: true
+          - name: aanslagbedrag
+            type: amount
+            type_spec:
+              unit: eurocent
+            required: true
+          - name: netto_besteedbaar_inkomen_maand
+            type: amount
+            type_spec:
+              unit: eurocent
+            required: true
+          - name: vermogen
+            type: amount
+            type_spec:
+              unit: eurocent
+            required: true
+        input:
+          - name: netto_bijstandsnorm_maand
+            type: amount
+            type_spec:
+              unit: eurocent
+            source:
+              description: Netto bijstandsnorm per maand op grond van de Participatiewet
+          - name: heffing_is_kwijtscheldbaar
+            type: boolean
+            source:
+              regulation: demo_verordening_kwijtschelding_lage_weiden
+              output: heffing_is_kwijtscheldbaar
+              parameters:
+                heffing: $heffing
+        output:
+          - name: aan_te_wenden_bedrag
+            type: amount
+            type_spec:
+              unit: eurocent
+              precision: 0
+          - name: kwijtschelding_bedrag
+            type: amount
+            type_spec:
+              unit: eurocent
+              precision: 0
+          - name: kwijtschelding_toegekend
+            type: boolean
+        actions:
+          - output: aan_te_wenden_bedrag
+            value:
+              operation: FLOOR
+              precision: 0
+              value:
+                operation: DIVIDE
+                values:
+                  - operation: MULTIPLY
+                    values:
+                      - operation: MAX
+                        values:
+                          - operation: SUBTRACT
+                            values:
+                              - $netto_besteedbaar_inkomen_maand
+                              - operation: DIVIDE
+                                values:
+                                  - operation: MULTIPLY
+                                    values:
+                                      - $netto_bijstandsnorm_maand
+                                      - $KOSTEN_VAN_BESTAAN_PERCENTAGE
+                                  - 100
+                          - 0
+                      - 12
+                      - $AANWENDINGSPERCENTAGE
+                  - 100
+          - output: kwijtschelding_bedrag
+            value:
+              operation: IF
+              cases:
+                - when:
+                    operation: EQUALS
+                    subject: $heffing_is_kwijtscheldbaar
+                    value: false
+                  then: 0
+                - when:
+                    operation: EQUALS
+                    subject: $onbillijkheid_van_overwegende_aard
+                    value: true
+                  then: $aanslagbedrag
+                - when:
+                    operation: GREATER_THAN
+                    subject: $vermogen
+                    value: $vermogensgrens
+                  then: 0
+              default:
+                operation: MAX
+                values:
+                  - operation: SUBTRACT
+                    values:
+                      - $aanslagbedrag
+                      - $aan_te_wenden_bedrag
+                  - 0
+          - output: kwijtschelding_toegekend
+            value:
+              operation: GREATER_THAN
+              subject: $kwijtschelding_bedrag
+              value: 0
+
+  - number: '4'
+    text: |-
+      **Inwerkingtreding en citeertitel**
+
+      1. Deze verordening treedt in werking op 1 januari 2027.
+      2. Deze verordening wordt aangehaald als: Kwijtscheldingsverordening Waterschap Lage Weiden 2027.
+    url: https://example.org/regelwerken/lage-weiden/kwijtscheldingsverordening-2027#artikel4
