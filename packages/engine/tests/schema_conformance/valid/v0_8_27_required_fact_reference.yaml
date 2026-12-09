@@ -2,7 +2,7 @@
 # A requirement may name a fact another article declares, by reference, and
 # a fact may wait for another fact of the article (`after`); schema v0.8.27,
 # RFC-061.
-$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.27/schema/v0.8.27/schema.json
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.9.0/schema/v0.9.0/schema.json
 $id: test_conformance_v0_8_27_required_fact_reference
 regulatory_layer: WET
 bwb_id: BWBR9999959

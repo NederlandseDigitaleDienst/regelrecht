@@ -1,6 +1,6 @@
 ---
 # A hook on the decision of one article (`applies_to.basis`, schema v0.8.25).
-$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.27/schema/v0.8.27/schema.json
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.9.0/schema/v0.9.0/schema.json
 $id: test_conformance_v0_8_25_hook_basis
 regulatory_layer: WET
 bwb_id: BWBR9999943
