@@ -1,0 +1,312 @@
+# FICTIEF testcorpus voor de demo "RR Regelwerk aan de winkel" — geen geldende regelgeving.
+---
+$schema: https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.8.25/schema/v0.8.25/schema.json
+$id: demo_verordening_kwijtschelding_vlietdorp
+regulatory_layer: GEMEENTELIJKE_VERORDENING
+publication_date: '2026-12-03'
+valid_from: '2027-01-01'
+gemeente_code: GM9901
+officiele_titel: Verordening kwijtschelding gemeentelijke belastingen Vlietdorp 2027
+name: Verordening kwijtschelding gemeentelijke belastingen Vlietdorp 2027
+url: https://example.org/regelwerken/vlietdorp/verordening-kwijtschelding-2027
+legal_basis:
+  - law_id: gemeentewet
+    article: '255'
+    description: Kwijtschelding van gemeentelijke belastingen
+preamble:
+  text: >-
+    De raad van de gemeente Vlietdorp; gelezen het voorstel van burgemeester en wethouders; gelet op
+    artikel 255 van de Gemeentewet; besluit vast te stellen de Verordening kwijtschelding gemeentelijke
+    belastingen Vlietdorp 2027.
+articles:
+  - number: '1'
+    text: |-
+      **Begripsbepalingen**
+
+      In deze verordening wordt verstaan onder:
+      a. college: het college van burgemeester en wethouders van Vlietdorp;
+      b. belastingplichtige: de natuurlijke persoon aan wie een aanslag in een van de belastingen,
+      genoemd in artikel 2, is opgelegd;
+      c. netto bijstandsnorm: de voor de belastingplichtige geldende netto bijstandsnorm op grond van
+      de Participatiewet, per maand, zonder vakantietoeslag;
+      d. netto besteedbaar inkomen: het netto inkomen van de belastingplichtige en zijn partner per
+      maand, verminderd met de woonlasten die niet door huurtoeslag worden gedekt;
+      e. betalingscapaciteit: het deel van het netto besteedbare inkomen dat op jaarbasis uitgaat
+      boven de kosten van bestaan.
+    url: https://example.org/regelwerken/vlietdorp/verordening-kwijtschelding-2027#artikel1
+
+  - number: '2'
+    text: |-
+      **Kwijtscheldbare belastingen**
+
+      Kwijtschelding kan worden verleend voor de afvalstoffenheffing en de rioolheffing.
+    url: https://example.org/regelwerken/vlietdorp/verordening-kwijtschelding-2027#artikel2
+    machine_readable:
+      competent_authority:
+        name: college van burgemeester en wethouders
+        type: CATEGORY
+      execution:
+        produces:
+          legal_character: WAARDEBEPALING
+        parameters:
+          - name: belastingsoort
+            type: string
+            required: true
+            description: De belasting waarvoor kwijtschelding wordt gevraagd
+        output:
+          - name: belasting_is_kwijtscheldbaar
+            type: boolean
+            description: Of voor deze belasting kwijtschelding kan worden verleend
+        actions:
+          - output: belasting_is_kwijtscheldbaar
+            value:
+              operation: IN
+              subject: $belastingsoort
+              values:
+                - afvalstoffenheffing
+                - rioolheffing
+
+  - number: '3'
+    text: |-
+      **Kosten van bestaan**
+
+      Bij de berekening van de betalingscapaciteit worden de kosten van bestaan gesteld op 100 procent
+      van de netto bijstandsnorm.
+    url: https://example.org/regelwerken/vlietdorp/verordening-kwijtschelding-2027#artikel3
+    machine_readable:
+      implements:
+        - law: gemeentewet
+          article: '255'
+          open_term: kosten_van_bestaan_percentage
+          gelet_op: Gelet op artikel 255 van de Gemeentewet
+      definitions:
+        KOSTEN_VAN_BESTAAN_PERCENTAGE: 100
+      execution:
+        produces:
+          legal_character: WAARDEBEPALING
+        output:
+          - name: kosten_van_bestaan_percentage
+            type: number
+            description: Kosten van bestaan als percentage van de netto bijstandsnorm
+        actions:
+          - output: kosten_van_bestaan_percentage
+            value: $KOSTEN_VAN_BESTAAN_PERCENTAGE
+
+  - number: '4'
+    text: |-
+      **Betalingscapaciteit en kwijtschelding**
+
+      1. De betalingscapaciteit is twaalf maal het bedrag waarmee het netto besteedbaar inkomen per
+      maand de kosten van bestaan te boven gaat.
+      2. Van de betalingscapaciteit wordt het percentage, bepaald bij beleidsregel van het college,
+      aangewend voor de betaling van de aanslag. Het aan te wenden bedrag wordt afgerond op hele
+      centen naar beneden.
+      3. Kwijtschelding wordt verleend voor het deel van de aanslag dat het aan te wenden bedrag te
+      boven gaat.
+      4. Geen kwijtschelding wordt verleend indien het vermogen van de belastingplichtige de
+      vermogensgrens, bepaald bij beleidsregel van het college, te boven gaat.
+      5. Het college kan in bijzondere omstandigheden geheel kwijtschelding verlenen, ook indien niet
+      aan het derde of vierde lid wordt voldaan.
+      6. Indien aan de belastingplichtige meer dan één aanslag is opgelegd, wordt de betalingscapaciteit
+      naar evenredigheid over die aanslagen verdeeld.
+    url: https://example.org/regelwerken/vlietdorp/verordening-kwijtschelding-2027#artikel4
+    machine_readable:
+      competent_authority:
+        name: college van burgemeester en wethouders
+        type: CATEGORY
+      open_terms:
+        - id: aanwendingspercentage
+          type: number
+          required: true
+          delegated_to: college van burgemeester en wethouders
+          delegation_type: BELEIDSREGEL
+          legal_basis: artikel 4, tweede lid, Verordening kwijtschelding gemeentelijke belastingen Vlietdorp 2027
+          description: Het deel van de betalingscapaciteit, in procenten, dat voor de aanslag wordt aangewend
+        - id: vermogensgrens
+          type: amount
+          required: true
+          delegated_to: college van burgemeester en wethouders
+          delegation_type: BELEIDSREGEL
+          legal_basis: artikel 4, vierde lid, Verordening kwijtschelding gemeentelijke belastingen Vlietdorp 2027
+          description: Het vermogen waarboven geen kwijtschelding wordt verleend, in eurocent
+        # Lid 5 noemt geen regeling die "bijzondere omstandigheden" invult: het
+        # college oordeelt per geval en motiveert dat oordeel (Awb 3:46).
+        - id: bijzondere_omstandigheden
+          type: boolean
+          required: true
+          decided_per_case_by: het college van burgemeester en wethouders (artikel 4, vijfde lid)
+          description: >-
+            Of het college oordeelt dat zich bijzondere omstandigheden voordoen die volledige
+            kwijtschelding rechtvaardigen
+      markings:
+        - about: >-
+            de verdeling van de betalingscapaciteit naar evenredigheid over meer dan één aanslag
+          reason: >-
+            Het artikel rekent met één aanslag per uitvoering. Lid 6 stelt een regel over de
+            verzameling aanslagen van één belastingplichtige, en het format heeft geen vorm om een
+            bedrag over de leden van zo'n verzameling naar evenredigheid te verdelen en de uitkomst
+            per lid terug te geven.
+          resolution: model
+          resolved_by: >-
+            Een vorm voor een regel over een verzameling aanslagen, die een bedrag naar evenredigheid
+            over de leden verdeelt en per lid een uitkomst teruggeeft
+          target: []
+          legal_text_excerpt: >-
+            wordt de betalingscapaciteit naar evenredigheid over die aanslagen verdeeld
+          accepted: true
+      execution:
+        produces:
+          legal_character: BESCHIKKING
+          decision_type: TOEKENNING
+        parameters:
+          - name: bsn
+            type: string
+            required: true
+            description: BSN van de belastingplichtige
+          - name: belastingsoort
+            type: string
+            required: true
+            description: De belasting waarvoor kwijtschelding wordt gevraagd
+          - name: aanslagbedrag
+            type: amount
+            type_spec:
+              unit: eurocent
+            required: true
+            description: Het bedrag van de aanslag
+          - name: netto_besteedbaar_inkomen_maand
+            type: amount
+            type_spec:
+              unit: eurocent
+            required: true
+            description: Netto besteedbaar inkomen per maand, zoals opgegeven bij de aanvraag
+          - name: vermogen
+            type: amount
+            type_spec:
+              unit: eurocent
+            required: true
+            description: Vermogen van de belastingplichtige en zijn partner
+        input:
+          - name: netto_bijstandsnorm_maand
+            type: amount
+            type_spec:
+              unit: eurocent
+            source:
+              description: Netto bijstandsnorm per maand op grond van de Participatiewet
+          - name: belasting_is_kwijtscheldbaar
+            type: boolean
+            source:
+              regulation: demo_verordening_kwijtschelding_vlietdorp
+              output: belasting_is_kwijtscheldbaar
+              parameters:
+                belastingsoort: $belastingsoort
+          - name: kosten_van_bestaan_percentage
+            type: number
+            source:
+              regulation: demo_verordening_kwijtschelding_vlietdorp
+              output: kosten_van_bestaan_percentage
+        output:
+          - name: kosten_van_bestaan_maand
+            type: amount
+            type_spec:
+              unit: eurocent
+          - name: betalingscapaciteit_jaar
+            type: amount
+            type_spec:
+              unit: eurocent
+          - name: aan_te_wenden_bedrag
+            type: amount
+            type_spec:
+              unit: eurocent
+              precision: 0
+          - name: kwijtschelding_bedrag
+            type: amount
+            type_spec:
+              unit: eurocent
+              precision: 0
+          - name: kwijtschelding_toegekend
+            type: boolean
+        actions:
+          - output: kosten_van_bestaan_maand
+            value:
+              operation: DIVIDE
+              values:
+                - operation: MULTIPLY
+                  values:
+                    - $netto_bijstandsnorm_maand
+                    - $kosten_van_bestaan_percentage
+                - 100
+          - output: betalingscapaciteit_jaar
+            value:
+              operation: MULTIPLY
+              values:
+                - operation: MAX
+                  values:
+                    - operation: SUBTRACT
+                      values:
+                        - $netto_besteedbaar_inkomen_maand
+                        - $kosten_van_bestaan_maand
+                    - 0
+                - 12
+          - output: aan_te_wenden_bedrag
+            value:
+              operation: FLOOR
+              precision: 0
+              value:
+                operation: DIVIDE
+                values:
+                  - operation: MULTIPLY
+                    values:
+                      - $betalingscapaciteit_jaar
+                      - $aanwendingspercentage
+                  - 100
+          - output: kwijtschelding_bedrag
+            value:
+              operation: IF
+              cases:
+                - when:
+                    operation: EQUALS
+                    subject: $belasting_is_kwijtscheldbaar
+                    value: false
+                  then: 0
+                - when:
+                    operation: EQUALS
+                    subject: $bijzondere_omstandigheden
+                    value: true
+                  then: $aanslagbedrag
+                - when:
+                    operation: GREATER_THAN
+                    subject: $vermogen
+                    value: $vermogensgrens
+                  then: 0
+              default:
+                operation: MAX
+                values:
+                  - operation: SUBTRACT
+                    values:
+                      - $aanslagbedrag
+                      - $aan_te_wenden_bedrag
+                  - 0
+          - output: kwijtschelding_toegekend
+            value:
+              operation: GREATER_THAN
+              subject: $kwijtschelding_bedrag
+              value: 0
+
+  - number: '5'
+    text: |-
+      **Aanvraag**
+
+      1. Een verzoek om kwijtschelding wordt schriftelijk of langs elektronische weg ingediend bij het
+      college, binnen drie maanden na de dagtekening van het aanslagbiljet.
+      2. De belastingplichtige verstrekt bij het verzoek de gegevens die het college nodig heeft om
+      het verzoek te beoordelen.
+    url: https://example.org/regelwerken/vlietdorp/verordening-kwijtschelding-2027#artikel5
+
+  - number: '6'
+    text: |-
+      **Inwerkingtreding en citeertitel**
+
+      1. Deze verordening treedt in werking op 1 januari 2027.
+      2. Deze verordening wordt aangehaald als: Verordening kwijtschelding gemeentelijke belastingen
+      Vlietdorp 2027.
+    url: https://example.org/regelwerken/vlietdorp/verordening-kwijtschelding-2027#artikel6

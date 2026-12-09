@@ -34,7 +34,7 @@ describe.skipIf(!haveEngine)('the store on the real engine', () => {
       'ommerkerk-kwijtschelding': 1,
       'rivierland-bijzondere-bijstand': 1,
       'vlietdorp-hondenbelasting': 2,
-      'vlietdorp-kwijtschelding': 2,
+      'vlietdorp-kwijtschelding': 3,
     });
   });
 

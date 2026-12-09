@@ -29,6 +29,13 @@ export const BLIND_SPOT = {
     icon: 'dismiss-circle',
     color: 'critical',
   },
+  'aanvraag-ontbreekt': {
+    text: 'Aanvraag in de tekst, niet in de regelwerken',
+    explanation:
+      'Een beschikking waar geen aanvraag, bezwaar of beroep in de regelwerken om vraagt, terwijl de tekst over een aanvraag of verzoek spreekt. Regelt de wet een aanvraag, dan hoort die als aanvraag in de regelwerken (RFC-045). Het signaal leest woorden en kan zich vergissen.',
+    icon: 'dismiss-circle',
+    color: 'critical',
+  },
 };
 
 /** The weight of a finding of the relational layer: what it asks of whom. */

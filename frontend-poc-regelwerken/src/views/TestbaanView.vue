@@ -202,6 +202,27 @@ const manifestOpen = ref(null);
         <FindingsList :findings="r.findings" :data-highlight="`bevindingen-${r.round.nummer}`"></FindingsList>
       </template>
 
+      <template v-if="r.coverage.beschikkingen?.length">
+        <nldd-spacer size="16"></nldd-spacer>
+        <nldd-title
+          text="Hoe de beschikkingen tot stand komen"
+          supporting-text="Op aanvraag als een aanvraag, bezwaar of beroep in de regelwerken erom vraagt. Anders zonder aanvraag."
+          heading-level="3"
+        ></nldd-title>
+        <nldd-spacer size="8"></nldd-spacer>
+        <nldd-list appearance="box-base" accessible-label="Hoe de beschikkingen tot stand komen">
+          <nldd-list-item v-for="(b, i) in r.coverage.beschikkingen" :key="`b${i}`">
+            <nldd-icon-cell icon="info" color="secondary" vertical-alignment="top"></nldd-icon-cell>
+            <nldd-spacer-cell size="12"></nldd-spacer-cell>
+            <nldd-text-cell
+              :overline="`${b.law}, artikel ${b.article}`"
+              :text="b.what"
+              :supporting-text="b.requestedBy.length ? `Op aanvraag: ${b.requestedBy.join(', ')}` : 'Zonder aanvraag'"
+            ></nldd-text-cell>
+          </nldd-list-item>
+        </nldd-list>
+      </template>
+
       <template v-if="r.coverage.accepted.withoutLogic.length || r.coverage.accepted.markings.length">
         <nldd-spacer size="16"></nldd-spacer>
         <nldd-title
