@@ -220,9 +220,10 @@ fn a_saved_game_plays_on_where_it_was() {
     kapot["kronieken"][0][0]["recording_actor"] = json!("iemand_anders");
     let e = terug.herstellen(kapot).unwrap_err();
     assert!(e.to_string().contains("was recorded by"), "{e}");
-    // The application, the advice received, the decision, and that the card
-    // the decision granted was ordered (the policy on issued cards, art. 5).
-    assert_eq!(soorten(&terug.kroniek().unwrap()).len(), 4);
+    // The application, the decision, and that the card the decision granted
+    // was ordered (the policy on issued cards, art. 5). The advice is in the
+    // GGD's chronicle only.
+    assert_eq!(soorten(&terug.kroniek().unwrap()).len(), 3);
     let mut te_weinig = bewaard;
     te_weinig["kronieken"] = json!([[]]);
     assert!(terug.herstellen(te_weinig).is_err());
@@ -438,9 +439,9 @@ fn the_preview_answers_a_refusal_as_a_state_and_records_nothing() {
     assert!(geweigerd.get("voorlopig").is_none());
 
     let kroniek = spel.kroniek().unwrap();
-    // The application, after the advice the municipality received; the GGD
-    // keeps it in its own chronicle too.
-    assert_eq!(soorten(&kroniek), ["EXECUTOGRAM", "AANVRAAG"]);
+    // The application; the advice is in the GGD's own chronicle, and in no
+    // other.
+    assert_eq!(soorten(&kroniek), ["AANVRAAG"]);
     let ggd = &kroniek["andere"][0];
     assert_eq!(ggd["cel"], json!("ggd_wilgendaal"));
     assert_eq!(ggd["grammen"][0]["kind"], json!("EXECUTOGRAM"));
@@ -620,13 +621,14 @@ fn parkeerkaart_the_ggd_examines_after_the_application_and_the_card_follows() {
         )
         .unwrap();
     assert_eq!(besluit["besluit"]["outputs"][&uitkomst], json!(true));
-    // The decision is in the municipality's chronicle, after the application
-    // and the advice it received; its system ordered the card the decision
-    // grants (the policy on issued cards, art. 5).
+    // The decision is in the municipality's chronicle, after the
+    // application; its system ordered the card the decision grants (the
+    // policy on issued cards, art. 5). The advice stays in the GGD's
+    // chronicle: the decision asked the GGD's cell for it.
     let kroniek = spel.kroniek().unwrap();
     assert_eq!(
         soorten(&kroniek),
-        ["AANVRAAG", "EXECUTOGRAM", "BESCHIKKING", "EXECUTOGRAM"]
+        ["AANVRAAG", "BESCHIKKING", "EXECUTOGRAM"]
     );
 }
 

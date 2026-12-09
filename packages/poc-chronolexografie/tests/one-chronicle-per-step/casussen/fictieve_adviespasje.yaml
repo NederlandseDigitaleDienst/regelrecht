@@ -1,0 +1,18 @@
+---
+# FICTIEF. A case in which each step records in the chronicle of one cell
+# (tests/scenarios/): the advisory body records its advice in its own
+# chronicle, and the municipality records its decision and the order of the
+# pass in its own.
+cel: fictieve_gemeente
+artikel: fictieve_adviespasje#1
+corpus:
+  - regulation/nl/wet/fictieve_adviespasje
+uitkomst: pasje_verstrekt
+titel: Fictief adviespasje
+cel_naam: Fictieve gemeente
+speeldatum: 2026-02-02
+voorbeeld: {}
+andere_cellen:
+  - cel: fictieve_adviesdienst
+    cel_naam: Fictieve adviesdienst
+scenarios: []

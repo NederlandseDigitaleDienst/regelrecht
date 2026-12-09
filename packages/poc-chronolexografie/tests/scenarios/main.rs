@@ -61,6 +61,11 @@ const ZONDER_AWB: &str = "tests/procedure-zonder-awb";
 /// (`tests/requested-fact`).
 const REQUESTED_FACT: &str = "tests/requested-fact";
 
+/// A fictional case in which an advice is requested and a granted pass is
+/// ordered by the municipality's system, with a fact beside the advice that
+/// has its parameters and names the municipality (`tests/one-chronicle-per-step`).
+const ONE_CHRONICLE_PER_STEP: &str = "tests/one-chronicle-per-step";
+
 /// The game on the corpus at `root` (relative to this crate), with its
 /// cases under `casussen/`.
 fn spel_in(root: &str) -> Spel {
@@ -787,8 +792,8 @@ fn every_scenario_of_a_procedure_without_the_awb_plays_with_its_own_values() {
 /// The case's own cell records a fact while it handles the case: a payment
 /// on its decision, and a refund on that payment, each referring to the
 /// record it is about. The form offers it only the facts the law gives it:
-/// not a fact of another authority, and not a receipt, which arrives on its
-/// own.
+/// not a fact of another authority. A receipt the law gives it, it records
+/// as a step of its own: no step of another cell records it there.
 #[test]
 fn the_case_s_own_cell_records_a_fact_about_its_decision() {
     let mut spel = spel_in(ZONDER_AWB);
@@ -833,25 +838,19 @@ fn the_case_s_own_cell_records_a_fact_about_its_decision() {
         [
             "fictieve_vergunningwet#4#leges_betaald",
             "fictieve_vergunningwet#4#leges_terugbetaald",
+            "fictieve_vergunningwet#5#melding_ontvangen",
         ]
     );
     let bedrag = json!({ "bedrag": 100 });
     let bedrag = bedrag.as_object().unwrap();
-    for (feit, reden) in [
-        (
-            "fictieve_vergunningwet#5#betaling_gemeld",
-            "records no fact",
-        ),
-        (
-            "fictieve_vergunningwet#5#melding_ontvangen",
-            "records no fact",
-        ),
-    ] {
-        let e = spel
-            .record(Recording::of(feit, bedrag).by(Some("fictieve_dienst")), dag)
-            .unwrap_err();
-        assert!(e.to_string().contains(reden), "{feit}: {e}");
-    }
+    let e = spel
+        .record(
+            Recording::of("fictieve_vergunningwet#5#betaling_gemeld", bedrag)
+                .by(Some("fictieve_dienst")),
+            dag,
+        )
+        .unwrap_err();
+    assert!(e.to_string().contains("records no fact"), "{e}");
     let e = spel
         .record(
             Recording::of("fictieve_vergunningwet#4#leges_betaald", bedrag)
@@ -1112,4 +1111,66 @@ fn a_requested_fact_is_recorded_for_the_record_that_requests_it() {
         chronicle["andere"][0]["grammen"].as_array().unwrap().len(),
         1
     );
+}
+
+/// A step records in the chronicle of one cell. The advisory body's advice
+/// lands in its own chronicle and nowhere else, also where the law declares a
+/// fact of the municipality with the same parameters beside it; the
+/// municipality's decision lands in its own chronicle, with the order its
+/// system records in the same step.
+#[test]
+fn a_step_records_in_one_chronicle() {
+    /// Record `recording` on `day`: what was recorded, and the chronicles
+    /// that grew.
+    fn step(spel: &mut Spel, recording: Recording<'_>, day: &str) -> (Value, Vec<String>) {
+        let before = speler::lengths(spel).unwrap();
+        let recorded = spel.record(recording, day.parse().unwrap()).unwrap();
+        let after = speler::lengths(spel).unwrap();
+        assert_eq!(speler::written_to_several(&before, &after), None);
+        let grown = after
+            .iter()
+            .filter(|a| !before.contains(a))
+            .map(|(cel, _)| cel.clone())
+            .collect();
+        (recorded, grown)
+    }
+    let mut spel = spel_in(ONE_CHRONICLE_PER_STEP);
+    spel.kiezen("fictieve_adviespasje").unwrap();
+    let fields = json!({ "bsn": "999990011" });
+    let (application, grown) = step(
+        &mut spel,
+        Recording::of("fictieve_adviespasje#1", fields.as_object().unwrap()),
+        "2026-02-02",
+    );
+    assert_eq!(grown, ["eigen"]);
+    let application = application["id"].as_str().unwrap().to_string();
+
+    let advice = json!({ "gunstig": true });
+    let (_, grown) = step(
+        &mut spel,
+        Recording::of(
+            "fictieve_adviespasje#2#advies_uitgebracht",
+            advice.as_object().unwrap(),
+        )
+        .by(Some("fictieve_adviesdienst"))
+        .referring_to(Some(&application)),
+        "2026-02-03",
+    );
+    assert_eq!(grown, ["fictieve_adviesdienst"]);
+
+    let none = serde_json::Map::new();
+    let (_, grown) = step(
+        &mut spel,
+        Recording::requested(Some(&application), &none),
+        "2026-02-04",
+    );
+    assert_eq!(grown, ["eigen"]);
+    let own = spel.kroniek().unwrap();
+    let facts: Vec<&str> = own["grammen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|g| g["fact"].as_str())
+        .collect();
+    assert_eq!(facts, ["pasje_besteld"]);
 }

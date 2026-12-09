@@ -158,7 +158,8 @@ articles:
       ontvangen. De dienst legt de ontvangst van die melding vast.
     machine_readable:
       # The first fact is the bank's, the second the receipt the service
-      # records of it: the service does not record either itself.
+      # records of it, as a step of its own: a step of the bank records
+      # nothing in the service's chronicle.
       requires:
         - fact: betaling_gemeld
           description: Dat de bank een betaling meldde.

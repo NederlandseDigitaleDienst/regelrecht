@@ -8,10 +8,10 @@ category: college van burgemeester en wethouders
 # Welke antwoorden de cel geeft, en uit welke eigen reductie (reductions/,
 # RFC-048). Het derde hoort bij de bedrijfsparkeervergunning: hoeveel geldige
 # vergunningen een bedrijf heeft (het fictieve beleid
-# bedrijfsparkeervergunning, artikel 2). De rest leest de adviezen die de
-# gemeente van de GGD ontving (artikel 5 van het fictieve beleid
-# gehandicaptenparkeerkaart). Of het onderzoek plaatsvond, beantwoordt niet
-# de gemeente maar de GGD, die het verricht (cells/ggd_wilgendaal). Of één
+# bedrijfsparkeervergunning, artikel 2). Of het onderzoek plaatsvond en wat
+# het advies zegt (artikel 5 van het fictieve beleid
+# gehandicaptenparkeerkaart), beantwoordt niet de gemeente maar de GGD, die
+# het onderzoek verricht en het advies uitbrengt (cells/ggd_wilgendaal). Of één
 # vergunning op een dag geldig is, ook als de voorzieningenrechter haar
 # schorste (Awb 8:81), vraagt geen regeling in deze casus; de cel geeft het
 # antwoord voor wie het vraagt.
@@ -20,10 +20,6 @@ answers:
   aanvrager_eerder_gehandicaptenparkeerkaart_verstrekt: reductie_geldige_gehandicaptenparkeerkaart
   aantal_geldige_bedrijfsparkeervergunningen: reductie_bedrijfsparkeervergunning
   bedrijfsparkeervergunning_geldig_op_peildatum: reductie_bedrijfsparkeervergunning
-  advies_langdurige_loopbeperking: reductie_geneeskundig_advies
-  advies_continu_afhankelijk_van_hulp_bestuurder: reductie_geneeskundig_advies
-  advies_permanent_rolstoelgebonden: reductie_geneeskundig_advies
-  advies_ernstige_beperkingen_andere_dan_loopbeperkingen: reductie_geneeskundig_advies
 # Wie een feit vastlegt dat het beleid van het college vereist (RFC-060). De
 # bestelling van een verstrekte kaart doet het systeem van de gemeente, via
 # een koppeling met de drukker; in de poc een gesimuleerde koppeling die

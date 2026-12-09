@@ -156,8 +156,16 @@ pub fn speel(
             "verhaal": stap.get("verhaal"),
             "verwacht": stap.get("uitkomst"),
         });
+        let voor = lengths(speler.spel)?;
         if let Err(fout) = speler.stap(stap, datum, &mut rij) {
             rij["fout"] = json!(fout);
+        }
+        if let Some(fout) = written_to_several(&voor, &lengths(speler.spel)?) {
+            // A step's own error comes first; this one follows it.
+            rij["fout"] = match rij.get("fout").and_then(Value::as_str) {
+                Some(eigen) => json!(format!("{eigen}; {fout}")),
+                None => json!(fout),
+            };
         }
         if let Some(fout) = uitvoer_wijkt_af(&rij) {
             rij["fout"] = json!(fout);
@@ -900,6 +908,34 @@ pub fn kronieken(spel: &mut Spel) -> Result<Vec<(String, Value)>, String> {
     Ok(std::iter::once(("eigen".to_string(), kroniek))
         .chain(andere)
         .collect())
+}
+
+/// Per chronicle of `spel`, by the name of its cell, how many grams it
+/// holds.
+pub fn lengths(spel: &mut Spel) -> Result<Vec<(String, usize)>, String> {
+    Ok(kronieken(spel)?
+        .iter()
+        .map(|(cel, k)| (cel.clone(), grammen(k).count()))
+        .collect())
+}
+
+/// What is wrong when a step changed more than one chronicle, from the
+/// lengths before (`voor`) and after (`na`) it ([`lengths`]): a step records
+/// in the chronicle of one cell, and a cell that needs what another cell
+/// recorded asks that cell.
+pub fn written_to_several(voor: &[(String, usize)], na: &[(String, usize)]) -> Option<String> {
+    let changed: Vec<&str> = na
+        .iter()
+        .filter(|(cel, n)| voor.iter().find(|(c, _)| c == cel).map(|(_, v)| v) != Some(n))
+        .map(|(cel, _)| cel.as_str())
+        .collect();
+    (changed.len() > 1).then(|| {
+        format!(
+            "the step recorded in {} chronicles ({}); a step records in one",
+            changed.len(),
+            changed.join(", ")
+        )
+    })
 }
 
 /// The grams of a chronicle.

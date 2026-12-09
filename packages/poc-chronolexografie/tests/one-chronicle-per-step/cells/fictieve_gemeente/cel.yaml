@@ -1,0 +1,6 @@
+---
+# FICTIEF. The cell of tests/one-chronicle-per-step: the municipality the
+# fictional law names as who decides. Its system orders a pass it grants.
+name: Fictieve gemeente
+executors:
+  'fictieve_adviespasje#4#pasje_besteld': system
