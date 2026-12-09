@@ -15,6 +15,7 @@
  * waaronder dit bestand ze nog als vaste keten leest.
  */
 import {
+  hoofdletter,
   isBesluitwaarde,
   isDecimaal,
   jaNee,
@@ -292,7 +293,12 @@ export const herroepen = (besluit) =>
 /** Wat een chronolexogram is in het proces, zoals het dossier en het logboek het noemen. */
 export function rol(g) {
   if (g.kind === 'AANVRAAG') return 'Aanvraag';
-  if (g.kind === 'EXECUTOGRAM') return g.received ? 'Ontvangst uitspraak' : 'Executogram';
+  // An executogram that holds what it received: the receipt of a judgment
+  // from the court, or the answer to what another cell asked (RFC-061).
+  if (g.kind === 'EXECUTOGRAM') {
+    if (!g.received) return 'Executogram';
+    return g.received.from === state.casus?.rechter?.cel ? 'Ontvangst uitspraak' : 'Antwoord op verzoek';
+  }
   if (g.kind === 'BEROEP') return 'Beroep';
   if (g.kind === 'UITSPRAAK') return 'Uitspraak';
   if (g.kind === 'BEZWAAR') return 'Bezwaar';
@@ -392,6 +398,8 @@ export {
   zonderLeeg,
 } from '@regelrecht/frontend-shared/chronolex/waarden';
 export const kort = (id) => String(id).slice(-8);
+// `beleid_x#5#geneeskundig_advies_uitgebracht` → `Geneeskundig advies uitgebracht`.
+export const factTitle = (fact) => hoofdletter(leesbaar(String(fact).split('#').at(-1)));
 
 /** Een waarde van een aanvraag kort: een tabel als het aantal rijen. */
 const inEenWoord = (w) => (Array.isArray(w) ? `${w.length} ${w.length === 1 ? 'rij' : 'rijen'}` : jaNee(w));

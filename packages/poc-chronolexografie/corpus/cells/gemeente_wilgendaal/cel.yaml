@@ -24,3 +24,10 @@ answers:
   advies_continu_afhankelijk_van_hulp_bestuurder: reductie_geneeskundig_advies
   advies_permanent_rolstoelgebonden: reductie_geneeskundig_advies
   advies_ernstige_beperkingen_andere_dan_loopbeperkingen: reductie_geneeskundig_advies
+# Wie een feit vastlegt dat het beleid van het college vereist (RFC-060). De
+# bestelling van een verstrekte kaart doet het systeem van de gemeente, via
+# een koppeling met de drukker; in de poc een gesimuleerde koppeling die
+# altijd slaagt. Een feit dat hier niet staat, legt een medewerker vast,
+# zoals de uitreiking van de kaart.
+executors:
+  'beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#5#kaart_besteld': system

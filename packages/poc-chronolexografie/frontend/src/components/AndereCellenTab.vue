@@ -6,6 +6,10 @@
 // (FeitVastleggen.vue). Wat een andere cel vóór het eerste scenario wist,
 // komt uit de casus. De rechtbank is ook een andere cel (RFC-053): zij krijgt
 // hier de beroepen en de uitspraken (RechterCel.vue).
+//
+// What the case's cell asks of another cell (RFC-061), such as the GGD's
+// advice on an application, tops that cell's forms, one per application.
+import { formsOf } from '../scenarioInvoer.js';
 import { state } from '../state.js';
 import FeitVastleggen from './FeitVastleggen.vue';
 import RechterCel from './RechterCel.vue';
@@ -21,7 +25,7 @@ const kroniek = (cel) => state.andere.find((a) => a.cel === cel)?.grammen ?? [];
         <p slot="supporting-text">Een andere cel van de casus, met een eigen kroniek.</p>
       </nldd-title>
       <nldd-container gap="16" max-width="560px">
-        <FeitVastleggen :cel="c.cel" :handelingen="c.handelingen" />
+        <FeitVastleggen :cel="c.cel" :handelingen="formsOf(c)" />
         <nldd-text size="sm" color="secondary">
           <p>
             {{ kroniek(c.cel).length }} chronolexogram(men) in haar kroniek; ze staan onder Kroniek.
