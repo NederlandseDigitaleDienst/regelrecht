@@ -230,6 +230,7 @@ pub fn signatures(operation: Operation) -> &'static [Signature] {
         Operation::DatePart => DATE_PART,
         Operation::DayOfWeek => DAY_OF_WEEK,
         Operation::StartOf => START_OF,
+        Operation::PercentageOf => &[],
     }
 }
 

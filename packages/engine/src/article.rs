@@ -264,6 +264,10 @@ fn reject_literal_operations(law: &ArticleBasedLaw) -> Result<()> {
                     .try_for_each(|v| walk_action_value(v, where_))
             }
             Op::List { items } => items.iter().try_for_each(|v| walk_action_value(v, where_)),
+            Op::PercentageOf { percentage, of } => {
+                walk_action_value(percentage, where_)?;
+                walk_action_value(of, where_)
+            }
             Op::Record { fields } => fields
                 .values()
                 .try_for_each(|v| walk_action_value(v, where_)),

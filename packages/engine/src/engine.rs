@@ -882,7 +882,8 @@ pub(crate) fn action_to_operation(
         | Operation::DayOfWeek
         | Operation::DateDiff
         | Operation::DatePart
-        | Operation::StartOf => Err(EngineError::InvalidOperation(format!(
+        | Operation::StartOf
+        | Operation::PercentageOf => Err(EngineError::InvalidOperation(format!(
             "{} must be nested inside 'value', not used directly at action level",
             operation.name()
         ))),

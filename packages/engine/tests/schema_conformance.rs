@@ -102,6 +102,9 @@ const KNOWN_GAPS: &[&str] = &[
     "produces_list_decision_type_on_submission.yaml", // schema v0.8.1 allows `decision_type` and `procedure_id` only on a decision; the model has them on every item, and a submission's are never read
     "temporal_unknown_type.yaml", // schema pins period|point_in_time; model reads any string
     "start_of_week_unit.yaml", // schema pins START_OF `in` to year|month; model reads any string, engine errors at runtime (same family as date_part_plural_unit)
+    "eurocent_on_amount_v0_9_0.yaml", // schema v0.9.0 drops `eurocent`; the model reads `type_spec.unit` as a string, because older versions carry `euro` and `eurocent` and RFC-055 reads them there
+    "unit_on_amount_v0_9_0.yaml", // schema v0.9.0 allows a unit only on a `number` (`if`/`then`); the model reads a unit on any field, as every older version allowed
+    "definition_unknown_key.yaml", // schema v0.9.0 closes the structured definition; the model reads a mapping with another key as a bare value, as every older version allowed
     //
     // -- Required fields the model does not enforce. Metadata-completeness
     // errors the schema gate catches as long as the file passes CI; the model
@@ -507,6 +510,7 @@ const UNCOVERED_SCHEMA_KEYS: &[(&str, &str)] = &[
         "model drops it (see note above)",
     ),
     ("arithmeticOperation.legal_basis", "model drops it"),
+    ("percentageOfOperation.legal_basis", "model drops it"),
     ("comparisonOperation.legal_basis", "model drops it"),
     ("dateAddOperation.legal_basis", "model drops it"),
     ("dateConstructOperation.legal_basis", "model drops it"),

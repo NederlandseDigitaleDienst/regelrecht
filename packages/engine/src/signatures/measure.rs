@@ -208,7 +208,8 @@ pub fn measures(operation: Operation) -> Option<Measures> {
         | Operation::List
         | Operation::Record
         | Operation::ForEach
-        | Operation::StartOf => None,
+        | Operation::StartOf
+        | Operation::PercentageOf => None,
     }
 }
 

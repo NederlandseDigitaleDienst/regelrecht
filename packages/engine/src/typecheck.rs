@@ -2159,6 +2159,11 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
                 self.date_operand(name, date, facts);
                 Info::present(Some(Ty::Date), "the START_OF")
             }
+            ActionOperation::PercentageOf { percentage, of } => {
+                self.operand(percentage, facts, name);
+                self.operand(of, facts, name);
+                Info::present(None, "the PERCENTAGE_OF")
+            }
         }
     }
 

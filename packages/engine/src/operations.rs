@@ -520,6 +520,10 @@ fn execute_operation_internal<R: ValueResolver>(
         }
         ActionOperation::DatePart { date, part } => execute_date_part(date, part, resolver, depth),
         ActionOperation::StartOf { date, unit } => execute_start_of(date, unit, resolver, depth),
+        ActionOperation::PercentageOf { .. } => Err(EngineError::UnsupportedOperation {
+            operation: op.operation_name().to_string(),
+            operands: "percentage, of".to_string(),
+        }),
     }
 }
 
