@@ -79,9 +79,15 @@ const availableVariables = computed(() => collectAvailableVariables(props.articl
 // PERCENTAGE_OF is offered on a law whose schema knows it (v0.9.0 and later);
 // an older file would no longer validate with it. A PERCENTAGE_OF that is
 // already there keeps its own type in the list either way.
+// PERCENTAGE_OF is a nested operation only: the schema and the engine refuse
+// it written inline on an action (`{output, operation, ...}` without
+// `value:`). That root node is the action itself, the only node carrying
+// `output`, so the list leaves PERCENTAGE_OF out there.
 const typeOptions = computed(() => {
   const current = props.operation?.operation;
-  const percentageOfAllowed = schemaVersionAtLeast(props.lawSchema, [0, 9, 0]);
+  const node = props.operation?.node;
+  const isInlineActionOperation = node != null && 'output' in node;
+  const percentageOfAllowed = schemaVersionAtLeast(props.lawSchema, [0, 9, 0]) && !isInlineActionOperation;
   return Object.entries(OPERATION_LABELS)
     .filter(([key]) => key !== 'RECORD' || current === 'RECORD')
     .filter(([key]) => key !== 'PERCENTAGE_OF' || percentageOfAllowed || current === 'PERCENTAGE_OF')

@@ -472,6 +472,11 @@ describe('OperationSettings - PERCENTAGE_OF op', () => {
       expect(typeValues({ operation: 'MULTIPLY', values: [1, 2] }, null)).not.toContain('PERCENTAGE_OF');
     });
 
+    it('does not offer PERCENTAGE_OF for an operation written inline on an action', () => {
+      // The action itself is the root node: `{output, operation, ...}` without `value:`.
+      expect(typeValues({ output: 'hoogte', operation: 'MULTIPLY', values: [1, 2] }, V090)).not.toContain('PERCENTAGE_OF');
+    });
+
     it('keeps the type of a PERCENTAGE_OF that is already there', () => {
       expect(typeValues({ operation: 'PERCENTAGE_OF', percentage: 5, of: '$x' }, V088)).toContain('PERCENTAGE_OF');
     });

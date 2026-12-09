@@ -75,6 +75,9 @@ export function schemaVersionAtLeast(
   min: readonly [number, number, number],
 ): boolean {
   const match = schemaUrl ? /\/v(\d+)\.(\d+)\.(\d+)\//.exec(schemaUrl) : null;
+  // The engine and pipeline read a missing `$schema` as current; the editor is
+  // stricter because a wrong guess here only hides an operation (PERCENTAGE_OF),
+  // while offering it could write a file an older schema refuses.
   if (!match) return false;
   const [major, minor, patch] = [Number(match[1]), Number(match[2]), Number(match[3])];
   if (major !== min[0]) return major > min[0];
