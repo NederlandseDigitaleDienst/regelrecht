@@ -10,6 +10,7 @@
 // plainly that this is a simulation and takes nothing of the real DigiD or
 // eHerkenning: no logo, no colours, none of their wording.
 import FormShell from '@regelrecht/frontend-shared/components/FormShell.vue';
+import { ApiError } from '@regelrecht/frontend-shared';
 import { computed, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { foutTekst } from '../gedeeld/http';
@@ -27,6 +28,8 @@ const nummer = ref('');
 const gebruikersnaam = ref('');
 const wachtwoord = ref('');
 const fout = ref('');
+/** A failure of the server or the network on a login attempt; apart from `fout`, so an attempt never hides a failed load. */
+const mislukt = ref('');
 /** Why the last attempt to log in failed, shown at the field of the form it came from until the next attempt. */
 const waarom = ref('');
 /** The form of the last attempt: the login step, a test applicant, or a name and number of one's own. */
@@ -82,13 +85,18 @@ const waarde = (e: Event): string => {
 async function binnen(vorm: 'stap' | 'testpersoon' | 'zelf', inloggen: () => Promise<unknown>) {
   welke.value = vorm;
   waarom.value = '';
+  mislukt.value = '';
   bezig.value = true;
   try {
     await inloggen();
     // Back to the screen of a link that brought the applicant here, or the dossier.
     await router.push(terugNaar(route.query.terug, BURGER, '/burger'));
   } catch (e) {
-    waarom.value = foutTekst(e);
+    // A refusal of what was filled in (4xx) stands at the field; a failure of
+    // the server or the network says nothing about that field, and stands
+    // below the forms.
+    if (e instanceof ApiError && e.status >= 400 && e.status < 500) waarom.value = foutTekst(e);
+    else mislukt.value = foutTekst(e);
   } finally {
     bezig.value = false;
   }
@@ -213,6 +221,10 @@ const zelf = () => binnen('zelf', () => inloggenApi.digid(nummer.value, naam.val
         <template v-if="fout">
           <nldd-spacer size="16"></nldd-spacer>
           <nldd-inline-dialog icon="warning" icon-color="critical" text="Inloggen lukt niet" :supporting-text="fout"></nldd-inline-dialog>
+        </template>
+        <template v-if="mislukt">
+          <nldd-spacer size="16"></nldd-spacer>
+          <nldd-inline-dialog icon="warning" icon-color="critical" text="Inloggen lukt nu niet" :supporting-text="mislukt"></nldd-inline-dialog>
         </template>
       </nldd-container>
     </nldd-simple-section>

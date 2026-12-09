@@ -119,6 +119,19 @@ describe('the simulated DigiD', () => {
     expect(w.find('nldd-banner[variant="critical"]').exists()).toBe(false);
     expect(router.currentRoute.value.path).toBe('/toegang');
   });
+
+  it('puts a failure of the server below the forms, not at a field it says nothing about', async () => {
+    antwoord = async () => {
+      throw new ApiError('x', { status: 503, body: '' });
+    };
+    const { w } = await toon();
+    await veld(w, 'Naam').trigger('input', { detail: { value: 'Chris Testpersoon' } });
+    await veld(w, 'BSN').trigger('input', { detail: { value: '999990044' } });
+    await submit(w, 'Inloggen');
+    expect(veld(w, 'BSN').attributes('unmet')).toBeUndefined();
+    expect(veld(w, 'BSN').attributes('invalid')).toBeUndefined();
+    expect(w.find('nldd-inline-dialog[icon-color="critical"]').attributes('text')).toBe('Inloggen lukt nu niet');
+  });
 });
 
 describe('the simulated eHerkenning of a case that logs in on a KvK number', () => {

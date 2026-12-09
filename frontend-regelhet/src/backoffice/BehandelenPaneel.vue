@@ -1138,36 +1138,36 @@ async function beslissen() {
               :submit-text="kanVerder ? 'Verder naar samenvatting' : ''"
               @submit="verder"
             >
-            <SpecFormulier
-              :velden="velden"
-              :waarden="bevindingen"
-              :volgorde="verschenen"
-              :artikelen="false"
-              :fouten="fouten"
-              oordeel
-              @zet="(n, v) => (bevindingen[n] = v)"
-            />
-            <template v-if="Object.keys(systeemwaarden).length">
-              <nldd-spacer size="24"></nldd-spacer>
-              <nldd-title heading-level="3" size="display-6" text="Vult het systeem in" supporting-text="Volgens de UI-beschrijving; het systeem legt ze vast bij het besluit."></nldd-title>
-              <nldd-spacer size="8"></nldd-spacer>
-              <Gegevens :waarden="systeemwaarden" :teksten="vormen?.teksten" :volgorde="vormen?.volgorde" label="Vult het systeem in" />
-            </template>
-            <nldd-spacer size="24"></nldd-spacer>
-            <nldd-banner v-if="voorvertoningFout" variant="critical" text="De voorvertoning lukt niet" :supporting-text="voorvertoningFout"></nldd-banner>
-            <nldd-activity-indicator v-else-if="!voorvertoning" text="Het besluit wordt berekend" show-text></nldd-activity-indicator>
-            <nldd-banner
-              v-else-if="voorvertoning.geweigerd && !ontbreekt"
-              variant="warning"
-              text="Er is nog geen besluit te berekenen"
-              :supporting-text="weigering"
-            ></nldd-banner>
-            <template v-else-if="voorvertoning.voorlopig || ontbreekt">
-              <template v-if="rekent || uitkomst">
-                <nldd-text :color="rekent ? 'secondary' : undefined"><p>{{ rekent ? 'De uitkomst wordt bijgewerkt.' : uitkomst }}</p></nldd-text>
-                <nldd-spacer size="16"></nldd-spacer>
+              <SpecFormulier
+                :velden="velden"
+                :waarden="bevindingen"
+                :volgorde="verschenen"
+                :artikelen="false"
+                :fouten="fouten"
+                oordeel
+                @zet="(n, v) => (bevindingen[n] = v)"
+              />
+              <template v-if="Object.keys(systeemwaarden).length">
+                <nldd-spacer size="24"></nldd-spacer>
+                <nldd-title heading-level="3" size="display-6" text="Vult het systeem in" supporting-text="Volgens de UI-beschrijving; het systeem legt ze vast bij het besluit."></nldd-title>
+                <nldd-spacer size="8"></nldd-spacer>
+                <Gegevens :waarden="systeemwaarden" :teksten="vormen?.teksten" :volgorde="vormen?.volgorde" label="Vult het systeem in" />
               </template>
-            </template>
+              <nldd-spacer size="24"></nldd-spacer>
+              <nldd-banner v-if="voorvertoningFout" variant="critical" text="De voorvertoning lukt niet" :supporting-text="voorvertoningFout"></nldd-banner>
+              <nldd-activity-indicator v-else-if="!voorvertoning" text="Het besluit wordt berekend" show-text></nldd-activity-indicator>
+              <nldd-banner
+                v-else-if="voorvertoning.geweigerd && !ontbreekt"
+                variant="warning"
+                text="Er is nog geen besluit te berekenen"
+                :supporting-text="weigering"
+              ></nldd-banner>
+              <template v-else-if="voorvertoning.voorlopig || ontbreekt">
+                <template v-if="rekent || uitkomst">
+                  <nldd-text :color="rekent ? 'secondary' : undefined"><p>{{ rekent ? 'De uitkomst wordt bijgewerkt.' : uitkomst }}</p></nldd-text>
+                  <nldd-spacer size="16"></nldd-spacer>
+                </template>
+              </template>
             </FormShell>
           </nldd-container>
 
