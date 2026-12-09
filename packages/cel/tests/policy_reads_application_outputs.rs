@@ -2,10 +2,10 @@
 //! application concluded when it came in (`decision::derive`), under a small
 //! fictional law. Art. 1 of the law lets the body grant a card on
 //! application, as far as it uses its power to (an open term). The body's
-//! policy says how: art. 1 fires as a hook on each application and concludes,
+//! policy says how: art. 2 fires as a hook on each application and concludes,
 //! from the body's own chronicle as it stood when the application came in,
 //! whether an earlier application of the same applicant was still waiting
-//! for a decision; art. 2 fills the term and does not use the power on such
+//! for a decision; art. 1 fills the term and does not use the power on such
 //! an application. The chronicle is read by a reduction that plays one
 //! aggregate per application, which a decision on it closes.
 
@@ -68,9 +68,11 @@ articles:
           - {output: verstrekt, value: $bevoegdheid_gebruikt}
 "#;
 
-/// The body's policy. Art. 1 fires on each application and concludes from
+/// The body's policy. Art. 2 fires on each application and concludes from
 /// the answer of the body's own cell whether an earlier one was waiting;
-/// art. 2 fills the term of the law with that conclusion.
+/// art. 1 fills the term of the law with that conclusion. Art. 4 fills a
+/// term of art. 1, which has the number of the deciding article in another
+/// regulation.
 const POLICY: &str = r#"
 $id: beleid_kaart_fictief
 regulatory_layer: UITVOERINGSBELEID
@@ -81,6 +83,28 @@ competent_authority:
   name: Bestuur
 articles:
   - number: '1'
+    text: Op zo'n aanvraag verstrekt het bestuur geen kaart.
+    machine_readable:
+      open_terms:
+        - id: uitzondering
+          type: boolean
+          required: false
+      implements:
+        - {law: wet_kaart_fictief, article: '1', open_term: bevoegdheid_gebruikt}
+      execution:
+        parameters:
+          - name: eerdere_aanvraag_in_behandeling
+            type: boolean
+            required: false
+            nullable: true
+        output:
+          - {name: bevoegdheid_gebruikt, type: boolean}
+        actions:
+          - output: bevoegdheid_gebruikt
+            value:
+              operation: NOT
+              value: {operation: EQUALS, subject: $eerdere_aanvraag_in_behandeling, value: true}
+  - number: '2'
     text: Bij binnenkomst stelt het bestuur vast of een eerdere aanvraag nog loopt.
     machine_readable:
       hooks:
@@ -97,31 +121,15 @@ articles:
           - {name: aanvrager, type: string}
         output:
           - {name: eerdere_aanvraag_in_behandeling, type: boolean}
+          - {name: aanvraag_ontvangen, type: boolean}
         actions:
           - {output: eerdere_aanvraag_in_behandeling, value: $aanvraag_in_behandeling}
-  - number: '2'
-    text: Op zo'n aanvraag verstrekt het bestuur geen kaart.
-    machine_readable:
-      implements:
-        - {law: wet_kaart_fictief, article: '1', open_term: bevoegdheid_gebruikt}
-      execution:
-        parameters:
-          - name: eerdere_aanvraag_in_behandeling
-            type: boolean
-            required: false
-            nullable: true
-        output:
-          - {name: bevoegdheid_gebruikt, type: boolean}
-        actions:
-          - output: bevoegdheid_gebruikt
-            value:
-              operation: NOT
-              value: {operation: EQUALS, subject: $eerdere_aanvraag_in_behandeling, value: true}
+          - {output: aanvraag_ontvangen, value: true}
   - number: '3'
     text: Of een aanvraag in behandeling is, ontleent het bestuur aan zijn eigen cel.
     machine_readable:
       implements:
-        - {law: beleid_kaart_fictief, article: '1', open_term: aanvraag_in_behandeling}
+        - {law: beleid_kaart_fictief, article: '2', open_term: aanvraag_in_behandeling}
       execution:
         parameters:
           - {name: aanvrager, type: string}
@@ -143,6 +151,18 @@ articles:
                 - when: {operation: EQUALS, subject: $antwoord, value: null}
                   then: false
               default: $antwoord
+  - number: '4'
+    text: Een uitzondering op artikel 1 is er niet.
+    machine_readable:
+      implements:
+        - {law: beleid_kaart_fictief, article: '1', open_term: uitzondering}
+      execution:
+        parameters:
+          - {name: aanvraag_ontvangen, type: boolean, required: false, nullable: true}
+        output:
+          - {name: uitzondering, type: boolean}
+        actions:
+          - {output: uitzondering, value: false}
 "#;
 
 /// The body's reduction: one aggregate per application, which a decision on
@@ -297,4 +317,31 @@ fn another_applicants_open_application_is_not_theirs() {
 
     let outputs = body.submission_outputs(&service, &[], &mine.id).unwrap();
     assert_eq!(outputs["eerdere_aanvraag_in_behandeling"], json!(false));
+}
+
+#[test]
+fn only_a_filler_of_the_deciding_articles_term_takes_from_the_application() {
+    // Art. 4 fills a term of art. 1 of the policy, not of art. 1 of the
+    // law, and declares a parameter the hook gives: the engine hands it the
+    // parameters of the policy's art. 1, so the decision does not take that
+    // value from the application.
+    let service = service();
+    let mut body = body();
+    let application = apply(&service, &mut body, "burger_x", "2026-03-01");
+    let given = body
+        .submission_outputs(&service, &[], &application.id)
+        .unwrap();
+    assert_eq!(given["aanvraag_ontvangen"], json!(true));
+
+    let decision = decide(&service, &mut body, &application, "2026-03-02");
+    assert!(
+        decision
+            .fields
+            .contains_key("eerdere_aanvraag_in_behandeling")
+    );
+    assert!(
+        !decision.fields.contains_key("aanvraag_ontvangen"),
+        "{:?}",
+        decision.fields
+    );
 }
