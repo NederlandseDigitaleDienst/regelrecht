@@ -41,8 +41,9 @@
 //! screen with both or neither of `article` and `submission`, an article that
 //! is no `<regelwerk>#<article>`, a source that is no
 //! `<regelwerk>#<article>#<output>` or that no earlier screen gives, two
-//! screens that execute one article, and two invulhulpen under one id. Whether the article has those parameters and
-//! outputs, the law says: loading a source checks it
+//! screens that execute one article, and two invulhulpen under one id.
+//! Whether the article has those parameters and outputs, the law says:
+//! loading a source checks it
 //! ([`crate::kern::invulhulpen_zonder_grond`]).
 
 use std::collections::{BTreeMap, BTreeSet};

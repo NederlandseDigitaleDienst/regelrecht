@@ -295,7 +295,7 @@ pocs:
       antwoord in het volgende. Er wordt niets bewaard.
     titel_intern: Invulhulp voor de gehandicaptenparkeerkaart
     samenvatting_intern: >-
-      Een invulhulp die de UI-beschrijving van een casus beschrijft (`assist`
+      Een invulhulp die de UI-beschrijving van een casus vastlegt (`assist`
       in corpus-poc/invulhulp/ui_spec.yaml): het eerste scherm vraagt de
       criteria van de Regeling gehandicaptenparkeerkaart artikel 1 en rekent
       ze in de browser uit, het tweede is het aanvraagformulier van BABW
@@ -315,8 +315,8 @@ pocs:
     status: verkenning
     voorbehoud: >-
       Een eerste schets van een invulhulp. De gemeente en haar beleid zijn
-      verzonnen, de uitkomst is wat u zelf invult en geen oordeel van een
-      arts, en er wordt geen aanvraag verstuurd.
+      verzonnen, de uitkomst volgt uit wat u zelf invult en is geen oordeel
+      van een arts, en er wordt geen aanvraag verstuurd.
 
   - slug: regels-op-een-plek
     titel: Regels op een plek

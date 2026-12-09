@@ -196,3 +196,20 @@ fn a_binding_the_law_gives_no_ground_for_is_named() {
     assert!(tekst.contains("has no output 'bestaat_niet'"), "{tekst}");
     assert!(tekst.contains("`fill` gives 'niet_gevraagd'"), "{tekst}");
 }
+
+#[test]
+fn a_form_of_no_submission_of_the_case_is_named() {
+    let spec = format!(
+        "elements:
+  - id: HULP
+    assist:
+      screens:
+        - id: formulier
+          submission: {CRITERIA}
+"
+    );
+    let (alle, stand) = laden(Some(&spec));
+    assert!(alle.iter().all(|c| c.casus.id != CASUS), "the case loaded");
+    let tekst = stand.fouten.join("\n");
+    assert!(tekst.contains("is no submission of this case"), "{tekst}");
+}

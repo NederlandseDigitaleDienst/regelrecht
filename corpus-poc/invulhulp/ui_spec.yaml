@@ -71,8 +71,9 @@ elements:
             when_true: U komt in aanmerking
             when_false: U komt niet in aanmerking
   # Het tweede scherm is het aanvraagformulier van artikel 49 van het BABW.
-  # Wat inloggen en de dag van indienen vullen, toont het niet: deze
-  # invulhulp heeft geen inlog en dient niets in.
+  # Wat dit formulier zonder inlog en zonder indienen niet nodig heeft, toont
+  # het niet: wie aanvraagt, de dag, de ondertekening en de gevraagde
+  # beschikking.
   - id: AANVRAAG
     element: aanvraagformulier
     fields:

@@ -1,9 +1,9 @@
 import { defineConfig } from 'vite';
 import vue from '@vitejs/plugin-vue';
 
-// Achter het poc-portaal staat deze app onder /invulhulp/; los draait hij op
-// /. Er is geen backend: de kern van de chronolexografie-poc draait als WASM
-// in de browser (src/kern.ts), op de bron die de build meegeeft
+// Behind the poc portal this app stands under /invulhulp/; on its own it runs
+// on /. There is no backend: the kern of the chronolexografie poc runs as
+// WASM in the browser (src/kern.ts), on the source the build gives it
 // (scripts/copy-assets.js).
 export default defineConfig({
   base: process.env.POC_BASE ?? '/',

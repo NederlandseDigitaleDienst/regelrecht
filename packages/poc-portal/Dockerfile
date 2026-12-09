@@ -123,11 +123,11 @@ RUN POC_BASE=/chronolexografie/ npm run build -w poc-chronolexografie
 
 # De invulhulp draait dezelfde WASM-kern in de browser, op de bron die
 # corpus-poc/invulhulp/bron.yaml noemt (corpus-poc/ en corpus/regulation/ staan
-# hierboven al). Het formulier komt uit de schermen van RegelHet
+# hierboven al). De WASM neemt scripts/copy-assets.js over van de build van
+# chronolexografie hierboven. Het formulier komt uit de schermen van RegelHet
 # (frontend-regelhet/src/gedeeld), waar de app naar verwijst.
 COPY frontend-regelhet/ frontend-regelhet/
 COPY frontend-poc-invulhulp/ frontend-poc-invulhulp/
-COPY --from=wasm-builder /wasm-chronolexografie/ frontend-poc-invulhulp/public/wasm/pkg/
 RUN POC_BASE=/invulhulp/ npm run build -w poc-invulhulp
 
 # De enige runtime-dependency van de beleidsassistent. Los geïnstalleerd en niet

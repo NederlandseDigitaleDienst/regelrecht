@@ -47,7 +47,7 @@ export async function laadKern(): Promise<Kern> {
   const id = lijst.casussen[0]?.id;
   if (!id) {
     const bron = lijst.bronnen[0];
-    throw new Error(bron?.fout ?? bron?.fouten?.join('; ') ?? 'the source holds no case');
+    throw new Error(bron?.fout || bron?.fouten?.join('; ') || 'the source holds no case');
   }
   const casus = JSON.parse(poc.kies(id));
   const datum: string = casus.speeldatum ?? new Date().toISOString().slice(0, 10);

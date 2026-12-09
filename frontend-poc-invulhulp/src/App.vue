@@ -75,14 +75,12 @@ const nu = computed(() => (scherm.value ? (waarden.value[scherm.value.id] ?? {})
 
 // A screen starts with what the law requires of a yes or no, or with the
 // prefills of a submission, the first time it shows.
-watch(
-  scherm,
-  (s) => {
-    if (!s || waarden.value[s.id]) return;
-    waarden.value[s.id] = s.indiening ? { ...(indiening.value?.begin ?? {}) } : beginVan(velden.value);
-  },
-  { immediate: true },
-);
+function begin() {
+  const s = scherm.value;
+  if (!s || waarden.value[s.id]) return;
+  waarden.value[s.id] = s.indiening ? { ...(indiening.value?.begin ?? {}) } : beginVan(velden.value);
+}
+watch(scherm, begin, { immediate: true });
 
 /** The outputs of the screen, once its article was executed. */
 const rijen = computed(() => {
@@ -97,11 +95,15 @@ function zet(naam: string, waarde: unknown) {
   const s = scherm.value;
   if (!s) return;
   waarden.value[s.id] = { ...nu.value, [naam]: waarde };
-  // An answer changed: what the article gave before is not about this form any more.
-  if (s.artikel && uitkomsten.value[s.artikel]) {
-    const { [s.artikel]: _weg, ...rest } = uitkomsten.value;
-    uitkomsten.value = rest;
-  }
+  // An answer changed: what this screen and every later one gave is not
+  // about this form any more.
+  if (s.artikel) vergeetVanaf(stap.value);
+}
+
+/** Forget the outputs of the screen at `i` and of every screen after it. */
+function vergeetVanaf(i: number) {
+  const weg = new Set(hulp.value?.schermen.slice(i).map((x) => x.artikel));
+  uitkomsten.value = Object.fromEntries(Object.entries(uitkomsten.value).filter(([a]) => !weg.has(a)));
 }
 
 function bereken() {
@@ -109,7 +111,9 @@ function bereken() {
   if (!s?.artikel || !kern.value) return;
   rekenfout.value = '';
   try {
-    uitkomsten.value = { ...uitkomsten.value, [s.artikel]: kern.value.invullen(s.artikel, invoer(velden.value, nu.value)) };
+    const uit = kern.value.invullen(s.artikel, invoer(velden.value, nu.value));
+    vergeetVanaf(stap.value + 1);
+    uitkomsten.value = { ...uitkomsten.value, [s.artikel]: uit };
     // A later screen starts anew from these outputs.
     const later = new Set(hulp.value?.schermen.slice(stap.value + 1).map((x) => x.id));
     waarden.value = Object.fromEntries(Object.entries(waarden.value).filter(([id]) => !later.has(id)));
@@ -129,6 +133,8 @@ function opnieuw() {
   uitkomsten.value = {};
   bewerkt.value = new Set();
   naar(0);
+  // On the first screen already, the screen does not change, so the watch above does not run.
+  begin();
 }
 </script>
 

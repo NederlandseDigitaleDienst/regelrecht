@@ -1,7 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils';
 import { describe, expect, it, vi } from 'vitest';
 import App from './App.vue';
-import { VORMEN } from './fixture.test-data';
+import { HULP, VORMEN } from './fixture.test-data';
 import type { Kern } from './kern';
 
 /** A kern that answers from the fixture, and remembers what it was asked to execute. */
@@ -57,6 +57,23 @@ describe('the invulhulp', () => {
     vinkje.vm.$emit('update:modelValue', true);
     await flushPromises();
     expect(w.find('[data-uitkomst]').exists()).toBe(false);
+  });
+
+  it('forgets what a later screen gave once an earlier one is computed anew', async () => {
+    // Two article screens, the second bound to the first.
+    const tweede = { ...HULP.schermen[1]!, indiening: undefined, artikel: 'voorbeeldwet#3', uitvoer: [{ naam: 'reden', type: 'string' }] };
+    const vormen = { ...VORMEN, invulhulpen: [{ ...HULP, schermen: [HULP.schermen[0]!, tweede] }] };
+    const invullen = vi.fn(() => ({ komt_in_aanmerking: { waarde: true }, reden: { waarde: 'omdat' } }));
+    const w = mount(App, { props: { laad: async () => ({ vormen: () => vormen, invullen }) } });
+    await flushPromises();
+    await w.find('form').trigger('submit');
+    await klik(w, '[data-volgende]');
+    await w.find('form').trigger('submit');
+    expect(w.find('[data-uitkomst="reden"]').exists()).toBe(true);
+    await klik(w, '[data-vorige]');
+    await w.find('form').trigger('submit');
+    await klik(w, '[data-volgende]');
+    expect(w.find('[data-uitkomst="reden"]').exists()).toBe(false);
   });
 
   it('says why when it does not load', async () => {

@@ -1,20 +1,19 @@
 /**
- * Zet in public/ wat de app in de browser draait:
+ * Puts in public/ what the app runs in the browser:
  *
- *  - public/bron.json: de bron die de cel speelt, als lijst met één bron
- *    (`Bron` in packages/poc-chronolexografie/src/bundel.rs): de bestanden
- *    die het manifest corpus-poc/invulhulp/bron.yaml noemt, de UI-beschrijving
- *    met de invulhulp incluis. Gelezen met dezelfde code als de bronnen van
- *    de chronolexografie-poc (`filesFromManifest` in
- *    packages/poc-chronolexografie/frontend/scripts/bron-dev.js), niet
- *    gekopieerd.
- *  - public/wasm/pkg/: de kern van de chronolexografie-poc als WASM. Staat
- *    hij er al (het poc-image zet hem daar), dan blijft hij; anders komt hij
- *    uit de build van die poc (`just poc-chronolexografie-wasm`).
+ *  - public/bron.json: the source the cell plays, as a list of one source
+ *    (`Bron` in packages/poc-chronolexografie/src/bundel.rs): the files the
+ *    manifest corpus-poc/invulhulp/bron.yaml names, the UI spec with the
+ *    invulhulp included. Read with the same code as the sources of the
+ *    chronolexografie poc (`filesFromManifest` in
+ *    packages/poc-chronolexografie/frontend/scripts/bron-dev.js), not a copy.
+ *  - public/wasm/pkg/: the kern of the chronolexografie poc as WASM, from the
+ *    build of that poc (`just poc-chronolexografie-wasm`, or the wasm-builder
+ *    stage of the poc image), copied on every run so a new build is never
+ *    left behind. Without that build, a WASM copied earlier stays.
  *
- * Een manifest dat niet leest of een ontbrekende WASM-build is een harde
- * fout: stil overslaan levert een app op die pas in de browser zegt dat er
- * iets ontbreekt.
+ * A manifest that does not read, or no WASM at all, is a hard error: skipping
+ * it quietly gives an app that only says in the browser what is missing.
  */
 import { copyFileSync, existsSync, mkdirSync, readdirSync, writeFileSync } from 'fs';
 import { dirname, relative, resolve } from 'path';
@@ -34,17 +33,16 @@ try {
 }
 mkdirSync(resolve(appRoot, 'public'), { recursive: true });
 writeFileSync(resolve(appRoot, 'public', 'bron.json'), JSON.stringify([{ naam: 'invulhulp', versie: 'build', bestanden }]));
-console.log(`bron: ${Object.keys(bestanden).length} bestand(en) uit ${relative(repoRoot, manifest)}`);
+console.log(`bron: ${Object.keys(bestanden).length} file(s) from ${relative(repoRoot, manifest)}`);
 
 const WASM = 'regelrecht_poc_chronolexografie_bg.wasm';
 const hier = resolve(appRoot, 'public', 'wasm', 'pkg');
 const daar = resolve(repoRoot, 'packages', 'poc-chronolexografie', 'frontend', 'public', 'wasm', 'pkg');
-if (!existsSync(resolve(hier, WASM))) {
-  if (!existsSync(resolve(daar, WASM))) {
-    console.error(`${relative(repoRoot, resolve(daar, WASM))} ontbreekt: draai eerst 'just poc-chronolexografie-wasm'.`);
-    process.exit(1);
-  }
+if (existsSync(resolve(daar, WASM))) {
   mkdirSync(hier, { recursive: true });
   for (const naam of readdirSync(daar)) copyFileSync(resolve(daar, naam), resolve(hier, naam));
+} else if (!existsSync(resolve(hier, WASM))) {
+  console.error(`${relative(repoRoot, resolve(daar, WASM))} is missing: run 'just poc-chronolexografie-wasm' first.`);
+  process.exit(1);
 }
 console.log(`wasm: ${relative(repoRoot, resolve(hier, WASM))}`);
