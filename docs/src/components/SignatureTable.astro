@@ -1,0 +1,51 @@
+---
+/*
+ * A table of signatures on /reference/operation-signatures: per row an operation, the
+ * operands it accepts and what it returns.
+ *
+ * The rows come from lib/operation-signatures.ts, which reads the snapshot of
+ * the engine's signature table. The cells arrive as HTML that module built
+ * from its own sentences, hence set:html.
+ */
+import '~/styles/schema.css';
+import { operationRows, compatRows, combineRows } from '~/lib/operation-signatures';
+
+interface Props {
+  of: 'operations' | 'compat' | 'combines';
+  /** Names the table for assistive technology; role="table" needs one. */
+  label: string;
+}
+
+const { of, label } = Astro.props;
+const rows = { operations: operationRows, compat: compatRows, combines: combineRows }[of]();
+const subject = of === 'combines' ? 'combine' : 'Operation';
+const operands = of === 'combines' ? 'Results' : 'Operands';
+---
+
+<nldd-table
+  class="rr-schema-table"
+  accessible-label={label}
+  background="tinted"
+  columns="minmax(240px, 0.7fr) minmax(260px, 1.6fr) minmax(110px, 0.5fr)"
+>
+  <nldd-table-row slot="header">
+    <nldd-cell width="full"><nldd-text weight="bold"><p>{subject}</p></nldd-text></nldd-cell>
+    <nldd-cell width="full"><nldd-text weight="bold"><p>{operands}</p></nldd-text></nldd-cell>
+    <nldd-cell width="full"><nldd-text weight="bold"><p>Result</p></nldd-text></nldd-cell>
+  </nldd-table-row>
+  {
+    rows.map((row) => (
+      <nldd-table-row>
+        <nldd-cell width="full" vertical-alignment="top" row-header>
+          <code>{row.name}</code>
+        </nldd-cell>
+        <nldd-cell width="full" vertical-alignment="top">
+          <nldd-text><p set:html={row.operands} /></nldd-text>
+        </nldd-cell>
+        <nldd-cell width="full" vertical-alignment="top">
+          <nldd-text><p set:html={row.gives} /></nldd-text>
+        </nldd-cell>
+      </nldd-table-row>
+    ))
+  }
+</nldd-table>

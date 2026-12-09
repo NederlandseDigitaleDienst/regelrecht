@@ -1,0 +1,57 @@
+---
+/*
+ * One kind table on /reference/operation-signatures: the kind of the first operand per
+ * row, of the second per column, and in each cell the kind of the result or
+ * "error" where the rule refuses the pair. Nine columns do not fit the text
+ * column, so each keeps the width of its longest word and the table scrolls,
+ * as nldd-table does on its own.
+ *
+ * Every cell is what the engine's own rule answered for that pair when the
+ * snapshot was written; nothing here is typed over from RFC-055.
+ */
+import '~/styles/schema.css';
+import { kindTable } from '~/lib/operation-signatures';
+
+interface Props {
+  rule: 'alike' | 'compared' | 'product' | 'quotient';
+  /** Names the table for assistive technology; role="table" needs one. */
+  label: string;
+  /** What a row is, where "First operand" does not say it: "Dividend". */
+  first?: string;
+}
+
+const { rule, label, first = 'First operand' } = Astro.props;
+const grid = kindTable(rule);
+const columns = `minmax(130px, 1.2fr) repeat(${grid.columns.length}, minmax(116px, 1fr))`;
+---
+
+<nldd-table class="rr-schema-table" accessible-label={label} background="tinted" columns={columns}>
+  <nldd-table-row slot="header">
+    <nldd-cell width="full"><nldd-text weight="bold"><p>{first}</p></nldd-text></nldd-cell>
+    {
+      grid.columns.map((column) => (
+        <nldd-cell width="full">
+          <nldd-text weight="bold"><p set:html={column} /></nldd-text>
+        </nldd-cell>
+      ))
+    }
+  </nldd-table-row>
+  {
+    grid.rows.map((row) => (
+      <nldd-table-row>
+        <nldd-cell width="full" vertical-alignment="top" row-header>
+          <nldd-text weight="bold"><p set:html={row.first} /></nldd-text>
+        </nldd-cell>
+        {row.cells.map((cell) => (
+          <nldd-cell width="full" vertical-alignment="top">
+            {cell === null ? (
+              <nldd-text color="secondary"><p>error</p></nldd-text>
+            ) : (
+              <nldd-text><p set:html={cell} /></nldd-text>
+            )}
+          </nldd-cell>
+        ))}
+      </nldd-table-row>
+    ))
+  }
+</nldd-table>
