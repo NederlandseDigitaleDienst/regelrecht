@@ -153,10 +153,11 @@ The seven topics, each in full:
 ## Other page: Het Informatieverwerkingspatroon
 
 [Het Informatieverwerkingspatroon van Chronolexografie](https://chronolexografie.nl/informatieverwerkingspatroon/),
-v0.2.0 (12 November 2025), read on 9 December 2026. A separate document by the
-same authors. It lifts the pattern informeren, concluderen, vastleggen out of
-the paper so it can be used on its own. It repeats the paper's definitions and
-adds these points, which the position paper does not make.
+v0.2.0 (12 November 2025), read on 9 December 2026. A separate document with
+the same editors. It lifts the pattern informeren, concluderen, vastleggen out of
+the paper so it can be used on its own. It repeats the paper's definitions. Of
+the points below, the mapping to CQRS, where the database sits, and
+Brongetrouwheid are new; the others restate the paper.
 
 Lexostatus as its own heading:
 

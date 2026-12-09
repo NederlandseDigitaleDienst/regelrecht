@@ -11,7 +11,7 @@ read on 9 December 2026. One section also draws on a second page of the same
 site, [Het Informatieverwerkingspatroon van Chronolexografie](https://chronolexografie.nl/informatieverwerkingspatroon/)
 (v0.2.0, 12 November 2025), and says so where it does.
 
-The paper is published work by Timen Olthof and Marc van Andel, written in the
+The paper is published work, edited by Timen Olthof and Marc van Andel in the
 Denktank Achterkant van de Overheid. It is frozen in the sense of "Published
 papers are frozen" in `AGENTS.md`: nobody adjusts it to match the code. When
 regelrecht goes further than the paper, or departs from it, that is recorded in
@@ -27,8 +27,8 @@ page are in `reference.md` next to this file.
    cell, and who reads it later.
 2. Run the checklist at the end. Each question points at a principle.
 3. Where the design needs something the paper does not cover, look under
-   "What the paper leaves open" and "Where regelrecht goes further". If
-   regelrecht has not decided it yet, check
+   "What the paper leaves open" and "Where regelrecht goes further or
+   departs". If regelrecht has not decided it yet, check
    `docs/src/content/docs/concepts/chronolexography/open-questions.md` before
    you invent an answer.
 4. Quote the paper literally, in Dutch, with the section name. Do not
@@ -42,9 +42,9 @@ from RFC-022 §2 and the concept page
 
 | Paper | What it is in the paper | In regelrecht |
 |---|---|---|
-| chronolexogram | an elementary, self-consistent element of recording: one act or decision in time | an entry in the chronicle: a submission, a decision or an executogram (`kind`, `recorded_on`) |
+| chronolexogram | an elementary, self-consistent element of recording: one act or decision in time | an entry in the chronicle: a submission, a decision or an executogram (`kind`, `recorded_on`); lexograms are rulework versions, see the next row |
 | lexogram | a recording of a (possible, future) change in legislation | a rulework version; RFC-022 (Draft) calls the corpus "the lexogram store" |
-| decretogram | a recording of a concrete decision or beschikking | a decision entry (`BESCHIKKING`, `UITSPRAAK`) |
+| decretogram | a recording of a concrete decision or beschikking | a decision entry (`BESCHIKKING`; `UITSPRAAK` by analogy, since RFC-053 holds that a judgment is not a besluit) |
 | executogram | a recording of actual delivery or settlement | `EXECUTOGRAM`: a fact an article `requires` (RFC-051) |
 | chronolexocel, cel | the domain where chronolexograms are made, kept and processed | `Cell` in `packages/cel`; a directory with `cel.yaml` |
 | chronolexokroniek, kroniek | a function of the cell that keeps chronolexograms on its own time axis | chronicle; a `Cell` holds one |
@@ -80,11 +80,14 @@ getrokken." (*Waarom Chronolexografie*, Precieze vastlegging van
 ontstaanscontext)
 
 **P4. Atomic only within one chronolexogram.** What must succeed or fail
-together is one chronolexogram. The paper offers no transaction across
-chronolexograms, chronicles or cells.
+together is one chronolexogram.
 "Wat tegelijkertijd ontstaat wordt samen vastgelegd als één chronolexogram.
 Dit voorkomt multirealiteit binnen één registratieproces."
 (*Waarom Chronolexografie*, Transactionele consistentie)
+The paper offers no transaction across chronolexograms or cells. One recording
+may update several chronicles of its own cell: "Binnen deze cel worden dan de
+juiste betreffende kronieken bijgewerkt." (*Totaaloverzicht van de
+informatieflow*)
 
 **P5. A chronolexogram belongs to exactly one cell.**
 "Elk chronolexogram wordt in een specifiek domein gecreëerd (tot feit gemaakt)
@@ -119,8 +122,9 @@ relevante op en combineert deze via een afleidingsproces tot een lexostatus
 het gevraagde) perspectief, op basis van de in die cel bekende feiten."
 (*Reductie & Lexostatus*)
 
-**P11. Synthesis is done by the one who asks.** A cell does not combine
-answers from other cells.
+**P11. Synthesis is done by the one who asks.** A cell's answer (its
+lexostatus) holds only its own facts; the asking process combines answers from
+several cells.
 "Waar reductie maximaal de reductie binnen één cel kan bieden, is er vaak meer
 analyse nodig." (*Chronolexosfeer & Synthese*) and "Synthese gebeurt bij de
 afnemer, niet bij de bron, wat de autonomie van registrerende partijen
@@ -163,10 +167,14 @@ in `reference.md`. The ones a cell design runs into most:
 The paper does not treat these at all, so it cannot settle a design about them:
 
 - copies (afschriften) of a record sent to another cell, and their receipt;
-- messages between cells, beyond the request for a lexostatus;
+- messages between cells other than the request for a lexostatus (the
+  research topic on notifications only asks whether they are needed);
 - making a decision known (bekendmaking);
-- one cell writing in the chronicle of another (P5 to P7 point against it);
-- a date in law beside the moment of recording;
+- one cell writing in the chronicle of another (not addressed directly; P5 to
+  P7 point against it);
+- how a reduction or a time axis uses a date in law. The example under P2
+  records one inside the recording ("per 2 april"), beside the day it was
+  established, and the paper goes no further;
 - keys, signatures, transport and authorization (RFC-022 §2: "The paper has no
   security model at all").
 
@@ -196,25 +204,29 @@ December 2026.
   (P9).
 - **One question goes to one cell; the engine never merges answers** (RFC-048
   §4). Synthesis happens in the asking article of law or policy (P11).
-- **Using another cell's answer needs a legal basis** (RFC-056, Proposed). The paper
-  only says that parties use the information they need "en daar recht op
-  hebben" (*Chronolexografie: adequaat digitaal vastleggen van de
+- **Using another cell's answer needs a legal basis** (RFC-056, Proposed).
+  The paper only says that parties use the information they need "en daar
+  recht op hebben" (*Chronolexografie: adequaat digitaal vastleggen van de
   rechtstoestand*).
-- **A fact names who establishes it** (RFC-051, Proposed). A cell records a
-  fact only when the fact names that organization (P7).
+- **A fact may name who establishes it** (RFC-051, Proposed). A cell then
+  records it only when the fact names that organization (P7); a fact that names
+  no one may be recorded by any cell.
 - **Copies between cells** (RFC-053, Draft). The cell that took a decision
   makes a copy; the receiving cell records its receipt as an executogram in its
-  own chronicle. The concept page puts it as: "It never reads the other cell's
-  chronicle." The receiver trusts the copy; checking it at the source is an
-  open question of impact Foundational. RFC-061 explains why a decision is copied: the receiving cell
-  "cannot take them again", whereas "a fact holds its values outright and can
-  be read where it was recorded" (compare P12).
+  own chronicle. The concept page says of a copy: "It never reads the other
+  cell's chronicle." Since RFC-061 that holds for copies only, so that sentence
+  and RFC-061 now disagree (next item). The receiver trusts the copy; checking
+  it at the source is an open question of impact Foundational. RFC-061 explains
+  why a decision is copied: the receiving cell "cannot take them again",
+  whereas "a fact holds its values outright and can be read where it was
+  recorded" (compare P12).
 - **A required fact is pending at the cell of the competent authority**
   (RFC-060, RFC-061, Draft). Nobody writes in another cell's chronicle: the
   competent cell records the fact in its own, with the requesting record under
   `received`. Nothing is sent or queued. RFC-061 names the cost: "The requiring
   cell derives its pending facts by reading the competent cell's chronicle".
-  RFC-061 does not weigh that read against P9; a design that extends it should.
+  RFC-061 does not weigh that read against P6 and P9; a design that extends
+  it should.
 
 The open questions that touch the paper most directly: a second date for the
 moment that counts in law, several chronicles per cell, checking a copy at its
@@ -224,13 +236,14 @@ Contracts), and one question to several cells of a category. All are in
 
 ## Checking a design
 
-Ask each question of every step that records or reads. A "yes" to the first
-part of a question means the design leaves the paper; that may be fine, but
-then an RFC says so.
+Ask each question of every step that records or reads. A "yes" on a row that
+names a principle means the design departs from the paper. That may be fine,
+but then an RFC says so. The last three rows point to where the paper is
+silent.
 
 | Question | Principle |
 |---|---|
-| Does this step write in more than one chronicle or more than one cell? | P4, P5 |
+| Does this step write in more than one cell? (Several chronicles of one cell is allowed.) | P5 |
 | Must two records succeed or fail together while they are separate chronolexograms? | P4 |
 | Does any part write in the chronicle of a cell that belongs to another actor? | P5, P6, P7 |
 | Does anything reduce, filter or aggregate a chronicle outside the cell that holds it? | P6, P9 |
@@ -242,4 +255,4 @@ then an RFC says so.
 | Does the answer to a question rely on facts the answering cell does not hold? | P10 |
 | Does the design need a notification, a subscription, or a rule for contradicting records? | open in the paper; check `open-questions.md` |
 | Does it need a copy, a receipt or a bekendmaking? | not in the paper; RFC-053, RFC-061 |
-| Does it rest on a date other than the moment of recording? | not in the paper; open question on a second date |
+| Does a reduction or an ordering rest on a date in law rather than the moment of recording? | not settled in the paper; open question on a second date |
