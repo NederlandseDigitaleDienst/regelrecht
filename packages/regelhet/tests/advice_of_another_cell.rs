@@ -13,7 +13,7 @@ use std::path::PathBuf;
 use axum::http::StatusCode;
 use common::*;
 use regelrecht_regelhet::config::{Config, DEFAULT_MANIFEST};
-use serde_json::json;
+use serde_json::{Value, json};
 
 const EXECUTOR: &str = "gemeente_wilgendaal";
 const ADVISER: &str = "ggd_wilgendaal";
@@ -27,7 +27,36 @@ fn parking_card() -> Config {
     }
 }
 
-/// The facts of Bram's dossier that the cell `cell` recorded.
+/// The executor's chronicle, as a reader of the back office reads it.
+async fn executor_chronicle(app: &axum::Router) -> Value {
+    let reader = employee(app, "lezer-1", "regelhet-lezer").await;
+    let (status, chronicle) = reader
+        .get(&format!("/api/backoffice/cellen/{EXECUTOR}/kroniek"))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{chronicle}");
+    chronicle
+}
+
+/// The facts the executor waits for from another cell.
+async fn awaited(app: &axum::Router) -> Vec<String> {
+    let reader = employee(app, "lezer-1", "regelhet-lezer").await;
+    let (status, work) = reader.get("/api/backoffice/open-werk").await;
+    assert_eq!(status, StatusCode::OK, "{work}");
+    work["waiting_for"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|w| {
+            w["fact"]
+                .as_str()
+                .or_else(|| w["feit"].as_str())
+                .unwrap()
+                .to_string()
+        })
+        .collect()
+}
+
+/// The ids of Bram's dossier that the cell `cell` recorded.
 async fn recorded_by(app: &axum::Router, cell: &str) -> Vec<String> {
     let (status, dossier) = citizen(app, "bram", BRAM).await.get("/api/dossier").await;
     assert_eq!(status, StatusCode::OK, "{dossier}");
@@ -55,8 +84,9 @@ async fn an_advice_entered_in_the_admin_panel_lands_in_the_advising_cells_chroni
         )
         .await;
     assert_eq!(status, StatusCode::OK, "{application}");
-    let executor = recorded_by(&app, EXECUTOR).await;
+    let executor = executor_chronicle(&app).await;
     let adviser = recorded_by(&app, ADVISER).await;
+    assert!(awaited(&app).await.iter().any(|f| f == ADVICE));
 
     let (status, advice) = admin(&app)
         .await
@@ -81,5 +111,8 @@ async fn an_advice_entered_in_the_admin_panel_lands_in_the_advising_cells_chroni
     let id = advice["id"].as_str().unwrap().to_string();
     let after = recorded_by(&app, ADVISER).await;
     assert!(!adviser.contains(&id) && after.contains(&id), "{after:?}");
-    assert_eq!(recorded_by(&app, EXECUTOR).await, executor);
+    assert_eq!(executor_chronicle(&app).await, executor);
+    // The executor asks the GGD, which answers from its own chronicle: the
+    // advice no longer waits.
+    assert!(!awaited(&app).await.iter().any(|f| f == ADVICE));
 }

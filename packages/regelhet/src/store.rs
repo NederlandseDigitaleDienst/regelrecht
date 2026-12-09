@@ -10,8 +10,8 @@
 //!   cell, so a [`Commit`] appends to one cell ([`Commit::append`]), all of
 //!   its records or none. A cell writes only in its own chronicle: an
 //!   advice the GGD gives on an application lands in the GGD's chronicle,
-//!   and the municipality reads it there. What another cell does because of
-//!   it, that cell records in a commit of its own;
+//!   and the municipality asks the GGD what it says. What another cell does
+//!   because of it, that cell records in a commit of its own;
 //! - **optimistic**: the cell a commit appends to names the head it was
 //!   read at, and so does every other cell the step read
 //!   ([`Commit::read`]). When another request appended to any of them in
