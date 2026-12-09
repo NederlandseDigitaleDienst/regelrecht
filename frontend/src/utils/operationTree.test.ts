@@ -51,9 +51,27 @@ describe('operationTree', () => {
 
       expect(tree.map(n => n.operation)).toEqual(['RECORD', 'ADD']);
     });
+
+    it('walks into both operands of PERCENTAGE_OF', () => {
+      const tree = buildOperationTree({
+        output: 'bijdrage',
+        value: {
+          operation: 'PERCENTAGE_OF',
+          percentage: { operation: 'MIN', values: ['$a', '$b'] },
+          of: { operation: 'SUBTRACT', values: ['$inkomen', '$drempel'] },
+        },
+      });
+
+      expect(tree.map(n => n.operation)).toEqual(['PERCENTAGE_OF', 'MIN', 'SUBTRACT']);
+    });
   });
 
   describe('describeSubtitle', () => {
+    it('reads PERCENTAGE_OF as a percentage of a base', () => {
+      expect(describeSubtitle({ operation: 'PERCENTAGE_OF', percentage: '$standaardpremie_percentage', of: '$inkomen' }))
+        .toBe('$standaardpremie_percentage procent van $inkomen');
+    });
+
     it('names the columns of a RECORD', () => {
       expect(describeSubtitle({ operation: 'RECORD', fields: { naam: '$n', aantal: 1 } }))
         .toBe('rij met naam, aantal');

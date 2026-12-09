@@ -28,6 +28,8 @@ export interface OperationNode {
   as?: string;
   combine?: string;
   fields?: Record<string, unknown>;
+  percentage?: unknown;
+  of?: unknown;
 }
 
 /** An execution action, or a bare operation node, as buildOperationTree accepts it. */
@@ -70,6 +72,7 @@ export const OPERATION_LABELS: Record<string, string> = {
   DIVIDE: 'delen',
   MIN: 'minimum',
   MAX: 'maximum',
+  PERCENTAGE_OF: 'procent van',
   // Vergelijking
   EQUALS: 'gelijk aan',
   GREATER_THAN: 'groter dan',
@@ -232,6 +235,9 @@ function getChildOperations(node: OperationNode): OperationNode[] {
   // DATE_DIFF holds its operands in from/to (the `in` unit is never an operation)
   if (isOperationNode(node.from)) children.push(node.from);
   if (isOperationNode(node.to)) children.push(node.to);
+  // PERCENTAGE_OF (schema v0.9.0) holds its operands in percentage/of.
+  if (isOperationNode(node.percentage)) children.push(node.percentage);
+  if (isOperationNode(node.of)) children.push(node.of);
 
   // The date operations (DATE_ADD, DAY_OF_WEEK, DATE_PART, START_OF) hold their
   // operand in `date`, and the canonical "eerste dag van de volgende maand"
@@ -335,6 +341,10 @@ export function describeSubtitle(node: OperationNode): string {
     const labels = values.map(nameableOperand);
     if (labels.some(l => l === null)) return `${fn} van ${values.length} waarden`;
     return `${fn}(${labels.join(', ')})`;
+  }
+
+  if (op === 'PERCENTAGE_OF') {
+    return `${formatArgName(node.percentage)} procent van ${formatArgName(node.of)}`;
   }
 
   if (op === 'CONCAT') {
