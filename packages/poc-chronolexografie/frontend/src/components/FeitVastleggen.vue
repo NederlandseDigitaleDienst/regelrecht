@@ -46,9 +46,7 @@ const alle = computed(() => [...(state.vormen.andere_cellen ?? []), state.vormen
 const inklapbaar = (h) => ingeklapt(alle.value, props.cel, h.feit);
 const zichtbaar = (h) => !inklapbaar(h) || !!geopend[formKey(h)];
 
-// The name of the fact as a title; the article that requires the fact
-// (`beleid_x#5`) is a link below it.
-const naam = factTitle;
+// The article that requires the fact (`beleid_x#5`) is a link below its title.
 const artikelVan = (feit) => feit.split('#').slice(0, 2).join('#');
 
 // Een schakelaar die uit staat, zegt nee: een feit met ja/nee-velden (zoals
@@ -79,7 +77,7 @@ async function vastleggen(handeling) {
 <template>
   <nldd-card v-for="h in handelingen" :key="formKey(h)">
     <nldd-container padding="16" gap="12">
-      <nldd-title heading-level="3" size="display-5" :text="`Vastleggen: ${naam(h.feit)}`">
+      <nldd-title heading-level="3" size="display-5" :text="`Vastleggen: ${factTitle(h.feit)}`">
         <p slot="supporting-text">
           <ArtikelLink :basis="artikelVan(h.feit)" />
         </p>
@@ -92,7 +90,7 @@ async function vastleggen(handeling) {
           appearance="neutral-tinted"
           size="sm"
           :text="zichtbaar(h) ? 'Inklappen' : 'Openen'"
-          :accessible-label="`${zichtbaar(h) ? 'Inklappen' : 'Openen'} ${naam(h.feit)}`"
+          :accessible-label="`${zichtbaar(h) ? 'Inklappen' : 'Openen'} ${factTitle(h.feit)}`"
           expandable
           :expanded="zichtbaar(h)"
           @click="geopend[formKey(h)] = !geopend[formKey(h)]"

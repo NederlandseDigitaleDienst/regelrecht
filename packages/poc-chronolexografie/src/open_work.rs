@@ -16,11 +16,17 @@
 //! after every step ([`crate::kern::systeemfeiten_vastleggen`]). A fact
 //! another authority establishes, the cell waits for ([`Waiting`]).
 //!
+//! A fact required for a record that a decision has already been taken on,
+//! such as an advice on an application the college decided without it, is
+//! no longer work and nobody waits for it: the decision did not wait for it
+//! either ([`decided`]).
+//!
 //! Nothing here is kept beside the chronicles: each list is derived from
 //! them anew.
 
 use chrono::NaiveDate;
 use regelrecht_cel::{Error, Executor, PendingFact, RecordedBy};
+
 use regelrecht_engine::LawExecutionService;
 use serde::Serialize;
 use serde_json::{Map, Value};
@@ -77,10 +83,12 @@ pub fn open_work(
         .into_iter()
         .filter(|p| p.recorded_by == RecordedBy::Here(Executor::Person))
         .map(|p| open(p, None));
-    let requested = recording_cell
-        .requests_due(service, &sphere)?
-        .into_iter()
-        .map(|r| open(r.pending, Some(r.from)));
+    let mut requested = Vec::new();
+    for request in recording_cell.requests_due(service, &sphere)? {
+        if !decided(service, cells, &request.pending.refers_to)? {
+            requested.push(open(request.pending, Some(request.from)));
+        }
+    }
     let mut work: Vec<OpenWork> = own.chain(requested).collect();
     work.sort_by_key(|o| o.since);
     Ok(work)
@@ -108,19 +116,38 @@ pub fn waiting_for(
     cell: &str,
 ) -> Result<Vec<Waiting>> {
     let (waiting_cell, sphere) = cells.voor(cell)?;
-    Ok(waiting_cell
-        .pending_facts(service, &sphere)?
-        .into_iter()
-        .filter_map(|p| match p.recorded_by {
-            RecordedBy::Elsewhere(awaited) => Some(Waiting {
+    let mut waiting = Vec::new();
+    for p in waiting_cell.pending_facts(service, &sphere)? {
+        if let RecordedBy::Elsewhere(awaited) = p.recorded_by
+            && !decided(service, cells, &p.refers_to)?
+        {
+            waiting.push(Waiting {
                 fact: p.fact,
                 record: p.refers_to,
                 authority: awaited.authority,
                 cell: awaited.cell,
-            }),
-            RecordedBy::Here(_) => None,
-        })
-        .collect())
+            });
+        }
+    }
+    Ok(waiting)
+}
+
+/// Whether a cell of the case took a decision on the record `record`
+/// ([`crate::stand::is_besluit`]).
+///
+/// # Errors
+///
+/// When a decision's article does not resolve.
+fn decided(service: &LawExecutionService, cells: &Cellen, record: &str) -> Result<bool> {
+    for gram in std::iter::once(&cells.eigen)
+        .chain(&cells.andere)
+        .flat_map(|c| c.grams())
+    {
+        if gram.refers_to.as_deref() == Some(record) && crate::stand::is_besluit(service, gram)? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// The record whose request the fact `fact` with `fields`, recorded by

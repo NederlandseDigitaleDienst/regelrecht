@@ -46,14 +46,9 @@ fn soorten(k: &Value) -> Vec<String> {
 fn advies(spel: &mut Spel, bsn: &str, onderzocht: &str, loopbeperking: bool) {
     let fact =
         "beleid_gehandicaptenparkeerkaart_gemeente_wilgendaal#5#geneeskundig_advies_uitgebracht";
-    let fields = map(&json!({
-        "bsn_aanvrager": bsn,
-        "datum_onderzoek": onderzocht,
-        "langdurige_loopbeperking": loopbeperking,
-        "continu_afhankelijk_van_hulp_bestuurder": false,
-        "permanent_rolstoelgebonden": false,
-        "ernstige_beperkingen_andere_dan_loopbeperkingen": false,
-    }));
+    let mut fields = findings(onderzocht);
+    fields.insert("bsn_aanvrager".into(), json!(bsn));
+    fields.insert("langdurige_loopbeperking".into(), json!(loopbeperking));
     let recording = Recording::of(fact, &fields).by(Some("ggd_wilgendaal"));
     spel.record(recording, dag(onderzocht)).unwrap();
 }
@@ -1785,6 +1780,28 @@ fn a_decision_outside_the_condition_of_a_requirement_requires_nothing() {
     assert!(records_fact(&mut spel, ORDERED).is_none());
     let forms = spel.vormen(dag("2026-10-20")).unwrap();
     assert!(open_work(&forms, "gemeente_wilgendaal").is_empty());
+}
+
+#[test]
+fn a_request_for_a_record_already_decided_is_no_longer_open() {
+    let mut spel = spel_met("gehandicaptenparkeerkaart");
+    let casus = spel.casus().unwrap();
+    let submitted = spel
+        .aanvragen(
+            &map(common::voorbeeld(&casus, "aanvraag")),
+            dag("2026-10-13"),
+        )
+        .unwrap();
+    // The college decides without the advice it asked for.
+    spel.besluiten(
+        submitted["id"].as_str().unwrap(),
+        &map(common::voorbeeld(&casus, "bevindingen")),
+        dag("2026-10-20"),
+    )
+    .unwrap();
+    let forms = spel.vormen(dag("2026-10-20")).unwrap();
+    assert!(forms["eigen"]["waiting_for"].as_array().unwrap().is_empty());
+    assert!(open_work(&forms, "ggd_wilgendaal").is_empty());
 }
 
 #[test]

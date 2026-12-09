@@ -2201,7 +2201,6 @@ fn open_work_forms(
             }
             form["record"] = json!(open.record);
             form["from"] = json!(open.from);
-            form["since"] = json!(open.since);
             form["given"] = Value::Object(open.given);
             Ok(form)
         })
@@ -2222,12 +2221,8 @@ fn required_by_hook(service: &LawExecutionService, fact: &str, on: NaiveDate) ->
         .resolver()
         .get_law_for_date(law, Some(on))
         .and_then(|l| l.find_article_by_number(number))
-        .is_some_and(|article| {
-            article
-                .get_requires()
-                .iter()
-                .any(|r| r.fact.as_deref() == Some(name) && r.when.is_some())
-        })
+        .and_then(|article| article.required_fact(name))
+        .is_some_and(|r| r.when.is_some())
 }
 
 /// The facts whose executograms the reductions of `cell` read: a reduction
