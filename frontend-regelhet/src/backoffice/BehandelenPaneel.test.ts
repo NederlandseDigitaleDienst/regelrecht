@@ -1004,8 +1004,10 @@ describe('the decision on one screen (decision_flow: direct)', () => {
     await open(w);
     // The finding stands between the outcome and the button, in a section of the form under its heading.
     expect(scherm(w).findAll('[data-deel]').map((d) => d.attributes('data-deel'))).toEqual(['uitkomst', 'bevindingen', 'systeem', 'knop']);
-    expect(scherm(w).find('nldd-form-section[data-deel="bevindingen"]').attributes('text')).toBe('Nog te beantwoorden');
+    expect(scherm(w).find('[data-deel="bevindingen"] nldd-title').attributes('text')).toBe('Nog te beantwoorden');
     expect(scherm(w).findAll('nldd-banner').map((b) => b.attributes('text'))).not.toContain('Er is nog geen besluit te berekenen');
+    // The heading is no form section of its own: the groups of SpecFormulier are, and a section in a section reads two legends.
+    expect(scherm(w).findAll('nldd-form-section nldd-form-section')).toHaveLength(0);
     // Nothing is judged before the button: the form is judged on submit.
     expect(scherm(w).find('nldd-radio-button-group').attributes('invalid')).toBeUndefined();
     // The button is on and says what it does; pressed, it decides nothing and the field says what it lacks.
@@ -1066,6 +1068,9 @@ describe('the decision on one screen (decision_flow: direct)', () => {
     expect(scherm(w).find('[data-deel="uitkomst"] nldd-title nldd-tag').attributes('text')).toBe('Toegewezen');
     expect(knoppen(w)).toHaveLength(0);
     expect(scherm(w).findAll('nldd-inline-dialog').map((d) => d.attributes('text'))).toContain('Een beslisser van deze cel neemt het besluit');
+    // Enter in a field submits the form without a button too; that decides nothing for a handler either.
+    scherm(w).find('form').element.dispatchEvent(new Event('submit', { cancelable: true }));
+    await rond();
     expect(beslissen).not.toHaveBeenCalled();
   });
 

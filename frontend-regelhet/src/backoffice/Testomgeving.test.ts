@@ -9,11 +9,12 @@ import { submit } from '../testondersteuning/formulier';
 import Testomgeving from './Testomgeving.vue';
 
 const leegmaken = vi.fn(async () => ({ bestuurbaar: true, datum: '2026-10-13', modus: 'test' }));
+const klokZetten = vi.fn(async (datum: string) => ({ bestuurbaar: true, datum, modus: 'test' }));
 
 vi.mock('./api', () => ({
   backofficeApi: {
     klok: async () => ({ bestuurbaar: true, datum: '2026-10-13', modus: 'test' }),
-    klokZetten: async (datum: string) => ({ bestuurbaar: true, datum, modus: 'test' }),
+    klokZetten: (datum: string) => klokZetten(datum),
     leegmaken: () => leegmaken(),
   },
 }));
@@ -41,6 +42,20 @@ describe('the tools of the test setup', () => {
     w.find('nldd-sheet').trigger('close');
     await flushPromises();
     expect(w.router.currentRoute.value.fullPath).toBe('/backoffice/kroniek');
+  });
+
+  it("names the server's refusal of a date at the field, and takes the mark away once a date is accepted", async () => {
+    const w = await toon('#klok');
+    const veld = () => w.find('nldd-date-field');
+    klokZetten.mockRejectedValueOnce(new Error('De klok gaat niet terug.'));
+    await veld().trigger('change', { detail: { value: '2026-01-01' } });
+    await submit(w, 'Zet klok');
+    expect(veld().attributes('invalid')).toBeDefined();
+    expect(w.find(`nldd-validation-item[id="${veld().attributes('unmet')}"]`).text()).toBe('De klok gaat niet terug.');
+    await veld().trigger('change', { detail: { value: '2026-12-01' } });
+    await submit(w, 'Zet klok');
+    expect(veld().attributes('invalid')).toBeUndefined();
+    expect(veld().attributes('unmet')).toBeUndefined();
   });
 
   it('empties the test setup only after the choice in the dialog, and then starts over at the work queue', async () => {

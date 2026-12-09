@@ -134,6 +134,7 @@ const zelf = () => binnen('zelf', () => inloggenApi.digid(nummer.value, naam.val
                 :value="wachtwoord"
                 required
                 :unmet="waarom && welke === 'stap' ? 'digid-stap-geweigerd' : undefined"
+                :invalid="(waarom && welke === 'stap') || undefined"
                 @input="wachtwoord = waarde($event)"
               ></nldd-password-field>
               <nldd-validation-list>
@@ -160,6 +161,7 @@ const zelf = () => binnen('zelf', () => inloggenApi.digid(nummer.value, naam.val
                   :accessible-label="bedrijf ? 'Testbedrijf' : 'Testpersoon'"
                   required
                   :unmet="waarom && welke === 'testpersoon' ? 'digid-testpersoon-geweigerd' : undefined"
+                  :invalid="(waarom && welke === 'testpersoon') || undefined"
                 >
                   <select :value="gekozen" @change="gekozen = waarde($event)">
                     <option v-for="p in aanvragers" :key="p.sub" :value="p.identiteit">
@@ -196,6 +198,7 @@ const zelf = () => binnen('zelf', () => inloggenApi.digid(nummer.value, naam.val
                 required
                 :maxlength="identiteit.cijfers ?? 64"
                 :unmet="waarom && welke === 'zelf' ? 'digid-nummer-geweigerd' : undefined"
+                :invalid="(waarom && welke === 'zelf') || undefined"
                 @input="nummer = waarde($event)"
               ></nldd-text-field>
               <nldd-validation-list>

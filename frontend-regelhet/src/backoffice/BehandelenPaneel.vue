@@ -628,6 +628,8 @@ const kanVerder = computed(() => {
 });
 /** On to the summary, once the findings hold what the decision needs. */
 function verder() {
+  // Enter in a field submits the form also while it shows no button.
+  if (!kanVerder.value) return;
   if (bevindingenCompleet()) void naarSamenvatting();
 }
 /**
@@ -636,6 +638,8 @@ function verder() {
  * says what is still missing.
  */
 function neemDirect() {
+  // Enter in a field submits the form also while it shows no button, as for a handler who may not decide.
+  if (!kanBeslissen.value) return;
   if (!bevindingenCompleet()) return;
   if (!voorvertoning.value?.voorlopig || voorvertoningFout.value) {
     nogNiet.value = 'Er is nog geen uitkomst om te besluiten. Kijk hierboven waarom.';
@@ -1026,7 +1030,11 @@ async function beslissen() {
               @submit="neemDirect"
               >
               <!-- 2. The findings that ask an answer. -->
-              <nldd-form-section v-if="velden.length" data-deel="bevindingen" :text="velden.length === 1 ? 'Nog te beantwoorden' : 'Te beantwoorden'">
+              <!-- A heading, not a form section: SpecFormulier puts each group of findings in a section of its own. -->
+              <div v-if="velden.length" data-deel="bevindingen">
+                <nldd-spacer size="24"></nldd-spacer>
+                <nldd-title heading-level="3" size="display-5" :text="velden.length === 1 ? 'Nog te beantwoorden' : 'Te beantwoorden'"></nldd-title>
+                <nldd-spacer size="8"></nldd-spacer>
                 <SpecFormulier
                   :velden="velden"
                   :waarden="bevindingen"
@@ -1036,7 +1044,7 @@ async function beslissen() {
                   oordeel
                   @zet="(n, v) => (bevindingen[n] = v)"
                 />
-              </nldd-form-section>
+              </div>
 
               <!-- 3. Folded shut: what the system fills, and where the findings come from. -->
               <div data-deel="systeem">

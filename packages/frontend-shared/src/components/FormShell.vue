@@ -11,7 +11,9 @@
 // control in `unmet`, with an nldd-validation-item of that id under it; once
 // `onSubmit` is done (a promise it returns is awaited, so a refusal of the
 // server counts too) the shell marks those controls invalid and moves focus
-// to the first (formErrors.ts).
+// to the first (formErrors.ts). The shell only sets that mark; a control
+// binds `invalid` to the same error as well, so the mark goes once the error
+// does (VeldInvoer.vue does both).
 //
 // The button is never disabled. A form that waits for the server shows it
 // loading, which blocks a second click; a form that cannot go yet says why at

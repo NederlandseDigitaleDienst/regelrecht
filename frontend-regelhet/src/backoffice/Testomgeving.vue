@@ -105,7 +105,7 @@ const LEGEN_UITLEG =
                 <!-- A day the server refuses, it says why at the field. -->
                 <FormShell submit-text="Zet klok" @submit="zet">
                   <nldd-form-field label="Nieuwe datum">
-                    <nldd-date-field :value="datum" required :unmet="melding ? 'klok-geweigerd' : undefined" @change="lees"></nldd-date-field>
+                    <nldd-date-field :value="datum" required :unmet="melding ? 'klok-geweigerd' : undefined" :invalid="!!melding || undefined" @change="lees"></nldd-date-field>
                     <nldd-validation-list>
                       <nldd-validation-item v-if="melding" id="klok-geweigerd">{{ melding }}</nldd-validation-item>
                     </nldd-validation-list>
