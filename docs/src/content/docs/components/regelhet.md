@@ -147,7 +147,7 @@ An admin empties the test environment with `POST /api/backoffice/testomgeving/le
 
 ## Behind the PoC portal
 
-RegelHet runs as the unpublished ZAD component `regelhet` and is reached only through the [PoC portal](/components/poc-portal), at `poc.regelrecht.rijks.app/regelhet/`, behind that PoC's password. The portal forwards the path unchanged, so the server serves itself under the prefix in `REGELHET_BASE_PATH` (`/` by default, `/regelhet/` in the image). It mounts its routes there, sends the logout back to it, and scopes the session cookie to it, so the other PoCs on the host never receive that cookie. The screens are built with the same prefix (`POC_BASE`); every call to the server goes through `src/gedeeld/basis.ts`. The image runs one process for both sides (`REGELHET_SURFACE=all`) in test mode, so whatever a visitor records is gone at the next deploy.
+RegelHet runs as the unpublished ZAD component `regelhet` and is reached only through the [PoC portal](/components/poc-portal), at `/regelhet/` on `poc.regelrecht.rijks.app`, behind that PoC's password. The portal forwards the path unchanged, so the server serves itself under the prefix in `REGELHET_BASE_PATH` (`/` by default, `/regelhet/` in the image). It mounts its routes there, sends the logout back to it, and scopes the session cookie to it, so the other PoCs on the host never receive that cookie. The screens are built with the same prefix (`POC_BASE`); every call to the server goes through `src/gedeeld/basis.ts`. The image runs one process for both sides (`REGELHET_SURFACE=all`) in test mode, so whatever a visitor records is gone at the next deploy.
 
 ## Running it locally
 
