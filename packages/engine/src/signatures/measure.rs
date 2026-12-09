@@ -119,11 +119,13 @@ impl Possible {
 
     /// These measures and no other.
     pub fn of(measures: &[Measure]) -> Possible {
+        // One bit per measure, so the sum of the bits is the set.
         let bits = Measure::ALL
             .iter()
             .enumerate()
             .filter(|(_, measure)| measures.contains(measure))
-            .fold(0, |bits, (index, _)| bits | (1 << index));
+            .map(|(index, _)| 1 << index)
+            .sum();
         Possible(bits)
     }
 

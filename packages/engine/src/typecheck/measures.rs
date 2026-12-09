@@ -44,8 +44,8 @@ pub(super) struct Measured {
     /// A number the rulework writes out above [`LARGEST_LIKELY_RATIO`].
     large: bool,
     /// The measures the number can have, where an operation gave it and
-    /// `measure` is not known: days times a field of a record is in days or
-    /// an amount.
+    /// they are not all of them: days times a field of a record is in days
+    /// or an amount. Where `measure` is known it is the only one.
     among: Option<Possible>,
     /// What the expression shows about its decimals (rule P1).
     pub(super) shown: Shown,
@@ -146,8 +146,10 @@ impl Measured {
     fn quantity(self) -> Quantity {
         match self.among {
             _ if self.zero => Quantity::zero(),
-            Some(among) if self.measure.is_none() => Quantity::among(among),
-            _ => Quantity::of(self.measure),
+            // What an operation gave: one of these, which is `measure`
+            // where that is known.
+            Some(among) => Quantity::among(among),
+            None => Quantity::of(self.measure),
         }
     }
 
