@@ -12,6 +12,7 @@ use axum::http::{Method, Request, StatusCode};
 use http_body_util::BodyExt;
 use regelrecht_regelhet::app;
 use regelrecht_regelhet::config::{Config, DEFAULT_PORT};
+use regelrecht_regelhet::service::HeavyWork;
 use regelrecht_regelhet::surface::Surface;
 use serde_json::{Value, json};
 use tower::ServiceExt;
@@ -41,6 +42,7 @@ pub fn config_on(surface: Surface) -> Config {
         accent: None,
         title: None,
         https: false,
+        heavy: HeavyWork::default(),
     }
 }
 
@@ -242,6 +244,29 @@ pub async fn decide(app: &Router, body: Value) -> Value {
         .await;
     assert_eq!(status, StatusCode::OK, "{besluit}");
     besluit["besluit"].clone()
+}
+
+/// The fact of the fixture an external party records for an application.
+pub const INSPECTION: &str = "fictieve_kaartwet#4#keuring_uitgevoerd";
+
+/// The admin enters the inspection of the application `application` in the
+/// admin panel; the answer is the record, in the inspection service's
+/// chronicle.
+pub async fn inspection_entered(app: &Router, application: &str) -> Value {
+    let (status, inspection) = admin(app)
+        .await
+        .post(
+            "/api/backoffice/beheer/vastleggingen",
+            json!({
+                "cel": KEURINGSDIENST,
+                "feit": INSPECTION,
+                "velden": { "geschikt": true },
+                "verwijst_naar": application,
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{inspection}");
+    inspection
 }
 
 /// Every record id anywhere in `v`, also inside a longer string: the

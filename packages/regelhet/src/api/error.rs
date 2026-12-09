@@ -72,6 +72,9 @@ impl From<ServiceError> for ApiError {
             }
             ServiceError::UnknownCell(_) => StatusCode::NOT_FOUND,
             ServiceError::KeyReused(_) | ServiceError::Busy => StatusCode::CONFLICT,
+            // Not the request's fault and not a failure: the same request
+            // goes through once an earlier heavy evaluation has finished.
+            ServiceError::AtCapacity => StatusCode::SERVICE_UNAVAILABLE,
             ServiceError::Store(StoreError::Conflict { .. } | StoreError::Reset { .. }) => {
                 StatusCode::CONFLICT
             }
@@ -125,5 +128,11 @@ mod tests {
                 .as_str()
                 .is_some_and(|f| f.starts_with("refused: "))
         );
+    }
+
+    #[test]
+    fn a_server_at_capacity_answers_503() {
+        let e = ApiError::from(ServiceError::AtCapacity);
+        assert_eq!(e.status(), StatusCode::SERVICE_UNAVAILABLE);
     }
 }

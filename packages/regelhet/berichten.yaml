@@ -1,0 +1,155 @@
+---
+# De templates van de berichten van dit RegelHet aan de burger, bij de
+# fictieve gemeente Wilgendaal (BERICHTEN.md). Wat een bericht
+# zegt, volgt uit het uitvoeren van de wet: een besluit toont de outputs van
+# het besluit en elke output van elke hook die op zijn stage BEKENDMAKING
+# vuurt. Een template geeft elke output alleen een plek: het NLDD-element, de
+# kop en de vaste woorden, en per waarde van een output een zin. Het rekent
+# niet en bevat geen juridische kennis. De server leest dit bestand met
+# src/berichten.rs van de poc-crate en weigert de templates als een besluit
+# dat bekendgemaakt wordt er geen heeft, als een output die er moet staan geen
+# plek heeft, of als een plek een output noemt die de wet niet kent.
+#
+# Per template:
+# - `besluit`, `indiening` of `feit`: de vastlegging waar het bij hoort. Een
+#   bericht bij een indiening gaat alleen als een output van een hook op die
+#   indiening dat zegt (`volgt_uit`), zoals het beleid.
+# - `titel` of `onderwerp` (een zin per waarde van een output), de
+#   `geadresseerde` (velden van de vastlegging of haar indiening), de
+#   `ondertekenaar` (een rol uit de huisstijl), het `kanaal` (de output die de
+#   weg noemt), `aanhef` en `slot`.
+# - `delen`, in de volgorde van de brief: per deel welke output het toont
+#   (`toont`, een of meer), met welk NLDD-element (`nldd`), onder welke kop
+#   (`kop`), met welke woorden (`tekst`, een zin of een zin per waarde, met
+#   outputs tussen accolades) en, voor de motivering, de keten van het
+#   besluit (`uit: keten`). Dat deel noemt geen output: de motivering
+#   "wordt vermeld bij de bekendmaking" (Awb 3:47, eerste lid; bij de
+#   beslissing op bezwaar 7:12, eerste lid), en dat is een plicht, geen
+#   waarde. Een output die `null` is, laat zijn deel weg; een lege zin bij
+#   een waarde ook.
+#
+templates:
+  # Het besluit op de aanvraag, toekenning en afwijzing op één template.
+  - id: beschikking
+    naam: beschikking
+    besluit: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49
+    titel: Besluit op uw aanvraag om een gehandicaptenparkeerkaart
+    onderwerp:
+      toont: gehandicaptenparkeerkaart_verstrekt
+      tekst:
+        'true': U krijgt een gehandicaptenparkeerkaart
+        'false': U krijgt geen gehandicaptenparkeerkaart
+    geadresseerde: [naam_aanvrager, adres_aanvrager]
+    ondertekenaar: beslisser
+    kanaal: wijze_van_toezending
+    aanhef: Geachte heer of mevrouw,
+    delen:
+      - toont: gehandicaptenparkeerkaart_verstrekt
+        nldd: nldd-box
+        kop: Ons besluit
+        tekst:
+          'true': Wij verstrekken u een gehandicaptenparkeerkaart. De kaart is geldig tot en met {kaart_geldig_tot}.
+          'false': Wij wijzen uw aanvraag om een gehandicaptenparkeerkaart af.
+      - toont: kaart_vermeldt_bestuurder
+        nldd: nldd-text
+        tekst:
+          'true': De kaart is voor u als bestuurder van de auto.
+          'false': ''
+      - toont: kaart_vermeldt_passagier
+        nldd: nldd-text
+        tekst:
+          'true': De kaart is voor u als passagier.
+          'false': ''
+      - {uit: keten, nldd: nldd-rich-text, kop: Waarom wij zo besluiten}
+      - {toont: wettelijk_voorschrift, nldd: nldd-list, kop: Grondslag}
+      - {toont: namens_bestuursorgaan, nldd: nldd-text, tekst: 'Namens {namens_bestuursorgaan}'}
+      - toont: rechtsmiddel
+        nldd: nldd-box
+        kop: Bent u het niet eens met dit besluit?
+        tekst:
+          BEZWAAR: >-
+            U kunt bezwaar maken. Dat kan {rechtsmiddel_door}, bij
+            {rechtsmiddel_bij}, uiterlijk op {termijn_einddatum}.
+          BEROEP: >-
+            U kunt beroep instellen. Dat kan {rechtsmiddel_door}, bij
+            {rechtsmiddel_bij}, uiterlijk op {termijn_einddatum}.
+    slot: Met vriendelijke groet,
+
+  # De beslissing op bezwaar (Awb 7:11), met de drie uitkomsten op één
+  # template.
+  - id: beslissing_op_bezwaar
+    naam: beslissing op bezwaar
+    besluit: algemene_wet_bestuursrecht#7:11
+    titel: Beslissing op uw bezwaar
+    onderwerp:
+      toont: bestreden_besluit_herroepen
+      tekst:
+        'true': Uw bezwaar is gegrond
+        'false': Wij herroepen ons besluit niet
+    geadresseerde: [naam_indiener, adres_indiener]
+    ondertekenaar: beslisser
+    kanaal: wijze_van_toezending
+    aanhef: Geachte heer of mevrouw,
+    delen:
+      - toont: bezwaar_ontvankelijk
+        nldd: nldd-box
+        kop: Onze beslissing
+        tekst:
+          'true': Wij hebben uw bezwaar in behandeling genomen.
+          'false': Wij verklaren uw bezwaar niet-ontvankelijk.
+      - toont: heroverweging_geeft_aanleiding
+        nldd: nldd-text
+        tekst:
+          'true': Wij hebben ons besluit opnieuw bekeken, en dat geeft aanleiding het te herzien.
+          'false': Wij hebben ons besluit opnieuw bekeken, en dat geeft geen aanleiding het te herzien.
+      - toont: bestreden_besluit_herroepen
+        nldd: nldd-text
+        tekst:
+          'true': Wij herroepen ons besluit.
+          'false': Ons besluit blijft zoals het was.
+      - {toont: nieuw_besluit, nldd: nldd-list, kop: Ons nieuwe besluit}
+      - {uit: keten, nldd: nldd-rich-text, kop: Waarom wij zo beslissen}
+      - toont: grond_afzien_van_horen_vermelden
+        nldd: nldd-text
+        kop: Waarom wij u niet hebben gehoord
+        tekst: '{grond_afzien_van_horen_vermelden}'
+      - {toont: wettelijk_voorschrift, nldd: nldd-list, kop: Grondslag}
+      - {toont: namens_bestuursorgaan, nldd: nldd-text, tekst: 'Namens {namens_bestuursorgaan}'}
+      - toont: rechtsmiddel
+        nldd: nldd-box
+        kop: Bent u het niet eens met deze beslissing?
+        tekst:
+          BEZWAAR: >-
+            U kunt bezwaar maken. Dat kan {rechtsmiddel_door}, bij
+            {rechtsmiddel_bij}, uiterlijk op {termijn_einddatum}.
+          BEROEP: >-
+            U kunt beroep instellen. Dat kan {rechtsmiddel_door}, bij
+            {rechtsmiddel_bij}, uiterlijk op {termijn_einddatum}.
+    slot: Met vriendelijke groet,
+
+  # De ontvangstbevestiging van de aanvraag. De wet eist haar in een portaal
+  # niet (Awb 2:17, eerste lid, onder a); het beleid van de gemeente kiest
+  # haar (`ontvangst_bevestigen`).
+  - id: ontvangstbevestiging
+    naam: ontvangstbevestiging
+    indiening: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49
+    volgt_uit: ontvangst_bevestigen
+    titel: Wij hebben uw aanvraag ontvangen
+    geadresseerde: [naam_aanvrager, adres_aanvrager]
+    ondertekenaar: behandelaar
+    kanaal: wijze_van_bevestiging
+    aanhef: Geachte heer of mevrouw,
+    delen:
+      - toont: dagtekening
+        nldd: nldd-text
+        tekst: Op {dagtekening} ontvingen wij uw aanvraag om een gehandicaptenparkeerkaart.
+      - toont: redelijke_beslistermijn_einddatum
+        nldd: nldd-box
+        kop: Wanneer wij beslissen
+        tekst: Wij beslissen uiterlijk op {redelijke_beslistermijn_einddatum}.
+      - toont: aanvraag_bevat_wat_artikel_4_2_eist
+        nldd: nldd-text
+        tekst:
+          'true': Uw aanvraag is compleet.
+          'false': Uw aanvraag is nog niet compleet.
+    slot: Met vriendelijke groet,

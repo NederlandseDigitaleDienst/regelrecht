@@ -1,7 +1,9 @@
 ---
 # FICTIEF. Een kaart op aanvraag, voor wie in de gemeente woont. Geen tekst
-# van een wet.
-$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.17/schema/v0.8.17/schema.json
+# van een wet. Artikel 3 en 4 laten de gemeente een keuring vragen aan een
+# andere instantie, artikel 5 laat haar een verstrekte kaart bestellen en
+# daarna overhandigen (requires, when en after; RFC-060 en RFC-061).
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.27/schema/v0.8.27/schema.json
 $id: fictieve_kaartwet
 name: Fictieve kaartwet
 regulatory_layer: WET
@@ -92,3 +94,99 @@ articles:
           - name: balie
             type: string
             description: De balie waar de kaart is uitgereikt.
+
+  - number: '3'
+    url: https://example.invalid/fictieve_kaartwet#3
+    text: >-
+      FICTIEF. Komt een aanvraag binnen, dan vraagt de gemeente de
+      keuringsdienst om de keuring van artikel 4, tenzij de aanvrager op
+      papier aanvroeg.
+    machine_readable:
+      hooks:
+        - hook_point: post_actions
+          applies_to:
+            submission: AANVRAAG
+            established_by: fictieve_kaartwet#1
+      requires:
+        - fact: fictieve_kaartwet#4#keuring_uitgevoerd
+          when: $keuring_vragen
+      execution:
+        parameters:
+          - name: bsn_aanvrager
+            type: string
+          - name: ingediend_op_papier
+            type: boolean
+            nullable: true
+            required: false
+        output:
+          - name: keuring_vragen
+            type: boolean
+        actions:
+          - output: keuring_vragen
+            value:
+              operation: NOT
+              value: {operation: EQUALS, subject: $ingediend_op_papier, value: true}
+
+  - number: '4'
+    url: https://example.invalid/fictieve_kaartwet#4
+    text: >-
+      FICTIEF. De keuringsdienst keurt de aanvrager en legt vast of hij
+      geschikt is.
+    machine_readable:
+      requires:
+        - fact: keuring_uitgevoerd
+          description: Dat de keuringsdienst de aanvrager keurde, en met welke uitslag.
+          competent_authority:
+            - name: Fictieve keuringsdienst
+          parameters:
+            - bsn_aanvrager
+            - geschikt
+      execution:
+        parameters:
+          - name: bsn_aanvrager
+            type: string
+            description: Wie gekeurd is.
+          - name: geschikt
+            type: boolean
+            description: Of de aanvrager geschikt is.
+
+  - number: '5'
+    url: https://example.invalid/fictieve_kaartwet#5
+    text: >-
+      FICTIEF. 1 Verstrekt de gemeente een kaart, dan bestelt zij die. 2 Is de
+      kaart besteld, dan overhandigt de gemeente haar aan de aanvrager.
+    machine_readable:
+      hooks:
+        - hook_point: post_actions
+          applies_to:
+            legal_character: BESCHIKKING
+            stage: BESLUIT
+            basis: fictieve_kaartwet#1
+      requires:
+        - fact: kaart_besteld
+          description: Dat de gemeente de verstrekte kaart bestelde (lid 1).
+          parameters: [besluit_datum]
+          competent_authority:
+            - name: Fictieve gemeente
+          when: $kaart_bestellen
+        - fact: kaart_overhandigd
+          description: Dat de gemeente de bestelde kaart overhandigde (lid 2).
+          parameters: [besluit_datum]
+          competent_authority:
+            - name: Fictieve gemeente
+          when: $kaart_bestellen
+          after: kaart_besteld
+      execution:
+        parameters:
+          - name: besluit_datum
+            type: date
+            description: De dag van het besluit dat de kaart verstrekt.
+          - name: kaart_verstrekt
+            type: boolean
+            description: Of het besluit de kaart verstrekt.
+        output:
+          - name: kaart_bestellen
+            type: boolean
+        actions:
+          - output: kaart_bestellen
+            value: $kaart_verstrekt

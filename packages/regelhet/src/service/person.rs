@@ -98,11 +98,7 @@ impl Service {
     /// When the store fails.
     pub async fn seen_by_executor(&self) -> Result<BTreeSet<String>, ServiceError> {
         let stored = self.store.load(self.executor()).await?;
-        Ok(stored
-            .into_grams()
-            .into_iter()
-            .flat_map(|g| std::iter::once(g.id).chain(g.received.map(|r| r.id)))
-            .collect())
+        Ok(crate::table::seen(&stored.into_grams()))
     }
 
     /// The ids of every record in the cells for which `include` holds.

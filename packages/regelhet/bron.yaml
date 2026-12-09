@@ -10,10 +10,14 @@
 # regelwerken van de casus komen uit het corpus van de poc, zonder kopie. Uit
 # de map met casussen komt alleen deze ene. De wetten en regelingen van het
 # Rijk komen uit het regelrecht-corpus, het beleid van Wilgendaal en de
-# cellen uit het corpus van de poc. Alleen de UI-beschrijving is van dit
-# component zelf.
+# cellen uit het corpus van de poc. Alleen de UI-beschrijving en de berichten
+# zijn van dit component zelf.
 repo_root: ../..
 ui_spec: packages/regelhet/ui_spec.yaml
+# De templates van de berichten aan de burger en de huisstijl van de
+# gemeente (BERICHTEN.md).
+berichten: packages/regelhet/berichten.yaml
+berichtteksten: packages/regelhet/berichtteksten.yaml
 directories:
   casussen/gehandicaptenparkeerkaart.yaml: packages/poc-chronolexografie/corpus/casussen/gehandicaptenparkeerkaart.yaml
   casussen/gehandicaptenparkeerkaart: packages/poc-chronolexografie/corpus/casussen/gehandicaptenparkeerkaart

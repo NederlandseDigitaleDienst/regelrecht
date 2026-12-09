@@ -41,6 +41,9 @@ const ROUTES: &[(Group, &str, &str)] = &[
     (Group::Shared, "GET", "/api/ik"),
     (Group::Citizen, "GET", "/auth/simulatie"),
     (Group::Citizen, "GET", "/api/dossier"),
+    (Group::Citizen, "GET", "/api/dossier/waarom/x"),
+    (Group::Citizen, "GET", "/api/dossier/uitkomsten/x"),
+    (Group::Citizen, "GET", "/api/dossier/tijdlijn/x"),
     (Group::Citizen, "POST", "/api/indieningen"),
     (Group::Citizen, "POST", "/api/formulier/systeem"),
     (
@@ -49,8 +52,42 @@ const ROUTES: &[(Group, &str, &str)] = &[
         "/api/backoffice/cellen/fictieve_gemeente/kroniek",
     ),
     (Group::Backoffice, "GET", "/api/backoffice/werkvoorraad"),
+    (Group::Backoffice, "GET", "/api/backoffice/open-werk"),
+    (Group::Backoffice, "GET", "/api/backoffice/waarom/x"),
+    (Group::Backoffice, "GET", "/api/backoffice/uitkomsten/x"),
+    (Group::Backoffice, "GET", "/api/backoffice/tabellen/x"),
+    (Group::Backoffice, "GET", "/api/backoffice/tijdlijn/x"),
+    (Group::Backoffice, "POST", "/api/backoffice/voorvertoning"),
+    (Group::Backoffice, "POST", "/api/backoffice/vastleggingen"),
+    (Group::Backoffice, "POST", "/api/backoffice/toezendingen"),
     (Group::Backoffice, "POST", "/api/backoffice/besluiten"),
     (Group::Backoffice, "PUT", "/api/backoffice/klok"),
+    (
+        Group::Backoffice,
+        "POST",
+        "/api/backoffice/testomgeving/leegmaken",
+    ),
+    (Group::Backoffice, "GET", "/api/backoffice/beheer/partijen"),
+    (
+        Group::Backoffice,
+        "POST",
+        "/api/backoffice/beheer/vastleggingen",
+    ),
+    (
+        Group::Backoffice,
+        "POST",
+        "/api/backoffice/beheer/voorvertoning",
+    ),
+    (
+        Group::Backoffice,
+        "POST",
+        "/api/backoffice/beheer/besluiten",
+    ),
+    (
+        Group::Backoffice,
+        "POST",
+        "/api/backoffice/beheer/toezendingen",
+    ),
 ];
 
 /// Whether `surface` registers the routes of `group`.

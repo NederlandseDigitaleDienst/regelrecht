@@ -145,15 +145,17 @@ async fn an_application_is_decided_and_lands_in_the_dossier_and_out_of_the_work_
         json!(true)
     );
     assert_eq!(besluit["besluit"]["recorded_on"], json!("2026-03-09"));
-    assert_eq!(head(&app).await, 2);
+    // The application, the decision, and the order of the card the
+    // municipality's system recorded with it.
+    assert_eq!(head(&app).await, 3);
     let (_, werk) = lezer.get("/api/backoffice/werkvoorraad").await;
     assert!(!werk.to_string().contains(&op), "{werk}");
 
-    // Anna's dossier: her application and the decision on it, and what the
-    // kern says of them.
+    // Anna's dossier: her application, the decision on it and the order of
+    // her card, and what the kern says of them.
     let (status, dossier) = citizen(&app, "anna", ANNA).await.get("/api/dossier").await;
     assert_eq!(status, StatusCode::OK, "{dossier}");
-    assert_eq!(dossier["grammen"].as_array().unwrap().len(), 2, "{dossier}");
+    assert_eq!(dossier["grammen"].as_array().unwrap().len(), 3, "{dossier}");
     assert!(dossier["stand"].is_object(), "{dossier}");
     let keys: Vec<&String> = dossier.as_object().unwrap().keys().collect();
     assert_eq!(keys, ["grammen", "stand"]);
