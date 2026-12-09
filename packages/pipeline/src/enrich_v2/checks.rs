@@ -548,6 +548,12 @@ pub const AVAILABLE_OPERATIONS: &[(&str, &[&str])] = &[
         &["datum optellen", "date add", "termijn optellen bij"],
     ),
     ("AGE", &["leeftijd berekenen", "leeftijd op", "age"]),
+    // "percentage van" is deliberately absent: "het percentage van de korting"
+    // names the share itself, not the taking of a share of a number.
+    (
+        "PERCENTAGE_OF",
+        &["procent van", "percent van", "percentage of"],
+    ),
     (
         "DAY_OF_WEEK",
         &["dag van de week", "day of week", "weekdag"],
@@ -3095,10 +3101,21 @@ pub fn override_targets(doc: &Value, corpus_root: Option<&Path>) -> Vec<Finding>
 /// checks this; across a law boundary `resolver.rs` checks nothing, which is
 /// why the failure is silent rather than loud.
 ///
-/// Measured cost of the silence: the zorgtoeslag counts in eurocent 42 times
-/// and the Awir in euro 67 times, and the same person on the same income comes
-/// out at € 827,63 or € 1.550,46 depending on which convention wins. Nothing
-/// warns.
+/// Measured cost of the silence, before RFC-055: the zorgtoeslag counted in
+/// eurocent 42 times and the Awir in euro 67 times, and the same person on the
+/// same income came out at € 827,63 or € 1.550,46 depending on which
+/// convention won. Nothing warned.
+///
+/// Schema v0.9.0 ended that case: money is the type `amount`, counted in
+/// eurocents, and the units `euro` and `eurocent` are gone. What is left to
+/// compare is the unit of a `number` (`months` against `years`, `ratio`
+/// against `percentage`), plus the money units an older file may still carry.
+/// The engine's rule U1 compares the same thing, and `just validate` runs it
+/// with the corpus at hand. This check stays because the enrichment's type
+/// gate runs the checker on one law alone (`check_law_alone` in `enrich.rs`),
+/// where U1 cannot see the other side of a binding, and keeps only findings
+/// that refuse the law, which U1 does not yet do. Drop this check when that
+/// gate checks with the corpus.
 ///
 /// Says nothing when either side omits `unit`. A year number and a month index
 /// are properly dimensionless, and demanding a label there would train people
@@ -3540,7 +3557,9 @@ impl Report {
 ///
 /// RFC-023 lets a constant say what kind of quantity it is, and a bare number
 /// says nothing: `13.7` could be 13,7 percent or a multiplier of 13,7, and
-/// `3971900` could be cents or euros. Only numbers are asked: for a text, a
+/// `3971900` could be money or a count. Since RFC-055 the type is also what
+/// the engine's rule U1 reads: a bare number beside an amount in an `ADD` is
+/// refused. Only numbers are asked: for a text, a
 /// yes/no or a list, a missing type hides no factor.
 pub fn definitions_carry_a_type(doc: &Value) -> Vec<Finding> {
     let mut findings = Vec::new();
@@ -3562,11 +3581,12 @@ pub fn definitions_carry_a_type(doc: &Value) -> Vec<Finding> {
                 Some(&article),
                 format!(
                     "definition {name} is a number without a type. Add a type and, for a \
-                     quantity, a unit, and leave the value as it is: an amount is type amount \
-                     with unit eurocent, a share is type number with the unit that matches how \
-                     the value is written (ratio for 0-1, percentage for 0-100), a duration \
-                     carries years/months/weeks/days, and a plain count is type number \
-                     without a unit"
+                     quantity other than money, a unit, and leave the value as it is: an \
+                     amount is type amount without a unit, counted in eurocents; a share is \
+                     type number with the unit that matches how the value is written (ratio \
+                     where 1 is the whole, percentage in hundredths, taken of a number with \
+                     PERCENTAGE_OF); a duration carries years/months/weeks/days; and a plain \
+                     count is type number without a unit"
                 ),
             ));
         }
@@ -3698,6 +3718,10 @@ mod tests {
             })
             .collect();
         assert_eq!(reported, ["kaal", "zonder_type"]);
+        // Money has no unit since schema v0.9.0, so the advice names none.
+        let advice = &definitions_carry_a_type(&doc)[0].detail;
+        assert!(!advice.contains("unit eurocent"), "{advice}");
+        assert!(advice.contains("PERCENTAGE_OF"), "{advice}");
         assert!(
             definitions_carry_a_type(&doc)
                 .iter()
@@ -6107,6 +6131,31 @@ articles:
         assert_eq!(findings.len(), 1, "{findings:?}");
         assert!(
             findings[0].detail.contains("ROUND"),
+            "{}",
+            findings[0].detail
+        );
+    }
+
+    #[test]
+    fn a_marking_that_asks_for_a_percentage_of_an_amount_is_flagged() {
+        // Schema v0.9.0 has PERCENTAGE_OF, so "21 procent van het bedrag" is
+        // an operation and no longer a reason for a marking.
+        let yaml = r#"
+articles:
+  - number: '1'
+    text: De korting bedraagt 21 procent van het bedrag.
+    machine_readable:
+      markings:
+        - about: 21 procent van het bedrag
+          resolution: operation
+          target: [korting]
+          legal_text_excerpt: De korting bedraagt 21 procent van het bedrag.
+"#;
+        let doc: Value = serde_yaml_ng::from_str(yaml).unwrap();
+        let findings = marking_discipline(&doc, "De korting bedraagt 21 procent van het bedrag.");
+        assert_eq!(findings.len(), 1, "{findings:?}");
+        assert!(
+            findings[0].detail.contains("PERCENTAGE_OF"),
             "{}",
             findings[0].detail
         );
