@@ -322,6 +322,25 @@ that did not finish the law as one window of a walk and queues the next one
 for the whole law, and it marks the law `enriched` when a run reports the walk
 finished. A request for articles is neither.
 
+Runs on different articles of one regelwerk in one traject go side by side,
+whichever model runs them; a run for the whole regelwerk, or one that shares an
+article with a run already going, waits. `Scope::overlap` decides what two
+scopes share, with an article covering what the harvest hung under it, and
+`job_queue::traject_enrich_overlap` checks a new request against the runs of
+that regelwerk in that traject under an advisory lock. The proposals of two
+runs on different articles are reviewed and taken over article by article,
+each spliced into the regelwerk as it is at that moment; only a run whose
+result could not be split into articles delivers one task for the whole
+regelwerk, and taking that over replaces the file. Runs that finish side by
+side write their [kept proposals](#kept-proposals) one after the other
+(`kept_proposals::lock`). A run that finishes later can keep a draft for an
+article another run has just delivered, as a run started after that one
+could already; the next run of that article then gets the draft beside its
+text. The
+unique index `idx_unique_active_enrich_job` leaves a request for articles
+alone and still refuses a second run for the whole law with the same provider,
+which the corpus-wide lane and the follow-up jobs rely on.
+
 A request for articles gets the binding gate as soon as it has written,
 wherever the walk over the law stands. The gate asks two things. Inside the
 requested articles a reference to nothing is a defect once the walk has

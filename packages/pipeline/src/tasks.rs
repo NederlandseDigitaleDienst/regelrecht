@@ -147,6 +147,11 @@ pub struct RunningTaskJob {
     /// When a member asked to stop the job; set on a job that is still
     /// winding down.
     pub cancel_requested_at: Option<DateTime<Utc>>,
+    /// The articles an enrichment was asked for; `None` for an enrichment of
+    /// the whole law and for every other kind of job. The editor reads it to
+    /// tell which articles are busy, since runs on different articles of one
+    /// law go side by side.
+    pub articles: Option<Vec<String>>,
 }
 
 /// Lopende (pending/processing) taak-flow-jobs van een account, nieuwste
@@ -162,7 +167,12 @@ pub async fn list_running_task_jobs_for_account(
                 COALESCE(payload->>'target_path', payload->>'filename') AS target_path, \
                 status, created_at, attempts, max_attempts, \
                 CASE WHEN status = 'processing' THEN progress END AS activity, \
-                cancel_requested_at \
+                cancel_requested_at, \
+                CASE WHEN job_type = 'enrich' \
+                      AND payload->'request'->'scope'->>'kind' = 'articles' \
+                     THEN ARRAY(SELECT jsonb_array_elements_text( \
+                              payload->'request'->'scope'->'articles')) \
+                END AS articles \
          FROM jobs \
          WHERE job_type IN ('enrich', 'document_convert', 'law_convert', 'traject_harvest') \
            AND status IN ('pending', 'processing') \

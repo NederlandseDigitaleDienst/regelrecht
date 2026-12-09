@@ -2284,6 +2284,7 @@ pub async fn finish_enrich_task_job(
     // handing to a later run when this run's result stands.
     let kept_file = match (payload.traject_id, new_law) {
         (Some(traject_id), false) => {
+            crate::kept_proposals::lock(&mut tx, traject_id, &payload.law_id).await?;
             if let Some(delivered) = &delivered {
                 crate::kept_proposals::forget(&mut tx, traject_id, &payload.law_id, delivered)
                     .await?;

@@ -15,7 +15,7 @@ use uuid::Uuid;
 
 use regelrecht_pipeline::enrich_v2::kept::{KEPT_FILE, KeptProposals};
 use regelrecht_pipeline::enrich_v2::request::{
-    EnrichRequest as PipelineRequest, Recipe, entries_of,
+    EnrichRequest as PipelineRequest, Overlap, Recipe, Scope, entries_of,
 };
 use regelrecht_pipeline::enrich_v2::stelsel::{Consumer, STELSEL_FILE, StelselContext};
 use regelrecht_pipeline::job_queue::{self, CreateJobRequest};
@@ -119,6 +119,36 @@ fn scoped_request(articles: Vec<String>, yaml: &str) -> Result<PipelineRequest, 
         )));
     }
     Ok(request)
+}
+
+/// The refusal when the unique index finds a second run for the whole law.
+const ALREADY_RUNNING: &str = "Er loopt al een verrijking voor dit regelwerk.";
+
+/// Why a request has to wait for a run already going in the traject, or
+/// `None` when nothing is in the way. The editor shows this text as it is.
+fn overlap_refusal(overlap: &Overlap, scope: &Scope) -> Option<String> {
+    match overlap {
+        Overlap::None => None,
+        Overlap::WholeLaw if scope.is_whole_law() => Some(format!(
+            "{ALREADY_RUNNING} Het hele regelwerk verrijken kan pas als die klaar is."
+        )),
+        Overlap::WholeLaw => Some(
+            "Er loopt al een verrijking van het hele regelwerk. Wacht tot die klaar is."
+                .to_string(),
+        ),
+        Overlap::Articles(articles) => {
+            let which = match articles.as_slice() {
+                [one] => format!("artikel {one}"),
+                [rest @ .., last] => format!("de artikelen {} en {last}", rest.join(", ")),
+                // `Overlap::Articles` is never empty; the arm only completes the match.
+                [] => return Some(ALREADY_RUNNING.to_string()),
+            };
+            Some(format!(
+                "Er loopt al een verrijking van {which}. Wacht tot die klaar is, of kies een \
+                 ander artikel."
+            ))
+        }
+    }
 }
 
 /// `request` with the recipe a user named.
@@ -413,24 +443,20 @@ pub async fn request_enrich(
         .with_priority(Priority::new(TASK_ENRICH_PRIORITY))
         .with_payload(payload_json)
         .with_max_attempts(3);
-    // One enrichment per regelwerk in a traject, whatever the model: the
-    // index below only refuses a second job for the same provider.
-    let already_running = || {
-        HandlerError::from((
-            StatusCode::CONFLICT,
-            "Er loopt al een verrijking voor dit regelwerk.".to_string(),
-        ))
-    };
-    if job_queue::traject_enrich_active(&mut tx, &law_id, &traject_ref)
-        .await
-        .map_err(internal("lopende verrijking opzoeken"))?
-    {
-        return Err(already_running());
+    // Two enrichments of a regelwerk in a traject may run side by side when
+    // they are about different articles, whatever the model; the index below
+    // only refuses a second job for the whole law with the same provider.
+    let overlap =
+        job_queue::traject_enrich_overlap(&mut tx, &law_id, &traject_ref, &payload.request.scope)
+            .await
+            .map_err(internal("lopende verrijking opzoeken"))?;
+    if let Some(message) = overlap_refusal(&overlap, &payload.request.scope) {
+        return Err(HandlerError::from((StatusCode::CONFLICT, message)));
     }
     let job = job_queue::create_enrich_job_if_not_exists(&mut *tx, req)
         .await
         .map_err(internal("enqueue enrich"))?
-        .ok_or_else(already_running)?;
+        .ok_or_else(|| HandlerError::from((StatusCode::CONFLICT, ALREADY_RUNNING.to_string())))?;
     tasks::insert_blob(&mut *tx, job.id, BlobKind::Input, &yaml_path, &yaml)
         .await
         .map_err(internal("input-blob opslaan"))?;
@@ -885,5 +911,36 @@ mod tests {
         assert!(normalize_bwb_id("BWBR00184-1").is_none());
         assert!(normalize_bwb_id("BWBR001845100000000000").is_none());
         assert!(normalize_bwb_id("wet_op_de_zorgtoeslag").is_none());
+    }
+
+    #[test]
+    fn nothing_in_the_way_is_no_refusal() {
+        assert_eq!(overlap_refusal(&Overlap::None, &Scope::default()), None);
+    }
+
+    #[test]
+    fn a_refusal_says_what_is_running() {
+        let article = Scope::Articles {
+            articles: vec!["5".to_string()],
+        };
+        assert_eq!(
+            overlap_refusal(&Overlap::WholeLaw, &article).as_deref(),
+            Some("Er loopt al een verrijking van het hele regelwerk. Wacht tot die klaar is.")
+        );
+        assert!(
+            overlap_refusal(&Overlap::WholeLaw, &Scope::default())
+                .is_some_and(|m| m.contains("Het hele regelwerk verrijken kan pas"))
+        );
+        assert_eq!(
+            overlap_refusal(&Overlap::Articles(vec!["5".to_string()]), &article).as_deref(),
+            Some(
+                "Er loopt al een verrijking van artikel 5. Wacht tot die klaar is, of kies een \
+                 ander artikel."
+            )
+        );
+        let three = Overlap::Articles(vec!["3".into(), "4".into(), "5".into()]);
+        assert!(overlap_refusal(&three, &article).is_some_and(|m| {
+            m.starts_with("Er loopt al een verrijking van de artikelen 3, 4 en 5.")
+        }));
     }
 }
