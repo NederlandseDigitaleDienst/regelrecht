@@ -3,7 +3,7 @@ import { mount } from '@vue/test-utils';
 import type { VueWrapper } from '@vue/test-utils';
 import EnrichSheet from './EnrichSheet.vue';
 
-type Request = (provider?: string, articles?: string[]) => Promise<{ alreadyRunning: boolean; tooMany: boolean }>;
+type Request = (provider?: string, articles?: string[]) => Promise<{ alreadyRunning: boolean; tooMany: boolean; refusal?: string }>;
 
 const started = { alreadyRunning: false, tooMany: false };
 
@@ -175,6 +175,18 @@ describe('EnrichSheet', () => {
 
     expect(errorText()).toContain(text);
     expect(w.emitted('requested')).toBeUndefined();
+  });
+
+  it('says which run is in the way when the server names it', async () => {
+    const refusal = 'Er loopt al een verrijking van artikel 3. Wacht tot die klaar is, of kies een ander artikel.';
+    const w = await openSheet(
+      '3',
+      vi.fn<Request>().mockResolvedValue({ alreadyRunning: true, tooMany: false, refusal }),
+    );
+
+    await submit(w);
+
+    expect(errorText()).toBe(refusal);
   });
 
   it('reports a failed request in the sheet', async () => {

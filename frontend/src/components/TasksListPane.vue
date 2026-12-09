@@ -245,14 +245,14 @@ async function enrichTogether(task: TaskRecord): Promise<void> {
   togetherBusy.value = true;
   detailError.value = null;
   try {
-    const { alreadyRunning, tooMany } = await requestEnrich(
+    const { alreadyRunning, tooMany, refusal } = await requestEnrich(
       props.trajectRef,
       lawId,
       task.payload?.provider || undefined,
       articles,
     );
     if (alreadyRunning) {
-      detailError.value = 'Er loopt al een verrijking voor dit regelwerk. Wacht tot die klaar is.';
+      detailError.value = refusal || 'Er loopt al een verrijking voor dit regelwerk. Wacht tot die klaar is.';
     } else if (tooMany) {
       detailError.value = 'Je hebt te veel verrijkingen tegelijk lopen. Wacht tot er een klaar is.';
     } else {

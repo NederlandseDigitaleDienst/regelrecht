@@ -20,7 +20,11 @@ const props = withDefaults(defineProps<{
    *  wet. Staat in de tekst omdat de knop naar dat artikel navigeert, en dat
    *  hoeft niet het artikel te zijn dat je nu open hebt. */
   reviewArticle?: string;
-  /** Er loopt een verrijking voor deze wet (pending of processing). */
+  /** The proposal is about another article than the open one, so it does not
+   *  stand in the way of enriching this one: the pane offers both. */
+  reviewElsewhere?: boolean;
+  /** A run is busy with this article (pending or processing): one for the
+   *  whole regelwerk, or one asked for this article. */
   enriching?: boolean;
   /** Verrijken is hier aan te vragen (of routeert naar login/traject). */
   canEnrich?: boolean;
@@ -38,6 +42,7 @@ const props = withDefaults(defineProps<{
 }>(), {
   reviewReady: false,
   reviewArticle: '',
+  reviewElsewhere: false,
   enriching: false,
   canEnrich: false,
   canWriteHere: false,
@@ -70,6 +75,17 @@ const onLoginTriggerPointerdown = inject('onLoginTriggerPointerdown', () => {});
 // verrijkt: dit artikel of het hele regelwerk. Het label noemt daarom geen van
 // beide. Toen de knop zelf de aanvraag deed en "dit artikel" suggereerde, kreeg
 // wie bij artikel 5 klikte taken terug voor artikel 3, 7 en 12.
+// A proposal ready elsewhere takes the pane, so a run busy with this article
+// would otherwise go unmentioned; the text says both.
+const reviewText = computed(() => {
+  const review = props.reviewArticle
+    ? `Beoordeel het voorstel voor artikel ${props.reviewArticle} en sla het op, of verwerp het.`
+    : 'Beoordeel de wijzigingen en sla ze op, of verwerp ze.';
+  return props.reviewElsewhere && props.enriching
+    ? `${review} Voor dit artikel maken we ook een voorstel.`
+    : review;
+});
+
 const actsHere = computed(() => !props.needs);
 const enrichLabel = computed(() => (actsHere.value ? 'Verrijken' : 'Dit regelwerk verrijken'));
 const IN_EEN_TRAJECT = 'Een voorstel komt in een traject te staan, want daar leg je wijzigingen vast.';
@@ -86,9 +102,7 @@ const emptyText = computed(() => {
     data-testid="review-ready"
     icon="ai"
     text="Er ligt een voorstel klaar"
-    :supporting-text="reviewArticle
-      ? `Beoordeel het voorstel voor artikel ${reviewArticle} en sla het op, of verwerp het.`
-      : 'Beoordeel de wijzigingen en sla ze op, of verwerp ze.'"
+    :supporting-text="reviewText"
   >
     <nldd-button
       slot="actions"
@@ -97,6 +111,19 @@ const emptyText = computed(() => {
       data-testid="review-btn"
       text="Beoordeel voorstel"
       @click="emit('review')"
+    ></nldd-button>
+    <!-- A proposal for another article does not hold this one up: runs on
+         different articles go side by side, and so do their reviews. -->
+    <nldd-button
+      v-if="reviewElsewhere && canEnrich && !enriching"
+      slot="actions"
+      appearance="secondary"
+      size="md"
+      start-icon="ai"
+      data-testid="enrich-btn"
+      :text="enrichLabel"
+      @click="emit('enrich', $event.currentTarget)"
+      @pointerdown.capture="onLoginTriggerPointerdown"
     ></nldd-button>
   </nldd-inline-dialog>
 

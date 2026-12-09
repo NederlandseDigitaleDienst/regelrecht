@@ -24,6 +24,8 @@ import { readerAction, readersOfArticle, type LawReader, type LawReaders } from 
 interface EnrichOutcome {
   alreadyRunning: boolean;
   tooMany: boolean;
+  /** The server's words for a 409: which run is in the way. */
+  refusal?: string;
 }
 
 /** A recipe a request names; without one the model is written and checked. */
@@ -188,13 +190,15 @@ async function submit(): Promise<void> {
     // The choice is only on screen while a check is possible; a choice made
     // before the reach changed does not ride along.
     const verify = canVerify.value && recipe.value === 'verify';
-    const { alreadyRunning, tooMany } = await props.request(
+    const { alreadyRunning, tooMany, refusal } = await props.request(
       provider.value || undefined,
       asked ? [asked] : undefined,
       ...(verify ? (['verify'] as const) : []),
     );
     if (alreadyRunning) {
-      error.value = 'Er loopt al een verrijking voor dit regelwerk. Wacht tot die klaar is.';
+      // The server names what is in the way (the whole regelwerk, or which
+      // article), since runs on different articles do go side by side.
+      error.value = refusal || 'Er loopt al een verrijking voor dit regelwerk. Wacht tot die klaar is.';
     } else if (tooMany) {
       error.value = 'Je hebt te veel verrijkingen tegelijk lopen. Wacht tot er een klaar is.';
     } else {

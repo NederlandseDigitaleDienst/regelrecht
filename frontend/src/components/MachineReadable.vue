@@ -68,12 +68,15 @@ const props = withDefaults(defineProps<{
   canEnrich?: boolean;
   /** Doorgegeven aan MachineEmptyState: '' | 'login' | 'traject'. */
   needs?: string;
-  /** An enrichment for this law is already pending or processing. The empty
-   *  state then reports that instead of offering the buttons again. */
+  /** A run is busy with this article: one for the whole law, or one asked
+   *  for this article. The empty state then reports that instead of offering
+   *  the buttons again. */
   enriching?: boolean;
   /** Er staat een openstaande review-taak klaar voor deze wet. */
   reviewReady?: boolean;
   reviewArticle?: string;
+  /** Passed to MachineEmptyState: the proposal is about another article. */
+  reviewElsewhere?: boolean;
   /** Anchor target for that button. Leave unset when the user isn't logged
    *  in, so the click gates on the login popover instead of the href. */
   createHref?: string;
@@ -100,6 +103,7 @@ const props = withDefaults(defineProps<{
   enriching: false,
   reviewReady: false,
   reviewArticle: '',
+  reviewElsewhere: false,
   createHref: undefined,
   regelrijm: false,
   findings: () => [],
@@ -394,6 +398,7 @@ function addOutput() {
     v-if="!mr"
     :review-ready="reviewReady"
     :review-article="reviewArticle"
+    :review-elsewhere="reviewElsewhere"
     :enriching="enriching"
     :can-enrich="canEnrich"
     :needs="needs"
