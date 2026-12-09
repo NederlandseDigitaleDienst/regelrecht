@@ -75,7 +75,7 @@ const naarAanvragen = router.resolve({ name: 'dossier' }).href;
 <template>
   <nldd-page landmarks="page" accessible-label="Ontvangen">
     <nldd-simple-section>
-      <nldd-inline-dialog v-if="!gram" text="Dit stuk staat niet in uw dossier"></nldd-inline-dialog>
+      <nldd-inline-dialog v-if="!gram" text="Dit is geen stuk dat u indiende"></nldd-inline-dialog>
       <IndieningBevestiging
         v-else
         :kop="ontvangenKop(gram, casus)"

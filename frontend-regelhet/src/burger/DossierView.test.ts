@@ -86,6 +86,26 @@ describe('the dossier', () => {
     expect(w.find('h1').text()).toBe('We hebben uw bezwaar ontvangen');
   }, 20_000);
 
+  it('says why the page after a submission does not load, instead of loading for ever', async () => {
+    // Only this load fails: beforeEach returns the mock, and Vitest calls
+    // a function a beforeEach returns again after the test, as its cleanup.
+    dossier.mockRejectedValueOnce(new Error('server weg'));
+    const { w } = await toon('/burger/ontvangen/c');
+    const pagina = w.find('nldd-page');
+    expect(pagina.find('nldd-activity-indicator').exists()).toBe(false);
+    expect(pagina.find('nldd-inline-dialog').attributes('text')).toBe('Het stuk laadt niet');
+  });
+
+  it('says so when the dossier does not load again after a submission, instead of denying the submission', async () => {
+    const { w, router } = await toon('/burger');
+    dossier.mockRejectedValueOnce(new Error('server weg'));
+    await router.push({ name: 'ontvangen', params: { ontvangen: 'c' } });
+    await flushPromises();
+    const pagina = w.find('nldd-page');
+    expect(pagina.find('h1').exists()).toBe(false);
+    expect(pagina.find('nldd-inline-dialog').attributes('text')).toBe('Het stuk laadt niet');
+  });
+
   it('shows one row per application, with how it stands, that opens the application alone', async () => {
     const { w, router } = await toon('/burger');
     // The decision and the objection follow on the application: no rows of their own.

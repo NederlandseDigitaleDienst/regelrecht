@@ -129,7 +129,7 @@ The image `regelrecht-regelhet` (`packages/regelhet/Dockerfile`) holds the serve
 
 A citizen gets the part within their dossier, an employee the part the executor has seen (`src/timeline.rs`).
 
-After a submission the citizen lands on a page of its own, `/burger/ontvangen/{id}`, so a reload sends nothing again. Under "Wat er nu gebeurt" it lists the timeline of the submission: what happened, then what is open, with a fact the decision waits for before the decision. Where the UI spec names the outcome that holds the last day to decide (`deadline`), the decision shows that day from `GET /api/dossier/uitkomsten/{id}`.
+After a submission the citizen lands on a page of its own, `/burger/ontvangen/{id}`, so a reload sends nothing again. Under "Wat er nu gebeurt" it lists the timeline of the submission: first what happened, then what is open. A fact the decision waits for comes before the decision. Where the UI spec names the outcome that holds the last day to decide (`deadline`), the row of the decision shows that day from `GET /api/dossier/uitkomsten/{id}`.
 
 ## Tables beside a submission
 

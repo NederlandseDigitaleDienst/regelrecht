@@ -138,7 +138,7 @@ const gekozenIsBesluit = computed(() => {
 <template>
   <template v-if="!leeg">
     <OntvangenPaneel
-      v-if="ontvangen && casus && !laden"
+      v-if="ontvangen && casus && !laden && !fout"
       :id="ontvangen"
       :casus="casus"
       :vormen="vormen"
@@ -163,7 +163,8 @@ const gekozenIsBesluit = computed(() => {
     </StukPaneel>
     <nldd-page v-else-if="id || ontvangen" landmarks="page">
       <nldd-simple-section>
-        <nldd-activity-indicator text="Het stuk laden" show-text></nldd-activity-indicator>
+        <nldd-inline-dialog v-if="fout && !laden" icon="warning" icon-color="critical" text="Het stuk laadt niet" :supporting-text="fout"></nldd-inline-dialog>
+        <nldd-activity-indicator v-else text="Het stuk laden" show-text></nldd-activity-indicator>
       </nldd-simple-section>
     </nldd-page>
     <nldd-page v-else landmarks="page" sticky-header accessible-label="Mijn aanvragen">

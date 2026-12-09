@@ -111,14 +111,14 @@ describe('the page after a submission', () => {
     const { w } = await toon('onbekend');
     open = w;
     expect(w.find('h1').exists()).toBe(false);
-    expect(w.find('nldd-inline-dialog').attributes('text')).toBe('Dit stuk staat niet in uw dossier');
+    expect(w.find('nldd-inline-dialog').attributes('text')).toBe('Dit is geen stuk dat u indiende');
   });
 
   it('confirms no record that is not a submission, such as a decision in the dossier', async () => {
     const { w } = await toon(besluit.id);
     open = w;
     expect(w.find('h1').exists()).toBe(false);
-    expect(w.find('nldd-inline-dialog').attributes('text')).toBe('Dit stuk staat niet in uw dossier');
+    expect(w.find('nldd-inline-dialog').attributes('text')).toBe('Dit is geen stuk dat u indiende');
   });
 
   it('keeps the last day of the address it shows, when an earlier answer comes late', async () => {

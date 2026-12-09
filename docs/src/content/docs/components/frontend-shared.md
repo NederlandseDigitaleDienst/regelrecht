@@ -61,7 +61,7 @@ Three files carry what a decision shows after the form. `chronolex/keten.ts` tur
 
 ### The confirmation after a submission (`./components/IndieningBevestiging.vue`, `./stappen`)
 
-`IndieningBevestiging.vue` draws the page after a submission in the extended form of the design system's [confirmation pattern](https://design.digitaledienst.overheid.nl/patronen/form-confirmation/). It shows what happened as the `h1`, the reference under it, a list of what happens now, and one secondary way on. The focus goes to the heading when the page shows. The app supplies the rows of the list from what its server or cell says is open, and it sets the page title, since each app names its pages its own way. RegelHet and the chronolexography PoC both use it. `stappen.ts` gives each row of such a list its `status` and `position` for `nldd-step-cell`, and the RegelHet timeline uses it too.
+`IndieningBevestiging.vue` draws the page after a submission in the extended form of the design system's [confirmation pattern](https://design.digitaledienst.overheid.nl/patronen/form-confirmation/). It shows what happened as the `h1`, the reference under it, a list of what happens now, and one secondary button to go on. The focus goes to the heading when the page shows. The app supplies the rows of the list, what is done and what is open, from what its server or cell says, and it sets the page title, since each app names its pages its own way. RegelHet and the chronolexography PoC both use it. `stappen.ts` gives each row of such a list its `status` and `position` for `nldd-step-cell`, and the RegelHet timeline uses it too.
 
 ### The Gherkin runner (`./gherkin`)
 
