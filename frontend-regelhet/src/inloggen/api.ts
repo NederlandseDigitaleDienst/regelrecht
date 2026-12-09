@@ -1,6 +1,7 @@
 // The login, apart from the API clients: the accounts of the test login, and logging in and out. This is the one module
 // that knows the server logs in with a session cookie; the clients do not.
-import { apiFetch, apiFetchJson, useAuth } from '@regelrecht/frontend-shared';
+import { apiFetch, apiFetchJson } from '@regelrecht/frontend-shared';
+import { basis } from '../gedeeld/basis';
 import { onbereikbaar } from '../gedeeld/sessie';
 
 /** An account of the test login (`GET /auth/testpersonen`). */
@@ -42,7 +43,7 @@ export interface Simulatie {
 
 /** A login through the test login (`POST /auth/testlogin`); `body` says which of its kinds. */
 const testlogin = (body: Record<string, unknown>) =>
-  apiFetch('/auth/testlogin', {
+  apiFetch(basis('/auth/testlogin'), {
     method: 'POST',
     credentials: 'same-origin',
     headers: { 'content-type': 'application/json' },
@@ -50,8 +51,8 @@ const testlogin = (body: Record<string, unknown>) =>
   }).catch(onbereikbaar);
 
 export const inloggenApi = {
-  testpersonen: () => apiFetchJson<Persona[]>('/auth/testpersonen', { credentials: 'same-origin' }).catch(onbereikbaar),
-  simulatie: () => apiFetchJson<Simulatie>('/auth/simulatie', { credentials: 'same-origin' }).catch(onbereikbaar),
+  testpersonen: () => apiFetchJson<Persona[]>(basis('/auth/testpersonen'), { credentials: 'same-origin' }).catch(onbereikbaar),
+  simulatie: () => apiFetchJson<Simulatie>(basis('/auth/simulatie'), { credentials: 'same-origin' }).catch(onbereikbaar),
   testlogin: (p: Persona, naam: string) => testlogin({ sub: p.sub, rollen: p.rollen, claims: p.claims ?? {}, naam }),
   /**
    * An applicant of the simulated DigiD or eHerkenning, by number and name.
@@ -64,6 +65,12 @@ export const inloggenApi = {
    * name and the password and records the authentication.
    */
   inlogstap: (gebruikersnaam: string, wachtwoord: string) => testlogin({ gebruikersnaam, wachtwoord }),
-  /** The server ends the session and sends the browser back to `/`. */
-  uitloggen: () => useAuth().logout(),
+  /**
+   * The server ends the session and sends the browser back to the start of
+   * the app. Not `useAuth().logout()`: that one leaves for `/auth/logout` at
+   * the root, outside the app when it runs under a prefix.
+   */
+  uitloggen: () => {
+    window.location.href = basis('/auth/logout');
+  },
 };

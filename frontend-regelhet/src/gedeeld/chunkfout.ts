@@ -43,7 +43,8 @@ export function herstelNaChunkfout(
  * forget that reload after a navigation that succeeds.
  */
 export function herstelChunks(router: Router): void {
-  router.onError((e, to) => herstelNaChunkfout(e, to.fullPath, sessionStorage, (pad) => window.location.assign(pad)));
+  // `href`, not `fullPath`: the address in the browser, with the base of the build in front.
+  router.onError((e, to) => herstelNaChunkfout(e, router.resolve(to).href, sessionStorage, (pad) => window.location.assign(pad)));
   router.afterEach((_to, _from, mislukt) => {
     if (mislukt) return;
     try {

@@ -1093,7 +1093,7 @@ poc: poc-build
     #!/usr/bin/env bash
     set -euo pipefail
     echo "poc-portaal → http://localhost:8611"
-    echo "wachtwoorden: terugbetaalregimes/nieuwkomersbekostiging/napp/chronolexografie/wetsgeschiedenis/regels-op-een-plek = 'demo'"
+    echo "wachtwoorden: terugbetaalregimes/nieuwkomersbekostiging/napp/chronolexografie/wetsgeschiedenis/regelhet/regels-op-een-plek = 'demo'"
     echo "regels-op-een-plek haalt zijn gegevens uit een bron: zet POC_BRON_SPOORZONE op een lokale map ervan"
     POC_COOKIE_SECRET=lokale-ontwikkelsleutel-niet-geheim-0123 \
     POC_PW_TERUGBETAALREGIMES=demo \
@@ -1101,6 +1101,7 @@ poc: poc-build
     POC_PW_NAPP=demo \
     POC_PW_CHRONOLEXOGRAFIE=demo \
     POC_PW_WETSGESCHIEDENIS=demo \
+    POC_PW_REGELHET=demo \
     POC_PW_REGELS_OP_EEN_PLEK=demo \
     POC_STATIC_DIR="$(pwd)/.poc-static" \
     POC_PORT=8611 \
@@ -1113,6 +1114,20 @@ poc: poc-build
 # address (REGELHET_SURFACE=all).
 regelhet:
     REGELHET_PORT="${REGELHET_PORT:-7180}" \
+    cargo run --manifest-path packages/Cargo.toml --package regelrecht-regelhet
+
+# Run RegelHet as it runs behind the poc portal, on
+# http://localhost:7180/regelhet/: the screens built under /regelhet/ into
+# their own directory (dist-poc, so `just regelhet` keeps its build at the
+# root), and the server mounted there. `POC_UPSTREAM_REGELHET=http://127.0.0.1:7180
+# just poc` then shows it through the gate as well.
+poc-regelhet port="7180":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    POC_BASE=/regelhet/ npm run build:all -w frontend-regelhet -- --outDir dist-poc/all
+    echo "regelhet → http://localhost:{{port}}/regelhet/"
+    REGELHET_PORT={{port}} REGELHET_BASE_PATH=/regelhet/ \
+    REGELHET_FRONTEND="$(pwd)/frontend-regelhet/dist-poc" \
     cargo run --manifest-path packages/Cargo.toml --package regelrecht-regelhet
 
 # Whether the case of a manifest starts, without starting a server: the

@@ -17,6 +17,9 @@
 //! - `REGELHET_MANIFEST`: the source manifest to run, by default
 //!   `packages/regelhet/bron.yaml` of this checkout.
 //! - `REGELHET_PORT`: the port, by default 8000.
+//! - `REGELHET_BASE_PATH`: the path the server serves itself under
+//!   ([`crate::base_path::BasePath`]), by default `/`. Behind the poc portal
+//!   it is `/regelhet/`, the prefix the screens are built with.
 //! - `REGELHET_FRONTEND`: the directory of the built screens, one
 //!   build per surface in a directory of its name (`burger`, `backoffice`,
 //!   `all`), by default `frontend-regelhet/dist` of this checkout. The
@@ -53,6 +56,7 @@
 
 use std::path::PathBuf;
 
+use crate::base_path::{BadBasePath, BasePath};
 use crate::service::HeavyWork;
 use crate::surface::Surface;
 use crate::theme::{AccentColor, Title};
@@ -95,6 +99,8 @@ pub struct Config {
     /// directory of its name; the server serves its own surface's.
     pub frontend: PathBuf,
     pub port: u16,
+    /// The path the server serves itself under.
+    pub base_path: BasePath,
     /// The claim of an applicant's account that identifies them, when
     /// `REGELHET_SUBJECT_CLAIM` names one; without, the case decides
     /// ([`Config::subject_claim_for`]).
@@ -132,6 +138,8 @@ pub enum ConfigError {
     UnknownAccentColor(#[from] crate::theme::UnknownAccentColor),
     #[error("REGELHET_TITLE is no title: {0}")]
     BadTitle(#[from] crate::theme::BadTitle),
+    #[error("REGELHET_BASE_PATH: {0}")]
+    BadBasePath(#[from] BadBasePath),
     #[error("REGELHET_PORT is `{0}`, which is no port")]
     BadPort(String),
     #[error("REGELHET_HEAVY_LIMIT is `{0}`: it is a whole number of at least 1")]
@@ -174,10 +182,10 @@ impl Config {
     ///
     /// # Errors
     ///
-    /// When the mode is not test mode, the login is not the test login or an
-    /// OIDC variable is set, the port is no number, the store is not
-    /// `memory`, `BASE_URL` is no URL, or the accent colour is no theme of
-    /// the design system.
+    /// When the mode is not test mode, the base path is no path, the login
+    /// is not the test login or an OIDC variable is set, the port is no
+    /// number, the store is not `memory`, `BASE_URL` is no URL, or the
+    /// accent colour is no theme of the design system.
     pub fn from_env(env: impl Fn(&str) -> Option<String>) -> Result<Self, ConfigError> {
         let set = |k: &str| env(k).filter(|v| !v.trim().is_empty());
         if let Some(mode) = set("REGELHET_MODE").filter(|m| m.trim() != "test") {
@@ -205,6 +213,10 @@ impl Config {
             Some(p) => p.trim().parse().map_err(|_| ConfigError::BadPort(p))?,
             None => DEFAULT_PORT,
         };
+        let base_path = set("REGELHET_BASE_PATH")
+            .map(|b| b.parse())
+            .transpose()?
+            .unwrap_or_default();
         let subject_claim = set("REGELHET_SUBJECT_CLAIM").map(|c| c.trim().to_string());
         let accent = set("REGELHET_ACCENT_COLOR")
             .map(|c| c.parse())
@@ -223,6 +235,7 @@ impl Config {
             case,
             frontend,
             port,
+            base_path,
             subject_claim,
             accent,
             title,
@@ -328,6 +341,20 @@ mod tests {
             error(&[&[("REGELHET_PORT", "x")]]),
             ConfigError::BadPort("x".into())
         );
+    }
+
+    #[test]
+    fn the_base_path_is_the_root_or_a_prefix() {
+        assert_eq!(
+            Config::from_env(env(&[])).unwrap().base_path,
+            BasePath::default()
+        );
+        let c = Config::from_env(env(&[&[("REGELHET_BASE_PATH", "/regelhet/")]])).unwrap();
+        assert_eq!(c.base_path.prefix(), "/regelhet");
+        assert!(matches!(
+            error(&[&[("REGELHET_BASE_PATH", "/a b/")]]),
+            ConfigError::BadBasePath(_)
+        ));
     }
 
     #[test]

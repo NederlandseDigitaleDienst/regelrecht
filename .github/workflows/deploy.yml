@@ -258,12 +258,10 @@ jobs:
       cache-scope: poc-napp
       deps-cache-scope: poc-napp
 
-  # RegelHet (packages/regelhet), with its screens. Build only: deploy-preview
-  # and deploy-production do not name this image yet. The regelrecht
-  # deployment in ZAD has no component `regelhet`, and the server runs in test
-  # mode only, with the test login and its chronicles in memory
-  # (docs/src/content/docs/components/regelhet.md). The image is ready in
-  # GHCR all the same, under sha- and pr- tags like any other.
+  # RegelHet (packages/regelhet), with its screens: a proxy poc behind the
+  # poc portal at /regelhet/, as the unpublished ZAD component `regelhet`.
+  # The server runs in test mode only, with the test login and its
+  # chronicles in memory (docs/src/content/docs/components/regelhet.md).
   build-regelhet:
     needs: [changes, ci-green]
     if: github.event.action != 'closed' && needs.changes.outputs.regelhet == 'true'
@@ -338,7 +336,7 @@ jobs:
   deploy-preview:
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    needs: [build, build-admin, build-harvester-worker, build-enrich-worker, build-pipeline-api, build-lawmaking, build-docs, build-demo, build-poc, build-poc-napp, build-poc-wetsgeschiedenis, changes]
+    needs: [build, build-admin, build-harvester-worker, build-enrich-worker, build-pipeline-api, build-lawmaking, build-docs, build-demo, build-poc, build-poc-napp, build-poc-wetsgeschiedenis, build-regelhet, changes]
     if: >-
       always() &&
       github.event_name == 'pull_request' && github.event.action != 'closed' &&
@@ -354,7 +352,8 @@ jobs:
         needs.build-docs.result == 'success' ||
         needs.build-poc.result == 'success' ||
         needs.build-poc-napp.result == 'success' ||
-        needs.build-poc-wetsgeschiedenis.result == 'success'
+        needs.build-poc-wetsgeschiedenis.result == 'success' ||
+        needs.build-regelhet.result == 'success'
       )
     permissions:
       pull-requests: write
@@ -386,6 +385,7 @@ jobs:
           POC: ${{ needs.build-poc.result }}
           POC_NAPP: ${{ needs.build-poc-napp.result }}
           POC_WETSGESCHIEDENIS: ${{ needs.build-poc-wetsgeschiedenis.result }}
+          REGELHET: ${{ needs.build-regelhet.result }}
         run: |
           set -euo pipefail
           COMPONENTS='[]'
@@ -407,6 +407,7 @@ jobs:
           if [ "$POC" = success ]; then add poc regelrecht-poc; fi
           if [ "$POC_NAPP" = success ]; then add napp regelrecht-poc-napp; fi
           if [ "$POC_WETSGESCHIEDENIS" = success ]; then add wetsgeschiedenis regelrecht-poc-wetsgeschiedenis; fi
+          if [ "$REGELHET" = success ]; then add regelhet regelrecht-regelhet; fi
 
           jq -r '.[] | "  \(.name): \(.image)"' <<<"$COMPONENTS"
           echo "components=$COMPONENTS" >> "$GITHUB_OUTPUT"
@@ -480,7 +481,7 @@ jobs:
     concurrency:
       group: deploy-production
       cancel-in-progress: false
-    needs: [build, build-admin, build-harvester-worker, build-enrich-worker, build-pipeline-api, build-grafana, build-lawmaking, build-docs, build-demo, build-poc, build-poc-napp, build-poc-wetsgeschiedenis]
+    needs: [build, build-admin, build-harvester-worker, build-enrich-worker, build-pipeline-api, build-grafana, build-lawmaking, build-docs, build-demo, build-poc, build-poc-napp, build-poc-wetsgeschiedenis, build-regelhet]
     if: >-
       always() &&
       github.ref == 'refs/heads/main' && github.event_name == 'push' &&
@@ -497,7 +498,8 @@ jobs:
         needs.build-docs.result == 'success' ||
         needs.build-poc.result == 'success' ||
         needs.build-poc-napp.result == 'success' ||
-        needs.build-poc-wetsgeschiedenis.result == 'success'
+        needs.build-poc-wetsgeschiedenis.result == 'success' ||
+        needs.build-regelhet.result == 'success'
       )
     permissions:
       # Voor script/await-zad-health.sh en script/check-deployed-urls.sh onderaan.
@@ -526,6 +528,7 @@ jobs:
             ${{ needs.build-pipeline-api.result }} ${{ needs.build-grafana.result }}
             ${{ needs.build-lawmaking.result }} ${{ needs.build-docs.result }}
             ${{ needs.build-demo.result }} ${{ needs.build-poc.result }} ${{ needs.build-poc-napp.result }}
+            ${{ needs.build-poc-wetsgeschiedenis.result }} ${{ needs.build-regelhet.result }}
         run: |
           case " $RESULTS " in
             *" failure "*|*" cancelled "*)
@@ -558,6 +561,7 @@ jobs:
           POC: ${{ needs.build-poc.result }}
           POC_NAPP: ${{ needs.build-poc-napp.result }}
           POC_WETSGESCHIEDENIS: ${{ needs.build-poc-wetsgeschiedenis.result }}
+          REGELHET: ${{ needs.build-regelhet.result }}
         run: |
           set -euo pipefail
           COMPONENTS='[]'
@@ -581,6 +585,7 @@ jobs:
           if [ "$POC" = success ]; then add poc regelrecht-poc; fi
           if [ "$POC_NAPP" = success ]; then add napp regelrecht-poc-napp; fi
           if [ "$POC_WETSGESCHIEDENIS" = success ]; then add wetsgeschiedenis regelrecht-poc-wetsgeschiedenis; fi
+          if [ "$REGELHET" = success ]; then add regelhet regelrecht-regelhet; fi
 
           jq -r '.[] | "  \(.name): \(.image)"' <<<"$COMPONENTS"
           echo "components=$COMPONENTS" >> "$GITHUB_OUTPUT"

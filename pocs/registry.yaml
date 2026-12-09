@@ -260,6 +260,33 @@ pocs:
       kan lezen, staat als niet afgespeeld. De tekst die hij oplevert is geen
       officiële of geconsolideerde versie; bij verschil gelden de
       Kamerstukken, het Staatsblad en wetten.overheid.nl.
+  - slug: regelhet
+    titel: Een wetsproces op een server
+    samenvatting: >-
+      Een verkenning van een server die een wetsproces uitvoert uit de
+      regelwerken, met een kant voor wie aanvraagt en een kant voor de
+      organisatie die beslist.
+    titel_intern: RegelHet met de gehandicaptenparkeerkaart
+    samenvatting_intern: >-
+      De server uit packages/regelhet, met de schermen uit frontend-regelhet,
+      op de casus van de gehandicaptenparkeerkaart bij de fictieve gemeente
+      Wilgendaal. Een burger vraagt de kaart aan, de backoffice van de
+      gemeente wacht op het advies van de GGD, een beheerder legt dat advies
+      vast in het beheerpaneel, de gemeente besluit en bestelt en reikt de
+      kaart uit. Inloggen gaat met een testlogin, als burger, medewerker of
+      beheerder.
+    soort: proxy
+    upstream: regelhet
+    corpus: []
+    assistent: false
+    tags: [BABW, gehandicaptenparkeerkaart, AWB, RegelHet]
+    status: in-ontwikkeling
+    voorbehoud: >-
+      De server draait in testmodus: iedereen logt in als wie hij wil, en
+      wat je vastlegt staat alleen in het geheugen en is weg na een
+      herstart. De gemeente, de GGD, het beleid en alle gegevens zijn
+      verzonnen; er wordt niets echt besloten of besteld.
+
   - slug: regels-op-een-plek
     titel: Regels op een plek
     samenvatting: >-

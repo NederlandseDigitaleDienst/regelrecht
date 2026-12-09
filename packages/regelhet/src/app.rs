@@ -98,15 +98,22 @@ fn subject_claim_of(config: &Config, corpus: &Corpus) -> Result<String, StartupE
     Ok(config.subject_claim_for(corpus.casus.inloggen.as_ref().map(|l| l.sleutel.as_str())))
 }
 
-/// The routes for `state`, with its screens and its sessions in memory, and
-/// the security headers around everything.
+/// The routes for `state`, with its screens and its sessions in memory,
+/// under the base path of `config`, and the security headers around
+/// everything.
 fn serve(state: AppState, config: &Config) -> Router {
     let frontend = config.frontend.join(config.surface.name());
     let app = with_frontend(router(state.clone()), &frontend).layer(
         middleware::from_fn_with_state(state, regelrecht_auth::refresh_session_token::<AppState>),
     );
-    let app = with_sessions(app, MemoryStore::default(), config.surface, config.https);
-    with_security_headers(app)
+    let app = with_sessions(
+        app,
+        MemoryStore::default(),
+        config.surface,
+        config.https,
+        config.base_path.cookie_path(),
+    );
+    with_security_headers(config.base_path.mount(app))
 }
 
 /// `app` with the security headers the other services of the workspace set
@@ -139,6 +146,7 @@ mod tests {
             case: None,
             frontend: PathBuf::from("/nonexistent/frontend"),
             port: DEFAULT_PORT,
+            base_path: crate::base_path::BasePath::default(),
             subject_claim: None,
             accent: None,
             title: None,

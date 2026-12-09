@@ -49,6 +49,11 @@ function alsIndex(entry: string): Plugin {
 export default defineConfig(({ mode }) => {
   const build = builds[mode];
   return {
+    // The path the app is served under: `/` on its own, `/regelhet/` behind
+    // the poc portal (packages/regelhet/Dockerfile). The server takes the
+    // same path from REGELHET_BASE_PATH; calls to it go through
+    // src/gedeeld/basis.ts.
+    base: process.env.POC_BASE ?? '/',
     plugins: [
       vue({
         template: {

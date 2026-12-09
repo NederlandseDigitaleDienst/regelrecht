@@ -46,5 +46,5 @@ export const vervoer: Vervoer = {
     },
   },
   onderschrift: () => '',
-  history: () => createWebHistory(),
+  history: () => createWebHistory(import.meta.env.BASE_URL),
 };

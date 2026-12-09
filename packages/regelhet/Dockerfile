@@ -97,7 +97,10 @@ COPY frontend-regelhet/package.json frontend-regelhet/
 RUN npm ci --ignore-scripts
 COPY packages/frontend-shared/ packages/frontend-shared/
 COPY frontend-regelhet/ frontend-regelhet/
-RUN npm run build -w frontend-regelhet
+# Under the same prefix as REGELHET_BASE_PATH below: the poc portal forwards
+# /regelhet/... unchanged, so the page names its scripts and calls the API
+# under that prefix (docs: components/poc-portal.md).
+RUN POC_BASE=/regelhet/ npm run build -w frontend-regelhet
 
 # Stage 5: runtime.
 FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
@@ -123,12 +126,17 @@ COPY corpus/regulation/ /app/corpus/regulation/
 
 WORKDIR /app
 # This build runs in test mode only, with the test login and the chronicles
-# in memory (src/config.rs). REGELHET_SURFACE (`all`, `burger` or
-# `backoffice`) is set by the deployment; only `all` shares one store between
-# the citizen and the back office.
+# in memory (src/config.rs), and serves itself under /regelhet/, where the
+# poc portal reaches it. One process for both sides (`all`): until the
+# chronicles live in a database, only `all` shares one store between the
+# citizen and the back office. A deployment may override each of these.
 ENV REGELHET_MANIFEST=/app/packages/regelhet/bron.yaml \
     REGELHET_FRONTEND=/app/frontend \
-    REGELHET_PORT=8000
+    REGELHET_PORT=8000 \
+    REGELHET_BASE_PATH=/regelhet/ \
+    REGELHET_MODE=test \
+    REGELHET_STORE=memory \
+    REGELHET_SURFACE=all
 USER app
 EXPOSE 8000
 CMD ["regelrecht-regelhet"]

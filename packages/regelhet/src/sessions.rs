@@ -105,12 +105,14 @@ impl<S: SessionStore + Clone> SessionStore for SurfaceSessions<S> {
 const SESSION_INACTIVITY_HOURS: i64 = 8;
 
 /// `app` with its sessions in `store`, under the cookie of `surface` and
-/// marked with it.
+/// marked with it. The cookie goes only to `path`, the path the server is
+/// mounted under, so the other apps on the same host never see it.
 pub(crate) fn with_sessions<St: SessionStore + Clone>(
     app: Router,
     store: St,
     surface: Surface,
     secure: bool,
+    path: &str,
 ) -> Router {
     let layer = SessionManagerLayer::new(SurfaceSessions::new(store, surface))
         .with_name(surface.session_cookie())
@@ -119,7 +121,8 @@ pub(crate) fn with_sessions<St: SessionStore + Clone>(
         )))
         .with_same_site(tower_sessions::cookie::SameSite::Lax)
         .with_http_only(true)
-        .with_secure(secure);
+        .with_secure(secure)
+        .with_path(path.to_owned());
     app.layer(layer)
 }
 
