@@ -31,8 +31,9 @@
 //!
 //! Each server signs with its own private key. The public key of a peer is
 //! pinned in the configuration, or else read from the peer's
-//! `GET /koppeling/v1/sleutel` and read again when a signature stops
-//! verifying, as after a restart with a fresh key.
+//! `GET /koppeling/v1/sleutel` over https and read again when a signature
+//! stops verifying, as after a restart with a fresh key. A key is read from
+//! a peer at most once every [`KEY_REFRESH`], whether that worked or not.
 //!
 //! **Through FSC.** A peer with a grant hash is not called directly: every
 //! request to it goes to this server's own FSC outway under the header
@@ -86,10 +87,10 @@ pub const ATTEMPT_TIMEOUT: Duration = Duration::from_secs(5);
 /// first time and one more.
 pub const ATTEMPTS: usize = 2;
 
-/// How long a key read from a peer counts before a signature that does not
-/// verify has it read again: a caller without the key cannot make this
-/// server ask the peer more often than that.
-const KEY_REFRESH: Duration = Duration::from_secs(10);
+/// How long after reading a peer's key, or trying to, this server reads it
+/// again: a caller without the key cannot make this server ask the peer
+/// more often than that.
+pub const KEY_REFRESH: Duration = Duration::from_secs(10);
 
 /// What a question that does not verify reads; the log says why.
 pub const UNVERIFIED: &str = "the question is not one of a linked cell for this server";
@@ -106,6 +107,10 @@ pub enum LinkError {
     KeyFile { path: String, reason: String },
     #[error("the public key of the linked cell '{cell}': {reason}")]
     PeerKey { cell: String, reason: String },
+    /// A key read from a peer over plain http could come from anyone on
+    /// the way.
+    #[error("the linked cell '{0}' has no pinned key (`sleutel`), so its address must be https")]
+    Unpinned(String),
 }
 
 /// Why a question to a peer got no answer.
@@ -154,9 +159,10 @@ pub struct Link {
     own: String,
     key: SigningKey,
     peers: BTreeMap<String, Peer>,
-    /// The public keys read from the peers themselves, each with the
-    /// moment it was read.
-    fetched: Mutex<BTreeMap<String, (Jwk, Instant)>>,
+    /// The public keys read from the peers themselves, by peer.
+    fetched: Mutex<BTreeMap<String, Jwk>>,
+    /// When this server last tried to read each peer's key.
+    tried: Mutex<BTreeMap<String, Instant>>,
     replay: Replay,
     http: reqwest::Client,
 }
@@ -234,6 +240,9 @@ impl Link {
                     cell: peer.cell.clone(),
                     reason,
                 })?;
+            if pinned.is_none() && !peer.url.starts_with("https://") {
+                return Err(LinkError::Unpinned(peer.cell.clone()));
+            }
             peers.insert(
                 peer.cell.clone(),
                 Peer {
@@ -248,6 +257,7 @@ impl Link {
             key,
             peers,
             fetched: Mutex::new(BTreeMap::new()),
+            tried: Mutex::new(BTreeMap::new()),
             replay: Replay::default(),
             http: regelrecht_auth::http_client(),
         }))
@@ -345,10 +355,10 @@ impl Link {
                 }
             };
             let status = response.status();
-            let text = match response.text().await {
+            let text = match capped(response).await {
                 Ok(text) => text,
                 Err(e) => {
-                    last = e.to_string();
+                    last = e;
                     continue;
                 }
             };
@@ -386,7 +396,9 @@ impl Link {
                 verified.from
             ));
         }
-        if verified.token.text("in_antwoord_op") != Some(jti) {
+        if verified.token.claims.contains_key("vraag")
+            || verified.token.text("in_antwoord_op") != Some(jti)
+        {
             return Err("the answer is to another question (`in_antwoord_op`)".into());
         }
         let reply: Reply = serde_json::from_value(
@@ -426,21 +438,34 @@ impl Link {
             .map_err(|_| "the kept keys are poisoned".to_string())?
             .get(cell)
             .cloned();
-        if let Some((jwk, read)) = kept
-            && (!refresh || read.elapsed() < KEY_REFRESH)
-        {
-            return VerifyingKey::from_jwk(&jwk).map_err(|e| e.to_string());
+        if let (Some(jwk), false) = (&kept, refresh) {
+            return VerifyingKey::from_jwk(jwk).map_err(|e| e.to_string());
         }
-        let answer: Value = self
+        // One read per peer per KEY_REFRESH, counted from the attempt: a
+        // peer that is down, or a stream of tokens that claim to be of it,
+        // does not make this server ask it again and again.
+        {
+            let mut tried = self
+                .tried
+                .lock()
+                .map_err(|_| "the key attempts are poisoned".to_string())?;
+            if tried.get(cell).is_some_and(|at| at.elapsed() < KEY_REFRESH) {
+                return match kept {
+                    Some(jwk) => VerifyingKey::from_jwk(&jwk).map_err(|e| e.to_string()),
+                    None => Err(format!("the key of '{cell}' was tried just now")),
+                };
+            }
+            tried.insert(cell.to_string(), Instant::now());
+        }
+        let response = self
             .to(peer, reqwest::Method::GET, KEY_PATH)
             .send()
             .await
             .map_err(|e| e.to_string())?
             .error_for_status()
-            .map_err(|e| e.to_string())?
-            .json()
-            .await
             .map_err(|e| e.to_string())?;
+        let answer: Value = serde_json::from_str(&capped(response).await?)
+            .map_err(|e| format!("the key of '{cell}': {e}"))?;
         if answer["cel"] != cell {
             return Err(format!(
                 "the server at {} says it is {}, not '{cell}'",
@@ -453,7 +478,7 @@ impl Link {
         self.fetched
             .lock()
             .map_err(|_| "the kept keys are poisoned".to_string())?
-            .insert(cell.to_string(), (jwk, Instant::now()));
+            .insert(cell.to_string(), jwk);
         Ok(key)
     }
 
@@ -514,6 +539,9 @@ impl Link {
                 verified.jti
             ));
         }
+        if verified.token.claims.contains_key("in_antwoord_op") {
+            return Err("the token is an answer, not a question".into());
+        }
         let question = verified
             .token
             .claims
@@ -522,6 +550,19 @@ impl Link {
             .ok_or("the token holds no `vraag`")?;
         Ok((verified.from, verified.jti, question))
     }
+}
+
+/// The body of `response` as text, refused when it is longer than a token
+/// may be ([`jose::MAX_TOKEN_LEN`]).
+async fn capped(mut response: reqwest::Response) -> Result<String, String> {
+    let mut body = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(|e| e.to_string())? {
+        if body.len() + chunk.len() > jose::MAX_TOKEN_LEN {
+            return Err("the answer is longer than a token may be".into());
+        }
+        body.extend_from_slice(&chunk);
+    }
+    String::from_utf8(body).map_err(|e| e.to_string())
 }
 
 /// A refusal of a question: one fixed sentence, whatever the reason, which
@@ -641,6 +682,31 @@ mod tests {
         // from the peer.
         assert!(refused(&link, &SigningKey::generate().unwrap(), |_| {}).await);
         assert!(!refused(&link, &peer, |c| c["jti"] = json!("2")).await);
+    }
+
+    #[test]
+    fn a_peer_without_a_pinned_key_needs_https() {
+        let peer = |url: &str| LinkSettings {
+            peers: vec![PeerSetting {
+                cell: PEER.into(),
+                url: url.into(),
+                grant_hash: None,
+                key: None,
+            }],
+            key: None,
+        };
+        assert!(matches!(
+            Link::open(&peer("http://gemeente.example.invalid"), OWN),
+            Err(LinkError::Unpinned(_))
+        ));
+        assert!(Link::open(&peer("https://gemeente.example.invalid"), OWN).is_ok());
+    }
+
+    #[tokio::test]
+    async fn an_answer_is_no_question() {
+        let peer = SigningKey::generate().unwrap();
+        let link = link(&peer);
+        assert!(refused(&link, &peer, |c| c["in_antwoord_op"] = json!("0")).await);
     }
 
     #[tokio::test]

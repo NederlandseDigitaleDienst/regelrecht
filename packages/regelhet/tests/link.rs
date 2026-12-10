@@ -288,8 +288,9 @@ async fn a_question_that_does_not_verify_is_refused_without_an_answer() {
 
     // Expired.
     let mut late = question("2", &vraag);
-    late["iat"] = json!(now() - 120);
-    late["exp"] = json!(now() - 60);
+    // Made fifty seconds ago, so `iat` still passes, and expired since.
+    late["iat"] = json!(now() - 50);
+    late["exp"] = json!(now() - 1);
     let (status, body) = ask(k, &gemeente_key, &late).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
     only(&body, UNVERIFIED);

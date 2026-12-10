@@ -813,9 +813,25 @@ impl Service {
                 .collect();
             let mut cellen = restore(&corpus, read)?;
             let response = step.apply(&corpus, &mut cellen, on)?;
-            let (append, mut read) = appended(cells, before, cellen.kronieken())?;
-            // A cell elsewhere has no chronicle here to hold to a head.
+            let (mut append, mut read) = appended(cells, before, cellen.kronieken())?;
+            // A cell elsewhere has no chronicle here to hold to a head, nor
+            // to commit to: a step that recorded nothing commits to a cell
+            // that runs here.
             read.retain(|head| !cellen.draait_elders(&head.cell));
+            if cellen.draait_elders(&append.cell) {
+                if !append.grams.is_empty() {
+                    return Err(ServiceError::Internal(format!(
+                        "the step recorded in '{}', which runs elsewhere",
+                        append.cell
+                    )));
+                }
+                let local = read.remove(0);
+                append = CellAppend {
+                    cell: local.cell,
+                    expected_head: local.head,
+                    grams: Vec::new(),
+                };
+            }
             let by_policy = by_system(&cellen, &append, &response)?;
             Ok(Ran {
                 response,
@@ -1106,9 +1122,16 @@ async fn blocking<T: Send + 'static>(
         take_failure();
         match (work(), take_failure()) {
             // The step failed because a cell elsewhere gave no answer: say
-            // that, not what the cell made of it.
-            (Err(_), Some(failure)) => Err(failure.into()),
-            (done, _) => done,
+            // that, not what the cell made of it. An error that does not
+            // carry that failure is another one, and keeps its own name.
+            (Err(e), Some(failure)) if e.to_string().contains(&failure.to_string()) => {
+                Err(failure.into())
+            }
+            (done, Some(failure)) => {
+                tracing::warn!(error = %failure, "a step went on without an answer of a cell elsewhere");
+                done
+            }
+            (done, None) => done,
         }
     })
     .await

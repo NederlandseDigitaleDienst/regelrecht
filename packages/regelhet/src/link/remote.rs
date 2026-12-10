@@ -234,6 +234,14 @@ impl OpenTermAnswerer for RemoteAnswerer<'_> {
                     request.name
                 ))
             })?;
+            // The answer is of this cell and of the name asked, or it is
+            // not the answer to this question.
+            if provenance.answerer != *cell || provenance.answer != request.name {
+                return Err(EngineError::ResolutionError(format!(
+                    "'{cell}' gave an answer that says it is '{}' of '{}', not '{}' of '{cell}'",
+                    provenance.answer, provenance.answerer, request.name
+                )));
+            }
             Some(Answer {
                 value: given.waarde,
                 provenance,

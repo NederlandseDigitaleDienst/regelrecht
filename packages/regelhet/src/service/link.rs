@@ -85,12 +85,14 @@ impl Service {
     /// question, and a [`ServiceError`] when the store fails or the cell
     /// cannot derive the answer.
     pub async fn answer_peer(&self, asker: &str, question: Question) -> Result<Reply, AnswerError> {
+        let turn = self.heavy.take().await?;
         let read = self.read().await?;
         let corpus = Arc::clone(&self.corpus);
         let own = self.own.clone();
         let asker = asker.to_string();
         let today = self.today().await?;
         blocking(move || {
+            let _turn = turn;
             let cellen = restore(&corpus, read)?;
             let service = corpus.service()?;
             let (cell, sphere) = cellen.voor(&own)?;
