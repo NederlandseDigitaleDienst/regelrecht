@@ -128,6 +128,10 @@ impl Cellen {
     /// The other cell `cel` to record in, and as its sphere every other
     /// cell of the case, the case's own among them: the court decides as
     /// the case's cell does, with the cells of the case beside it.
+    ///
+    /// # Errors
+    ///
+    /// Refused when `cel` is no other cell of this case.
     pub fn splits_op(&mut self, cel: &str) -> Result<(&mut Cell, Sfeer<'_>)> {
         let mut gevonden = None;
         let mut sfeer: Sfeer<'_> = vec![&self.eigen];
@@ -144,6 +148,10 @@ impl Cellen {
     }
 
     /// [`Cellen::splits_op`] to read: the other cell `cel` and its sphere.
+    ///
+    /// # Errors
+    ///
+    /// Refused when `cel` is no other cell of this case.
     pub fn op(&self, cel: &str) -> Result<(&Cell, Sfeer<'_>)> {
         let cell = self
             .andere
@@ -159,6 +167,10 @@ impl Cellen {
 
     /// The cell `cel` of the case, the case's own or another, to record in,
     /// with every other cell of the case as its sphere.
+    ///
+    /// # Errors
+    ///
+    /// Refused when `cel` is no cell of this case.
     pub fn splits_voor(&mut self, cel: &str) -> Result<(&mut Cell, Sfeer<'_>)> {
         if self.eigen.recording_actor() == cel {
             Ok(self.splits())
@@ -168,6 +180,10 @@ impl Cellen {
     }
 
     /// [`Cellen::splits_voor`] to read.
+    ///
+    /// # Errors
+    ///
+    /// Refused when `cel` is no cell of this case.
     pub fn voor(&self, cel: &str) -> Result<(&Cell, Sfeer<'_>)> {
         if self.eigen.recording_actor() == cel {
             Ok((&self.eigen, self.sfeer()))
