@@ -5,7 +5,8 @@
 //! Only questions and their answers travel, never records: a reduction
 //! runs in the cell that holds the records, and the cell that asks
 //! consults that source rather than a copy (P9 and P12 of the
-//! chronolexografie paper, `.claude/skills/chronolexografie-paper`).
+//! chronolexografie paper; "Asking another cell" on the concept page
+//! `docs/src/content/docs/concepts/chronolexography/index.md`).
 //! Each server keeps the chronicle of its own cell (`REGELHET_CEL`) and no
 //! copy of another's. A question is one of the questions a cell of the sphere
 //! answers ([`regelrecht_cel::SphereCell`]), by its kind ([`wire::Question`]):

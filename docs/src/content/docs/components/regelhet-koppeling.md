@@ -3,7 +3,7 @@ title: "RegelHet link"
 description: "How two RegelHet servers, each running one cell of a case, ask each other what one cell answers another, over a signed HTTP route, and what each side checks."
 ---
 
-A RegelHet server can run one cell of a case and leave the other cells to servers of their own. The municipality then runs on one server and the inspection service on another, and each keeps only its own chronicle. When the municipality needs something of the inspection service, it asks that server, which answers from its chronicle. No record crosses between them, only questions and their answers. That is what the [chronolexography](/concepts/chronolexography/) paper asks: a cell reduces its own records when another asks ("Reductie vindt altijd plaats ín de cel waar de betreffende chronolexogrammen zijn vastgelegd"), and whoever needs a fact consults its source, not a copy ("Er ontstaat geen datadubbeling omdat altijd de bron wordt geraadpleegd").
+A RegelHet server can run one cell of a case and leave the other cells to servers of their own. The municipality then runs on one server and the inspection service on another, and each keeps only its own chronicle. When the municipality needs something of the inspection service, it asks that server, which answers from its chronicle. No record crosses between them, only the questions of [Asking another cell](/concepts/chronolexography/#asking-another-cell) and their answers. That is what the [chronolexography](/concepts/chronolexography/) paper asks: a cell reduces its own records when another asks ("Reductie vindt altijd plaats ín de cel waar de betreffende chronolexogrammen zijn vastgelegd"), and whoever needs a fact consults its source, not a copy ("Er ontstaat geen datadubbeling omdat altijd de bron wordt geraadpleegd").
 
 This page describes that link: what is configured, what travels, what each side checks, and what happens when the other server is down. The server itself is described on the [RegelHet](/components/regelhet) page.
 
@@ -36,7 +36,7 @@ The server refuses to start when `REGELHET_CEL` or a peer is not a cell of the c
 
 ## The questions
 
-Every question goes to `POST /koppeling/v1/vragen` as a compact JWS with content type `application/jose`. Its claims are those of a JWT, plus the question under `vraag`. The kind of question is in `soort`, and there are three, one for each question a cell of the sphere answers (`SphereCell` in `packages/cel/src/sphere.rs`):
+Every question goes to `POST /koppeling/v1/vragen` as a compact JWS with content type `application/jose`. Its claims are those of a JWT, plus the question under `vraag`. The kind of question is in `soort`, and there are three, one for each question a cell of the sphere answers (`SphereCell` in `packages/cel/src/sphere.rs`). Who a cell is, the fourth, is not asked: each server reads it from the case.
 
 | `soort` | Asks | Answers |
 |---|---|---|
