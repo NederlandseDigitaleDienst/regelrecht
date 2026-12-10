@@ -99,7 +99,7 @@ elements:
             # De grenzen staan in artikel 3 van de wet; de invulhulp toont ze
             # uit de versie die op de speeldatum geldt.
             label: >-
-              Is uw vermogen op 1 januari 2025 lager dan
+              Is uw vermogen op 1 januari van het jaar lager dan
               {wet_op_de_zorgtoeslag#3#vermogensgrens_verzekerde}, of samen met uw
               partner lager dan {wet_op_de_zorgtoeslag#3#vermogensgrens_gezamenlijk}?
       - name: heeft_recht_op_zorgtoeslag

@@ -10,7 +10,7 @@
 // chronolexografie poc does).
 import type { Invulhulp, Uitkomst } from './invulhulp';
 import type { Vormen } from 'regelrecht-frontend-regelhet/src/gedeeld/types';
-import { metWetswaarden } from 'regelrecht-frontend-regelhet/src/gedeeld/vorm';
+import { vormenMetWetswaarden } from 'regelrecht-frontend-regelhet/src/gedeeld/vorm';
 
 const b = (pad: string) => import.meta.env.BASE_URL + pad.replace(/^\//, '');
 
@@ -72,7 +72,7 @@ export async function laadKern(): Promise<Kern> {
     kies(id);
     const gelezen: Vormen & { invulhulpen: Invulhulp[] } = JSON.parse(poc.vormen(datums[id] ?? ''));
     // A text that names a value of a regelwerk shows that value (vorm.ts).
-    const vormen = metWetswaarden(gelezen, gelezen.wetswaarden);
+    const vormen = vormenMetWetswaarden(gelezen);
     return vormen.invulhulpen.map((hulp) => ({ casus: id, vormen, hulp }));
   });
   return {

@@ -2,7 +2,7 @@
 // the same texts pass and fail here as in ui_spec/vorm.rs. An amount in euros
 // is the exception: only an invulhulp converts it, and the server never sees it.
 import { describe, expect, it } from 'vitest';
-import { inVorm, VORMEN, vormfouten, inWoorden, opIndiening, metWetswaarden } from './vorm';
+import { inVorm, VORMEN, vormfouten, inWoorden, opIndiening, metWetswaarden, vormenMetWetswaarden } from './vorm';
 
 describe('vorm', () => {
   it('takes an IBAN with a country, its length and check digits that fit, with or without spaces', () => {
@@ -78,5 +78,15 @@ describe('metWetswaarden', () => {
   it('leaves a placeholder of the form and an unresolved reference as they are', () => {
     expect(metWetswaarden({ t: 'Rekening {iban}, {wet#9#onbekend}' }, wetswaarden)).toEqual({ t: 'Rekening {iban}, {wet#9#onbekend}' });
     expect(metWetswaarden({ t: '{wet#3#grens}' }, undefined)).toEqual({ t: '{wet#3#grens}' });
+  });
+});
+
+describe('vormenMetWetswaarden', () => {
+  it('fills in the texts of the fields and the invulhulpen, the sections the server checks, and no other', () => {
+    const wetswaarden = { 'wet#3#grens': { waarde: 500, eenheid: 'eurocent' } };
+    const uit = vormenMetWetswaarden({ teksten: { a: { label: '{wet#3#grens}' } }, invulhulpen: [{ aanhef: '{wet#3#grens}' }], aanhef: '{wet#3#grens}', wetswaarden });
+    expect(uit.teksten?.a?.label?.replace(/\s/g, ' ')).toBe('€ 5,00');
+    expect(JSON.stringify(uit.invulhulpen)).not.toContain('{wet#3#grens}');
+    expect(uit.aanhef).toBe('{wet#3#grens}');
   });
 });

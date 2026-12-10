@@ -11,8 +11,13 @@
 //! The value travels with its unit ([`super::eenheid_van`]): a screen writes
 //! an amount in `unit: eurocent` in euros, as it does for a field with
 //! `format: euro`, so the UI spec states no amount the law already gives.
-//! Loading a source refuses a reference to a value the law does not define
-//! ([`wetswaarden_zonder_grond`]).
+//! Loading a source refuses a reference to a value the law does not define,
+//! or to one that is no single value, such as a table
+//! ([`wetswaarden_zonder_grond`]). It checks on the play date of the case; a
+//! screen on another date shows a reference the version of that date does
+//! not define as it stands. Only the texts of the fields (`fields`) and of
+//! the invulhulpen (`assist`) may carry a reference: a screen fills in no
+//! other.
 
 use std::collections::BTreeMap;
 
@@ -73,6 +78,11 @@ fn waarde(corpus: &Corpus, verwijzing: &str, on: NaiveDate) -> std::result::Resu
         .and_then(|d| d.get(naam))
         .ok_or_else(|| format!("{artikel} defines no '{naam}' (`definitions`)"))?;
     let waarde = serde_json::to_value(definitie.value()).map_err(|e| e.to_string())?;
+    if waarde.is_array() || waarde.is_object() || waarde.is_null() {
+        return Err(format!(
+            "'{naam}' of {artikel} is no single value a text can name"
+        ));
+    }
     Ok(json!({ "waarde": waarde, "eenheid": eenheid_van(art, naam) }))
 }
 

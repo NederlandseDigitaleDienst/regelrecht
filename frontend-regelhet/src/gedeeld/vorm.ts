@@ -173,3 +173,17 @@ export function metWetswaarden<T>(v: T, wetswaarden: Record<string, Wetswaarde> 
   };
   return vervang(v) as T;
 }
+
+/**
+ * `vormen` with the references in the texts of its fields (`teksten`) and of
+ * its invulhulpen filled in (`metWetswaarden`). Only those two sections may
+ * carry one: they are the ones the server checks when it loads the case.
+ */
+export function vormenMetWetswaarden<V extends Pick<Vormen, 'teksten' | 'wetswaarden'> & { invulhulpen?: unknown }>(vormen: V): V {
+  const { wetswaarden } = vormen;
+  return {
+    ...vormen,
+    teksten: metWetswaarden(vormen.teksten, wetswaarden),
+    ...(vormen.invulhulpen === undefined ? {} : { invulhulpen: metWetswaarden(vormen.invulhulpen, wetswaarden) }),
+  };
+}
