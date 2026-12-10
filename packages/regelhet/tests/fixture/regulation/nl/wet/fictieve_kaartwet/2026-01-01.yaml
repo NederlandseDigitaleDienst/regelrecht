@@ -228,7 +228,7 @@ articles:
       requires:
         - fact: kaart_geregistreerd
           description: Dat de keuringsdienst de verstrekte kaart registreerde.
-          parameters: [besluit_datum]
+          parameters: [besluit_datum, geregistreerd_op]
           competent_authority:
             - name: Fictieve keuringsdienst
           when: $kaart_registreren
@@ -237,6 +237,9 @@ articles:
           - name: besluit_datum
             type: date
             description: De dag van het besluit dat de kaart verstrekt.
+          - name: geregistreerd_op
+            type: date
+            description: De dag waarop de keuringsdienst de kaart registreerde.
           - name: kaart_verstrekt
             type: boolean
             description: Of het besluit de kaart verstrekt.

@@ -299,7 +299,12 @@ async fn the_inspection_service_works_its_requests_and_records_each_once() {
     // refused without a record.
     assert_eq!(open_work(&keuringsdienst).await["open_work"], json!([]));
     let (status, again) = inspector_records(&keuringsdienst, id).await;
-    assert!(status.is_client_error(), "{status}: {again}");
+    // The record is no longer one the cell may act on, so the kern refuses it.
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{again}");
+    assert!(
+        again["fout"].as_str().unwrap().contains("is no record"),
+        "{again}"
+    );
     let grams = inspection_chronicle(&keuringsdienst).await["grammen"].clone();
     assert_eq!(grams.as_array().unwrap().len(), 1, "{grams}");
 }
@@ -355,8 +360,60 @@ async fn a_request_lapses_when_its_record_is_undone() {
             }),
         )
         .await;
-    assert!(status.is_client_error(), "{status}: {refused}");
+    // Refused because no request remains to act on, not for a missing field:
+    // the same body is accepted while the request is open.
+    assert_eq!(status, StatusCode::NOT_FOUND, "{refused}");
     assert_eq!(inspection_chronicle(&keuringsdienst).await["kop"], before);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_executor_fills_the_system_fields_of_its_own_fact() {
+    let Pair {
+        gemeente,
+        keuringsdienst,
+        ..
+    } = pair().await;
+    let application = anna_applies(&gemeente).await;
+    let (status, _) = inspector_records(&keuringsdienst, application["id"].as_str().unwrap()).await;
+    assert_eq!(status, StatusCode::OK);
+    let decision = decide(&gemeente, granting(&application)).await;
+    let id = decision["id"].as_str().unwrap();
+    let keurder = employee(&keuringsdienst, "keurder-1", "regelhet-behandelaar").await;
+    let registering = |velden: Value| {
+        json!({
+            "cel": KEURINGSDIENST,
+            "feit": REGISTERED,
+            "velden": velden,
+            "verwijst_naar": id,
+        })
+    };
+    // The day of registration is the system's to fill on the inspection
+    // service's server, not the request's.
+    let (status, fout) = keurder
+        .post(
+            "/api/backoffice/vastleggingen",
+            registering(json!({ "geregistreerd_op": "2026-01-01" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{fout}");
+    assert!(
+        fout["fout"]
+            .as_str()
+            .unwrap()
+            .contains("filled by the system"),
+        "{fout}"
+    );
+    let (status, recorded) = keurder
+        .post("/api/backoffice/vastleggingen", registering(json!({})))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{recorded}");
+    // The day comes from the clock; the day of the decision from the record
+    // the request rests on.
+    assert_eq!(
+        recorded["fields"],
+        json!({ "besluit_datum": "2026-03-02", "geregistreerd_op": "2026-03-02" }),
+        "{recorded}"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]

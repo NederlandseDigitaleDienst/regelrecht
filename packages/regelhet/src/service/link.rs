@@ -98,12 +98,14 @@ impl Service {
                 }),
             };
         }
+        // The day first: on a server that follows another clock it is a
+        // question over the link, which must not hold a turn while it waits.
+        let today = self.today().await?;
         let turn = self.heavy.take().await?;
         let read = self.read().await?;
         let corpus = Arc::clone(&self.corpus);
         let own = self.own.clone();
         let asker = asker.to_string();
-        let today = self.today().await?;
         blocking(move || {
             let _turn = turn;
             let cellen = restore(&corpus, read)?;
@@ -139,7 +141,10 @@ impl Service {
                 }
                 Question::Vereist {} => asked.required(today),
                 Question::Vastgelegd { feiten } => asked.recorded(feiten),
-                Question::Klok {} => Ok(Ok(Reply::Klok { vandaag: today })),
+                // Answered above, without a turn.
+                Question::Klok {} => Err(ServiceError::Internal(
+                    "the clock question reached the heavy work".into(),
+                )),
             }
         })
         .await?

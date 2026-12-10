@@ -54,7 +54,7 @@ const partijen = computed(() =>
 
 const gekozen = computed(() => partijen.value.find((p) => p.cel === props.cel));
 
-/** The cells with a server of their own, which the panel only points to. */
+/** The cells with a server of their own, which the panel only points to. The server never lists such a cell among `partijen`, so a `cel` names one entry. */
 const gekoppeld = computed(() => panel.value?.gekoppeld ?? []);
 /** Every party, in the sidebar, with how many things wait for it; a linked cell says it is linked instead. */
 const lijst = computed(() => [

@@ -46,7 +46,7 @@ impl Clock for PeerClock {
     async fn today(&self) -> Result<NaiveDate, ClockError> {
         match self.link.ask(&self.cell, &Question::Klok {}).await? {
             Reply::Klok { vandaag } => Ok(vandaag),
-            _ => Err(ClockError::Peer(LinkFailure::Unreachable {
+            _ => Err(ClockError::Peer(LinkFailure::Refused {
                 cell: self.cell.clone(),
                 name: self.link.name_of(&self.cell),
                 reason: "it answered another question than `klok`".into(),

@@ -119,13 +119,15 @@ Answers are not kept between steps. An `antwoord` the engine asks twice in one e
 
 On the server of the inspection service, `REGELHET_CEL` names that cell, and its employees log in there. The back office then works for that cell, not for the cell the case file names. `GET /api/backoffice/open-werk` lists what the records of the municipality require of it, each with the values the record gives (`given`) and the cell that asks (`from`), as the municipality answered `vereist` a moment ago. The server holds no record of the municipality to list them from. What the inspection service records by hand on its own, and what the system fills in such a fact, follow from that cell too.
 
+Each load of the work list asks the municipality, so it takes a round trip over the link, and a `503` when the municipality's server does not answer.
+
 A request is recorded once. The fact goes into the inspection service's chronicle with the municipality's record as `received`; the next `vereist` takes it off the list, because the asking server subtracts what it recorded itself. A second attempt finds no request and is refused.
 
 A request also lapses when its record is undone. When the municipality records a fact that revokes the decision a request rests on, the next `vereist` no longer returns it: the request leaves the work list of the inspection service, and recording it is refused. Nothing travels when that happens; the municipality only answers the next question differently.
 
 ## The test clock
 
-Two servers that each keep a test clock can disagree on the day. The inspection service could then date an inspection before the application it answers, and its cell refuses that. With `REGELHET_KLOK_VAN` naming the municipality, the inspection service's server asks the municipality its day (`klok`) whenever a step needs one, so one admin sets the day for both. `GET /api/klok` on the following server says so under `volgt` with `bestuurbaar: false`, and `PUT /api/backoffice/klok` there answers `409`. The checks at startup still run on the server's own clock. When the followed server does not answer, a step stops as for any other question, with `503`.
+Two servers that each keep a test clock can disagree on the day. The inspection service could then date an inspection before the application it answers, and its cell refuses that. With `REGELHET_KLOK_VAN` naming the municipality, the inspection service's server asks the municipality its day (`klok`) whenever a step needs one, so one admin sets the day for both. `GET /api/klok` on the following server says so under `volgt` with `bestuurbaar: false`, and `PUT /api/backoffice/klok` there answers `409`. The checks at startup still run on the server's own clock. When the followed server does not answer, a step stops as for any other question, with `503`. Emptying the test environment on the followed server sets its clock back to the case's `speeldatum`, while the following server keeps its records with their later days; empty both together.
 
 ## Through FSC
 
