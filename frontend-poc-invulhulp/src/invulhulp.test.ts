@@ -1,3 +1,4 @@
+import { leesGetal } from '@regelrecht/frontend-shared/chronolex/waarden';
 import { describe, expect, it } from 'vitest';
 import { artikelVelden, gebonden, indieningsformulier, indieningsvorm, invoer, invulfouten, uitkomstrijen } from './invulhulp';
 import type { Uitkomsten } from './invulhulp';
@@ -36,6 +37,8 @@ describe('a screen that executes an article', () => {
     const velden = artikelVelden(scherm, {}, {}, { inkomen: 'euro' });
     expect(velden[0]?.vorm).toBe('euro');
     expect(invoer(velden, { inkomen: 30000.5 }, { inkomen: 'euro' })).toEqual({ inkomen: 3000050 });
+    // What the field reads from "30.000" (VeldInvoer, leesGetal) is thirty thousand euros, not thirty.
+    expect(invoer(velden, { inkomen: leesGetal('30.000') }, { inkomen: 'euro' })).toEqual({ inkomen: 3000000 });
     expect(invulfouten(velden, { inkomen: 12.345 }, { inkomen: 'euro' })).toHaveProperty('inkomen');
   });
 

@@ -25,12 +25,13 @@
 // focus to it on submit; the validation list under it says what is wrong, as
 // it does for a required field left empty. That holds for every kind of field:
 // text, date, number and checkbox.
+// A number is read the Dutch way ("30.000" is thirty thousand; waarden.ts).
 // A number keeps what was typed while it is no number, and the validation
 // list under it holds that against it: the form then does not submit, and the
 // field says what it wants, rather than losing the input without a word.
 // Shared by the chronolexografie poc and RegelHet.
 import { computed, inject, ref, useId, watch } from 'vue';
-import { BASIS_NAAM, basisNaam, leesbaar } from '../../chronolex/waarden';
+import { BASIS_NAAM, GETAL, basisNaam, leesbaar, leesGetal } from '../../chronolex/waarden';
 import type { Kolom } from '../../chronolex/tabel';
 import TabelInvoer from './TabelInvoer.vue';
 
@@ -93,18 +94,13 @@ const id = useId();
 const foutId = `${id}-vorm`;
 /** The id of the requirement on a number, unique in the document as nldd-validation-item asks. */
 const getalId = `${id}-getal`;
-/** What a number field accepts: digits, with a comma or a point before a fraction. Anchored, as `match` is not. */
-const GETAL = '^\\s*-?[0-9]+([.,][0-9]+)?\\s*$';
 /** The article the field rests on, as a sentence. */
 const volgens = computed(() => (props.artikel && props.veld.basis ? `Volgens ${naamVanBasis(props.veld.basis)}.` : ''));
 const onder = computed(() => (props.kaal ? '' : [props.help, volgens.value, props.herkomst].filter(Boolean).join(' ')));
 const tekst = computed(() => (props.modelValue === undefined || props.modelValue === null ? '' : String(props.modelValue)));
 
 const zet = (waarde: unknown) => emit('update:modelValue', waarde === '' ? undefined : waarde);
-const getal = (invoer: string): number | undefined => {
-  const n = Number(String(invoer).replace(',', '.'));
-  return invoer.trim() === '' || Number.isNaN(n) ? undefined : n;
-};
+const getal = (invoer: string): number | undefined => leesGetal(String(invoer));
 const isGetal = computed(() => props.veld.type === 'number' || props.veld.type === 'amount');
 /** What the number field shows: what was typed, also while it is no number; the value from outside once it differs. */
 const getalTekst = ref(tekst.value);

@@ -54,6 +54,17 @@ describe('SpecFormulier', () => {
     expect(vakjes[1]!.element.closest('nldd-form-field')?.querySelector('nldd-form-field-help-text')?.textContent).toContain('Zo verklaart u het.');
   });
 
+  it('asks a yes or no as a question with yes and no where the UI spec says so (choice), with neither chosen', () => {
+    const w = teken({ ondertekend: { widget: 'choice', label: 'Ondertekent u?' }, wil_een_vergunning: { widget: 'choice', label: 'Wilt u een vergunning?' } });
+    expect(w.find('nldd-checkbox-field').exists()).toBe(false);
+    // Also where the law lets the answer be empty: left unanswered, it is.
+    for (const groep of w.findAll('nldd-radio-button-group')) {
+      expect(groep.findAll('nldd-radio-button-field').map((o) => o.attributes('label'))).toEqual(['Ja', 'Nee']);
+    }
+    expect(w.findAll('nldd-radio-button-group')).toHaveLength(2);
+    expect(w.find('nldd-radio-button-field[checked]').exists()).toBe(false);
+  });
+
   it('requires a checkbox the UI spec requires: the browser does not submit it unchecked', () => {
     const { invullen } = aanvraagformulier(vorm, { wil_een_vergunning: { label: 'Ik verklaar' } }, '999990019', [], {}, ['wil_een_vergunning']);
     const w = mount(SpecFormulier, { props: { velden: invullen, waarden: {} } });

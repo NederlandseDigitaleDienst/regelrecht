@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { basisNaam, decimaalGetal, hoofdletter, kleineLetter } from './waarden';
+import { basisNaam, decimaalGetal, hoofdletter, kleineLetter, leesGetal } from './waarden';
 
 describe('kleineLetter', () => {
   it('lowers the first letter of a word, to go on within a sentence', () => {
@@ -37,5 +37,25 @@ describe('decimaalGetal', () => {
     expect(decimaalGetal({ __fraction: `1/${2n ** 250n}` })).toBe(2 ** -250);
     // Truly below the range of a double it is still 0.
     expect(decimaalGetal({ __fraction: `1/${10n ** 400n}` })).toBe(0);
+  });
+});
+
+describe('leesGetal', () => {
+  it('reads a number the Dutch way: a comma before the fraction, a point between thousands', () => {
+    expect(leesGetal('30.000')).toBe(30000);
+    expect(leesGetal('1.234.567')).toBe(1234567);
+    expect(leesGetal('1.234,56')).toBe(1234.56);
+    expect(leesGetal('3,5')).toBe(3.5);
+    expect(leesGetal(' -12 ')).toBe(-12);
+  });
+
+  it('reads a single point before other than three digits as the fraction', () => {
+    expect(leesGetal('3.5')).toBe(3.5);
+    expect(leesGetal('12.50')).toBe(12.5);
+    expect(leesGetal('0.1234')).toBe(0.1234);
+  });
+
+  it('reads no number from an empty text or one in another shape', () => {
+    for (const t of ['', '  ', '12a', '1.00,50', '1,000.50', '1.234.5']) expect(leesGetal(t)).toBeUndefined();
   });
 });

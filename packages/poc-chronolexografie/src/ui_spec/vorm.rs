@@ -21,22 +21,22 @@
 //! ([`crate::aanvraagregels::vormen_zonder_tekstveld`]).
 //!
 //! `format: euro` is the one shape of a number: an amount the law counts in
-//! eurocent stands in euros on every screen, as a value shown and as a field
-//! typed, and the law gets eurocent:
+//! eurocent stands in euros on the screens of an invulhulp, as a value shown
+//! and as a field typed, and the law gets eurocent:
 //!
 //! ```yaml
 //! - {name: toetsingsinkomen, format: euro}
 //! ```
 //!
-//! The screen converts; a submission holds the whole number of eurocent,
-//! and a server refuses one that holds anything else ([`Veldvorm::Euro`]).
-//! It may stand on a field the system fills or the form hides, as such a
-//! field is still shown. The engine keeps counting in eurocent, and the
-//! factor of 100 follows from the unit the law gives the field
-//! (`type_spec.unit: eurocent`), not from the UI spec: loading a source
+//! The screen converts. It may stand on a field the system fills or the form
+//! hides, as such a field is still shown. The engine keeps counting in
+//! eurocent, and the factor of 100 follows from the unit the law gives the
+//! field (`type_spec.unit: eurocent`), not from the UI spec: loading a source
 //! refuses `format: euro` on a field with another unit or none
-//! ([`crate::kern::euro_zonder_eurocent`]). Typed, an amount has at most two
-//! decimals, a whole cent.
+//! ([`crate::kern::euro_zonder_eurocent`]), and on a name no screen of an
+//! invulhulp shows. A submission form converts nothing: its prefill and its
+//! record stay in eurocent, so RegelHet asks such a field as the law counts
+//! it. Typed, an amount has at most two decimals, a whole cent.
 
 use std::collections::BTreeMap;
 
@@ -82,8 +82,8 @@ impl Veldvorm {
     }
 
     /// `waarde` as a record holds it: an IBAN without spaces and in capitals,
-    /// an e-mail address without the space around it. A submission holds an
-    /// amount in euros as a number of eurocent, never as a text.
+    /// an e-mail address without the space around it. An amount in euros is
+    /// no text.
     ///
     /// # Errors
     ///
@@ -93,23 +93,6 @@ impl Veldvorm {
             Self::Email => email(waarde),
             Self::Iban => iban(waarde),
             Self::Euro => Err("a text, not a whole number of eurocent".to_string()),
-        }
-    }
-
-    /// Whether `waarde` is what a submission holds for an amount in euros: a
-    /// whole number of eurocent.
-    ///
-    /// # Errors
-    ///
-    /// What is wrong with `waarde`, when it is no whole number.
-    pub fn eurocent(waarde: &serde_json::Value) -> Result<(), String> {
-        let heel = waarde.as_i64().is_some()
-            || waarde.as_u64().is_some()
-            || waarde.as_f64().is_some_and(|f| f.fract() == 0.0);
-        if heel {
-            Ok(())
-        } else {
-            Err("no whole number of eurocent".to_string())
         }
     }
 }
@@ -424,16 +407,9 @@ mod tests {
     }
 
     #[test]
-    fn an_amount_in_euros_is_held_as_a_whole_number_of_eurocent() {
-        use serde_json::json;
+    fn an_amount_in_euros_is_a_number_and_no_text() {
         assert!(!Veldvorm::Euro.is_tekst());
         assert!(Veldvorm::Iban.is_tekst());
-        for goed in [json!(0), json!(123_456), json!(-500), json!(1200.0)] {
-            assert!(Veldvorm::eurocent(&goed).is_ok(), "{goed}");
-        }
-        for fout in [json!(12.5), json!("1234,56"), json!(null), json!(true)] {
-            assert!(Veldvorm::eurocent(&fout).is_err(), "{fout}");
-        }
         assert!(Veldvorm::Euro.genormaliseerd("12,50").is_err());
     }
 }

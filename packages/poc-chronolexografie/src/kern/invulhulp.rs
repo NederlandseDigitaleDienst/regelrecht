@@ -149,6 +149,8 @@ pub fn invulhulpen(corpus: &Corpus, on: NaiveDate) -> Result<Value> {
 pub fn invulhulpen_zonder_grond(corpus: &Corpus, on: NaiveDate) -> Result<Vec<String>> {
     let service = corpus.service()?;
     let mut uit = Vec::new();
+    // Every name a screen shows, as a field or as a value.
+    let mut getoond: BTreeSet<String> = BTreeSet::new();
     for h in &corpus.ui_spec.invulhulpen {
         for s in &h.schermen {
             let waar = format!("the screen '{}' of the invulhulp {}", s.id, h.id);
@@ -171,6 +173,7 @@ pub fn invulhulpen_zonder_grond(corpus: &Corpus, on: NaiveDate) -> Result<Vec<St
                     .flat_map(|k| gegeven[*k].as_array().into_iter().flatten())
                 {
                     let naam = v["naam"].as_str().unwrap_or_default();
+                    getoond.insert(naam.to_string());
                     let eenheid = eenheid_van(art, naam);
                     if corpus.ui_spec.veldvorm.get(naam) == Some(&Veldvorm::Euro)
                         && eenheid != Some("eurocent")
@@ -217,6 +220,18 @@ pub fn invulhulpen_zonder_grond(corpus: &Corpus, on: NaiveDate) -> Result<Vec<St
             }
         }
     }
+    // An amount in euros the UI spec names but no screen shows would convert
+    // nothing, and would hide a misspelt name.
+    uit.extend(
+        corpus
+            .ui_spec
+            .veldvorm
+            .iter()
+            .filter(|(naam, v)| **v == Veldvorm::Euro && !getoond.contains(*naam))
+            .map(|(naam, _)| {
+                format!("'{naam}' (`format: euro`): no screen of an invulhulp shows such a field")
+            }),
+    );
     Ok(uit)
 }
 

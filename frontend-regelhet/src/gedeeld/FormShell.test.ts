@@ -93,8 +93,8 @@ describe('VeldInvoer: an error at every kind of field', () => {
     const regel = w.find('nldd-validation-item[match]');
     expect(regel.text()).toBe('Een getal, zoals 12 of 3,5');
     const getal = new RegExp(regel.attributes('match')!);
-    expect(['12', '3,5', '-4.25', ' 7 '].every((t) => getal.test(t))).toBe(true);
-    expect(['12a', '1.000,50', 'twaalf'].some((t) => getal.test(t))).toBe(false);
+    expect(['12', '3,5', '-4.25', ' 7 ', '30.000', '1.000,50'].every((t) => getal.test(t))).toBe(true);
+    expect(['12a', '1.00,50', '1,000.50', 'twaalf'].some((t) => getal.test(t))).toBe(false);
     const veld = w.find('nldd-text-field');
     await veld.trigger('input', { detail: { value: '12a' } });
     // No number goes up, and the field keeps the text, so the rule can hold it against it.
@@ -102,5 +102,16 @@ describe('VeldInvoer: an error at every kind of field', () => {
     expect(veld.attributes('value')).toBe('12a');
     await veld.trigger('input', { detail: { value: '3,5' } });
     expect(w.emitted('update:modelValue')?.at(-1)).toEqual([3.5]);
+  });
+
+  it('reads a point between groups of three digits as a thousands separator, as a Dutch reader writes it', async () => {
+    const w = teken('amount');
+    const veld = w.find('nldd-text-field');
+    await veld.trigger('input', { detail: { value: '30.000' } });
+    expect(w.emitted('update:modelValue')?.at(-1)).toEqual([30000]);
+    await veld.trigger('input', { detail: { value: '1.234,56' } });
+    expect(w.emitted('update:modelValue')?.at(-1)).toEqual([1234.56]);
+    await veld.trigger('input', { detail: { value: '12.50' } });
+    expect(w.emitted('update:modelValue')?.at(-1)).toEqual([12.5]);
   });
 });

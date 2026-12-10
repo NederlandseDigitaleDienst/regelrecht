@@ -1,15 +1,20 @@
 // The shape of what a field holds (`format` in the UI spec, given as
 // `veldvorm`): an e-mail address, an IBAN, or an amount in euros. A form
 // shows what is wrong under the field and does not submit while a value has
-// another shape; the server checks the same and refuses
-// (packages/poc-chronolexografie/src/ui_spec/vorm.rs, which this follows rule
-// for rule). A shape is a row of `VORMEN`: a new one, such as a postcode, is a
-// function that reads a text. A shape this screen does not know is left to the
-// server. An amount in euros (`euro`) is typed in euros, with at most two
-// decimals, and held as the whole number of eurocent the engine counts in; a
-// screen shows it in euros (`inWoorden`). The factor of 100 is that of
-// eurocent: the server refuses `format: euro` on a field the law gives
-// another unit than `eurocent`.
+// another shape. A shape is a row of `VORMEN`: a new one, such as a postcode,
+// is a function that reads a text. A shape this screen does not know is left
+// to the server.
+//
+// The text shapes follow the server rule for rule
+// (packages/poc-chronolexografie/src/ui_spec/vorm.rs), which refuses a
+// submission that holds another shape. An amount in euros (`euro`) is the
+// exception: only the screens of an invulhulp convert it, so the server never
+// sees it. It is typed in euros, with at most two decimals, and held as the
+// whole number of eurocent the engine counts in; a screen shows it in euros
+// (`inWoorden`). The factor of 100 is that of eurocent: the server refuses
+// `format: euro` on a field the law gives another unit than `eurocent`. A
+// submission form converts nothing (`opIndiening`): its prefill and its
+// record stay in eurocent.
 import { isDecimaal, decimaalGetal } from '@regelrecht/frontend-shared/chronolex/waarden';
 import { euro as euroTekst } from './bericht';
 import type { Vormen } from './types';
@@ -129,3 +134,11 @@ export function inVorm(veldvorm: Vormen['veldvorm'], velden: Record<string, unkn
   }
   return uit;
 }
+
+/**
+ * The shapes a submission form holds its fields to: every shape but an amount
+ * in euros, which a submission keeps in eurocent, as its prefill and its
+ * record do.
+ */
+export const opIndiening = (veldvorm: Vormen['veldvorm']): Vormen['veldvorm'] =>
+  Object.fromEntries(Object.entries(veldvorm ?? {}).filter(([, vorm]) => vorm !== 'euro'));

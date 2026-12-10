@@ -545,5 +545,35 @@ describe('AanvraagView', () => {
       expect(indienen).not.toHaveBeenCalled();
       expect(w.find('nldd-inline-dialog[text="De aanvraag is niet ingediend"]').attributes('supporting-text')).toMatch(/^Rekeningnummer: /);
     });
+
+    it('keeps an amount the UI spec shows in euros in eurocent, as its prefill holds it', async () => {
+      vormenErbij = {
+        indieningen: { 'wet#1': { ...vorm, velden: [{ naam: 'inkomen', type: 'amount', mag_leeg: true, basis: 'wet#1' }], voorgevuld: { inkomen: { waarde: 120000 } } } },
+        teksten: { inkomen: { label: 'Inkomen' } },
+        veldvorm: { inkomen: 'euro' },
+      };
+      const w = await open();
+      await w.find('form').trigger('submit');
+      await flushPromises();
+      expect(indienen).toHaveBeenCalledTimes(1);
+      const velden = ((indienen.mock.calls[0] as unknown[])[0] as { velden: Record<string, unknown> }).velden;
+      expect(velden).toEqual({ inkomen: 120000 });
+    });
+
+    it('does not submit a question with yes and no left unanswered, and says so under it', async () => {
+      vormenErbij = {
+        indieningen: { 'wet#1': { ...vorm, velden: [{ naam: 'partner', type: 'boolean', mag_leeg: false, basis: 'wet#1' }] } },
+        teksten: { partner: { label: 'Hebt u een partner?', widget: 'choice' } },
+      };
+      const w = await open();
+      await w.find('form').trigger('submit');
+      await flushPromises();
+      expect(indienen).not.toHaveBeenCalled();
+      expect(w.text()).toContain('Kies ja of nee');
+      await zet(w, 'partner', false);
+      await w.find('form').trigger('submit');
+      await flushPromises();
+      expect(indienen).toHaveBeenCalledTimes(1);
+    });
   });
 });

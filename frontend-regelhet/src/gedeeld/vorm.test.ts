@@ -1,7 +1,8 @@
-// The shapes of a field's value follow the server's rule for rule, so the
-// same texts pass and fail here as in ui_spec/vorm.rs.
+// The text shapes of a field's value follow the server's rule for rule, so
+// the same texts pass and fail here as in ui_spec/vorm.rs. An amount in euros
+// is the exception: only an invulhulp converts it, and the server never sees it.
 import { describe, expect, it } from 'vitest';
-import { inVorm, VORMEN, vormfouten, inWoorden } from './vorm';
+import { inVorm, VORMEN, vormfouten, inWoorden, opIndiening } from './vorm';
 
 describe('vorm', () => {
   it('takes an IBAN with a country, its length and check digits that fit, with or without spaces', () => {
@@ -50,5 +51,14 @@ describe('vorm', () => {
     expect(inWoorden('euro', 133084)?.replace(/\s/g, ' ')).toBe('€ 1.330,84');
     expect(inWoorden('euro', { __decimal: '1250' })?.replace(/\s/g, ' ')).toBe('€ 12,50');
     expect(inWoorden('iban', 133084)).toBeUndefined();
+  });
+});
+
+describe('opIndiening', () => {
+  it('holds a submission form to every shape but an amount in euros, which it keeps in eurocent', () => {
+    expect(opIndiening({ rekening: 'iban', inkomen: 'euro', adres: 'email' })).toEqual({ rekening: 'iban', adres: 'email' });
+    // A prefill of 120000 eurocent goes up as it came, not multiplied once more.
+    expect(inVorm(opIndiening({ inkomen: 'euro' }), { inkomen: 120000 })).toEqual({ inkomen: 120000 });
+    expect(opIndiening(undefined)).toEqual({});
   });
 });

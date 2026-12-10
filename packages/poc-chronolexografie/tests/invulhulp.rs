@@ -453,3 +453,22 @@ fn euros_on_a_field_the_law_does_not_count_in_eurocent_are_refused() {
         stand.fouten
     );
 }
+
+#[test]
+fn euros_on_a_name_no_screen_shows_are_refused() {
+    // A misspelt name would otherwise convert nothing, without a word.
+    let (_, stand) = laden_met(|spec| {
+        spec.replacen(
+            "    fields:\n",
+            "    fields:\n      - name: aantal_urne\n        format: euro\n",
+            1,
+        )
+    });
+    assert!(
+        stand.fouten.iter().any(|f| f.contains(
+            "'aantal_urne' (`format: euro`): no screen of an invulhulp shows such a field"
+        )),
+        "{:?}",
+        stand.fouten
+    );
+}

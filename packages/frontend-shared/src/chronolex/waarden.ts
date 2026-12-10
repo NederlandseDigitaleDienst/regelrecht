@@ -11,6 +11,27 @@ import { isUnknown, missingFacts } from '../values';
 /** A name from the law readable: `laatste_verlofdag` → `laatste verlofdag`. */
 export const leesbaar = (naam: unknown): string => String(naam).replaceAll('_', ' ');
 
+/**
+ * What a number field accepts, as a Dutch reader writes a number: a comma
+ * before the fraction, and a point between groups of three digits ("30.000",
+ * "1.234,56"). A single point before one, two or more than three digits is
+ * the fraction too ("3.5", "12.50"), as a keyboard without a comma types it.
+ * Anchored, as the `match` of nldd-validation-item is not.
+ */
+export const GETAL = '^\\s*-?([0-9]{1,3}(\\.[0-9]{3})+(,[0-9]+)?|[0-9]+([.,][0-9]+)?)\\s*$';
+
+/**
+ * A typed number as a number, read the Dutch way (`GETAL`): "30.000" is
+ * thirty thousand, not thirty, and "1.234,56" is 1234.56. Undefined for an
+ * empty text and for a text that is no number.
+ */
+export function leesGetal(invoer: string): number | undefined {
+  const t = invoer.trim();
+  if (!new RegExp(GETAL).test(t)) return undefined;
+  const groepen = /^-?[0-9]{1,3}(\.[0-9]{3})+(,[0-9]+)?$/.test(t);
+  return Number((groepen ? t.replaceAll('.', '') : t).replace(',', '.'));
+}
+
 /** `verlof verleend` → `Verlof verleend`. */
 export const hoofdletter = (tekst: string): string => tekst.charAt(0).toUpperCase() + tekst.slice(1);
 

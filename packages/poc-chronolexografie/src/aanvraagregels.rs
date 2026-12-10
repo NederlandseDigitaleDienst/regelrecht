@@ -17,8 +17,8 @@ use regelrecht_cel::{Error, Gram, shape};
 use regelrecht_engine::ParameterType;
 use serde_json::{Map, Value};
 
-use crate::kern::{Cellen, Corpus, Result, bron_artikel, eenheid_van, euro_zonder_eurocent};
-use crate::ui_spec::{NaBesluit, Veldvorm};
+use crate::kern::{Cellen, Corpus, Result};
+use crate::ui_spec::NaBesluit;
 
 /// The form of the submission under `artikel` (`<regelwerk>#<article>`) on `on`.
 fn vorm(corpus: &Corpus, artikel: &str, on: NaiveDate) -> Result<shape::Shape> {
@@ -54,16 +54,19 @@ pub fn perioden_zonder_veld(corpus: &Corpus, on: NaiveDate) -> Result<Vec<String
         .collect())
 }
 
-/// The fields with a shape (`format`) that no submission of the case asks as a
-/// text in the law in force on `on`, each with why: a field no form holds, or
-/// one of another type, such as a yes or no. Loading a source refuses the case
-/// on one ([`crate::bundel::uit_bron`]), since no form would ever check it.
+/// The fields with a text shape (`format`) that no submission of the case
+/// asks as a text in the law in force on `on`, each with why: a field no form
+/// holds, or one of another type, such as a yes or no. Loading a source
+/// refuses the case on one ([`crate::bundel::uit_bron`]), since no form would
+/// ever check it. An amount in euros (`format: euro`) is no shape of a
+/// submission: only the screens of an invulhulp convert it, and
+/// [`crate::kern::invulhulpen_zonder_grond`] checks those.
 ///
 /// # Errors
 ///
 /// When the corpus does not load, or a submission does not derive.
 pub fn vormen_zonder_tekstveld(corpus: &Corpus, on: NaiveDate) -> Result<Vec<String>> {
-    if corpus.ui_spec.veldvorm.is_empty() {
+    if !corpus.ui_spec.veldvorm.values().any(|v| v.is_tekst()) {
         return Ok(Vec::new());
     }
     let mut vormen = Vec::new();
@@ -74,38 +77,17 @@ pub fn vormen_zonder_tekstveld(corpus: &Corpus, on: NaiveDate) -> Result<Vec<Str
         .ui_spec
         .veldvorm
         .iter()
+        .filter(|(_, v)| v.is_tekst())
         .filter_map(|(veld, v)| {
             let types: Vec<ParameterType> = vormen
                 .iter()
                 .filter_map(|s| s.field(veld))
                 .map(|f| f.type_)
                 .collect();
-            // An amount in euros may be a field of no submission: a value an
-            // invulhulp shows, or a field of its screens. Where a submission
-            // holds it, the law counts it in eurocent.
-            let fout = if !v.is_tekst() {
-                let eenheden: Vec<(&str, Option<&str>)> = vormen
-                    .iter()
-                    .filter_map(|s| s.field(veld))
-                    .map(|f| {
-                        let waar = f.first_declared_by();
-                        let art = corpus
-                            .service()
-                            .ok()
-                            .and_then(|svc| bron_artikel(svc, waar, on).ok());
-                        (waar, art.and_then(|a| eenheid_van(a, veld)))
-                    })
-                    .collect();
-                match eenheden.iter().find(|(_, e)| *e != Some("eurocent")) {
-                    Some((waar, eenheid)) => {
-                        return Some(euro_zonder_eurocent(veld, waar, *eenheid));
-                    }
-                    None => return None,
-                }
-            } else if types.is_empty() {
-                "no submission of the case holds such a field".to_string()
+            let fout = if types.is_empty() {
+                "no submission of the case holds such a field"
             } else if types.iter().any(|t| *t != ParameterType::String) {
-                "the law asks it as something other than a text".to_string()
+                "the law asks it as something other than a text"
             } else {
                 return None;
             };
@@ -124,12 +106,8 @@ pub fn vormen_zonder_tekstveld(corpus: &Corpus, on: NaiveDate) -> Result<Vec<Str
 /// [`Error::Refused`] for a field whose value has another shape.
 pub fn in_vorm(corpus: &Corpus, velden: &mut Map<String, Value>) -> Result<()> {
     for (veld, vorm) in &corpus.ui_spec.veldvorm {
+        // An amount in euros is no shape of a submission (vormen_zonder_tekstveld).
         if !vorm.is_tekst() {
-            match velden.get(veld) {
-                None | Some(Value::Null) => {}
-                Some(w) => Veldvorm::eurocent(w)
-                    .map_err(|waarom| Error::Refused(format!("'{veld}' is {waarom}")))?,
-            }
             continue;
         }
         let genormaliseerd = match velden.get(veld) {
