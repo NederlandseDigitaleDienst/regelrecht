@@ -183,6 +183,21 @@ impl Spel {
         ok(self.met(|c, cell| kern::voorinvullen(c, cell, bronnen, velden, datum))?)
     }
 
+    /// What the article `artikel` of a screen of an invulhulp gives with
+    /// `velden` on `datum`, per output ([`kern::invullen`]). Records nothing.
+    ///
+    /// # Errors
+    ///
+    /// As [`kern::invullen`], and when no case is chosen.
+    pub fn invullen(
+        &mut self,
+        artikel: &str,
+        velden: &Map<String, Value>,
+        datum: NaiveDate,
+    ) -> Antwoord {
+        ok(self.met(|c, cell| kern::invullen(c, cell, artikel, velden, datum))?)
+    }
+
     /// Submits an application, takes a decision or records a fact
     /// ([`kern::record`]); which, follows from the article the reference
     /// points to.

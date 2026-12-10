@@ -1518,6 +1518,27 @@ impl Cell {
         given: &Map<String, serde_json::Value>,
         on: NaiveDate,
     ) -> Result<ArticleResult> {
+        self.consult_with_inputs(service, sphere, source, given, &BTreeSet::new(), on)
+    }
+
+    /// [`Cell::consult`], where the value `given` holds under the name of an
+    /// input in `inputs` stands for that input's source, as a value passed
+    /// under an input's name does in the engine: the article that source
+    /// would run is not run. Only the inputs a caller names, never a form's
+    /// own field that happens to share a name with an input.
+    ///
+    /// # Errors
+    ///
+    /// As [`Cell::consult`].
+    pub fn consult_with_inputs(
+        &self,
+        service: &LawExecutionService,
+        sphere: &[&Cell],
+        source: &str,
+        given: &Map<String, serde_json::Value>,
+        inputs: &BTreeSet<String>,
+        on: NaiveDate,
+    ) -> Result<ArticleResult> {
         let (basis, output) = shape::split_fact(source)?;
         let (law_id, article) = basis
             .split_once('#')
@@ -1540,6 +1561,15 @@ impl Cell {
                 && parameter.required != Some(false)
             {
                 days.push(&parameter.name);
+            }
+        }
+        for input in found
+            .get_inputs()
+            .iter()
+            .filter(|i| inputs.contains(&i.name))
+        {
+            if let Some(value) = given.get(&input.name) {
+                parameters.insert(input.name.clone(), stored::from_stored(value)?);
             }
         }
         match days.as_slice() {

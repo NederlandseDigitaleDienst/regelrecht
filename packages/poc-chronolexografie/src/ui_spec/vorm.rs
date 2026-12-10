@@ -19,6 +19,24 @@
 //! form hides, a checkbox, or one the screen asks in parts. Whether the law
 //! asks the field as text, loading the source checks
 //! ([`crate::aanvraagregels::vormen_zonder_tekstveld`]).
+//!
+//! `format: euro` is the one shape of a number: an amount the law counts in
+//! eurocent stands in euros on the screens of an invulhulp, as a value shown
+//! and as a field typed, and the law gets eurocent:
+//!
+//! ```yaml
+//! - {name: toetsingsinkomen, format: euro}
+//! ```
+//!
+//! The screen converts. It may stand on a field the system fills or the form
+//! hides, as such a field is still shown. The engine keeps counting in
+//! eurocent, and the factor of 100 follows from the unit the law gives the
+//! field (`type_spec.unit: eurocent`), not from the UI spec: loading a source
+//! refuses `format: euro` on a field with another unit or none
+//! ([`crate::kern::euro_zonder_eurocent`]), and on a name no article screen
+//! of an invulhulp shows. A submission form converts nothing: its prefill and its
+//! record stay in eurocent, so RegelHet asks such a field as the law counts
+//! it. Typed, an amount has at most two decimals, a whole cent.
 
 use std::collections::BTreeMap;
 
@@ -32,10 +50,16 @@ pub enum Veldvorm {
     Email,
     /// An International Bank Account Number (ISO 13616).
     Iban,
+    /// An amount the law counts in eurocent, shown and typed in euros.
+    Euro,
 }
 
 /// Every shape by the name the UI spec gives it.
-const VORMEN: &[(&str, Veldvorm)] = &[("email", Veldvorm::Email), ("iban", Veldvorm::Iban)];
+const VORMEN: &[(&str, Veldvorm)] = &[
+    ("email", Veldvorm::Email),
+    ("iban", Veldvorm::Iban),
+    ("euro", Veldvorm::Euro),
+];
 
 impl Veldvorm {
     /// The shape the UI spec names `naam`.
@@ -51,8 +75,15 @@ impl Veldvorm {
             .map_or("", |(n, _)| n)
     }
 
+    /// Whether the applicant types a value of this shape as one text: every
+    /// shape but an amount in euros, which the law holds as a number.
+    pub fn is_tekst(self) -> bool {
+        self != Self::Euro
+    }
+
     /// `waarde` as a record holds it: an IBAN without spaces and in capitals,
-    /// an e-mail address without the space around it.
+    /// an e-mail address without the space around it. An amount in euros is
+    /// no text.
     ///
     /// # Errors
     ///
@@ -61,6 +92,7 @@ impl Veldvorm {
         match self {
             Self::Email => email(waarde),
             Self::Iban => iban(waarde),
+            Self::Euro => Err("a text, not a whole number of eurocent".to_string()),
         }
     }
 }
@@ -372,5 +404,12 @@ mod tests {
             assert_eq!(serde_json::to_value(vorm).unwrap(), serde_json::json!(naam));
         }
         assert_eq!(Veldvorm::lees("postcode"), None);
+    }
+
+    #[test]
+    fn an_amount_in_euros_is_a_number_and_no_text() {
+        assert!(!Veldvorm::Euro.is_tekst());
+        assert!(Veldvorm::Iban.is_tekst());
+        assert!(Veldvorm::Euro.genormaliseerd("12,50").is_err());
     }
 }

@@ -183,6 +183,26 @@ impl Poc {
         ))
     }
 
+    /// What the article `artikel` (`<regelwerk>#<article>`) of a screen of
+    /// an invulhulp gives with `velden`, per output: the JSON object `{
+    /// "<output>": { "waarde", "herkomst", "fout"? } }`. Records nothing.
+    ///
+    /// # Errors
+    ///
+    /// When `velden` or `datum` do not read, and whatever executing it
+    /// refuses ([`Spel::invullen`]), such as an article no screen names.
+    pub fn invullen(
+        &mut self,
+        artikel: &str,
+        velden: &str,
+        datum: &str,
+    ) -> Result<String, JsError> {
+        antwoord(
+            self.spel
+                .invullen(artikel, &kaart("velden", velden)?, dag(datum)?),
+        )
+    }
+
     #[wasm_bindgen(js_name = voorBeslissen)]
     pub fn voor_beslissen(
         &mut self,

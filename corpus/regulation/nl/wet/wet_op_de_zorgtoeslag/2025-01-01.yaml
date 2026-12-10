@@ -1,5 +1,5 @@
 ---
-$schema: https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.5.8/schema/v0.5.8/schema.json
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.27/schema/v0.8.27/schema.json
 $id: wet_op_de_zorgtoeslag
 regulatory_layer: WET
 publication_date: '2024-12-20'
@@ -127,9 +127,13 @@ articles:
           type_spec:
             unit: ratio
       execution:
+        # De zorgtoeslag wordt "op aanvraag toegekend" (artikel 14, eerste lid,
+        # Awir); de aanvraag vraagt om deze beschikking.
         produces:
-          legal_character: BESCHIKKING
-          decision_type: TOEKENNING
+          - type: AANVRAAG
+            requests: wet_op_de_zorgtoeslag#2
+          - type: BESCHIKKING
+            decision_type: TOEKENNING
         parameters:
           - name: bsn
             type: string

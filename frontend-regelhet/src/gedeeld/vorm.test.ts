@@ -1,7 +1,8 @@
-// The shapes of a field's value follow the server's rule for rule, so the
-// same texts pass and fail here as in ui_spec/vorm.rs.
+// The text shapes of a field's value follow the server's rule for rule, so
+// the same texts pass and fail here as in ui_spec/vorm.rs. An amount in euros
+// is the exception: only an invulhulp converts it, and the server never sees it.
 import { describe, expect, it } from 'vitest';
-import { inVorm, VORMEN, vormfouten } from './vorm';
+import { inVorm, VORMEN, vormfouten, inWoorden, opIndiening, metWetswaarden, vormenMetWetswaarden } from './vorm';
 
 describe('vorm', () => {
   it('takes an IBAN with a country, its length and check digits that fit, with or without spaces', () => {
@@ -39,5 +40,53 @@ describe('vorm', () => {
     });
     // What has another shape stays as typed: the form says so and does not send it.
     expect(inVorm({ rekening: 'iban' }, { rekening: 'NL00' })).toEqual({ rekening: 'NL00' });
+  });
+
+  it('reads an amount in euros as the whole number of eurocent, and writes one in euros', () => {
+    expect(VORMEN.euro('12,50')).toEqual({ waarde: 1250 });
+    expect(VORMEN.euro(' 30000 ')).toEqual({ waarde: 3000000 });
+    expect(VORMEN.euro('0.7')).toEqual({ waarde: 70 });
+    for (const fout of ['12,345', '1.234,56', 'twaalf', '']) expect(VORMEN.euro(fout), fout).toHaveProperty('fout');
+    expect(inVorm({ bedrag: 'euro' }, { bedrag: 1330.84 })).toEqual({ bedrag: 133084 });
+    expect(inWoorden('euro', 133084)?.replace(/\s/g, ' ')).toBe('€ 1.330,84');
+    expect(inWoorden('euro', { __decimal: '1250' })?.replace(/\s/g, ' ')).toBe('€ 12,50');
+    expect(inWoorden('iban', 133084)).toBeUndefined();
+  });
+});
+
+describe('opIndiening', () => {
+  it('holds a submission form to every shape but an amount in euros, which it keeps in eurocent', () => {
+    expect(opIndiening({ rekening: 'iban', inkomen: 'euro', adres: 'email' })).toEqual({ rekening: 'iban', adres: 'email' });
+    // A prefill of 120000 eurocent goes up as it came, not multiplied once more.
+    expect(inVorm(opIndiening({ inkomen: 'euro' }), { inkomen: 120000 })).toEqual({ inkomen: 120000 });
+    expect(opIndiening(undefined)).toEqual({});
+  });
+});
+
+describe('metWetswaarden', () => {
+  const wetswaarden = {
+    'wet#3#grens': { waarde: 14189600, eenheid: 'eurocent' },
+    'wet#4#termijnen': { waarde: 12, eenheid: null },
+  };
+
+  it('writes a value of the law a text names, an amount in eurocent in euros', () => {
+    const teksten = { vermogen: { on_form: { 'wet#2': { label: 'Lager dan {wet#3#grens}, in {wet#4#termijnen} termijnen?' } } } };
+    const uit = metWetswaarden(teksten, wetswaarden);
+    expect(uit.vermogen.on_form['wet#2'].label.replace(/\s/g, ' ')).toBe('Lager dan € 141.896,00, in 12 termijnen?');
+  });
+
+  it('leaves a placeholder of the form and an unresolved reference as they are', () => {
+    expect(metWetswaarden({ t: 'Rekening {iban}, {wet#9#onbekend}' }, wetswaarden)).toEqual({ t: 'Rekening {iban}, {wet#9#onbekend}' });
+    expect(metWetswaarden({ t: '{wet#3#grens}' }, undefined)).toEqual({ t: '{wet#3#grens}' });
+  });
+});
+
+describe('vormenMetWetswaarden', () => {
+  it('fills in the texts of the fields and the invulhulpen, the sections the server checks, and no other', () => {
+    const wetswaarden = { 'wet#3#grens': { waarde: 500, eenheid: 'eurocent' } };
+    const uit = vormenMetWetswaarden({ teksten: { a: { label: '{wet#3#grens}' } }, invulhulpen: [{ aanhef: '{wet#3#grens}' }], aanhef: '{wet#3#grens}', wetswaarden });
+    expect(uit.teksten?.a?.label?.replace(/\s/g, ' ')).toBe('€ 5,00');
+    expect(JSON.stringify(uit.invulhulpen)).not.toContain('{wet#3#grens}');
+    expect(uit.aanhef).toBe('{wet#3#grens}');
   });
 });

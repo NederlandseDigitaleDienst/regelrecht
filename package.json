@@ -15,6 +15,7 @@
     "frontend-poc-napp",
     "frontend-poc-regels-op-een-plek",
     "packages/poc-chronolexografie/frontend",
+    "frontend-poc-invulhulp",
     "frontend-poc-wetsgeschiedenis"
   ],
   "overrides": {

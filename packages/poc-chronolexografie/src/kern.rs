@@ -26,6 +26,11 @@ use crate::casus::{Afleiding, Casus, Indiening, Regelwerken, afleiden, casussen}
 
 pub type Result<T> = std::result::Result<T, Error>;
 
+mod invulhulp;
+mod wetswaarden;
+pub use invulhulp::{invulhulpen, invulhulpen_zonder_grond, invullen};
+pub use wetswaarden::{wetswaarden, wetswaarden_zonder_grond};
+
 /// A case with what follows for it from the law ([`Afleiding`]): the
 /// versions of the regelwerken its cell runs, read once at the start, and the
 /// cell's directory, with the files it is read from.
@@ -584,6 +589,45 @@ fn cel_dir(files: &dyn Files, roots: &[PathBuf], cel: &str) -> PathBuf {
         .unwrap_or_else(|| Path::new("cells").join(cel))
 }
 
+/// The unit the law gives the parameter, input, output or definition `naam`
+/// of `art` (`type_spec.unit`), such as `eurocent`.
+pub(crate) fn eenheid_van<'a>(
+    art: &'a regelrecht_law_model::Article,
+    naam: &str,
+) -> Option<&'a str> {
+    let p = art
+        .get_parameters()
+        .iter()
+        .find(|p| p.name == naam)
+        .and_then(|p| p.type_spec.as_ref());
+    let i = art
+        .get_inputs()
+        .iter()
+        .find(|i| i.name == naam)
+        .and_then(|i| i.type_spec.as_ref());
+    let o = art
+        .get_outputs()
+        .iter()
+        .find(|o| o.name == naam)
+        .and_then(|o| o.type_spec.as_ref());
+    let d = art
+        .get_definitions()
+        .and_then(|d| d.get(naam))
+        .and_then(|d| d.unit());
+    p.or(i).or(o).and_then(|t| t.unit.as_deref()).or(d)
+}
+
+/// The refusal of `format: euro` on a field whose unit the law does not give
+/// as eurocent: the screen derives its factor of 100 from that unit, so
+/// without it there is nothing to convert.
+pub(crate) fn euro_zonder_eurocent(naam: &str, waar: &str, eenheid: Option<&str>) -> String {
+    format!(
+        "'{naam}' has `format: euro`, but {waar} gives it the unit {}; a screen shows only \
+         an amount in `unit: eurocent` in euros",
+        eenheid.map_or("none".to_string(), |e| format!("'{e}'"))
+    )
+}
+
 /// `<law>#<article>` as `(law, article)`.
 fn basis(artikel: &str) -> Result<(&str, &str)> {
     artikel
@@ -878,6 +922,12 @@ pub fn vormen(corpus: &Corpus, cell: &Cellen, on: NaiveDate) -> Result<Value> {
         // Per regelwerk where a screen links an article of it, and on which
         // surfaces (`law_links`, [`crate::ui_spec::Wetlink`]).
         "wetlinks": corpus.ui_spec.wetlinks,
+        // The invulhulpen of the UI spec (`assist`): per screen the fields
+        // the law asks and the outputs it gives ([`invulhulpen`]).
+        "invulhulpen": invulhulpen(corpus, on)?,
+        // Per value of a regelwerk a text of the UI spec names
+        // (`{<regelwerk>#<article>#<name>}`), that value and its unit.
+        "wetswaarden": wetswaarden(corpus, on),
         "eigen_velden": std::iter::once(&cell.eigen)
             .chain(&cell.andere)
             .flat_map(|c| c.grams())
@@ -915,7 +965,7 @@ fn weergaven(service: &LawExecutionService, corpus: &Corpus, on: NaiveDate) -> V
 
 /// The article of `bron` (`<regelwerk>#<article>#<output>`) in the law in
 /// force on `on`, or why there is none.
-fn bron_artikel<'s>(
+pub(crate) fn bron_artikel<'s>(
     service: &'s LawExecutionService,
     bron: &str,
     on: NaiveDate,
@@ -930,6 +980,15 @@ fn bron_artikel<'s>(
         .ok_or_else(|| format!("'{law}' is not in force on {on}"))?
         .find_article_by_number(nummer)
         .ok_or_else(|| format!("'{law}' has no article {nummer} on {on}"))
+}
+
+/// An output as a page shows it: its type, unit and description.
+fn uitvoer_vorm(output: &regelrecht_law_model::Output) -> Value {
+    json!({
+        "type": output.output_type,
+        "eenheid": output.type_spec.as_ref().and_then(|t| t.unit.as_deref()),
+        "beschrijving": output.description,
+    })
 }
 
 /// One answer of a view as the page shows it: the source with its output's
@@ -956,9 +1015,9 @@ fn antwoord_vorm(
     });
     match gevonden {
         Ok((art, output)) => {
-            uit["type"] = json!(output.output_type);
-            uit["eenheid"] = json!(output.type_spec.as_ref().and_then(|t| t.unit.as_deref()));
-            uit["beschrijving"] = json!(output.description);
+            if let (Value::Object(uit), Value::Object(vorm)) = (&mut uit, uitvoer_vorm(output)) {
+                uit.extend(vorm);
+            }
             uit["parameters"] = json!(
                 art.get_parameters()
                     .iter()
@@ -1638,6 +1697,8 @@ pub fn ui_spec_zonder_grond(corpus: &Corpus) -> Result<Vec<String>> {
     uit.extend(vragen_zonder_grond(corpus, &corpus.cell()?, on)?);
     uit.extend(crate::aanvraagregels::perioden_zonder_veld(corpus, on)?);
     uit.extend(crate::aanvraagregels::vormen_zonder_tekstveld(corpus, on)?);
+    uit.extend(invulhulpen_zonder_grond(corpus, on)?);
+    uit.extend(wetswaarden_zonder_grond(corpus, on)?);
     Ok(uit)
 }
 
@@ -3158,24 +3219,60 @@ pub fn voorinvullen(
     let service = corpus.service()?;
     let inloggen = corpus.casus.inloggen.as_ref().map(|i| i.veld.as_str());
     let velden = met_lege_velden(service, &corpus.casus.artikel, inloggen, velden, on)?;
+    let bronnen = bronnen
+        .iter()
+        .map(|(veld, bron)| match bron.as_str() {
+            Some(b) => Ok((veld.clone(), b.to_string())),
+            None => Err(Error::Refused(format!(
+                "the source of '{veld}' is {bron}, not '<regelwerk>#<article>#<output>'"
+            ))),
+        })
+        .collect::<Result<Vec<_>>>()?;
+    Ok(Value::Object(uit_bronnen(
+        service,
+        cellen,
+        bronnen.into_iter(),
+        &velden,
+        &BTreeSet::new(),
+        on,
+    )?))
+}
+
+/// Per field of `bronnen`, what its source (`<regelwerk>#<article>#<output>`)
+/// gives with `velden` on `on`, as the case's cell knows things then
+/// ([`Cell::consult`]): the value and each cell that answered with
+/// something ([`uit_bron`]). A value in `velden` under the name of an input
+/// in `invoer` stands for that input's source
+/// ([`Cell::consult_with_inputs`]). A source the cell cannot answer leaves
+/// its field empty, with the reason (`fout`); the others are filled.
+///
+/// # Errors
+///
+/// When a value a source gave cannot be stored.
+fn uit_bronnen(
+    service: &LawExecutionService,
+    cellen: &Cellen,
+    bronnen: impl Iterator<Item = (String, String)>,
+    velden: &Map<String, Value>,
+    invoer: &BTreeSet<String>,
+    on: NaiveDate,
+) -> Result<Map<String, Value>> {
     let sfeer = cellen.sfeer();
     let mut uit = Map::new();
     for (veld, bron) in bronnen {
-        let Some(bron) = bron.as_str() else {
-            return Err(Error::Refused(format!(
-                "the source of '{veld}' is {bron}, not '<regelwerk>#<article>#<output>'"
-            )));
-        };
-        let ingevuld = match cellen.eigen.consult(service, &sfeer, bron, &velden, on) {
-            Ok(result) => uit_bron(&result, bron)?,
+        let ingevuld = match cellen
+            .eigen
+            .consult_with_inputs(service, &sfeer, &bron, velden, invoer, on)
+        {
+            Ok(result) => uit_bron(&result, &bron)?,
             // This field stays empty, with the reason; the others are filled.
             Err(e) => {
                 json!({ "bron": bron, "waarde": null, "herkomst": [], "fout": e.to_string() })
             }
         };
-        uit.insert(veld.clone(), ingevuld);
+        uit.insert(veld, ingevuld);
     }
-    Ok(Value::Object(uit))
+    Ok(uit)
 }
 
 /// What the cell `cel` of the case answers on `on` for the output `bron`

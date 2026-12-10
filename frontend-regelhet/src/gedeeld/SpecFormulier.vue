@@ -84,7 +84,7 @@ const melding = (v: Formulierveld): Controlemelding | undefined =>
 
 /** Whether this field draws a bare checkbox: a plain yes or no (or one the UI spec asks as a checkbox), with no help under it and not required. */
 const isVinkje = (v: Formulierveld) =>
-  !v.systeem && v.veld.type === 'boolean' && !props.oordeel && (!v.veld.mag_leeg || !!v.vinkje) && !v.help && !v.verplicht;
+  !v.systeem && v.veld.type === 'boolean' && !props.oordeel && !v.keuze && (!v.veld.mag_leeg || !!v.vinkje) && !v.help && !v.verplicht;
 // A heading whose every field is a bare checkbox is one question with several
 // answers, so it becomes a checkbox group inside an nldd-form-field: the field
 // carries the heading as the caption over the group, which is what a caption

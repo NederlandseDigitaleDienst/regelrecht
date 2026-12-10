@@ -30,13 +30,13 @@ import FormShell from '@regelrecht/frontend-shared/components/FormShell.vue';
 import { kleineLetter } from '@regelrecht/frontend-shared/chronolex/waarden';
 import { computed, onUnmounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { aanvraagformulier, aanvraagVelden, beginwaarden, controlemeldingen, herkomsten, ingevuld, schermveld, voorgevuldeWaarden, zichtbaar } from '../gedeeld/formulier';
+import { aanvraagformulier, aanvraagVelden, beginwaarden, controlemeldingen, herkomsten, ingevuld, onbeantwoord, schermveld, voorgevuldeWaarden, zichtbaar } from '../gedeeld/formulier';
 import type { Gecontroleerd } from '../gedeeld/formulier';
 import { inDeWeg, lopendMelding, wachtOpBesluit } from '../gedeeld/eenLopend';
 import { useActie } from '../gedeeld/useActie';
 import SpecFormulier from '../gedeeld/SpecFormulier.vue';
 import type { Gram } from '../gedeeld/types';
-import { inVorm, vormfouten } from '../gedeeld/vorm';
+import { inVorm, opIndiening, vormfouten } from '../gedeeld/vorm';
 import { burgerApi } from './api';
 import { AANVRAAG, AANVRAAG_WETTEN } from './routes';
 import { useBurger } from './useBurger';
@@ -196,10 +196,18 @@ const velden = computed(() =>
 const teVersturen = () =>
   vorm.value ? aanvraagVelden(vorm.value, waarden.value, vormen.value?.delen, vormen.value?.voorwaarden, vormen.value?.bevestig_voorinvulling) : {};
 
+/** The shapes this form holds its fields to; an amount stays in eurocent here (vorm.ts). */
+const indieningsvormen = computed(() => opIndiening(vormen.value?.veldvorm));
 /** Whether the applicant tried to submit; from then on a field says what is wrong with its shape. */
 const beoordeeld = ref(false);
-/** Per field with a shape (`format`), what is wrong with what it holds, once the form was judged. */
-const vormFouten = computed(() => (beoordeeld.value ? vormfouten(vormen.value?.veldvorm, teVersturen()) : {}));
+/**
+ * Per field, what the form holds against it: a value of another shape than
+ * the UI spec asks (`format`), or a question with yes and no left unanswered
+ * (`widget: choice`).
+ */
+const fouten = () => ({ ...vormfouten(indieningsvormen.value, teVersturen()), ...onbeantwoord(velden.value, waarden.value) });
+/** What the form holds against each field (`fouten`), once the form was judged. */
+const vormFouten = computed(() => (beoordeeld.value ? fouten() : {}));
 
 /** How the UI spec holds an applicant to one application at a time (`single_open`). */
 const eenLopend = computed(() => vormen.value?.een_lopend);
@@ -250,15 +258,15 @@ async function indienen() {
   if (!vorm.value || !casus.value) return;
   if (lopend.value) return;
   melding.value = '';
-  // A value of another shape than the UI spec asks stops the form; its field
-  // says what is wrong, and a field without an input of its own, such as a
-  // prefill, says so above the button.
+  // A value of another shape than the UI spec asks, or an unanswered
+  // question, stops the form; its field says what is wrong, and a field
+  // without an input of its own, such as a prefill, says so above the button.
   beoordeeld.value = true;
-  const fouten = vormfouten(vormen.value?.veldvorm, teVersturen());
-  if (Object.keys(fouten).length) {
+  const gevonden = fouten();
+  if (Object.keys(gevonden).length) {
     const invoer = new Set(velden.value.filter((v) => !v.systeem).map((v) => v.veld.naam));
     const label = (naam: string) => (formulier.value?.groepen ?? []).flatMap((g) => g.velden).find((v) => v.veld.naam === naam)?.label ?? naam;
-    melding.value = Object.entries(fouten)
+    melding.value = Object.entries(gevonden)
       .filter(([naam]) => !invoer.has(naam))
       .map(([naam, wat]) => `${label(naam)}: ${wat}.`)
       .join(' ');
@@ -267,7 +275,7 @@ async function indienen() {
   await voer(
     (sleutel) =>
       burgerApi.indienen(
-        { artikel: artikel.value, velden: inVorm(vormen.value?.veldvorm, teVersturen()) },
+        { artikel: artikel.value, velden: inVorm(indieningsvormen.value, teVersturen()) },
         sleutel,
       ),
     // The day of submission and the reference are the server's, so the page

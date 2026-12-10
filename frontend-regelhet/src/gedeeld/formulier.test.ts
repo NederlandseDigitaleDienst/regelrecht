@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { aanvraagformulier, aanvraagVelden, beginwaarden, bekendeLijsten, controlemeldingen, gevraagd, herkomst, ingevuld, zichtbaar, herkomsten, herkomstenOpStuk, indieningTitel, inGroepen, kaalSchermveld, naamVeld, opVolgorde, schermveld, stukWaarde, tegenBesluitVelden, voorgevuldeWaarden } from './formulier';
+import { aanvraagformulier, aanvraagVelden, beginwaarden, bekendeLijsten, controlemeldingen, gevraagd, herkomst, ingevuld, zichtbaar, herkomsten, herkomstenOpStuk, indieningTitel, inGroepen, kaalSchermveld, naamVeld, opVolgorde, schermveld, stukWaarde, tegenBesluitVelden, voorgevuldeWaarden, onbeantwoord } from './formulier';
 import type { Formulierveld } from './formulier';
 import type { Casus, Gram, Indieningsvorm, Vormen } from './types';
 
@@ -571,5 +571,19 @@ describe('bekendeLijsten', () => {
     ]);
     // A field the form does not show as a prefill to change is no part of a set.
     expect(vorm(bekendeLijsten(velden, { lidnummer: ['nummer'] }))[1]).toEqual(['Lid', ['lidnummer[lidnummer]', 'vereniging[vereniging]']]);
+  });
+});
+
+describe('onbeantwoord', () => {
+  const vraag = (naam: string, erbij: Partial<Formulierveld> = {}): Formulierveld =>
+    ({ ...schermveld({ naam, type: 'boolean', mag_leeg: false, basis: 'wet#1' }, { [naam]: { widget: 'choice' } }), ...erbij }) as Formulierveld;
+
+  it('holds a required question with yes and no against the form until it has an answer', () => {
+    expect(onbeantwoord([vraag('partner')], {})).toEqual({ partner: 'Kies ja of nee' });
+    expect(onbeantwoord([vraag('partner')], { partner: false })).toEqual({});
+  });
+
+  it('holds nothing against a question the system fills, which the applicant cannot answer', () => {
+    expect(onbeantwoord([vraag('partner', { systeem: { waarde: undefined, herkomst: 'Uit de basisregistratie.' } })], {})).toEqual({});
   });
 });

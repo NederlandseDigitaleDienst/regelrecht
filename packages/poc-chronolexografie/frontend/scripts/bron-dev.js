@@ -77,17 +77,23 @@ export function filesFromManifest(manifestPath) {
   for (const [, van] of pairs) {
     const dir = join(rootDir, van);
     if (!existsSync(dir)) continue;
+    // One YAML file named on its own, such as a case file beside its
+    // directory: as `lokaal` in packages/corpus/src/source_manifest.rs.
+    if (/\.ya?ml$/.test(van) && statSync(dir).isFile()) {
+      alle[van] = readFileSync(dir, 'utf8');
+      continue;
+    }
     for (const [pad, tekst] of Object.entries(bestandenUitMap(dir))) alle[`${van}/${pad}`] = tekst;
   }
   const uit = {};
   for (const [pad, tekst] of Object.entries(alle)) {
-    const passend = pairs.filter(([, van]) => pad.startsWith(`${van}/`));
+    const passend = pairs.filter(([, van]) => pad === van || pad.startsWith(`${van}/`));
     if (!passend.length) continue;
     const [doel, van] = passend.reduce((a, b) => (b[1].length > a[1].length ? b : a));
     uit[`${doel}${pad.slice(van.length)}`] = tekst;
   }
   for (const [doel, van] of pairs) {
-    if (!Object.keys(alle).some((p) => p.startsWith(`${van}/`))) {
+    if (!Object.keys(alle).some((p) => p === van || p.startsWith(`${van}/`))) {
       throw new Error(`the manifest names '${van}' for '${doel}', which holds no YAML file`);
     }
   }

@@ -1,0 +1,45 @@
+---
+# Het manifest van de invulhulp-poc, met vier casussen. De eerste is die van
+# de gehandicaptenparkeerkaart bij de fictieve gemeente Wilgendaal, dezelfde
+# casus als die van RegelHet (packages/regelhet/bron.yaml), zonder kopie; zij
+# toont de UI-beschrijving van de bron hieronder. De tweede is de
+# S&O-verklaring van de Wet vermindering afdracht, met haar eigen
+# UI-beschrijving in haar map, en de derde het prijsplafond voor energie in
+# 2023 en de vierde de zorgtoeslag, elk met een eigen UI-beschrijving. Links
+# de plek in de bron, rechts het pad vanaf `repo_root`, de root van de
+# repository. De build leest dit manifest met de code van de
+# chronolexografie-poc
+# (packages/poc-chronolexografie/frontend/scripts/bron-dev.js), de tests met
+# die van het portaal (packages/corpus/src/source_manifest.rs).
+repo_root: ../..
+ui_spec: corpus-poc/invulhulp/ui_spec.yaml
+directories:
+  casussen/gehandicaptenparkeerkaart.yaml: packages/poc-chronolexografie/corpus/casussen/gehandicaptenparkeerkaart.yaml
+  casussen/gehandicaptenparkeerkaart: packages/poc-chronolexografie/corpus/casussen/gehandicaptenparkeerkaart
+  regulation/nl/amvb/besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw: corpus/regulation/nl/amvb/besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw
+  regulation/nl/wet/algemene_wet_bestuursrecht: corpus/regulation/nl/wet/algemene_wet_bestuursrecht
+  regulation/nl/ministeriele_regeling/regeling_gehandicaptenparkeerkaart: corpus/regulation/nl/ministeriele_regeling/regeling_gehandicaptenparkeerkaart
+  regulation/nl/uitvoeringsbeleid/beleid_bekendmaking_gemeente_wilgendaal: packages/poc-chronolexografie/corpus/regulation/nl/uitvoeringsbeleid/beleid_bekendmaking_gemeente_wilgendaal
+  cells/gemeente_wilgendaal: packages/poc-chronolexografie/corpus/cells/gemeente_wilgendaal
+  cells/ggd_wilgendaal: packages/poc-chronolexografie/corpus/cells/ggd_wilgendaal
+  cells/rechtbank_wilgendaal: packages/poc-chronolexografie/corpus/cells/rechtbank_wilgendaal
+  casussen/s_en_o_verklaring.yaml: corpus-poc/invulhulp/casussen/s_en_o_verklaring.yaml
+  casussen/s_en_o_verklaring: corpus-poc/invulhulp/casussen/s_en_o_verklaring
+  regulation/nl/wet/wet_vermindering_afdracht_loonbelasting_en_premie_voor_de_volksverzekeringen: corpus/regulation/nl/wet/wet_vermindering_afdracht_loonbelasting_en_premie_voor_de_volksverzekeringen
+  cells/minister_economische_zaken: corpus-poc/invulhulp/cells/minister_economische_zaken
+  cells/minister_klimaat_en_energie: corpus-poc/invulhulp/cells/minister_klimaat_en_energie
+  casussen/prijsplafond_energie.yaml: corpus-poc/invulhulp/casussen/prijsplafond_energie.yaml
+  casussen/prijsplafond_energie: corpus-poc/invulhulp/casussen/prijsplafond_energie
+  regulation/nl/ministeriele_regeling/subsidieregeling_bekostiging_plafond_energietarieven_kleinverbruikers_2023: corpus/regulation/nl/ministeriele_regeling/subsidieregeling_bekostiging_plafond_energietarieven_kleinverbruikers_2023
+  casussen/zorgtoeslag.yaml: corpus-poc/invulhulp/casussen/zorgtoeslag.yaml
+  casussen/zorgtoeslag: corpus-poc/invulhulp/casussen/zorgtoeslag
+  cells/dienst_toeslagen: corpus-poc/invulhulp/cells/dienst_toeslagen
+  regulation/nl/wet/wet_op_de_zorgtoeslag: corpus/regulation/nl/wet/wet_op_de_zorgtoeslag
+  regulation/nl/ministeriele_regeling/regeling_standaardpremie: corpus/regulation/nl/ministeriele_regeling/regeling_standaardpremie
+  regulation/nl/wet/algemene_wet_inkomensafhankelijke_regelingen: corpus/regulation/nl/wet/algemene_wet_inkomensafhankelijke_regelingen
+  regulation/nl/wet/wet_inkomstenbelasting_2001: corpus/regulation/nl/wet/wet_inkomstenbelasting_2001
+  regulation/nl/wet/zorgverzekeringswet: corpus/regulation/nl/wet/zorgverzekeringswet
+  regulation/nl/wet/algemene_wet_inzake_rijksbelastingen: corpus/regulation/nl/wet/algemene_wet_inzake_rijksbelastingen
+  regulation/nl/wet/wet_basisregistratie_personen: corpus/regulation/nl/wet/wet_basisregistratie_personen
+  regulation/nl/wet/penitentiaire_beginselenwet: corpus/regulation/nl/wet/penitentiaire_beginselenwet
+  regulation/nl/wet/wet_forensische_zorg: corpus/regulation/nl/wet/wet_forensische_zorg

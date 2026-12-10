@@ -80,6 +80,8 @@ COPY frontend-poc-terugbetaalregimes/package.json frontend-poc-terugbetaalregime
 COPY frontend-poc-nieuwkomersbekostiging/package.json frontend-poc-nieuwkomersbekostiging/
 COPY frontend-poc-regels-op-een-plek/package.json frontend-poc-regels-op-een-plek/
 COPY packages/poc-chronolexografie/frontend/package.json packages/poc-chronolexografie/frontend/
+COPY frontend-regelhet/package.json frontend-regelhet/
+COPY frontend-poc-invulhulp/package.json frontend-poc-invulhulp/
 RUN npm ci --ignore-scripts
 
 # De bron van het gedeelde pakket. npm ci hierboven legt alleen de symlink in
@@ -118,6 +120,15 @@ COPY corpus/regulation/ corpus/regulation/
 COPY packages/poc-chronolexografie/frontend/ packages/poc-chronolexografie/frontend/
 COPY --from=wasm-builder /wasm-chronolexografie/ packages/poc-chronolexografie/frontend/public/wasm/pkg/
 RUN POC_BASE=/chronolexografie/ npm run build -w poc-chronolexografie
+
+# De invulhulp draait dezelfde WASM-kern in de browser, op de bron die
+# corpus-poc/invulhulp/bron.yaml noemt (corpus-poc/ en corpus/regulation/ staan
+# hierboven al). De WASM neemt scripts/copy-assets.js over van de build van
+# chronolexografie hierboven. Het formulier komt uit de schermen van RegelHet
+# (frontend-regelhet/src/gedeeld), waar de app naar verwijst.
+COPY frontend-regelhet/ frontend-regelhet/
+COPY frontend-poc-invulhulp/ frontend-poc-invulhulp/
+RUN POC_BASE=/invulhulp/ npm run build -w poc-invulhulp
 
 # De enige runtime-dependency van de beleidsassistent. Los geïnstalleerd en niet
 # als workspace-member: hij draait naast het portaal in de runtime-trap, niet in
@@ -244,6 +255,7 @@ COPY --from=frontend-builder /app/frontend-poc-terugbetaalregimes/dist /app/stat
 COPY --from=frontend-builder /app/frontend-poc-nieuwkomersbekostiging/dist /app/static/nieuwkomersbekostiging
 COPY --from=frontend-builder /app/frontend-poc-regels-op-een-plek/dist /app/static/regels-op-een-plek
 COPY --from=frontend-builder /app/packages/poc-chronolexografie/frontend/dist /app/static/chronolexografie
+COPY --from=frontend-builder /app/frontend-poc-invulhulp/dist /app/static/invulhulp
 
 # De beleidsassistent: één server, per casus zijn eigen MCP-tools en prompt.
 COPY packages/poc-assistent/ /app/assistent/

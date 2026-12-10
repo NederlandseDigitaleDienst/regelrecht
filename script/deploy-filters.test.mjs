@@ -230,7 +230,7 @@ test('chronolexografie volgt zijn eigen corpus en zijn frontend', () => {
 
   // De rest van het regelrecht-corpus raakt het niet: alleen de wetten die
   // het register noemt.
-  assert.equal(namesOf(['corpus/regulation/nl/wet/wet_op_de_zorgtoeslag/2025-01-01.yaml']).poc, false);
+  assert.equal(namesOf(['corpus/regulation/nl/wet/kieswet/2025-01-01.yaml']).poc, false);
 });
 
 // The directories of the regelrecht corpus a file takes along: the list items

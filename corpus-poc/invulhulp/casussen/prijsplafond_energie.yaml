@@ -1,0 +1,22 @@
+---
+# Casus: het prijsplafond voor stroom en gas in 2023, uit de Subsidieregeling
+# bekostiging plafond energietarieven kleinverbruikers 2023. De aanvraag van
+# artikel 2.1 is die van de leverancier; de invulhulp rekent alleen voor een
+# kleinverbruiker uit wat het plafond op de eindfactuur scheelt. Alleen de
+# invulhulp speelt hem: er is geen scenario en er wordt niets vastgelegd.
+cel: minister_klimaat_en_energie
+artikel: subsidieregeling_bekostiging_plafond_energietarieven_kleinverbruikers_2023#2.1
+# De Awb geeft de aanvraag haar procedure (titel 4.1).
+corpus:
+  - regulation/nl/wet/algemene_wet_bestuursrecht
+  - regulation/nl/ministeriele_regeling/subsidieregeling_bekostiging_plafond_energietarieven_kleinverbruikers_2023
+# Een uitvoer van de beschikking; de invulhulp toont hem, de casus speelt
+# geen scenario dat hem als toekenning leest.
+uitkomst: geleverde_elektriciteit_tot_volumeplafond
+titel: Prijsplafond energie 2023
+cel_naam: Minister voor Klimaat en Energie
+# De regeling geldt tot en met 2026 voor subsidies over 2023 (artikel 8.1).
+# De dag ligt in 2026, omdat de beschikking de procedure van de Awb volgt en
+# het corpus alleen de Awb van 2026 heeft. De bedragen hangen niet af van de
+# dag: tarieven en volumeplafonds zijn die van 2023.
+speeldatum: 2026-06-01

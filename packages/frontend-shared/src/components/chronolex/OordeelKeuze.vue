@@ -6,6 +6,8 @@
 // RegelHet; `label` names the field as a UI spec may say it, and `ja` and
 // `nee` may name the answers where a bare yes or no says too little. Three
 // choices stand under each other as radio buttons, not in a dropdown.
+// Without `leeg` it asks a question with yes and no alone, as a form of a
+// party asks one the UI spec chooses so (`widget: choice`).
 import { computed, inject, useId } from 'vue';
 import { BASIS_NAAM, basisNaam, leesbaar } from '../../chronolex/waarden';
 
@@ -14,8 +16,8 @@ const props = withDefaults(
     veld: { naam: string; basis?: string };
     // true, false or undefined: no Boolean type, as Vue makes a missing Boolean false.
     modelValue?: boolean | undefined;
-    /** The text of the empty choice. */
-    leeg: string;
+    /** The text of the empty choice; without it there is no empty choice. */
+    leeg?: string;
     toelichting?: string;
     label?: string;
     /** The text of the choice yes. */
@@ -27,7 +29,7 @@ const props = withDefaults(
     /** What the answer still lacks, once someone tried to go on without it. */
     fout?: string;
   }>(),
-  { modelValue: undefined, toelichting: '', label: '', ja: 'Ja', nee: 'Nee', artikel: true, fout: '' },
+  { modelValue: undefined, leeg: '', toelichting: '', label: '', ja: 'Ja', nee: 'Nee', artikel: true, fout: '' },
 );
 const naamVanBasis = inject(BASIS_NAAM, (basis: string) => basisNaam(basis));
 const emit = defineEmits<{ 'update:modelValue': [waarde: boolean | undefined] }>();
@@ -35,7 +37,7 @@ const emit = defineEmits<{ 'update:modelValue': [waarde: boolean | undefined] }>
 const id = useId();
 const ontbreekt = `${id}-ontbreekt`;
 const naam = computed(() => props.label || leesbaar(props.veld.naam));
-const waarde = computed(() => (props.modelValue === true ? 'ja' : props.modelValue === false ? 'nee' : 'leeg'));
+const waarde = computed(() => (props.modelValue === true ? 'ja' : props.modelValue === false ? 'nee' : props.leeg ? 'leeg' : ''));
 const kies = (e: Event) => {
   const detail = (e as CustomEvent<{ checked: boolean; value: string } | null>).detail;
   if (detail?.checked) emit('update:modelValue', detail.value === 'leeg' ? undefined : detail.value === 'ja');
@@ -45,7 +47,7 @@ const kies = (e: Event) => {
 <template>
   <nldd-form-field :label="naam" :supporting-label="toelichting || (artikel && veld.basis ? naamVanBasis(veld.basis) : '')">
     <nldd-radio-button-group :name="id" :invalid="!!fout || undefined" :unmet="fout ? ontbreekt : undefined" @change="kies">
-      <nldd-radio-button-field value="leeg" :label="leeg" :checked="waarde === 'leeg' || undefined"></nldd-radio-button-field>
+      <nldd-radio-button-field v-if="leeg" value="leeg" :label="leeg" :checked="waarde === 'leeg' || undefined"></nldd-radio-button-field>
       <nldd-radio-button-field value="ja" :label="ja" :checked="waarde === 'ja' || undefined"></nldd-radio-button-field>
       <nldd-radio-button-field value="nee" :label="nee" :checked="waarde === 'nee' || undefined"></nldd-radio-button-field>
     </nldd-radio-button-group>

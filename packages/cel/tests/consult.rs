@@ -15,6 +15,7 @@ use serde_json::{Map, json};
 
 /// Art. 1 reads its source on one day and echoes it, with the number it is
 /// asked about. Art. 2 reads a period, with two dates and an optional third.
+/// Art. 4 takes the number art. 1 read, as an input; there is no art. 3.
 const LAW: &str = r#"
 $id: regeling_peildatum_fictief
 regulatory_layer: UITVOERINGSBELEID
@@ -52,6 +53,20 @@ articles:
         actions:
           - output: tijdvak_begint
             value: $van
+  - number: '4'
+    text: Het nummer dat artikel 1 las, wordt overgenomen.
+    machine_readable:
+      execution:
+        input:
+          - name: gelezen_nummer
+            type: string
+            nullable: true
+            source: {output: gelezen_nummer}
+        output:
+          - {name: overgenomen_nummer, type: string, nullable: true}
+        actions:
+          - output: overgenomen_nummer
+            value: $gelezen_nummer
 "#;
 
 fn output(source: &str, given: &Map<String, serde_json::Value>, on: &str) -> Value {
@@ -315,4 +330,33 @@ fn a_reduction_is_no_source_to_consult() {
     let e = consulted(&law, "reductie_getal_fictief").unwrap_err();
     assert!(e.to_string().contains("is a reduction"), "{e}");
     assert!(e.to_string().contains("RFC-056"), "{e}");
+}
+
+#[test]
+fn a_value_given_under_a_named_input_stands_for_its_source_and_no_other() {
+    let service = service_of(&[LAW]);
+    let cell = bare_cell("register");
+    let source = "regeling_peildatum_fictief#4#overgenomen_nummer";
+    let given = object_map(json!({ "gelezen_nummer": "42" }));
+    // Named, the value stands for the input.
+    let inputs = std::collections::BTreeSet::from(["gelezen_nummer".to_string()]);
+    let result = cell
+        .consult_with_inputs(&service, &[], source, &given, &inputs, day("2026-05-04"))
+        .unwrap();
+    assert_eq!(
+        result.outputs["overgenomen_nummer"],
+        Value::String("42".into())
+    );
+    // Not named, it is not passed: the input then comes from its source,
+    // never from the given value.
+    let ongenoemd = cell
+        .consult(&service, &[], source, &given, day("2026-05-04"))
+        .map(|r| r.outputs["overgenomen_nummer"].clone());
+    // Article 4 then reads article 1, which misses its own parameter.
+    match ongenoemd.unwrap() {
+        Value::Unknown(missing) => {
+            assert!(missing.iter().any(|m| m.name == "nummer"), "{missing:?}")
+        }
+        other => panic!("expected the source's missing parameter, got {other:?}"),
+    }
 }

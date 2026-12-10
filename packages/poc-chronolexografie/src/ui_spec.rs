@@ -75,7 +75,10 @@
 //! A yes-or-no of the applicant may carry `widget: checkbox`: the form draws
 //! one checkbox for it, also where the law lets it be empty and with a help
 //! line under it, unchecked to start with whatever a source prefills, and
-//! unchecked it sends no ([`Veldtekst::widget`]).
+//! unchecked it sends no ([`Veldtekst::widget`]). Its label is a statement
+//! ("Ik heb een zorgverzekering"). With `widget: choice` the form asks it as
+//! a question with the answers yes and no, neither chosen to start with; a
+//! third answer, none given, only where the law lets it be empty.
 //!
 //! A field the form prefills from a source may carry `confirm_prefill`: the
 //! applicant confirms the prefill with an unchecked checkbox, or gives the
@@ -202,6 +205,11 @@
 //! the system fills, and neither the channel's field nor the field the
 //! login fills with who applies.
 //!
+//! An element may carry `assist`: an invulhulp, a row of screens that each
+//! ask the inputs of one article and show what the engine makes of them,
+//! with the output of one screen as the input of a later one; it records
+//! nothing ([`invulhulp`]).
+//!
 //! An element may carry `notes: true`: employees keep notes beside a
 //! submission, with who wrote each and when, seen only by employees
 //! ([`UiSpec::notities`]). A note is no fact of the law, and no decision rests
@@ -267,6 +275,7 @@ use serde_yaml_ng::Value;
 
 mod een_lopend;
 mod gegevensbeheer;
+mod invulhulp;
 mod opzoeken;
 mod stuktekst;
 mod vorm;
@@ -274,6 +283,7 @@ pub use een_lopend::{EenLopend, NaBesluit};
 pub use gegevensbeheer::{
     Beheertabel, Bevestigen, Document, KNOP_BEVESTIGEN, ROL_GEGEVENSBEHEERDER,
 };
+pub use invulhulp::{Invulhulp, Invulscherm, Schermsoort};
 pub use opzoeken::TableLookup;
 pub use vorm::Veldvorm;
 
@@ -385,6 +395,9 @@ struct Element {
     /// Per form the text of the row that names the article a record rests
     /// on ([`UiSpec::grondslag`]).
     record_ground: Option<Value>,
+    /// A row of screens that helps fill in the inputs of articles, before
+    /// anything is recorded ([`Invulhulp`]).
+    assist: Option<Value>,
 }
 
 /// The route by which an employee enters an application that came in on
@@ -1065,6 +1078,9 @@ pub struct UiSpec {
     /// on an element), in the syntax of [`Stuktekst::text`]. Without it
     /// that row names the article of the record, as before.
     pub grondslag: BTreeMap<String, String>,
+    /// The invulhulpen of the UI spec (`assist` on an element), in the order
+    /// of their elements ([`Invulhulp`]).
+    pub invulhulpen: Vec<Invulhulp>,
 }
 
 /// An element of the UI spec as a screen lists it per role: its id, its name,
@@ -1203,7 +1219,8 @@ pub struct Veldtekst {
     /// the UI spec chooses it: `checkbox` makes a yes-or-no one checkbox,
     /// also when the law lets it be empty and with a help line under it. It
     /// starts unchecked, also where a source prefills it, and unchecked sends
-    /// no. A finding of the authority keeps its three answers.
+    /// no. `choice` asks it as yes or no, with neither chosen to start with.
+    /// A finding of the authority keeps its three answers.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub widget: Option<String>,
 }
@@ -1675,6 +1692,12 @@ pub fn lees(tekst: &str) -> Result<UiSpec, String> {
         ));
     }
     let wetlinks = wetlinks(register.law_links)?;
+    let invulhulpen = register
+        .elements
+        .as_deref()
+        .map(invulhulp::lees)
+        .transpose()?
+        .unwrap_or_default();
     let (elements, weergaven) = match (register.elements, register.elementen) {
         (Some(elements), None) => per_field(elements)?,
         (None, Some(elementen)) => (older_form(elementen)?, Vec::new()),
@@ -1833,14 +1856,16 @@ pub fn lees(tekst: &str) -> Result<UiSpec, String> {
              only a question of the form carries a check"
         ));
     }
-    for veld in veldvorm.keys() {
+    for (veld, vorm) in &veldvorm {
         let vinkje = teksten.get(veld).and_then(|t| t.widget.as_deref()) == Some("checkbox")
             || bevestig_voorinvulling
                 .values()
                 .any(|b| b.als.as_deref() == Some(veld));
-        let waarom = if systeem.contains_key(veld) {
+        // An amount in euros is still shown where the system fills it or the
+        // form hides it.
+        let waarom = if vorm.is_tekst() && systeem.contains_key(veld) {
             "fills it by the system"
-        } else if verborgen.contains(veld) {
+        } else if vorm.is_tekst() && verborgen.contains(veld) {
             "hides it"
         } else if vinkje {
             "asks it as a checkbox"
@@ -1886,6 +1911,7 @@ pub fn lees(tekst: &str) -> Result<UiSpec, String> {
         een_lopend,
         veldvorm,
         grondslag,
+        invulhulpen,
     })
 }
 
@@ -2804,9 +2830,9 @@ fn teksten(elements: &[Element]) -> Result<BTreeMap<String, Veldtekst>, String> 
                 weggelaten.insert(veld.to_string());
             }
             if let Some(w) = &field.widget {
-                if w != "checkbox" {
+                if w != "checkbox" && w != "choice" {
                     return Err(format!(
-                        "the UI spec: {naam} gives '{veld}' `widget: {w}`; the form knows `checkbox`"
+                        "the UI spec: {naam} gives '{veld}' `widget: {w}`; the form knows `checkbox` and `choice`"
                     ));
                 }
                 match invoer.get(veld) {
@@ -4660,7 +4686,10 @@ elements:
         );
         assert!(!spec.teksten.contains_key("naam"));
         let e = lees("elements: [{id: UI1, fields: [{name: a, widget: radio}]}]").unwrap_err();
-        assert!(e.contains("knows `checkbox`"), "{e}");
+        assert!(e.contains("knows `checkbox` and `choice`"), "{e}");
+        let spec =
+            lees("elements: [{id: UI1, fields: [{name: partner, widget: choice}]}]").unwrap();
+        assert_eq!(spec.teksten["partner"].widget.as_deref(), Some("choice"));
     }
 
     #[test]

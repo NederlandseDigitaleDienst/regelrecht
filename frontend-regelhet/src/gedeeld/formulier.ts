@@ -29,6 +29,13 @@ export interface Schermveld {
    * under it. Unchecked to start, whatever a source prefills; unchecked is no.
    */
   vinkje?: boolean;
+  /**
+   * A yes-or-no the form asks as a question with the answers yes and no
+   * (`widget: choice`), neither chosen to start with.
+   */
+  keuze?: boolean;
+  /** The shape of the field's value (`format`), where the UI spec gives one. */
+  vorm?: string;
 }
 
 /**
@@ -55,6 +62,7 @@ export function schermveld(veld: Veld, teksten: Vormen['teksten'] = {}, stuk = f
     nee: tekst.when_false,
     regels: eigen.lines,
     ...(eigen.widget === 'checkbox' && veld.type === 'boolean' ? { vinkje: true } : {}),
+    ...(eigen.widget === 'choice' && veld.type === 'boolean' ? { keuze: true } : {}),
   };
 }
 
@@ -568,11 +576,22 @@ export const tegenBesluitVelden = (
 /**
  * What a form starts with: a yes-or-no the law requires, or one the UI spec
  * asks as a checkbox, starts at no, as an untouched checkbox shows it. Every
- * other field starts empty, and one the law lets be empty may stay so.
+ * other field starts empty, and one the law lets be empty may stay so; so
+ * does a question with yes and no (`widget: choice`), which nobody answered.
  */
 export function beginwaarden(velden: Schermveld[]): Record<string, unknown> {
   return Object.fromEntries(
-    velden.filter((s) => s.veld.type === 'boolean' && (!s.veld.mag_leeg || s.vinkje)).map((s) => [s.veld.naam, false]),
+    velden.filter((s) => s.veld.type === 'boolean' && !s.keuze && (!s.veld.mag_leeg || s.vinkje)).map((s) => [s.veld.naam, false]),
+  );
+}
+
+/**
+ * Per question with yes and no the law requires (`widget: choice`) that
+ * `waarden` leaves unanswered, what the form says under it.
+ */
+export function onbeantwoord(velden: Formulierveld[], waarden: Record<string, unknown>): Record<string, string> {
+  return Object.fromEntries(
+    velden.filter((s) => s.keuze && !s.systeem && !s.veld.mag_leeg && typeof waarden[s.veld.naam] !== 'boolean').map((s) => [s.veld.naam, 'Kies ja of nee']),
   );
 }
 

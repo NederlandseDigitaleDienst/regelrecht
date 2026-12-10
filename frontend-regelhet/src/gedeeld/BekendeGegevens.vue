@@ -16,6 +16,7 @@ import { computed } from 'vue';
 import { bekendeLijsten, meldingVariant } from './formulier';
 import type { Controlemelding, Formulierveld } from './formulier';
 import { waardeTekst } from './keten';
+import { inWoorden } from './vorm';
 import TabelUitKroniek from './TabelUitKroniek.vue';
 import { alsRijen } from './tabel';
 import TekstCel from './TekstCel.vue';
@@ -48,7 +49,8 @@ const bekend = (v: Formulierveld) => {
   if (w == null) return '';
   // A yes or a no in the words of the UI spec for this field, or else with a capital, as a recorded submission shows it.
   if (typeof w === 'boolean') return (w ? v.ja : v.nee) ?? (w ? 'Ja' : 'Nee');
-  return waardeTekst(w);
+  // An amount the UI spec gives in euros (`format: euro`), in euros.
+  return inWoorden(v.vorm, w) ?? waardeTekst(w);
 };
 /** The line under a field: what the UI spec says, the article it rests on, and who filled it. */
 const onder = (v: Formulierveld) =>
