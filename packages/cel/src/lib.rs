@@ -31,6 +31,11 @@
 //! fact that is recorded once something is done. The cell derives the
 //! pending facts from its chronicle and records each once a person or a
 //! coupled system did the work ([`pending`]).
+//!
+//! A cell knows the other cells of its sphere only by the questions they
+//! answer ([`sphere`]): who they are, what they answer on a day,
+//! which facts their records require of it, and when they recorded a fact for
+//! one of its records. It never reads their chronicles.
 
 pub mod cell;
 pub mod chronicle;
@@ -41,6 +46,7 @@ pub mod identity;
 pub mod pending;
 pub mod reading;
 pub mod shape;
+pub mod sphere;
 pub mod versions;
 
 pub use cell::{Cell, Reference};
@@ -53,4 +59,5 @@ pub use pending::{
 };
 pub use reading::{AnswerParameter, Binding, GivenAnswer, Term};
 pub use shape::{Field, Moment, Shape};
+pub use sphere::{Required, SphereCell};
 pub use versions::{LawChange, LawSince};

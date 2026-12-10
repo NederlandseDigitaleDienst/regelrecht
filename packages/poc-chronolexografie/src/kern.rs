@@ -13,7 +13,7 @@ use std::sync::Arc;
 use chrono::NaiveDate;
 use regelrecht_cel::{
     Cell, Disk, EXECUTOGRAM, Error, Executor, Files, Gram, PendingFact, RecordedBy, Reference,
-    Request, Simulated, Source, decision, reading, shape,
+    Request, Simulated, Source, SphereCell, decision, reading, shape,
 };
 use regelrecht_engine::{
     AnswerProvenance, ArticleResult, Authority, EngineError, FilledBy, LawExecutionService,
@@ -79,6 +79,9 @@ impl std::fmt::Debug for ServiceCache {
     }
 }
 
+/// The cells of the sphere of a cell, as it asks them ([`SphereCell`]).
+pub type Sfeer<'c> = Vec<&'c dyn SphereCell>;
+
 /// The cell of the case and the other cells of its sphere (RFC-048). It
 /// reads as the case's cell; a step that decides passes the others along.
 #[derive(Debug)]
@@ -89,8 +92,8 @@ pub struct Cellen {
 
 impl Cellen {
     /// The other cells, as a decision takes them along.
-    pub fn sfeer(&self) -> Vec<&Cell> {
-        self.andere.iter().collect()
+    pub fn sfeer(&self) -> Sfeer<'_> {
+        self.andere.iter().map(|c| c as &dyn SphereCell).collect()
     }
 
     /// The bindings of a policy in force on `on` to an answer that one of
@@ -108,8 +111,9 @@ impl Cellen {
     }
 
     /// The case's cell to record in, and the others to ask.
-    pub fn splits(&mut self) -> (&mut Cell, Vec<&Cell>) {
-        (&mut self.eigen, self.andere.iter().collect())
+    pub fn splits(&mut self) -> (&mut Cell, Sfeer<'_>) {
+        let sfeer = self.andere.iter().map(|c| c as &dyn SphereCell).collect();
+        (&mut self.eigen, sfeer)
     }
 
     /// The chronicle of every cell, the case's cell first, as
@@ -124,9 +128,13 @@ impl Cellen {
     /// The other cell `cel` to record in, and as its sphere every other
     /// cell of the case, the case's own among them: the court decides as
     /// the case's cell does, with the cells of the case beside it.
-    pub fn splits_op(&mut self, cel: &str) -> Result<(&mut Cell, Vec<&Cell>)> {
+    ///
+    /// # Errors
+    ///
+    /// Refused when `cel` is no other cell of this case.
+    pub fn splits_op(&mut self, cel: &str) -> Result<(&mut Cell, Sfeer<'_>)> {
         let mut gevonden = None;
-        let mut sfeer = vec![&self.eigen];
+        let mut sfeer: Sfeer<'_> = vec![&self.eigen];
         for c in &mut self.andere {
             if gevonden.is_none() && c.recording_actor() == cel {
                 gevonden = Some(c);
@@ -140,7 +148,11 @@ impl Cellen {
     }
 
     /// [`Cellen::splits_op`] to read: the other cell `cel` and its sphere.
-    pub fn op(&self, cel: &str) -> Result<(&Cell, Vec<&Cell>)> {
+    ///
+    /// # Errors
+    ///
+    /// Refused when `cel` is no other cell of this case.
+    pub fn op(&self, cel: &str) -> Result<(&Cell, Sfeer<'_>)> {
         let cell = self
             .andere
             .iter()
@@ -148,13 +160,18 @@ impl Cellen {
             .ok_or_else(|| Error::Refused(format!("'{cel}' is no other cell of this case")))?;
         let sfeer = std::iter::once(&self.eigen)
             .chain(self.andere.iter().filter(|c| c.recording_actor() != cel))
+            .map(|c| c as &dyn SphereCell)
             .collect();
         Ok((cell, sfeer))
     }
 
     /// The cell `cel` of the case, the case's own or another, to record in,
     /// with every other cell of the case as its sphere.
-    pub fn splits_voor(&mut self, cel: &str) -> Result<(&mut Cell, Vec<&Cell>)> {
+    ///
+    /// # Errors
+    ///
+    /// Refused when `cel` is no cell of this case.
+    pub fn splits_voor(&mut self, cel: &str) -> Result<(&mut Cell, Sfeer<'_>)> {
         if self.eigen.recording_actor() == cel {
             Ok(self.splits())
         } else {
@@ -163,7 +180,11 @@ impl Cellen {
     }
 
     /// [`Cellen::splits_voor`] to read.
-    pub fn voor(&self, cel: &str) -> Result<(&Cell, Vec<&Cell>)> {
+    ///
+    /// # Errors
+    ///
+    /// Refused when `cel` is no cell of this case.
+    pub fn voor(&self, cel: &str) -> Result<(&Cell, Sfeer<'_>)> {
         if self.eigen.recording_actor() == cel {
             Ok((&self.eigen, self.sfeer()))
         } else {
@@ -3513,7 +3534,7 @@ pub fn wat_volgt(corpus: &Corpus, cellen: &Cellen, id: &str) -> Result<Value> {
 fn waarom_in(
     corpus: &Corpus,
     cell: &Cell,
-    sfeer: &[&Cell],
+    sfeer: &[&dyn SphereCell],
     id: &str,
     spoortekst: Spoortekst,
 ) -> Result<Waarom> {
@@ -4217,7 +4238,7 @@ pub enum Uitleg {
 fn decide(
     cell: &mut Cell,
     service: &LawExecutionService,
-    sfeer: &[&Cell],
+    sfeer: &[&dyn SphereCell],
     law_id: &str,
     article: &str,
     op: &str,
@@ -4615,7 +4636,7 @@ fn opnieuw_gevraagd(
 fn opnieuw_te_vinden(
     corpus: &Corpus,
     cell: &Cell,
-    sfeer: &[&Cell],
+    sfeer: &[&dyn SphereCell],
     bestreden: &Gram,
 ) -> Result<Vec<Value>> {
     let (law_id, article) = basis(&bestreden.basis)?;

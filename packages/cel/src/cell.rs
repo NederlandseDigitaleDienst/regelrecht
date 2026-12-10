@@ -29,6 +29,7 @@ use crate::identity;
 use crate::pending::Executor;
 use crate::reading::{AnswerParameter, Asked, GivenAnswer, Reader};
 use crate::shape::{self, Field, Shape};
+use crate::sphere::{Required, SphereCell};
 use crate::versions::{self, LawSince};
 use regelrecht_law_model::stored;
 
@@ -284,14 +285,9 @@ impl Cell {
         &self.authority
     }
 
-    /// The cell as another cell of the sphere answers a decision on `on`
-    /// (RFC-048 §6): from what it recorded up to and including that day. The
-    /// decision keeps only the day, not a position in the other cell's
-    /// chronicle; a replay asks it as of that day (RFC-046: a source says
-    /// what it knew on a given day). A record it makes later, dated up to
-    /// that day, enters the replay; whether that fails the replay is an open
-    /// question (RFC-048 §6).
-    fn known_on(&self, on: NaiveDate) -> Reader<'_> {
+    /// The cell as it answers on `on`: from what it recorded up to and
+    /// including that day ([`SphereCell::known_on`]).
+    fn reader_on(&self, on: NaiveDate) -> Reader<'_> {
         let grams = self
             .grams()
             .iter()
@@ -347,7 +343,7 @@ impl Cell {
     pub fn record_submission(
         &mut self,
         service: &LawExecutionService,
-        sphere: &[&Cell],
+        sphere: &[&dyn SphereCell],
         law_id: &str,
         article: &str,
         reference: Option<Reference<'_>>,
@@ -509,7 +505,7 @@ impl Cell {
     fn record(
         &mut self,
         service: &LawExecutionService,
-        sphere: &[&Cell],
+        sphere: &[&dyn SphereCell],
         shape: &Shape,
         supplied: &Map<String, serde_json::Value>,
         filled: Filled,
@@ -583,14 +579,14 @@ impl Cell {
     /// The cells answer the engine as they did when the submission came in
     /// (RFC-048): this cell from `own`, its chronicle up to the submission,
     /// and every other cell of `sphere` from what it recorded up to and
-    /// including `on` ([`Cell::known_on`]). A record made on a later day does
+    /// including `on` ([`SphereCell::known_on`]). A record made on a later day does
     /// not change what the submission gives; one another cell makes later on
     /// the same day does, which RFC-048 §6 leaves open.
     #[allow(clippy::too_many_arguments)]
     fn given(
         &self,
         service: &LawExecutionService,
-        sphere: &[&Cell],
+        sphere: &[&dyn SphereCell],
         shape: &Shape,
         fields: &BTreeMap<String, serde_json::Value>,
         moment: Option<&GramMoment>,
@@ -658,7 +654,7 @@ impl Cell {
     pub fn submission_outputs(
         &self,
         service: &LawExecutionService,
-        sphere: &[&Cell],
+        sphere: &[&dyn SphereCell],
         id: &str,
     ) -> Result<BTreeMap<String, serde_json::Value>> {
         let gram = self.grams().iter().find(|g| g.id == id).ok_or_else(|| {
@@ -674,7 +670,7 @@ impl Cell {
     fn outputs_of_submission(
         &self,
         service: &LawExecutionService,
-        sphere: &[&Cell],
+        sphere: &[&dyn SphereCell],
         gram: &Gram,
     ) -> Result<BTreeMap<String, serde_json::Value>> {
         let (law_id, article) = gram.basis.rsplit_once('#').ok_or_else(|| {
@@ -831,7 +827,7 @@ impl Cell {
     pub fn afschrift(
         &self,
         service: &LawExecutionService,
-        sphere: &[&Cell],
+        sphere: &[&dyn SphereCell],
         id: &str,
     ) -> Result<Afschrift> {
         let gram = self.decision_gram(service, id)?.clone();
@@ -858,7 +854,7 @@ impl Cell {
     fn nested_value(
         &self,
         service: &LawExecutionService,
-        sphere: &[&Cell],
+        sphere: &[&dyn SphereCell],
         gram: &Gram,
     ) -> Result<serde_json::Value> {
         let mut value = self.decision_value(service, sphere, gram)?;
@@ -1045,7 +1041,7 @@ impl Cell {
     pub fn decide(
         &mut self,
         service: &LawExecutionService,
-        sphere: &[&Cell],
+        sphere: &[&dyn SphereCell],
         law_id: &str,
         article: &str,
         application: &str,
@@ -1085,7 +1081,7 @@ impl Cell {
     pub fn decide_after(
         &mut self,
         service: &LawExecutionService,
-        sphere: &[&Cell],
+        sphere: &[&dyn SphereCell],
         law_id: &str,
         article: &str,
         application: &str,
@@ -1130,7 +1126,7 @@ impl Cell {
     pub fn decide_ex_officio(
         &mut self,
         service: &LawExecutionService,
-        sphere: &[&Cell],
+        sphere: &[&dyn SphereCell],
         law_id: &str,
         article: &str,
         refers_to: Option<&str>,
@@ -1163,7 +1159,7 @@ impl Cell {
     fn decide_on(
         &mut self,
         service: &LawExecutionService,
-        sphere: &[&Cell],
+        sphere: &[&dyn SphereCell],
         law_id: &str,
         article: &str,
         taken_on: Taken<'_>,
@@ -1404,7 +1400,7 @@ impl Cell {
     pub fn explain(
         &self,
         service: &LawExecutionService,
-        sphere: &[&Cell],
+        sphere: &[&dyn SphereCell],
         id: &str,
     ) -> Result<ArticleResult> {
         Ok(self.replay(service, sphere, id, None)?.result)
@@ -1422,7 +1418,7 @@ impl Cell {
     pub fn explain_answer(
         &self,
         service: &LawExecutionService,
-        sphere: &[&Cell],
+        sphere: &[&dyn SphereCell],
         id: &str,
         answer: &str,
     ) -> Result<Vec<ArticleResult>> {
@@ -1480,7 +1476,7 @@ impl Cell {
         parameters: &BTreeMap<String, Value>,
         on: NaiveDate,
     ) -> Result<Option<GivenAnswer>> {
-        self.known_on(on).give(service, name, parameters, on)
+        self.reader_on(on).give(service, name, parameters, on)
     }
 
     /// What the output `source` (`<regulation>#<article>#<output>`) comes to
@@ -1513,7 +1509,7 @@ impl Cell {
     pub fn consult(
         &self,
         service: &LawExecutionService,
-        sphere: &[&Cell],
+        sphere: &[&dyn SphereCell],
         source: &str,
         given: &Map<String, serde_json::Value>,
         on: NaiveDate,
@@ -1533,7 +1529,7 @@ impl Cell {
     pub fn consult_with_inputs(
         &self,
         service: &LawExecutionService,
-        sphere: &[&Cell],
+        sphere: &[&dyn SphereCell],
         source: &str,
         given: &Map<String, serde_json::Value>,
         inputs: &BTreeSet<String>,
@@ -1585,7 +1581,7 @@ impl Cell {
                 )));
             }
         }
-        let reader = self.known_on(on);
+        let reader = self.reader_on(on);
         let others = known_on(sphere, on);
         let call = Answerers::new(&reader, &others).call(BTreeMap::new());
         let date = on.to_string();
@@ -1671,7 +1667,7 @@ impl Cell {
     pub fn findings(
         &self,
         service: &LawExecutionService,
-        sphere: &[&Cell],
+        sphere: &[&dyn SphereCell],
         id: &str,
     ) -> Result<Vec<String>> {
         let gram = self.decision_gram(service, id)?.clone();
@@ -1691,7 +1687,7 @@ impl Cell {
     pub fn explain_with_findings(
         &self,
         service: &LawExecutionService,
-        sphere: &[&Cell],
+        sphere: &[&dyn SphereCell],
         id: &str,
     ) -> Result<(ArticleResult, Vec<String>)> {
         let gram = self.decision_gram(service, id)?.clone();
@@ -1764,7 +1760,7 @@ impl Cell {
     fn replay(
         &self,
         service: &LawExecutionService,
-        sphere: &[&Cell],
+        sphere: &[&dyn SphereCell],
         id: &str,
         explain: Option<&str>,
     ) -> Result<Replayed> {
@@ -1923,7 +1919,7 @@ impl Cell {
     fn decision_values(
         &self,
         service: &LawExecutionService,
-        sphere: &[&Cell],
+        sphere: &[&dyn SphereCell],
         shape: &DecisionShape,
         applied: &Gram,
         on: NaiveDate,
@@ -2014,7 +2010,7 @@ impl Cell {
     fn decision_value(
         &self,
         service: &LawExecutionService,
-        sphere: &[&Cell],
+        sphere: &[&dyn SphereCell],
         gram: &Gram,
     ) -> Result<serde_json::Value> {
         let used = self.findings(service, sphere, &gram.id)?;
@@ -2296,6 +2292,46 @@ impl Cell {
     }
 }
 
+/// The cell, in this process, as another cell of its sphere asks it
+/// ([`crate::sphere`]): each answer comes from its own chronicle.
+impl SphereCell for Cell {
+    fn recording_actor(&self) -> &str {
+        &self.recording_actor
+    }
+
+    fn authority(&self) -> &Authority {
+        &self.authority
+    }
+
+    /// The cell from what it recorded up to and including `on`. The
+    /// decision that asks keeps only the day, not a position in this
+    /// chronicle; a replay asks it as of that day (RFC-046: a source says
+    /// what it knew on a given day). A record it makes later, dated up to
+    /// that day, enters the replay; whether that fails the replay is an open
+    /// question (RFC-048 §6).
+    fn known_on(&self, on: NaiveDate) -> Box<dyn OpenTermAnswerer + '_> {
+        Box::new(self.reader_on(on))
+    }
+
+    fn required_of(
+        &self,
+        service: &LawExecutionService,
+        asker: &dyn SphereCell,
+        beside: &[&dyn SphereCell],
+    ) -> Result<Vec<Required>> {
+        let sphere: Vec<&dyn SphereCell> = beside
+            .iter()
+            .copied()
+            .chain(std::iter::once(asker))
+            .collect();
+        self.required_by_records(service, &sphere, asker.recording_actor())
+    }
+
+    fn fact_recorded_on(&self, fact: &str, from: &str, record: &str) -> Result<Option<NaiveDate>> {
+        Ok(self.received_for(fact, from, record).map(|g| g.recorded_on))
+    }
+}
+
 /// Refuse a chronicle in the form from before one act was one record: a
 /// decision whose output holds, by its id, a decision it took in turn,
 /// recorded as a chronolexogram of its own. Since then the decision holds
@@ -2350,10 +2386,13 @@ struct Answerers<'r> {
 }
 
 impl<'r> Answerers<'r> {
-    fn new(own: &'r Reader<'_>, others: &'r [Reader<'_>]) -> Self {
+    fn new(own: &'r Reader<'_>, others: &'r [Box<dyn OpenTermAnswerer + '_>]) -> Self {
         Self {
             own,
-            sphere: others.iter().map(|r| r as &dyn OpenTermAnswerer).collect(),
+            sphere: others
+                .iter()
+                .map(|r| r.as_ref() as &dyn OpenTermAnswerer)
+                .collect(),
             decides_for: None,
             taken_on: None,
         }
@@ -2399,16 +2438,20 @@ impl<'r> Answerers<'r> {
 /// use what other cells answer. The caller asks it only for a decision that
 /// may take one in the place of another. `None` for any other submission,
 /// and where the cell that took the contested decision is not in `sphere`.
-fn decides_for<'c>(submission: &Gram, sphere: &[&'c Cell]) -> Option<&'c Authority> {
+fn decides_for<'c>(submission: &Gram, sphere: &[&'c dyn SphereCell]) -> Option<&'c Authority> {
     let from = &submission.received.as_ref()?.from;
     sphere
         .iter()
-        .find(|cell| &cell.recording_actor == from)
-        .map(|cell| &cell.authority)
+        .copied()
+        .find(|cell| cell.recording_actor() == from)
+        .map(|cell| cell.authority())
 }
 
 /// The cells of `sphere` as they answer a decision on `on`.
-fn known_on<'c>(sphere: &[&'c Cell], on: NaiveDate) -> Vec<Reader<'c>> {
+fn known_on<'c>(
+    sphere: &[&'c dyn SphereCell],
+    on: NaiveDate,
+) -> Vec<Box<dyn OpenTermAnswerer + 'c>> {
     sphere.iter().map(|cell| cell.known_on(on)).collect()
 }
 

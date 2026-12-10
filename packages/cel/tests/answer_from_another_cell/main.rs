@@ -37,7 +37,7 @@ use common::{day, object_map};
 
 use std::path::{Path, PathBuf};
 
-use regelrecht_cel::{Cell, Error, Gram, Reference, Source, decision, shape};
+use regelrecht_cel::{Cell, Error, Gram, Reference, Source, SphereCell, decision, shape};
 use regelrecht_engine::LawExecutionService;
 use serde_json::{Map, Value, json};
 
@@ -320,7 +320,7 @@ fn reconsider(
 /// [`reconsider`] with `sphere` as the other cells.
 fn reconsider_in(
     cell: &mut Cell,
-    sphere: &[&Cell],
+    sphere: &[&dyn SphereCell],
     objection: &str,
     findings: &Map<String, Value>,
     on: &str,
@@ -375,7 +375,7 @@ fn judged_by_the_court(
 /// [`judged_by_the_court`], where `cell` takes `sphere` along.
 fn judged_by_the_court_in(
     cell: &mut Cell,
-    sphere: &[&Cell],
+    sphere: &[&dyn SphereCell],
     on_objection: &Gram,
     findings: &Map<String, Value>,
 ) -> Gram {
@@ -489,7 +489,7 @@ fn blocked_on(e: &Error, term: &str) {
 /// art. 2 lid 2 onder a), which needs an earlier card.
 fn without_examination(
     cell: &mut Cell,
-    sphere: &[&Cell],
+    sphere: &[&dyn SphereCell],
     application: &str,
     on: &str,
 ) -> Result<Gram, Error> {
@@ -510,7 +510,11 @@ fn without_examination(
 }
 
 /// Who filled whether a card was issued before, in the decision `id`.
-fn earlier_filled_by(cell: &Cell, sphere: &[&Cell], id: &str) -> regelrecht_engine::FilledBy {
+fn earlier_filled_by(
+    cell: &Cell,
+    sphere: &[&dyn SphereCell],
+    id: &str,
+) -> regelrecht_engine::FilledBy {
     cell.explain(&service(), sphere, id)
         .unwrap()
         .open_terms
@@ -530,7 +534,7 @@ fn granted_by_the_court(cell: &mut Cell, bsn: &str) -> Value {
     let app = applied(cell, bsn, "2026-10-20");
     reported(cell, bsn, "2026-10-20", "2026-10-20");
     let ggd = ggd();
-    let sphere = [&ggd];
+    let sphere: [&dyn SphereCell; 1] = [&ggd];
     let refused = decide(cell, &app.id, false, "2026-10-20");
     let bezwaar = object(
         cell,

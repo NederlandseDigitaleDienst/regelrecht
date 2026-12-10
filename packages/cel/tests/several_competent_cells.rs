@@ -16,7 +16,7 @@ mod common;
 
 use common::{day, object_map};
 
-use regelrecht_cel::{Cell, Gram};
+use regelrecht_cel::{Cell, Gram, SphereCell};
 use regelrecht_engine::{FilledBy, LawExecutionService};
 use serde_json::{Map, json};
 
@@ -317,7 +317,7 @@ fn register_members(service: &LawExecutionService, register: &mut Cell, leden: i
 fn apply(
     service: &LawExecutionService,
     office: &mut Cell,
-    sphere: &[&Cell],
+    sphere: &[&dyn SphereCell],
     on: &str,
 ) -> regelrecht_cel::Result<Gram> {
     let applied = office.record_submission(
