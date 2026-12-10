@@ -1,5 +1,5 @@
 ---
-$schema: https://raw.githubusercontent.com/MinBZK/regelrecht/refs/heads/main/schema/v0.5.3/schema.json
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.27/schema/v0.8.27/schema.json
 $id: subsidieregeling_bekostiging_plafond_energietarieven_kleinverbruikers_2023
 regulatory_layer: MINISTERIELE_REGELING
 publication_date: '2022-12-14'
@@ -249,6 +249,101 @@ articles:
       3 De leverancier kan de toepassing van het prijsplafond op de levering van gas, elektriciteit of warmte aan een
       kleinverbruikaansluiting achterwege laten, indien de betreffende kleinverbruiker hierom verzoekt.
     url: https://wetten.overheid.nl/BWBR0047628/2022-12-15#Artikel2.1
+    machine_readable:
+      competent_authority:
+        name: Minister van Economische Zaken en Klimaat
+      execution:
+        # Eerste lid: de Minister verstrekt de subsidie "op aanvraag" aan een
+        # leverancier. Het tweede lid geeft de hoeveelheid waarop de
+        # leverancier het plafondtarief hanteert: de levering aan een
+        # kleinverbruikaansluiting tot het volumeplafond. Een eindfactuur
+        # over heel 2023 is aangenomen; voor een kortere periode geldt het
+        # deel van het volumeplafond van artikel 2.5, dat hier niet is
+        # gemodelleerd. Warmte is niet gemodelleerd.
+        produces:
+          - type: AANVRAAG
+            requests: subsidieregeling_bekostiging_plafond_energietarieven_kleinverbruikers_2023#2.1
+          - type: BESCHIKKING
+            decision_type: TOEKENNING
+            outputs:
+              - geleverde_elektriciteit_tot_volumeplafond
+              - geleverd_gas_tot_volumeplafond
+        parameters:
+          - name: is_kleinverbruikaansluiting_elektriciteit
+            type: boolean
+            description: >-
+              Tweede lid, "kleinverbruikaansluitingen", voor elektriciteit: artikel 1.1, onderdeel a
+              van het begrip, een aansluiting van ten hoogste 3*80A die in bedrijf is.
+          - name: is_kleinverbruikaansluiting_gas
+            type: boolean
+            description: >-
+              Tweede lid, "kleinverbruikaansluitingen", voor gas: artikel 1.1, onderdeel b van het
+              begrip, een aansluiting van ten hoogste 40 m3(n) per uur die in bedrijf is.
+          - name: geleverde_elektriciteit
+            type: number
+            description: Tweede lid, de in 2023 aan de aansluiting geleverde elektriciteit, in kWh.
+          - name: geleverd_gas
+            type: number
+            description: Tweede lid, het in 2023 aan de aansluiting geleverde gas, in m3(n).
+        input:
+          - name: volumeplafond_elektriciteit
+            type: number
+            description: Tweede lid, "het bijbehorende volumeplafond", van artikel 2.3, eerste lid.
+            source:
+              output: volumeplafond_elektriciteit
+          - name: volumeplafond_gas
+            type: number
+            description: Tweede lid, "het bijbehorende volumeplafond", van artikel 2.3, tweede lid.
+            source:
+              output: volumeplafond_gas
+        output:
+          - name: geleverde_elektriciteit_tot_volumeplafond
+            type: number
+            description: >-
+              Tweede lid, de geleverde elektriciteit in kWh waarop het plafondtarief geldt: tot het
+              volumeplafond, en nul zonder kleinverbruikaansluiting.
+          - name: geleverd_gas_tot_volumeplafond
+            type: number
+            description: >-
+              Tweede lid, het geleverde gas in m3(n) waarop het plafondtarief geldt: tot het
+              volumeplafond, en nul zonder kleinverbruikaansluiting.
+        actions:
+          # "bij de levering van elektriciteit, gas of warmte aan
+          # kleinverbruikaansluitingen tot het bijbehorende volumeplafond"
+          - output: geleverde_elektriciteit_tot_volumeplafond
+            value:
+              operation: IF
+              cases:
+                - when:
+                    operation: EQUALS
+                    subject: $is_kleinverbruikaansluiting_elektriciteit
+                    value: true
+                  then:
+                    operation: MIN
+                    values:
+                      - operation: MAX
+                        values:
+                          - 0
+                          - $geleverde_elektriciteit
+                      - $volumeplafond_elektriciteit
+              default: 0
+          - output: geleverd_gas_tot_volumeplafond
+            value:
+              operation: IF
+              cases:
+                - when:
+                    operation: EQUALS
+                    subject: $is_kleinverbruikaansluiting_gas
+                    value: true
+                  then:
+                    operation: MIN
+                    values:
+                      - operation: MAX
+                        values:
+                          - 0
+                          - $geleverd_gas
+                      - $volumeplafond_gas
+              default: 0
   - number: '2.2'
     text: >-
       1 Het plafondtarief voor elektriciteit wordt vastgesteld op: € 0,24755 per kWh.
@@ -828,6 +923,127 @@ articles:
         bwb_id: BWBR0047628
         artikel: '3.5'
         hoofdstuk: '3'
+    machine_readable:
+      execution:
+        # Eerste lid: het prijsplafond geldt als het plafondtarief lager was
+        # dan het gemiddelde contractuele leveringstarief. Tweede lid: de
+        # eindfactuur noemt het bedrag waarmee zij is aangepast. Dat bedrag is
+        # hier de hoeveelheid tot het volumeplafond maal het verschil tussen
+        # beide tarieven: artikel 2.1, tweede lid, zet het plafondtarief in de
+        # plaats van het contractuele tarief. Eén periode over heel 2023 is
+        # aangenomen. Het bedrag wordt niet afgerond; de regeling noemt geen
+        # afronding.
+        parameters:
+          - name: contractueel_leveringstarief_elektriciteit
+            type: number
+            description: >-
+              Eerste lid, het gemiddelde contractuele leveringstarief voor elektriciteit in euro per
+              kWh, inclusief btw en exclusief energiebelasting en ODE, zoals het plafondtarief
+              (artikel 2.2, vierde lid).
+          - name: contractueel_leveringstarief_gas
+            type: number
+            description: >-
+              Eerste lid, het gemiddelde contractuele leveringstarief voor gas in euro per m3(n),
+              inclusief btw en exclusief energiebelasting en ODE.
+        input:
+          - name: plafondtarief_elektriciteit
+            type: number
+            description: Eerste lid, "het plafondtarief", van artikel 2.2, eerste lid.
+            source:
+              output: plafondtarief_elektriciteit
+          - name: plafondtarief_gas
+            type: number
+            description: Eerste lid, "het plafondtarief", van artikel 2.2, tweede lid.
+            source:
+              output: plafondtarief_gas
+          - name: geleverde_elektriciteit_tot_volumeplafond
+            type: number
+            description: Eerste lid, de geleverde elektriciteit waarop het prijsplafond wordt toegepast (artikel 2.1).
+            source:
+              output: geleverde_elektriciteit_tot_volumeplafond
+          - name: geleverd_gas_tot_volumeplafond
+            type: number
+            description: Eerste lid, het geleverde gas waarop het prijsplafond wordt toegepast (artikel 2.1).
+            source:
+              output: geleverd_gas_tot_volumeplafond
+        output:
+          - name: prijsplafond_toegepast_elektriciteit
+            type: boolean
+            description: Eerste lid, het plafondtarief voor elektriciteit was lager dan het contractuele tarief.
+          - name: prijsplafond_toegepast_gas
+            type: boolean
+            description: Eerste lid, het plafondtarief voor gas was lager dan het contractuele tarief.
+          - name: aanpassing_eindfactuur_elektriciteit
+            type: amount
+            type_spec:
+              unit: eurocent
+            description: Tweede lid, het bedrag waarmee de eindfactuur voor elektriciteit is aangepast.
+          - name: aanpassing_eindfactuur_gas
+            type: amount
+            type_spec:
+              unit: eurocent
+            description: Tweede lid, het bedrag waarmee de eindfactuur voor gas is aangepast.
+          - name: aanpassing_eindfactuur
+            type: amount
+            type_spec:
+              unit: eurocent
+            description: Tweede lid, beide bedragen samen.
+        actions:
+          # "Indien het plafondtarief in een periode in 2023 lager was dan het
+          # gemiddelde contractuele leveringstarief"
+          - output: prijsplafond_toegepast_elektriciteit
+            value:
+              operation: LESS_THAN
+              subject: $plafondtarief_elektriciteit
+              value: $contractueel_leveringstarief_elektriciteit
+          - output: prijsplafond_toegepast_gas
+            value:
+              operation: LESS_THAN
+              subject: $plafondtarief_gas
+              value: $contractueel_leveringstarief_gas
+          # In eurocent: de tarieven staan in euro per eenheid.
+          - output: aanpassing_eindfactuur_elektriciteit
+            value:
+              operation: IF
+              cases:
+                - when:
+                    operation: EQUALS
+                    subject: $prijsplafond_toegepast_elektriciteit
+                    value: true
+                  then:
+                    operation: MULTIPLY
+                    values:
+                      - $geleverde_elektriciteit_tot_volumeplafond
+                      - operation: SUBTRACT
+                        values:
+                          - $contractueel_leveringstarief_elektriciteit
+                          - $plafondtarief_elektriciteit
+                      - 100
+              default: 0
+          - output: aanpassing_eindfactuur_gas
+            value:
+              operation: IF
+              cases:
+                - when:
+                    operation: EQUALS
+                    subject: $prijsplafond_toegepast_gas
+                    value: true
+                  then:
+                    operation: MULTIPLY
+                    values:
+                      - $geleverd_gas_tot_volumeplafond
+                      - operation: SUBTRACT
+                        values:
+                          - $contractueel_leveringstarief_gas
+                          - $plafondtarief_gas
+                      - 100
+              default: 0
+          - output: aanpassing_eindfactuur
+            value:
+              operation: ADD
+              values:
+                - $aanpassing_eindfactuur_elektriciteit
+                - $aanpassing_eindfactuur_gas
   - number: '5.3'
     text: >-
       1 De subsidieontvanger voert een zodanige administratie dat daaruit op elk moment op een eenvoudige en duidelijke
