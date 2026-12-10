@@ -14,7 +14,7 @@
     "./*": "./src/*.ts"
   },
   "dependencies": {
-    "@cucumber/gherkin": "^43.0.0",
+    "@cucumber/gherkin": "^43.1.0",
     "@cucumber/messages": "^35.0.0"
   },
   "scripts": {
@@ -25,9 +25,9 @@
   },
   "peerDependencies": {
     "echarts": "^6.1.0",
-    "vue": "^3.5.46",
+    "vue": "^3.5.47",
     "vue-echarts": "^8.3.2",
-    "vue-router": "^5.5.3"
+    "vue-router": "^5.6.1"
   },
   "peerDependenciesMeta": {
     "echarts": {
@@ -48,6 +48,6 @@
     "tsx": "^4.23.15",
     "typescript": "~6.0.3",
     "vitest": "^5.1.2",
-    "vue-tsc": "^3.3.14"
+    "vue-tsc": "^3.4.0"
   }
 }
