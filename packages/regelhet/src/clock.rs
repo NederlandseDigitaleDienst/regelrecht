@@ -13,13 +13,29 @@
 //! carries that date. On the store in memory the day lives as long as the
 //! process, as the chronicles do; on Postgres it survives a restart, as the
 //! chronicles do.
+//!
+//! A server linked with another can take its clock from there
+//! (`REGELHET_KLOK_VAN`, [`crate::link::clock::PeerClock`]): then one admin
+//! sets the day for both servers, and a fact the second records for a
+//! record of the first is never dated before that record.
 
 use std::sync::Arc;
 
 use async_trait::async_trait;
 use chrono::NaiveDate;
 
+use crate::link::LinkFailure;
 use crate::store::{ChronicleStore, StoreError};
+
+/// Why a clock tells no day.
+#[derive(Debug, thiserror::Error)]
+pub enum ClockError {
+    #[error(transparent)]
+    Store(#[from] StoreError),
+    /// The server the clock follows did not tell its day.
+    #[error(transparent)]
+    Peer(#[from] LinkFailure),
+}
 
 /// The day a step runs on.
 #[async_trait]
@@ -28,8 +44,15 @@ pub trait Clock: Send + Sync + std::fmt::Debug {
     ///
     /// # Errors
     ///
-    /// When the clock keeps its day in a store and the store fails.
-    async fn today(&self) -> Result<NaiveDate, StoreError>;
+    /// When the clock keeps its day in a store and the store fails, or
+    /// follows another server that does not answer.
+    async fn today(&self) -> Result<NaiveDate, ClockError>;
+
+    /// The cell whose server this clock takes its day from, if any: then
+    /// the day is set there, not here.
+    fn follows(&self) -> Option<&str> {
+        None
+    }
 }
 
 /// A clock that stands still on the day it was last set to, kept in a
@@ -56,12 +79,21 @@ impl ControllableClock {
     pub async fn set(&self, day: NaiveDate) -> Result<(), StoreError> {
         self.store.set_test_day(day).await
     }
+
+    /// The day it stands on.
+    ///
+    /// # Errors
+    ///
+    /// When the store fails.
+    pub async fn day(&self) -> Result<NaiveDate, StoreError> {
+        Ok(self.store.test_day().await?.unwrap_or(self.start))
+    }
 }
 
 #[async_trait]
 impl Clock for ControllableClock {
-    async fn today(&self) -> Result<NaiveDate, StoreError> {
-        Ok(self.store.test_day().await?.unwrap_or(self.start))
+    async fn today(&self) -> Result<NaiveDate, ClockError> {
+        Ok(self.day().await?)
     }
 }
 

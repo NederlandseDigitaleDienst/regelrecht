@@ -33,6 +33,10 @@ pub enum Question {
     /// On which day the asked cell recorded each fact for a record of the
     /// cell `cel` ([`regelrecht_cel::SphereCell::fact_recorded_on`]).
     Vastgelegd { feiten: Vec<AskedFact> },
+    /// What day it is on the asked server's test clock, for a server that
+    /// takes its clock from there (`REGELHET_KLOK_VAN`): one admin then
+    /// sets the day for both. Only this build's test mode has it.
+    Klok {},
 }
 
 impl Question {
@@ -42,6 +46,7 @@ impl Question {
             Self::Antwoord { .. } => "antwoord",
             Self::Vereist {} => "vereist",
             Self::Vastgelegd { .. } => "vastgelegd",
+            Self::Klok {} => "klok",
         }
     }
 }
@@ -68,6 +73,9 @@ pub enum Reply {
     },
     Vastgelegd {
         feiten: Vec<RecordedFact>,
+    },
+    Klok {
+        vandaag: NaiveDate,
     },
 }
 

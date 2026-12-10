@@ -875,6 +875,24 @@ fn eigen_velden(service: &LawExecutionService, gram: &Gram) -> Vec<String> {
 /// authority finds anew on such a submission follows from the decision it
 /// refers to ([`voor_beslissen`]).
 pub fn vormen(corpus: &Corpus, cell: &Cellen, on: NaiveDate) -> Result<Value> {
+    vormen_voor(corpus, cell, cell.eigen.recording_actor(), on)
+}
+
+/// [`vormen`] for a process run by the cell `uitvoerder`: what that cell
+/// records and awaits stands under `eigen`, and the other cells under
+/// `andere_cellen`. A server that works for another cell than the case's
+/// own, such as the inspection service on a server of its own, gives its
+/// employees their own open work so.
+///
+/// # Errors
+///
+/// As [`vormen`], and refused when `uitvoerder` is no cell of the case.
+pub fn vormen_voor(
+    corpus: &Corpus,
+    cell: &Cellen,
+    uitvoerder: &str,
+    on: NaiveDate,
+) -> Result<Value> {
     let service = corpus.service()?;
     let beantwoord = cell.gebonden(service, on);
     let moment = |s: &shape::Shape| {
@@ -949,11 +967,12 @@ pub fn vormen(corpus: &Corpus, cell: &Cellen, on: NaiveDate) -> Result<Value> {
         )?;
         besluiten.insert(a.artikel.clone(), vorm);
     }
+    let (eigen, andere) = per_cel(service, corpus, cell, uitvoerder, on)?;
     Ok(json!({
         "indieningen": indieningen,
         "besluiten": besluiten,
-        "andere_cellen": handelingen(service, corpus, cell, on)?,
-        "eigen": eigen_handelingen(service, corpus, cell, on)?,
+        "andere_cellen": andere,
+        "eigen": eigen,
         "per_besluit": weergaven(service, corpus, on),
         // Per field how a screen names it, where the UI spec says so
         // (`label`, `help`): by field name, for every form alike.
@@ -2260,6 +2279,31 @@ fn oordelen_van_een_andere_cel(
         }
     }
     Ok(uit)
+}
+
+/// What the cell `uitvoerder` records by hand and awaits ([`eigen_handelingen`]),
+/// and what each other cell records ([`handelingen`]). When `uitvoerder` is
+/// not the case's cell, its block moves from the others, with what it
+/// awaits; the case's own cell then gets none, as its work is done
+/// elsewhere.
+fn per_cel(
+    service: &LawExecutionService,
+    corpus: &Corpus,
+    cellen: &Cellen,
+    uitvoerder: &str,
+    on: NaiveDate,
+) -> Result<(Value, Vec<Value>)> {
+    let mut andere = handelingen(service, corpus, cellen, on)?;
+    if uitvoerder == cellen.eigen.recording_actor() {
+        return Ok((eigen_handelingen(service, corpus, cellen, on)?, andere));
+    }
+    let at = andere
+        .iter()
+        .position(|c| c["cel"] == uitvoerder)
+        .ok_or_else(|| Error::Refused(format!("'{uitvoerder}' is no cell of this case")))?;
+    let mut eigen = andere.remove(at);
+    eigen["waiting_for"] = json!(crate::open_work::waiting_for(service, cellen, uitvoerder)?);
+    Ok((eigen, andere))
 }
 
 /// What each other cell of the sphere records by hand (RFC-051 §2): the facts

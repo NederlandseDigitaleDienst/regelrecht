@@ -43,7 +43,9 @@ async fn external_decision(state: &AppState, d: &Decide) -> Result<(), ApiError>
 /// yet (`toe_te_zenden`), and what the law requires it to record and nobody
 /// recorded yet (`open_work`), each with the form to record it. The other
 /// facts it records and its decision forms come with the forms
-/// (`GET /api/formulier`).
+/// (`GET /api/formulier`). Beside them, the cells that run on a server of
+/// their own (`gekoppeld`), each with where its employees work
+/// (`voorkant`), if the configuration says.
 pub(super) async fn external_parties(State(state): State<AppState>) -> ApiResult {
     let forms = state.service.forms().await?;
     let open_work = |cell: &str| {
@@ -69,12 +71,21 @@ pub(super) async fn external_parties(State(state): State<AppState>) -> ApiResult
             })
         })
         .collect();
+    // The cells that run on a server of their own: the panel enters
+    // nothing for them, and points to where their employees work.
+    let linked: Vec<Value> = state
+        .link()
+        .into_iter()
+        .flat_map(|link| link.linked())
+        .map(|(cell, name, screens)| json!({ "cel": cell, "cel_naam": name, "voorkant": screens }))
+        .collect();
     Ok(Json(json!({
         "uitvoerder": {
             "cel": state.service.executor(),
             "cel_naam": state.service.executor_name(),
         },
         "partijen": parties,
+        "gekoppeld": linked,
     })))
 }
 

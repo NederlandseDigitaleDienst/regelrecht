@@ -26,9 +26,10 @@ use tower_sessions_memory_store::MemoryStore;
 
 use crate::api::{AppState, router};
 use crate::case::{self, CaseError};
-use crate::clock::{Clock, ControllableClock};
+use crate::clock::ControllableClock;
 use crate::config::{Config, StoreChoice};
 use crate::frontend::with_frontend;
+use crate::link::clock::PeerClock;
 use crate::link::{Link, LinkError};
 use crate::service::{Service, ServiceError};
 use crate::sessions::{postgres_sessions, with_sessions};
@@ -77,7 +78,7 @@ pub async fn build(config: &Config) -> Result<Router, StartupError> {
         Arc::clone(&stores.chronicles),
         corpus.casus.speeldatum,
     ));
-    let today = clock.today().await.map_err(|source| StartupError::Store {
+    let today = clock.day().await.map_err(|source| StartupError::Store {
         store: config.store.name(),
         source,
     })?;
@@ -93,7 +94,8 @@ pub async fn build(config: &Config) -> Result<Router, StartupError> {
         .own_cell
         .clone()
         .unwrap_or_else(|| corpus.casus.cel.clone());
-    let link = Link::open(&config.link, &own)?.map(Arc::new);
+    let link = Link::open(&config.link, &own)?
+        .map(|link| Arc::new(link.with_names(|cell| corpus.cel_naam(cell).to_string())));
     if let Some(link) = &link {
         tracing::info!(cell = %own, peers = ?link.cells().collect::<Vec<_>>(), "linked with other servers");
     }
@@ -106,6 +108,16 @@ pub async fn build(config: &Config) -> Result<Router, StartupError> {
     )
     .await?
     .with_heavy_work(config.heavy);
+    // The checks at the start run on this server's own clock; from then on
+    // the day comes from the server it follows.
+    let service = match (&config.clock_of, &link) {
+        (None, _) => service,
+        (Some(cell), Some(link)) => {
+            tracing::info!(%cell, "the clock follows the server of a linked cell");
+            service.with_clock(Arc::new(PeerClock::new(cell, Arc::clone(link))?))
+        }
+        (Some(cell), None) => return Err(LinkError::ClockOfUnlinked(cell.clone()).into()),
+    };
     let state = AppState::new(Arc::new(service), config.surface, clock, &subject_claim)
         .with_accent(config.accent)
         .with_title(config.title.clone())
@@ -235,6 +247,7 @@ mod tests {
             heavy: crate::service::HeavyWork::default(),
             own_cell: None,
             link: crate::link::settings::LinkSettings::default(),
+            clock_of: None,
         }
     }
 

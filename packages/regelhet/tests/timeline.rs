@@ -87,14 +87,20 @@ async fn after_a_grant_the_timeline_holds_what_the_system_did_and_names_the_next
         tijdlijn["door_het_systeem"],
         json!({ ordered: "fictieve_kaartwet#5" })
     );
-    // Decided, so no decision is next: handing over the card is, and the
-    // inspection the application still asks for.
+    // Decided, so no decision is next: handing over the card is, the
+    // inspection the application still asks for, and the registration of
+    // the granted card the decision asks of the inspection service.
     let mut steps = next(&tijdlijn);
     steps.sort();
     assert_eq!(
         steps,
         [
             step("feit", "externe_partij", Some(INSPECTION)),
+            step(
+                "feit",
+                "externe_partij",
+                Some("fictieve_kaartwet#6#kaart_geregistreerd")
+            ),
             step(
                 "feit",
                 "uitvoerder",

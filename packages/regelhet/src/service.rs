@@ -89,11 +89,19 @@ pub enum ServiceError {
     /// A cell that runs on another server did not answer, so the step
     /// stopped and recorded nothing ([`crate::link::remote`]).
     #[error("the server of '{cell}' does not answer; nothing was recorded, try again later")]
-    PeerUnavailable { cell: String, reason: String },
+    PeerUnavailable {
+        cell: String,
+        name: String,
+        reason: String,
+    },
     /// A cell that runs on another server refused the question the step
     /// asked it, so the step stopped and recorded nothing.
     #[error("the server of '{cell}' refused a question of this server; nothing was recorded")]
-    PeerRefused { cell: String, reason: String },
+    PeerRefused {
+        cell: String,
+        name: String,
+        reason: String,
+    },
     /// The key was used before, for another request.
     #[error("the idempotency key '{0}' was used for another request")]
     KeyReused(String),
@@ -207,8 +215,19 @@ impl From<regelrecht_cel::Error> for ServiceError {
 impl From<LinkFailure> for ServiceError {
     fn from(failure: LinkFailure) -> Self {
         match failure {
-            LinkFailure::Unreachable { cell, reason } => Self::PeerUnavailable { cell, reason },
-            LinkFailure::Refused { cell, reason } => Self::PeerRefused { cell, reason },
+            LinkFailure::Unreachable { cell, name, reason } => {
+                Self::PeerUnavailable { cell, name, reason }
+            }
+            LinkFailure::Refused { cell, name, reason } => Self::PeerRefused { cell, name, reason },
+        }
+    }
+}
+
+impl From<crate::clock::ClockError> for ServiceError {
+    fn from(e: crate::clock::ClockError) -> Self {
+        match e {
+            crate::clock::ClockError::Store(e) => Self::Store(e),
+            crate::clock::ClockError::Peer(failure) => failure.into(),
         }
     }
 }
@@ -625,6 +644,20 @@ impl Service {
         .await
     }
 
+    /// The service with its day from `clock` from now on, such as one that
+    /// follows the clock of a linked server ([`crate::link::clock`]).
+    #[must_use]
+    pub fn with_clock(mut self, clock: Arc<dyn Clock>) -> Self {
+        self.clock = clock;
+        self
+    }
+
+    /// The linked cell whose server's clock this service follows, if any:
+    /// its day is set there, not here.
+    pub fn clock_follows(&self) -> Option<&str> {
+        self.clock.follows()
+    }
+
     /// Today, by the clock of this service.
     ///
     /// # Errors
@@ -659,9 +692,10 @@ impl Service {
         let read = self.read().await?;
         let corpus = Arc::clone(&self.corpus);
         let today = self.today().await?;
+        let own = self.own.clone();
         blocking(move || {
             let cellen = restore(&corpus, read)?;
-            Ok(kern::vormen(&corpus, &cellen, today)?)
+            Ok(kern::vormen_voor(&corpus, &cellen, &own, today)?)
         })
         .await
     }
@@ -805,6 +839,7 @@ impl Service {
         let cells = self.cells.clone();
         let today = self.today().await?;
         let on = today;
+        let own = self.own.clone();
         blocking(move || {
             let before: Vec<Vec<String>> = read
                 .chronicles
@@ -812,7 +847,7 @@ impl Service {
                 .map(|c| c.grams.iter().map(|g| g.gram.id.clone()).collect())
                 .collect();
             let mut cellen = restore(&corpus, read)?;
-            let response = step.apply(&corpus, &mut cellen, on)?;
+            let response = step.apply(&corpus, &mut cellen, &own, on)?;
             let (mut append, mut read) = appended(cells, before, cellen.kronieken())?;
             // A cell elsewhere has no chronicle here to hold to a head, nor
             // to commit to: a step that recorded nothing commits to a cell

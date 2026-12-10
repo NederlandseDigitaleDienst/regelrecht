@@ -26,6 +26,13 @@ use regelrecht_regelhet::link::{QUESTIONS_PATH, UNGROUNDED, UNVERIFIED};
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
+/// The fact a granting decision requests of the inspection service
+/// (article 6 of the fixture's law).
+const REGISTERED: &str = "fictieve_kaartwet#6#kaart_geregistreerd";
+
+/// The fact by which the municipality undoes a decision (article 7).
+const UNDONE: &str = "fictieve_kaartwet#7#verstrekking_herroepen";
+
 /// The configuration of the server of `own`, signing with `key`, linked
 /// with the server of `peer` at `url`, whose key is `peer_key`.
 fn linked(own: &str, key: &SigningKey, peer: &str, url: &str, peer_key: &SigningKey) -> Config {
@@ -36,6 +43,7 @@ fn linked(own: &str, key: &SigningKey, peer: &str, url: &str, peer_key: &Signing
             cell: peer.to_string(),
             url: url.to_string(),
             grant_hash: None,
+            screens: None,
             key: Some(serde_json::to_string(peer_key.public_jwk()).unwrap()),
         }],
         key: Some(KeySource::Pem(key.to_pkcs8_pem().unwrap())),
@@ -54,6 +62,12 @@ struct Pair {
 }
 
 async fn pair() -> Pair {
+    pair_where(false).await
+}
+
+/// [`pair`], with the inspection service's clock following the
+/// municipality's when `clock_of_gemeente` (`REGELHET_KLOK_VAN`).
+async fn pair_where(clock_of_gemeente: bool) -> Pair {
     let (g_listener, g_url) = loopback().await;
     let (k_listener, k_url) = loopback().await;
     let gemeente_key = SigningKey::generate().unwrap();
@@ -66,14 +80,17 @@ async fn pair() -> Pair {
         &keuringsdienst_key,
     ))
     .await;
-    let keuringsdienst = build(&linked(
+    let mut k_config = linked(
         KEURINGSDIENST,
         &keuringsdienst_key,
         GEMEENTE,
         &g_url,
         &gemeente_key,
-    ))
-    .await;
+    );
+    if clock_of_gemeente {
+        k_config.clock_of = Some(GEMEENTE.to_string());
+    }
+    let keuringsdienst = build(&k_config).await;
     let served = gemeente.clone();
     tokio::spawn(async move { axum::serve(g_listener, served).await.unwrap() });
     let served = keuringsdienst.clone();
@@ -108,6 +125,46 @@ fn without_ids(v: &Value) -> Value {
         text = text.replace(id, &format!("record-{n}"));
     }
     serde_json::from_str(&text).unwrap()
+}
+
+/// The open work of the cell the server `app` works for, as its reader
+/// sees it: what the law asks it to record (`open_work`) and what it
+/// awaits (`waiting_for`).
+async fn open_work(app: &Router) -> Value {
+    let (status, werk) = employee(app, "lezer-1", "regelhet-lezer")
+        .await
+        .get("/api/backoffice/open-werk")
+        .await;
+    assert_eq!(status, StatusCode::OK, "{werk}");
+    werk
+}
+
+/// The chronicle of the inspection service on its own server, as its
+/// reader sees it.
+async fn inspection_chronicle(keuringsdienst: &Router) -> Value {
+    let (status, kroniek) = employee(keuringsdienst, "lezer-1", "regelhet-lezer")
+        .await
+        .get(&format!("/api/backoffice/cellen/{KEURINGSDIENST}/kroniek"))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{kroniek}");
+    kroniek
+}
+
+/// An inspector of the inspection service records the inspection of the
+/// application `id` on its own server: the status and the answer.
+async fn inspector_records(keuringsdienst: &Router, id: &str) -> (StatusCode, Value) {
+    employee(keuringsdienst, "keurder-1", "regelhet-behandelaar")
+        .await
+        .post(
+            "/api/backoffice/vastleggingen",
+            json!({
+                "cel": KEURINGSDIENST,
+                "feit": INSPECTION,
+                "velden": { "geschikt": true },
+                "verwijst_naar": id,
+            }),
+        )
+        .await
 }
 
 /// What the municipality's reader sees awaited.
@@ -195,6 +252,195 @@ async fn two_linked_servers_decide_as_one_server_with_the_same_explanation() {
     assert!(
         linked_why.to_string().contains(KEURINGSDIENST),
         "the explanation names the inspection service: {linked_why}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_inspection_service_works_its_requests_and_records_each_once() {
+    let Pair {
+        gemeente,
+        keuringsdienst,
+        ..
+    } = pair().await;
+    let application = anna_applies(&gemeente).await;
+    let id = application["id"].as_str().unwrap();
+
+    // The work list of the inspection service's server holds the request,
+    // with what the application gives it, asked of the municipality: the
+    // inspection service's store holds no record of the municipality.
+    let werk = open_work(&keuringsdienst).await;
+    assert_eq!(werk["cel"], json!(KEURINGSDIENST), "{werk}");
+    let request = &werk["open_work"][0];
+    assert_eq!(request["feit"], json!(INSPECTION), "{werk}");
+    assert_eq!(request["record"], json!(id));
+    assert_eq!(request["from"], json!(GEMEENTE));
+    assert_eq!(request["given"]["bsn_aanvrager"], json!(ANNA));
+    assert_eq!(werk["waiting_for"], json!([]), "{werk}");
+    assert_eq!(
+        inspection_chronicle(&keuringsdienst).await["grammen"],
+        json!([])
+    );
+
+    // Recording it grows only the inspection service's chronicle, with the
+    // application as `received`.
+    let before = head(&gemeente).await;
+    let (status, inspection) = inspector_records(&keuringsdienst, id).await;
+    assert_eq!(status, StatusCode::OK, "{inspection}");
+    assert_eq!(
+        inspection["received"],
+        json!({ "from": GEMEENTE, "id": id }),
+        "{inspection}"
+    );
+    assert_eq!(head(&gemeente).await, before);
+    let grams = inspection_chronicle(&keuringsdienst).await["grammen"].clone();
+    assert_eq!(grams.as_array().unwrap().len(), 1, "{grams}");
+
+    // Done once: the request leaves the work list, and a second time is
+    // refused without a record.
+    assert_eq!(open_work(&keuringsdienst).await["open_work"], json!([]));
+    let (status, again) = inspector_records(&keuringsdienst, id).await;
+    assert!(status.is_client_error(), "{status}: {again}");
+    let grams = inspection_chronicle(&keuringsdienst).await["grammen"].clone();
+    assert_eq!(grams.as_array().unwrap().len(), 1, "{grams}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_request_lapses_when_its_record_is_undone() {
+    let Pair {
+        gemeente,
+        keuringsdienst,
+        ..
+    } = pair().await;
+    let application = anna_applies(&gemeente).await;
+    let (status, inspection) =
+        inspector_records(&keuringsdienst, application["id"].as_str().unwrap()).await;
+    assert_eq!(status, StatusCode::OK, "{inspection}");
+    // The decision grants the card, and article 6 requests its registration
+    // of the inspection service, for the decision.
+    let decision = decide(&gemeente, granting(&application)).await;
+    let id = decision["id"].as_str().unwrap();
+    let werk = open_work(&keuringsdienst).await;
+    assert_eq!(werk["open_work"][0]["feit"], json!(REGISTERED), "{werk}");
+    assert_eq!(werk["open_work"][0]["record"], json!(id), "{werk}");
+
+    // The municipality undoes the decision in its own chronicle (article
+    // 7). Nothing goes to the inspection service.
+    let (status, undone) = employee(&gemeente, "behandelaar-1", "regelhet-behandelaar")
+        .await
+        .post(
+            "/api/backoffice/vastleggingen",
+            json!({
+                "cel": GEMEENTE,
+                "feit": UNDONE,
+                "velden": { "herroepen_op": "2026-03-02" },
+                "verwijst_naar": id,
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{undone}");
+
+    // The next question finds no request: the work list is empty, and
+    // recording the registration for the decision is refused.
+    assert_eq!(open_work(&keuringsdienst).await["open_work"], json!([]));
+    let before = inspection_chronicle(&keuringsdienst).await["kop"].clone();
+    let (status, refused) = employee(&keuringsdienst, "keurder-1", "regelhet-behandelaar")
+        .await
+        .post(
+            "/api/backoffice/vastleggingen",
+            json!({
+                "cel": KEURINGSDIENST,
+                "feit": REGISTERED,
+                "velden": {},
+                "verwijst_naar": id,
+            }),
+        )
+        .await;
+    assert!(status.is_client_error(), "{status}: {refused}");
+    assert_eq!(inspection_chronicle(&keuringsdienst).await["kop"], before);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_server_whose_clock_follows_another_runs_on_its_day() {
+    let Pair {
+        gemeente,
+        keuringsdienst,
+        gemeente_key,
+        ..
+    } = pair_where(true).await;
+    set_clock(&gemeente, "2026-04-01").await;
+
+    let (status, klok) = employee(&keuringsdienst, "lezer-1", "regelhet-lezer")
+        .await
+        .get("/api/klok")
+        .await;
+    assert_eq!(status, StatusCode::OK, "{klok}");
+    assert_eq!(klok["datum"], json!("2026-04-01"));
+    assert_eq!(klok["bestuurbaar"], json!(false));
+    assert_eq!(klok["volgt"]["cel"], json!(GEMEENTE));
+    // The day is set where it is kept, not here.
+    let (status, _) = admin(&keuringsdienst)
+        .await
+        .call(
+            axum::http::Method::PUT,
+            "/api/backoffice/klok",
+            Some(json!({ "datum": "2026-05-01" })),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+
+    // The inspection carries the municipality's day.
+    let application = anna_applies(&gemeente).await;
+    let (status, inspection) =
+        inspector_records(&keuringsdienst, application["id"].as_str().unwrap()).await;
+    assert_eq!(status, StatusCode::OK, "{inspection}");
+    assert_eq!(
+        inspection["recorded_on"],
+        json!("2026-04-01"),
+        "{inspection}"
+    );
+
+    // A server whose clock follows another gives its day to nobody, so two
+    // servers cannot follow each other in a circle.
+    let (status, body) = ask(
+        &keuringsdienst,
+        &gemeente_key,
+        &question("klok-1", &json!({ "soort": "klok" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    only(&body, UNGROUNDED);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_admin_panel_names_a_linked_cell_and_a_failing_peer_is_named() {
+    let Pair {
+        gemeente,
+        keuringsdienst_stops,
+        ..
+    } = pair().await;
+    let (status, panel) = admin(&gemeente)
+        .await
+        .get("/api/backoffice/beheer/partijen")
+        .await;
+    assert_eq!(status, StatusCode::OK, "{panel}");
+    assert_eq!(panel["partijen"], json!([]), "{panel}");
+    assert_eq!(
+        panel["gekoppeld"],
+        json!([{ "cel": KEURINGSDIENST, "cel_naam": "Fictieve keuringsdienst", "voorkant": null }])
+    );
+
+    anna_applies(&gemeente).await;
+    keuringsdienst_stops.abort();
+    assert!(keuringsdienst_stops.await.unwrap_err().is_cancelled());
+    let (status, werk) = employee(&gemeente, "lezer-1", "regelhet-lezer")
+        .await
+        .get("/api/backoffice/open-werk")
+        .await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{werk}");
+    assert_eq!(
+        werk["koppeling"],
+        json!({ "cel": KEURINGSDIENST, "cel_naam": "Fictieve keuringsdienst" })
     );
 }
 

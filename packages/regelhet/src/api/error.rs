@@ -17,6 +17,10 @@ pub struct ApiError {
     /// A refusal a form can cause, structured, beside the message
     /// (`regelrecht_cel::Weigering`).
     pub(super) weigering: Option<Box<regelrecht_cel::Weigering>>,
+    /// The linked cell whose server did not answer or refused, by its id
+    /// and the name a screen shows (`koppeling`), so a screen can say whose
+    /// server it was.
+    pub(super) peer: Option<(String, String)>,
 }
 
 impl ApiError {
@@ -25,6 +29,7 @@ impl ApiError {
             status,
             message: message.into(),
             weigering: None,
+            peer: None,
         }
     }
 
@@ -34,10 +39,14 @@ impl ApiError {
 
     /// The answer's body, as [`IntoResponse`] writes it.
     pub fn body(&self) -> Value {
-        match &self.weigering {
-            Some(w) => json!({ "fout": self.message, "weigering": w }),
-            None => json!({ "fout": self.message }),
+        let mut body = json!({ "fout": self.message });
+        if let Some(w) = &self.weigering {
+            body["weigering"] = json!(w);
         }
+        if let Some((cell, name)) = &self.peer {
+            body["koppeling"] = json!({ "cel": cell, "cel_naam": name });
+        }
+        body
     }
 
     /// A 500 that keeps its cause in the log: `context` and `e` go to the
@@ -77,14 +86,18 @@ impl From<ServiceError> for ApiError {
             ServiceError::AtCapacity => StatusCode::SERVICE_UNAVAILABLE,
             // Another server did not answer, or refused: the step recorded
             // nothing. Why goes to the log; the answer names the cell.
-            ServiceError::PeerUnavailable { cell, reason }
-            | ServiceError::PeerRefused { cell, reason } => {
+            ServiceError::PeerUnavailable { cell, name, reason }
+            | ServiceError::PeerRefused { cell, name, reason } => {
                 tracing::warn!(%cell, %reason, "a step stopped on a cell elsewhere");
-                if matches!(e, ServiceError::PeerUnavailable { .. }) {
+                let status = if matches!(e, ServiceError::PeerUnavailable { .. }) {
                     StatusCode::SERVICE_UNAVAILABLE
                 } else {
                     StatusCode::BAD_GATEWAY
-                }
+                };
+                return Self {
+                    peer: Some((cell.clone(), name.clone())),
+                    ..Self::new(status, e.to_string())
+                };
             }
             ServiceError::Store(StoreError::Conflict { .. } | StoreError::Reset { .. }) => {
                 StatusCode::CONFLICT
@@ -143,6 +156,29 @@ mod tests {
                 .as_str()
                 .is_some_and(|f| f.starts_with("refused: "))
         );
+    }
+
+    #[test]
+    fn a_peer_that_does_not_answer_is_named_beside_the_reason() {
+        let e = ApiError::from(ServiceError::PeerUnavailable {
+            cell: "keuringsdienst".into(),
+            name: "Keuringsdienst".into(),
+            reason: "connection refused".into(),
+        });
+        assert_eq!(e.status(), StatusCode::SERVICE_UNAVAILABLE);
+        let body = e.body();
+        assert_eq!(
+            body["koppeling"],
+            json!({ "cel": "keuringsdienst", "cel_naam": "Keuringsdienst" })
+        );
+        assert!(!body.to_string().contains("connection refused"));
+        let e = ApiError::from(ServiceError::PeerRefused {
+            cell: "keuringsdienst".into(),
+            name: "Keuringsdienst".into(),
+            reason: "403".into(),
+        });
+        assert_eq!(e.status(), StatusCode::BAD_GATEWAY);
+        assert_eq!(e.body()["koppeling"]["cel"], json!("keuringsdienst"));
     }
 
     #[test]
