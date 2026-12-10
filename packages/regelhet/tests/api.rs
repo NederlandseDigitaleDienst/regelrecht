@@ -6,7 +6,6 @@
 
 mod common;
 
-use axum::Router;
 use axum::body::Body;
 use axum::http::{Method, Request, StatusCode, header};
 use common::*;
@@ -356,25 +355,19 @@ async fn the_account_form_of_the_test_login_takes_no_bsn_outside_the_test_range(
 }
 
 #[tokio::test]
-async fn the_test_login_cookie_is_secure_behind_an_https_base_url() {
-    let cookie = |app: Router| async move {
-        let body = json!({ "sub": "admin-1", "rollen": ["regelhet-admin"] });
-        let request = Request::post("/auth/testlogin")
-            .header("content-type", "application/json")
-            .body(Body::from(body.to_string()))
-            .unwrap();
-        let response = app.oneshot(request).await.unwrap();
-        assert_eq!(response.status(), StatusCode::OK);
-        response.headers()[header::SET_COOKIE]
-            .to_str()
-            .unwrap()
-            .to_owned()
-    };
-    // On a developer's machine over plain HTTP the cookie must work.
-    assert!(!cookie(server().await).await.contains("Secure"));
-    let mut c = config();
-    c.https = true;
-    assert!(cookie(build(&c).await).await.contains("Secure"));
+async fn the_test_login_cookie_is_secure_without_a_base_url() {
+    // The configuration has no BASE_URL and the request comes in over plain
+    // HTTP, as behind the poc portal: the cookie is `Secure` all the same.
+    let app = server().await;
+    let body = json!({ "sub": "admin-1", "rollen": ["regelhet-admin"] });
+    let request = Request::post("/auth/testlogin")
+        .header("content-type", "application/json")
+        .body(Body::from(body.to_string()))
+        .unwrap();
+    let response = app.oneshot(request).await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let cookie = response.headers()[header::SET_COOKIE].to_str().unwrap();
+    assert!(cookie.contains("; Secure"), "{cookie}");
 }
 
 #[tokio::test]

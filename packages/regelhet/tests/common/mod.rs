@@ -43,7 +43,6 @@ pub fn config_on(surface: Surface) -> Config {
         subject_claim: None,
         accent: None,
         title: None,
-        https: false,
         heavy: HeavyWork::default(),
     }
 }
