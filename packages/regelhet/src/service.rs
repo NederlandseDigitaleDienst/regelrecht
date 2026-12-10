@@ -19,9 +19,13 @@
 //!
 //! The service runs the process for one cell, the executor
 //! ([`Service::executor`]): the case's own cell, which the case file names
-//! (`cel`). The other cells of the case are external parties
-//! ([`Service::is_external`]): each records in its own chronicle, and the
-//! executor reads what it needs there.
+//! (`cel`), or the cell the configuration names (`REGELHET_CEL`). A cell of
+//! the case that runs on another server is asked over the link
+//! ([`crate::link`]): its place in a read holds an empty chronicle, every
+//! sphere holds the cell elsewhere in its stead ([`Cellen::met_elders`]),
+//! and no step records in it. The other cells of the case are external
+//! parties ([`Service::is_external`]): each records in its own chronicle
+//! here, and the executor asks them what it needs.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -29,13 +33,15 @@ use std::sync::Arc;
 use chrono::NaiveDate;
 use regelrecht_cel::Gram;
 use regelrecht_poc_chronolexografie::aanvraagregels;
-use regelrecht_poc_chronolexografie::kern::{self, Cellen, Corpus, Indiener};
+use regelrecht_poc_chronolexografie::kern::{self, Cellen, Corpus, Elders, Indiener};
 use regelrecht_poc_chronolexografie::stand::Stand;
 use regelrecht_poc_chronolexografie::ui_spec::Systeemvulling;
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 
 use crate::clock::Clock;
+use crate::link::remote::{RemoteCell, take_failure};
+use crate::link::{Link, LinkFailure};
 use crate::store::{
     Actor, Appended, CellAppend, Channel, ChronicleStore, Commit, IdempotencyKey, Keyed, ReadHead,
     Receipt, StoreError, StoredChronicle,
@@ -43,6 +49,7 @@ use crate::store::{
 
 mod evaluate;
 mod heavy;
+mod link;
 mod login;
 mod person;
 mod step;
@@ -50,6 +57,7 @@ mod views;
 
 use heavy::Turns;
 pub use heavy::{DEFAULT_HEAVY_LIMIT, DEFAULT_HEAVY_WAIT, HeavyWork};
+pub use link::AnswerError;
 use login::login_field;
 pub use login::{LoginOutcome, NAME_FIELDS};
 pub use person::Dossier;
@@ -78,6 +86,14 @@ pub enum ServiceError {
     Geweigerd(regelrecht_cel::Weigering),
     #[error("there is no cell '{0}' in this process")]
     UnknownCell(String),
+    /// A cell that runs on another server did not answer, so the step
+    /// stopped and recorded nothing ([`crate::link::remote`]).
+    #[error("the server of '{cell}' does not answer; nothing was recorded, try again later")]
+    PeerUnavailable { cell: String, reason: String },
+    /// A cell that runs on another server refused the question the step
+    /// asked it, so the step stopped and recorded nothing.
+    #[error("the server of '{cell}' refused a question of this server; nothing was recorded")]
+    PeerRefused { cell: String, reason: String },
     /// The key was used before, for another request.
     #[error("the idempotency key '{0}' was used for another request")]
     KeyReused(String),
@@ -188,6 +204,15 @@ impl From<regelrecht_cel::Error> for ServiceError {
     }
 }
 
+impl From<LinkFailure> for ServiceError {
+    fn from(failure: LinkFailure) -> Self {
+        match failure {
+            LinkFailure::Unreachable { cell, reason } => Self::PeerUnavailable { cell, reason },
+            LinkFailure::Refused { cell, reason } => Self::PeerRefused { cell, reason },
+        }
+    }
+}
+
 impl From<StoreError> for ServiceError {
     fn from(e: StoreError) -> Self {
         Self::Store(e)
@@ -198,6 +223,9 @@ impl From<StoreError> for ServiceError {
 /// the case, its records.
 struct Read {
     chronicles: Vec<StoredChronicle>,
+    /// The cells of the case that run elsewhere, which take the place of
+    /// their empty chronicles in every sphere.
+    elders: Elders,
 }
 
 impl Read {
@@ -244,6 +272,12 @@ pub struct Service {
     clock: Arc<dyn Clock>,
     /// The turns for heavy evaluations ([`HeavyWork`]).
     heavy: Turns,
+    /// The cell this server runs the process for ([`Service::executor`]).
+    own: String,
+    /// The link with the servers of the cells that run elsewhere, if any.
+    link: Option<Arc<Link>>,
+    /// The cells of the case that run elsewhere, as this server asks them.
+    elders: Vec<Arc<RemoteCell>>,
 }
 
 impl Service {
@@ -263,7 +297,34 @@ impl Service {
         store: Arc<dyn ChronicleStore>,
         clock: Arc<dyn Clock>,
     ) -> Result<Self, ServiceError> {
-        let cells = corpus.cellen().map(str::to_string).collect();
+        let own = corpus.casus.cel.clone();
+        Self::start_as(corpus, store, clock, own, None).await
+    }
+
+    /// [`Service::start`] for the cell `own` of the case, with the cells of
+    /// `link` running elsewhere. Without a link every cell runs here, as
+    /// with [`Service::start`].
+    ///
+    /// # Errors
+    ///
+    /// As [`Service::start`], and [`ServiceError::UnknownCell`] when `own`
+    /// or a cell of the link is no cell of the case, or `own` is one of the
+    /// link's.
+    pub async fn start_as(
+        corpus: Corpus,
+        store: Arc<dyn ChronicleStore>,
+        clock: Arc<dyn Clock>,
+        own: String,
+        link: Option<Arc<Link>>,
+    ) -> Result<Self, ServiceError> {
+        let cells: Vec<String> = corpus.cellen().map(str::to_string).collect();
+        if !cells.contains(&own) {
+            return Err(ServiceError::UnknownCell(own));
+        }
+        let elders = match &link {
+            Some(link) => elders_of(&corpus, link, &own)?,
+            None => Vec::new(),
+        };
         let login_field = login_field(&corpus)?;
         // A prefill the applicant may change (`fill: {from}`) is computed when
         // the form opens ([`Service::prefill_preview`]) and the form starts
@@ -335,6 +396,9 @@ impl Service {
             store,
             clock,
             heavy: Turns::new(HeavyWork::default()),
+            own,
+            link,
+            elders,
         };
         service.begin().await?;
         Ok(service)
@@ -358,7 +422,7 @@ impl Service {
             .cells
             .iter()
             .zip(&read.chronicles)
-            .filter(|(_, c)| c.head() > 0)
+            .filter(|(cell, c)| c.head() > 0 || self.runs_elsewhere(cell))
             .map(|(cell, _)| cell.as_str())
             .collect();
         if begun.len() == self.cells.len() {
@@ -400,7 +464,7 @@ impl Service {
             .cells
             .iter()
             .zip(begun)
-            .filter(|(_, grams)| !grams.is_empty())
+            .filter(|(cell, grams)| !grams.is_empty() && !self.runs_elsewhere(cell))
             .map(|(cell, grams)| CellAppend {
                 cell: cell.clone(),
                 expected_head: 0,
@@ -603,15 +667,26 @@ impl Service {
     }
 
     /// The cell this server runs the process for, whose employees log in to
-    /// the back office: the case's own cell (`cel` in the case file).
+    /// the back office: the case's own cell (`cel` in the case file), or the
+    /// one `REGELHET_CEL` names.
     pub fn executor(&self) -> &str {
-        &self.corpus.casus.cel
+        &self.own
     }
 
-    /// Whether `cell` is a cell of the case other than the executor: an
-    /// external party, whose chronicle no employee of the executor reads.
+    /// Whether `cell` is a cell of the case other than the executor that
+    /// runs here: an external party, whose chronicle no employee of the
+    /// executor reads, and whose acts the admin panel enters.
     pub fn is_external(&self, cell: &str) -> bool {
-        cell != self.executor() && self.cells.iter().any(|c| c == cell)
+        cell != self.executor()
+            && self.cells.iter().any(|c| c == cell)
+            && !self.runs_elsewhere(cell)
+    }
+
+    /// Whether `cell` runs on another server, linked with this one.
+    pub fn runs_elsewhere(&self, cell: &str) -> bool {
+        self.link
+            .as_ref()
+            .is_some_and(|link| link.cells().any(|c| c == cell))
     }
 
     /// Where the executor's chronicle stands in a read: its place among the
@@ -738,7 +813,30 @@ impl Service {
                 .collect();
             let mut cellen = restore(&corpus, read)?;
             let response = step.apply(&corpus, &mut cellen, on)?;
-            let (append, read) = appended(cells, before, cellen.kronieken())?;
+            let (mut append, mut read) = appended(cells, before, cellen.kronieken())?;
+            // A cell elsewhere has no chronicle here to hold to a head, nor
+            // to commit to: a step that recorded nothing commits to a cell
+            // that runs here.
+            read.retain(|head| !cellen.draait_elders(&head.cell));
+            if cellen.draait_elders(&append.cell) {
+                if !append.grams.is_empty() {
+                    return Err(ServiceError::Internal(format!(
+                        "the step recorded in '{}', which runs elsewhere",
+                        append.cell
+                    )));
+                }
+                if read.is_empty() {
+                    return Err(ServiceError::Internal(
+                        "no cell of the case runs here".into(),
+                    ));
+                }
+                let local = read.remove(0);
+                append = CellAppend {
+                    cell: local.cell,
+                    expected_head: local.head,
+                    grams: Vec::new(),
+                };
+            }
             let by_policy = by_system(&cellen, &append, &response)?;
             Ok(Ran {
                 response,
@@ -770,14 +868,35 @@ impl Service {
 
     /// Every cell's chronicle, in the order of the case, at one moment.
     async fn read(&self) -> Result<Read, ServiceError> {
-        let cells: Vec<&str> = self.cells.iter().map(String::as_str).collect();
-        let chronicles = self.store.load_all(&cells).await?;
-        if chronicles.len() != cells.len() {
+        let cells: Vec<&str> = self
+            .cells
+            .iter()
+            .map(String::as_str)
+            .filter(|c| !self.runs_elsewhere(c))
+            .collect();
+        let mut local = self.store.load_all(&cells).await?.into_iter();
+        if local.len() != cells.len() {
             return Err(ServiceError::Internal(format!(
                 "the store gave {} chronicles for {} cells",
-                chronicles.len(),
+                local.len(),
                 cells.len()
             )));
+        }
+        let generation = local.as_slice().first().map_or(0, |c| c.generation);
+        // A cell elsewhere keeps its place in the order of the case, with
+        // an empty chronicle.
+        let mut chronicles = Vec::with_capacity(self.cells.len());
+        for cell in &self.cells {
+            if self.runs_elsewhere(cell) {
+                chronicles.push(StoredChronicle {
+                    grams: Vec::new(),
+                    generation,
+                });
+            } else {
+                chronicles.push(local.next().ok_or_else(|| {
+                    ServiceError::Internal("the store gave too few chronicles".into())
+                })?);
+            }
         }
         if chronicles
             .windows(2)
@@ -787,7 +906,14 @@ impl Service {
                 "the store gave chronicles of more than one generation".into(),
             ));
         }
-        Ok(Read { chronicles })
+        Ok(Read {
+            chronicles,
+            elders: self
+                .elders
+                .iter()
+                .map(|c| Arc::clone(c) as Arc<dyn regelrecht_cel::SphereCell + Send + Sync>)
+                .collect(),
+        })
     }
 }
 
@@ -803,12 +929,57 @@ fn stands_of(corpus: &Corpus, chronicles: &[Vec<Gram>]) -> Result<Vec<Stand>, Se
 
 /// The cells of the case with the chronicles `read` holds.
 fn restore(corpus: &Corpus, read: Read) -> Result<Cellen, ServiceError> {
-    Ok(corpus.herstellen(
+    restore_grams(
+        corpus,
         read.chronicles
             .into_iter()
             .map(StoredChronicle::into_grams)
             .collect(),
-    )?)
+        read.elders,
+    )
+}
+
+/// The cells of the case with `chronicles`, in the order of the case, and
+/// with `elders` running elsewhere.
+fn restore_grams(
+    corpus: &Corpus,
+    chronicles: Vec<Vec<Gram>>,
+    elders: Elders,
+) -> Result<Cellen, ServiceError> {
+    Ok(corpus.herstellen(chronicles)?.met_elders(elders)?)
+}
+
+/// The cells of `link` as this server asks them, each who it is by the
+/// case (`cel.yaml`).
+///
+/// # Errors
+///
+/// [`ServiceError::UnknownCell`] when a cell of the link is no cell of the
+/// case, or is `own`, the cell of this server.
+fn elders_of(
+    corpus: &Corpus,
+    link: &Arc<Link>,
+    own: &str,
+) -> Result<Vec<Arc<RemoteCell>>, ServiceError> {
+    let cellen = corpus.cell()?;
+    link.cells()
+        .map(|cell| {
+            if cell == own {
+                return Err(ServiceError::UnknownCell(format!(
+                    "{cell} (it is this server's own cell, and runs here)"
+                )));
+            }
+            let (found, _) = cellen
+                .voor(cell)
+                .map_err(|_| ServiceError::UnknownCell(cell.to_string()))?;
+            let remote = RemoteCell::new(
+                cell.to_string(),
+                found.authority().clone(),
+                Arc::clone(link),
+            );
+            Ok(Arc::new(remote))
+        })
+        .collect()
 }
 
 /// What the step appended after the records `before` held, as a commit
@@ -950,9 +1121,26 @@ fn holds_nul(value: &Value) -> bool {
 async fn blocking<T: Send + 'static>(
     work: impl FnOnce() -> Result<T, ServiceError> + Send + 'static,
 ) -> Result<T, ServiceError> {
-    tokio::task::spawn_blocking(work)
-        .await
-        .map_err(|e| ServiceError::Internal(format!("the step did not finish: {e}")))?
+    tokio::task::spawn_blocking(move || {
+        // What a cell elsewhere left on this thread before belongs to
+        // another step.
+        take_failure();
+        match (work(), take_failure()) {
+            // The step failed because a cell elsewhere gave no answer: say
+            // that, not what the cell made of it. An error that does not
+            // carry that failure is another one, and keeps its own name.
+            (Err(e), Some(failure)) if e.to_string().contains(&failure.to_string()) => {
+                Err(failure.into())
+            }
+            (done, Some(failure)) => {
+                tracing::warn!(error = %failure, "a step went on without an answer of a cell elsewhere");
+                done
+            }
+            (done, None) => done,
+        }
+    })
+    .await
+    .map_err(|e| ServiceError::Internal(format!("the step did not finish: {e}")))?
 }
 
 #[cfg(test)]

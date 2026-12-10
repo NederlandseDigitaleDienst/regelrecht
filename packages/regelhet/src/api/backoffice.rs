@@ -227,8 +227,11 @@ pub(super) async fn record(
     }
     // The record it refers to is named by id, like `na` of a decision, so
     // one the executor has not seen answers as one that does not exist.
+    // A record of a cell that runs elsewhere is never seen here; the
+    // executor may refer to it when that cell requests a fact of it.
     if let Some(refers_to) = &r.refers_to
         && !state.service.seen_by_executor().await?.contains(refers_to)
+        && !state.service.requested_from_elsewhere(refers_to).await?
     {
         return Err(ApiError::not_yours("record"));
     }

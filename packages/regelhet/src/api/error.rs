@@ -75,6 +75,17 @@ impl From<ServiceError> for ApiError {
             // Not the request's fault and not a failure: the same request
             // goes through once an earlier heavy evaluation has finished.
             ServiceError::AtCapacity => StatusCode::SERVICE_UNAVAILABLE,
+            // Another server did not answer, or refused: the step recorded
+            // nothing. Why goes to the log; the answer names the cell.
+            ServiceError::PeerUnavailable { cell, reason }
+            | ServiceError::PeerRefused { cell, reason } => {
+                tracing::warn!(%cell, %reason, "a step stopped on a cell elsewhere");
+                if matches!(e, ServiceError::PeerUnavailable { .. }) {
+                    StatusCode::SERVICE_UNAVAILABLE
+                } else {
+                    StatusCode::BAD_GATEWAY
+                }
+            }
             ServiceError::Store(StoreError::Conflict { .. } | StoreError::Reset { .. }) => {
                 StatusCode::CONFLICT
             }

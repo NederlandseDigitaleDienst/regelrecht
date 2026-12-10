@@ -32,6 +32,8 @@
 //! - [`case`]: the one case, from the manifest;
 //! - [`check`]: whether a case starts, for `regelrecht-regelhet check`;
 //! - [`service`]: the steps, against a store and a clock;
+//! - [`link`]: the link with the servers of cells that run elsewhere, which
+//!   this server asks and answers;
 //! - [`api`]: the HTTP API over the service;
 //! - [`app`]: what the binary builds from a [`config::Config`].
 
@@ -47,6 +49,7 @@ pub mod dossier;
 pub mod external;
 mod frontend;
 pub mod identity;
+pub mod link;
 pub mod login;
 pub mod service;
 pub mod sessions;

@@ -1,0 +1,254 @@
+//! A cell of the case that runs on another server, as this server asks it:
+//! each question of [`SphereCell`] goes over the link
+//! ([`Link::ask`]), and nothing of the other cell is kept here. An answer
+//! is remembered only within one execution, by the answerer one call of
+//! [`SphereCell::known_on`] gives, so one decision that asks the same answer
+//! twice asks the other server once; the next step asks again.
+//!
+//! A cell elsewhere that does not answer gives an error, never an empty
+//! answer: an empty answer would let a decision run as if the other cell
+//! had said nothing. The step that asked records nothing, and the service
+//! tells why ([`take_failure`]).
+//!
+//! The cell asks from a thread of `spawn_blocking`, where the engine runs:
+//! it waits there for the answer on the runtime of the server.
+
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use chrono::NaiveDate;
+use regelrecht_cel::pending::{Awaited, PendingFact, RecordedBy};
+use regelrecht_cel::{Required, SphereCell};
+use regelrecht_engine::{
+    Answer, AnswerRequest, Authority, EngineError, LawExecutionService, OpenTermAnswerer,
+};
+
+use super::wire::{AskedFact, Question, Reply};
+use super::{Link, LinkFailure};
+
+thread_local! {
+    /// The last question to a cell elsewhere that got no answer on this
+    /// thread, for the step that asked it ([`take_failure`]).
+    static FAILED: RefCell<Option<LinkFailure>> = const { RefCell::new(None) };
+}
+
+/// The question to a cell elsewhere that got no answer on this thread since
+/// the last call, if any; the service asks it when a step fails, to say the
+/// other server did not answer rather than that the step failed.
+pub fn take_failure() -> Option<LinkFailure> {
+    FAILED.with(|f| f.borrow_mut().take())
+}
+
+/// A cell of the case on the server of a peer.
+#[derive(Debug)]
+pub struct RemoteCell {
+    cell: String,
+    authority: Authority,
+    link: Arc<Link>,
+}
+
+impl RemoteCell {
+    /// The cell `cell`, who is `authority` (`cel.yaml`), asked over `link`.
+    pub fn new(cell: String, authority: Authority, link: Arc<Link>) -> Self {
+        Self {
+            cell,
+            authority,
+            link,
+        }
+    }
+
+    /// Ask the cell `question` and wait for its answer.
+    fn ask(&self, question: &Question) -> Result<Reply, LinkFailure> {
+        let answered = match tokio::runtime::Handle::try_current() {
+            Ok(runtime) => runtime.block_on(self.link.ask(&self.cell, question)),
+            Err(e) => Err(LinkFailure::Unreachable {
+                cell: self.cell.clone(),
+                reason: format!("no runtime to ask on: {e}"),
+            }),
+        };
+        if let Err(failure) = &answered {
+            tracing::warn!(error = %failure, kind = question.kind(), "a question over the link got no answer");
+            FAILED.with(|f| *f.borrow_mut() = Some(failure.clone()));
+        }
+        answered
+    }
+
+    /// Refuse a question for `asker` when it is not the cell this server
+    /// works for: the server signs as that cell, and the cell elsewhere
+    /// checks the ground of that cell only.
+    fn as_own(&self, asker: &str) -> regelrecht_cel::Result<()> {
+        if asker != self.link.own() {
+            return Err(regelrecht_cel::Error::Refused(format!(
+                "'{asker}' asks '{}', which runs elsewhere; only '{}', the cell of this server, \
+                 asks over the link",
+                self.cell,
+                self.link.own()
+            )));
+        }
+        Ok(())
+    }
+}
+
+/// The failure of a question as an error of the cell.
+fn failed(failure: &LinkFailure) -> regelrecht_cel::Error {
+    regelrecht_cel::Error::Refused(failure.to_string())
+}
+
+/// The answer that came back to a question of another kind: [`Link::ask`]
+/// refuses that, so this is a fault of this server.
+fn wrong_kind(cell: &str) -> regelrecht_cel::Error {
+    regelrecht_cel::Error::Setup(format!(
+        "'{cell}' answered another question than it was asked"
+    ))
+}
+
+impl SphereCell for RemoteCell {
+    fn recording_actor(&self) -> &str {
+        &self.cell
+    }
+
+    fn authority(&self) -> &Authority {
+        &self.authority
+    }
+
+    fn known_on(&self, on: NaiveDate) -> Box<dyn OpenTermAnswerer + '_> {
+        Box::new(RemoteAnswerer {
+            cell: self,
+            on,
+            given: RefCell::new(BTreeMap::new()),
+        })
+    }
+
+    fn required_of(
+        &self,
+        _service: &LawExecutionService,
+        asker: &dyn SphereCell,
+        _beside: &[&dyn SphereCell],
+    ) -> regelrecht_cel::Result<Vec<Required>> {
+        self.as_own(asker.recording_actor())?;
+        let Reply::Vereist { feiten } = self.ask(&Question::Vereist {}).map_err(|e| failed(&e))?
+        else {
+            return Err(wrong_kind(&self.cell));
+        };
+        Ok(feiten
+            .into_iter()
+            .map(|f| Required {
+                pending: PendingFact {
+                    fact: f.feit,
+                    refers_to: f.record,
+                    since: f.sinds,
+                    fields: f.velden,
+                    recorded_by: RecordedBy::Elsewhere(Awaited {
+                        authority: f.bevoegde,
+                        cell: Some(asker.recording_actor().to_string()),
+                    }),
+                },
+                after: f.na,
+            })
+            .collect())
+    }
+
+    fn fact_recorded_on(
+        &self,
+        fact: &str,
+        from: &str,
+        record: &str,
+    ) -> regelrecht_cel::Result<Option<NaiveDate>> {
+        self.as_own(from)?;
+        let asked = AskedFact {
+            feit: fact.to_string(),
+            cel: from.to_string(),
+            record: record.to_string(),
+        };
+        let question = Question::Vastgelegd {
+            feiten: vec![asked.clone()],
+        };
+        let Reply::Vastgelegd { feiten } = self.ask(&question).map_err(|e| failed(&e))? else {
+            return Err(wrong_kind(&self.cell));
+        };
+        Ok(feiten
+            .into_iter()
+            .find(|f| f.feit == asked.feit && f.cel == asked.cel && f.record == asked.record)
+            .and_then(|f| f.vastgelegd_op))
+    }
+}
+
+/// What a request asks, as the answerer remembers its answer within one
+/// execution: the name, the parameters as JSON text, the date of the
+/// execution and whether it traces.
+type Asked = (String, String, String, bool);
+
+/// The cell elsewhere as it answers on one day, within one execution.
+struct RemoteAnswerer<'c> {
+    cell: &'c RemoteCell,
+    on: NaiveDate,
+    given: RefCell<BTreeMap<Asked, Option<Answer>>>,
+}
+
+impl OpenTermAnswerer for RemoteAnswerer<'_> {
+    fn authority(&self) -> &Authority {
+        &self.cell.authority
+    }
+
+    fn answer(
+        &self,
+        _service: &LawExecutionService,
+        request: &AnswerRequest<'_>,
+    ) -> regelrecht_engine::Result<Option<Answer>> {
+        let calculation_date = NaiveDate::parse_from_str(request.calculation_date, "%Y-%m-%d")
+            .map_err(|e| EngineError::InvalidDate(format!("{}: {e}", request.calculation_date)))?;
+        let key: Asked = (
+            request.name.to_string(),
+            serde_json::to_string(request.parameters)?,
+            request.calculation_date.to_string(),
+            request.trace,
+        );
+        if let Some(given) = self.given.borrow().get(&key) {
+            return Ok(given.clone());
+        }
+        let question = Question::Antwoord {
+            naam: request.name.to_string(),
+            parameters: request.parameters.clone(),
+            rekendatum: calculation_date,
+            bekend_op: self.on,
+            uitleg: request.trace,
+        };
+        let cell = &self.cell.cell;
+        let reply = self
+            .cell
+            .ask(&question)
+            .map_err(|e| EngineError::ResolutionError(e.to_string()))?;
+        let Reply::Antwoord(given) = reply else {
+            return Err(EngineError::ResolutionError(format!(
+                "'{cell}' answered another question than it was asked"
+            )));
+        };
+        let given = *given;
+        let answer = if given.geen_antwoord {
+            None
+        } else {
+            let provenance = given.herkomst.ok_or_else(|| {
+                EngineError::ResolutionError(format!(
+                    "'{cell}' gave the answer '{}' without saying where it came from",
+                    request.name
+                ))
+            })?;
+            // The answer is of this cell and of the name asked, or it is
+            // not the answer to this question.
+            if provenance.answerer != *cell || provenance.answer != request.name {
+                return Err(EngineError::ResolutionError(format!(
+                    "'{cell}' gave an answer that says it is '{}' of '{}', not '{}' of '{cell}'",
+                    provenance.answer, provenance.answerer, request.name
+                )));
+            }
+            Some(Answer {
+                value: given.waarde,
+                provenance,
+                trace: given.spoor.filter(|_| request.trace),
+            })
+        };
+        self.given.borrow_mut().insert(key, answer.clone());
+        Ok(answer)
+    }
+}

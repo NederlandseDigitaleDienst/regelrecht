@@ -7,6 +7,7 @@ artikel: fictieve_kaartwet#1
 corpus:
   - regulation/nl/wet/fictieve_kaartwet
   - regulation/nl/wet/fictieve_bestuurswet
+  - regulation/nl/uitvoeringsbeleid/fictief_keuringsbeleid_fictieve_gemeente
 uitkomst: kaart_verstrekt
 titel: Fictieve kaart
 cel_naam: Fictieve gemeente

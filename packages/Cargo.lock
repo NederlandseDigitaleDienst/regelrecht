@@ -4371,13 +4371,16 @@ name = "regelrecht-regelhet"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "aws-lc-rs",
  "axum",
+ "base64 0.23.1",
  "chrono",
  "futures",
  "http-body-util",
  "regelrecht-auth",
  "regelrecht-cel",
  "regelrecht-corpus",
+ "regelrecht-engine",
  "regelrecht-poc-chronolexografie",
  "regelrecht-shared",
  "reqwest 0.12.28",

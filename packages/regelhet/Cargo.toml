@@ -21,6 +21,9 @@ path = "src/main.rs"
 # library: without the `wasm` feature it is plain native Rust.
 regelrecht-poc-chronolexografie = { path = "../poc-chronolexografie" }
 regelrecht-cel = { path = "../cel" }
+# The answers, their provenance and the trace that cross the link
+# (src/link/wire.rs), and the authorities its grounds compare.
+regelrecht-engine = { path = "../engine" }
 # The source manifest reader the poc-portal uses too (src/source_manifest.rs);
 # no GitHub: the manifest ships with the server.
 regelrecht-corpus = { path = "../corpus", default-features = false }
@@ -31,6 +34,11 @@ regelrecht-shared = { path = "../shared", features = ["telemetry", "postgres"] }
 # editor and the admin (src/login.rs).
 regelrecht-auth = { path = "../auth" }
 async-trait.workspace = true
+# ES256 for the signed questions and answers of the link (src/link/jose.rs),
+# from aws-lc-rs, the library rustls and sqlx already link, so the image
+# carries no second cryptographic backend; base64 for the JOSE encodings.
+aws-lc-rs = { version = "1.18", default-features = false, features = ["aws-lc-sys", "alloc"] }
+base64.workspace = true
 axum.workspace = true
 chrono.workspace = true
 serde.workspace = true

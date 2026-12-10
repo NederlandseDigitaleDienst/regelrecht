@@ -7,6 +7,7 @@ use std::sync::Arc;
 use serde_json::Value;
 
 use crate::clock::ControllableClock;
+use crate::link::Link;
 use crate::login::Host;
 use crate::service::Service;
 use crate::surface::Surface;
@@ -29,6 +30,8 @@ pub struct AppState {
     pub(super) accent: Option<AccentColor>,
     /// The title in the bar of the screens; none carries the case's own.
     pub(super) title: Option<Title>,
+    /// The link with the servers of cells that run elsewhere, if any.
+    pub(super) link: Option<Arc<Link>>,
 }
 
 impl AppState {
@@ -46,7 +49,19 @@ impl AppState {
             http_client: regelrecht_auth::http_client(),
             accent: None,
             title: None,
+            link: None,
         }
+    }
+
+    /// The state with `link`, whose routes the server then serves.
+    pub fn with_link(mut self, link: Option<Arc<Link>>) -> Self {
+        self.link = link;
+        self
+    }
+
+    /// The link with the servers of cells that run elsewhere, if any.
+    pub fn link(&self) -> Option<&Link> {
+        self.link.as_deref()
     }
 
     /// The state with the screens in the accent colour `accent`.

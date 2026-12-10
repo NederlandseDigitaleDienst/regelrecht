@@ -24,7 +24,7 @@ The field that identifies an applicant is the case's own login field, or else th
 
 ## The executor
 
-One cell is the executor: the organization this server runs the process for, and the only one whose employees log in. It is the cell the case file names under `cel`, here the municipality. The case's other cells stay in the process, because the steps need their chronicles, but nobody works for them in this server, and no route returns their chronicle.
+One cell is the executor: the organization this server runs the process for, and the only one whose employees log in. It is the cell the case file names under `cel`, here the municipality, or the one `REGELHET_CEL` names. A cell of the case may also run on a server of its own; this server then asks that server what it needs, over the [RegelHet link](/components/regelhet-koppeling). The other cells that run on this server stay in the process, because the steps need their chronicles, but nobody works for them here, and no route returns their chronicle.
 
 Those other cells are external parties, such as the GGD that advises the municipality. Until a server of their own exists, an admin enters what such a party did in the admin panel (`/api/backoffice/beheer/...`). The panel shows a party only what that input needs: the submissions that wait for its decision, its decisions of which no copy reached another cell, and the facts the law requires of it. What it records lands in the party's own chronicle, kept as entered through the panel (`beheerpaneel`) by the admin's account.
 
