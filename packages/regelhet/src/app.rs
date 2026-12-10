@@ -1,30 +1,38 @@
 //! What the server is built from.
 //!
 //! The server runs on a [`ControllableClock`] that starts on the case's
-//! `speeldatum`, with the chronicles and the sessions in memory
-//! ([`InMemoryStore`]), and the test login ([`crate::login`]). Both are gone
-//! when the server stops.
+//! `speeldatum`, with the store the configuration names ([`InMemoryStore`]
+//! or [`PostgresStore`]), and the test login ([`crate::login`]).
 //!
 //! The surface decides the routes ([`crate::api::router`]), the session
 //! cookie and the mark on each session ([`crate::sessions::SurfaceSessions`]),
 //! and which build of the screens is served: the directory of the surface's
 //! name under `REGELHET_FRONTEND`.
+//!
+//! When Postgres is asked for and cannot be reached or migrated, the server
+//! does not start: it never falls back to memory. The sessions then live
+//! beside the chronicles ([`crate::sessions`]), so an instance that
+//! restarts keeps its logins and a second instance of the same surface
+//! serves them too.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use axum::Router;
 use axum::middleware;
 use regelrecht_poc_chronolexografie::kern::Corpus;
+use sqlx::PgPool;
 use tower_sessions_memory_store::MemoryStore;
 
 use crate::api::{AppState, router};
 use crate::case::{self, CaseError};
 use crate::clock::{Clock, ControllableClock};
-use crate::config::Config;
+use crate::config::{Config, StoreChoice};
 use crate::frontend::with_frontend;
 use crate::service::{Service, ServiceError};
-use crate::sessions::with_sessions;
+use crate::sessions::{postgres_sessions, with_sessions};
 use crate::store::memory::InMemoryStore;
+use crate::store::postgres::{CONNECT_TIMEOUT, PostgresStore};
 use crate::store::{ChronicleStore, StoreError};
 
 /// Why the server does not start.
@@ -35,8 +43,13 @@ pub enum StartupError {
          set it to `{1}` or leave it out"
     )]
     ClaimNotCaseKey(String, String),
-    #[error("the chronicle store: {0}")]
-    Store(#[from] StoreError),
+    #[error("the chronicle store ({store}): {source}")]
+    Store {
+        store: &'static str,
+        source: StoreError,
+    },
+    #[error("the session store: {0}")]
+    Sessions(String),
     #[error("the case: {0}")]
     Case(#[from] CaseError),
     #[error("the service: {0}")]
@@ -48,33 +61,37 @@ pub enum StartupError {
 /// # Errors
 ///
 /// When the manifest gives no case to run, the subject claim does not fit
-/// the case, the store fails, or the service does not start.
+/// the case, the stores do not open, or the service does not start.
 pub async fn build(config: &Config) -> Result<Router, StartupError> {
     let (corpus, messages) = case::load_chosen(&config.manifest, config.case.as_deref())?;
     for message in &messages {
         tracing::warn!(%message, "loading the case");
     }
     let subject_claim = subject_claim_of(config, &corpus)?;
-    let chronicles: Arc<dyn ChronicleStore> = Arc::new(InMemoryStore::new());
+    let stores = open_store(&config.store, CONNECT_TIMEOUT).await?;
     let clock = Arc::new(ControllableClock::new(
-        Arc::clone(&chronicles),
+        Arc::clone(&stores.chronicles),
         corpus.casus.speeldatum,
     ));
-    let today = clock.today().await?;
+    let today = clock.today().await.map_err(|source| StartupError::Store {
+        store: config.store.name(),
+        source,
+    })?;
     tracing::info!(
         surface = %config.surface,
         case = %corpus.casus.id,
         manifest = %config.manifest.display(),
         today = %today,
+        store = config.store.name(),
         "starting"
     );
-    let service = Service::start(corpus, chronicles, Arc::clone(&clock) as _)
+    let service = Service::start(corpus, stores.chronicles, Arc::clone(&clock) as _)
         .await?
         .with_heavy_work(config.heavy);
     let state = AppState::new(Arc::new(service), config.surface, clock, &subject_claim)
         .with_accent(config.accent)
         .with_title(config.title.clone());
-    Ok(serve(state, config))
+    serve(state, config, stores.sessions).await
 }
 
 /// The claim that identifies an applicant: the one the configuration sets,
@@ -98,21 +115,28 @@ fn subject_claim_of(config: &Config, corpus: &Corpus) -> Result<String, StartupE
     Ok(config.subject_claim_for(corpus.casus.inloggen.as_ref().map(|l| l.sleutel.as_str())))
 }
 
-/// The routes for `state`, with its screens and its sessions in memory,
-/// under the base path of `config`, and the security headers around
-/// everything.
-fn serve(state: AppState, config: &Config) -> Router {
+/// The routes for `state`, with its screens and its sessions in `sessions`
+/// (Postgres) or in memory, under the base path of `config`, and the
+/// security headers around everything.
+///
+/// # Errors
+///
+/// [`StartupError::Sessions`] when the sessions table cannot be made.
+async fn serve(
+    state: AppState,
+    config: &Config,
+    sessions: Option<PgPool>,
+) -> Result<Router, StartupError> {
     let frontend = config.frontend.join(config.surface.name());
     let app = with_frontend(router(state.clone()), &frontend).layer(
         middleware::from_fn_with_state(state, regelrecht_auth::refresh_session_token::<AppState>),
     );
-    let app = with_sessions(
-        app,
-        MemoryStore::default(),
-        config.surface,
-        config.base_path.cookie_path(),
-    );
-    with_security_headers(config.base_path.mount(app))
+    let (surface, path) = (config.surface, config.base_path.cookie_path());
+    let app = match sessions {
+        None => with_sessions(app, MemoryStore::default(), surface, path),
+        Some(pool) => with_sessions(app, postgres_sessions(pool).await?, surface, path),
+    };
+    Ok(with_security_headers(config.base_path.mount(app)))
 }
 
 /// `app` with the security headers the other services of the workspace set
@@ -128,19 +152,59 @@ fn with_security_headers(app: Router) -> Router {
     ))
 }
 
+/// The stores a configuration opens: the chronicles, and the database the
+/// sessions share with them when they live in Postgres.
+#[derive(Debug)]
+struct Stores {
+    chronicles: Arc<dyn ChronicleStore>,
+    sessions: Option<PgPool>,
+}
+
+/// The store `choice` names, opened; a connection to Postgres may take
+/// `timeout`.
+///
+/// # Errors
+///
+/// [`StartupError::Store`] when Postgres cannot be reached or migrated.
+async fn open_store(choice: &StoreChoice, timeout: Duration) -> Result<Stores, StartupError> {
+    match choice {
+        StoreChoice::Memory => Ok(Stores {
+            chronicles: Arc::new(InMemoryStore::new()),
+            sessions: None,
+        }),
+        StoreChoice::Postgres {
+            url,
+            max_connections,
+        } => match PostgresStore::connect_within(url, timeout, *max_connections).await {
+            Ok(store) => Ok(Stores {
+                sessions: Some(store.pool().clone()),
+                chronicles: Arc::new(store),
+            }),
+            Err(source) => Err(StartupError::Store {
+                store: choice.name(),
+                source,
+            }),
+        },
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
     use std::path::PathBuf;
 
+    use regelrecht_shared::postgres::test_utils::TestDatabase;
+
     use super::*;
     use crate::case::FIXTURE;
     use crate::config::DEFAULT_PORT;
+    use crate::store::postgres::{PoolSize, SCHEMA};
     use crate::surface::Surface;
 
     fn config() -> Config {
         Config {
             surface: Surface::All,
+            store: StoreChoice::Memory,
             manifest: PathBuf::from(FIXTURE),
             case: None,
             frontend: PathBuf::from("/nonexistent/frontend"),
@@ -151,6 +215,62 @@ mod tests {
             title: None,
             heavy: crate::service::HeavyWork::default(),
         }
+    }
+
+    #[tokio::test]
+    async fn two_instances_starting_at_once_on_a_new_database_both_start() {
+        let database = TestDatabase::create().await;
+        let mut c = config();
+        // On the smallest pool: each runs the store's migration and the
+        // sessions' migration, each holding a lock on one connection while
+        // it migrates on the other.
+        c.store = StoreChoice::Postgres {
+            url: database.url().to_string(),
+            max_connections: PoolSize::try_from(PoolSize::MIN).unwrap(),
+        };
+        let mut b = c.clone();
+        c.surface = Surface::Citizen;
+        b.surface = Surface::Backoffice;
+        let (first, second) = tokio::join!(build(&c), build(&b));
+        let _citizens = first.unwrap();
+        let _backoffice = second.unwrap();
+    }
+
+    #[tokio::test]
+    async fn an_unreachable_postgres_does_not_fall_back_to_memory() {
+        // Port 1 on the loopback: nothing listens.
+        let choice = StoreChoice::postgres("postgres://regelhet@127.0.0.1:1/regelrecht");
+        let e = open_store(&choice, Duration::from_millis(500))
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(
+                e,
+                StartupError::Store {
+                    store: "postgres",
+                    ..
+                }
+            ),
+            "{e}"
+        );
+    }
+
+    #[tokio::test]
+    async fn the_server_starts_on_postgres_with_its_sessions_beside_the_chronicles() {
+        let database = TestDatabase::create().await;
+        let mut c = config();
+        c.store = StoreChoice::postgres(database.url().to_string());
+        let _router = build(&c).await.unwrap();
+        let pool = PgPool::connect(database.url()).await.unwrap();
+        let tables: Vec<String> = sqlx::query_scalar(
+            "SELECT table_name::text FROM information_schema.tables \
+             WHERE table_schema = $1 AND table_name = 'sessions'",
+        )
+        .bind(SCHEMA)
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+        assert_eq!(tables, ["sessions"]);
     }
 
     #[tokio::test]

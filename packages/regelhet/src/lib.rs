@@ -25,7 +25,8 @@
 //! - [`identity`]: what identifies an applicant, and how the simulated
 //!   login checks it;
 //! - [`clock`]: the clock trait, with a clock the API can set;
-//! - [`store`]: the chronicle store trait, with the store in memory;
+//! - [`store`]: the chronicle store trait, with the store in memory and the
+//!   one in Postgres;
 //! - [`dossier`]: which records are about one person;
 //! - [`visibility`]: what a reader may see of what explains a decision;
 //! - [`case`]: the one case, from the manifest;
