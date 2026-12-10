@@ -1059,6 +1059,9 @@ articles:
                 "indien de S&O-inhoudingsplichtige in een of meer van de vijf voorafgaande
                 kalenderjaren geen inhoudingsplichtige was en voor die periode met betrekking tot ten
                 hoogste twee kalenderjaren een S&O-verklaring is afgegeven".
+          # Het derde lid noemt geen afronding van de afdrachtvermindering.
+          # Een afdracht rekent in hele centen, dus het model rondt af op een
+          # hele eurocent; dat is een aanname, geen regel uit de wet.
           - output: s_en_o_afdrachtvermindering
             value:
               operation: IF
@@ -1068,50 +1071,53 @@ articles:
                     subject: $verstrekt_s_en_o_verklaring
                     value: true
                   then:
-                    operation: ADD
-                    values:
-                      - operation: DIVIDE
-                        values:
-                          - operation: MULTIPLY
-                            values:
-                              - $percentage_afdrachtvermindering
-                              - operation: ADD
-                                values:
-                                  - operation: MULTIPLY
-                                    values:
-                                      - $aantal_uren
-                                      - $gemiddeld_uurloon
-                                  - $kosten_en_uitgaven
-                          - 100
-                      - operation: DIVIDE
-                        values:
-                          - operation: MULTIPLY
-                            values:
-                              - operation: IF
-                                cases:
-                                  - when:
-                                      operation: EQUALS
-                                      subject: $is_starter
-                                      value: true
-                                    then: $percentage_vermeerdering_starter
-                                default: $percentage_vermeerdering
-                              - operation: MIN
-                                values:
-                                  - operation: ADD
-                                    values:
-                                      - operation: MULTIPLY
-                                        values:
-                                          - $aantal_uren
-                                          - $gemiddeld_uurloon
-                                      - $kosten_en_uitgaven
-                                  - operation: MAX
-                                    values:
-                                      - 0
-                                      - operation: SUBTRACT
-                                        values:
-                                          - $grens_vermeerdering
-                                          - $som_eerdere_perioden_kalenderjaar
-                          - 100
+                    operation: ROUND
+                    precision: 0
+                    value:
+                      operation: ADD
+                      values:
+                        - operation: DIVIDE
+                          values:
+                            - operation: MULTIPLY
+                              values:
+                                - $percentage_afdrachtvermindering
+                                - operation: ADD
+                                  values:
+                                    - operation: MULTIPLY
+                                      values:
+                                        - $aantal_uren
+                                        - $gemiddeld_uurloon
+                                    - $kosten_en_uitgaven
+                            - 100
+                        - operation: DIVIDE
+                          values:
+                            - operation: MULTIPLY
+                              values:
+                                - operation: IF
+                                  cases:
+                                    - when:
+                                        operation: EQUALS
+                                        subject: $is_starter
+                                        value: true
+                                      then: $percentage_vermeerdering_starter
+                                  default: $percentage_vermeerdering
+                                - operation: MIN
+                                  values:
+                                    - operation: ADD
+                                      values:
+                                        - operation: MULTIPLY
+                                          values:
+                                            - $aantal_uren
+                                            - $gemiddeld_uurloon
+                                        - $kosten_en_uitgaven
+                                    - operation: MAX
+                                      values:
+                                        - 0
+                                        - operation: SUBTRACT
+                                          values:
+                                            - $grens_vermeerdering
+                                            - $som_eerdere_perioden_kalenderjaar
+                            - 100
             legal_basis:
               law: Wet vermindering afdracht loonbelasting en premie voor de volksverzekeringen
               article: '23'

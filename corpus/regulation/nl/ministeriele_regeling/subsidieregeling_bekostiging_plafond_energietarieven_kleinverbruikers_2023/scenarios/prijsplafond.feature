@@ -95,7 +95,7 @@ Feature: Het prijsplafond op de eindfactuur van een kleinverbruiker
     Then output "geleverde_elektriciteit_tot_volumeplafond" equals 0
     Then output "aanpassing_eindfactuur_elektriciteit" equals 0
 
-  Scenario: Een gangbaar tarief uit 2023 geeft een bedrag met een fractie van een cent
+  Scenario: Een halve cent wordt op een hele cent afgerond
     Given the following parameters:
       | is_kleinverbruikaansluiting_elektriciteit  | true |
       | is_kleinverbruikaansluiting_gas            | true |
@@ -105,6 +105,6 @@ Feature: Het prijsplafond op de eindfactuur van een kleinverbruiker
       | contractueel_leveringstarief_gas           | 2.50 |
     When I evaluate outputs "aanpassing_eindfactuur_elektriciteit, aanpassing_eindfactuur_gas, aanpassing_eindfactuur" of "subsidieregeling_bekostiging_plafond_energietarieven_kleinverbruikers_2023"
     Then the execution succeeds
-    Then output "aanpassing_eindfactuur_elektriciteit" equals 113112.5
+    Then output "aanpassing_eindfactuur_elektriciteit" equals 113113
     Then output "aanpassing_eindfactuur_gas" equals 164266
-    Then output "aanpassing_eindfactuur" equals 277378.5
+    Then output "aanpassing_eindfactuur" equals 277379

@@ -308,10 +308,7 @@ fn an_input_a_screen_binds_is_a_field_of_it_and_takes_the_earlier_output() {
     }
     let uit = spel.invullen(&format!("{WET}#23"), &velden, dag()).unwrap();
     assert_eq!(uit["verstrekt_s_en_o_verklaring"]["waarde"], true, "{uit}");
-    assert_eq!(
-        uit["s_en_o_afdrachtvermindering"]["waarde"],
-        json!({"__decimal": "1404000"})
-    );
+    assert_eq!(uit["s_en_o_afdrachtvermindering"]["waarde"], json!(1404000));
 }
 
 #[test]

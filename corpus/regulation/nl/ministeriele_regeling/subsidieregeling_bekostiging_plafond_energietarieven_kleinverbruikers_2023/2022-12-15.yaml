@@ -938,9 +938,9 @@ articles:
         # hier de hoeveelheid tot het volumeplafond maal het verschil tussen
         # beide tarieven: artikel 2.1, tweede lid, zet het plafondtarief in de
         # plaats van het contractuele tarief. Eén periode over heel 2023 is
-        # aangenomen. Het bedrag wordt niet afgerond; de regeling noemt geen
-        # afronding. Het blijft exact, ook op een halve cent, omdat de engine
-        # met decimalen rekent.
+        # aangenomen. De regeling noemt geen afronding. Een eindfactuur rekent
+        # in hele centen, dus het model rondt per energiedrager af op een hele
+        # eurocent; dat is een aanname, geen regel uit de regeling.
         parameters:
           - name: contractueel_leveringstarief_elektriciteit
             type: number
@@ -1012,40 +1012,46 @@ articles:
           # In eurocent: de tarieven staan in euro per eenheid.
           - output: aanpassing_eindfactuur_elektriciteit
             value:
-              operation: IF
-              cases:
-                - when:
-                    operation: EQUALS
-                    subject: $prijsplafond_toegepast_elektriciteit
-                    value: true
-                  then:
-                    operation: MULTIPLY
-                    values:
-                      - $geleverde_elektriciteit_tot_volumeplafond
-                      - operation: SUBTRACT
-                        values:
-                          - $contractueel_leveringstarief_elektriciteit
-                          - $plafondtarief_elektriciteit
-                      - 100
-              default: 0
+              operation: ROUND
+              precision: 0
+              value:
+                operation: IF
+                cases:
+                  - when:
+                      operation: EQUALS
+                      subject: $prijsplafond_toegepast_elektriciteit
+                      value: true
+                    then:
+                      operation: MULTIPLY
+                      values:
+                        - $geleverde_elektriciteit_tot_volumeplafond
+                        - operation: SUBTRACT
+                          values:
+                            - $contractueel_leveringstarief_elektriciteit
+                            - $plafondtarief_elektriciteit
+                        - 100
+                default: 0
           - output: aanpassing_eindfactuur_gas
             value:
-              operation: IF
-              cases:
-                - when:
-                    operation: EQUALS
-                    subject: $prijsplafond_toegepast_gas
-                    value: true
-                  then:
-                    operation: MULTIPLY
-                    values:
-                      - $geleverd_gas_tot_volumeplafond
-                      - operation: SUBTRACT
-                        values:
-                          - $contractueel_leveringstarief_gas
-                          - $plafondtarief_gas
-                      - 100
-              default: 0
+              operation: ROUND
+              precision: 0
+              value:
+                operation: IF
+                cases:
+                  - when:
+                      operation: EQUALS
+                      subject: $prijsplafond_toegepast_gas
+                      value: true
+                    then:
+                      operation: MULTIPLY
+                      values:
+                        - $geleverd_gas_tot_volumeplafond
+                        - operation: SUBTRACT
+                          values:
+                            - $contractueel_leveringstarief_gas
+                            - $plafondtarief_gas
+                        - 100
+                default: 0
           - output: aanpassing_eindfactuur
             value:
               operation: ADD
