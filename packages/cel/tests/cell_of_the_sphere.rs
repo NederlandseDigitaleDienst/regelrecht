@@ -1,8 +1,8 @@
 //! A cell of the sphere is known by the questions it answers, not by its
 //! chronicle (RFC-062): who it is, what it answers as it knew things on a
 //! day, which facts its records require of the asking cell, and on which day
-//! it recorded a fact for a record of the asking cell. A cell that answers
-//! only those questions, and lets no one see its chronicle, gives another
+//! it recorded a fact for a record of the asking cell. A cell that is only
+//! its answers, given as data with no chronicle behind them, gives another
 //! cell the same pending facts, work list and decision as the cell itself.
 //!
 //! The fixture is a small fictional rulework. A municipality decides on an
@@ -20,8 +20,10 @@ mod common;
 use common::{day, object_map};
 
 use chrono::NaiveDate;
-use regelrecht_cel::{Cell, Gram, Required, SphereCell};
-use regelrecht_engine::{Authority, FilledBy, LawExecutionService, OpenTermAnswerer};
+use regelrecht_cel::{Cell, Gram, RecordedBy, Required, SphereCell};
+use regelrecht_engine::{
+    Answer, AnswerRequest, Authority, FilledBy, LawExecutionService, OpenTermAnswerer,
+};
 use serde_json::{Map, json};
 
 const GENERAL_LAW: &str = r#"
@@ -88,7 +90,8 @@ articles:
           - {output: kaart_toegestaan, value: $goedgekeurd}
 "#;
 
-/// Art. 3 declares the examination and who carries it out.
+/// Art. 3 declares the examination and art. 4 the report on it, both for
+/// the examining body.
 const EXAMINATION_LAW: &str = r#"
 $schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.27/schema/v0.8.27/schema.json
 $id: regeling_onderzoek_fictief
@@ -107,10 +110,21 @@ articles:
         parameters:
           - {name: bsn, type: string}
           - {name: goedgekeurd, type: boolean}
+  - number: '4'
+    text: De onderzoeksdienst stuurt een verslag van het onderzoek.
+    machine_readable:
+      requires:
+        - fact: verslag_verstuurd
+          parameters: [bsn]
+          competent_authority: {name: onderzoeksdienst, type: CATEGORY}
+      execution:
+        parameters:
+          - {name: bsn, type: string}
 "#;
 
 /// The municipality's policy: art. 1 fills the term with the examining
-/// body's answer, art. 9 asks for the examination and processes it after.
+/// body's answer, art. 9 asks for the examination, and after it for a report
+/// of the examining body and the processing by the college.
 const POLICY: &str = r#"
 $schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.27/schema/v0.8.27/schema.json
 $id: beleid_kaart_fictief
@@ -155,6 +169,9 @@ articles:
       requires:
         - fact: 'regeling_onderzoek_fictief#3#onderzoek_verricht'
           when: $onderzoek_vragen
+        - fact: 'regeling_onderzoek_fictief#4#verslag_verstuurd'
+          when: $onderzoek_vragen
+          after: 'regeling_onderzoek_fictief#3#onderzoek_verricht'
         - fact: uitslag_verwerkt
           parameters: [bsn]
           competent_authority: {name: college, type: CATEGORY}
@@ -218,36 +235,87 @@ answers:
 "#;
 
 const EXAMINATION: &str = "regeling_onderzoek_fictief#3#onderzoek_verricht";
+const REPORT: &str = "regeling_onderzoek_fictief#4#verslag_verstuurd";
 const PROCESSED: &str = "beleid_kaart_fictief#9#uitslag_verwerkt";
 const MUNICIPALITY: &str = "gemeente_fictief";
 const EXAMINERS: &str = "onderzoeksdienst_fictief";
 const BSN: &str = "999990019";
 
-/// A cell of the sphere that answers the four questions and nothing else:
-/// whoever holds it cannot read the chronicle behind it, as a cell on
-/// another server keeps its chronicle to itself.
-struct OnlyQuestions<'c>(&'c Cell);
+/// A cell of the sphere that is nothing but its answers: who it is, the
+/// facts its records require, and the days it recorded facts, all given as
+/// data. It has no chronicle to read. What it answers on a day comes from
+/// `answers`, the cell elsewhere that runs its reduction, as a server of its
+/// own would; without one it is silent.
+struct Answers<'c> {
+    recording_actor: String,
+    authority: Authority,
+    required: Vec<Required>,
+    /// `(fact, from, record, day)`.
+    recorded: Vec<(String, String, String, NaiveDate)>,
+    answers: Option<&'c Cell>,
+}
 
-impl SphereCell for OnlyQuestions<'_> {
+impl<'c> Answers<'c> {
+    /// A cell that says it is `actor` of `authority`, and nothing else.
+    fn of(actor: &str, authority: &Authority) -> Self {
+        Self {
+            recording_actor: actor.to_string(),
+            authority: authority.clone(),
+            required: Vec::new(),
+            recorded: Vec::new(),
+            answers: None,
+        }
+    }
+}
+
+/// An answerer that gives nothing.
+struct Silent<'a>(&'a Authority);
+
+impl OpenTermAnswerer for Silent<'_> {
+    fn authority(&self) -> &Authority {
+        self.0
+    }
+
+    fn answer(
+        &self,
+        _: &LawExecutionService,
+        _: &AnswerRequest<'_>,
+    ) -> regelrecht_engine::Result<Option<Answer>> {
+        Ok(None)
+    }
+}
+
+impl SphereCell for Answers<'_> {
     fn recording_actor(&self) -> &str {
-        SphereCell::recording_actor(self.0)
+        &self.recording_actor
     }
 
     fn authority(&self) -> &Authority {
-        SphereCell::authority(self.0)
+        &self.authority
     }
 
     fn known_on(&self, on: NaiveDate) -> Box<dyn OpenTermAnswerer + '_> {
-        self.0.known_on(on)
+        match self.answers {
+            Some(cell) => cell.known_on(on),
+            None => Box::new(Silent(&self.authority)),
+        }
     }
 
     fn required_of(
         &self,
-        service: &LawExecutionService,
+        _: &LawExecutionService,
         asker: &dyn SphereCell,
-        beside: &[&dyn SphereCell],
+        _: &[&dyn SphereCell],
     ) -> regelrecht_cel::Result<Vec<Required>> {
-        self.0.required_of(service, asker, beside)
+        Ok(self
+            .required
+            .iter()
+            .filter(|r| {
+                matches!(&r.pending.recorded_by, RecordedBy::Elsewhere(awaited)
+                    if awaited.cell.as_deref() == Some(asker.recording_actor()))
+            })
+            .cloned()
+            .collect())
     }
 
     fn fact_recorded_on(
@@ -256,7 +324,11 @@ impl SphereCell for OnlyQuestions<'_> {
         from: &str,
         record: &str,
     ) -> regelrecht_cel::Result<Option<NaiveDate>> {
-        self.0.fact_recorded_on(fact, from, record)
+        Ok(self
+            .recorded
+            .iter()
+            .find(|(f, by, r, _)| f == fact && by == from && r == record)
+            .map(|(.., on)| *on))
     }
 }
 
@@ -314,96 +386,116 @@ fn pending(
         .collect()
 }
 
+/// The requests due at `cell` with `sphere`, by fact and day.
+fn due(
+    service: &LawExecutionService,
+    cell: &Cell,
+    sphere: &[&dyn SphereCell],
+) -> Vec<(String, NaiveDate)> {
+    cell.requests_due(service, sphere)
+        .unwrap()
+        .into_iter()
+        .map(|r| (r.pending.fact, r.pending.since))
+        .collect()
+}
+
+/// The examining body records the request for `fact` on `on`.
+fn record(service: &LawExecutionService, ggd: &mut Cell, gemeente: &Cell, fact: &str, on: &str) {
+    let request = ggd
+        .requests_due(service, &[gemeente])
+        .unwrap()
+        .into_iter()
+        .find(|r| r.pending.fact == fact)
+        .unwrap_or_else(|| panic!("{fact} is due"));
+    let supplied = if fact == EXAMINATION {
+        object_map(json!({"goedgekeurd": true}))
+    } else {
+        Map::new()
+    };
+    ggd.record_requested_fact(service, &[gemeente], &request, &supplied, day(on))
+        .unwrap();
+}
+
 #[test]
-fn a_cell_that_only_answers_questions_gives_the_same_pending_facts() {
+fn a_cell_known_by_its_answers_says_which_facts_are_recorded() {
     let service = service();
     let (mut gemeente, _g) = municipality();
     let (mut ggd, _o) = examiners();
     let app = apply(&service, &mut gemeente);
+    let mut answers = Answers::of(EXAMINERS, SphereCell::authority(&ggd));
 
     let before = pending(&service, &gemeente, &[&ggd]);
     assert_eq!(
         before,
         [(EXAMINATION.to_string(), app.id.clone(), day("2026-03-02"))]
     );
-    assert_eq!(
-        pending(&service, &gemeente, &[&OnlyQuestions(&ggd)]),
-        before
-    );
+    assert_eq!(pending(&service, &gemeente, &[&answers]), before);
 
-    // Recorded at the examining body, on a later day: the examination is no
-    // longer pending at the municipality, and the fact after it is due from
-    // that day. The municipality learns both by asking.
-    let request = ggd.requests_due(&service, &[&gemeente]).unwrap().remove(0);
-    ggd.record_requested_fact(
-        &service,
-        &[&gemeente],
-        &request,
-        &object_map(json!({"goedgekeurd": true})),
+    // The examining body says it recorded the examination on 5 March: the
+    // examination is no longer pending, and the facts after it are due
+    // from that day. The cell itself gives the same.
+    record(&service, &mut ggd, &gemeente, EXAMINATION, "2026-03-05");
+    answers.recorded.push((
+        EXAMINATION.to_string(),
+        MUNICIPALITY.to_string(),
+        app.id.clone(),
         day("2026-03-05"),
-    )
-    .unwrap();
+    ));
     let after = pending(&service, &gemeente, &[&ggd]);
-    assert_eq!(after, [(PROCESSED.to_string(), app.id, day("2026-03-05"))]);
-    assert_eq!(pending(&service, &gemeente, &[&OnlyQuestions(&ggd)]), after);
-}
-
-#[test]
-fn a_cell_that_only_answers_questions_gives_the_same_work_list() {
-    let service = service();
-    let (mut gemeente, _g) = municipality();
-    let (mut ggd, _o) = examiners();
-    let app = apply(&service, &mut gemeente);
-
-    let due = ggd.requests_due(&service, &[&gemeente]).unwrap();
-    assert_eq!(due.len(), 1, "{due:?}");
-    assert_eq!(due[0].from, MUNICIPALITY);
-    assert_eq!(due[0].pending.refers_to, app.id);
     assert_eq!(
-        due[0].pending.fields,
-        object_map(json!({"bsn": BSN})),
-        "the fields come from the record of the municipality"
+        after,
+        [
+            (REPORT.to_string(), app.id.clone(), day("2026-03-05")),
+            (PROCESSED.to_string(), app.id, day("2026-03-05")),
+        ]
     );
-    let asked = ggd
-        .requests_due(&service, &[&OnlyQuestions(&gemeente)])
-        .unwrap();
-    assert_eq!(asked, due);
-
-    // Recorded through the cell that only answers questions, the request is
-    // done either way: the examining body takes off what it recorded itself.
-    let recorded = ggd
-        .record_requested_fact(
-            &service,
-            &[&OnlyQuestions(&gemeente)],
-            &asked[0],
-            &object_map(json!({"goedgekeurd": true})),
-            day("2026-03-05"),
-        )
-        .unwrap();
-    assert_eq!(recorded.received.as_ref().unwrap().id, app.id);
-    assert!(ggd.requests_due(&service, &[&gemeente]).unwrap().is_empty());
-    assert!(
-        ggd.requests_due(&service, &[&OnlyQuestions(&gemeente)])
-            .unwrap()
-            .is_empty()
-    );
+    assert_eq!(pending(&service, &gemeente, &[&answers]), after);
 }
 
 #[test]
-fn a_cell_that_only_answers_questions_gives_the_same_decision() {
+fn a_cell_known_by_its_answers_gives_the_work_list() {
     let service = service();
     let (mut gemeente, _g) = municipality();
     let (mut ggd, _o) = examiners();
     let app = apply(&service, &mut gemeente);
-    let request = ggd.requests_due(&service, &[&gemeente]).unwrap().remove(0);
-    ggd.record_requested_fact(
-        &service,
-        &[&gemeente],
-        &request,
-        &object_map(json!({"goedgekeurd": true})),
-        day("2026-03-05"),
-    )
-    .unwrap();
+
+    // What the municipality requires of the examining body: the
+    // examination, and the report after it, which it does not ask back.
+    let required = gemeente.required_of(&service, &ggd, &[]).unwrap();
+    let asked: Vec<(&str, Option<&str>)> = required
+        .iter()
+        .map(|r| (r.pending.fact.as_str(), r.after.as_deref()))
+        .collect();
+    assert_eq!(asked, [(EXAMINATION, None), (REPORT, Some(EXAMINATION))]);
+    assert_eq!(required[0].pending.refers_to, app.id);
+    assert_eq!(required[0].pending.fields, object_map(json!({"bsn": BSN})));
+    let mut answers = Answers::of(MUNICIPALITY, SphereCell::authority(&gemeente));
+    answers.required = required;
+
+    // The examining body takes off what waits for a fact it has not
+    // recorded, and later what it recorded itself, with the municipality
+    // giving the same answer throughout.
+    let first = [(EXAMINATION.to_string(), day("2026-03-02"))];
+    assert_eq!(due(&service, &ggd, &[&gemeente]), first);
+    assert_eq!(due(&service, &ggd, &[&answers]), first);
+
+    record(&service, &mut ggd, &gemeente, EXAMINATION, "2026-03-05");
+    let second = [(REPORT.to_string(), day("2026-03-05"))];
+    assert_eq!(due(&service, &ggd, &[&gemeente]), second);
+    assert_eq!(due(&service, &ggd, &[&answers]), second);
+
+    record(&service, &mut ggd, &gemeente, REPORT, "2026-03-06");
+    assert!(due(&service, &ggd, &[&gemeente]).is_empty());
+    assert!(due(&service, &ggd, &[&answers]).is_empty());
+}
+
+#[test]
+fn a_cell_known_by_its_answers_gives_the_decision() {
+    let service = service();
+    let (mut gemeente, _g) = municipality();
+    let (mut ggd, _o) = examiners();
+    let app = apply(&service, &mut gemeente);
+    record(&service, &mut ggd, &gemeente, EXAMINATION, "2026-03-05");
 
     let decide = |cell: &mut Cell, sphere: &[&dyn SphereCell]| {
         cell.decide(
@@ -419,34 +511,40 @@ fn a_cell_that_only_answers_questions_gives_the_same_decision() {
         .unwrap()
         .remove(0)
     };
-    let mut asking = gemeente.sandbox();
-    let by_questions = decide(&mut asking, &[&OnlyQuestions(&ggd)]);
-    let by_cell = decide(&mut gemeente, &[&ggd]);
+    // Its answers come from the examining body, which runs its reduction.
+    let mut elsewhere = Answers::of(EXAMINERS, SphereCell::authority(&ggd));
+    elsewhere.answers = Some(&ggd);
+    let by_answers = decide(&mut gemeente.sandbox(), &[&elsewhere]);
+    let by_cell = decide(&mut gemeente.sandbox(), &[&ggd]);
     assert_eq!(by_cell.outputs["kaart_verstrekt"], json!(true));
-    assert_eq!(by_questions.outputs, by_cell.outputs);
-    assert_eq!(by_questions.fields, by_cell.fields);
+    assert_eq!(by_answers.outputs, by_cell.outputs);
+    assert_eq!(by_answers.fields, by_cell.fields);
+
+    // Silent, the examining body gives nothing, and the policy counts it as
+    // not passed.
+    let silent = Answers::of(EXAMINERS, SphereCell::authority(&ggd));
+    let without = decide(&mut gemeente.sandbox(), &[&silent]);
+    assert_eq!(without.outputs["kaart_verstrekt"], json!(false));
 
     // Explained by asking again, the answer is the examining body's, with
-    // its reduction, whichever way the cell is known.
-    for sphere in [
-        &[&ggd as &dyn SphereCell][..],
-        &[&OnlyQuestions(&ggd) as &dyn SphereCell][..],
-    ] {
-        let explained = gemeente.explain(&service, sphere, &by_cell.id).unwrap();
-        let filled = explained
-            .open_terms
-            .iter()
-            .find(|f| f.term == "goedgekeurd")
-            .unwrap_or_else(|| panic!("filled: {:?}", explained.open_terms));
-        let FilledBy::Answer { answers, .. } = &filled.filled_by else {
-            panic!("filled by an answer: {:?}", filled.filled_by)
-        };
-        let [provenance] = answers.as_slice() else {
-            panic!("one answer: {answers:?}")
-        };
-        assert_eq!(
-            (provenance.answerer.as_str(), provenance.law_id.as_str()),
-            (EXAMINERS, "reductie_goedgekeurd")
-        );
-    }
+    // its reduction.
+    let taken = decide(&mut gemeente, &[&elsewhere]);
+    let explained = gemeente
+        .explain(&service, &[&elsewhere], &taken.id)
+        .unwrap();
+    let filled = explained
+        .open_terms
+        .iter()
+        .find(|f| f.term == "goedgekeurd")
+        .unwrap_or_else(|| panic!("filled: {:?}", explained.open_terms));
+    let FilledBy::Answer { answers, .. } = &filled.filled_by else {
+        panic!("filled by an answer: {:?}", filled.filled_by)
+    };
+    let [provenance] = answers.as_slice() else {
+        panic!("one answer: {answers:?}")
+    };
+    assert_eq!(
+        (provenance.answerer.as_str(), provenance.law_id.as_str()),
+        (EXAMINERS, "reductie_goedgekeurd")
+    );
 }

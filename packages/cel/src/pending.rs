@@ -206,8 +206,9 @@ impl Cell {
     ///
     /// When a record's article or a hook cannot be read or run again, or the
     /// chronicle cannot be played to see which records count. Also when a
-    /// required fact names a declaration that does not exist, and when
-    /// `sphere` holds more than one cell of the authority a fact waits for.
+    /// required fact names a declaration that does not exist, when
+    /// `sphere` holds more than one cell of the authority a fact waits for,
+    /// and when a cell of `sphere` cannot be asked whether it recorded a fact.
     pub fn pending_facts(
         &self,
         service: &LawExecutionService,

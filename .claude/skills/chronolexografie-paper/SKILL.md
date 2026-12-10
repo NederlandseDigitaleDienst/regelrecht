@@ -225,8 +225,9 @@ December 2026.
   competent cell records the fact in its own, with the requesting record under
   `received`. Nothing is sent or queued. RFC-061 names the cost: "The requiring
   cell derives its pending facts by reading the competent cell's chronicle".
-  RFC-061 does not weigh that read against P6 and P9; a design that extends
-  it should.
+  RFC-061 does not weigh that read against P6 and P9. RFC-062 (Proposed)
+  replaces it: the cells ask each other which facts a record requires and
+  when one was recorded, and no cell reads another's chronicle.
 
 The open questions that touch the paper most directly: a second date for the
 moment that counts in law, several chronicles per cell, checking a copy at its
