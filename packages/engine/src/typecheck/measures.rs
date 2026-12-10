@@ -413,7 +413,8 @@ impl ArticleChecker<'_, '_> {
     /// U1 and U2 at the declarations of the article (its inputs, outputs,
     /// parameters, open terms and definitions): the unit `euro`, which
     /// RFC-055 drops, a unit on a field that is no number, which nothing
-    /// reads, and a definition in `ratio` that holds more than
+    /// reads, a unit on an open term that is an amount, which schema v0.9.0
+    /// does not have ([`UnitOn`]), and a definition in `ratio` that holds more than
     /// [`LARGEST_LIKELY_RATIO`]. They hold on every schema version.
     pub(super) fn check_declared_units(&mut self) {
         let mut declared: Vec<Declared> = Vec::new();
@@ -422,28 +423,48 @@ impl ArticleChecker<'_, '_> {
                 name: input.name.clone(),
             };
             let ty = Some(Ty::of(input.input_type));
-            declared.push(Declared::of(place, ty, input.type_spec.as_ref()));
+            declared.push(Declared::of(
+                place,
+                ty,
+                input.type_spec.as_ref(),
+                UnitOn::Field,
+            ));
         }
         for output in self.article.get_outputs() {
             let place = Place::Output {
                 name: output.name.clone(),
             };
             let ty = Some(Ty::of(output.output_type));
-            declared.push(Declared::of(place, ty, output.type_spec.as_ref()));
+            declared.push(Declared::of(
+                place,
+                ty,
+                output.type_spec.as_ref(),
+                UnitOn::Field,
+            ));
         }
         for parameter in self.article.get_parameters() {
             let place = Place::Parameter {
                 name: parameter.name.clone(),
             };
             let ty = Some(Ty::of(parameter.param_type));
-            declared.push(Declared::of(place, ty, parameter.type_spec.as_ref()));
+            declared.push(Declared::of(
+                place,
+                ty,
+                parameter.type_spec.as_ref(),
+                UnitOn::Field,
+            ));
         }
         for term in self.article.get_open_terms().into_iter().flatten() {
             let place = Place::OpenTerm {
                 name: term.id.clone(),
             };
             let ty = Some(Ty::of(term.term_type));
-            declared.push(Declared::of(place, ty, term.type_spec.as_ref()));
+            declared.push(Declared::of(
+                place,
+                ty,
+                term.type_spec.as_ref(),
+                UnitOn::SinceV0_9_0,
+            ));
         }
         let mut large_ratios: Vec<String> = Vec::new();
         if let Some(definitions) = self.article.get_definitions() {
@@ -464,6 +485,7 @@ impl ArticleChecker<'_, '_> {
                     place: Place::Definition { name: name.clone() },
                     ty,
                     unit: definition.unit().map(str::to_string),
+                    on: UnitOn::Field,
                 });
                 let measured = Measured::definition(definition);
                 if measured.large && measured.measure == Some(Measure::Unit(Unit::Ratio)) {
@@ -471,21 +493,14 @@ impl ArticleChecker<'_, '_> {
                 }
             }
         }
-        for Declared { place, ty, unit } in declared {
-            let Some(unit) = unit else {
+        for declaration in declared {
+            let Some(unit) = declaration.unit else {
                 continue;
             };
-            let message = match ty {
-                _ if unit == EURO => "the unit euro is not read: money is the type amount, \
-                                      counted in eurocents; declare type amount and write the \
-                                      value times 100"
-                    .to_string(),
-                Some(ty) => match unit_no_number_has(ty, &unit) {
-                    Some(message) => message,
-                    None => continue,
-                },
-                None => continue,
+            let Some(message) = unit_not_read(declaration.ty, &unit, declaration.on) else {
+                continue;
             };
+            let place = declaration.place;
             self.location = place;
             self.report(Rule::U1, message);
         }
@@ -496,10 +511,38 @@ impl ArticleChecker<'_, '_> {
     }
 }
 
-/// What load says of the unit `unit` on a declaration of type `ty` that is
-/// no number, where nothing reads it; `None` for a number or an amount.
-fn unit_no_number_has(ty: Ty, unit: &str) -> Option<String> {
-    (!ty.is_numeric()).then(|| {
+/// Which declaration a unit is written on, which decides the types that
+/// may carry one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum UnitOn {
+    /// An input, output, parameter or definition, also an input of a
+    /// projection's step: a released schema before v0.9.0 let an `amount`
+    /// carry a unit that says nothing, and those files still load.
+    Field,
+    /// An open term or a property of a projection's state. They take a
+    /// `type_spec` from schema v0.9.0 only, which has a unit on a `number`
+    /// alone.
+    SinceV0_9_0,
+}
+
+/// What load says of the unit `unit` on a declaration of type `ty`, or
+/// `None` when the unit is read: `euro` never is, and another unit is read
+/// on a number, and on a field also on an amount ([`UnitOn`]). `ty` is
+/// `None` where nothing says the type (a definition that holds `null`).
+fn unit_not_read(ty: Option<Ty>, unit: &str, on: UnitOn) -> Option<String> {
+    if unit == EURO {
+        return Some(
+            "the unit euro is not read: money is the type amount, counted in eurocents; \
+             declare type amount and write the value times 100"
+                .to_string(),
+        );
+    }
+    let ty = ty?;
+    let read = match on {
+        UnitOn::Field => ty.is_numeric(),
+        UnitOn::SinceV0_9_0 => ty == Ty::Number,
+    };
+    (!read).then(|| {
         format!(
             "the unit {unit} is not read on {}: only a number has a unit; drop the unit, or \
              declare type number when the field holds a number in {unit}",
@@ -508,12 +551,16 @@ fn unit_no_number_has(ty: Ty, unit: &str) -> Option<String> {
     })
 }
 
-/// [`unit_no_number_has`] for a declaration the article checker does not
-/// walk: a property of a projection's state, or an input of one of its
-/// steps. The loader refuses those itself.
-pub(crate) fn unread_unit(ty: ParameterType, type_spec: Option<&TypeSpec>) -> Option<String> {
+/// [`unit_not_read`] for a declaration the article checker does not walk: a
+/// property of a projection's state, or an input of one of its steps. The
+/// loader refuses those itself.
+pub(crate) fn unread_unit(
+    ty: ParameterType,
+    type_spec: Option<&TypeSpec>,
+    on: UnitOn,
+) -> Option<String> {
     let unit = type_spec.and_then(|spec| spec.unit.as_deref())?;
-    unit_no_number_has(Ty::of(ty), unit)
+    unit_not_read(Some(Ty::of(ty)), unit, on)
 }
 
 /// A unit as a declaration of the article gives it: where, on what type, and
@@ -524,14 +571,16 @@ struct Declared {
     /// that holds `null`).
     ty: Option<Ty>,
     unit: Option<String>,
+    on: UnitOn,
 }
 
 impl Declared {
-    fn of(place: Place, ty: Option<Ty>, type_spec: Option<&TypeSpec>) -> Declared {
+    fn of(place: Place, ty: Option<Ty>, type_spec: Option<&TypeSpec>, on: UnitOn) -> Declared {
         Declared {
             place,
             ty,
             unit: type_spec.and_then(|spec| spec.unit.clone()),
+            on,
         }
     }
 }
@@ -1635,7 +1684,23 @@ actions:
         assert_eq!(at_the_term("type: string\ntype_spec:\n  precision: 2"), 0);
         assert_eq!(at_the_term("type: string"), 0);
         assert_eq!(at_the_term(IN_PERCENTAGE), 0);
-        assert_eq!(at_the_term("type: amount\ntype_spec:\n  unit: days"), 0);
+        assert_eq!(at_the_term("type: amount"), 0);
+        // A term has a `type_spec` from schema v0.9.0 only, which has no
+        // unit on an amount: not the one an earlier schema wrote on a field.
+        for unit in ["days", "eurocent"] {
+            let amount: Vec<Finding> = alone(&format!("type: amount\ntype_spec:\n  unit: {unit}"))
+                .into_iter()
+                .filter(|finding| matches!(finding.location, Place::OpenTerm { .. }))
+                .collect();
+            assert_eq!(rules(&amount), vec![Rule::U1], "{amount:#?}");
+            assert!(
+                amount[0]
+                    .message
+                    .starts_with(&format!("the unit {unit} is not read on an amount")),
+                "{}",
+                amount[0].message
+            );
+        }
         // The unit RFC-055 drops is refused on a term as on a field.
         let euro = alone("type: number\ntype_spec:\n  unit: euro");
         assert!(
@@ -1644,6 +1709,49 @@ actions:
                 && finding.message.starts_with("the unit euro is not read")),
             "{euro:#?}"
         );
+    }
+
+    /// The finding refuses the rulework where it loads, not only in the
+    /// checker.
+    #[test]
+    fn u1_a_unit_on_an_open_term_that_is_no_number_refuses_the_load() {
+        let law = |term: &str| {
+            format!(
+                r#"
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.9.0/schema/v0.9.0/schema.json
+$id: wet
+regulatory_layer: WET
+publication_date: '2025-01-01'
+articles:
+  - number: '4'
+    text: t
+    machine_readable:
+      open_terms:
+        - id: termijn
+          {term}
+      execution:
+        output:
+          - name: x
+            type: number
+        actions:
+          - output: x
+            value: 1
+"#
+            )
+        };
+        let load = |term: &str| crate::service::LawExecutionService::new().load_law(&law(term));
+        for (term, named) in [("type: string", "a string"), ("type: amount", "an amount")] {
+            let err =
+                load(&format!("{term}\n          type_spec: {{unit: days}}")).expect_err(term);
+            let why = format!("[U1] the unit days is not read on {named}");
+            let sentence = err.to_string();
+            assert!(
+                sentence.contains(&why) && sentence.contains("open term 'termijn'"),
+                "{why}: {sentence}"
+            );
+        }
+        load("type: number\n          type_spec: {unit: days}").unwrap();
+        load("type: string").unwrap();
     }
 
     #[test]
