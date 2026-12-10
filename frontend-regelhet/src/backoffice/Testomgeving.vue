@@ -3,7 +3,9 @@
 // screen of the back office is open; the account menu opens them by hash.
 // Setting the clock is a sheet (`#klok`): the day every step runs on, which
 // lets a process run past a deadline without waiting for it; the server
-// refuses it outside test mode, and the field says so. Emptying the
+// refuses it outside test mode, and the field says so. A server whose clock
+// follows that of a linked server (`volgt`) is not set here: the sheet says
+// where it is set. Emptying the
 // test setup is a modal dialog (`#testomgeving-legen`), since it cannot be
 // undone; once done it reloads the work queue, which shows the setup empty,
 // since every screen still shows what was there.
@@ -98,7 +100,13 @@ const LEGEN_UITLEG =
             <nldd-spacer size="8"></nldd-spacer>
             <nldd-inline-dialog v-if="!klok && melding" icon="warning" icon-color="critical" text="De klok laadt niet" :supporting-text="melding"></nldd-inline-dialog>
             <template v-if="klok">
-              <nldd-inline-dialog v-if="!klok.bestuurbaar" icon="info" text="De klok volgt de echte datum" supporting-text="Alleen in de testmodus is de klok te zetten."></nldd-inline-dialog>
+              <nldd-inline-dialog
+                v-if="klok.volgt"
+                icon="info"
+                :text="`De klok volgt die van ${klok.volgt.cel_naam}`"
+                :supporting-text="`Deze server is gekoppeld met die van ${klok.volgt.cel_naam} en neemt daar de datum over. Het is nu ${longDate(klok.datum)}. Zet de klok in het systeem van ${klok.volgt.cel_naam}; dan geldt die dag voor beide.`"
+              ></nldd-inline-dialog>
+              <nldd-inline-dialog v-else-if="!klok.bestuurbaar" icon="info" text="De klok volgt de echte datum" supporting-text="Alleen in de testmodus is de klok te zetten."></nldd-inline-dialog>
               <template v-else>
                 <nldd-text><p>Elke stap in deze testomgeving krijgt deze dag als datum. Het is nu {{ longDate(klok.datum) }}.</p></nldd-text>
                 <nldd-spacer size="24"></nldd-spacer>

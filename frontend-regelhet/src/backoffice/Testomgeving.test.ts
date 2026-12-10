@@ -5,15 +5,18 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { describe, expect, it, vi } from 'vitest';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { huidigeKlok } from '../gedeeld/klok';
+import type { Klok } from '../gedeeld/types';
 import { submit } from '../testondersteuning/formulier';
 import Testomgeving from './Testomgeving.vue';
 
 const leegmaken = vi.fn(async () => ({ bestuurbaar: true, datum: '2026-10-13', modus: 'test' }));
 const klokZetten = vi.fn(async (datum: string) => ({ bestuurbaar: true, datum, modus: 'test' }));
 
+const klok = vi.fn(async (): Promise<Klok> => ({ bestuurbaar: true, datum: '2026-10-13', modus: 'test' }));
+
 vi.mock('./api', () => ({
   backofficeApi: {
-    klok: async () => ({ bestuurbaar: true, datum: '2026-10-13', modus: 'test' }),
+    klok: () => klok(),
     klokZetten: (datum: string) => klokZetten(datum),
     leegmaken: () => leegmaken(),
   },
@@ -42,6 +45,20 @@ describe('the tools of the test setup', () => {
     w.find('nldd-sheet').trigger('close');
     await flushPromises();
     expect(w.router.currentRoute.value.fullPath).toBe('/backoffice/kroniek');
+  });
+
+  it('says where the clock is set when it follows that of a linked server, and offers no field', async () => {
+    klok.mockResolvedValueOnce({
+      bestuurbaar: false,
+      datum: '2026-04-01',
+      modus: 'test',
+      volgt: { cel: 'gemeente', cel_naam: 'gemeente Voorbeeld' },
+    });
+    const w = await toon('#klok');
+    const melding = w.find('nldd-inline-dialog');
+    expect(melding.attributes('text')).toBe('De klok volgt die van gemeente Voorbeeld');
+    expect(melding.attributes('supporting-text')).toContain('Zet de klok in het systeem van gemeente Voorbeeld');
+    expect(w.find('nldd-date-field').exists()).toBe(false);
   });
 
   it("names the server's refusal of a date at the field, and takes the mark away once a date is accepted", async () => {

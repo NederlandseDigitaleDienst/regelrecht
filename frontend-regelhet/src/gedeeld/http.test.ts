@@ -4,7 +4,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@regelrecht/frontend-shared';
 import { foutTekst } from './http';
-import { NIET_BEREIKBAAR, TE_DRUK, TE_LANG, cookieSessie, reden } from './sessie';
+import { NIET_BEREIKBAAR, TE_DRUK, TE_LANG, cookieSessie, koppelingTekst, reden } from './sessie';
 
 const PAGINA = '<!DOCTYPE html><html><head><title>503 Service Unavailable</title></head><body><h1>Service Unavailable</h1></body></html>';
 
@@ -26,6 +26,20 @@ describe('the message of a failed call', () => {
     const vol = JSON.stringify({ fout: 'the server is computing as much as it may at once; try again in a moment' });
     expect(reden(vol, 503)).toBe(TE_DRUK);
     expect(TE_DRUK).toContain('blijft staan');
+  });
+
+  it('names the linked server that did not answer (503) or refused (502), not the server itself', () => {
+    const elders = JSON.stringify({
+      fout: "the server of 'keuringsdienst' does not answer; nothing was recorded, try again later",
+      koppeling: { cel: 'keuringsdienst', cel_naam: 'Keuringsdienst Voorbeeld' },
+    });
+    const tekst = reden(elders, 503);
+    expect(tekst).toBe(koppelingTekst('Keuringsdienst Voorbeeld', 503));
+    expect(tekst).toContain('De server van Keuringsdienst Voorbeeld is op dit moment niet bereikbaar');
+    expect(tekst).toContain('niets vastgelegd');
+    expect(tekst).not.toBe(TE_DRUK);
+    expect(reden(elders, 502)).toContain('weigerde een vraag van deze server');
+    expect(foutTekst(new ApiError(tekst, { status: 503, body: elders }))).toBe(tekst);
   });
 
   it('says the server took too long when the platform stopped waiting (504)', () => {

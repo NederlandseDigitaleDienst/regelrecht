@@ -636,6 +636,8 @@ export interface Klok {
   datum: string;
   modus: string;
   bestuurbaar: boolean;
+  /** The linked cell whose server's clock this one follows (`REGELHET_KLOK_VAN`): the day is set there. */
+  volgt?: { cel: string; cel_naam: string };
 }
 
 /** What an employee may do for the executor (`GET /api/ik`). */

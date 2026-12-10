@@ -35,6 +35,26 @@ export const TE_LANG =
   'De server deed te lang over dit verzoek, en de verbinding is verbroken. Wat u hebt ingevuld blijft staan; probeer het over een moment opnieuw.';
 
 /**
+ * What a screen says when the server of a linked cell, whose answer a step
+ * needed, did not give it (503) or refused the question (502): the server
+ * names that cell (`koppeling`). Nothing was recorded.
+ */
+export function koppelingTekst(celNaam: string, status?: number): string {
+  if (status === 502) {
+    return `De server van ${celNaam} weigerde een vraag van deze server. Er is niets vastgelegd; meld dit aan de beheerder.`;
+  }
+  return `De server van ${celNaam} is op dit moment niet bereikbaar. Er is niets vastgelegd; wat u hebt ingevuld blijft staan. Probeer het later opnieuw.`;
+}
+
+/** The linked cell an error answer names (`koppeling`), if any. */
+function koppelingVan(parsed: object): string | null {
+  if (!('koppeling' in parsed) || !parsed.koppeling || typeof parsed.koppeling !== 'object') return null;
+  const k = parsed.koppeling as Record<string, unknown>;
+  if (typeof k.cel_naam === 'string') return k.cel_naam;
+  return typeof k.cel === 'string' ? k.cel : null;
+}
+
+/**
  * The reason in an error answer of the server (`{ "fout": "<why>" }`), for a
  * screen to show. Any other body is never shown as it is: a 5xx is often an
  * HTML page of the platform in front of the server (a restart, a deploy),
@@ -43,13 +63,17 @@ export const TE_LANG =
  *
  * Two answers say what happened in words of their own. A 503 with a reason
  * is the server itself, too busy for one more request (`TE_DRUK`); a 503
- * without one is the platform, as any other page. A 504 is the platform that
+ * without one is the platform, as any other page. A 503 or 502 that names a
+ * linked cell (`koppeling`) is that cell's server, which did not answer or
+ * refused (`koppelingTekst`). A 504 is the platform that
  * stopped waiting for the server (`TE_LANG`).
  */
 export function reden(body: string, status?: number): string {
   try {
     const parsed: unknown = JSON.parse(body);
     if (parsed && typeof parsed === 'object' && 'fout' in parsed && typeof parsed.fout === 'string') {
+      const koppeling = koppelingVan(parsed);
+      if (koppeling) return koppelingTekst(koppeling, status);
       return status === 503 ? TE_DRUK : parsed.fout;
     }
   } catch {
