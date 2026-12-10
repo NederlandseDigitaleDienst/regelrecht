@@ -112,6 +112,7 @@ export const sidebar: Record<string, SidebarGroup[]> = {
         { text: 'Pipeline', link: '/components/pipeline' },
         { text: 'Harvester', link: '/components/harvester' },
         { text: 'RegelHet', link: '/components/regelhet' },
+        { text: 'RegelHet link', link: '/components/regelhet-koppeling' },
       ],
     },
     {
