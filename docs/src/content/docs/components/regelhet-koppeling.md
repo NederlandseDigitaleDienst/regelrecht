@@ -87,11 +87,20 @@ The answer is signed too, because it goes into a decision. The asking server che
 
 ## What the asked server checks
 
-A question that does not verify gets `401`. That covers a sender that is no peer, a signature that does not verify under the peer's key, an audience that is not this server's cell, an `iat` more than sixty seconds from the server's clock, an `exp` in the past or more than sixty seconds after `iat`, a token that carries `in_antwoord_op` (an answer sent back as a question), and a `jti` the server answered before. The server keeps each `jti` in memory until its `exp`, so a restart forgets them. That is safe because a question older than sixty seconds is refused anyway. It does assume one replica per cell: two replicas each keep their own list.
+A question that does not verify gets `401`. These are the checks:
+
+- the sender is a peer;
+- the signature verifies under that peer's key;
+- the audience is this server's cell;
+- `iat` lies within sixty seconds of the server's clock, and `exp` is not past and at most sixty seconds after `iat`;
+- the token carries no `in_antwoord_op`, so an answer cannot be sent back as a question;
+- the server has not seen the `jti` before, whether it answered that question or refused it.
+
+The server keeps each `jti` in memory until its `exp`, so a restart forgets them. That is safe because a question older than sixty seconds is refused anyway. It does assume one replica per cell: two replicas each keep their own list.
 
 A question that verifies is then checked for a ground, from the regelwerken the asked server loaded itself:
 
-- **`antwoord`**: a policy in force on `rekendatum` binds an open term to `naam`, the term names the asked cell as competent, and the policy is the asking cell's own or one the law gives the term to ([RFC-056](/rfcs/rfc-056)). The asking engine checks the same ground; the asked server does not rely on that. The ground is per answer, not per person: a cell with a ground may ask the answer about any `parameters`.
+- **`antwoord`**: a policy in force on `rekendatum` binds an open term to `naam`, and that term names the asked cell as competent. The policy must also be the asking cell's own, or one the law gives the term to ([RFC-056](/rfcs/rfc-056)). The asking engine checks the same ground; the asked server does not rely on that. The ground is per answer, not per person: a cell with a ground may ask the answer about any `parameters`.
 - **`vereist`**: some regelwerk in force today requires a fact of which the asking cell is the competent authority.
 - **`vastgelegd`**: every record asked after is one of the asking cell. A cell does not ask after another cell's records.
 

@@ -656,32 +656,125 @@ mod tests {
         })
     }
 
-    /// Whether the link refuses the claims after `change`, signed by `key`.
-    async fn refused(link: &Link, key: &SigningKey, change: impl FnOnce(&mut Value)) -> bool {
+    /// Why the link refuses the claims after `change`, signed by `key`;
+    /// empty when it takes them. Each call has a `jti` of its own, so no
+    /// refusal is a replay unless the test makes it one.
+    async fn refused(link: &Link, key: &SigningKey, change: impl FnOnce(&mut Value)) -> String {
+        static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(100);
         let mut c = claims();
+        c["jti"] = json!(
+            NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+                .to_string()
+        );
         change(&mut c);
-        link.verify_question(&key.sign(&c).unwrap()).await.is_err()
+        link.verify_question(&key.sign(&c).unwrap())
+            .await
+            .err()
+            .unwrap_or_default()
     }
 
     #[tokio::test]
     async fn a_question_is_refused_for_each_claim_that_is_off() {
         let peer = SigningKey::generate().unwrap();
         let link = link(&peer);
-        assert!(refused(&link, &peer, |c| c["aud"] = json!("rechtbank")).await);
-        assert!(refused(&link, &peer, |c| c["iss"] = json!("rechtbank")).await);
-        assert!(refused(&link, &peer, |c| c["iat"] = json!(now() - 3600)).await);
-        assert!(refused(&link, &peer, |c| c["exp"] = json!(now() - 1)).await);
-        assert!(refused(&link, &peer, |c| c["exp"] = json!(now() + 3600)).await);
-        assert!(
-            refused(&link, &peer, |c| {
-                c.as_object_mut().unwrap().remove("jti");
-            })
-            .await
+        let why = |reason: String, part: &str| assert!(reason.contains(part), "{reason}");
+        why(
+            refused(&link, &peer, |c| c["aud"] = json!("rechtbank")).await,
+            "`aud`",
         );
+        why(
+            refused(&link, &peer, |c| c["iss"] = json!("rechtbank")).await,
+            "no linked cell",
+        );
+        why(
+            refused(&link, &peer, |c| c["iat"] = json!(now() - 3600)).await,
+            "`iat`",
+        );
+        let late = |c: &mut Value| {
+            c["iat"] = json!(now() - 50);
+            c["exp"] = json!(now() - 1);
+        };
+        why(refused(&link, &peer, late).await, "`exp`");
+        why(
+            refused(&link, &peer, |c| c["exp"] = json!(now() + 3600)).await,
+            "`exp`",
+        );
+        let without = |c: &mut Value| {
+            c.as_object_mut().unwrap().remove("jti");
+        };
+        why(refused(&link, &peer, without).await, "`jti`");
         // Under another key than the pinned one, which is never read again
         // from the peer.
-        assert!(refused(&link, &SigningKey::generate().unwrap(), |_| {}).await);
-        assert!(!refused(&link, &peer, |c| c["jti"] = json!("2")).await);
+        why(
+            refused(&link, &SigningKey::generate().unwrap(), |_| {}).await,
+            "signature",
+        );
+        assert_eq!(refused(&link, &peer, |_| {}).await, "");
+    }
+
+    #[tokio::test]
+    async fn an_answer_is_taken_only_from_the_peer_for_the_question_asked() {
+        let peer = SigningKey::generate().unwrap();
+        let link = link(&peer);
+        let question = Question::Vereist {};
+        let reply = |change: &dyn Fn(&mut Value)| {
+            let iat = now();
+            let mut c = json!({
+                "iss": PEER, "aud": OWN, "jti": "a", "iat": iat, "exp": iat + 60,
+                "in_antwoord_op": "q", "antwoord": { "soort": "vereist", "feiten": [] },
+            });
+            change(&mut c);
+            peer.sign(&c).unwrap()
+        };
+        let read = |jws: String| {
+            let link = &link;
+            let question = &question;
+            async move { link.read_reply(PEER, "q", question, &jws).await }
+        };
+        assert!(read(reply(&|_| {})).await.is_ok());
+        let e = read(reply(&|c| c["in_antwoord_op"] = json!("other")))
+            .await
+            .unwrap_err();
+        assert!(e.contains("another question"), "{e}");
+        let e = read(reply(&|c| c["vraag"] = json!({ "soort": "vereist" })))
+            .await
+            .unwrap_err();
+        assert!(e.contains("another question"), "{e}");
+        let e = read(reply(&|c| {
+            c["antwoord"] = json!({ "soort": "vastgelegd", "feiten": [] })
+        }))
+        .await
+        .unwrap_err();
+        assert!(e.contains("not one to"), "{e}");
+        let e = link
+            .read_reply("rechtbank", "q", &question, &reply(&|_| {}))
+            .await
+            .unwrap_err();
+        assert!(e.contains("not of 'rechtbank'"), "{e}");
+    }
+
+    #[test]
+    fn a_peer_with_a_grant_is_reached_through_the_outway() {
+        let settings = LinkSettings {
+            peers: vec![PeerSetting {
+                cell: PEER.into(),
+                url: "https://outway.example.invalid".into(),
+                grant_hash: Some("grant-1".into()),
+                key: None,
+            }],
+            key: None,
+        };
+        let link = Link::open(&settings, OWN).unwrap().unwrap();
+        let peer = &link.peers[PEER];
+        let request = link
+            .to(peer, reqwest::Method::POST, QUESTIONS_PATH)
+            .build()
+            .unwrap();
+        assert_eq!(
+            request.url().as_str(),
+            "https://outway.example.invalid/koppeling/v1/vragen"
+        );
+        assert_eq!(request.headers()[GRANT_HASH_HEADER], "grant-1");
     }
 
     #[test]
@@ -706,7 +799,8 @@ mod tests {
     async fn an_answer_is_no_question() {
         let peer = SigningKey::generate().unwrap();
         let link = link(&peer);
-        assert!(refused(&link, &peer, |c| c["in_antwoord_op"] = json!("0")).await);
+        let reason = refused(&link, &peer, |c| c["in_antwoord_op"] = json!("0")).await;
+        assert!(reason.contains("an answer"), "{reason}");
     }
 
     #[tokio::test]

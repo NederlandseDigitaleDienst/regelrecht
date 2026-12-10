@@ -825,6 +825,11 @@ impl Service {
                         append.cell
                     )));
                 }
+                if read.is_empty() {
+                    return Err(ServiceError::Internal(
+                        "no cell of the case runs here".into(),
+                    ));
+                }
                 let local = read.remove(0);
                 append = CellAppend {
                     cell: local.cell,

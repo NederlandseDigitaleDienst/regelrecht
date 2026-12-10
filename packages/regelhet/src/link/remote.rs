@@ -196,7 +196,7 @@ impl OpenTermAnswerer for RemoteAnswerer<'_> {
         _service: &LawExecutionService,
         request: &AnswerRequest<'_>,
     ) -> regelrecht_engine::Result<Option<Answer>> {
-        let rekendatum = NaiveDate::parse_from_str(request.calculation_date, "%Y-%m-%d")
+        let calculation_date = NaiveDate::parse_from_str(request.calculation_date, "%Y-%m-%d")
             .map_err(|e| EngineError::InvalidDate(format!("{}: {e}", request.calculation_date)))?;
         let key: Asked = (
             request.name.to_string(),
@@ -210,7 +210,7 @@ impl OpenTermAnswerer for RemoteAnswerer<'_> {
         let question = Question::Antwoord {
             naam: request.name.to_string(),
             parameters: request.parameters.clone(),
-            rekendatum,
+            rekendatum: calculation_date,
             bekend_op: self.on,
             uitleg: request.trace,
         };
