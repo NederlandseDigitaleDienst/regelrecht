@@ -1,0 +1,102 @@
+---
+# De UI-beschrijving van de casus prijsplafond energie 2023, in de vorm van
+# packages/poc-chronolexografie/src/ui_spec.rs. Zij geldt alleen voor deze
+# casus.
+#
+# Twee schermen. Het eerste voert artikel 2.1 uit: welke aansluitingen
+# meetellen en hoeveel stroom en gas er in 2023 is geleverd, met als uitkomst
+# de hoeveelheid tot het volumeplafond. Het tweede voert artikel 5.2 uit en
+# krijgt die twee hoeveelheden mee (`fill`): het vraagt de contracttarieven
+# en rekent uit hoeveel de eindfactuur door het plafond lager is.
+elements:
+  - id: HULP
+    element: Hoeveel scheelde het prijsplafond op mijn energierekening over 2023?
+    assist:
+      intro: >-
+        In 2023 gold voor stroom en gas een maximumprijs tot een vaste
+        hoeveelheid per jaar. Eerst ziet u op hoeveel stroom en gas die
+        maximumprijs gold, daarna hoeveel lager uw eindafrekening daardoor
+        uitkwam. Deze invulhulp rekent met één afrekening over heel 2023 en
+        bewaart niets.
+      screens:
+        - id: verbruik
+          title: Uw aansluiting en uw verbruik
+          help: Welke aansluitingen meetellen, en hoeveel er in 2023 is geleverd.
+          article: subsidieregeling_bekostiging_plafond_energietarieven_kleinverbruikers_2023#2.1
+        - id: korting
+          title: Uw tarieven
+          help: >-
+            De tarieven uit uw contract. De hoeveelheden uit de vorige stap
+            staan al ingevuld.
+          article: subsidieregeling_bekostiging_plafond_energietarieven_kleinverbruikers_2023#5.2
+          fill:
+            geleverde_elektriciteit_tot_volumeplafond:
+              from: subsidieregeling_bekostiging_plafond_energietarieven_kleinverbruikers_2023#2.1#geleverde_elektriciteit_tot_volumeplafond
+            geleverd_gas_tot_volumeplafond:
+              from: subsidieregeling_bekostiging_plafond_energietarieven_kleinverbruikers_2023#2.1#geleverd_gas_tot_volumeplafond
+    fields:
+      - name: is_kleinverbruikaansluiting_elektriciteit
+        on_form:
+          subsidieregeling_bekostiging_plafond_energietarieven_kleinverbruikers_2023#2.1:
+            label: Is uw stroomaansluiting een gewone huisaansluiting, van ten hoogste 3 x 80 ampère?
+      - name: is_kleinverbruikaansluiting_gas
+        on_form:
+          subsidieregeling_bekostiging_plafond_energietarieven_kleinverbruikers_2023#2.1:
+            label: Is uw gasaansluiting een gewone huisaansluiting, van ten hoogste 40 m³ per uur?
+      - name: geleverde_elektriciteit
+        on_form:
+          subsidieregeling_bekostiging_plafond_energietarieven_kleinverbruikers_2023#2.1:
+            label: Hoeveel stroom kreeg u in 2023 geleverd, in kWh?
+            help: Trek af wat u met zonnepanelen terugleverde.
+      - name: geleverd_gas
+        on_form:
+          subsidieregeling_bekostiging_plafond_energietarieven_kleinverbruikers_2023#2.1:
+            label: Hoeveel gas kreeg u in 2023 geleverd, in m³?
+      - name: geleverde_elektriciteit_tot_volumeplafond
+        on_form:
+          subsidieregeling_bekostiging_plafond_energietarieven_kleinverbruikers_2023#2.1:
+            label: Stroom tegen de maximumprijs, in kWh
+          subsidieregeling_bekostiging_plafond_energietarieven_kleinverbruikers_2023#5.2:
+            label: Stroom tegen de maximumprijs, in kWh
+      - name: geleverd_gas_tot_volumeplafond
+        on_form:
+          subsidieregeling_bekostiging_plafond_energietarieven_kleinverbruikers_2023#2.1:
+            label: Gas tegen de maximumprijs, in m³
+          subsidieregeling_bekostiging_plafond_energietarieven_kleinverbruikers_2023#5.2:
+            label: Gas tegen de maximumprijs, in m³
+      - name: contractueel_leveringstarief_elektriciteit
+        on_form:
+          subsidieregeling_bekostiging_plafond_energietarieven_kleinverbruikers_2023#5.2:
+            label: Uw stroomprijs per kWh, in euro
+            help: >-
+              De prijs uit uw contract met btw, zonder energiebelasting. Voor
+              70 cent vult u 0,70 in.
+      - name: contractueel_leveringstarief_gas
+        on_form:
+          subsidieregeling_bekostiging_plafond_energietarieven_kleinverbruikers_2023#5.2:
+            label: Uw gasprijs per m³, in euro
+            help: De prijs uit uw contract met btw, zonder energiebelasting.
+      - name: prijsplafond_toegepast_elektriciteit
+        on_form:
+          subsidieregeling_bekostiging_plafond_energietarieven_kleinverbruikers_2023#5.2:
+            label: Maximumprijs voor stroom
+            when_true: Geldt
+            when_false: Geldt niet
+      - name: prijsplafond_toegepast_gas
+        on_form:
+          subsidieregeling_bekostiging_plafond_energietarieven_kleinverbruikers_2023#5.2:
+            label: Maximumprijs voor gas
+            when_true: Geldt
+            when_false: Geldt niet
+      - name: aanpassing_eindfactuur_elektriciteit
+        on_form:
+          subsidieregeling_bekostiging_plafond_energietarieven_kleinverbruikers_2023#5.2:
+            label: Lager door de maximumprijs voor stroom
+      - name: aanpassing_eindfactuur_gas
+        on_form:
+          subsidieregeling_bekostiging_plafond_energietarieven_kleinverbruikers_2023#5.2:
+            label: Lager door de maximumprijs voor gas
+      - name: aanpassing_eindfactuur
+        on_form:
+          subsidieregeling_bekostiging_plafond_energietarieven_kleinverbruikers_2023#5.2:
+            label: Samen lager op uw eindafrekening

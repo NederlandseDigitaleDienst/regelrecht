@@ -164,6 +164,7 @@ export const COMPONENTS = {
       'corpus/regulation/nl/ministeriele_regeling/regeling_gehandicaptenparkeerkaart/',
       'corpus/regulation/nl/ministeriele_regeling/regeling_vaststelling_schoolvakanties_20252030/',
       'corpus/regulation/nl/wet/wet_vermindering_afdracht_loonbelasting_en_premie_voor_de_volksverzekeringen/',
+      'corpus/regulation/nl/ministeriele_regeling/subsidieregeling_bekostiging_plafond_energietarieven_kleinverbruikers_2023/',
     ],
   },
   // RegelHet (packages/regelhet). The crate side follows from the graph: the

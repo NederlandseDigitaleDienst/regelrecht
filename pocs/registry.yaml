@@ -293,7 +293,7 @@ pocs:
       Een verkenning van een invulhulp: een paar schermen die elk de vragen
       van een artikel stellen, met de uitkomst van het ene scherm als
       antwoord in het volgende. Er wordt niets bewaard.
-    titel_intern: Invulhulpen voor de gehandicaptenparkeerkaart en de S&O-afdrachtvermindering
+    titel_intern: Invulhulpen voor de gehandicaptenparkeerkaart, de S&O-afdrachtvermindering en het prijsplafond energie 2023
     samenvatting_intern: >-
       Invulhulpen die de UI-beschrijving van een casus vastlegt (`assist`),
       met een keuze als de bron er meer heeft. De eerste vraagt de criteria
@@ -301,7 +301,12 @@ pocs:
       het aanvraagformulier van BABW artikel 49 in. De tweede bouwt een
       WBSO-check na: artikel 1 van de Wet vermindering afdracht loonbelasting
       en premie voor de volksverzekeringen zegt of bedrijf en werk meetellen,
-      artikel 23 rekent met die uitkomst de afdrachtvermindering uit. De wet
+      artikel 23 rekent met die uitkomst de afdrachtvermindering uit. De
+      derde rekent het prijsplafond voor stroom en gas over 2023 uit:
+      artikel 2.1 van de Subsidieregeling bekostiging plafond
+      energietarieven kleinverbruikers 2023 geeft de hoeveelheid tot het
+      volumeplafond, artikel 5.2 met die hoeveelheid het bedrag waarmee de
+      eindfactuur lager uitkwam. De wet
       bepaalt welke velden er zijn, de UI-beschrijving hoe ze heten. Dezelfde
       kern als de chronolexografie-poc, hetzelfde formulier als RegelHet.
     soort: statisch
@@ -309,13 +314,15 @@ pocs:
     # De bron die de app in de browser draait, staat in het manifest
     # corpus-poc/invulhulp/bron.yaml: de casus van de chronolexografie-poc, de
     # wetten uit het regelrecht-corpus en de UI-beschrijving van deze poc.
-    # De wet van de WBSO-casus staat alleen hier, dus die noemt het register
-    # zelf (deploy-filters.test.mjs houdt hem gelijk aan het filter).
+    # De regelwerken van de WBSO-casus en het prijsplafond staan alleen hier,
+    # dus die noemt het register zelf (deploy-filters.test.mjs houdt ze gelijk
+    # aan het filter).
     corpus:
       - corpus-poc/invulhulp
       - corpus/regulation/nl/wet/wet_vermindering_afdracht_loonbelasting_en_premie_voor_de_volksverzekeringen
+      - corpus/regulation/nl/ministeriele_regeling/subsidieregeling_bekostiging_plafond_energietarieven_kleinverbruikers_2023
     assistent: false
-    tags: [BABW, gehandicaptenparkeerkaart, WBSO, invulhulp]
+    tags: [BABW, gehandicaptenparkeerkaart, WBSO, prijsplafond, invulhulp]
     status: verkenning
     voorbehoud: >-
       Een eerste schets van invulhulpen. De gemeente en haar beleid zijn
@@ -323,7 +330,12 @@ pocs:
       van een arts, en er wordt geen aanvraag verstuurd. De WBSO-invulhulp is
       een proef op de wettekst en geen dienst van RVO: het bedrag is een
       schatting zonder rechtskracht. De echte WBSO-check staat op
-      https://www.rvo.nl/subsidies-financiering/wbso.
+      https://www.rvo.nl/subsidies-financiering/wbso. De invulhulp voor het
+      prijsplafond is een proef op de regeling en geen dienst van een
+      energieleverancier of de overheid. Het prijsplafond gold alleen in
+      2023 en wordt niet meer toegepast; het bedrag is een schatting met één
+      afrekening over heel dat jaar. De regeling zelf staat op
+      https://wetten.overheid.nl/BWBR0047628/2022-12-15.
 
   - slug: regels-op-een-plek
     titel: Regels op een plek

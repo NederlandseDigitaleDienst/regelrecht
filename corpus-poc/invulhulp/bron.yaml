@@ -1,11 +1,13 @@
 ---
-# Het manifest van de invulhulp-poc, met twee casussen. De eerste is die van
+# Het manifest van de invulhulp-poc, met drie casussen. De eerste is die van
 # de gehandicaptenparkeerkaart bij de fictieve gemeente Wilgendaal, dezelfde
 # casus als die van RegelHet (packages/regelhet/bron.yaml), zonder kopie; zij
 # toont de UI-beschrijving van de bron hieronder. De tweede is de
 # S&O-verklaring van de Wet vermindering afdracht, met haar eigen
-# UI-beschrijving in haar map. Links de plek in de bron, rechts het pad vanaf
-# `repo_root`, de root van de repository. De build leest dit manifest met de
+# UI-beschrijving in haar map, en de derde het prijsplafond voor energie in
+# 2023, ook met een eigen UI-beschrijving. Links de plek in de bron, rechts
+# het pad vanaf `repo_root`, de root van de repository. De build leest dit
+# manifest met de
 # code van de chronolexografie-poc
 # (packages/poc-chronolexografie/frontend/scripts/bron-dev.js), de tests met
 # die van het portaal (packages/corpus/src/source_manifest.rs).
@@ -25,3 +27,6 @@ directories:
   casussen/s_en_o_verklaring: corpus-poc/invulhulp/casussen/s_en_o_verklaring
   regulation/nl/wet/wet_vermindering_afdracht_loonbelasting_en_premie_voor_de_volksverzekeringen: corpus/regulation/nl/wet/wet_vermindering_afdracht_loonbelasting_en_premie_voor_de_volksverzekeringen
   cells/minister_economische_zaken: corpus-poc/invulhulp/cells/minister_economische_zaken
+  casussen/prijsplafond_energie.yaml: corpus-poc/invulhulp/casussen/prijsplafond_energie.yaml
+  casussen/prijsplafond_energie: corpus-poc/invulhulp/casussen/prijsplafond_energie
+  regulation/nl/ministeriele_regeling/subsidieregeling_bekostiging_plafond_energietarieven_kleinverbruikers_2023: corpus/regulation/nl/ministeriele_regeling/subsidieregeling_bekostiging_plafond_energietarieven_kleinverbruikers_2023
