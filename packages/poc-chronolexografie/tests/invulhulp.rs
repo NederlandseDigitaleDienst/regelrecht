@@ -334,3 +334,46 @@ fn a_value_given_for_an_input_no_screen_binds_does_not_stand_for_it() {
     assert_eq!(bedrag["waarde"], Value::Null, "{uit}");
     assert!(bedrag["fout"].is_string(), "{uit}");
 }
+
+const ZORGTOESLAG: &str = "zorgtoeslag";
+
+#[test]
+fn an_input_a_screen_asks_is_a_field_and_its_value_stands_for_its_source() {
+    let (alle, stand) = laden(None);
+    assert!(stand.fouten.is_empty(), "{stand:?}");
+    let mut spel = Spel::met_bronnen(alle, vec![stand]);
+    spel.kiezen(ZORGTOESLAG).unwrap();
+    let d = NaiveDate::from_ymd_opt(2026, 6, 1).unwrap();
+    let vormen = spel.vormen(d).unwrap();
+    let toeslag = &vormen["invulhulpen"][0]["schermen"][1];
+    let velden: Vec<(&str, bool)> = toeslag["velden"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| (v["naam"].as_str().unwrap(), v["invoer"] == true))
+        .collect();
+    // Asked inputs are fields to fill in, the bound one is known, and the
+    // parameter with a fixed value is no field at all.
+    assert!(
+        velden.contains(&("heeft_toeslagpartner", false)),
+        "{velden:?}"
+    );
+    assert!(velden.contains(&("toetsingsinkomen", true)), "{velden:?}");
+    assert!(!velden.iter().any(|(n, _)| *n == "bsn"), "{velden:?}");
+    // A toetsingsinkomen of 30.000 euro for someone without a partner. The
+    // partner's income is asked and left empty, so it is never looked up.
+    let uit = spel
+        .invullen(
+            "wet_op_de_zorgtoeslag#2",
+            &map(json!({
+                "toetsingsinkomen": 3000000,
+                "is_verzekerde": true,
+                "heeft_toeslagpartner": false,
+                "vermogen_onder_grens": true,
+            })),
+            d,
+        )
+        .unwrap();
+    assert_eq!(uit["heeft_recht_op_zorgtoeslag"]["waarde"], true, "{uit}");
+    assert_eq!(uit["hoogte_zorgtoeslag"]["waarde"], json!(133084), "{uit}");
+}

@@ -34,14 +34,27 @@
 //! article of the source must be the article of an earlier screen with
 //! `article`. A submission screen has no output to give.
 //!
+//! `fill: {<field>: {value: <value>}}` gives a field a value the UI spec
+//! fixes: the screen does not show it, and the value goes with every
+//! execution. It is for a parameter that only says whose data the law looks
+//! up, where the invulhulp asks or binds every input that would look it up.
+//!
+//! `ask: [<input>, ...]` makes the screen ask inputs of its article instead of
+//! having the law derive them: someone who works out what the law says for
+//! them states those facts themselves. An asked input is a field like a
+//! parameter, and its value stands for its source; an asked input that may be
+//! empty and is left empty is passed as empty, never looked up.
+//!
 //! An invulhulp records nothing: what a screen gives is no legal fact in a
 //! chronicle, only an answer on the screen.
 //!
 //! Refused: an unknown key, a screen without an `id` or with an `id` twice, a
 //! screen with both or neither of `article` and `submission`, an article that
-//! is no `<regelwerk>#<article>`, a source that is no
-//! `<regelwerk>#<article>#<output>` or that no earlier screen gives, two
-//! screens that execute one article, and two invulhulpen under one id.
+//! is no `<regelwerk>#<article>`, a `fill` with both or neither of `from`
+//! and `value`, a source that is no `<regelwerk>#<article>#<output>` or that
+//! no earlier screen gives, `ask` on a submission screen or naming a field
+//! that `fill` gives, two screens that execute one article, and two
+//! invulhulpen under one id.
 //! Whether the article has those parameters and outputs, the law says:
 //! loading a source checks it
 //! ([`crate::kern::invulhulpen_zonder_grond`]).
@@ -82,6 +95,14 @@ pub struct Invulscherm {
     /// (`fill`), as `<regelwerk>#<article>#<output>`.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub koppelingen: BTreeMap<String, String>,
+    /// Per field of the screen, the value the UI spec fixes for it
+    /// (`fill: {value}`).
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub vast: BTreeMap<String, serde_json::Value>,
+    /// The inputs of the article the screen asks instead of deriving them
+    /// (`ask`).
+    #[serde(skip_serializing_if = "BTreeSet::is_empty")]
+    pub gevraagd: BTreeSet<String>,
 }
 
 impl Invulscherm {
@@ -125,14 +146,17 @@ struct Screen {
     submission: Option<String>,
     #[serde(default)]
     fill: BTreeMap<String, Fill>,
+    #[serde(default)]
+    ask: Vec<String>,
 }
 
-/// Where a field of a screen takes its value from (`fill`). Only `from`:
-/// an invulhulp knows no other filling.
+/// Where a field of a screen takes its value from (`fill`): an output of an
+/// earlier screen (`from`) or a value the UI spec fixes (`value`).
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Fill {
-    from: String,
+    from: Option<String>,
+    value: Option<serde_json::Value>,
 }
 
 /// Every invulhulp among `elements`, in their order.
@@ -191,7 +215,27 @@ fn schermen(naam: &str, screens: Vec<Screen>) -> Result<Vec<Invulscherm>, String
             }
         };
         let mut koppelingen = BTreeMap::new();
-        for (veld, Fill { from }) in screen.fill {
+        let mut vast = BTreeMap::new();
+        for (veld, fill) in screen.fill {
+            let from = match fill {
+                Fill {
+                    from: Some(from),
+                    value: None,
+                } => from,
+                Fill {
+                    from: None,
+                    value: Some(value),
+                } => {
+                    vast.insert(veld, value);
+                    continue;
+                }
+                _ => {
+                    return Err(format!(
+                        "the UI spec: {waar} fills '{veld}' with one of `from` (an output of an \
+                         earlier screen) and `value` (a fixed value)"
+                    ));
+                }
+            };
             let bron = from
                 .rsplit_once('#')
                 .filter(|(a, o)| a.contains('#') && !o.is_empty())
@@ -212,6 +256,7 @@ fn schermen(naam: &str, screens: Vec<Screen>) -> Result<Vec<Invulscherm>, String
         }
         // A source names an article, so two screens on one article would
         // leave it unclear whose answer a later screen reads.
+        let gevraagd = gevraagd(&waar, &soort, screen.ask, &koppelingen, &vast)?;
         if let Schermsoort::Artikel(a) = &soort
             && !uitgevoerd.insert(a.clone())
         {
@@ -225,7 +270,36 @@ fn schermen(naam: &str, screens: Vec<Screen>) -> Result<Vec<Invulscherm>, String
             help: screen.help,
             soort,
             koppelingen,
+            vast,
+            gevraagd,
         });
+    }
+    Ok(uit)
+}
+
+/// The inputs the screen `waar` asks (`ask`): only of an article to execute,
+/// and none that `fill` already gives.
+fn gevraagd(
+    waar: &str,
+    soort: &Schermsoort,
+    ask: Vec<String>,
+    koppelingen: &BTreeMap<String, String>,
+    vast: &BTreeMap<String, serde_json::Value>,
+) -> Result<BTreeSet<String>, String> {
+    if !ask.is_empty() && matches!(soort, Schermsoort::Indiening(_)) {
+        return Err(format!(
+            "the UI spec: {waar} is a form and asks what the submission asks; `ask` is for a \
+             screen with `article`"
+        ));
+    }
+    let mut uit = BTreeSet::new();
+    for veld in ask {
+        if koppelingen.contains_key(&veld) || vast.contains_key(&veld) {
+            return Err(format!(
+                "the UI spec: {waar} both asks '{veld}' and fills it"
+            ));
+        }
+        uit.insert(veld);
     }
     Ok(uit)
 }
@@ -440,5 +514,68 @@ mod tests {
             "unknown field `by`",
         );
         geweigerd("      intro: Alleen een aanhef.\n", "has no `screens`");
+    }
+
+    #[test]
+    fn reads_asked_inputs_and_fixed_values() {
+        let hulpen = invulhulpen(
+            "      screens:
+        - id: eerst
+          article: regeling_x#1
+          fill:
+            bsn: {value: invulhulp}
+          ask: [inkomen]
+",
+        );
+        let Ok([hulp]) = hulpen.as_deref() else {
+            panic!("one invulhulp expected: {hulpen:?}");
+        };
+        let scherm = &hulp.schermen[0];
+        assert_eq!(scherm.gevraagd, BTreeSet::from(["inkomen".to_string()]));
+        assert_eq!(
+            scherm.vast.get("bsn"),
+            Some(&serde_json::json!("invulhulp"))
+        );
+        assert!(scherm.koppelingen.is_empty());
+    }
+
+    #[test]
+    fn refuses_a_fill_with_both_or_neither_and_asking_what_is_filled() {
+        geweigerd(
+            "      screens:
+        - id: eerst
+          article: regeling_x#1
+          fill:
+            a: {value: 1, from: regeling_x#1#b}
+",
+            "one of `from`",
+        );
+        geweigerd(
+            "      screens:
+        - id: eerst
+          article: regeling_x#1
+          fill:
+            a: {}
+",
+            "one of `from`",
+        );
+        geweigerd(
+            "      screens:
+        - id: eerst
+          article: regeling_x#1
+          fill:
+            a: {value: 1}
+          ask: [a]
+",
+            "both asks 'a' and fills it",
+        );
+        geweigerd(
+            "      screens:
+        - id: eerst
+          submission: besluit_y#49
+          ask: [a]
+",
+            "`ask` is for a screen with `article`",
+        );
     }
 }

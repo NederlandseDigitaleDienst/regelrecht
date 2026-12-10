@@ -293,7 +293,7 @@ pocs:
       Een verkenning van een invulhulp: een paar schermen die elk de vragen
       van een artikel stellen, met de uitkomst van het ene scherm als
       antwoord in het volgende. Er wordt niets bewaard.
-    titel_intern: Invulhulpen voor de gehandicaptenparkeerkaart, de S&O-afdrachtvermindering en het prijsplafond energie 2023
+    titel_intern: Invulhulpen voor parkeerkaart, S&O-afdrachtvermindering, prijsplafond energie 2023 en zorgtoeslag
     samenvatting_intern: >-
       Invulhulpen die de UI-beschrijving van een casus vastlegt (`assist`),
       met een keuze als de bron er meer heeft. De eerste vraagt de criteria
@@ -306,7 +306,10 @@ pocs:
       artikel 2.1 van de Subsidieregeling bekostiging plafond
       energietarieven kleinverbruikers 2023 geeft de hoeveelheid tot het
       volumeplafond, artikel 5.2 met die hoeveelheid het bedrag waarmee de
-      eindfactuur lager uitkwam. De wet
+      eindfactuur lager uitkwam. De vierde rekent de zorgtoeslag uit:
+      artikel 8 van de Awir het toetsingsinkomen, artikel 2 van de Wet op de
+      zorgtoeslag met dat inkomen de toeslag per jaar, artikel 22 van de Awir
+      het bedrag per maand. De wet
       bepaalt welke velden er zijn, de UI-beschrijving hoe ze heten. Dezelfde
       kern als de chronolexografie-poc, hetzelfde formulier als RegelHet.
     soort: statisch
@@ -314,15 +317,25 @@ pocs:
     # De bron die de app in de browser draait, staat in het manifest
     # corpus-poc/invulhulp/bron.yaml: de casus van de chronolexografie-poc, de
     # wetten uit het regelrecht-corpus en de UI-beschrijving van deze poc.
-    # De regelwerken van de WBSO-casus en het prijsplafond staan alleen hier,
+    # De regelwerken van de WBSO-casus, het prijsplafond en de zorgtoeslag
+    # staan alleen hier,
     # dus die noemt het register zelf (deploy-filters.test.mjs houdt ze gelijk
     # aan het filter).
     corpus:
       - corpus-poc/invulhulp
       - corpus/regulation/nl/wet/wet_vermindering_afdracht_loonbelasting_en_premie_voor_de_volksverzekeringen
       - corpus/regulation/nl/ministeriele_regeling/subsidieregeling_bekostiging_plafond_energietarieven_kleinverbruikers_2023
+      - corpus/regulation/nl/wet/wet_op_de_zorgtoeslag
+      - corpus/regulation/nl/ministeriele_regeling/regeling_standaardpremie
+      - corpus/regulation/nl/wet/algemene_wet_inkomensafhankelijke_regelingen
+      - corpus/regulation/nl/wet/wet_inkomstenbelasting_2001
+      - corpus/regulation/nl/wet/zorgverzekeringswet
+      - corpus/regulation/nl/wet/algemene_wet_inzake_rijksbelastingen
+      - corpus/regulation/nl/wet/wet_basisregistratie_personen
+      - corpus/regulation/nl/wet/penitentiaire_beginselenwet
+      - corpus/regulation/nl/wet/wet_forensische_zorg
     assistent: false
-    tags: [BABW, gehandicaptenparkeerkaart, WBSO, prijsplafond, invulhulp]
+    tags: [BABW, gehandicaptenparkeerkaart, WBSO, prijsplafond, zorgtoeslag, invulhulp]
     status: verkenning
     voorbehoud: >-
       Een eerste schets van invulhulpen. De gemeente en haar beleid zijn
@@ -335,7 +348,11 @@ pocs:
       energieleverancier of de overheid. Het prijsplafond gold alleen in
       2023 en wordt niet meer toegepast; het bedrag is een schatting met één
       afrekening over heel dat jaar. De regeling zelf staat op
-      https://wetten.overheid.nl/BWBR0047628/2022-12-15.
+      https://wetten.overheid.nl/BWBR0047628/2022-12-15. De invulhulp voor de
+      zorgtoeslag is geen proefberekening van Toeslagen: zij rekent met de
+      bedragen van 2025 uit wat u zelf invult, zonder de afronding en de
+      ondergrens van de Awir. De echte proefberekening staat op
+      https://www.belastingdienst.nl/wps/wcm/connect/nl/toeslagen/content/hulpmiddel-proefberekening-toeslagen.
 
   - slug: regels-op-een-plek
     titel: Regels op een plek

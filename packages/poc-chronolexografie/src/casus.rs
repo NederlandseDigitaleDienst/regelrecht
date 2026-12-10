@@ -19,8 +19,8 @@ use chrono::NaiveDate;
 use regelrecht_cel::{Cell, Error, Files, identity};
 use regelrecht_engine::{LawLoad, names_or_absent};
 use regelrecht_law_model::{
-    Article, ArticleBasedLaw, AuthorityType, CompetentAuthority, HookFilter, NamedAuthority,
-    ProcedureDefinition, RegulatoryLayer,
+    ActionValue, Article, ArticleBasedLaw, AuthorityType, CompetentAuthority, HookFilter,
+    NamedAuthority, ProcedureDefinition, RegulatoryLayer, Value as LawValue,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -1902,8 +1902,9 @@ fn past(filter: &HookFilter, id: &str, a: &Article) -> bool {
 }
 
 /// Who decides under `article` of `law`: the authority the article names,
-/// else the holder of the rulework (RFC-002). A reference (`#...`) names no
-/// one by itself; on an article the loader refuses a list (RFC-051).
+/// else the holder of the rulework (RFC-002). A reference (`#...`) names
+/// the fixed text an action of the law gives that output ([`vaste_uitvoer`]);
+/// on an article the loader refuses a list (RFC-051).
 fn bevoegd(law: &ArticleBasedLaw, article: &str) -> Option<NamedAuthority> {
     let a = law.articles.iter().find(|a| a.number == article)?;
     match a
@@ -1913,12 +1914,36 @@ fn bevoegd(law: &ArticleBasedLaw, article: &str) -> Option<NamedAuthority> {
         .or(law.competent_authority.as_ref())?
     {
         CompetentAuthority::Structured(one) => Some(one.clone()),
-        CompetentAuthority::String(s) if !s.starts_with('#') => Some(NamedAuthority {
-            name: s.clone(),
-            authority_type: None,
-        }),
-        CompetentAuthority::String(_) | CompetentAuthority::List(_) => None,
+        CompetentAuthority::String(s) => {
+            let name = match s.strip_prefix('#') {
+                Some(output) => vaste_uitvoer(law, output)?,
+                None => s.clone(),
+            };
+            Some(NamedAuthority {
+                name,
+                authority_type: None,
+            })
+        }
+        CompetentAuthority::List(_) => None,
     }
+}
+
+/// The text an action of `law` gives the output `output` as a literal, such
+/// as `bevoegd_gezag: Dienst Toeslagen`: what `#bevoegd_gezag` as the
+/// competent authority of a law points at. Nothing when no action gives it a
+/// fixed text.
+fn vaste_uitvoer(law: &ArticleBasedLaw, output: &str) -> Option<String> {
+    law.articles
+        .iter()
+        .filter_map(|a| a.machine_readable.as_ref()?.execution.as_ref())
+        .flat_map(|e| e.actions.iter().flatten())
+        .filter(|a| a.output.as_deref() == Some(output))
+        .find_map(|a| match &a.value {
+            Some(ActionValue::Literal(LawValue::String(t))) if !t.starts_with('$') => {
+                Some(t.clone())
+            }
+            _ => None,
+        })
 }
 
 /// Who decides under `article` of `law` ([`bevoegd`]), as the app names it:

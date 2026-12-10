@@ -19,10 +19,12 @@ use crate::ui_spec::{Invulscherm, Schermsoort};
 use regelrecht_cel::{Error, shape};
 
 /// The parameters of `art`, the article `artikel`, as every form shows a
-/// field ([`veld`]), with what the law says of each.
-fn parameters(art: &Article, artikel: &str) -> Vec<Value> {
+/// field ([`veld`]), with what the law says of each; not one the screen `s`
+/// gives a fixed value (`fill: {value}`).
+fn parameters(art: &Article, artikel: &str, s: &Invulscherm) -> Vec<Value> {
     art.get_parameters()
         .iter()
+        .filter(|p| !s.vast.contains_key(&p.name))
         .map(|p| {
             let mut v = veld(&shape::Field::of(p, artikel.to_string()));
             v["beschrijving"] = json!(p.description);
@@ -32,22 +34,28 @@ fn parameters(art: &Article, artikel: &str) -> Vec<Value> {
 }
 
 /// The inputs of `art`, the article `artikel`, that the screen `s` binds to
-/// an earlier screen (`fill`), each as a field: the law derives such a value
-/// elsewhere, and a value passed under an input's name stands for its
-/// source, so the screen takes it from the earlier screen instead of asking
-/// it. Marked `invoer`.
-fn gebonden_invoer(art: &Article, artikel: &str, s: &Invulscherm) -> Vec<Value> {
+/// an earlier screen (`fill`) or asks (`ask`), each as a field: the law
+/// derives such a value elsewhere, and a value passed under an input's name
+/// stands for its source, so the screen takes it from the earlier screen or
+/// from whoever fills it in instead of looking it up. A bound one is marked
+/// `invoer`.
+fn invoer_velden(art: &Article, artikel: &str, s: &Invulscherm) -> Vec<Value> {
     art.get_inputs()
         .iter()
-        .filter(|i| s.koppelingen.contains_key(&i.name))
-        .map(|i| {
-            json!({
-                "naam": i.name,
-                "type": i.input_type,
-                "mag_leeg": i.is_nullable(),
-                "basis": artikel,
-                "beschrijving": i.description,
-                "invoer": true,
+        .filter_map(|i| {
+            let gebonden = s.koppelingen.contains_key(&i.name);
+            (gebonden || s.gevraagd.contains(&i.name)).then(|| {
+                let mut veld = json!({
+                    "naam": i.name,
+                    "type": i.input_type,
+                    "mag_leeg": i.is_nullable(),
+                    "basis": artikel,
+                    "beschrijving": i.description,
+                });
+                if gebonden {
+                    veld["invoer"] = json!(true);
+                }
+                veld
             })
         })
         .collect()
@@ -76,8 +84,8 @@ fn scherm(corpus: &Corpus, service: &LawExecutionService, s: &Invulscherm, on: N
     let velden = match &s.soort {
         Schermsoort::Artikel(_) => bron_artikel(service, artikel, on).map(|art| {
             uit["uitvoer"] = json!(uitvoer(art));
-            let mut velden = parameters(art, artikel);
-            velden.extend(gebonden_invoer(art, artikel, s));
+            let mut velden = parameters(art, artikel, s);
+            velden.extend(invoer_velden(art, artikel, s));
             velden
         }),
         Schermsoort::Indiening(_)
@@ -154,6 +162,26 @@ pub fn invulhulpen_zonder_grond(corpus: &Corpus, on: NaiveDate) -> Result<Vec<St
                 .flatten()
                 .filter_map(|v| v["naam"].as_str())
                 .collect();
+            if let Ok(art) = bron_artikel(service, s.artikel(), on) {
+                for veld in &s.gevraagd {
+                    if !art.get_inputs().iter().any(|i| &i.name == veld) {
+                        uit.push(format!(
+                            "{waar}: `ask` names '{veld}', which is no input of {}",
+                            s.artikel()
+                        ));
+                    }
+                }
+                for veld in s.vast.keys() {
+                    let van_artikel = art.get_parameters().iter().any(|p| &p.name == veld)
+                        || art.get_inputs().iter().any(|i| &i.name == veld);
+                    if !van_artikel {
+                        uit.push(format!(
+                            "{waar}: `fill` fixes '{veld}', which {} does not have",
+                            s.artikel()
+                        ));
+                    }
+                }
+            }
             for (veld, bron) in &s.koppelingen {
                 if !velden.contains(&veld.as_str()) {
                     uit.push(format!(
@@ -204,17 +232,32 @@ pub fn invullen(
     }
     let service = corpus.service()?;
     let art = bron_artikel(service, artikel, on).map_err(Error::Refused)?;
-    // The inputs a screen executing this article binds to an earlier screen:
-    // their value stands for their source, and no other field's does. The set
-    // spans every invulhulp of the case: two that bind different inputs of
-    // one article would each accept the other's.
-    let gebonden: BTreeSet<String> = corpus
+    let schermen: Vec<&Invulscherm> = corpus
         .ui_spec
         .invulhulpen
         .iter()
         .flat_map(|h| &h.schermen)
         .filter(|s| s.soort == Schermsoort::Artikel(artikel.to_string()))
-        .flat_map(|s| s.koppelingen.keys())
+        .collect();
+    let mut velden = velden.clone();
+    for s in &schermen {
+        for (veld, waarde) in &s.vast {
+            velden.insert(veld.clone(), waarde.clone());
+        }
+        // An asked input left empty is empty, not looked up.
+        for i in art.get_inputs() {
+            if s.gevraagd.contains(&i.name) && i.is_nullable() {
+                velden.entry(i.name.clone()).or_insert(Value::Null);
+            }
+        }
+    }
+    // The inputs a screen executing this article binds to an earlier screen,
+    // asks or fixes: their value stands for their source, and no other
+    // field's does. The set spans every invulhulp of the case: two that bind
+    // different inputs of one article would each accept the other's.
+    let gebonden: BTreeSet<String> = schermen
+        .iter()
+        .flat_map(|s| s.koppelingen.keys().chain(&s.gevraagd).chain(s.vast.keys()))
         .filter(|veld| art.get_inputs().iter().any(|i| &i.name == *veld))
         .cloned()
         .collect();
@@ -223,6 +266,6 @@ pub fn invullen(
         .iter()
         .map(|o| (o.name.clone(), format!("{artikel}#{}", o.name)));
     Ok(Value::Object(uit_bronnen(
-        service, cellen, bronnen, velden, &gebonden, on,
+        service, cellen, bronnen, &velden, &gebonden, on,
     )?))
 }

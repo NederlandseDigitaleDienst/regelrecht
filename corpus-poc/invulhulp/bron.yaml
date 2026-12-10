@@ -1,14 +1,14 @@
 ---
-# Het manifest van de invulhulp-poc, met drie casussen. De eerste is die van
+# Het manifest van de invulhulp-poc, met vier casussen. De eerste is die van
 # de gehandicaptenparkeerkaart bij de fictieve gemeente Wilgendaal, dezelfde
 # casus als die van RegelHet (packages/regelhet/bron.yaml), zonder kopie; zij
 # toont de UI-beschrijving van de bron hieronder. De tweede is de
 # S&O-verklaring van de Wet vermindering afdracht, met haar eigen
 # UI-beschrijving in haar map, en de derde het prijsplafond voor energie in
-# 2023, ook met een eigen UI-beschrijving. Links de plek in de bron, rechts
-# het pad vanaf `repo_root`, de root van de repository. De build leest dit
-# manifest met de
-# code van de chronolexografie-poc
+# 2023 en de vierde de zorgtoeslag, elk met een eigen UI-beschrijving. Links
+# de plek in de bron, rechts het pad vanaf `repo_root`, de root van de
+# repository. De build leest dit manifest met de code van de
+# chronolexografie-poc
 # (packages/poc-chronolexografie/frontend/scripts/bron-dev.js), de tests met
 # die van het portaal (packages/corpus/src/source_manifest.rs).
 repo_root: ../..
@@ -30,3 +30,15 @@ directories:
   casussen/prijsplafond_energie.yaml: corpus-poc/invulhulp/casussen/prijsplafond_energie.yaml
   casussen/prijsplafond_energie: corpus-poc/invulhulp/casussen/prijsplafond_energie
   regulation/nl/ministeriele_regeling/subsidieregeling_bekostiging_plafond_energietarieven_kleinverbruikers_2023: corpus/regulation/nl/ministeriele_regeling/subsidieregeling_bekostiging_plafond_energietarieven_kleinverbruikers_2023
+  casussen/zorgtoeslag.yaml: corpus-poc/invulhulp/casussen/zorgtoeslag.yaml
+  casussen/zorgtoeslag: corpus-poc/invulhulp/casussen/zorgtoeslag
+  cells/belastingdienst_toeslagen: corpus-poc/invulhulp/cells/belastingdienst_toeslagen
+  regulation/nl/wet/wet_op_de_zorgtoeslag: corpus/regulation/nl/wet/wet_op_de_zorgtoeslag
+  regulation/nl/ministeriele_regeling/regeling_standaardpremie: corpus/regulation/nl/ministeriele_regeling/regeling_standaardpremie
+  regulation/nl/wet/algemene_wet_inkomensafhankelijke_regelingen: corpus/regulation/nl/wet/algemene_wet_inkomensafhankelijke_regelingen
+  regulation/nl/wet/wet_inkomstenbelasting_2001: corpus/regulation/nl/wet/wet_inkomstenbelasting_2001
+  regulation/nl/wet/zorgverzekeringswet: corpus/regulation/nl/wet/zorgverzekeringswet
+  regulation/nl/wet/algemene_wet_inzake_rijksbelastingen: corpus/regulation/nl/wet/algemene_wet_inzake_rijksbelastingen
+  regulation/nl/wet/wet_basisregistratie_personen: corpus/regulation/nl/wet/wet_basisregistratie_personen
+  regulation/nl/wet/penitentiaire_beginselenwet: corpus/regulation/nl/wet/penitentiaire_beginselenwet
+  regulation/nl/wet/wet_forensische_zorg: corpus/regulation/nl/wet/wet_forensische_zorg

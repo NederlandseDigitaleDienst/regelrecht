@@ -1,0 +1,116 @@
+---
+# De UI-beschrijving van de casus zorgtoeslag, in de vorm van
+# packages/poc-chronolexografie/src/ui_spec.rs. Zij geldt alleen voor deze
+# casus.
+#
+# Drie schermen. Het eerste voert artikel 8 van de Algemene wet
+# inkomensafhankelijke regelingen uit: het toetsingsinkomen. Het tweede voert
+# artikel 2 van de Wet op de zorgtoeslag uit en krijgt dat toetsingsinkomen
+# mee (`fill`); de partner, het partnerinkomen, de verzekering en het
+# vermogen vraagt het zelf (`ask`), omdat de wet die anders in registraties
+# opzoekt. Het derde voert artikel 22 van de Awir uit met de zorgtoeslag als
+# voorschot: het bedrag per maand.
+#
+# `bsn` krijgt een vaste waarde: de wet gebruikt het burgerservicenummer
+# alleen om gegevens op te zoeken, en die vraagt of bindt de invulhulp hier
+# allemaal. Het is geen burgerservicenummer.
+elements:
+  - id: HULP
+    element: Hoeveel zorgtoeslag kan ik krijgen?
+    assist:
+      intro: >-
+        Een schatting van de zorgtoeslag over 2025 uit wat u zelf invult:
+        eerst uw inkomen, dan uw situatie en wat de wet daarmee uitrekent,
+        en tot slot het bedrag per maand. Deze invulhulp bewaart niets.
+      screens:
+        - id: inkomen
+          title: Uw inkomen
+          help: Het inkomen waarmee de zorgtoeslag wordt berekend.
+          article: algemene_wet_inkomensafhankelijke_regelingen#8
+          fill:
+            bsn: {value: invulhulp}
+          ask:
+            - inkomensgegeven
+            - niet_in_nederland_belastbaar_inkomen
+        - id: toeslag
+          title: Uw situatie
+          help: >-
+            Of u een partner heeft, en wat verder meetelt. Uw inkomen uit de
+            vorige stap staat al ingevuld.
+          article: wet_op_de_zorgtoeslag#2
+          fill:
+            bsn: {value: invulhulp}
+            toetsingsinkomen:
+              from: algemene_wet_inkomensafhankelijke_regelingen#8#toetsingsinkomen
+          ask:
+            - is_verzekerde
+            - heeft_toeslagpartner
+            - toetsingsinkomen_toeslagpartner
+            - vermogen_onder_grens
+        - id: maand
+          title: Per maand
+          help: Wat de zorgtoeslag per maand is, als hij vooraf wordt toegekend.
+          article: algemene_wet_inkomensafhankelijke_regelingen#22
+          fill:
+            voorschot:
+              from: wet_op_de_zorgtoeslag#2#hoogte_zorgtoeslag
+    fields:
+      - name: inkomensgegeven
+        on_form:
+          algemene_wet_inkomensafhankelijke_regelingen#8:
+            label: Uw inkomen in 2025, in centen
+            help: >-
+              Uw verzamelinkomen, of zonder aanslag inkomstenbelasting uw
+              belastbaar loon. Voor € 30.000 vult u 3000000 in.
+      - name: niet_in_nederland_belastbaar_inkomen
+        on_form:
+          algemene_wet_inkomensafhankelijke_regelingen#8:
+            label: Inkomen uit het buitenland dat niet in Nederland belast is, in centen
+            help: Vul 0 in als u dat niet heeft.
+      - name: toetsingsinkomen
+        on_form:
+          algemene_wet_inkomensafhankelijke_regelingen#8:
+            label: Uw toetsingsinkomen
+          wet_op_de_zorgtoeslag#2:
+            label: Uw toetsingsinkomen
+      - name: is_verzekerde
+        on_form:
+          wet_op_de_zorgtoeslag#2:
+            label: Heeft u in 2025 een Nederlandse zorgverzekering?
+      - name: heeft_toeslagpartner
+        on_form:
+          wet_op_de_zorgtoeslag#2:
+            label: Heeft u een partner, zoals een echtgenoot of iemand met wie u samenwoont?
+      - name: toetsingsinkomen_toeslagpartner
+        on_form:
+          wet_op_de_zorgtoeslag#2:
+            label: Het inkomen van uw partner in 2025, in centen
+            help: Alleen nodig als u een partner heeft.
+      - name: vermogen_onder_grens
+        on_form:
+          wet_op_de_zorgtoeslag#2:
+            label: Is uw vermogen op 1 januari 2025 lager dan € 141.896, of samen met uw partner lager dan € 179.429?
+      - name: heeft_recht_op_zorgtoeslag
+        on_form:
+          wet_op_de_zorgtoeslag#2:
+            label: U heeft recht op zorgtoeslag
+            when_true: Ja
+            when_false: Nee
+      - name: hoogte_zorgtoeslag
+        on_form:
+          wet_op_de_zorgtoeslag#2:
+            label: Zorgtoeslag per jaar
+          algemene_wet_inkomensafhankelijke_regelingen#22:
+            label: Zorgtoeslag per jaar
+      - name: in_aanmerking_genomen_toetsingsinkomen
+        on_form:
+          wet_op_de_zorgtoeslag#2:
+            label: Inkomen waarmee gerekend wordt
+      - name: aantal_termijnen_voorschot
+        on_form:
+          algemene_wet_inkomensafhankelijke_regelingen#22:
+            label: Aantal maanden
+      - name: termijnbedrag_voorschot
+        on_form:
+          algemene_wet_inkomensafhankelijke_regelingen#22:
+            label: Zorgtoeslag per maand
