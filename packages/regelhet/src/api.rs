@@ -47,6 +47,8 @@
 //! | `POST /api/backoffice/beheer/voorvertoning` | admin; a submission of an external party | what its decision would come to; records nothing |
 //! | `POST /api/backoffice/beheer/besluiten` | admin; a submission of an external party | its decision |
 //! | `POST /api/backoffice/beheer/toezendingen` | admin; a decision of an external party | a copy of it to the cell it concerns |
+//! | `POST /koppeling/v1/vragen` | a linked cell, by its signature | a question to the executor, answered signed ([`crate::link`]); only with a link |
+//! | `GET /koppeling/v1/sleutel` | anyone | the public key the server signs with; only with a link |
 //!
 //! Handling and deciding are apart ([`Level`]): a handler prepares an
 //! application (records what is no decision, sends copies, previews a
@@ -176,6 +178,11 @@ pub fn router(state: AppState) -> Router {
     }
     if state.surface.serves_employees() {
         routes = routes.merge(backoffice).merge(admin_panel);
+    }
+    // Only a linked server answers other servers: without a link the
+    // routes are not there, and the server is what it was without one.
+    if state.link.is_some() {
+        routes = routes.merge(crate::link::Link::routes());
     }
     routes.with_state(state)
 }

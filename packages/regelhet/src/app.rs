@@ -29,6 +29,7 @@ use crate::case::{self, CaseError};
 use crate::clock::{Clock, ControllableClock};
 use crate::config::{Config, StoreChoice};
 use crate::frontend::with_frontend;
+use crate::link::{Link, LinkError};
 use crate::service::{Service, ServiceError};
 use crate::sessions::{postgres_sessions, with_sessions};
 use crate::store::memory::InMemoryStore;
@@ -54,6 +55,8 @@ pub enum StartupError {
     Case(#[from] CaseError),
     #[error("the service: {0}")]
     Service(#[from] ServiceError),
+    #[error("the link: {0}")]
+    Link(#[from] LinkError),
 }
 
 /// The router of the server for `config`.
@@ -61,7 +64,8 @@ pub enum StartupError {
 /// # Errors
 ///
 /// When the manifest gives no case to run, the subject claim does not fit
-/// the case, the stores do not open, or the service does not start.
+/// the case, the stores do not open, the link does not open, or the
+/// service does not start.
 pub async fn build(config: &Config) -> Result<Router, StartupError> {
     let (corpus, messages) = case::load_chosen(&config.manifest, config.case.as_deref())?;
     for message in &messages {
@@ -85,12 +89,27 @@ pub async fn build(config: &Config) -> Result<Router, StartupError> {
         store = config.store.name(),
         "starting"
     );
-    let service = Service::start(corpus, stores.chronicles, Arc::clone(&clock) as _)
-        .await?
-        .with_heavy_work(config.heavy);
+    let own = config
+        .own_cell
+        .clone()
+        .unwrap_or_else(|| corpus.casus.cel.clone());
+    let link = Link::open(&config.link, &own)?.map(Arc::new);
+    if let Some(link) = &link {
+        tracing::info!(cell = %own, peers = ?link.cells().collect::<Vec<_>>(), "linked with other servers");
+    }
+    let service = Service::start_as(
+        corpus,
+        stores.chronicles,
+        Arc::clone(&clock) as _,
+        own,
+        link.clone(),
+    )
+    .await?
+    .with_heavy_work(config.heavy);
     let state = AppState::new(Arc::new(service), config.surface, clock, &subject_claim)
         .with_accent(config.accent)
-        .with_title(config.title.clone());
+        .with_title(config.title.clone())
+        .with_link(link);
     serve(state, config, stores.sessions).await
 }
 
@@ -214,6 +233,8 @@ mod tests {
             accent: None,
             title: None,
             heavy: crate::service::HeavyWork::default(),
+            own_cell: None,
+            link: crate::link::settings::LinkSettings::default(),
         }
     }
 

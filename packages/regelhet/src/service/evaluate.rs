@@ -12,7 +12,7 @@ use serde_json::{Map, Value, json};
 use crate::store::StoredChronicle;
 
 use super::step::with_system_findings;
-use super::{Decide, Service, ServiceError, blocking, restore, to_value};
+use super::{Decide, Service, ServiceError, blocking, restore, restore_grams, to_value};
 
 impl Service {
     /// What the submission `id` gives under its own article on the records
@@ -57,6 +57,7 @@ impl Service {
         let id = id.to_string();
         blocking(move || {
             let _turn = turn;
+            let elders = read.elders;
             let chronicles: Vec<Vec<Gram>> = read
                 .chronicles
                 .into_iter()
@@ -69,7 +70,7 @@ impl Service {
                 )));
             };
             let outcomes = if corpus.ui_spec.tabellen.iter().any(|t| t.uitkomst.is_some()) {
-                let cellen = corpus.herstellen(chronicles.clone())?;
+                let cellen = restore_grams(&corpus, chronicles.clone(), elders)?;
                 kern::wat_volgt(&corpus, &cellen, &id)?
             } else {
                 Value::Null

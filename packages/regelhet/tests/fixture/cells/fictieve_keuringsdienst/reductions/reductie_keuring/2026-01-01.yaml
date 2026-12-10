@@ -1,0 +1,78 @@
+---
+# FICTIEF. Geen regelgeving: een reductie van de keuringsdienst over haar
+# eigen kroniek (RFC-048). Per keuring die zij vastlegde (artikel 4 van de
+# fictieve kaartwet) houdt zij bij wie zij keurde en met welke uitslag, en
+# daaruit beantwoordt zij of zij een aanvrager geschikt keurde.
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.27/schema/v0.8.27/schema.json
+$id: reductie_keuring
+regulatory_layer: REDUCTIE
+publication_date: '2026-01-01'
+valid_from: '2026-01-01'
+url: https://example.invalid/fictieve_kaartwet#4
+name: Keuringen van de fictieve keuringsdienst (reductie)
+articles:
+  - number: keuring
+    text: >-
+      Geen regelgeving. Per uitgevoerde keuring: wie gekeurd is, en of hij
+      geschikt is.
+    url: https://example.invalid/fictieve_kaartwet#4
+    machine_readable:
+      projection:
+        per: fictieve_kaartwet#4#keuring_uitgevoerd
+        state:
+          - name: bsn_aanvrager
+            type: string
+          - name: geschikt
+            type: boolean
+        steps:
+          - record: fictieve_kaartwet#4#keuring_uitgevoerd
+            actions:
+              - output: bsn_aanvrager
+                value: $record.bsn_aanvrager
+              - output: geschikt
+                value: $record.geschikt
+  - number: keuring_goedgekeurd
+    text: >-
+      Geen regelgeving. Of de keuringsdienst de aanvrager geschikt keurde:
+      waar als een keuring van hem geschikt luidde, onwaar als er alleen
+      keuringen zijn die ongeschikt luidden, en anders leeg.
+    url: https://example.invalid/fictieve_kaartwet#4
+    machine_readable:
+      execution:
+        parameters:
+          - name: bsn_aanvrager
+            type: string
+            description: Wie gekeurd is.
+        input:
+          - name: keuringen
+            type: array
+            source:
+              projections: reductie_keuring#keuring
+              where:
+                bsn_aanvrager: $bsn_aanvrager
+        output:
+          - name: keuring_goedgekeurd
+            type: boolean
+            nullable: true
+            description: De uitslag van de keuring, of leeg zonder keuring.
+        actions:
+          - output: keuring_goedgekeurd
+            value:
+              operation: IF
+              cases:
+                - when:
+                    operation: FOREACH
+                    collection: $keuringen
+                    as: keuring
+                    filter: {operation: EQUALS, subject: $keuring.geschikt, value: true}
+                    body: true
+                    combine: OR
+                  then: true
+                - when:
+                    operation: FOREACH
+                    collection: $keuringen
+                    as: keuring
+                    body: true
+                    combine: OR
+                  then: false
+              default: null

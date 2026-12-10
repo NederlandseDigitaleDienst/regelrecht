@@ -1,3 +1,7 @@
 ---
 # FICTIEF. Een andere cel van de casus, een externe partij.
 name: Fictieve keuringsdienst
+# Welke antwoorden de cel geeft, en uit welke eigen reductie (RFC-048): de
+# uitslag van een keuring, uit de keuringen in haar eigen kroniek.
+answers:
+  keuring_goedgekeurd: reductie_keuring

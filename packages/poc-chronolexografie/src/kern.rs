@@ -82,18 +82,91 @@ impl std::fmt::Debug for ServiceCache {
 /// The cells of the sphere of a cell, as it asks them ([`SphereCell`]).
 pub type Sfeer<'c> = Vec<&'c dyn SphereCell>;
 
+/// A cell of the case that runs on another server, as this one asks it
+/// (RFC-062): by the questions it answers over the wire, never by a
+/// chronicle here.
+pub type Elders = Vec<Arc<dyn SphereCell + Send + Sync>>;
+
 /// The cell of the case and the other cells of its sphere (RFC-048). It
 /// reads as the case's cell; a step that decides passes the others along.
-#[derive(Debug)]
+///
+/// A cell that runs elsewhere ([`Cellen::met_elders`]) keeps its place
+/// among them with an empty chronicle, so the case reads as always, but
+/// every sphere this gives holds the cell elsewhere in its stead, and no
+/// step records in it.
 pub struct Cellen {
     pub eigen: Cell,
     pub andere: Vec<Cell>,
+    elders: Elders,
+}
+
+impl std::fmt::Debug for Cellen {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Cellen")
+            .field("eigen", &self.eigen)
+            .field("andere", &self.andere)
+            .field("elders", &self.elders().collect::<Vec<_>>())
+            .finish()
+    }
+}
+
+/// `cell` as a cell of a sphere asks it: the cell of `elders` of the same
+/// recording actor when it runs elsewhere, else the cell itself.
+fn als_sfeer<'c>(elders: &'c Elders, cell: &'c Cell) -> &'c dyn SphereCell {
+    elders
+        .iter()
+        .find(|e| e.recording_actor() == cell.recording_actor())
+        .map_or(cell as &dyn SphereCell, |e| &**e as &dyn SphereCell)
+}
+
+/// Refuse to record in `cel` when it runs elsewhere: its server records in
+/// it, and this one has no chronicle of it.
+fn niet_elders(elders: &Elders, cel: &str) -> Result<()> {
+    if elders.iter().any(|e| e.recording_actor() == cel) {
+        return Err(Error::Refused(format!(
+            "'{cel}' runs on another server, which records in its chronicle"
+        )));
+    }
+    Ok(())
 }
 
 impl Cellen {
+    /// The cells with `elders` running elsewhere: each takes the place of
+    /// the cell of the case with its recording actor in every sphere.
+    ///
+    /// # Errors
+    ///
+    /// Refused when a cell of `elders` is no cell of this case.
+    pub fn met_elders(mut self, elders: Elders) -> Result<Self> {
+        for e in &elders {
+            let cel = e.recording_actor();
+            if !std::iter::once(&self.eigen)
+                .chain(&self.andere)
+                .any(|c| c.recording_actor() == cel)
+            {
+                return Err(Error::Refused(format!("'{cel}' is no cell of this case")));
+            }
+        }
+        self.elders = elders;
+        Ok(self)
+    }
+
+    /// The cells of the case that run elsewhere, by their recording actor.
+    pub fn elders(&self) -> impl Iterator<Item = &str> {
+        self.elders.iter().map(|e| e.recording_actor())
+    }
+
+    /// Whether the cell `cel` runs elsewhere.
+    pub fn draait_elders(&self, cel: &str) -> bool {
+        self.elders().any(|e| e == cel)
+    }
+
     /// The other cells, as a decision takes them along.
     pub fn sfeer(&self) -> Sfeer<'_> {
-        self.andere.iter().map(|c| c as &dyn SphereCell).collect()
+        self.andere
+            .iter()
+            .map(|c| als_sfeer(&self.elders, c))
+            .collect()
     }
 
     /// The bindings of a policy in force on `on` to an answer that one of
@@ -111,9 +184,14 @@ impl Cellen {
     }
 
     /// The case's cell to record in, and the others to ask.
-    pub fn splits(&mut self) -> (&mut Cell, Sfeer<'_>) {
-        let sfeer = self.andere.iter().map(|c| c as &dyn SphereCell).collect();
-        (&mut self.eigen, sfeer)
+    fn splits(&mut self) -> (&mut Cell, Sfeer<'_>) {
+        let Self {
+            eigen,
+            andere,
+            elders,
+        } = self;
+        let sfeer = andere.iter().map(|c| als_sfeer(elders, c)).collect();
+        (eigen, sfeer)
     }
 
     /// The chronicle of every cell, the case's cell first, as
@@ -131,15 +209,21 @@ impl Cellen {
     ///
     /// # Errors
     ///
-    /// Refused when `cel` is no other cell of this case.
+    /// Refused when `cel` is no other cell of this case, or runs elsewhere.
     pub fn splits_op(&mut self, cel: &str) -> Result<(&mut Cell, Sfeer<'_>)> {
+        niet_elders(&self.elders, cel)?;
+        let Self {
+            eigen,
+            andere,
+            elders,
+        } = self;
         let mut gevonden = None;
-        let mut sfeer: Sfeer<'_> = vec![&self.eigen];
-        for c in &mut self.andere {
+        let mut sfeer: Sfeer<'_> = vec![als_sfeer(elders, eigen)];
+        for c in andere.iter_mut() {
             if gevonden.is_none() && c.recording_actor() == cel {
                 gevonden = Some(c);
             } else {
-                sfeer.push(&*c);
+                sfeer.push(als_sfeer(elders, c));
             }
         }
         let cell = gevonden
@@ -160,7 +244,7 @@ impl Cellen {
             .ok_or_else(|| Error::Refused(format!("'{cel}' is no other cell of this case")))?;
         let sfeer = std::iter::once(&self.eigen)
             .chain(self.andere.iter().filter(|c| c.recording_actor() != cel))
-            .map(|c| c as &dyn SphereCell)
+            .map(|c| als_sfeer(&self.elders, c))
             .collect();
         Ok((cell, sfeer))
     }
@@ -170,8 +254,9 @@ impl Cellen {
     ///
     /// # Errors
     ///
-    /// Refused when `cel` is no cell of this case.
+    /// Refused when `cel` is no cell of this case, or runs elsewhere.
     pub fn splits_voor(&mut self, cel: &str) -> Result<(&mut Cell, Sfeer<'_>)> {
+        niet_elders(&self.elders, cel)?;
         if self.eigen.recording_actor() == cel {
             Ok(self.splits())
         } else {
@@ -212,11 +297,12 @@ impl Cellen {
     }
 
     /// Copies of every cell with the chronicle in memory, to try a decision
-    /// on ([`Cell::sandbox`]).
+    /// on ([`Cell::sandbox`]); the cells elsewhere stay elsewhere.
     pub fn sandbox(&self) -> Self {
         Self {
             eigen: self.eigen.sandbox(),
             andere: self.andere.iter().map(Cell::sandbox).collect(),
+            elders: self.elders.clone(),
         }
     }
 }
@@ -328,7 +414,11 @@ impl Corpus {
             .zip(&self.andere_dirs)
             .map(|(a, dir)| self.begonnen(&a.cel, dir, a.begin.as_ref()))
             .collect::<Result<Vec<Cell>>>()?;
-        Ok(Cellen { eigen, andere })
+        Ok(Cellen {
+            eigen,
+            andere,
+            elders: Vec::new(),
+        })
     }
 
     /// The case's cell and the other cells of its sphere with the
@@ -367,6 +457,7 @@ impl Corpus {
         Ok(Cellen {
             eigen,
             andere: cells.collect(),
+            elders: Vec::new(),
         })
     }
 

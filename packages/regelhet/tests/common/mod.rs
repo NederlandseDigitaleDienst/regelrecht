@@ -13,6 +13,7 @@ use http_body_util::BodyExt;
 use regelrecht_regelhet::app;
 use regelrecht_regelhet::base_path::BasePath;
 use regelrecht_regelhet::config::{Config, DEFAULT_PORT, StoreChoice};
+use regelrecht_regelhet::link::settings::LinkSettings;
 use regelrecht_regelhet::service::HeavyWork;
 use regelrecht_regelhet::surface::Surface;
 use serde_json::{Value, json};
@@ -45,6 +46,8 @@ pub fn config_on(surface: Surface) -> Config {
         accent: None,
         title: None,
         heavy: HeavyWork::default(),
+        own_cell: None,
+        link: LinkSettings::default(),
     }
 }
 

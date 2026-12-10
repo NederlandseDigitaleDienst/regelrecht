@@ -55,10 +55,18 @@
 //!   identifies them. Without it the case decides: the key of its login
 //!   (`inloggen.sleutel`, such as `kvk_nummer`), or else `bsn`. The login
 //!   keeps it in the session.
+//! - `REGELHET_CEL`: the cell of the case this server works for, whose
+//!   employees log in to its back office. Without it, the cell the case
+//!   names (`cel`); a cell the case does not have does not start.
+//! - `REGELHET_KOPPELING_PEERS` and `REGELHET_KOPPELING_SLEUTEL` (or
+//!   `…_SLEUTEL_FILE`): the cells of the case that run on a server of their
+//!   own, and this server's key ([`crate::link::settings`]). Without peers
+//!   every cell of the case runs here.
 
 use std::path::PathBuf;
 
 use crate::base_path::{BadBasePath, BasePath};
+use crate::link::settings::{LinkSettings, LinkSettingsError};
 use crate::service::HeavyWork;
 use crate::store::postgres::PoolSize;
 use crate::surface::Surface;
@@ -173,6 +181,11 @@ pub struct Config {
     pub title: Option<Title>,
     /// How many heavy evaluations run at once, and how long one waits.
     pub heavy: HeavyWork,
+    /// The cell this server works for, when `REGELHET_CEL` names one;
+    /// without, the case's own cell.
+    pub own_cell: Option<String>,
+    /// The cells that run on servers of their own, and this server's key.
+    pub link: LinkSettings,
 }
 
 /// Why the environment gives no configuration.
@@ -211,6 +224,8 @@ pub enum ConfigError {
     NoDatabase,
     #[error("REGELHET_DB_MAX_CONNECTIONS: {0}")]
     BadPoolSize(String),
+    #[error("{0}")]
+    Link(#[from] LinkSettingsError),
 }
 
 /// The turns for heavy evaluations, from `REGELHET_HEAVY_LIMIT` and
@@ -284,7 +299,11 @@ impl Config {
             .transpose()?;
         let title = set("REGELHET_TITLE").map(|t| t.parse()).transpose()?;
         let heavy = heavy_work(&set)?;
+        let own_cell = set("REGELHET_CEL").map(|c| c.trim().to_string());
+        let link = LinkSettings::from_env(&set)?;
         Ok(Self {
+            own_cell,
+            link,
             heavy,
             surface,
             store,
@@ -357,6 +376,27 @@ mod tests {
 
     fn error(pairs: &[Pairs]) -> ConfigError {
         Config::from_env(env(pairs)).unwrap_err()
+    }
+
+    #[test]
+    fn without_a_cell_or_peers_the_server_runs_the_case_s_own_cell_alone() {
+        let c = Config::from_env(env(&[])).unwrap();
+        assert_eq!(c.own_cell, None);
+        assert_eq!(c.link, LinkSettings::default());
+        let c = Config::from_env(env(&[&[
+            ("REGELHET_CEL", " keuringsdienst "),
+            (
+                "REGELHET_KOPPELING_PEERS",
+                r#"[{"cel": "gemeente", "url": "http://127.0.0.1:7101"}]"#,
+            ),
+        ]]))
+        .unwrap();
+        assert_eq!(c.own_cell.as_deref(), Some("keuringsdienst"));
+        assert_eq!(c.link.peers[0].cell, "gemeente");
+        assert!(matches!(
+            error(&[&[("REGELHET_KOPPELING_PEERS", "geen lijst")]]),
+            ConfigError::Link(_)
+        ));
     }
 
     #[test]

@@ -1,0 +1,47 @@
+---
+# FICTIEF. Het beleid van de fictieve gemeente dat de uitslag van een keuring
+# (artikel 1 van de fictieve kaartwet) ontleent aan het antwoord van de
+# keuringsdienst (source.reduction, RFC-048). Het is het eigen beleid van de
+# gemeente, en daarmee haar grond om dat antwoord te ontvangen (RFC-056).
+# Geen bekendgemaakt beleid.
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.27/schema/v0.8.27/schema.json
+$id: fictief_keuringsbeleid_fictieve_gemeente
+regulatory_layer: UITVOERINGSBELEID
+publication_date: '2026-01-01'
+valid_from: '2026-01-01'
+url: https://example.invalid/fictief_keuringsbeleid_fictieve_gemeente
+name: Keuringsbeleid van de fictieve gemeente (fictief)
+competent_authority:
+  name: Fictieve gemeente
+articles:
+  - number: '1'
+    text: >-
+      FICTIEF. Of de keuringsdienst de aanvrager geschikt keurde, ontleent de
+      gemeente aan het antwoord van de keuringsdienst.
+    url: https://example.invalid/fictief_keuringsbeleid_fictieve_gemeente#1
+    machine_readable:
+      implements:
+        - law: fictieve_kaartwet
+          article: '1'
+          open_term: keuring_goedgekeurd
+      execution:
+        parameters:
+          - name: bsn_aanvrager
+            type: string
+            description: Wie gekeurd is.
+        input:
+          - name: antwoord_keuring
+            type: boolean
+            nullable: true
+            source:
+              reduction: keuring_goedgekeurd
+              parameters:
+                bsn_aanvrager: $bsn_aanvrager
+        output:
+          - name: keuring_goedgekeurd
+            type: boolean
+            nullable: true
+            description: De uitslag van de keuring, of leeg zonder keuring.
+        actions:
+          - output: keuring_goedgekeurd
+            value: $antwoord_keuring

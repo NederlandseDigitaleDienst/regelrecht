@@ -2,7 +2,10 @@
 # FICTIEF. Een kaart op aanvraag, voor wie in de gemeente woont. Geen tekst
 # van een wet. Artikel 3 en 4 laten de gemeente een keuring vragen aan een
 # andere instantie, artikel 5 laat haar een verstrekte kaart bestellen en
-# daarna overhandigen (requires, when en after; RFC-060 en RFC-061).
+# daarna overhandigen (requires, when en after; RFC-060 en RFC-061). Het
+# open begrip van artikel 1 laat de gemeente de uitslag van die keuring
+# vragen aan de keuringsdienst, die hem uit haar eigen kroniek haalt
+# (RFC-048, RFC-056).
 $schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.27/schema/v0.8.27/schema.json
 $id: fictieve_kaartwet
 name: Fictieve kaartwet
@@ -39,8 +42,20 @@ articles:
     url: https://example.invalid/fictieve_kaartwet#1
     text: >-
       FICTIEF. Op aanvraag verstrekt de gemeente een kaart aan wie in de
-      gemeente woont.
+      gemeente woont, tenzij de keuringsdienst de aanvrager ongeschikt
+      keurde.
     machine_readable:
+      # Of de keuringsdienst de aanvrager geschikt keurde, zegt de
+      # keuringsdienst zelf. Zonder keuring (een aanvraag op papier, of nog
+      # geen uitslag) is het begrip leeg, en verstrekt de gemeente de kaart.
+      open_terms:
+        - id: keuring_goedgekeurd
+          type: boolean
+          required: false
+          competent_authority:
+            - name: Fictieve keuringsdienst
+          decided_per_case_by: de keuringsdienst die de aanvrager keurde
+          description: Of de keuringsdienst de aanvrager geschikt keurde.
       execution:
         produces:
           - type: AANVRAAG
@@ -74,7 +89,12 @@ articles:
             type: boolean
         actions:
           - output: kaart_verstrekt
-            value: $woont_in_gemeente
+            value:
+              operation: AND
+              conditions:
+                - $woont_in_gemeente
+                - operation: NOT
+                  value: {operation: EQUALS, subject: $keuring_goedgekeurd, value: false}
 
   - number: '2'
     url: https://example.invalid/fictieve_kaartwet#2
