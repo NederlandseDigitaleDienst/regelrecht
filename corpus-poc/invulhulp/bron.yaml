@@ -27,12 +27,13 @@ directories:
   casussen/s_en_o_verklaring: corpus-poc/invulhulp/casussen/s_en_o_verklaring
   regulation/nl/wet/wet_vermindering_afdracht_loonbelasting_en_premie_voor_de_volksverzekeringen: corpus/regulation/nl/wet/wet_vermindering_afdracht_loonbelasting_en_premie_voor_de_volksverzekeringen
   cells/minister_economische_zaken: corpus-poc/invulhulp/cells/minister_economische_zaken
+  cells/minister_klimaat_en_energie: corpus-poc/invulhulp/cells/minister_klimaat_en_energie
   casussen/prijsplafond_energie.yaml: corpus-poc/invulhulp/casussen/prijsplafond_energie.yaml
   casussen/prijsplafond_energie: corpus-poc/invulhulp/casussen/prijsplafond_energie
   regulation/nl/ministeriele_regeling/subsidieregeling_bekostiging_plafond_energietarieven_kleinverbruikers_2023: corpus/regulation/nl/ministeriele_regeling/subsidieregeling_bekostiging_plafond_energietarieven_kleinverbruikers_2023
   casussen/zorgtoeslag.yaml: corpus-poc/invulhulp/casussen/zorgtoeslag.yaml
   casussen/zorgtoeslag: corpus-poc/invulhulp/casussen/zorgtoeslag
-  cells/belastingdienst_toeslagen: corpus-poc/invulhulp/cells/belastingdienst_toeslagen
+  cells/dienst_toeslagen: corpus-poc/invulhulp/cells/dienst_toeslagen
   regulation/nl/wet/wet_op_de_zorgtoeslag: corpus/regulation/nl/wet/wet_op_de_zorgtoeslag
   regulation/nl/ministeriele_regeling/regeling_standaardpremie: corpus/regulation/nl/ministeriele_regeling/regeling_standaardpremie
   regulation/nl/wet/algemene_wet_inkomensafhankelijke_regelingen: corpus/regulation/nl/wet/algemene_wet_inkomensafhankelijke_regelingen

@@ -251,7 +251,7 @@ articles:
     url: https://wetten.overheid.nl/BWBR0047628/2022-12-15#Artikel2.1
     machine_readable:
       competent_authority:
-        name: Minister van Economische Zaken en Klimaat
+        name: Minister voor Klimaat en Energie
       execution:
         # Eerste lid: de Minister verstrekt de subsidie "op aanvraag" aan een
         # leverancier. Het tweede lid geeft de hoeveelheid waarop de
@@ -259,7 +259,14 @@ articles:
         # kleinverbruikaansluiting tot het volumeplafond. Een eindfactuur
         # over heel 2023 is aangenomen; voor een kortere periode geldt het
         # deel van het volumeplafond van artikel 2.5, dat hier niet is
-        # gemodelleerd. Warmte is niet gemodelleerd.
+        # gemodelleerd. Warmte is niet gemodelleerd, en het derde lid (de
+        # kleinverbruiker die vraagt het prijsplafond achterwege te laten)
+        # ook niet. De beschikking op de aanvraag is de subsidie aan de
+        # leverancier; haar uitvoer hier zijn de hoeveelheden van één
+        # aansluiting uit het tweede lid, de grondslag van die subsidie
+        # (THE en THG in de artikelen 3.1 tot en met 3.3), zodat een
+        # invulhulp ze kan tonen. Het subsidiebedrag zelf is niet
+        # gemodelleerd.
         produces:
           - type: AANVRAAG
             requests: subsidieregeling_bekostiging_plafond_energietarieven_kleinverbruikers_2023#2.1
@@ -932,7 +939,8 @@ articles:
         # beide tarieven: artikel 2.1, tweede lid, zet het plafondtarief in de
         # plaats van het contractuele tarief. Eén periode over heel 2023 is
         # aangenomen. Het bedrag wordt niet afgerond; de regeling noemt geen
-        # afronding.
+        # afronding. Het blijft exact, ook op een halve cent, omdat de engine
+        # met decimalen rekent.
         parameters:
           - name: contractueel_leveringstarief_elektriciteit
             type: number

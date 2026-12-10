@@ -1,0 +1,8 @@
+---
+# Wie deze cel is (RFC-046): het bestuursorgaan dat over een zorgtoeslag
+# beslist, zoals de Wet op de zorgtoeslag het noemt: haar bevoegd gezag
+# (`#bevoegd_gezag`) is de uitvoer van artikel 5, "Dienst Toeslagen". De
+# invulhulp legt niets vast en vraagt de cel niets: zij staat er omdat een
+# casus een cel speelt.
+name: Dienst Toeslagen
+category: bestuursorgaan

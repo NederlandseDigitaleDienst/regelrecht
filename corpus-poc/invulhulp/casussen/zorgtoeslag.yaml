@@ -3,7 +3,7 @@
 # invulhulp speelt hem: er is geen scenario en er wordt niets vastgelegd. De
 # invulhulp vraagt de gegevens die de wet anders opzoekt; de wetten waaruit
 # die komen staan toch in het corpus, omdat de wet ernaar verwijst.
-cel: belastingdienst_toeslagen
+cel: dienst_toeslagen
 artikel: wet_op_de_zorgtoeslag#2
 # De Awb geeft de aanvraag haar procedure (titel 4.1).
 corpus:
@@ -19,7 +19,7 @@ corpus:
   - regulation/nl/wet/wet_forensische_zorg
 uitkomst: heeft_recht_op_zorgtoeslag
 titel: Zorgtoeslag
-cel_naam: Belastingdienst/Toeslagen
+cel_naam: Dienst Toeslagen
 # De dag ligt in 2026, omdat de aanvraag de procedure van de Awb volgt en het
 # corpus alleen de Awb van 2026 heeft. De wet en de standaardpremie van 2025
 # gelden dan nog: er is geen latere versie in het corpus. De invulhulp rekent

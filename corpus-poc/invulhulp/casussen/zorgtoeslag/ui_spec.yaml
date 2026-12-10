@@ -85,7 +85,7 @@ elements:
         on_form:
           wet_op_de_zorgtoeslag#2:
             label: Het inkomen van uw partner in 2025, in centen
-            help: Alleen nodig als u een partner heeft.
+            help: Vul 0 in als uw partner geen inkomen heeft. Laat het leeg als u geen partner heeft.
       - name: vermogen_onder_grens
         on_form:
           wet_op_de_zorgtoeslag#2:

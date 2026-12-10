@@ -1966,6 +1966,38 @@ fn rol(law: &ArticleBasedLaw, article: &str) -> Option<String> {
 mod tests {
     use super::*;
 
+    /// A law whose competent authority is a reference to an output that
+    /// article 5 gives a fixed text, as the Wet op de zorgtoeslag does.
+    fn wet_met_verwijzing(waarde: &str) -> ArticleBasedLaw {
+        let yaml = r"$id: wet_v
+regulatory_layer: WET
+publication_date: '2025-01-01'
+competent_authority: '#bevoegd_gezag'
+articles:
+  - number: '2'
+    text: Recht
+  - number: '5'
+    text: Uitvoering
+    machine_readable:
+      execution:
+        actions:
+          - output: bevoegd_gezag
+            value: WAARDE
+";
+        ArticleBasedLaw::from_yaml_str(&yaml.replace("WAARDE", waarde)).unwrap()
+    }
+
+    #[test]
+    fn a_reference_as_competent_authority_names_the_fixed_text_of_its_output() {
+        let law = wet_met_verwijzing("Dienst V");
+        assert_eq!(
+            bevoegd(&law, "2").map(|a| a.name),
+            Some("Dienst V".to_string())
+        );
+        // An output computed from a variable names no one.
+        assert!(bevoegd(&wet_met_verwijzing("$wie"), "2").is_none());
+    }
+
     const FEIT: &str = "beleid_x#1#ingeschreven";
     const CORRECTIE: &str = "beleid_x#2#gecorrigeerd";
 
