@@ -63,6 +63,8 @@ pub enum Place {
     Definition { name: String },
     /// The declaration of this parameter.
     Parameter { name: String },
+    /// The declaration of this open term.
+    OpenTerm { name: String },
 }
 
 impl Place {
@@ -84,8 +86,8 @@ impl Place {
 
 impl fmt::Display for Place {
     /// The place as the type check has always printed it: `output 'x'`,
-    /// `action 3`, `input 'x'`, `definition 'X'`, and nothing for the article
-    /// as a whole.
+    /// `action 3`, `input 'x'`, `definition 'X'`, `open term 'x'`, and nothing
+    /// for the article as a whole.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Place::Article => Ok(()),
@@ -94,6 +96,7 @@ impl fmt::Display for Place {
             Place::Input { name } => write!(f, "input '{name}'"),
             Place::Definition { name } => write!(f, "definition '{name}'"),
             Place::Parameter { name } => write!(f, "parameter '{name}'"),
+            Place::OpenTerm { name } => write!(f, "open term '{name}'"),
         }
     }
 }
@@ -324,6 +327,20 @@ articles:
             Place::Output {
                 name: "huur".to_string()
             }
+        );
+    }
+
+    /// The editor reads the place by these names
+    /// (`frontend/src/lib/engineDiagnostics.ts`).
+    #[test]
+    fn an_open_term_is_a_place_of_its_own() {
+        let place = Place::OpenTerm {
+            name: "tarief".to_string(),
+        };
+        assert_eq!(place.to_string(), "open term 'tarief'");
+        assert_eq!(
+            serde_json::to_value(&place).unwrap(),
+            serde_json::json!({"kind": "open_term", "name": "tarief"})
         );
     }
 

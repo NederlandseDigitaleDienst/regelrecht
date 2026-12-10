@@ -410,7 +410,8 @@ impl ArticleChecker<'_, '_> {
         }
     }
 
-    /// U1 and U2 at the declarations of the article: the unit `euro`, which
+    /// U1 and U2 at the declarations of the article (its inputs, outputs,
+    /// parameters, open terms and definitions): the unit `euro`, which
     /// RFC-055 drops, a unit on a field that is no number, which nothing
     /// reads, and a definition in `ratio` that holds more than
     /// [`LARGEST_LIKELY_RATIO`]. They hold on every schema version.
@@ -436,6 +437,13 @@ impl ArticleChecker<'_, '_> {
             };
             let ty = Some(Ty::of(parameter.param_type));
             declared.push(Declared::of(place, ty, parameter.type_spec.as_ref()));
+        }
+        for term in self.article.get_open_terms().into_iter().flatten() {
+            let place = Place::OpenTerm {
+                name: term.id.clone(),
+            };
+            let ty = Some(Ty::of(term.term_type));
+            declared.push(Declared::of(place, ty, term.type_spec.as_ref()));
         }
         let mut large_ratios: Vec<String> = Vec::new();
         if let Some(definitions) = self.article.get_definitions() {
@@ -472,12 +480,11 @@ impl ArticleChecker<'_, '_> {
                                       counted in eurocents; declare type amount and write the \
                                       value times 100"
                     .to_string(),
-                Some(ty) if !ty.is_numeric() => format!(
-                    "the unit {unit} is not read on {}: only a number has a unit; drop the \
-                     unit, or declare type number when the field holds a number in {unit}",
-                    with_article(ty)
-                ),
-                _ => continue,
+                Some(ty) => match unit_no_number_has(ty, &unit) {
+                    Some(message) => message,
+                    None => continue,
+                },
+                None => continue,
             };
             self.location = place;
             self.report(Rule::U1, message);
@@ -487,6 +494,26 @@ impl ArticleChecker<'_, '_> {
             self.warn_of_large_ratio(&format!("definition '{name}'"));
         }
     }
+}
+
+/// What load says of the unit `unit` on a declaration of type `ty` that is
+/// no number, where nothing reads it; `None` for a number or an amount.
+fn unit_no_number_has(ty: Ty, unit: &str) -> Option<String> {
+    (!ty.is_numeric()).then(|| {
+        format!(
+            "the unit {unit} is not read on {}: only a number has a unit; drop the unit, or \
+             declare type number when the field holds a number in {unit}",
+            with_article(ty)
+        )
+    })
+}
+
+/// [`unit_no_number_has`] for a declaration the article checker does not
+/// walk: a property of a projection's state, or an input of one of its
+/// steps. The loader refuses those itself.
+pub(crate) fn unread_unit(ty: ParameterType, type_spec: Option<&TypeSpec>) -> Option<String> {
+    let unit = type_spec.and_then(|spec| spec.unit.as_deref())?;
+    unit_no_number_has(Ty::of(ty), unit)
 }
 
 /// A unit as a declaration of the article gives it: where, on what type, and
@@ -614,6 +641,7 @@ mod tests {
     use super::super::tests::{check, check_defined, rules};
     use super::super::{Finding, Rule, check_law};
     use crate::article::{ArticleBasedLaw, LawLoad};
+    use crate::diagnostic::Place;
     use crate::diagnostic::Severity;
 
     /// A number of every measure, a date, a record and a string, around one
@@ -1564,6 +1592,58 @@ actions:
                 );
             }
         }
+    }
+
+    #[test]
+    fn u1_a_unit_on_an_open_term_that_is_no_number_is_refused() {
+        let alone = |term: &str| super::super::check_law_alone(&delegating(term));
+        for (ty, named) in [
+            ("string", "a string"),
+            ("object", "an object"),
+            ("array", "an array"),
+            ("date", "a date"),
+            ("boolean", "a boolean"),
+        ] {
+            let findings: Vec<Finding> = alone(&format!("type: {ty}\ntype_spec:\n  unit: days"))
+                .into_iter()
+                .filter(|finding| finding.location.to_string() == "open term 'tarief'")
+                .collect();
+            assert_eq!(rules(&findings), vec![Rule::U1], "{ty} {findings:#?}");
+            assert_eq!(
+                findings[0].location,
+                Place::OpenTerm {
+                    name: "tarief".to_string()
+                }
+            );
+            assert_eq!(
+                findings[0].message,
+                format!(
+                    "the unit days is not read on {named}: only a number has a unit; drop the \
+                     unit, or declare type number when the field holds a number in days"
+                )
+            );
+            assert!(findings[0].refuses());
+        }
+        // A term that is no number is not refused for its precision, and a
+        // number has a unit.
+        let at_the_term = |term: &str| {
+            alone(term)
+                .into_iter()
+                .filter(|finding| matches!(finding.location, Place::OpenTerm { .. }))
+                .count()
+        };
+        assert_eq!(at_the_term("type: string\ntype_spec:\n  precision: 2"), 0);
+        assert_eq!(at_the_term("type: string"), 0);
+        assert_eq!(at_the_term(IN_PERCENTAGE), 0);
+        assert_eq!(at_the_term("type: amount\ntype_spec:\n  unit: days"), 0);
+        // The unit RFC-055 drops is refused on a term as on a field.
+        let euro = alone("type: number\ntype_spec:\n  unit: euro");
+        assert!(
+            euro.iter().any(|finding| finding.rule == Rule::U1
+                && finding.location.to_string() == "open term 'tarief'"
+                && finding.message.starts_with("the unit euro is not read")),
+            "{euro:#?}"
+        );
     }
 
     #[test]
