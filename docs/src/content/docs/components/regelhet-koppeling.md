@@ -36,7 +36,7 @@ The server refuses to start when `REGELHET_CEL` or a peer is not a cell of the c
 
 ## The questions
 
-Every question goes to `POST /koppeling/v1/vragen` as a compact JWS with content type `application/jose`. Its claims are those of a JWT, plus the question under `vraag`. The kind of question is in `soort`, and there are three, one for each question a cell of the sphere answers (`SphereCell` in `packages/cel/src/sphere.rs`). Who a cell is, the fourth, is not asked: each server reads it from the case.
+Every question goes to `POST /koppeling/v1/vragen` as a compact JWS with the media type application/jose. Its claims are those of a JWT, plus the question under `vraag`. The kind of question is in `soort`, and there are three, one for each question a cell of the sphere answers (`SphereCell` in `packages/cel/src/sphere.rs`). Who a cell is, the fourth, is not asked: each server reads it from the case.
 
 | `soort` | Asks | Answers |
 |---|---|---|
