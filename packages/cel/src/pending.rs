@@ -30,9 +30,11 @@
 //! competent cell finds it among its requests ([`Cell::requests_due`]) and
 //! records it in its own chronicle, holding the record of the other cell it
 //! answers (`received`, [`Cell::record_requested_fact`]). The requiring cell
-//! reads that record in the chronicle of the competent cell, so the fact is
-//! no longer pending there. A fact with `after` is pending only once the fact
-//! it names is recorded for the same record.
+//! asks the competent cell on which day it recorded that fact for its record
+//! ([`SphereCell::fact_recorded_on`], RFC-062), so the fact is no longer
+//! pending there; it never reads the competent cell's chronicle. A fact with
+//! `after` is pending only once the fact it names is recorded for the same
+//! record.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -50,6 +52,7 @@ use crate::decision;
 use crate::error::{Result, refused, setup};
 use crate::reading;
 use crate::shape;
+use crate::sphere::{Required, SphereCell};
 
 /// Who records a pending fact (`cel.yaml`, `executors`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -186,8 +189,8 @@ impl Cell {
     /// is `true`, and, with `after`, once the fact `after` names is recorded
     /// for the record (RFC-061). It is pending while no executogram of the
     /// fact refers to the record: one of this cell, or, for a fact another
-    /// authority establishes, one of that authority's cell in `sphere` that
-    /// holds the record as `received` ([`RecordedBy`]). A record a later
+    /// authority establishes, one a cell of `sphere` says it recorded for the
+    /// record ([`SphereCell::fact_recorded_on`], [`RecordedBy`]). A record a later
     /// record revoked requires nothing, and neither does a record that refers
     /// to a revoked one, such as an objection to a decision that is
     /// withdrawn: the pending fact lapses with what it rests on. A record
@@ -208,8 +211,37 @@ impl Cell {
     pub fn pending_facts(
         &self,
         service: &LawExecutionService,
-        sphere: &[&Cell],
+        sphere: &[&dyn SphereCell],
     ) -> Result<Vec<PendingFact>> {
+        Ok(self
+            .derive_required(service, sphere, None)?
+            .into_iter()
+            .map(|r| r.pending)
+            .collect())
+    }
+
+    /// What the records of this cell require of the cell `asker` of
+    /// `sphere` ([`SphereCell::required_of`]): the facts
+    /// [`Cell::pending_facts`] derives that wait for `asker`, without asking
+    /// `asker` whether it recorded them already. The asker knows that
+    /// itself; asking it back would make two cells ask each other in a
+    /// circle.
+    pub(crate) fn required_by_records(
+        &self,
+        service: &LawExecutionService,
+        sphere: &[&dyn SphereCell],
+        asker: &str,
+    ) -> Result<Vec<Required>> {
+        self.derive_required(service, sphere, Some(asker))
+    }
+
+    /// [`Cell::pending_facts`], or with `asker` [`Cell::required_by_records`].
+    fn derive_required(
+        &self,
+        service: &LawExecutionService,
+        sphere: &[&dyn SphereCell],
+        asker: Option<&str>,
+    ) -> Result<Vec<Required>> {
         let grams = self.grams();
         let undone = service.undone_records(&reading::chronicle_records(grams)?)?;
         // A record lapses when it does not count, or when the record it
@@ -231,20 +263,22 @@ impl Cell {
             .filter(|g| g.kind != EXECUTOGRAM && !lapsed(g))
         {
             if let Some(fired) = self.fired_on(service, sphere, gram)? {
-                pending.extend(self.pending_on(service, sphere, &fired)?);
+                pending.extend(self.pending_on(service, sphere, &fired, asker)?);
             }
         }
         Ok(pending)
     }
 
     /// The facts the hooks of `fired` require for its record and that are
-    /// not recorded yet ([`Cell::pending_facts`]).
+    /// not recorded yet ([`Cell::pending_facts`]); with `asker`, those that
+    /// wait for that cell, which is not asked ([`Cell::required_by_records`]).
     fn pending_on(
         &self,
         service: &LawExecutionService,
-        sphere: &[&Cell],
+        sphere: &[&dyn SphereCell],
         fired: &Fired<'_>,
-    ) -> Result<Vec<PendingFact>> {
+        asker: Option<&str>,
+    ) -> Result<Vec<Required>> {
         let gram = fired.gram;
         let mut pending = Vec::new();
         for (law_id, number) in &fired.hooks {
@@ -254,30 +288,43 @@ impl Cell {
             for (required, fact) in required_when(article, law_id) {
                 let when = required.when_output().unwrap_or_default();
                 if fired.outputs.get(when) != Some(&Value::Bool(true))
-                    || self.recorded_for(sphere, &fact, &gram.id).is_some()
+                    || self.recorded_for(sphere, &fact, &gram.id, asker)?.is_some()
                 {
                     continue;
                 }
                 // A fact required after another is due from the day that
                 // other fact was recorded, which another cell may have done
-                // later than the record.
+                // later than the record. What the asker recorded, the asker
+                // checks itself ([`Required::after`]).
                 let mut since = gram.recorded_on;
+                let mut waits_for = None;
                 if let Some(after) = required.after.as_deref() {
                     let earlier = earlier_fact(article, law_id, after)?;
-                    match self.recorded_for(sphere, &earlier, &gram.id) {
+                    match self.recorded_for(sphere, &earlier, &gram.id, asker)? {
                         Some(day) => since = since.max(day),
+                        None if asker.is_some() => waits_for = Some(earlier),
                         None => continue,
                     }
                 }
                 // Who records it is asked only of a fact still open: a fact
-                // recorded stays readable when the sphere changes.
+                // recorded stays recorded when the sphere changes.
                 let recorded_by = self.recorded_by(service, sphere, &fact, gram.recorded_on)?;
-                pending.push(PendingFact {
-                    fields: pending_fields(service, &fact, fired)?,
-                    recorded_by,
-                    refers_to: gram.id.clone(),
-                    since,
-                    fact,
+                let for_asker = |asker: &str| {
+                    matches!(&recorded_by, RecordedBy::Elsewhere(awaited)
+                        if awaited.cell.as_deref() == Some(asker))
+                };
+                if asker.is_some_and(|asker| !for_asker(asker)) {
+                    continue;
+                }
+                pending.push(Required {
+                    pending: PendingFact {
+                        fields: pending_fields(service, &fact, fired)?,
+                        recorded_by,
+                        refers_to: gram.id.clone(),
+                        since,
+                        fact,
+                    },
+                    after: waits_for,
                 });
             }
         }
@@ -297,7 +344,7 @@ impl Cell {
     fn recorded_by(
         &self,
         service: &LawExecutionService,
-        sphere: &[&Cell],
+        sphere: &[&dyn SphereCell],
         fact: &str,
         day: NaiveDate,
     ) -> Result<RecordedBy> {
@@ -332,45 +379,51 @@ impl Cell {
 
     /// The facts other cells of `sphere` require for their records, which
     /// this cell establishes and has not recorded yet: its work list as the
-    /// competent authority (RFC-061). Derived as each of those cells derives
-    /// its pending facts ([`Cell::pending_facts`]), with this cell in its
-    /// sphere: a request lapses when the record it rests on is revoked, and
-    /// is done once this cell recorded the fact for it.
+    /// competent authority (RFC-061). This cell asks each of those cells
+    /// which facts its records require of it ([`SphereCell::required_of`],
+    /// RFC-062), and takes off what its own chronicle holds: a request lapses
+    /// when the record it rests on is revoked, and is done once this cell
+    /// recorded the fact for it.
     ///
     /// # Errors
     ///
-    /// When a cell of `sphere` cannot derive its pending facts.
+    /// When a cell of `sphere` cannot say what its records require.
     pub fn requests_due(
         &self,
         service: &LawExecutionService,
-        sphere: &[&Cell],
+        sphere: &[&dyn SphereCell],
     ) -> Result<Vec<Request>> {
         let mut due = Vec::new();
         for other in sphere
             .iter()
+            .copied()
             .filter(|c| c.recording_actor() != self.recording_actor())
         {
-            let theirs: Vec<&Cell> = sphere
+            let from = other.recording_actor();
+            let beside: Vec<&dyn SphereCell> = sphere
                 .iter()
                 .copied()
-                .filter(|c| c.recording_actor() != other.recording_actor())
+                .filter(|c| c.recording_actor() != from)
                 .filter(|c| c.recording_actor() != self.recording_actor())
-                .chain(std::iter::once(self))
                 .collect();
-            let mine = |p: &PendingFact| {
-                matches!(&p.recorded_by, RecordedBy::Elsewhere(awaited)
-                    if awaited.cell.as_deref() == Some(self.recording_actor()))
-            };
-            due.extend(
-                other
-                    .pending_facts(service, &theirs)?
-                    .into_iter()
-                    .filter(mine)
-                    .map(|pending| Request {
-                        from: other.recording_actor().to_string(),
-                        pending,
-                    }),
-            );
+            for Required { mut pending, after } in other.required_of(service, self, &beside)? {
+                if self
+                    .received_for(&pending.fact, from, &pending.refers_to)
+                    .is_some()
+                {
+                    continue;
+                }
+                if let Some(after) = after {
+                    match self.received_for(&after, from, &pending.refers_to) {
+                        Some(earlier) => pending.since = pending.since.max(earlier.recorded_on),
+                        None => continue,
+                    }
+                }
+                due.push(Request {
+                    from: from.to_string(),
+                    pending,
+                });
+            }
         }
         Ok(due)
     }
@@ -392,7 +445,7 @@ impl Cell {
     pub fn record_requested_fact(
         &mut self,
         service: &LawExecutionService,
-        sphere: &[&Cell],
+        sphere: &[&dyn SphereCell],
         request: &Request,
         supplied: &Map<String, Value>,
         on: NaiveDate,
@@ -444,7 +497,7 @@ impl Cell {
     pub fn record_pending_fact(
         &mut self,
         service: &LawExecutionService,
-        sphere: &[&Cell],
+        sphere: &[&dyn SphereCell],
         pending: &PendingFact,
         supplied: &Map<String, Value>,
         on: NaiveDate,
@@ -527,7 +580,7 @@ impl Cell {
     pub fn record_system_facts(
         &mut self,
         service: &LawExecutionService,
-        sphere: &[&Cell],
+        sphere: &[&dyn SphereCell],
         system: &mut dyn System,
         on: NaiveDate,
     ) -> Result<SystemRun> {
@@ -555,20 +608,36 @@ impl Cell {
         Ok(run)
     }
 
-    /// The day `fact` is recorded for `record` of this cell, if it is: by this cell,
-    /// referring to it, or by another cell of `sphere`, holding it as
-    /// `received`. Only a cell the fact names as competent records it so
-    /// ([`Cell::record_requested_fact`]), and the answer does not depend on
-    /// which cell that is, so it holds also when the sphere changes.
-    fn recorded_for(&self, sphere: &[&Cell], fact: &str, record: &str) -> Option<NaiveDate> {
-        let here = self.referring_to(fact, record);
-        let elsewhere = || {
-            sphere
-                .iter()
-                .filter(|c| c.recording_actor() != self.recording_actor())
-                .find_map(|c| c.received_for(fact, self.recording_actor(), record))
-        };
-        here.or_else(elsewhere).map(|g| g.recorded_on)
+    /// The day `fact` is recorded for `record` of this cell, if it is: by this
+    /// cell, referring to it, or by another cell of `sphere`, which says so
+    /// when asked ([`SphereCell::fact_recorded_on`]). Only a cell the fact
+    /// names as competent records it so ([`Cell::record_requested_fact`]),
+    /// and the answer does not depend on which cell that is, so it holds also
+    /// when the sphere changes. The cell `skip` is not asked.
+    ///
+    /// # Errors
+    ///
+    /// When a cell of `sphere` cannot be asked.
+    fn recorded_for(
+        &self,
+        sphere: &[&dyn SphereCell],
+        fact: &str,
+        record: &str,
+        skip: Option<&str>,
+    ) -> Result<Option<NaiveDate>> {
+        if let Some(here) = self.referring_to(fact, record) {
+            return Ok(Some(here.recorded_on));
+        }
+        for cell in sphere
+            .iter()
+            .filter(|c| c.recording_actor() != self.recording_actor())
+            .filter(|c| Some(c.recording_actor()) != skip)
+        {
+            if let Some(day) = cell.fact_recorded_on(fact, self.recording_actor(), record)? {
+                return Ok(Some(day));
+            }
+        }
+        Ok(None)
     }
 
     /// The executogram of `fact` that refers to `record`, if any: the fact
@@ -579,7 +648,7 @@ impl Cell {
 
     /// The executogram of `fact` that this cell recorded for `record` of the
     /// cell `from` (`received`), if any.
-    fn received_for(&self, fact: &str, from: &str, record: &str) -> Option<&Gram> {
+    pub(crate) fn received_for(&self, fact: &str, from: &str, record: &str) -> Option<&Gram> {
         self.executogram_of(fact, |g| {
             // A receipt of a copy refers to a decision of this cell; an
             // answer to a request refers to nothing here.
@@ -606,7 +675,7 @@ impl Cell {
     fn fired_on<'g>(
         &self,
         service: &LawExecutionService,
-        sphere: &[&Cell],
+        sphere: &[&dyn SphereCell],
         gram: &'g Gram,
     ) -> Result<Option<Fired<'g>>> {
         let (law_id, article) = gram.basis.split_once('#').ok_or_else(|| {

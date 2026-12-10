@@ -18,7 +18,7 @@ mod common;
 
 use common::{day, object_map};
 
-use regelrecht_cel::{Cell, Error, Gram};
+use regelrecht_cel::{Cell, Error, Gram, SphereCell};
 use regelrecht_engine::{FilledBy, LawExecutionService};
 use serde_json::{Map, Value, json};
 
@@ -267,7 +267,7 @@ fn ggd() -> Cell {
 fn issue(
     service: &LawExecutionService,
     cell: &mut Cell,
-    sphere: &[&Cell],
+    sphere: &[&dyn SphereCell],
     on: &str,
 ) -> regelrecht_cel::Result<Gram> {
     issue_with(service, cell, sphere, on, Map::new())
@@ -278,7 +278,7 @@ fn issue(
 fn first(
     service: &LawExecutionService,
     cell: &mut Cell,
-    sphere: &[&Cell],
+    sphere: &[&dyn SphereCell],
     on: &str,
 ) -> regelrecht_cel::Result<Gram> {
     issue_with(
@@ -293,7 +293,7 @@ fn first(
 fn issue_with(
     service: &LawExecutionService,
     cell: &mut Cell,
-    sphere: &[&Cell],
+    sphere: &[&dyn SphereCell],
     on: &str,
     findings: Map<String, Value>,
 ) -> regelrecht_cel::Result<Gram> {
