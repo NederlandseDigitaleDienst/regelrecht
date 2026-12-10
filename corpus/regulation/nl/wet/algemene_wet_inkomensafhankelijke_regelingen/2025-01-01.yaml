@@ -578,8 +578,9 @@ articles:
         # in twaalf gelijke termijnen uitbetaald. De leden 2 en 3 (een
         # voorschot dat in de loop van het jaar wordt verleend) hangen af van
         # de dagtekening van de beschikking en zijn niet gemodelleerd. De wet
-        # noemt geen afronding van een termijn; het bedrag wordt niet
-        # afgerond.
+        # noemt geen afronding van een termijn. Een termijn wordt in hele
+        # centen betaald, dus het model rondt op een hele eurocent af; dat is
+        # een aanname, geen regel uit de wet.
         parameters:
           - name: voorschot
             type: amount
@@ -602,10 +603,13 @@ articles:
             value: 12
           - output: termijnbedrag_voorschot
             value:
-              operation: DIVIDE
-              values:
-                - $voorschot
-                - $aantal_termijnen_voorschot
+              operation: ROUND
+              precision: 0
+              value:
+                operation: DIVIDE
+                values:
+                  - $voorschot
+                  - $aantal_termijnen_voorschot
   - number: '23'
     text: >-
       Artikel 23. Opschorten uitbetaling voorschot De Belastingdienst/Toeslagen kan de uitbetaling van een voorschot

@@ -14,9 +14,9 @@ Feature: Een voorschot vóór het berekeningsjaar in twaalf termijnen
     Then output "aantal_termijnen_voorschot" equals 12
     Then output "termijnbedrag_voorschot" equals 10000
 
-  Scenario: Een termijn wordt niet afgerond
+  Scenario: Een termijn in hele centen
     Given the following parameters:
       | voorschot | 100000 |
     When I evaluate outputs "termijnbedrag_voorschot" of "algemene_wet_inkomensafhankelijke_regelingen"
     Then the execution succeeds
-    Then output "termijnbedrag_voorschot" equals 8333.333333333333333333333333
+    Then output "termijnbedrag_voorschot" equals 8333
