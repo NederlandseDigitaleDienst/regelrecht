@@ -5,8 +5,11 @@
 // (packages/poc-chronolexografie/src/ui_spec/vorm.rs, which this follows rule
 // for rule). A shape is a row of `VORMEN`: a new one, such as a postcode, is a
 // function that reads a text. A shape this screen does not know is left to the
-// server. An amount in euros (`euro`) is typed in euros and held in eurocent,
-// as the law counts it; a screen shows it in euros ([`inWoorden`]).
+// server. An amount in euros (`euro`) is typed in euros, with at most two
+// decimals, and held as the whole number of eurocent the engine counts in; a
+// screen shows it in euros (`inWoorden`). The factor of 100 is that of
+// eurocent: the server refuses `format: euro` on a field the law gives
+// another unit than `eurocent`.
 import { isDecimaal, decimaalGetal } from '@regelrecht/frontend-shared/chronolex/waarden';
 import { euro as euroTekst } from './bericht';
 import type { Vormen } from './types';

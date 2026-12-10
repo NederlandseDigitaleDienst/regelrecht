@@ -17,7 +17,7 @@ use regelrecht_cel::{Error, Gram, shape};
 use regelrecht_engine::ParameterType;
 use serde_json::{Map, Value};
 
-use crate::kern::{Cellen, Corpus, Result};
+use crate::kern::{Cellen, Corpus, Result, bron_artikel, eenheid_van, euro_zonder_eurocent};
 use crate::ui_spec::{NaBesluit, Veldvorm};
 
 /// The form of the submission under `artikel` (`<regelwerk>#<article>`) on `on`.
@@ -81,12 +81,26 @@ pub fn vormen_zonder_tekstveld(corpus: &Corpus, on: NaiveDate) -> Result<Vec<Str
                 .map(|f| f.type_)
                 .collect();
             // An amount in euros may be a field of no submission: a value an
-            // invulhulp shows, or a field of its screens.
+            // invulhulp shows, or a field of its screens. Where a submission
+            // holds it, the law counts it in eurocent.
             let fout = if !v.is_tekst() {
-                if types.iter().any(|t| *t != ParameterType::Amount) {
-                    "the law asks it as something other than an amount".to_string()
-                } else {
-                    return None;
+                let eenheden: Vec<(&str, Option<&str>)> = vormen
+                    .iter()
+                    .filter_map(|s| s.field(veld))
+                    .map(|f| {
+                        let waar = f.first_declared_by();
+                        let art = corpus
+                            .service()
+                            .ok()
+                            .and_then(|svc| bron_artikel(svc, waar, on).ok());
+                        (waar, art.and_then(|a| eenheid_van(a, veld)))
+                    })
+                    .collect();
+                match eenheden.iter().find(|(_, e)| *e != Some("eurocent")) {
+                    Some((waar, eenheid)) => {
+                        return Some(euro_zonder_eurocent(veld, waar, *eenheid));
+                    }
+                    None => return None,
                 }
             } else if types.is_empty() {
                 "no submission of the case holds such a field".to_string()

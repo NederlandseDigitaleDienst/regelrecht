@@ -587,6 +587,41 @@ fn cel_dir(files: &dyn Files, roots: &[PathBuf], cel: &str) -> PathBuf {
         .unwrap_or_else(|| Path::new("cells").join(cel))
 }
 
+/// The unit the law gives the parameter, input or output `naam` of `art`
+/// (`type_spec.unit`), such as `eurocent`.
+pub(crate) fn eenheid_van<'a>(
+    art: &'a regelrecht_law_model::Article,
+    naam: &str,
+) -> Option<&'a str> {
+    let p = art
+        .get_parameters()
+        .iter()
+        .find(|p| p.name == naam)
+        .and_then(|p| p.type_spec.as_ref());
+    let i = art
+        .get_inputs()
+        .iter()
+        .find(|i| i.name == naam)
+        .and_then(|i| i.type_spec.as_ref());
+    let o = art
+        .get_outputs()
+        .iter()
+        .find(|o| o.name == naam)
+        .and_then(|o| o.type_spec.as_ref());
+    p.or(i).or(o).and_then(|t| t.unit.as_deref())
+}
+
+/// The refusal of `format: euro` on a field whose unit the law does not give
+/// as eurocent: the screen derives its factor of 100 from that unit, so
+/// without it there is nothing to convert.
+pub(crate) fn euro_zonder_eurocent(naam: &str, waar: &str, eenheid: Option<&str>) -> String {
+    format!(
+        "'{naam}' has `format: euro`, but {waar} gives it the unit {}; a screen shows only \
+         an amount in `unit: eurocent` in euros",
+        eenheid.map_or("none".to_string(), |e| format!("'{e}'"))
+    )
+}
+
 /// `<law>#<article>` as `(law, article)`.
 fn basis(artikel: &str) -> Result<(&str, &str)> {
     artikel
@@ -921,7 +956,7 @@ fn weergaven(service: &LawExecutionService, corpus: &Corpus, on: NaiveDate) -> V
 
 /// The article of `bron` (`<regelwerk>#<article>#<output>`) in the law in
 /// force on `on`, or why there is none.
-fn bron_artikel<'s>(
+pub(crate) fn bron_artikel<'s>(
     service: &'s LawExecutionService,
     bron: &str,
     on: NaiveDate,

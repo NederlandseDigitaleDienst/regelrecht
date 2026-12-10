@@ -31,7 +31,12 @@
 //! The screen converts; a submission holds the whole number of eurocent,
 //! and a server refuses one that holds anything else ([`Veldvorm::Euro`]).
 //! It may stand on a field the system fills or the form hides, as such a
-//! field is still shown, and the law has to count the field as an amount.
+//! field is still shown. The engine keeps counting in eurocent, and the
+//! factor of 100 follows from the unit the law gives the field
+//! (`type_spec.unit: eurocent`), not from the UI spec: loading a source
+//! refuses `format: euro` on a field with another unit or none
+//! ([`crate::kern::euro_zonder_eurocent`]). Typed, an amount has at most two
+//! decimals, a whole cent.
 
 use std::collections::BTreeMap;
 

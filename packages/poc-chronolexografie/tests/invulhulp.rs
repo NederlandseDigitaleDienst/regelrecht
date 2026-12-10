@@ -222,8 +222,8 @@ fn spel_eigen_spec() -> Spel {
     spel_eigen_spec_met(|spec| spec)
 }
 
-/// [`spel_eigen_spec`], with the case's own UI spec rewritten by `wijzig`.
-fn spel_eigen_spec_met(wijzig: impl FnOnce(String) -> String) -> Spel {
+/// The source loaded with the WBSO case's own UI spec rewritten by `wijzig`.
+fn laden_met(wijzig: impl FnOnce(String) -> String) -> (Vec<kern::Corpus>, BronStand) {
     let mut b = bestanden(None);
     let pad = format!("casussen/{WBSO}/ui_spec.yaml");
     let spec = b.remove(&pad).unwrap();
@@ -234,7 +234,12 @@ fn spel_eigen_spec_met(wijzig: impl FnOnce(String) -> String) -> Spel {
         ..Bron::default()
     };
     let (alle, mut standen) = met_bronnen(BTreeMap::new(), vec![bron]).unwrap();
-    let stand = standen.remove(0);
+    (alle, standen.remove(0))
+}
+
+/// [`spel_eigen_spec`], with the case's own UI spec rewritten by `wijzig`.
+fn spel_eigen_spec_met(wijzig: impl FnOnce(String) -> String) -> Spel {
+    let (alle, stand) = laden_met(wijzig);
     assert!(stand.fouten.is_empty(), "{stand:?}");
     let mut spel = Spel::met_bronnen(alle, vec![stand]);
     spel.kiezen(WBSO).unwrap();
@@ -426,4 +431,25 @@ fn zonder_euro_of_widget() -> Vec<String> {
 fn every_invulhulp_shows_amounts_in_euros_and_chooses_how_it_asks_a_yes_or_no() {
     let uit = zonder_euro_of_widget();
     assert!(uit.is_empty(), "{uit:#?}");
+}
+
+#[test]
+fn euros_on_a_field_the_law_does_not_count_in_eurocent_are_refused() {
+    // `aantal_uren` is a number of hours: there is no eurocent to show in euros.
+    let (_, stand) = laden_met(|spec| {
+        spec.replacen(
+            "      - name: aantal_uren\n",
+            "      - name: aantal_uren\n        format: euro\n",
+            1,
+        )
+    });
+    assert!(
+        stand
+            .fouten
+            .iter()
+            .any(|f| f.contains("'aantal_uren' has `format: euro`")
+                && f.contains("`unit: eurocent`")),
+        "{:?}",
+        stand.fouten
+    );
 }

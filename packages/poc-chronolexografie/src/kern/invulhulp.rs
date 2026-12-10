@@ -13,7 +13,8 @@ use regelrecht_law_model::Article;
 use serde_json::{Map, Value, json};
 
 use super::{
-    Cellen, Corpus, Result, basis, bron_artikel, in_te_vullen, uit_bronnen, uitvoer_vorm, veld,
+    Cellen, Corpus, Result, basis, bron_artikel, eenheid_van, euro_zonder_eurocent, in_te_vullen,
+    uit_bronnen, uitvoer_vorm, veld,
 };
 use crate::ui_spec::{Invulscherm, Schermsoort, Veldvorm};
 use regelrecht_cel::{Error, shape};
@@ -162,22 +163,25 @@ pub fn invulhulpen_zonder_grond(corpus: &Corpus, on: NaiveDate) -> Result<Vec<St
                 .flatten()
                 .filter_map(|v| v["naam"].as_str())
                 .collect();
-            // An amount in euros (`format: euro`) is one the law counts as an
-            // amount, on a field and on a value the screen shows.
-            for v in ["velden", "uitvoer"]
-                .iter()
-                .flat_map(|k| gegeven[*k].as_array().into_iter().flatten())
-            {
-                let naam = v["naam"].as_str().unwrap_or_default();
-                let euro = corpus.ui_spec.veldvorm.get(naam) == Some(&Veldvorm::Euro);
-                if euro && v["type"].as_str() != Some("amount") {
-                    uit.push(format!(
-                        "{waar}: `format: euro` on '{naam}', which {} does not count as an amount",
-                        s.artikel()
-                    ));
-                }
-            }
             if let Ok(art) = bron_artikel(service, s.artikel(), on) {
+                // An amount in euros (`format: euro`) is one the law counts in
+                // eurocent, on a field and on a value the screen shows.
+                for v in ["velden", "uitvoer"]
+                    .iter()
+                    .flat_map(|k| gegeven[*k].as_array().into_iter().flatten())
+                {
+                    let naam = v["naam"].as_str().unwrap_or_default();
+                    let eenheid = eenheid_van(art, naam);
+                    if corpus.ui_spec.veldvorm.get(naam) == Some(&Veldvorm::Euro)
+                        && eenheid != Some("eurocent")
+                    {
+                        let bij = format!("{} (`type_spec.unit`)", s.artikel());
+                        uit.push(format!(
+                            "{waar}: {}",
+                            euro_zonder_eurocent(naam, &bij, eenheid)
+                        ));
+                    }
+                }
                 for veld in &s.gevraagd {
                     if !art.get_inputs().iter().any(|i| &i.name == veld) {
                         uit.push(format!(
