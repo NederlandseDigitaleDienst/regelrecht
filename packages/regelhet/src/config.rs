@@ -47,8 +47,6 @@
 //!   `regelrecht_auth` reads) stop the server: a deployment that sets them
 //!   expects a login through Keycloak, and would get the test login, open
 //!   to anyone, instead.
-//! - `BASE_URL`: where the server is reached. An `https://` one marks the
-//!   session cookie `Secure`.
 //! - `REGELHET_SUBJECT_CLAIM`: the claim of an applicant's account that
 //!   identifies them. Without it the case decides: the key of its login
 //!   (`inloggen.sleutel`, such as `kvk_nummer`), or else `bsn`. The login
@@ -109,9 +107,6 @@ pub struct Config {
     pub accent: Option<AccentColor>,
     /// The title in the bar of the screens; none carries the case's own.
     pub title: Option<Title>,
-    /// Whether `BASE_URL` says the server is reached over HTTPS. The session
-    /// cookie is then `Secure`.
-    pub https: bool,
     /// How many heavy evaluations run at once, and how long one waits.
     pub heavy: HeavyWork,
 }
@@ -151,8 +146,6 @@ pub enum ConfigError {
          `memory` or leave it out"
     )]
     UnknownStore(String),
-    #[error("BASE_URL: {0}")]
-    BadBaseUrl(String),
 }
 
 /// The turns for heavy evaluations, from `REGELHET_HEAVY_LIMIT` and
@@ -184,8 +177,8 @@ impl Config {
     ///
     /// When the mode is not test mode, the base path is no path, the login
     /// is not the test login or an OIDC variable is set, the port is no
-    /// number, the store is not `memory`, `BASE_URL` is no URL, or the
-    /// accent colour is no theme of the design system.
+    /// number, the store is not `memory`, or the accent colour is no theme
+    /// of the design system.
     pub fn from_env(env: impl Fn(&str) -> Option<String>) -> Result<Self, ConfigError> {
         let set = |k: &str| env(k).filter(|v| !v.trim().is_empty());
         if let Some(mode) = set("REGELHET_MODE").filter(|m| m.trim() != "test") {
@@ -222,11 +215,6 @@ impl Config {
             .map(|c| c.parse())
             .transpose()?;
         let title = set("REGELHET_TITLE").map(|t| t.parse()).transpose()?;
-        // Parsed as `regelrecht_auth` parses it, so a BASE_URL that is no
-        // URL stops the server.
-        let https = regelrecht_auth::parse_base_url_from(set)
-            .map_err(ConfigError::BadBaseUrl)?
-            .is_some_and(|u| u.starts_with("https://"));
         let heavy = heavy_work(&set)?;
         Ok(Self {
             heavy,
@@ -239,7 +227,6 @@ impl Config {
             subject_claim,
             accent,
             title,
-            https,
         })
     }
 
@@ -285,7 +272,6 @@ mod tests {
         assert_eq!(c.manifest, PathBuf::from(DEFAULT_MANIFEST));
         assert_eq!(c.port, DEFAULT_PORT);
         assert_eq!(c.case, None);
-        assert!(!c.https);
         let c = Config::from_env(env(&[&[
             ("REGELHET_MODE", "test"),
             ("REGELHET_LOGIN", "testlogin"),
@@ -419,18 +405,6 @@ mod tests {
             error(&[&[("REGELHET_STORE", "file")]]),
             ConfigError::UnknownStore("file".into())
         );
-    }
-
-    #[test]
-    fn an_https_base_url_marks_the_server_as_reached_over_https() {
-        let c = Config::from_env(env(&[&[("BASE_URL", "https://regelhet.example.org/")]])).unwrap();
-        assert!(c.https);
-        let c = Config::from_env(env(&[&[("BASE_URL", "http://localhost:7180")]])).unwrap();
-        assert!(!c.https);
-        assert!(matches!(
-            error(&[&[("BASE_URL", "geen url")]]),
-            ConfigError::BadBaseUrl(_)
-        ));
     }
 
     #[test]

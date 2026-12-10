@@ -110,7 +110,6 @@ fn serve(state: AppState, config: &Config) -> Router {
         app,
         MemoryStore::default(),
         config.surface,
-        config.https,
         config.base_path.cookie_path(),
     );
     with_security_headers(config.base_path.mount(app))
@@ -150,7 +149,6 @@ mod tests {
             subject_claim: None,
             accent: None,
             title: None,
-            https: false,
             heavy: crate::service::HeavyWork::default(),
         }
     }
