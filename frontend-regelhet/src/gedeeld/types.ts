@@ -176,6 +176,12 @@ export interface CelHandelingen {
 }
 
 /** `GET /api/formulier`: the forms of the process today. */
+/** A value of a regelwerk a text of the UI spec names, as the server gives it: the value and its unit. */
+export interface Wetswaarde {
+  waarde: unknown;
+  eenheid?: string | null;
+}
+
 export interface Vormen {
   indieningen: Record<string, Indieningsvorm>;
   besluiten: Record<string, Besluitvorm>;
@@ -255,6 +261,8 @@ export interface Vormen {
   grondslag?: Record<string, string>;
   /** Per field the shape its value has (`format`), such as `iban` or `email` (vorm.ts). */
   veldvorm?: Record<string, string>;
+  /** Per value of a regelwerk a text of the UI spec names (`{<regelwerk>#<article>#<name>}`), that value and its unit. */
+  wetswaarden?: Record<string, Wetswaarde>;
 }
 
 /** How a message of a check sounds; none of them stops a submission. */

@@ -2,7 +2,7 @@
 // the same texts pass and fail here as in ui_spec/vorm.rs. An amount in euros
 // is the exception: only an invulhulp converts it, and the server never sees it.
 import { describe, expect, it } from 'vitest';
-import { inVorm, VORMEN, vormfouten, inWoorden, opIndiening } from './vorm';
+import { inVorm, VORMEN, vormfouten, inWoorden, opIndiening, metWetswaarden } from './vorm';
 
 describe('vorm', () => {
   it('takes an IBAN with a country, its length and check digits that fit, with or without spaces', () => {
@@ -60,5 +60,23 @@ describe('opIndiening', () => {
     // A prefill of 120000 eurocent goes up as it came, not multiplied once more.
     expect(inVorm(opIndiening({ inkomen: 'euro' }), { inkomen: 120000 })).toEqual({ inkomen: 120000 });
     expect(opIndiening(undefined)).toEqual({});
+  });
+});
+
+describe('metWetswaarden', () => {
+  const wetswaarden = {
+    'wet#3#grens': { waarde: 14189600, eenheid: 'eurocent' },
+    'wet#4#termijnen': { waarde: 12, eenheid: null },
+  };
+
+  it('writes a value of the law a text names, an amount in eurocent in euros', () => {
+    const teksten = { vermogen: { on_form: { 'wet#2': { label: 'Lager dan {wet#3#grens}, in {wet#4#termijnen} termijnen?' } } } };
+    const uit = metWetswaarden(teksten, wetswaarden);
+    expect(uit.vermogen.on_form['wet#2'].label.replace(/\s/g, ' ')).toBe('Lager dan € 141.896,00, in 12 termijnen?');
+  });
+
+  it('leaves a placeholder of the form and an unresolved reference as they are', () => {
+    expect(metWetswaarden({ t: 'Rekening {iban}, {wet#9#onbekend}' }, wetswaarden)).toEqual({ t: 'Rekening {iban}, {wet#9#onbekend}' });
+    expect(metWetswaarden({ t: '{wet#3#grens}' }, undefined)).toEqual({ t: '{wet#3#grens}' });
   });
 });

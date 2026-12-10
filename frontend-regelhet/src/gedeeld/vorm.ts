@@ -17,7 +17,7 @@
 // record stay in eurocent.
 import { isDecimaal, decimaalGetal } from '@regelrecht/frontend-shared/chronolex/waarden';
 import { euro as euroTekst } from './bericht';
-import type { Vormen } from './types';
+import type { Vormen, Wetswaarde } from './types';
 
 /** A text read as a shape: the value as a record holds it, or what is wrong with it. */
 export type Gelezen = { waarde: string | number } | { fout: string };
@@ -142,3 +142,34 @@ export function inVorm(veldvorm: Vormen['veldvorm'], velden: Record<string, unkn
  */
 export const opIndiening = (veldvorm: Vormen['veldvorm']): Vormen['veldvorm'] =>
   Object.fromEntries(Object.entries(veldvorm ?? {}).filter(([, vorm]) => vorm !== 'euro'));
+
+/** A reference to a value of a regelwerk in a text: `{<regelwerk>#<article>#<name>}`. */
+const VERWIJZING = /\{([^{}#\s]+#[^{}#\s]+#[^{}#\s]+)\}/g;
+
+/**
+ * A value of a regelwerk as a text writes it: an amount in `unit: eurocent`
+ * in euros, as a field with `format: euro` shows it, and a number the Dutch
+ * way.
+ */
+export function wetswaardeTekst(w: Wetswaarde): string {
+  const euro = inWoorden(w.eenheid === 'eurocent' ? 'euro' : undefined, w.waarde);
+  if (euro !== undefined) return euro;
+  return typeof w.waarde === 'number' ? w.waarde.toLocaleString('nl-NL') : String(w.waarde);
+}
+
+/**
+ * `v` with every reference in its texts (`VERWIJZING`), at any depth,
+ * replaced by the value it names (`wetswaarden`), so a label states no
+ * amount the law gives. A reference the server did not resolve stays as it
+ * is; loading the case refuses one.
+ */
+export function metWetswaarden<T>(v: T, wetswaarden: Record<string, Wetswaarde> | undefined): T {
+  if (!wetswaarden || !Object.keys(wetswaarden).length) return v;
+  const vervang = (x: unknown): unknown => {
+    if (typeof x === 'string') return x.replace(VERWIJZING, (heel, ref: string) => (wetswaarden[ref] ? wetswaardeTekst(wetswaarden[ref]) : heel));
+    if (Array.isArray(x)) return x.map(vervang);
+    if (x && typeof x === 'object') return Object.fromEntries(Object.entries(x).map(([k, w]) => [k, vervang(w)]));
+    return x;
+  };
+  return vervang(v) as T;
+}

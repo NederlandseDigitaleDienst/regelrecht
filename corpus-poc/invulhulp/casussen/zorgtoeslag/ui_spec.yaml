@@ -96,7 +96,12 @@ elements:
         widget: choice
         on_form:
           wet_op_de_zorgtoeslag#2:
-            label: Is uw vermogen op 1 januari 2025 lager dan € 141.896, of samen met uw partner lager dan € 179.429?
+            # De grenzen staan in artikel 3 van de wet; de invulhulp toont ze
+            # uit de versie die op de speeldatum geldt.
+            label: >-
+              Is uw vermogen op 1 januari 2025 lager dan
+              {wet_op_de_zorgtoeslag#3#vermogensgrens_verzekerde}, of samen met uw
+              partner lager dan {wet_op_de_zorgtoeslag#3#vermogensgrens_gezamenlijk}?
       - name: heeft_recht_op_zorgtoeslag
         on_form:
           wet_op_de_zorgtoeslag#2:

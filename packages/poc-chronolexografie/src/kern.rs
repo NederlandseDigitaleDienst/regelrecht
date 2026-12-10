@@ -27,7 +27,9 @@ use crate::casus::{Afleiding, Casus, Indiening, Regelwerken, afleiden, casussen}
 pub type Result<T> = std::result::Result<T, Error>;
 
 mod invulhulp;
+mod wetswaarden;
 pub use invulhulp::{invulhulpen, invulhulpen_zonder_grond, invullen};
+pub use wetswaarden::{wetswaarden, wetswaarden_zonder_grond};
 
 /// A case with what follows for it from the law ([`Afleiding`]): the
 /// versions of the regelwerken its cell runs, read once at the start, and the
@@ -587,8 +589,8 @@ fn cel_dir(files: &dyn Files, roots: &[PathBuf], cel: &str) -> PathBuf {
         .unwrap_or_else(|| Path::new("cells").join(cel))
 }
 
-/// The unit the law gives the parameter, input or output `naam` of `art`
-/// (`type_spec.unit`), such as `eurocent`.
+/// The unit the law gives the parameter, input, output or definition `naam`
+/// of `art` (`type_spec.unit`), such as `eurocent`.
 pub(crate) fn eenheid_van<'a>(
     art: &'a regelrecht_law_model::Article,
     naam: &str,
@@ -608,7 +610,11 @@ pub(crate) fn eenheid_van<'a>(
         .iter()
         .find(|o| o.name == naam)
         .and_then(|o| o.type_spec.as_ref());
-    p.or(i).or(o).and_then(|t| t.unit.as_deref())
+    let d = art
+        .get_definitions()
+        .and_then(|d| d.get(naam))
+        .and_then(|d| d.unit());
+    p.or(i).or(o).and_then(|t| t.unit.as_deref()).or(d)
 }
 
 /// The refusal of `format: euro` on a field whose unit the law does not give
@@ -919,6 +925,9 @@ pub fn vormen(corpus: &Corpus, cell: &Cellen, on: NaiveDate) -> Result<Value> {
         // The invulhulpen of the UI spec (`assist`): per screen the fields
         // the law asks and the outputs it gives ([`invulhulpen`]).
         "invulhulpen": invulhulpen(corpus, on)?,
+        // Per value of a regelwerk a text of the UI spec names
+        // (`{<regelwerk>#<article>#<name>}`), that value and its unit.
+        "wetswaarden": wetswaarden(corpus, on),
         "eigen_velden": std::iter::once(&cell.eigen)
             .chain(&cell.andere)
             .flat_map(|c| c.grams())
@@ -1689,6 +1698,7 @@ pub fn ui_spec_zonder_grond(corpus: &Corpus) -> Result<Vec<String>> {
     uit.extend(crate::aanvraagregels::perioden_zonder_veld(corpus, on)?);
     uit.extend(crate::aanvraagregels::vormen_zonder_tekstveld(corpus, on)?);
     uit.extend(invulhulpen_zonder_grond(corpus, on)?);
+    uit.extend(wetswaarden_zonder_grond(corpus, on)?);
     Ok(uit)
 }
 

@@ -472,3 +472,43 @@ fn euros_on_a_name_no_screen_shows_are_refused() {
         stand.fouten
     );
 }
+
+#[test]
+fn a_text_that_names_a_value_of_the_law_gets_that_value_with_its_unit() {
+    let (alle, stand) = laden(None);
+    assert!(stand.fouten.is_empty(), "{stand:?}");
+    let mut spel = Spel::met_bronnen(alle, vec![stand]);
+    spel.kiezen(ZORGTOESLAG).unwrap();
+    let vormen = spel
+        .vormen(NaiveDate::from_ymd_opt(2026, 6, 1).unwrap())
+        .unwrap();
+    // The label of the question on the capital names the limits of article 3;
+    // the screen writes an amount in eurocent in euros, as for a field.
+    assert_eq!(
+        vormen["wetswaarden"]["wet_op_de_zorgtoeslag#3#vermogensgrens_verzekerde"],
+        json!({"waarde": 14_189_600, "eenheid": "eurocent"})
+    );
+    assert_eq!(
+        vormen["wetswaarden"]["wet_op_de_zorgtoeslag#3#vermogensgrens_gezamenlijk"]["waarde"],
+        json!(17_942_900)
+    );
+}
+
+#[test]
+fn a_text_that_names_a_value_the_law_does_not_define_is_refused() {
+    let (_, stand) = laden_met(|spec| {
+        spec.replacen(
+            "label: Hoeveel uur besteden uw werknemers er naar verwachting aan?",
+            "label: Meer dan {wet_vermindering_afdracht_loonbelasting_en_premie_voor_de_volksverzekeringen#23#geen_grens} uur?",
+            1,
+        )
+    });
+    assert!(
+        stand.fouten.iter().any(|f| f.contains(
+            "the UI spec names {wet_vermindering_afdracht_loonbelasting_en_premie_voor_de_volksverzekeringen#23#geen_grens}: \
+             wet_vermindering_afdracht_loonbelasting_en_premie_voor_de_volksverzekeringen#23 defines no 'geen_grens'"
+        )),
+        "{:?}",
+        stand.fouten
+    );
+}
