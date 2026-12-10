@@ -110,8 +110,8 @@ const SESSION_INACTIVITY_HOURS: i64 = 8;
 ///
 /// The cookie is always `Secure`. Behind the poc portal the server sees
 /// plain HTTP while the browser is on HTTPS, so it cannot tell from its own
-/// requests, and a browser keeps a `Secure` cookie on `http://localhost`
-/// too, where a developer runs it.
+/// requests. Chrome and Firefox keep a `Secure` cookie on
+/// `http://localhost` too, where a developer runs it.
 pub(crate) fn with_sessions<St: SessionStore + Clone>(
     app: Router,
     store: St,

@@ -355,9 +355,9 @@ async fn the_account_form_of_the_test_login_takes_no_bsn_outside_the_test_range(
 }
 
 #[tokio::test]
-async fn the_test_login_cookie_is_secure_without_a_base_url() {
-    // The configuration has no BASE_URL and the request comes in over plain
-    // HTTP, as behind the poc portal: the cookie is `Secure` all the same.
+async fn the_test_login_cookie_is_secure_over_plain_http() {
+    // The request comes in over plain HTTP, as behind the poc portal: the
+    // cookie is `Secure` all the same.
     let app = server().await;
     let body = json!({ "sub": "admin-1", "rollen": ["regelhet-admin"] });
     let request = Request::post("/auth/testlogin")

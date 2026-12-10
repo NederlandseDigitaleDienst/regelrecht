@@ -149,7 +149,7 @@ An admin empties the test environment with `POST /api/backoffice/testomgeving/le
 
 ## Behind the PoC portal
 
-RegelHet runs as the unpublished ZAD component `regelhet` and is reached only through the [PoC portal](/components/poc-portal), at `/regelhet/` on `poc.regelrecht.rijks.app`, behind that PoC's password. The portal forwards the path unchanged, so the server serves itself under the prefix in `REGELHET_BASE_PATH` (`/` by default, `/regelhet/` in the image). It mounts its routes there, sends the logout back to it, and scopes the session cookie to it, so the other PoCs on the host never receive that cookie. The cookie is always `Secure`: the browser reaches the portal over HTTPS, while the server itself only sees plain HTTP from the portal and cannot tell. The screens are built with the same prefix (`POC_BASE`); every call to the server goes through `src/gedeeld/basis.ts`. The image runs one process for both sides (`REGELHET_SURFACE=all`) in test mode, so whatever a visitor records is gone at the next deploy.
+RegelHet runs as the unpublished ZAD component `regelhet` and is reached only through the [PoC portal](/components/poc-portal), at `/regelhet/` on `poc.regelrecht.rijks.app`, behind that PoC's password. The portal forwards the path unchanged, so the server serves itself under the prefix in `REGELHET_BASE_PATH` (`/` by default, `/regelhet/` in the image). It mounts its routes there, sends the logout back to it, and scopes the session cookie to it, so the other PoCs on the host never receive that cookie. The session cookie is always `Secure`. The browser reaches the portal over HTTPS, but the portal forwards plain HTTP, so the server cannot see which scheme the browser used. The screens are built with the same prefix (`POC_BASE`); every call to the server goes through `src/gedeeld/basis.ts`. The image runs one process for both sides (`REGELHET_SURFACE=all`) in test mode, so whatever a visitor records is gone at the next deploy.
 
 ## Running it locally
 
@@ -161,6 +161,6 @@ just poc-regelhet             # under /regelhet/, as behind the portal
 
 `just regelhet-check-all` checks every manifest under `packages/regelhet`.
 
-Open the screens on `localhost`. A browser keeps a `Secure` cookie on `http://localhost`, but not on plain HTTP to any other host, so through a LAN address or `host.docker.internal` the login seems to work and the next request has no session.
+Open the screens on `localhost`. Chrome and Firefox keep a `Secure` cookie on `http://localhost`, but not on plain HTTP to any other host. Through a LAN address or `host.docker.internal` the login seems to succeed, but the next request has no session.
 
 Most tests run on a fictitious case of the crate itself, `packages/regelhet/tests/fixture`: a card that a fictitious municipality grants to whoever lives there. The tests of the login step use the PoC's test source `tests/bron-inlogstap`.

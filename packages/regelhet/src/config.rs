@@ -177,8 +177,8 @@ impl Config {
     ///
     /// When the mode is not test mode, the base path is no path, the login
     /// is not the test login or an OIDC variable is set, the port is no
-    /// number, the store is not `memory`, or the
-    /// accent colour is no theme of the design system.
+    /// number, the store is not `memory`, or the accent colour is no theme
+    /// of the design system.
     pub fn from_env(env: impl Fn(&str) -> Option<String>) -> Result<Self, ConfigError> {
         let set = |k: &str| env(k).filter(|v| !v.trim().is_empty());
         if let Some(mode) = set("REGELHET_MODE").filter(|m| m.trim() != "test") {
