@@ -572,6 +572,40 @@ articles:
       voorschot betrekking heeft en waarvan de beschikking een dagtekening heeft die ligt na 31. oktober van dat jaar,
       wordt in één bedrag uitbetaald in de maand van dagtekening.
     url: https://wetten.overheid.nl/BWBR0018472/2025-01-01#Artikel22
+    machine_readable:
+      execution:
+        # Lid 1: een voorschot dat vóór het berekeningsjaar is verleend, wordt
+        # in twaalf gelijke termijnen uitbetaald. De leden 2 en 3 (een
+        # voorschot dat in de loop van het jaar wordt verleend) hangen af van
+        # de dagtekening van de beschikking en zijn niet gemodelleerd. De wet
+        # noemt geen afronding van een termijn; het bedrag wordt niet
+        # afgerond.
+        parameters:
+          - name: voorschot
+            type: amount
+            type_spec:
+              unit: eurocent
+            description: >-
+              Lid 1, "een voorschot dat wordt verleend vóór de aanvang van het berekeningsjaar",
+              het bedrag van het voorschot.
+        output:
+          - name: aantal_termijnen_voorschot
+            type: number
+            description: Lid 1, "12. gelijke termijnen".
+          - name: termijnbedrag_voorschot
+            type: amount
+            type_spec:
+              unit: eurocent
+            description: Lid 1, het bedrag van één termijn.
+        actions:
+          - output: aantal_termijnen_voorschot
+            value: 12
+          - output: termijnbedrag_voorschot
+            value:
+              operation: DIVIDE
+              values:
+                - $voorschot
+                - $aantal_termijnen_voorschot
   - number: '23'
     text: >-
       Artikel 23. Opschorten uitbetaling voorschot De Belastingdienst/Toeslagen kan de uitbetaling van een voorschot
