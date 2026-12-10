@@ -32,6 +32,9 @@ articles:
           - name: adres
             type: object
             required: true
+            description: >-
+              Het BRP-adres als record: postcode, huisnummer en bag_adres, het adres
+              als tekst waarop de Wet bag het verblijfsobject opzoekt.
         input:
           - name: belastingdienst_twijfel
             type: boolean
@@ -63,18 +66,20 @@ articles:
             source:
               regulation: wet_bag
               output: gebruiksdoel
-              # De Wet bag neemt een adres als tekst en deze wet heeft het als record
-              # (RFC-055: een record gaat niet door voor een tekst). De demo zoekt het
-              # verblijfsobject daarom op de postcode op.
+              # De Wet bag neemt een adres als tekst (art. 1, onder a, Wet bag) en deze
+              # wet heeft het als record (RFC-055: een record gaat niet door voor een
+              # tekst). Het record draagt daarom naast postcode en huisnummer het adres
+              # zoals de BAG het kent, in bag_adres; dat veld dient alleen als sleutel
+              # voor de Wet bag. De terugmeldingen vergelijken postcode en huisnummer.
               parameters:
-                adres: $adres.postcode
+                adres: $adres.bag_adres
           - name: bag_is_woonfunctie
             type: boolean
             source:
               regulation: wet_bag
               output: is_woonfunctie
               parameters:
-                adres: $adres.postcode
+                adres: $adres.bag_adres
           - name: aantal_bewoners
             type: number
             source: {}
