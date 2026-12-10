@@ -98,8 +98,10 @@ judgement and outside the file.
 [U1] the unit days is not read on an object: only a number has a unit; drop the unit, or declare type number when the field holds a number in days
 ```
 
-Refused on every schema version, on an input, output, parameter or
-definition. Drop the unit when the field is what its type says: a record, a
+Refused on every schema version, on an input, output, parameter, open term
+or definition, and on a property of a projection's state or an input of one
+of its steps (there the loader refuses, with the same sentence and no rule
+code). Drop the unit when the field is what its type says: a record, a
 list, a string. That is mechanical. When the field holds a number after all
 (a `string` that carries a count), the type is wrong: declare `type: number`
 and check who fills and who reads it, which is judgement. A field of a record
