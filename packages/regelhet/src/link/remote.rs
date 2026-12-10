@@ -1,5 +1,5 @@
-//! A cell of the case that runs on another server, as this server asks it
-//! (RFC-062): each question of [`SphereCell`] goes over the link
+//! A cell of the case that runs on another server, as this server asks it:
+//! each question of [`SphereCell`] goes over the link
 //! ([`Link::ask`]), and nothing of the other cell is kept here. An answer
 //! is remembered only within one execution, by the answerer one call of
 //! [`SphereCell::known_on`] gives, so one decision that asks the same answer

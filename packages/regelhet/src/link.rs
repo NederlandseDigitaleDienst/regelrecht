@@ -1,10 +1,13 @@
-//! The link with the servers of other cells of the case (RFC-062): a cell
+//! The link with the servers of other cells of the case: a cell
 //! that runs elsewhere is asked over the wire, and this server answers the
 //! cells that run elsewhere and ask it.
 //!
-//! Only questions and their answers travel, never records. Each server
-//! keeps the chronicle of its own cell (`REGELHET_CEL`) and no copy of
-//! another's. A question is one of the questions a cell of the sphere
+//! Only questions and their answers travel, never records: a reduction
+//! runs in the cell that holds the records, and the cell that asks
+//! consults that source rather than a copy (P9 and P12 of the
+//! chronolexografie paper, `.claude/skills/chronolexografie-paper`).
+//! Each server keeps the chronicle of its own cell (`REGELHET_CEL`) and no
+//! copy of another's. A question is one of the questions a cell of the sphere
 //! answers ([`regelrecht_cel::SphereCell`]), by its kind ([`wire::Question`]):
 //!
 //! - `antwoord`: what the asked cell answers as it knew things on a day

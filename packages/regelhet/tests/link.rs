@@ -1,5 +1,5 @@
 //! Two servers of one case, each running one cell and linked with the other
-//! (RFC-062, `crate::link`): the municipality on one, the inspection service
+//! (`crate::link`): the municipality on one, the inspection service
 //! on the other, each with its own store in memory and its own key, made
 //! here. The questions between them go over the loopback, signed.
 //!

@@ -82,9 +82,9 @@ impl std::fmt::Debug for ServiceCache {
 /// The cells of the sphere of a cell, as it asks them ([`SphereCell`]).
 pub type Sfeer<'c> = Vec<&'c dyn SphereCell>;
 
-/// A cell of the case that runs on another server, as this one asks it
-/// (RFC-062): by the questions it answers over the wire, never by a
-/// chronicle here.
+/// A cell of the case that runs on another server, as this one asks it: by
+/// the questions it answers over the wire, never by a chronicle here (the
+/// paper: "altijd de bron wordt geraadpleegd").
 pub type Elders = Vec<Arc<dyn SphereCell + Send + Sync>>;
 
 /// The cell of the case and the other cells of its sphere (RFC-048). It
