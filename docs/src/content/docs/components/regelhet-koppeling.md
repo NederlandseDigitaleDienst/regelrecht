@@ -37,7 +37,7 @@ The server refuses to start when `REGELHET_CEL` or a peer is not a cell of the c
 
 ## The questions
 
-Every question goes to `POST /koppeling/v1/vragen` as a compact JWS with the media type application/jose. Its claims are those of a JWT, plus the question under `vraag`. The kind of question is in `soort`. Three of them are the questions a cell of the sphere answers (`SphereCell` in `packages/cel/src/sphere.rs`); who a cell is, the fourth question of that trait, is not asked, because each server reads it from the case. The fourth kind on the wire, `klok`, asks for the day of the test clock.
+Every question goes to `POST /koppeling/v1/vragen` as a compact JWS with the media type application/jose. Its claims are those of a JWT, plus the question under `vraag`. The kind of question is in `soort`. Three kinds are the questions a cell of the sphere answers (`SphereCell` in `packages/cel/src/sphere.rs`). The trait's other question, who a cell is, is never asked: each server reads it from the case. The last kind, `klok`, asks for the day of the test clock.
 
 | `soort` | Asks | Answers |
 |---|---|---|
@@ -105,19 +105,19 @@ A question that verifies is then checked for a ground, from the regelwerken the 
 - **`antwoord`**: a policy in force on `rekendatum` binds an open term to `naam`, and that term names the asked cell as competent. The policy must also be the asking cell's own, or one the law gives the term to ([RFC-056](/rfcs/rfc-056)). The asking engine checks the same ground; the asked server does not rely on that. The ground is per answer, not per person: a cell with a ground may ask the answer about any `parameters`.
 - **`vereist`**: some regelwerk in force today requires a fact of which the asking cell is the competent authority.
 - **`vastgelegd`**: every record asked after is one of the asking cell. A cell does not ask after another cell's records.
-- **`klok`**: any linked cell may ask, unless the asked server follows another clock itself. Two servers then cannot follow each other in a circle.
+- **`klok`**: any linked cell may ask, unless the asked server follows another clock itself. This keeps two servers from following each other in a circle.
 
 Without a ground the answer is `403`. Neither refusal says why: the body is one fixed sentence, and the log of the asked server names the check that failed.
 
 ## When the other server does not answer
 
-The asking server tries twice, each attempt for at most five seconds, when the other server does not answer or answers with a `5xx`. A `4xx` is a refusal and is not retried, and neither is an answer that does not verify. When no answer comes, the step that asked stops: the server records nothing in its own chronicle and answers `503`. A refusal from the other server gives `502`. Either answer names the cell under `koppeling`, with its id and the name the case gives it, and the screens say in words whose server did not answer and that nothing was recorded. A plain `503` without `koppeling` still means this server is busy. There is no fallback to a value entered by hand, and the employee tries again later; the button stays as it was, so trying again is one click.
+The asking server tries twice, each attempt for at most five seconds, when the other server does not answer or answers with a `5xx`. A `4xx` is a refusal and is not retried, and neither is an answer that does not verify. When no answer comes, the step that asked stops: the server records nothing in its own chronicle and answers `503`. A refusal from the other server gives `502`. Both answers name the cell under `koppeling`, by its id and the name the case gives it. The screens then say whose server failed and that nothing was recorded. A plain `503` without `koppeling` still means this server is busy. There is no fallback to a value entered by hand, and the employee tries again later; the button stays as it was, so trying again is one click.
 
 Answers are not kept between steps. An `antwoord` the engine asks twice in one execution goes over the wire once; `vereist` and `vastgelegd` go out every time the kern asks them, one question per fact for `vastgelegd`.
 
 ## The work list of a cell elsewhere
 
-On the server of the inspection service, `REGELHET_CEL` names that cell, and its employees log in there. The back office then works for that cell, not for the cell the case file names. `GET /api/backoffice/open-werk` lists what the records of the municipality require of it, each with the values the record gives (`given`) and the cell that asks (`from`), as the municipality answered `vereist` a moment ago. The server holds no record of the municipality to list them from. What the inspection service records by hand on its own, and what the system fills in such a fact, follow from that cell too.
+On the server of the inspection service, `REGELHET_CEL` names that cell, and its employees log in there. The back office then works for that cell, not for the cell the case file names. `GET /api/backoffice/open-werk` lists what the records of the municipality require of it, each with the values the record gives (`given`) and the cell that asks (`from`), as the municipality answered `vereist` a moment ago. The server holds no record of the municipality to list them from. The facts its employees record by hand, and the fields the system fills in them, are also those of the inspection service.
 
 Each load of the work list asks the municipality, so it takes a round trip over the link, and a `503` when the municipality's server does not answer.
 
@@ -127,7 +127,7 @@ A request also lapses when its record is undone. When the municipality records a
 
 ## The test clock
 
-Two servers that each keep a test clock can disagree on the day. The inspection service could then date an inspection before the application it answers, and its cell refuses that. With `REGELHET_KLOK_VAN` naming the municipality, the inspection service's server asks the municipality its day (`klok`) whenever a step needs one, so one admin sets the day for both. `GET /api/klok` on the following server says so under `volgt` with `bestuurbaar: false`, and `PUT /api/backoffice/klok` there answers `409`. The checks at startup still run on the server's own clock. When the followed server does not answer, a step stops as for any other question, with `503`. Emptying the test environment on the followed server sets its clock back to the case's `speeldatum`, while the following server keeps its records with their later days; empty both together.
+Two servers that each keep a test clock can disagree on the day. The inspection service could then date an inspection before the application it answers, and its cell refuses that. With `REGELHET_KLOK_VAN` naming the municipality, the inspection service's server asks the municipality its day (`klok`) whenever a step needs one, so one admin sets the day for both. `GET /api/klok` on the following server says so under `volgt` with `bestuurbaar: false`, and `PUT /api/backoffice/klok` there answers `409`. The checks at startup still run on the server's own clock. When the followed server does not answer, a step stops as for any other question, with `503`. Emptying the test environment on the followed server sets its clock back to the case's `speeldatum`. The following server keeps its records with their later days, so empty both together.
 
 ## Through FSC
 
