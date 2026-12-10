@@ -16,7 +16,13 @@
 //! - `vereist`: which facts the records of the asked cell require of the
 //!   asking one (RFC-061);
 //! - `vastgelegd`: on which day the asked cell recorded a fact for a record
-//!   of the asking one.
+//!   of the asking one;
+//! - `klok`: what day the asked server's test clock gives, for a server
+//!   that follows it ([`clock`]).
+//!
+//! A server that works for another cell than the case's own lists that
+//! cell's open work (`kern::vormen_voor`), asked of the cells whose records
+//! require it.
 //!
 //! Every question goes to `POST /koppeling/v1/vragen` as a compact JWS
 //! (ES256) of the asking cell (`iss`) for the asked one (`aud`), with a
