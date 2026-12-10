@@ -589,7 +589,7 @@ export function beginwaarden(velden: Schermveld[]): Record<string, unknown> {
  * Per question with yes and no the law requires (`widget: choice`) that
  * `waarden` leaves unanswered, what the form says under it.
  */
-export function onbeantwoord(velden: Schermveld[], waarden: Record<string, unknown>): Record<string, string> {
+export function onbeantwoord(velden: Formulierveld[], waarden: Record<string, unknown>): Record<string, string> {
   return Object.fromEntries(
     velden.filter((s) => s.keuze && !s.systeem && !s.veld.mag_leeg && typeof waarden[s.veld.naam] !== 'boolean').map((s) => [s.veld.naam, 'Kies ja of nee']),
   );
