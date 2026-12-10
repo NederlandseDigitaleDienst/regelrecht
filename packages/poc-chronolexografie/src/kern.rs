@@ -79,7 +79,7 @@ impl std::fmt::Debug for ServiceCache {
     }
 }
 
-/// The cells of the sphere of a cell, as it asks them (RFC-062).
+/// The cells of the sphere of a cell, as it asks them ([`SphereCell`]).
 pub type Sfeer<'c> = Vec<&'c dyn SphereCell>;
 
 /// The cell of the case and the other cells of its sphere (RFC-048). It

@@ -33,7 +33,7 @@
 //! coupled system did the work ([`pending`]).
 //!
 //! A cell knows the other cells of its sphere only by the questions they
-//! answer ([`sphere`], RFC-062): who they are, what they answer on a day,
+//! answer ([`sphere`]): who they are, what they answer on a day,
 //! which facts their records require of it, and when they recorded a fact for
 //! one of its records. It never reads their chronicles.
 

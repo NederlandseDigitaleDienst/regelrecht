@@ -2293,7 +2293,7 @@ impl Cell {
 }
 
 /// The cell, in this process, as another cell of its sphere asks it
-/// (RFC-062): each answer comes from its own chronicle.
+/// ([`crate::sphere`]): each answer comes from its own chronicle.
 impl SphereCell for Cell {
     fn recording_actor(&self) -> &str {
         &self.recording_actor

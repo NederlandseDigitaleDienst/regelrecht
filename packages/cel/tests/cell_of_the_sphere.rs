@@ -1,5 +1,5 @@
 //! A cell of the sphere is known by the questions it answers, not by its
-//! chronicle (RFC-062): who it is, what it answers as it knew things on a
+//! chronicle: who it is, what it answers as it knew things on a
 //! day, which facts its records require of the asking cell, and on which day
 //! it recorded a fact for a record of the asking cell. A cell that is only
 //! its answers, given as data with no chronicle behind them, gives another

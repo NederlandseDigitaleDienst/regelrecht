@@ -1,5 +1,5 @@
 //! A cell of the sphere as another cell knows it: by the questions it
-//! answers, never by its chronicle (RFC-062).
+//! answers, never by its chronicle.
 //!
 //! A cell that needs something another cell knows asks it. It asks who the
 //! cell is, what it answers as it knew things on a day, which facts its

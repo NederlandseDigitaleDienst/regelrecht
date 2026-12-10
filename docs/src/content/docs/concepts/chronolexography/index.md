@@ -36,7 +36,7 @@ The law names a role, not an organization ([Competent Authority](/concepts/compe
 
 `answers` is the cell's catalogue. It lists the answers the cell gives, and for each one the reduction of its own that computes it. The catalogue holds no logic. When the catalogue names a reduction that the cell does not keep, the cell refuses to open.
 
-`executors` says who records a fact that an article firing as a hook requires (`requires[].when`, [RFC-060](/rfcs/rfc-060)): `system` for a coupling the cell holds, `person` for someone who records the fact by hand. A fact it does not name is for a person. `Cell::pending_facts` derives the pending facts from the chronicle, `Cell::record_pending_fact` records one, and `Cell::record_system_facts` asks a coupling to do the work for every pending fact it gives to a system, and records the fact for each piece of work that succeeded. `Simulated` is a coupling that lets all work succeed; the PoC uses it. A fact another authority establishes is never the cell's work, whatever `executors` says: it waits for the cell of that authority, which finds it with `Cell::requests_due` and records it with `Cell::record_requested_fact` ([RFC-061](/rfcs/rfc-061)). Neither cell reads the other's chronicle. The competent cell asks the requiring cell which facts its records require of it, and the requiring cell asks the competent cell on which day it recorded the fact for its record (`SphereCell`, [RFC-062](/rfcs/rfc-062)).
+`executors` says who records a fact that an article firing as a hook requires (`requires[].when`, [RFC-060](/rfcs/rfc-060)): `system` for a coupling the cell holds, `person` for someone who records the fact by hand. A fact it does not name is for a person. `Cell::pending_facts` derives the pending facts from the chronicle, `Cell::record_pending_fact` records one, and `Cell::record_system_facts` asks a coupling to do the work for every pending fact it gives to a system, and records the fact for each piece of work that succeeded. `Simulated` is a coupling that lets all work succeed; the PoC uses it. A fact another authority establishes is never the cell's work, whatever `executors` says: it waits for the cell of that authority, which finds it with `Cell::requests_due` and records it with `Cell::record_requested_fact` ([RFC-061](/rfcs/rfc-061)). Neither reads the other's chronicle; they ask each other ([Asking another cell](#asking-another-cell)).
 
 ## What a chronicle holds
 
@@ -283,6 +283,21 @@ The cell refuses these:
 - a fact that refers to a record not in the chronicle.
 
 When it opens a chronicle, the cell checks `after` and every receipt in the same way, and that a fact that refers to a record without having received a copy refers to one before it. A reduction reads receipts like any other recorded fact. The row of a receipt also gives the decision it is about, under `refers_to`. [RFC-053](/rfcs/rfc-053) gives the design, for the appeal to the administrative court.
+
+## Asking another cell
+
+A cell knows the other cells of its sphere only by the questions they answer. It never reads their chronicles. The position paper allows no processing outside the cell ("Op geen enkele wijze is bewerking hiervan buiten de cel mogelijk") and has reduction take place in the cell that holds the chronolexograms, at the request of whoever asks. In `packages/cel` the questions are the trait `SphereCell`, and a sphere is a list of `&dyn SphereCell`:
+
+- who are you: `recording_actor` and `authority`;
+- what do you answer, as you knew things on day D: `known_on`, which the engine asks as it asks any answerer ([Answers of other cells](#answers-of-other-cells));
+- which facts do your records require of me: `required_of`;
+- on which day did you record fact F for my record R: `fact_recorded_on`.
+
+`Cell` answers them from its own chronicle. A competent cell builds its work list (`Cell::requests_due`) by asking every other cell `required_of` and taking off the executograms in its own chronicle. The requiring cell finds a fact done by asking `fact_recorded_on`. `required_of` leaves in what the asking cell already recorded, because only that cell knows; asking it back would make two cells ask each other in a circle. For the same reason a fact that waits for another (`after`) whose earlier fact the asked cell finds nowhere comes back with that earlier fact named in `Required::after`, and the asking cell looks for it in its own chronicle.
+
+A cell in this process keeps no sphere of its own, so `required_of` takes the other cells beside the asker (`beside`) and derives with those and the asker. A cell on another server would ignore that argument.
+
+One outcome differs from when the competent cell read the chronicle itself. When the requiring cell's sphere holds two cells of the competent authority, the work list of the competent cell fails, also for a fact it already recorded or whose `after` is not met yet. Before, it failed only for a fact still open. Both are a setup error. `packages/cel/tests/cell_of_the_sphere.rs` checks the rest: a cell known only by its answers gives another cell the same pending facts, work list and decision as the cell itself.
 
 ## Answers of other cells
 

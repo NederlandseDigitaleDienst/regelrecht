@@ -31,7 +31,7 @@
 //! records it in its own chronicle, holding the record of the other cell it
 //! answers (`received`, [`Cell::record_requested_fact`]). The requiring cell
 //! asks the competent cell on which day it recorded that fact for its record
-//! ([`SphereCell::fact_recorded_on`], RFC-062), so the fact is no longer
+//! ([`SphereCell::fact_recorded_on`]), so the fact is no longer
 //! pending there; it never reads the competent cell's chronicle. A fact with
 //! `after` is pending only once the fact it names is recorded for the same
 //! record.
@@ -381,10 +381,10 @@ impl Cell {
     /// The facts other cells of `sphere` require for their records, which
     /// this cell establishes and has not recorded yet: its work list as the
     /// competent authority (RFC-061). This cell asks each of those cells
-    /// which facts its records require of it ([`SphereCell::required_of`],
-    /// RFC-062), and takes off what its own chronicle holds: a request lapses
-    /// when the record it rests on is revoked, and is done once this cell
-    /// recorded the fact for it.
+    /// which facts its records require of it ([`SphereCell::required_of`]),
+    /// and takes off what its own chronicle holds: a request lapses when the
+    /// record it rests on is revoked, and is done once this cell recorded the
+    /// fact for it.
     ///
     /// # Errors
     ///
