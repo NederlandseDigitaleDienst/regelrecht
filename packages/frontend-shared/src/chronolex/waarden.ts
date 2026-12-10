@@ -15,10 +15,11 @@ export const leesbaar = (naam: unknown): string => String(naam).replaceAll('_', 
  * What a number field accepts, as a Dutch reader writes a number: a comma
  * before the fraction, and a point between groups of three digits ("30.000",
  * "1.234,56"). A single point before one, two or more than three digits is
- * the fraction too ("3.5", "12.50"), as a keyboard without a comma types it.
+ * the fraction too ("3.5", "12.50"), as a keyboard without a comma types it,
+ * and so is a point after a lone zero ("0.125").
  * Anchored, as the `match` of nldd-validation-item is not.
  */
-export const GETAL = '^\\s*-?([0-9]{1,3}(\\.[0-9]{3})+(,[0-9]+)?|[0-9]+([.,][0-9]+)?)\\s*$';
+export const GETAL = '^\\s*-?([1-9][0-9]{0,2}(\\.[0-9]{3})+(,[0-9]+)?|[0-9]+([.,][0-9]+)?)\\s*$';
 
 /**
  * A typed number as a number, read the Dutch way (`GETAL`): "30.000" is
@@ -28,7 +29,7 @@ export const GETAL = '^\\s*-?([0-9]{1,3}(\\.[0-9]{3})+(,[0-9]+)?|[0-9]+([.,][0-9
 export function leesGetal(invoer: string): number | undefined {
   const t = invoer.trim();
   if (!new RegExp(GETAL).test(t)) return undefined;
-  const groepen = /^-?[0-9]{1,3}(\.[0-9]{3})+(,[0-9]+)?$/.test(t);
+  const groepen = /^-?[1-9][0-9]{0,2}(\.[0-9]{3})+(,[0-9]+)?$/.test(t);
   return Number((groepen ? t.replaceAll('.', '') : t).replace(',', '.'));
 }
 

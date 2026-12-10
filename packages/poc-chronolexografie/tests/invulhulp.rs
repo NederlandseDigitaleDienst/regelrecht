@@ -466,7 +466,7 @@ fn euros_on_a_name_no_screen_shows_are_refused() {
     });
     assert!(
         stand.fouten.iter().any(|f| f.contains(
-            "'aantal_urne' (`format: euro`): no screen of an invulhulp shows such a field"
+            "'aantal_urne' (`format: euro`): no article screen of an invulhulp shows such a field"
         )),
         "{:?}",
         stand.fouten

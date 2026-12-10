@@ -102,12 +102,18 @@ const tekst = computed(() => (props.modelValue === undefined || props.modelValue
 const zet = (waarde: unknown) => emit('update:modelValue', waarde === '' ? undefined : waarde);
 const getal = (invoer: string): number | undefined => leesGetal(String(invoer));
 const isGetal = computed(() => props.veld.type === 'number' || props.veld.type === 'amount');
+/**
+ * A value from outside as the number field shows it: a fraction behind a
+ * comma, so that reading it back gives the same number ("2,375", where
+ * "2.375" would read as thousands).
+ */
+const alsGetalTekst = (w: unknown): string => (w === undefined || w === null ? '' : typeof w === 'number' ? String(w).replace('.', ',') : String(w));
 /** What the number field shows: what was typed, also while it is no number; the value from outside once it differs. */
-const getalTekst = ref(tekst.value);
+const getalTekst = ref(alsGetalTekst(props.modelValue));
 watch(
   () => props.modelValue,
   (w) => {
-    if (getal(getalTekst.value) !== w) getalTekst.value = w === undefined || w === null ? '' : String(w);
+    if (getal(getalTekst.value) !== w) getalTekst.value = alsGetalTekst(w);
   },
 );
 function zetGetal(invoer: string) {

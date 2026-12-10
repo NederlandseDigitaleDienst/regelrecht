@@ -591,7 +591,7 @@ export function beginwaarden(velden: Schermveld[]): Record<string, unknown> {
  */
 export function onbeantwoord(velden: Schermveld[], waarden: Record<string, unknown>): Record<string, string> {
   return Object.fromEntries(
-    velden.filter((s) => s.keuze && !s.veld.mag_leeg && typeof waarden[s.veld.naam] !== 'boolean').map((s) => [s.veld.naam, 'Kies ja of nee']),
+    velden.filter((s) => s.keuze && !s.systeem && !s.veld.mag_leeg && typeof waarden[s.veld.naam] !== 'boolean').map((s) => [s.veld.naam, 'Kies ja of nee']),
   );
 }
 

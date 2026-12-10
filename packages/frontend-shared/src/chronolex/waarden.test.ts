@@ -53,6 +53,8 @@ describe('leesGetal', () => {
     expect(leesGetal('3.5')).toBe(3.5);
     expect(leesGetal('12.50')).toBe(12.5);
     expect(leesGetal('0.1234')).toBe(0.1234);
+    expect(leesGetal('0.125')).toBe(0.125);
+    expect(leesGetal('-0.500')).toBe(-0.5);
   });
 
   it('reads no number from an empty text or one in another shape', () => {

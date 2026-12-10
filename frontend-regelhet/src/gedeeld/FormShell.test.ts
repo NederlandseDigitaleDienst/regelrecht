@@ -114,4 +114,14 @@ describe('VeldInvoer: an error at every kind of field', () => {
     await veld.trigger('input', { detail: { value: '12.50' } });
     expect(w.emitted('update:modelValue')?.at(-1)).toEqual([12.5]);
   });
+
+  it('shows a number from outside with a comma, so that what it shows reads back as the same number', async () => {
+    const w = mount(VeldInvoer, { props: { veld: { naam: 'veld', type: 'number', mag_leeg: true }, modelValue: 2.375 } });
+    const veld = w.find('nldd-text-field');
+    expect(veld.attributes('value')).toBe('2,375');
+    await veld.trigger('input', { detail: { value: '2,376' } });
+    expect(w.emitted('update:modelValue')?.at(-1)).toEqual([2.376]);
+    await w.setProps({ modelValue: 1234.5 });
+    expect(w.find('nldd-text-field').attributes('value')).toBe('1234,5');
+  });
 });

@@ -33,8 +33,8 @@
 //! eurocent, and the factor of 100 follows from the unit the law gives the
 //! field (`type_spec.unit: eurocent`), not from the UI spec: loading a source
 //! refuses `format: euro` on a field with another unit or none
-//! ([`crate::kern::euro_zonder_eurocent`]), and on a name no screen of an
-//! invulhulp shows. A submission form converts nothing: its prefill and its
+//! ([`crate::kern::euro_zonder_eurocent`]), and on a name no article screen
+//! of an invulhulp shows. A submission form converts nothing: its prefill and its
 //! record stay in eurocent, so RegelHet asks such a field as the law counts
 //! it. Typed, an amount has at most two decimals, a whole cent.
 
