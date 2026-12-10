@@ -18,7 +18,7 @@ use regelrecht_engine::ParameterType;
 use serde_json::{Map, Value};
 
 use crate::kern::{Cellen, Corpus, Result};
-use crate::ui_spec::NaBesluit;
+use crate::ui_spec::{NaBesluit, Veldvorm};
 
 /// The form of the submission under `artikel` (`<regelwerk>#<article>`) on `on`.
 fn vorm(corpus: &Corpus, artikel: &str, on: NaiveDate) -> Result<shape::Shape> {
@@ -80,7 +80,15 @@ pub fn vormen_zonder_tekstveld(corpus: &Corpus, on: NaiveDate) -> Result<Vec<Str
                 .filter_map(|s| s.field(veld))
                 .map(|f| f.type_)
                 .collect();
-            let fout = if types.is_empty() {
+            // An amount in euros may be a field of no submission: a value an
+            // invulhulp shows, or a field of its screens.
+            let fout = if !v.is_tekst() {
+                if types.iter().any(|t| *t != ParameterType::Amount) {
+                    "the law asks it as something other than an amount".to_string()
+                } else {
+                    return None;
+                }
+            } else if types.is_empty() {
                 "no submission of the case holds such a field".to_string()
             } else if types.iter().any(|t| *t != ParameterType::String) {
                 "the law asks it as something other than a text".to_string()
@@ -102,6 +110,14 @@ pub fn vormen_zonder_tekstveld(corpus: &Corpus, on: NaiveDate) -> Result<Vec<Str
 /// [`Error::Refused`] for a field whose value has another shape.
 pub fn in_vorm(corpus: &Corpus, velden: &mut Map<String, Value>) -> Result<()> {
     for (veld, vorm) in &corpus.ui_spec.veldvorm {
+        if !vorm.is_tekst() {
+            match velden.get(veld) {
+                None | Some(Value::Null) => {}
+                Some(w) => Veldvorm::eurocent(w)
+                    .map_err(|waarom| Error::Refused(format!("'{veld}' is {waarom}")))?,
+            }
+            continue;
+        }
         let genormaliseerd = match velden.get(veld) {
             None | Some(Value::Null) => continue,
             Some(Value::String(s)) if s.trim().is_empty() => continue,

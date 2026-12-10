@@ -36,13 +36,15 @@ elements:
               from: subsidieregeling_bekostiging_plafond_energietarieven_kleinverbruikers_2023#2.1#geleverd_gas_tot_volumeplafond
     fields:
       - name: is_kleinverbruikaansluiting_elektriciteit
+        widget: checkbox
         on_form:
           subsidieregeling_bekostiging_plafond_energietarieven_kleinverbruikers_2023#2.1:
-            label: Is uw stroomaansluiting een gewone huisaansluiting, van ten hoogste 3 x 80 ampère?
+            label: Mijn stroomaansluiting is een gewone huisaansluiting, van ten hoogste 3 x 80 ampère
       - name: is_kleinverbruikaansluiting_gas
+        widget: checkbox
         on_form:
           subsidieregeling_bekostiging_plafond_energietarieven_kleinverbruikers_2023#2.1:
-            label: Is uw gasaansluiting een gewone huisaansluiting, van ten hoogste 40 m³ per uur?
+            label: Mijn gasaansluiting is een gewone huisaansluiting, van ten hoogste 40 m³ per uur
       - name: geleverde_elektriciteit
         on_form:
           subsidieregeling_bekostiging_plafond_energietarieven_kleinverbruikers_2023#2.1:
@@ -89,14 +91,17 @@ elements:
             when_true: Geldt
             when_false: Geldt niet
       - name: aanpassing_eindfactuur_elektriciteit
+        format: euro
         on_form:
           subsidieregeling_bekostiging_plafond_energietarieven_kleinverbruikers_2023#5.2:
             label: Lager door de maximumprijs voor stroom
       - name: aanpassing_eindfactuur_gas
+        format: euro
         on_form:
           subsidieregeling_bekostiging_plafond_energietarieven_kleinverbruikers_2023#5.2:
             label: Lager door de maximumprijs voor gas
       - name: aanpassing_eindfactuur
+        format: euro
         on_form:
           subsidieregeling_bekostiging_plafond_energietarieven_kleinverbruikers_2023#5.2:
             label: Samen lager op uw eindafrekening

@@ -22,7 +22,11 @@ const emit = defineEmits<{ 'update:modelValue': [waarde: unknown] }>();
 
 // A checkbox the UI spec chooses (`widget: checkbox`) holds on the form of a
 // party, also where the law lets the answer be empty; a judgement keeps its three.
-const keuze = () => props.veld.veld.type === 'boolean' && (props.oordeel || (!!props.veld.veld.mag_leeg && !props.veld.vinkje));
+// A question the UI spec asks with yes and no (`widget: choice`) has no third
+// answer, none given, unless the law lets it be empty.
+const keuze = () =>
+  props.veld.veld.type === 'boolean' && (props.oordeel || !!props.veld.keuze || (!!props.veld.veld.mag_leeg && !props.veld.vinkje));
+const leeg = () => (props.oordeel ? 'Niet beoordeeld' : props.veld.keuze && !props.veld.veld.mag_leeg ? '' : 'Niet opgegeven');
 const alsKeuze = (v: unknown): boolean | undefined => (typeof v === 'boolean' ? v : undefined);
 </script>
 
@@ -32,7 +36,7 @@ const alsKeuze = (v: unknown): boolean | undefined => (typeof v === 'boolean' ? 
     :veld="veld.veld"
     :label="veld.label"
     :model-value="alsKeuze(modelValue)"
-    :leeg="oordeel ? 'Niet beoordeeld' : 'Niet opgegeven'"
+    :leeg="leeg()"
     :ja="veld.ja ?? 'Ja'"
     :nee="veld.nee ?? 'Nee'"
     :toelichting="veld.help || (artikel ? veld.veld.basis : '')"

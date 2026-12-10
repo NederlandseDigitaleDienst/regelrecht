@@ -42,19 +42,23 @@ elements:
     # elders zijn dezelfde begrippen een oordeel van de gemeente.
     fields:
       - name: langdurige_loopbeperking
+        widget: choice
         on_form:
           regeling_gehandicaptenparkeerkaart#1:
             label: Kunt u door een aandoening of gebrek niet meer dan 100 meter aan een stuk lopen, ook niet met uw gebruikelijke hulpmiddelen?
             help: En duurt dat lang, niet alleen een paar weken.
       - name: continu_afhankelijk_van_hulp_bestuurder
+        widget: choice
         on_form:
           regeling_gehandicaptenparkeerkaart#1:
             label: Hebt u onderweg van deur tot deur steeds de hulp van de bestuurder nodig?
       - name: permanent_rolstoelgebonden
+        widget: choice
         on_form:
           regeling_gehandicaptenparkeerkaart#1:
             label: Bent u blijvend aangewezen op een rolstoel?
       - name: ernstige_beperkingen_andere_dan_loopbeperkingen
+        widget: choice
         on_form:
           regeling_gehandicaptenparkeerkaart#1:
             label: Hebt u andere ernstige beperkingen dan een loopbeperking?

@@ -1,7 +1,7 @@
 // The shapes of a field's value follow the server's rule for rule, so the
 // same texts pass and fail here as in ui_spec/vorm.rs.
 import { describe, expect, it } from 'vitest';
-import { inVorm, VORMEN, vormfouten } from './vorm';
+import { inVorm, VORMEN, vormfouten, inWoorden } from './vorm';
 
 describe('vorm', () => {
   it('takes an IBAN with a country, its length and check digits that fit, with or without spaces', () => {
@@ -39,5 +39,16 @@ describe('vorm', () => {
     });
     // What has another shape stays as typed: the form says so and does not send it.
     expect(inVorm({ rekening: 'iban' }, { rekening: 'NL00' })).toEqual({ rekening: 'NL00' });
+  });
+
+  it('reads an amount in euros as the whole number of eurocent, and writes one in euros', () => {
+    expect(VORMEN.euro('12,50')).toEqual({ waarde: 1250 });
+    expect(VORMEN.euro(' 30000 ')).toEqual({ waarde: 3000000 });
+    expect(VORMEN.euro('0.7')).toEqual({ waarde: 70 });
+    for (const fout of ['12,345', '1.234,56', 'twaalf', '']) expect(VORMEN.euro(fout), fout).toHaveProperty('fout');
+    expect(inVorm({ bedrag: 'euro' }, { bedrag: 1330.84 })).toEqual({ bedrag: 133084 });
+    expect(inWoorden('euro', 133084)?.replace(/\s/g, ' ')).toBe('€ 1.330,84');
+    expect(inWoorden('euro', { __decimal: '1250' })?.replace(/\s/g, ' ')).toBe('€ 12,50');
+    expect(inWoorden('iban', 133084)).toBeUndefined();
   });
 });

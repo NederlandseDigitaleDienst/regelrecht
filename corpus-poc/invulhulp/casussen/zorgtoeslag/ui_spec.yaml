@@ -56,37 +56,44 @@ elements:
               from: wet_op_de_zorgtoeslag#2#hoogte_zorgtoeslag
     fields:
       - name: inkomensgegeven
+        format: euro
         on_form:
           algemene_wet_inkomensafhankelijke_regelingen#8:
-            label: Uw inkomen in 2025, in centen
+            label: Uw inkomen in 2025, in euro's
             help: >-
               Uw verzamelinkomen, of zonder aanslag inkomstenbelasting uw
-              belastbaar loon. Voor € 30.000 vult u 3000000 in.
+              belastbaar loon.
       - name: niet_in_nederland_belastbaar_inkomen
+        format: euro
         on_form:
           algemene_wet_inkomensafhankelijke_regelingen#8:
-            label: Inkomen uit het buitenland dat niet in Nederland belast is, in centen
+            label: Inkomen uit het buitenland dat niet in Nederland belast is, in euro's
             help: Vul 0 in als u dat niet heeft.
       - name: toetsingsinkomen
+        format: euro
         on_form:
           algemene_wet_inkomensafhankelijke_regelingen#8:
             label: Uw toetsingsinkomen
           wet_op_de_zorgtoeslag#2:
             label: Uw toetsingsinkomen
       - name: is_verzekerde
+        widget: checkbox
         on_form:
           wet_op_de_zorgtoeslag#2:
-            label: Heeft u in 2025 een Nederlandse zorgverzekering?
+            label: Ik heb in 2025 een Nederlandse zorgverzekering
       - name: heeft_toeslagpartner
+        widget: choice
         on_form:
           wet_op_de_zorgtoeslag#2:
             label: Heeft u een partner, zoals een echtgenoot of iemand met wie u samenwoont?
       - name: toetsingsinkomen_toeslagpartner
+        format: euro
         on_form:
           wet_op_de_zorgtoeslag#2:
-            label: Het inkomen van uw partner in 2025, in centen
+            label: Het inkomen van uw partner in 2025, in euro's
             help: Vul 0 in als uw partner geen inkomen heeft. Laat het leeg als u geen partner heeft.
       - name: vermogen_onder_grens
+        widget: choice
         on_form:
           wet_op_de_zorgtoeslag#2:
             label: Is uw vermogen op 1 januari 2025 lager dan € 141.896, of samen met uw partner lager dan € 179.429?
@@ -97,12 +104,14 @@ elements:
             when_true: Ja
             when_false: Nee
       - name: hoogte_zorgtoeslag
+        format: euro
         on_form:
           wet_op_de_zorgtoeslag#2:
             label: Zorgtoeslag per jaar
           algemene_wet_inkomensafhankelijke_regelingen#22:
             label: Zorgtoeslag per jaar
       - name: in_aanmerking_genomen_toetsingsinkomen
+        format: euro
         on_form:
           wet_op_de_zorgtoeslag#2:
             label: Inkomen waarmee gerekend wordt
@@ -110,7 +119,13 @@ elements:
         on_form:
           algemene_wet_inkomensafhankelijke_regelingen#22:
             label: Aantal maanden
+      - name: voorschot
+        format: euro
+        on_form:
+          algemene_wet_inkomensafhankelijke_regelingen#22:
+            label: Zorgtoeslag per jaar
       - name: termijnbedrag_voorschot
+        format: euro
         on_form:
           algemene_wet_inkomensafhankelijke_regelingen#22:
             label: Zorgtoeslag per maand

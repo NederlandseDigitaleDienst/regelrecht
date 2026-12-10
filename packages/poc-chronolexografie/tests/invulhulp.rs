@@ -374,3 +374,56 @@ fn an_input_a_screen_asks_is_a_field_and_its_value_stands_for_its_source() {
     assert_eq!(uit["heeft_recht_op_zorgtoeslag"]["waarde"], true, "{uit}");
     assert_eq!(uit["hoogte_zorgtoeslag"]["waarde"], json!(133084), "{uit}");
 }
+
+/// Every amount on an article screen of each invulhulp of the source, a field
+/// or a value shown, that the UI spec does not give in euros (`format:
+/// euro`), and every yes-or-no field it leaves without a `widget`, so neither
+/// a checkbox nor a question with yes and no.
+fn zonder_euro_of_widget() -> Vec<String> {
+    let (alle, stand) = laden(None);
+    assert!(stand.fouten.is_empty(), "{stand:?}");
+    let mut spel = Spel::met_bronnen(alle, vec![stand]);
+    let mut uit = Vec::new();
+    for (casus, d) in [
+        (CASUS, dag()),
+        (WBSO, NaiveDate::from_ymd_opt(2026, 3, 2).unwrap()),
+        (
+            "prijsplafond_energie",
+            NaiveDate::from_ymd_opt(2026, 6, 1).unwrap(),
+        ),
+        (ZORGTOESLAG, NaiveDate::from_ymd_opt(2026, 6, 1).unwrap()),
+    ] {
+        spel.kiezen(casus).unwrap();
+        let vormen = spel.vormen(d).unwrap();
+        for s in vormen["invulhulpen"][0]["schermen"].as_array().unwrap() {
+            if s["artikel"].is_null() {
+                continue;
+            }
+            let gebonden = s["koppelingen"].as_object().cloned().unwrap_or_default();
+            let velden = s["velden"].as_array().into_iter().flatten();
+            for v in velden.chain(s["uitvoer"].as_array().into_iter().flatten()) {
+                let naam = v["naam"].as_str().unwrap();
+                match v["type"].as_str() {
+                    Some("amount") if vormen["veldvorm"][naam] != "euro" => {
+                        uit.push(format!("{casus}: {naam} without format: euro"));
+                    }
+                    Some("boolean")
+                        if v.get("mag_leeg").is_some()
+                            && !gebonden.contains_key(naam)
+                            && vormen["teksten"][naam]["widget"].is_null() =>
+                    {
+                        uit.push(format!("{casus}: {naam} without widget"));
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+    uit
+}
+
+#[test]
+fn every_invulhulp_shows_amounts_in_euros_and_chooses_how_it_asks_a_yes_or_no() {
+    let uit = zonder_euro_of_widget();
+    assert!(uit.is_empty(), "{uit:#?}");
+}

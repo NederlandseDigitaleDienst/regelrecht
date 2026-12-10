@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { artikelVelden, gebonden, indieningsformulier, indieningsvorm, invoer, uitkomstrijen } from './invulhulp';
+import { artikelVelden, gebonden, indieningsformulier, indieningsvorm, invoer, invulfouten, uitkomstrijen } from './invulhulp';
 import type { Uitkomsten } from './invulhulp';
 import { HULP, VORMEN } from './fixture.test-data';
 
@@ -21,12 +21,30 @@ describe('a screen that executes an article', () => {
     ]);
   });
 
-  it('shows an amount in eurocent in euros, a stored decimal too', () => {
-    const scherm = { ...vragen!, uitvoer: [{ naam: 'bedrag', type: 'amount', eenheid: 'eurocent' }, { naam: 'uren', type: 'number' }] };
-    const uit: Uitkomsten = { 'voorbeeldregeling#1': { bedrag: { waarde: { __decimal: '1404000' } }, uren: { waarde: 1000 } } };
-    const [bedrag, uren] = uitkomstrijen(scherm, {}, uit);
+  it('shows an amount in euros where the UI spec gives it so, a stored decimal too, and nothing else', () => {
+    const uitvoer = [{ naam: 'bedrag', type: 'amount', eenheid: 'eurocent' }, { naam: 'kaal', type: 'amount', eenheid: 'eurocent' }, { naam: 'uren', type: 'number' }];
+    const uit: Uitkomsten = { 'voorbeeldregeling#1': { bedrag: { waarde: { __decimal: '1404000' } }, kaal: { waarde: 1404000 }, uren: { waarde: 1000 } } };
+    const [bedrag, kaal, uren] = uitkomstrijen({ ...vragen!, uitvoer }, {}, uit, { bedrag: 'euro' });
     expect(bedrag?.tekst.replace(/\s/g, ' ')).toBe('€ 14.040,00');
+    // Without `format: euro` the screen does not convert: the UI spec decides.
+    expect(kaal?.tekst).toBe('1404000');
     expect(uren?.tekst).toBe('1000');
+  });
+
+  it('sends an amount typed in euros in eurocent, and shows a bound one in euros', () => {
+    const scherm = { ...vragen!, velden: [{ naam: 'inkomen', type: 'amount' }] };
+    const velden = artikelVelden(scherm, {}, {}, { inkomen: 'euro' });
+    expect(velden[0]?.vorm).toBe('euro');
+    expect(invoer(velden, { inkomen: 30000.5 }, { inkomen: 'euro' })).toEqual({ inkomen: 3000050 });
+    expect(invulfouten(velden, { inkomen: 12.345 }, { inkomen: 'euro' })).toHaveProperty('inkomen');
+  });
+
+  it('holds an unanswered question with yes and no against the form, and computes once it has an answer', () => {
+    const scherm = { ...vragen!, velden: [{ naam: 'partner', type: 'boolean', mag_leeg: false }] };
+    const velden = artikelVelden(scherm, { partner: { widget: 'choice' } });
+    expect(velden[0]?.keuze).toBe(true);
+    expect(invulfouten(velden, {})).toEqual({ partner: 'Kies ja of nee' });
+    expect(invulfouten(velden, { partner: false })).toEqual({});
   });
 
   it('sends what the form holds and every bound value', () => {

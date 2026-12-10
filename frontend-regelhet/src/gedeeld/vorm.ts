@@ -1,14 +1,18 @@
 // The shape of what a field holds (`format` in the UI spec, given as
-// `veldvorm`): an e-mail address or an IBAN. A form shows what is wrong under
-// the field and does not submit while a value has another shape; the server
-// checks the same and refuses (packages/poc-chronolexografie/src/ui_spec/vorm.rs,
-// which this follows rule for rule). A shape is a row of `VORMEN`: a new one,
-// such as a postcode, is a function that reads a text. A shape this screen
-// does not know is left to the server.
+// `veldvorm`): an e-mail address, an IBAN, or an amount in euros. A form
+// shows what is wrong under the field and does not submit while a value has
+// another shape; the server checks the same and refuses
+// (packages/poc-chronolexografie/src/ui_spec/vorm.rs, which this follows rule
+// for rule). A shape is a row of `VORMEN`: a new one, such as a postcode, is a
+// function that reads a text. A shape this screen does not know is left to the
+// server. An amount in euros (`euro`) is typed in euros and held in eurocent,
+// as the law counts it; a screen shows it in euros ([`inWoorden`]).
+import { isDecimaal, decimaalGetal } from '@regelrecht/frontend-shared/chronolex/waarden';
+import { euro as euroTekst } from './bericht';
 import type { Vormen } from './types';
 
 /** A text read as a shape: the value as a record holds it, or what is wrong with it. */
-export type Gelezen = { waarde: string } | { fout: string };
+export type Gelezen = { waarde: string | number } | { fout: string };
 
 const EMAIL_LOKAAL = /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+$/;
 const DOMEINLABEL = /^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?$/;
@@ -64,8 +68,29 @@ function iban(tekst: string): Gelezen {
   return rest === 1 ? { waarde: nummer } : { fout: 'Dit IBAN klopt niet: controleer of u het goed hebt overgenomen' };
 }
 
+/**
+ * An amount in euros, with a comma or a point before at most two decimals,
+ * held as the whole number of eurocent: `12,50` is 1250.
+ */
+function euro(tekst: string): Gelezen {
+  const bedrag = tekst.trim().replace(',', '.');
+  if (!/^-?\d+(\.\d{1,2})?$/.test(bedrag)) return { fout: "Een bedrag in euro's, met hoogstens twee cijfers achter de komma, zoals 12,50" };
+  return { waarde: Math.round(Number(bedrag) * 100) };
+}
+
 /** Every shape by the name the UI spec gives it. */
-export const VORMEN = { email, iban } satisfies Record<string, (tekst: string) => Gelezen>;
+export const VORMEN = { email, iban, euro } satisfies Record<string, (tekst: string) => Gelezen>;
+
+/**
+ * A value of the shape `vorm` as a screen writes it: an amount in eurocent
+ * in euros, `€ 1.330,84`. Undefined for any other shape or value, which a
+ * screen writes as it writes every value.
+ */
+export function inWoorden(vorm: string | undefined, waarde: unknown): string | undefined {
+  if (vorm !== 'euro') return undefined;
+  const cent = typeof waarde === 'number' ? waarde : isDecimaal(waarde) ? decimaalGetal(waarde) : undefined;
+  return cent === undefined ? undefined : euroTekst(cent);
+}
 
 /** The function that reads the shape the UI spec names `vorm`, if this screen knows it. */
 const lezer = (vorm: string): ((tekst: string) => Gelezen) | undefined =>

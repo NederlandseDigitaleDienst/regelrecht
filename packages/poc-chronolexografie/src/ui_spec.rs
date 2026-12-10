@@ -75,7 +75,10 @@
 //! A yes-or-no of the applicant may carry `widget: checkbox`: the form draws
 //! one checkbox for it, also where the law lets it be empty and with a help
 //! line under it, unchecked to start with whatever a source prefills, and
-//! unchecked it sends no ([`Veldtekst::widget`]).
+//! unchecked it sends no ([`Veldtekst::widget`]). Its label is a statement
+//! ("Ik heb een zorgverzekering"). With `widget: choice` the form asks it as
+//! a question with the answers yes and no, neither chosen to start with; a
+//! third answer, none given, only where the law lets it be empty.
 //!
 //! A field the form prefills from a source may carry `confirm_prefill`: the
 //! applicant confirms the prefill with an unchecked checkbox, or gives the
@@ -1216,7 +1219,8 @@ pub struct Veldtekst {
     /// the UI spec chooses it: `checkbox` makes a yes-or-no one checkbox,
     /// also when the law lets it be empty and with a help line under it. It
     /// starts unchecked, also where a source prefills it, and unchecked sends
-    /// no. A finding of the authority keeps its three answers.
+    /// no. `choice` asks it as yes or no, with neither chosen to start with.
+    /// A finding of the authority keeps its three answers.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub widget: Option<String>,
 }
@@ -1852,14 +1856,16 @@ pub fn lees(tekst: &str) -> Result<UiSpec, String> {
              only a question of the form carries a check"
         ));
     }
-    for veld in veldvorm.keys() {
+    for (veld, vorm) in &veldvorm {
         let vinkje = teksten.get(veld).and_then(|t| t.widget.as_deref()) == Some("checkbox")
             || bevestig_voorinvulling
                 .values()
                 .any(|b| b.als.as_deref() == Some(veld));
-        let waarom = if systeem.contains_key(veld) {
+        // An amount in euros is still shown where the system fills it or the
+        // form hides it.
+        let waarom = if vorm.is_tekst() && systeem.contains_key(veld) {
             "fills it by the system"
-        } else if verborgen.contains(veld) {
+        } else if vorm.is_tekst() && verborgen.contains(veld) {
             "hides it"
         } else if vinkje {
             "asks it as a checkbox"
@@ -2824,9 +2830,9 @@ fn teksten(elements: &[Element]) -> Result<BTreeMap<String, Veldtekst>, String> 
                 weggelaten.insert(veld.to_string());
             }
             if let Some(w) = &field.widget {
-                if w != "checkbox" {
+                if w != "checkbox" && w != "choice" {
                     return Err(format!(
-                        "the UI spec: {naam} gives '{veld}' `widget: {w}`; the form knows `checkbox`"
+                        "the UI spec: {naam} gives '{veld}' `widget: {w}`; the form knows `checkbox` and `choice`"
                     ));
                 }
                 match invoer.get(veld) {
@@ -4680,7 +4686,10 @@ elements:
         );
         assert!(!spec.teksten.contains_key("naam"));
         let e = lees("elements: [{id: UI1, fields: [{name: a, widget: radio}]}]").unwrap_err();
-        assert!(e.contains("knows `checkbox`"), "{e}");
+        assert!(e.contains("knows `checkbox` and `choice`"), "{e}");
+        let spec =
+            lees("elements: [{id: UI1, fields: [{name: partner, widget: choice}]}]").unwrap();
+        assert_eq!(spec.teksten["partner"].widget.as_deref(), Some("choice"));
     }
 
     #[test]

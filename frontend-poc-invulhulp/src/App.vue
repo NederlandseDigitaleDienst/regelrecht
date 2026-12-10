@@ -19,7 +19,7 @@ import { computed, onMounted, ref, watch } from 'vue';
 import SpecFormulier from 'regelrecht-frontend-regelhet/src/gedeeld/SpecFormulier.vue';
 import TekstCel from 'regelrecht-frontend-regelhet/src/gedeeld/TekstCel.vue';
 import type { Vormen } from 'regelrecht-frontend-regelhet/src/gedeeld/types';
-import { artikelVelden, beginVan, indieningsformulier, indieningsvorm, invoer, schermArtikel, uitkomstrijen } from './invulhulp';
+import { artikelVelden, beginVan, indieningsformulier, indieningsvorm, invoer, invulfouten, schermArtikel, uitkomstrijen } from './invulhulp';
 import type { Uitkomsten } from './invulhulp';
 import { laadKern } from './kern';
 import type { Kern, Keuze } from './kern';
@@ -59,6 +59,9 @@ onMounted(async () => {
 
 const scherm = computed(() => hulp.value?.schermen[stap.value]);
 const teksten = computed(() => vormen.value?.teksten ?? {});
+const veldvorm = computed(() => vormen.value?.veldvorm ?? {});
+/** What the form holds against a field, once someone tried to compute it. */
+const fouten = ref<Record<string, string>>({});
 const laatste = computed(() => !!hulp.value && stap.value === hulp.value.schermen.length - 1);
 
 /** The form of the submission, on a submission screen. */
@@ -70,7 +73,7 @@ const velden = computed(() => {
   const s = scherm.value;
   if (!s) return [];
   if (s.indiening) return (indiening.value?.formulier.groepen ?? []).flatMap((g) => g.velden);
-  return artikelVelden(s, teksten.value, uitkomsten.value);
+  return artikelVelden(s, teksten.value, uitkomsten.value, veldvorm.value);
 });
 
 /** What the current screen's form holds. */
@@ -89,7 +92,7 @@ watch(scherm, begin, { immediate: true });
 const rijen = computed(() => {
   const s = scherm.value;
   if (!s?.artikel || !uitkomsten.value[s.artikel]) return [];
-  return uitkomstrijen(s, teksten.value, uitkomsten.value);
+  return uitkomstrijen(s, teksten.value, uitkomsten.value, veldvorm.value);
 });
 /** Whether the screen may be left forward: an article screen once it has its outputs. */
 const verder = computed(() => !!scherm.value && (!scherm.value.artikel || !!uitkomsten.value[scherm.value.artikel]));
@@ -98,6 +101,7 @@ function zet(naam: string, waarde: unknown) {
   const s = scherm.value;
   if (!s) return;
   waarden.value[s.id] = { ...nu.value, [naam]: waarde };
+  if (fouten.value[naam]) fouten.value = invulfouten(velden.value, waarden.value[s.id] ?? {}, veldvorm.value);
   // An answer changed: what this screen and every later one gave is not
   // about this form any more.
   if (s.artikel) vergeetVanaf(stap.value);
@@ -113,8 +117,10 @@ function bereken() {
   const s = scherm.value;
   if (!s?.artikel || !kern.value) return;
   rekenfout.value = '';
+  fouten.value = invulfouten(velden.value, nu.value, veldvorm.value);
+  if (Object.keys(fouten.value).length) return;
   try {
-    const uit = kern.value.invullen(keuze.value?.casus ?? '', s.artikel, invoer(velden.value, nu.value));
+    const uit = kern.value.invullen(keuze.value?.casus ?? '', s.artikel, invoer(velden.value, nu.value, veldvorm.value));
     vergeetVanaf(stap.value + 1);
     uitkomsten.value = { ...uitkomsten.value, [s.artikel]: uit };
     // A later screen starts anew from these outputs.
@@ -128,6 +134,7 @@ function bereken() {
 
 function naar(i: number) {
   rekenfout.value = '';
+  fouten.value = {};
   stap.value = i;
 }
 
@@ -138,6 +145,7 @@ function kies(k: Keuze | null) {
 }
 
 function opnieuw() {
+  fouten.value = {};
   waarden.value = {};
   uitkomsten.value = {};
   bewerkt.value = new Set();
@@ -212,6 +220,7 @@ function opnieuw() {
                     :waarden="nu"
                     :artikelen="false"
                     :volgorde="vormen?.volgorde"
+                    :fouten="fouten"
                     bekend-kop="Dit volgt uit wat u eerder invulde."
                     @zet="zet"
                     @bewerk="(n) => (bewerkt = new Set([...bewerkt, n]))"
