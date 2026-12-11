@@ -61,6 +61,7 @@ fn gram(
         recording_actor: actor.to_string(),
         sequence: 0,
         recorded_at: None,
+        sources: Vec::new(),
         recorded_on: day("2025-03-01"),
         moment: None,
         fields: map(fields),

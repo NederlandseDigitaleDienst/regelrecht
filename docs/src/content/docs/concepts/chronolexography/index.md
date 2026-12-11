@@ -315,11 +315,27 @@ One question goes to one cell. If the call holds more than one cell that the ter
 
 Synthesis is what the asking article does with those answers. It takes answers from different cells, each to its own question, and makes one outcome of them. The business parking permit, for instance, follows from what the Chamber of Commerce records about the company and from the municipality's own record of permits. Each cell reduces only its own chronicle.
 
+A decision cites every answer it took, in `sources`. The *staatsboekhouding* paper asks this of a decision (§5.6): it states "op welke gegevens het is gebaseerd: welke lexostatussen, uit welke kroniek, met welke afspeellogica in welke versie, met welke parameters en tot en met welk volgnummer". A source holds the provenance of the answer (the cell, the chronicle it read, the answer, the reduction by `$id`, article and `valid_from`, and `last_sequence`), the parameters the binding passed, and the value. The sequence number counts in the named chronicle. For now every cell keeps one chronicle, named `kroniek` (`CELL_CHRONICLE` in the engine), and a source kept before sources named their chronicle reads as one from it. The hash of the reduction stays in `law_versions`. An answer that came from a server elsewhere also keeps the answer as that server signed it, a compact JWS, under `signed`:
+
+```json
+"sources": [
+  { "answerer": "fictieve_keuringsdienst", "chronicle": "kroniek",
+    "answer": "keuring_goedgekeurd",
+    "law_id": "reductie_keuring", "article": "1", "valid_from": "2026-01-01",
+    "records_read": 3, "last_record": "019a1b2e-…", "last_sequence": 7,
+    "parameters": { "bsn_aanvrager": "999993653" }, "value": true,
+    "signed": "eyJhbGciOiJFZERTQSJ9.…" }
+]
+```
+
+`Cell::citing` gives the decisions that rest on what a cell recorded in its chronicle up to a sequence number: each cites an answer of that cell that read that far in that chronicle. A correction of record 5 of `fictieve_keuringsdienst` thus finds the decisions that read up to it or further. Its replay tells whether the record counted in each. The cell reads this from the decisions and keeps no list beside them. A decision taken before decisions cited their sources has none, and is never among them.
+
 ## Explaining a decision
 
 The cell stores no reasons. It explains a decision by taking it again.
 
-- `Cell::explain` takes the decision again on its original day, with the chronicle as it was then and the law the corpus now holds in force on that day. It fails if the outcome differs.
+- `Cell::explain` takes the decision again on its original day, with the law the corpus now holds in force on that day. It reads its own chronicle up to the decision, and asks each cell the decision cites up to the sequence number its answer read. A cited cell may record more on the same day, and the replay does not see it. It fails if the outcome differs.
+- The replay asks every other cell as that cell knew things on the day of the decision. This includes each cell the decision cites no answer of, and every cell when the decision keeps no sources. A cell that gave no answer did so because the answer is not in its catalogue, its reduction was not yet in force, or a parameter named nobody. Its records change none of these, so it is silent again. An answer of null is an answer, and the decision cites it.
 - `Cell::law_since` compares the `law_versions` of an entry with the corpus, without a replay. It names each version that is gone, has other content, or has been replaced on the day of the entry by a later version.
 - `Cell::findings` reads from that replay which findings counted.
 - In the trace of the decision, the node of a cell's answer holds the run of the cell's reduction. That run includes the `PROJECTION` node and, under each record that counted, the law calls of its step. The engine asks the cell for this run only in a traced execution.

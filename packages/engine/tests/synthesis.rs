@@ -561,6 +561,7 @@ impl OpenTermAnswerer for Fake {
             value: value.clone(),
             provenance: provenance(&self.authority.name, request.name),
             trace: None,
+            signed: None,
         }))
     }
 }
@@ -568,6 +569,7 @@ impl OpenTermAnswerer for Fake {
 fn provenance(answerer: &str, answer: &str) -> AnswerProvenance {
     AnswerProvenance {
         answerer: answerer.to_string(),
+        chronicle: regelrecht_engine::CELL_CHRONICLE.to_string(),
         answer: answer.to_string(),
         law_id: format!("reductie_{answerer}"),
         article: "1".to_string(),

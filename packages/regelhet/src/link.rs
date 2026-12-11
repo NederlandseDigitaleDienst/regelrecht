@@ -183,6 +183,14 @@ impl Replay {
     }
 }
 
+/// An answer over the link: what it says, verified, and the compact JWS the
+/// peer signed it in.
+#[derive(Debug, Clone)]
+pub struct SignedReply {
+    pub reply: Reply,
+    pub jws: String,
+}
+
 /// The link of this server, open.
 pub struct Link {
     own: String,
@@ -383,6 +391,22 @@ impl Link {
     /// [`LinkFailure::Unreachable`] when no attempt gave an answer that
     /// verifies, [`LinkFailure::Refused`] when the peer refused.
     pub async fn ask(&self, cell: &str, question: &Question) -> Result<Reply, LinkFailure> {
+        self.ask_signed(cell, question)
+            .await
+            .map(|signed| signed.reply)
+    }
+
+    /// [`Link::ask`], with the answer also as the peer signed it: a decision
+    /// that uses the answer keeps that token among its sources.
+    ///
+    /// # Errors
+    ///
+    /// As [`Link::ask`].
+    pub async fn ask_signed(
+        &self,
+        cell: &str,
+        question: &Question,
+    ) -> Result<SignedReply, LinkFailure> {
         let name = self.name_of(cell);
         let unreachable = |reason: String| LinkFailure::Unreachable {
             cell: cell.to_string(),
@@ -433,9 +457,14 @@ impl Link {
                     reason: format!("{status}: {text}"),
                 });
             }
+            let jws = text.trim();
             return self
-                .read_reply(cell, &jti, question, text.trim())
+                .read_reply(cell, &jti, question, jws)
                 .await
+                .map(|reply| SignedReply {
+                    reply,
+                    jws: jws.to_string(),
+                })
                 .map_err(unreachable);
         }
         Err(unreachable(last))

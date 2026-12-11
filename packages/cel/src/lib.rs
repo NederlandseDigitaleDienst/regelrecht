@@ -47,6 +47,7 @@ pub mod identity;
 pub mod pending;
 pub mod reading;
 pub mod shape;
+pub mod sources;
 pub mod sphere;
 pub mod versions;
 
@@ -60,5 +61,6 @@ pub use pending::{
 };
 pub use reading::{AnswerParameter, Binding, GivenAnswer, Term};
 pub use shape::{Field, Moment, Shape};
+pub use sources::CitedSource;
 pub use sphere::{ReadUpTo, Required, SphereCell};
 pub use versions::{LawChange, LawSince};

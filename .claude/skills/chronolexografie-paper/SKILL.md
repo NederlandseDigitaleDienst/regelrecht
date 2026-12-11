@@ -398,13 +398,14 @@ frontmatter on 11 December 2026.
   RFC adds it"). The cell refuses a recording that breaks them. SB argues
   against technical checks that stop a recording in advance (P21). A decision
   is explained by taking it again.
-- **A decision cites rulework versions, not read positions.** An entry keeps
-  `law_versions`: each rulework version it ran and the reductions that
-  answered it. How far each answering cell read its chronicle
-  (`records_read`, `last_record`, `last_sequence`) is in the answer's
-  provenance in the trace,
-  not in the entry. A replay takes each chronicle as it was on the day of the
-  decision. SB has a decision cite every source up to a sequence number (P20).
+- **A decision cites rulework versions and its sources.**
+  An entry keeps `law_versions`: each rulework version it ran and the
+  reductions that answered it, with a hash. Beside it, `sources` cites each
+  answer as P20 asks: the cell and its chronicle, the reduction by `$id`,
+  article and `valid_from`, the parameters, the value and `last_sequence`,
+  and for an answer from another server the signed answer. A replay reads
+  each cited cell up to that number in that chronicle. A cell keeps one
+  chronicle for now, `kroniek` (`CELL_CHRONICLE`); P8 allows more.
 - **The time axis is a sequence number, with a day beside it.** The chronicle
   gives each entry a `sequence` and a `recorded_at` when it appends, as P14
   asks, and a question by day reads up to the last number of that day.
@@ -459,7 +460,7 @@ frontmatter on 11 December 2026.
 
 The open questions that touch the papers most directly: a second date for the
 moment that counts in law (SB: as content, not as a second axis, P14),
-several chronicles per cell (P18, P22), what a decision cites (P20), refusals
+several chronicles per cell (P18, P22), refusals
 in the cell (P21), checking a copy
 at its source, who fixes the name of an answer (P19), the classes of entry
 (P16), and one question to several cells of a category. All are in

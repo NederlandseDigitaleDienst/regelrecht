@@ -71,11 +71,28 @@ pub struct AnswerRequest<'r> {
 /// and, when the request traces, how the answerer came to it as a trace,
 /// which the engine nests under the node of the answer. `None` from an
 /// answerer that does not explain itself.
+///
+/// `signed` is the answer as its answerer signed it, where it came from
+/// elsewhere signed, such as a compact JWS over a link between servers. The
+/// engine does not read it; the caller that records a decision keeps it
+/// with the decision as proof of what it was given.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Answer {
     pub value: Value,
     pub provenance: AnswerProvenance,
     pub trace: Option<PathNode>,
+    pub signed: Option<String>,
+}
+
+/// The name of the chronicle of a cell, while a cell keeps one: every
+/// answer names it ([`AnswerProvenance::chronicle`]), and an answer recorded
+/// before it named a chronicle reads as one from it. *Chronolexografie als
+/// staatsboekhouding* (§5.6) has a decision state "uit welke kroniek" each
+/// of its data came; a cell that keeps more chronicles names each its own.
+pub const CELL_CHRONICLE: &str = "kroniek";
+
+fn cell_chronicle() -> String {
+    CELL_CHRONICLE.to_string()
 }
 
 /// Who gave a named answer and from what, as the answerer says it.
@@ -83,6 +100,11 @@ pub struct Answer {
 pub struct AnswerProvenance {
     /// Who answered, as it names itself.
     pub answerer: String,
+    /// The chronicle of the answerer it read for the answer, the one its
+    /// `last_sequence` counts in. [`CELL_CHRONICLE`] when absent, as in an
+    /// answer recorded before answers named their chronicle.
+    #[serde(default = "cell_chronicle")]
+    pub chronicle: String,
     /// The name of the answer it gave.
     pub answer: String,
     /// The rulework whose result the answer is, by `$id`, the article in it
@@ -109,9 +131,10 @@ impl std::fmt::Display for AnswerProvenance {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
             f,
-            "answer '{}' of {} with {} article {} (valid from {}), over {} records",
+            "answer '{}' of {} (chronicle '{}') with {} article {} (valid from {}), over {} records",
             self.answer,
             self.answerer,
+            self.chronicle,
             self.law_id,
             self.article,
             self.valid_from,

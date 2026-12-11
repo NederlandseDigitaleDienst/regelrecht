@@ -11,6 +11,7 @@
 //! append. The cell knows no article that does this; the law names it with
 //! the type.
 
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
@@ -29,6 +30,7 @@ use crate::identity;
 use crate::pending::Executor;
 use crate::reading::{AnswerParameter, Asked, GivenAnswer, Reader};
 use crate::shape::{self, Field, Shape};
+use crate::sources::{Citing, read_as_cited};
 use crate::sphere::{ReadUpTo, Required, SphereCell};
 use crate::versions::{self, LawSince};
 use regelrecht_law_model::stored;
@@ -300,6 +302,16 @@ impl Cell {
         self.chronicle.grams()
     }
 
+    /// The decisions of this cell that rest on what the cell `cell`
+    /// recorded up to and including `sequence` ([`Chronicle::citing`]).
+    pub fn citing<'g, 'c>(
+        &'g self,
+        cell: &'c str,
+        sequence: u64,
+    ) -> impl Iterator<Item = &'g Gram> + use<'g, 'c> {
+        self.chronicle.citing(cell, sequence)
+    }
+
     /// A copy of this cell with its chronicle in memory, to try a decision
     /// on: what is recorded in the copy is not kept in this cell or its file.
     pub fn sandbox(&self) -> Self {
@@ -561,6 +573,7 @@ impl Cell {
             recording_actor: self.recording_actor.clone(),
             sequence: 0,
             recorded_at: None,
+            sources: Vec::new(),
             recorded_on: on,
             moment,
             fields,
@@ -813,6 +826,7 @@ impl Cell {
             recording_actor: self.recording_actor.clone(),
             sequence: 0,
             recorded_at: None,
+            sources: Vec::new(),
             recorded_on: on,
             moment: None,
             fields,
@@ -977,6 +991,7 @@ impl Cell {
             recording_actor: self.recording_actor.clone(),
             sequence: 0,
             recorded_at: None,
+            sources: Vec::new(),
             recorded_on: on,
             moment: None,
             fields,
@@ -1223,6 +1238,13 @@ impl Cell {
         let grams = self.grams_but(except.as_deref());
         let reader = self.reader(grams, None);
         let others = known_on(sphere, on);
+        // Every answer the decision takes is cited with it (P20).
+        let cited = RefCell::new(Vec::new());
+        let own = Citing::new(&reader, &cited);
+        let others: Vec<Box<dyn OpenTermAnswerer + '_>> = others
+            .iter()
+            .map(|other| Box::new(Citing::new(other.as_ref(), &cited)) as Box<dyn OpenTermAnswerer>)
+            .collect();
         // What the decision is taken on, as its decision value says it
         // later ([`Cell::taken_on`]): the article of the record it refers
         // to, which ex officio is the record it affects, if any.
@@ -1233,7 +1255,7 @@ impl Cell {
                 .and_then(|id| self.grams().iter().find(|g| g.id == id))
                 .map(|g| g.basis.clone()),
         };
-        let answerers = Answerers::new(&reader, &others)
+        let answerers = Answerers::new(&own, &others)
             // Only a decision that may take one in the place of the
             // contested one is taken for another authority.
             .deciding_for(
@@ -1390,6 +1412,7 @@ impl Cell {
             missing: Vec::new(),
             outputs,
             law_versions,
+            sources: cited.take(),
         }];
         revokes_only_what_it_is_about(service, self.chronicle.grams(), &grams)?;
         Ok(self.chronicle.append_all(grams)?.to_vec())
@@ -1838,7 +1861,9 @@ impl Cell {
             .cloned()
             .collect();
         let reader = self.reader(before, explain);
-        let others = known_on(sphere, on);
+        // Each cell it cites reads what it read then: up to the sequence
+        // number its answers name, whatever it recorded after it.
+        let others = read_as_cited(sphere, on, &decision.sources);
         let given = candidates(&shape, &decision);
         let mut parameters = BTreeMap::new();
         let mut findings = BTreeMap::new();
@@ -2395,7 +2420,7 @@ struct Answerers<'r> {
 }
 
 impl<'r> Answerers<'r> {
-    fn new(own: &'r Reader<'_>, others: &'r [Box<dyn OpenTermAnswerer + '_>]) -> Self {
+    fn new(own: &'r dyn OpenTermAnswerer, others: &'r [Box<dyn OpenTermAnswerer + '_>]) -> Self {
         Self {
             own,
             sphere: others
@@ -3267,6 +3292,7 @@ mod tests {
             recording_actor: "test_cel".to_string(),
             sequence: 0,
             recorded_at: None,
+            sources: Vec::new(),
             recorded_on: NaiveDate::from_ymd_opt(2025, 3, 1).unwrap(),
             moment: None,
             fields: serde_json::from_value(fields).unwrap(),
