@@ -84,7 +84,7 @@ The impact column says how far an answer reaches:
 
 In order of impact, as of 27 October 2026. A question that waits for a case to need it comes last.
 
-1. Time and corrections in the chronicle: a second date for the moment that counts in law, and whether a later record replaces an earlier one. One design covers both, since both decide what a replay sees. It needs investigation first and then an RFC. The [staatsboekhouding paper](https://doi.org/10.5281/zenodo.25056210) takes a position on both (no second axis, and a correction that refers to the record it corrects) and adds what a decision cites: how far it read each source. The sequence number already orders each chronicle, and a decision cites how far it read each source.
+1. Time and corrections in the chronicle: a second date for the moment that counts in law, and whether a later record replaces an earlier one. One design covers both, since both decide what a replay sees. It needs investigation first and then an RFC. The [staatsboekhouding paper](https://doi.org/10.5281/zenodo.25056210) takes a position on both (no second axis, and a correction that refers to the record it corrects) and adds what a decision cites: how far it read each source. The sequence number already orders each chronicle, and a decision now cites it per source.
 2. A source that keeps only its current state. Try a facade on one real register before more cases assume one.
 3. Checking a received copy at its source.
 4. A policy that fills an open term is final. `policy_first` and the fallback to a finding are removed; a departure in a single case is the Awb 4:84 question. Working out what is asked of whom moves out of the cell. In progress; it changes [RFC-048](/rfcs/rfc-048) §2.

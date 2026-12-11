@@ -21,7 +21,8 @@ use chrono::NaiveDate;
 use regelrecht_cel::pending::{Awaited, PendingFact, RecordedBy};
 use regelrecht_cel::{ReadUpTo, Required, SphereCell};
 use regelrecht_engine::{
-    Answer, AnswerRequest, Authority, EngineError, LawExecutionService, OpenTermAnswerer,
+    Answer, AnswerProvenance, AnswerRequest, Authority, EngineError, LawExecutionService,
+    OpenTermAnswerer,
 };
 
 use super::wire::{AskedFact, Question, Reply};
@@ -255,14 +256,7 @@ impl OpenTermAnswerer for RemoteAnswerer<'_> {
                     provenance.answer, provenance.answerer, request.name
                 )));
             }
-            // Asked up to a sequence number, it read no further.
-            if let (ReadUpTo::Sequence(upto), Some(read)) = (self.upto, provenance.last_sequence)
-                && read > upto
-            {
-                return Err(EngineError::ResolutionError(format!(
-                    "'{cell}' was asked up to sequence number {upto} and read up to {read}"
-                )));
-            }
+            read_no_further(cell, self.upto, &provenance)?;
             // The signed answer goes with it: a decision that takes it
             // keeps it among its sources.
             Some(Answer {
@@ -274,5 +268,53 @@ impl OpenTermAnswerer for RemoteAnswerer<'_> {
         };
         self.given.borrow_mut().insert(key, answer.clone());
         Ok(answer)
+    }
+}
+
+/// Refuse an answer of `cell` asked up to a sequence number that says it
+/// read past it: it is not the answer to the question asked.
+fn read_no_further(
+    cell: &str,
+    upto: ReadUpTo,
+    provenance: &AnswerProvenance,
+) -> regelrecht_engine::Result<()> {
+    match (upto, provenance.last_sequence) {
+        (ReadUpTo::Sequence(upto), Some(read)) if read > upto => Err(EngineError::ResolutionError(
+            format!("'{cell}' was asked up to sequence number {upto} and read up to {read}"),
+        )),
+        _ => Ok(()),
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod read_up_to_tests {
+    use super::*;
+
+    fn read_up_to(last_sequence: Option<u64>) -> AnswerProvenance {
+        AnswerProvenance {
+            answerer: "fictieve_keuringsdienst".into(),
+            answer: "keuring_goedgekeurd".into(),
+            law_id: "reductie_keuring".into(),
+            article: "1".into(),
+            valid_from: "2026-01-01".into(),
+            records_read: 0,
+            last_record: None,
+            last_sequence,
+        }
+    }
+
+    #[test]
+    fn an_answer_that_read_past_the_number_asked_is_refused() {
+        let cell = "fictieve_keuringsdienst";
+        let e = read_no_further(cell, ReadUpTo::Sequence(3), &read_up_to(Some(4))).unwrap_err();
+        assert!(
+            e.to_string()
+                .contains("asked up to sequence number 3 and read up to 4")
+        );
+        read_no_further(cell, ReadUpTo::Sequence(3), &read_up_to(Some(3))).unwrap();
+        read_no_further(cell, ReadUpTo::Sequence(0), &read_up_to(None)).unwrap();
+        let day = NaiveDate::from_ymd_opt(2026, 3, 2).unwrap();
+        read_no_further(cell, ReadUpTo::Day(day), &read_up_to(Some(9))).unwrap();
     }
 }

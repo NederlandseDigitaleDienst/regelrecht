@@ -304,7 +304,11 @@ impl Cell {
 
     /// The decisions of this cell that rest on what the cell `cell`
     /// recorded up to and including `sequence` ([`Chronicle::citing`]).
-    pub fn citing<'g>(&'g self, cell: &'g str, sequence: u64) -> impl Iterator<Item = &'g Gram> {
+    pub fn citing<'g, 'c>(
+        &'g self,
+        cell: &'c str,
+        sequence: u64,
+    ) -> impl Iterator<Item = &'g Gram> + use<'g, 'c> {
         self.chronicle.citing(cell, sequence)
     }
 
