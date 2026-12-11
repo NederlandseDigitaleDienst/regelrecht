@@ -337,6 +337,7 @@ fn a_chronicle_with_a_decision_recorded_in_turn_does_not_open() {
     new.id = "nieuw-besluit".into();
     new.refers_to = Some(bezwaar.id.clone());
     new.kind = "BESCHIKKING".into();
+    new.sequence = 0;
     grams
         .last_mut()
         .unwrap()

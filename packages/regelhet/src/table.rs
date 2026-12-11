@@ -600,6 +600,8 @@ mod tests {
             received: None,
             after: None,
             recording_actor: cell.into(),
+            sequence: 0,
+            recorded_at: None,
             recorded_on: NaiveDate::parse_from_str(on, "%Y-%m-%d").unwrap(),
             moment: None,
             fields: serde_json::from_value::<BTreeMap<String, Value>>(fields).unwrap(),

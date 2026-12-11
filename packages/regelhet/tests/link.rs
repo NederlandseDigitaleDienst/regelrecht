@@ -105,12 +105,15 @@ async fn pair_where(clock_of_gemeente: bool) -> Pair {
 }
 
 /// `v` with every record id replaced by its place in the order they first
-/// appear, so two runs that made other ids compare.
+/// appear, and without the moments records were recorded at, so two runs
+/// that made other ids at other moments compare.
 fn without_ids(v: &Value) -> Value {
+    let mut v = v.clone();
+    drop_recorded_at(&mut v);
     let mut text = v.to_string();
     let mut order: Vec<String> = Vec::new();
     let mut ids: Vec<(usize, String)> = Vec::new();
-    for id in ids_in(v) {
+    for id in ids_in(&v) {
         if let Some(at) = text.find(&id) {
             ids.push((at, id));
         }
@@ -125,6 +128,18 @@ fn without_ids(v: &Value) -> Value {
         text = text.replace(id, &format!("record-{n}"));
     }
     serde_json::from_str(&text).unwrap()
+}
+
+/// `v` without the key `recorded_at` at any depth.
+fn drop_recorded_at(v: &mut Value) {
+    match v {
+        Value::Object(map) => {
+            map.remove("recorded_at");
+            map.values_mut().for_each(drop_recorded_at);
+        }
+        Value::Array(items) => items.iter_mut().for_each(drop_recorded_at),
+        _ => {}
+    }
 }
 
 /// The open work of the cell the server `app` works for, as its reader
@@ -619,6 +634,13 @@ async fn a_question_without_a_ground_is_refused_for_each_kind() {
     // An answer for an execution on a day no policy of the municipality
     // binds the term to it.
     let (status, body) = ask(k, &gemeente_key, &question("1", &advice("2025-06-01"))).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    only(&body, UNGROUNDED);
+
+    // An answer that names no point to read the chronicle up to.
+    let mut unbounded = advice("2026-03-02");
+    unbounded.as_object_mut().unwrap().remove("bekend_op");
+    let (status, body) = ask(k, &gemeente_key, &question("4", &unbounded)).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
     only(&body, UNGROUNDED);
 

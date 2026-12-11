@@ -41,7 +41,7 @@ Every question goes to `POST /koppeling/v1/vragen` as a compact JWS with the med
 
 | `soort` | Asks | Answers |
 |---|---|---|
-| `antwoord` | What the cell answers under `naam`, with `parameters`, for an execution on `rekendatum`, as it knew things on `bekend_op`; with `uitleg`, also how. | `waarde`, `herkomst` and, when asked, `spoor`; or `geen_antwoord: true`. |
+| `antwoord` | What the cell answers under `naam`, with `parameters`, for an execution on `rekendatum`, from its chronicle up to and including sequence number `tot_en_met`, or else as it knew things on `bekend_op`; with `uitleg`, also how. | `waarde`, `herkomst` with the sequence number it read up to (`last_sequence`) and, when asked, `spoor`; or `geen_antwoord: true`. |
 | `vereist` | Which facts the records of the asked cell require of the asking one. | Per fact its `feit`, `record`, `sinds`, `velden`, `bevoegde` and, when it waits for another, `na`. |
 | `vastgelegd` | On which day the asked cell recorded each fact for a record of the asking one. | The same list, each with `vastgelegd_op` or `null`. |
 | `klok` | What day the asked server's test clock gives. | `vandaag`. |

@@ -23,12 +23,14 @@ use std::sync::Arc;
 
 use chrono::NaiveDate;
 use regelrecht_cel::pending::RecordedBy;
-use regelrecht_cel::{SphereCell, reading};
+use regelrecht_cel::{ReadUpTo, SphereCell, reading};
 use regelrecht_engine::article::AuthorityType;
 use regelrecht_engine::{AnswerRequest, Authority, LawExecutionService};
 
 use super::{Service, ServiceError, blocking, restore};
-use crate::link::wire::{AskedFact, Given, Question, RecordedFact, Reply, RequiredFact};
+use crate::link::wire::{
+    AskedFact, Given, Question, RecordedFact, Reply, RequiredFact, read_up_to,
+};
 
 /// Why a question of a cell elsewhere gets no answer.
 #[derive(Debug, thiserror::Error)]
@@ -128,8 +130,15 @@ impl Service {
                     parameters,
                     rekendatum,
                     bekend_op,
+                    tot_en_met,
                     uitleg,
                 } => {
+                    let Some(upto) = read_up_to(bekend_op, tot_en_met) else {
+                        return Ok(Err(format!(
+                            "the question for the answer '{naam}' names neither a sequence \
+                             number nor a day to read up to"
+                        )));
+                    };
                     let date = rekendatum.to_string();
                     let request = AnswerRequest {
                         name: &naam,
@@ -137,7 +146,7 @@ impl Service {
                         calculation_date: &date,
                         trace: uitleg,
                     };
-                    asked.answer(&request, rekendatum, bekend_op)
+                    asked.answer(&request, rekendatum, upto)
                 }
                 Question::Vereist {} => asked.required(today),
                 Question::Vastgelegd { feiten } => asked.recorded(feiten),
@@ -166,13 +175,13 @@ struct Asked<'a> {
 type Grounded = Result<Result<Reply, String>, ServiceError>;
 
 impl Asked<'_> {
-    /// The answer `request` names, as the cell knew things on `bekend_op`,
-    /// for an execution on `rekendatum`.
+    /// The answer `request` names, from the cell's chronicle read up to
+    /// `upto`, for an execution on `rekendatum`.
     fn answer(
         &self,
         request: &AnswerRequest<'_>,
         rekendatum: NaiveDate,
-        bekend_op: NaiveDate,
+        upto: ReadUpTo,
     ) -> Grounded {
         if let Err(why) = answer_ground(
             self.service,
@@ -185,7 +194,7 @@ impl Asked<'_> {
         }
         let answer = self
             .cell
-            .known_on(bekend_op)
+            .known(upto)
             .answer(self.service, request)
             .map_err(regelrecht_cel::Error::Engine)?;
         Ok(Ok(Reply::Antwoord(Box::new(match answer {

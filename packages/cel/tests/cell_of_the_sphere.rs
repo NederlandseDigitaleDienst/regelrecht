@@ -20,7 +20,7 @@ mod common;
 use common::{day, object_map};
 
 use chrono::NaiveDate;
-use regelrecht_cel::{Cell, Gram, RecordedBy, Required, SphereCell};
+use regelrecht_cel::{Cell, Gram, ReadUpTo, RecordedBy, Required, SphereCell};
 use regelrecht_engine::{
     Answer, AnswerRequest, Authority, FilledBy, LawExecutionService, OpenTermAnswerer,
 };
@@ -294,9 +294,9 @@ impl SphereCell for Answers<'_> {
         &self.authority
     }
 
-    fn known_on(&self, on: NaiveDate) -> Box<dyn OpenTermAnswerer + '_> {
+    fn known(&self, upto: ReadUpTo) -> Box<dyn OpenTermAnswerer + '_> {
         match self.answers {
-            Some(cell) => cell.known_on(on),
+            Some(cell) => cell.known(upto),
             None => Box::new(Silent(&self.authority)),
         }
     }

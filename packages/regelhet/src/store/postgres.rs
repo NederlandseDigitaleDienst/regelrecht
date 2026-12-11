@@ -8,10 +8,14 @@
 //!
 //! - `grams`: one row per record, keyed by cell and sequence number (1, 2,
 //!   ...), with the record as JSON, the [`FORMAT_VERSION`] it was written
-//!   in, when it was stored, who asked for it (`recorded_by`) and by which
-//!   channel (`recorded_via`). A trigger refuses every `UPDATE`, `DELETE`
-//!   and `TRUNCATE`: a chronicle only grows, except that a reset of the
-//!   test setup may empty it;
+//!   in, the moment it was recorded, who asked for it (`recorded_by`) and by
+//!   which channel (`recorded_via`). The sequence number and the moment are
+//!   those of the record itself ([`Gram::sequence`], [`Gram::recorded_at`]),
+//!   which the cell gave it: `seq` and `recorded_at` hold them as columns.
+//!   A record stored before the record held them has none in its JSON; the
+//!   cell numbers it by its place when it reads the chronicle back. A
+//!   trigger refuses every `UPDATE`, `DELETE` and `TRUNCATE`: a chronicle
+//!   only grows, except that a reset of the test setup may empty it;
 //! - `heads`: per cell its head, the number of records in it;
 //! - `receipts`: per idempotency key what the request under it answered;
 //! - `test_clock`: the day the test clock was set to;
@@ -265,6 +269,13 @@ impl ChronicleStore for PostgresStore {
                 return Err(StoreError::Backend(format!(
                     "the chronicle of '{cell}' has record {seq} after {}",
                     chronicle.head()
+                )));
+            }
+            // A record from before records held their number has none.
+            if gram.sequence != 0 && gram.sequence != seq {
+                return Err(StoreError::Backend(format!(
+                    "record {seq} of '{cell}' says it is number {}",
+                    gram.sequence
                 )));
             }
             chronicle.grams.push(StoredGram {
@@ -539,6 +550,11 @@ async fn lock_heads(
 /// Append the records of `append` after `head`, its cell's head now, each
 /// with who made it (`actor_of`, such as [`Commit::actor_of`]), and move the
 /// head; the cell's head after it comes back. The caller holds the head.
+///
+/// `seq` counts on from the head, which is the sequence number the cell gave
+/// each record: it numbered them on the chronicle it read, and the commit
+/// holds only when the head has not moved since. `recorded_at` is the
+/// moment the cell gave the record, or now for a record without one.
 async fn write_append(
     tx: &mut Transaction<'_, Postgres>,
     head: u64,
@@ -548,11 +564,19 @@ async fn write_append(
     let mut seq = head;
     for gram in &append.grams {
         seq += 1;
+        // A row whose number is not its place would not load again, and a
+        // row is never changed: refuse it before it is written.
+        if gram.sequence != 0 && gram.sequence != seq {
+            return Err(StoreError::Backend(format!(
+                "record '{}' of '{}' is numbered {} where it comes {seq}",
+                gram.id, append.cell, gram.sequence
+            )));
+        }
         let actor = actor_of(gram);
         sqlx::query(
             "INSERT INTO regelhet.grams \
-             (cell, seq, gram_id, format_version, gram, recorded_by, recorded_via) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7)",
+             (cell, seq, gram_id, format_version, gram, recorded_by, recorded_via, recorded_at) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, COALESCE($8::timestamptz, now()))",
         )
         .bind(&append.cell)
         .bind(to_db(seq)?)
@@ -561,6 +585,8 @@ async fn write_append(
         .bind(Json(gram))
         .bind(actor.as_ref().map(|a| a.account.as_str()))
         .bind(actor.as_ref().map(|a| a.channel.as_str()))
+        // As text, so the store needs no time type of sqlx's.
+        .bind(gram.recorded_at.map(|at| at.to_rfc3339()))
         .execute(&mut **tx)
         .await
         .map_err(|e| {
@@ -914,6 +940,46 @@ mod tests {
             }
         );
         assert!(e.to_string().contains("only format 1"), "{e}");
+    }
+
+    #[tokio::test]
+    async fn beside_a_record_are_its_sequence_number_and_its_moment() {
+        let f = Fixture::new().await;
+        // One as a cell hands it over, numbered and with its moment, and one
+        // as a record stored before records held them.
+        let mut numbered = contract::gram("1", "a");
+        numbered.sequence = 1;
+        numbered.recorded_at = Some("2026-03-01T09:30:00.123456Z".parse().unwrap());
+        let mut grams = append("a", 0, &["2"]);
+        grams.grams.insert(0, numbered.clone());
+        f.store.append(unkeyed(grams)).await.unwrap();
+        let rows: Vec<(i64, String)> = sqlx::query_as(
+            "SELECT seq, to_char(recorded_at AT TIME ZONE 'UTC', \
+             'YYYY-MM-DD\"T\"HH24:MI:SS.US') FROM regelhet.grams ORDER BY seq",
+        )
+        .fetch_all(f.store.pool())
+        .await
+        .unwrap();
+        assert_eq!(rows[0], (1, "2026-03-01T09:30:00.123456".to_string()));
+        assert_eq!(rows[1].0, 2);
+        // Read back, each is as it was handed over: the one without a
+        // number takes it from its place once a cell reads it.
+        let read = f.store.load("a").await.unwrap().into_grams();
+        assert_eq!(read, [numbered, contract::gram("2", "a")]);
+    }
+
+    #[tokio::test]
+    async fn a_record_numbered_for_another_place_is_not_written() {
+        let f = Fixture::new().await;
+        // Numbered 2 where it comes first: the row would not load again,
+        // and a row is never changed, so the store refuses it.
+        let mut misplaced = contract::gram("1", "a");
+        misplaced.sequence = 2;
+        let mut grams = append("a", 0, &[]);
+        grams.grams.push(misplaced);
+        let e = f.store.append(unkeyed(grams)).await.unwrap_err();
+        assert!(e.to_string().contains("numbered 2 where it comes 1"), "{e}");
+        assert!(f.store.load("a").await.unwrap().into_grams().is_empty());
     }
 
     /// The service on the fixture's case, on `store`.

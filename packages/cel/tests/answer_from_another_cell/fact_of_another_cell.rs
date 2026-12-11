@@ -287,3 +287,64 @@ fn a_cell_the_term_does_not_name_is_not_asked_even_with_the_answer() {
         "{e}"
     );
 }
+
+/// The answer of the GGD's cell on whether the applicant was examined, for
+/// a card issued on 20 October, read up to `upto`.
+fn examined_up_to(upto: regelrecht_cel::ReadUpTo) -> regelrecht_engine::Answer {
+    let parameters = [
+        ("bsn_aanvrager", json!(APPLICANT)),
+        ("dagtekening_aanvraag", json!("2026-10-13")),
+        ("datum_afgifte", json!("2026-10-20")),
+    ]
+    .into_iter()
+    .map(|(name, value)| (name.to_string(), regelrecht_engine::Value::from(value)))
+    .collect();
+    let request = regelrecht_engine::AnswerRequest {
+        name: EXAMINED,
+        parameters: &parameters,
+        calculation_date: "2026-10-20",
+        trace: false,
+    };
+    ggd()
+        .known(upto)
+        .answer(&service(), &request)
+        .unwrap()
+        .unwrap()
+}
+
+/// A question up to a sequence number of another cell reads the same
+/// records however much that cell records after it, also later on the same
+/// day; a question by day reads up to the last record of that day (P14 of
+/// the chronolexography papers).
+#[test]
+fn read_up_to_sequence_number() {
+    use regelrecht_cel::ReadUpTo;
+
+    let mut cell = cell();
+    let other = reported(&mut cell, "999990032", "2026-10-16", "2026-10-19");
+    assert_eq!(other.sequence, 1);
+    let before = examined_up_to(ReadUpTo::Day(day("2026-10-19")));
+    // No report on the applicant yet: the reduction finds none.
+    assert_eq!(before.value, regelrecht_engine::Value::Null);
+    assert_eq!(before.provenance.last_sequence, Some(1));
+
+    // The applicant's report comes in later that day.
+    let report = reported(&mut cell, APPLICANT, "2026-10-16", "2026-10-19");
+    assert_eq!(report.sequence, 2);
+    let by_day = examined_up_to(ReadUpTo::Day(day("2026-10-19")));
+    assert_eq!(by_day.value, regelrecht_engine::Value::from(json!(true)));
+    assert_eq!(by_day.provenance.last_sequence, Some(2));
+    assert_eq!(
+        by_day.provenance.last_record.as_deref(),
+        Some(report.id.as_str())
+    );
+
+    // Asked again up to the number the first answer named, the cell gives
+    // that answer again.
+    let again = examined_up_to(ReadUpTo::Sequence(1));
+    assert_eq!(again, before);
+    // Before the first record there is nothing to read.
+    let nothing = examined_up_to(ReadUpTo::Day(day("2026-10-18")));
+    assert_eq!(nothing.provenance.last_sequence, None);
+    assert_eq!(nothing.provenance.records_read, 0);
+}

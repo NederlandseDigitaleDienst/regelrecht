@@ -2,7 +2,8 @@
 //! answers, never by its chronicle.
 //!
 //! A cell that needs something another cell knows asks it. It asks who the
-//! cell is, what it answers as it knew things on a day, which facts its
+//! cell is, what it answers up to a sequence number of its chronicle or as
+//! it knew things on a day ([`ReadUpTo`]), which facts its
 //! records require of the asking cell, and on which day it recorded a fact
 //! for a record of the asking cell. The asked cell derives each answer from
 //! its own chronicle, and the asking cell combines what it gets with what it
@@ -30,9 +31,13 @@ pub trait SphereCell {
     /// it as competent.
     fn authority(&self) -> &Authority;
 
-    /// The cell as it answers a decision on `on` (RFC-048 §6): from what it
-    /// recorded up to and including that day.
-    fn known_on(&self, on: NaiveDate) -> Box<dyn OpenTermAnswerer + '_>;
+    /// The cell as it answers from its chronicle read up to `upto`: up to
+    /// and including a sequence number, or what it recorded up to and
+    /// including a day (RFC-048 §6). Each answer says up to which sequence
+    /// number it read (`AnswerProvenance::last_sequence`), so the same
+    /// question up to that number gives the same answer, whatever the cell
+    /// recorded after it.
+    fn known(&self, upto: ReadUpTo) -> Box<dyn OpenTermAnswerer + '_>;
 
     /// The facts the records of this cell require of `asker`: each fact
     /// whose declaration names the authority of `asker` as competent, for a
@@ -63,6 +68,19 @@ pub trait SphereCell {
     ///
     /// For a cell elsewhere, when it cannot be asked.
     fn fact_recorded_on(&self, fact: &str, from: &str, record: &str) -> Result<Option<NaiveDate>>;
+}
+
+/// How far a question reads the chronicle of the asked cell. "Een vraag naar
+/// een moment wordt vertaald naar het laatste volgnummer tot dat moment"
+/// (*Chronolexografie als staatsboekhouding* §3.5): the asked cell reads a
+/// day up to the last sequence number it recorded on or before that day
+/// ([`crate::Chronicle::last_on`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReadUpTo {
+    /// As the cell knew things on the day.
+    Day(NaiveDate),
+    /// Up to and including this sequence number.
+    Sequence(u64),
 }
 
 /// A fact a record of the asked cell requires of the asking cell
