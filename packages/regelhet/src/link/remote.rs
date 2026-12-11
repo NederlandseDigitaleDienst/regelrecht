@@ -25,7 +25,7 @@ use regelrecht_engine::{
 };
 
 use super::wire::{AskedFact, Question, Reply};
-use super::{Link, LinkFailure};
+use super::{Link, LinkFailure, SignedReply};
 
 thread_local! {
     /// The last question to a cell elsewhere that got no answer on this
@@ -60,8 +60,14 @@ impl RemoteCell {
 
     /// Ask the cell `question` and wait for its answer.
     fn ask(&self, question: &Question) -> Result<Reply, LinkFailure> {
+        self.ask_signed(question).map(|signed| signed.reply)
+    }
+
+    /// Ask the cell `question` and wait for its answer, with the token the
+    /// cell signed it in.
+    fn ask_signed(&self, question: &Question) -> Result<SignedReply, LinkFailure> {
         let answered = match tokio::runtime::Handle::try_current() {
-            Ok(runtime) => runtime.block_on(self.link.ask(&self.cell, question)),
+            Ok(runtime) => runtime.block_on(self.link.ask_signed(&self.cell, question)),
             Err(e) => Err(LinkFailure::Unreachable {
                 cell: self.cell.clone(),
                 name: self.link.name_of(&self.cell),
@@ -222,9 +228,9 @@ impl OpenTermAnswerer for RemoteAnswerer<'_> {
             uitleg: request.trace,
         };
         let cell = &self.cell.cell;
-        let reply = self
+        let SignedReply { reply, jws } = self
             .cell
-            .ask(&question)
+            .ask_signed(&question)
             .map_err(|e| EngineError::ResolutionError(e.to_string()))?;
         let Reply::Antwoord(given) = reply else {
             return Err(EngineError::ResolutionError(format!(
@@ -249,10 +255,21 @@ impl OpenTermAnswerer for RemoteAnswerer<'_> {
                     provenance.answer, provenance.answerer, request.name
                 )));
             }
+            // Asked up to a sequence number, it read no further.
+            if let (ReadUpTo::Sequence(upto), Some(read)) = (self.upto, provenance.last_sequence)
+                && read > upto
+            {
+                return Err(EngineError::ResolutionError(format!(
+                    "'{cell}' was asked up to sequence number {upto} and read up to {read}"
+                )));
+            }
+            // The signed answer goes with it: a decision that takes it
+            // keeps it among its sources.
             Some(Answer {
                 value: given.waarde,
                 provenance,
                 trace: given.spoor.filter(|_| request.trace),
+                signed: Some(jws),
             })
         };
         self.given.borrow_mut().insert(key, answer.clone());

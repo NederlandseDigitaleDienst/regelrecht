@@ -9163,6 +9163,7 @@ mod tests {
             recording_actor: "gemeente_wilgendaal".to_string(),
             sequence: 0,
             recorded_at: None,
+            sources: Vec::new(),
             recorded_on: day(on),
             moment: None,
             fields: fields.as_object().unwrap().clone().into_iter().collect(),

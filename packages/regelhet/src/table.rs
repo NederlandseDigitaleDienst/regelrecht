@@ -602,6 +602,7 @@ mod tests {
             recording_actor: cell.into(),
             sequence: 0,
             recorded_at: None,
+            sources: Vec::new(),
             recorded_on: NaiveDate::parse_from_str(on, "%Y-%m-%d").unwrap(),
             moment: None,
             fields: serde_json::from_value::<BTreeMap<String, Value>>(fields).unwrap(),

@@ -1,0 +1,130 @@
+//! The sources a decision cites: per answer it took, who gave it from what,
+//! with which parameters, up to which sequence number, and what it was.
+//!
+//! *Chronolexografie als staatsboekhouding* (§5.6): a decision can state
+//! "op welke gegevens het is gebaseerd: welke lexostatussen, uit welke
+//! kroniek, met welke afspeellogica in welke versie, met welke parameters en
+//! tot en met welk volgnummer". The cell keeps that as the decision's
+//! `sources` ([`CitedSource`]). The engine already says who answered from
+//! what ([`AnswerProvenance`]); a citation adds the parameters, the value,
+//! and for an answer that came signed from elsewhere, the signed answer.
+//!
+//! A replay reads each cited cell up to the sequence number its answer read
+//! up to ([`read_as_cited`]), so it is asked the same question again and
+//! gives the same answer, whatever it recorded after it. Which decisions
+//! rest on what a cell recorded up to a number follows from the chronicle
+//! itself ([`crate::Chronicle::citing`]); the cell keeps no index of it.
+
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+
+use chrono::NaiveDate;
+use regelrecht_engine::{
+    Answer, AnswerProvenance, AnswerRequest, Authority, EngineError, LawExecutionService,
+    OpenTermAnswerer,
+};
+use regelrecht_law_model::stored;
+use serde::{Deserialize, Serialize};
+
+use crate::sphere::{ReadUpTo, SphereCell};
+
+/// One answer a decision took, as the decision cites it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CitedSource {
+    /// Who answered from what, as the answerer said it: the cell (and so
+    /// its chronicle), the answer, the reduction by `$id`, article and
+    /// `valid_from`, and how far it read, up to `last_sequence`.
+    #[serde(flatten)]
+    pub provenance: AnswerProvenance,
+    /// The parameters the binding passed, as the chronicle stores values.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub parameters: BTreeMap<String, serde_json::Value>,
+    /// The answer it gave.
+    pub value: serde_json::Value,
+    /// The answer as its answerer signed it, where it came signed, such as
+    /// a compact JWS over a link between servers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signed: Option<String>,
+}
+
+impl CitedSource {
+    /// The citation of `answer`, given to `request`.
+    fn of(request: &AnswerRequest<'_>, answer: &Answer) -> crate::Result<Self> {
+        let parameters = request
+            .parameters
+            .iter()
+            .map(|(name, value)| Ok((name.clone(), stored::to_stored(value)?)))
+            .collect::<crate::Result<_>>()?;
+        Ok(Self {
+            provenance: answer.provenance.clone(),
+            parameters,
+            value: stored::to_stored(&answer.value)?,
+            signed: answer.signed.clone(),
+        })
+    }
+}
+
+/// An answerer that keeps a citation of every answer it gives
+/// ([`CitedSource`]), once each, in `cited`.
+pub(crate) struct Citing<'a> {
+    inner: &'a dyn OpenTermAnswerer,
+    cited: &'a RefCell<Vec<CitedSource>>,
+}
+
+impl<'a> Citing<'a> {
+    pub(crate) fn new(
+        inner: &'a dyn OpenTermAnswerer,
+        cited: &'a RefCell<Vec<CitedSource>>,
+    ) -> Self {
+        Self { inner, cited }
+    }
+}
+
+impl OpenTermAnswerer for Citing<'_> {
+    fn authority(&self) -> &Authority {
+        self.inner.authority()
+    }
+
+    fn answer(
+        &self,
+        service: &LawExecutionService,
+        request: &AnswerRequest<'_>,
+    ) -> regelrecht_engine::Result<Option<Answer>> {
+        let answer = self.inner.answer(service, request)?;
+        if let Some(answer) = &answer {
+            let source = CitedSource::of(request, answer).map_err(|e| {
+                EngineError::ResolutionError(format!(
+                    "citing the answer '{}' of '{}': {e}",
+                    request.name, answer.provenance.answerer
+                ))
+            })?;
+            let mut cited = self.cited.borrow_mut();
+            if !cited.contains(&source) {
+                cited.push(source);
+            }
+        }
+        Ok(answer)
+    }
+}
+
+/// The cells of `sphere` as they answer again a decision taken on `on` that
+/// cites `sources`: a cited cell up to the last sequence number its answers
+/// read, so it reads what it read then; a cell the decision cites no answer
+/// of, as it knew things on `on`, as for a decision that keeps no sources.
+pub(crate) fn read_as_cited<'c>(
+    sphere: &[&'c dyn SphereCell],
+    on: NaiveDate,
+    sources: &[CitedSource],
+) -> Vec<Box<dyn OpenTermAnswerer + 'c>> {
+    sphere
+        .iter()
+        .map(|cell| {
+            let read = sources
+                .iter()
+                .filter(|s| s.provenance.answerer == cell.recording_actor())
+                .map(|s| s.provenance.last_sequence.unwrap_or(0))
+                .max();
+            cell.known(read.map_or(ReadUpTo::Day(on), ReadUpTo::Sequence))
+        })
+        .collect()
+}

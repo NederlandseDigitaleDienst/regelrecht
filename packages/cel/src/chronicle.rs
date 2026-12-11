@@ -23,6 +23,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::error::{Result, refused, setup};
+use crate::sources::CitedSource;
 use regelrecht_engine::RegulationRead;
 use regelrecht_law_model::stored;
 
@@ -122,6 +123,13 @@ pub struct Gram {
     /// kept them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub law_versions: Vec<RegulationRead>,
+    /// For a decision, every answer it took, as it cites it
+    /// ([`crate::sources`]): which cell answered from what, with which
+    /// parameters, up to which sequence number, and what. Empty for any
+    /// other record, for a decision that took no answer, and for one from
+    /// before the cell kept them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sources: Vec<CitedSource>,
 }
 
 /// Whether `sequence` is the number of a chronolexogram in no chronicle.
@@ -260,6 +268,24 @@ impl Chronicle {
 
     pub fn grams(&self) -> &[Gram] {
         &self.grams
+    }
+
+    /// The decisions that rest on what the cell `cell` recorded up to and
+    /// including `sequence`: each cites an answer of that cell that read up
+    /// to that number or further ([`Gram::sources`]). A correction of the
+    /// record with that number shows so which decisions may have used it; a
+    /// decision that read past a record need not have counted it, which its
+    /// replay tells. A decision that keeps no sources is not among them.
+    /// The chronicle keeps no index of this: it reads it from the decisions.
+    pub fn citing<'g>(&'g self, cell: &'g str, sequence: u64) -> impl Iterator<Item = &'g Gram> {
+        self.grams.iter().filter(move |gram| {
+            gram.sources.iter().any(|s| {
+                s.provenance.answerer == cell
+                    && s.provenance
+                        .last_sequence
+                        .is_some_and(|read| read >= sequence)
+            })
+        })
     }
 
     /// The chronolexograms up to and including the sequence number
@@ -438,6 +464,7 @@ mod tests {
             recording_actor: "test_cel".into(),
             sequence: 0,
             recorded_at: None,
+            sources: Vec::new(),
             recorded_on: day(on),
             moment: None,
             fields: BTreeMap::new(),
