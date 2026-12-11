@@ -66,7 +66,7 @@ regelrecht has no counterpart yet.
 | executogram | PP: a recording of actual delivery or settlement. SB: "de nakoming", such as a payment processed on an assessment | `EXECUTOGRAM`: any fact an article `requires` (RFC-051), including receipts that SB would call observograms |
 | vastleggingstijd | SB: the moment a recording was written in the chronicle, the chronicle's one axis | `recorded_on`, a day without a time |
 | volgnummer | SB: the place of a recording in the order of its chronicle | the position of an entry in the chronicle; its `id` is a UUID v7, not a number |
-| chronolexocel, cel | PP: the domain where chronolexograms are made, kept and processed. SB: what is used to keep chronicles and reduce them; it "doet strikt genomen zelf niets" | `Cell` in `packages/cel`; a directory with `cel.yaml` |
+| chronolexocel, cel | PP: the domain where chronolexograms are made, kept and processed. SB: what is used to keep chronicles and reduce them ("Zoals alle techniek doet een cel strikt genomen zelf niets") | `Cell` in `packages/cel`; a directory with `cel.yaml` |
 | chronolexokroniek, kroniek | PP: a function of the cell that keeps chronolexograms on its own time axis. SB: an ordered series of recordings of the one who keeps it | chronicle; a `Cell` holds one |
 | scriptorium | SB: the place from which a human writes and signs, as a combination of human, role and party | none; an entry names only its cell (`recording_actor`) |
 | castellum | SB: the one point where an organization can be addressed from outside; its cells belong to it | closest is the actor that keeps one or more cells (RFC-022 §2); no term of its own |
@@ -83,8 +83,9 @@ regelrecht has no counterpart yet.
 
 Neither paper has a term for `competent_authority`. RFC-022 §2 keeps it and the
 security context as separate axes beside the cell. SB comes closer to the
-second than PP did: a cell can guarantee that a recording "ondertekend is"
-(§5.2), and identity and access are building blocks of their own (§8.2).
+second than PP did: the keeper can guarantee with a cell that a recording
+"ondertekend is" (§5.2), and identity and access are building blocks of their
+own (§8.2).
 
 ## Principles
 
@@ -395,7 +396,8 @@ frontmatter on 11 December 2026.
   RFC-046 adds rules the paper does not have: one submission gets one decision,
   and a decision is replaced at most once ("the Awb has no such rule, and this
   RFC adds it"). The cell refuses a recording that breaks them. SB argues
-  against such refusals (P21). A decision is explained by taking it again.
+  against technical checks that stop a recording in advance (P21). A decision
+  is explained by taking it again.
 - **A decision cites rulework versions, not read positions.** An entry keeps
   `law_versions`: each rulework version it ran and the reductions that
   answered it. How far each answering cell read its chronicle
@@ -452,8 +454,9 @@ frontmatter on 11 December 2026.
   another's chronicle (concept page, "Asking another cell").
 
 The open questions that touch the papers most directly: a second date for the
-moment that counts in law (SB: none, P14), several chronicles per cell (P18,
-P22), what a decision cites (P20), refusals in the cell (P21), checking a copy
+moment that counts in law (SB: as content, not as a second axis, P14),
+several chronicles per cell (P18, P22), what a decision cites (P20), refusals
+in the cell (P21), checking a copy
 at its source, who fixes the name of an answer (P19), the classes of entry
 (P16), and one question to several cells of a category. All are in
 `docs/src/content/docs/concepts/chronolexography/open-questions.md`.
