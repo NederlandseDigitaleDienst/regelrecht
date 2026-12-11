@@ -420,12 +420,19 @@ fn a_decision_without_sources_is_replayed_by_the_day() {
     let mut rdw = rdw();
     let earlier = first(&service, &mut rdw, &[&oostmeer], "2026-03-01").unwrap();
     first(&service, &mut oostmeer, &[], "2026-03-01").unwrap();
-    // The same chronicle, as a cell kept it before decisions cited their
-    // sources: it still opens, and its replay asks Oostmeer by the day.
-    let mut grams = rdw.grams().to_vec();
-    for gram in &mut grams {
-        gram.sources.clear();
-    }
+    // The same chronicle, as a cell wrote it before decisions cited their
+    // sources, without the key: it still reads and opens, and its replay
+    // asks Oostmeer by the day.
+    let grams: Vec<Gram> = rdw
+        .grams()
+        .iter()
+        .map(|gram| {
+            let mut stored = serde_json::to_value(gram).unwrap();
+            stored.as_object_mut().unwrap().remove("sources");
+            serde_json::from_value(stored).unwrap()
+        })
+        .collect();
+    assert!(grams.iter().all(|g| g.sources.is_empty()));
     let rdw = cell_answering("rdw", "RDW", None, true, grams);
     let e = rdw
         .explain(&service, &[&oostmeer], &earlier.id)

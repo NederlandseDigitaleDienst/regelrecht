@@ -48,6 +48,13 @@ pub struct CitedSource {
 }
 
 impl CitedSource {
+    /// Whether `other` cites the same answer: all but how it came signed.
+    fn same_answer(&self, other: &Self) -> bool {
+        self.provenance == other.provenance
+            && self.parameters == other.parameters
+            && self.value == other.value
+    }
+
     /// The citation of `answer`, given to `request`.
     fn of(request: &AnswerRequest<'_>, answer: &Answer) -> crate::Result<Self> {
         let parameters = request
@@ -98,8 +105,10 @@ impl OpenTermAnswerer for Citing<'_> {
                     request.name, answer.provenance.answerer
                 ))
             })?;
+            // Once each: the same answer asked twice over a link comes signed
+            // twice, in two tokens, and is still one source.
             let mut cited = self.cited.borrow_mut();
-            if !cited.contains(&source) {
+            if !cited.iter().any(|c| c.same_answer(&source)) {
                 cited.push(source);
             }
         }

@@ -277,7 +277,11 @@ impl Chronicle {
     /// decision that read past a record need not have counted it, which its
     /// replay tells. A decision that keeps no sources is not among them.
     /// The chronicle keeps no index of this: it reads it from the decisions.
-    pub fn citing<'g>(&'g self, cell: &'g str, sequence: u64) -> impl Iterator<Item = &'g Gram> {
+    pub fn citing<'g, 'c>(
+        &'g self,
+        cell: &'c str,
+        sequence: u64,
+    ) -> impl Iterator<Item = &'g Gram> + use<'g, 'c> {
         self.grams.iter().filter(move |gram| {
             gram.sources.iter().any(|s| {
                 s.provenance.answerer == cell
