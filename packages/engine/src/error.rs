@@ -314,21 +314,7 @@ impl EngineError {
         match self {
             EngineError::TypeCheck { law_id, findings } => findings
                 .iter()
-                .map(|finding| Diagnostic {
-                    severity: finding.severity,
-                    kind: if finding.law_id == *law_id {
-                        DiagnosticKind::TypeCheck
-                    } else {
-                        DiagnosticKind::CrossLaw
-                    },
-                    law_id: Some(finding.law_id.clone()),
-                    article: Some(finding.article.clone()),
-                    place: Some(finding.location.clone()),
-                    position: None,
-                    rule: Some(finding.rule.code().to_string()),
-                    flagged: None,
-                    message: finding.message.clone(),
-                })
+                .map(|finding| Diagnostic::of_finding(finding, law_id))
                 .collect(),
             EngineError::YamlError(source) => vec![Diagnostic {
                 position: source.location().map(|at| SourcePosition {

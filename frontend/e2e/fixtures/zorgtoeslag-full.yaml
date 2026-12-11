@@ -56,14 +56,25 @@ articles:
       definitions:
         drempelinkomen_alleenstaande:
           value: 3971900
+          type: amount
         drempelinkomen_aanvrager_met_toeslagpartner:
           value: 5587500
+          type: amount
         percentage_drempelinkomen_alleenstaande:
           value: 0.01896
+          type: number
+          type_spec:
+            unit: ratio
         percentage_drempelinkomen_partner:
           value: 0.04273
+          type: number
+          type_spec:
+            unit: ratio
         percentage_toetsingsinkomen:
           value: 0.137
+          type: number
+          type_spec:
+            unit: ratio
       execution:
         produces:
           legal_character: BESCHIKKING

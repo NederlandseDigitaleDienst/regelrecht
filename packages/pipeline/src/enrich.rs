@@ -10368,9 +10368,9 @@ articles:
         assert!(finding.contains("bedrag"), "{finding}");
     }
 
-    /// A comparison of two strings: RFC-055's rule T6 reports it, and does not
-    /// refuse the law yet.
-    const REPORTED_ONLY_LAW: &str = r#"---
+    /// An output that ends in a division with no rounding: RFC-055's rule P2
+    /// warns about it, and a warning never refuses the law.
+    const WARNED_ONLY_LAW: &str = r#"---
 $schema: https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.7.0/schema/v0.7.0/schema.json
 $id: test_law
 regulatory_layer: WET
@@ -10384,21 +10384,25 @@ articles:
     url: https://wetten.overheid.nl/BWBR0000001/2025-01-01#Artikel1
     machine_readable:
       execution:
+        parameters:
+          - name: jaarbedrag
+            type: number
         output:
-          - name: eerder
-            type: boolean
+          - name: maandbedrag
+            type: number
         actions:
-          - output: eerder
+          - output: maandbedrag
             value:
-              operation: LESS_THAN
-              subject: aap
-              value: noot
+              operation: DIVIDE
+              values:
+                - $jaarbedrag
+                - 12
 "#;
 
     #[tokio::test]
-    async fn a_finding_the_checker_only_reports_does_not_hold_the_type_gate() {
+    async fn a_finding_that_only_warns_does_not_hold_the_type_gate() {
         use regelrecht_engine::LawLoad as _;
-        let law = ArticleBasedLaw::from_yaml_str(REPORTED_ONLY_LAW).unwrap();
+        let law = ArticleBasedLaw::from_yaml_str(WARNED_ONLY_LAW).unwrap();
         let findings = regelrecht_engine::typecheck::check_law_alone(&law);
         assert!(
             !findings.is_empty() && findings.iter().all(|f| !f.refuses()),
@@ -10407,7 +10411,7 @@ articles:
 
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("2025-01-01.yaml");
-        tokio::fs::write(&path, REPORTED_ONLY_LAW).await.unwrap();
+        tokio::fs::write(&path, WARNED_ONLY_LAW).await.unwrap();
         let gate = evaluate_gate(Gate::Types, &path, dir.path(), None)
             .await
             .unwrap();

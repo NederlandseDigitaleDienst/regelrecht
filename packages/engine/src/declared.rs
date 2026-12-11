@@ -16,13 +16,9 @@
 //!
 //! A field that declares a `precision` takes no number with more decimals
 //! ([`keep_precision`]). Such a value is never rounded to fit: every rounding
-//! is one the rulework writes (RFC-055, "Precision"). While the corpora are
-//! brought along it is reported and let through as it is, and
-//! [`crate::typecheck::REPORTED`] is the switch that makes it a refusal.
+//! is one the rulework writes (RFC-055, "Precision"). It is refused.
 
-use crate::diagnostic::Severity;
 use crate::error::{EngineError, Result};
-use crate::typecheck::REPORTED;
 use crate::types::{ParameterType, Value};
 use regelrecht_law_model::{Number, Rounding, TypeSpec};
 
@@ -74,8 +70,9 @@ pub(crate) fn admit(
 /// against the declared type. Only a string in the form `YYYY-MM-DD` and the
 /// reference date are converted in a field declared `date` (conversions 1
 /// and 2): at run time a date literal cannot be told from a computed text.
-/// Refusing the latter is left to the type checker at load, which does not
-/// hold every value yet (RFC-055, T4 and T6). An integer or a date in a
+/// Refusing the latter is left to the type checker at load (RFC-055, rules
+/// T4 and T6), which refuses it wherever it knows the type of the value and
+/// stays silent where it does not. An integer or a date in a
 /// `string` field is a mismatch, since conversions 6 and 7 are for values
 /// whose writer the format does not control.
 ///
@@ -96,14 +93,12 @@ pub(crate) fn hold(
 /// number has no more decimals than that. A field that declares none, and a
 /// value that is no number, pass. `role` and `name` are as for [`admit`].
 ///
-/// A number with more decimals is reported under [`REPORTED`]: logged and
-/// let through as it is while that is a warning, and refused once it is an
-/// error. It is never rounded.
+/// A number with more decimals is refused, and never rounded.
 ///
 /// # Errors
 ///
 /// [`EngineError::PrecisionExceeded`] for a number with more decimals than
-/// declared, when [`REPORTED`] refuses.
+/// declared.
 pub(crate) fn keep_precision(
     law_id: &str,
     role: &str,
@@ -112,7 +107,7 @@ pub(crate) fn keep_precision(
     value: &Value,
 ) -> Result<()> {
     match precision_excess(law_id, role, name, type_spec, value) {
-        Some(excess) => settle(excess, REPORTED),
+        Some(excess) => Err(excess),
         None => Ok(()),
     }
 }
@@ -141,18 +136,6 @@ fn precision_excess(
         precision,
         received: abbreviated(&number, precision),
     })
-}
-
-/// What becomes of a value that exceeds its declared precision, under
-/// `severity`: an error refuses it, a warning logs it and lets it through.
-fn settle(excess: EngineError, severity: Severity) -> Result<()> {
-    match severity {
-        Severity::Error => Err(excess),
-        Severity::Warning => {
-            tracing::warn!("precision: {excess}");
-            Ok(())
-        }
-    }
 }
 
 /// Whether `number` is written exactly with `precision` decimals. A negative
@@ -311,18 +294,10 @@ mod tests {
     }
 
     #[test]
-    fn an_excess_is_refused_under_an_error_and_let_through_under_a_warning() {
-        let excess = || kept(0, &number("0.5")).unwrap_err();
-        let refused = settle(excess(), Severity::Error).unwrap_err();
-        assert!(matches!(refused, EngineError::PrecisionExceeded { .. }));
-        assert!(settle(excess(), Severity::Warning).is_ok());
-    }
-
-    #[test]
-    fn keep_precision_follows_the_switch_of_the_type_check() {
+    fn keep_precision_refuses_a_number_with_more_decimals_than_declared() {
         let spec = precision(0);
         let kept = keep_precision("wet", "output", "toeslag", Some(&spec), &number("0.5"));
-        assert_eq!(kept.is_err(), REPORTED == Severity::Error);
+        assert!(matches!(kept, Err(EngineError::PrecisionExceeded { .. })));
         let whole = keep_precision("wet", "output", "toeslag", Some(&spec), &Value::Int(5));
         assert!(whole.is_ok());
     }

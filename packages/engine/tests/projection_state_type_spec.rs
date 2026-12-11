@@ -1,10 +1,8 @@
 //! A property of the state of a projection that declares `type_spec`
 //! (schema v0.9.0, RFC-055): it is held as a caller's parameter is. A step
 //! fills a property in a unit from a source in that unit or in none, and a
-//! property with a `precision` takes no number with more decimals. While
-//! the rules of RFC-055 are reported (`typecheck::REPORTED`) a mismatch is a
-//! warning in the log; once they refuse, it is an error. The tests hold for
-//! both.
+//! property with a `precision` takes no number with more decimals. A
+//! mismatch is an error.
 //!
 //! A fictional law records one fact per term set, with its length in days
 //! and a fee. Every name here is made up.
@@ -18,8 +16,6 @@ use std::collections::BTreeMap;
 
 use chrono::NaiveDate;
 use log::logged;
-use regelrecht_engine::diagnostic::Severity;
-use regelrecht_engine::typecheck::REPORTED;
 use regelrecht_engine::{ChronicleRecord, EngineError, LawExecutionService, Value};
 
 const SCHEMA: &str = "https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.9.0/schema/v0.9.0/schema.json";
@@ -82,7 +78,7 @@ const IN_MONTHS: &str = "type: number, type_spec: {unit: months}";
 const NO_UNIT: &str = "type: number";
 
 /// What a step that fills a property in months from a field in days is
-/// reported with.
+/// refused with.
 const OTHER_UNIT: &str =
     "sets 'looptijd', which is in months, from $record.looptijd, which is in days";
 
@@ -128,19 +124,11 @@ fn a_property_in_a_unit_is_filled_from_a_source_in_that_unit() {
 }
 
 #[test]
-fn a_property_in_a_unit_filled_from_another_unit_is_reported() {
-    let (loaded, log) = logged(|| load(IN_MONTHS));
-    match loaded {
-        Ok(_) => {
-            assert_eq!(REPORTED, Severity::Warning);
-            assert!(log.contains("WARN"), "{log}");
-            assert!(log.contains(OTHER_UNIT), "{log}");
-        }
-        Err(error) => {
-            assert_eq!(REPORTED, Severity::Error, "refused: {error}");
-            assert!(error.to_string().contains(OTHER_UNIT), "{error}");
-        }
-    }
+fn a_property_in_a_unit_filled_from_another_unit_is_refused() {
+    let Err(error) = load(IN_MONTHS) else {
+        panic!("a step that fills months from days must be refused");
+    };
+    assert!(error.to_string().contains(OTHER_UNIT), "{error}");
 }
 
 #[test]
@@ -159,26 +147,20 @@ fn a_property_takes_a_number_within_its_precision_as_it_is() {
 }
 
 #[test]
-fn a_property_with_more_decimals_than_its_precision_is_reported_and_not_rounded() {
+fn a_property_with_more_decimals_than_its_precision_is_refused_and_not_rounded() {
     let service = load(IN_DAYS).unwrap();
     let half_a_cent: Value = serde_json::json!(12.5).into();
     let message =
         "state property 'recht' of reductie_termijn declares precision 0 and received 12.5";
-    let (held, log) = logged(|| fee_held(&service, term_set(half_a_cent.clone())));
-    match held {
-        Ok(value) => {
-            assert_eq!(REPORTED, Severity::Warning, "let through: {value:?}");
-            assert!(log.contains("WARN"), "{log}");
-            assert!(log.contains(message), "{log}");
-            assert_eq!(value, half_a_cent);
-        }
-        Err(error) => {
-            assert_eq!(REPORTED, Severity::Error, "refused: {error}");
-            assert!(
-                matches!(error, EngineError::PrecisionExceeded { .. }),
-                "{error:?}"
-            );
-            assert_eq!(error.to_string(), message);
-        }
-    }
+    // The refusal names the step and the record it failed on, and then why.
+    let error = fee_held(&service, term_set(half_a_cent)).unwrap_err();
+    let EngineError::InvalidOperation(why) = &error else {
+        panic!("expected the step to be refused, got {error:?}");
+    };
+    assert_eq!(
+        why,
+        &format!(
+            "the step of 'reductie_termijn' for record 'a' (test_termijn#1): it sets 'recht': {message}"
+        )
+    );
 }

@@ -11,4 +11,3 @@
 machineReadableSection.markings
 
 # Present, but no scenario notices when it goes.
-baseField.type_spec  # removed at 7 sites, every scenario stays green

@@ -167,4 +167,30 @@ describe('RegelRijmPane', () => {
     await flushPromises();
     expect(firstEmit(wrapper, 'navigate', 1)[0]).toEqual({ lawId: 'wet_b', articleNumber: '8' });
   });
+
+  it('shows a warning of the engine above its rule as a warning, and a refusal as an error', async () => {
+    const finding = {
+      kind: 'type_check', law_id: null, article: '2', position: null, message: 'the engine says',
+      place: { kind: 'output', name: 'dubbel' },
+    };
+    const warned = await pane({ findings: [{ ...finding, severity: 'warning', rule: 'P2' }] });
+    const banner = warned.find('[data-testid="regelrijm-pane-warning-dubbel"]');
+    expect(banner.attributes('variant')).toBe('warning');
+    expect(banner.attributes('text')).toContain('deling zonder afronding');
+    expect(warned.find('[data-testid="regelrijm-pane-finding-dubbel"]').exists()).toBe(false);
+    expect(warned.find('[data-testid="regelrijm-pane-warning-hoogte"]').exists()).toBe(false);
+
+    // A refusal beside it gets a banner of its own: the warning's sentence
+    // is not among the reasons the regelwerk is refused.
+    const refused = await pane({
+      findings: [{ ...finding, severity: 'warning', rule: 'P2' }, { ...finding, severity: 'error', rule: 'T4' }],
+    });
+    const error = refused.find('[data-testid="regelrijm-pane-finding-dubbel"]');
+    expect(error.attributes('variant')).toBe('critical');
+    expect(error.attributes('text')).toBe('De waarde heeft een ander type dan de uitkomst.');
+    const beside = refused.find('[data-testid="regelrijm-pane-warning-dubbel"]');
+    expect(beside.attributes('variant')).toBe('warning');
+    expect(beside.attributes('text')).toContain('deling zonder afronding');
+    expect(beside.attributes('text')).not.toContain('ander type');
+  });
 });

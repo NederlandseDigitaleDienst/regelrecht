@@ -5,13 +5,12 @@
 //!
 //! The tables are in [`crate::signatures`]; this module asks them, and says
 //! what a declaration and a literal are measured in. Beside the measure it
-//! carries the unit RFC-023's pass saw ([`crate::units`]): a finding that
-//! pass made too refuses the rulework, as it did when the pass ran with
-//! every action, and one only RFC-055 makes is reported
-//! ([`super::REPORTED`]).
+//! carries the unit RFC-023's pass saw ([`crate::units`]): where that pass
+//! refused operands whose measure this one does not know, its refusal
+//! stands, in its own words.
 
 use super::precision::Shown;
-use super::{ArticleChecker, Info, REPORTED, Rule, Ty};
+use super::{ArticleChecker, Info, Rule, Ty};
 use crate::article::ArticleBasedLaw;
 use crate::diagnostic::{Place, Severity};
 use crate::error::EngineError;
@@ -280,10 +279,9 @@ impl ArticleChecker<'_, '_> {
     /// is what the result is measured in.
     ///
     /// Operands of which one is known to be no number are not held against
-    /// the tables: they are T6's, and have no measure. A mismatch refuses the
-    /// rulework when RFC-023's pass refused the same operands, and is
-    /// reported otherwise. That pass looked at declared units only, whatever
-    /// the types beside them, so its refusal stands beside a non-number too.
+    /// the tables: they are T6's, and have no measure. RFC-023's pass looked at
+    /// declared units only, whatever the types beside them, so its refusal
+    /// stands beside a non-number too.
     pub(super) fn measure(
         &mut self,
         rule: Option<Measures>,
@@ -302,7 +300,7 @@ impl ArticleChecker<'_, '_> {
             if let Err(clash) = labelled
                 && let Some(message) = old_refusal(rule, name, operands, clash)
             {
-                self.record(Severity::Error, Rule::U1, message);
+                self.report(Rule::U1, message);
             }
             return Measured::default();
         }
@@ -321,7 +319,7 @@ impl ArticleChecker<'_, '_> {
                 if let Err(clash) = labelled
                     && let Some(message) = old_refusal(rule, name, operands, clash)
                 {
-                    self.record(Severity::Error, Rule::U1, message);
+                    self.report(Rule::U1, message);
                     return Measured::default();
                 }
                 // The percentage of a `PERCENTAGE_OF` is read in `percentage`
@@ -338,20 +336,15 @@ impl ArticleChecker<'_, '_> {
             Err(mismatch) => {
                 // A refusal names the units the old pass refused, which are
                 // not always the first two the tables refuse: in `ADD [$c,
-                // 100, $d]` the literal beside the amount is only reported,
-                // and the days beside it refuse the rulework.
+                // 100, $d]` that is the days beside the amount, not the
+                // literal.
                 if let Err(clash) = labelled
                     && let Some(message) = old_refusal(rule, name, operands, clash)
                 {
-                    self.record(Severity::Error, Rule::U1, message);
+                    self.report(Rule::U1, message);
                     // The old pass gave no unit to what it refused.
                     return Measured::default();
                 }
-                let severity = if labelled.is_err() {
-                    Severity::Error
-                } else {
-                    REPORTED
-                };
                 let has = |measure: Measure| {
                     operands
                         .iter()
@@ -366,7 +359,7 @@ impl ArticleChecker<'_, '_> {
                     ""
                 };
                 let message = format!("{mismatch}{}{hint}", measures_of(operands));
-                self.record(severity, Rule::U1, message);
+                self.report(Rule::U1, message);
                 // No measure is claimed for the result. It keeps the unit
                 // the old pass gave it, so what that pass refused further up
                 // is still found.
@@ -389,7 +382,7 @@ impl ArticleChecker<'_, '_> {
     }
 
     /// U2: a ratio above [`LARGEST_LIKELY_RATIO`] written in the rulework is
-    /// probably a percentage. A warning, whatever [`REPORTED`] is.
+    /// probably a percentage. A warning: it never refuses.
     fn warn_of_large_ratio(&mut self, describe: &str) {
         self.record(
             Severity::Warning,
@@ -408,8 +401,7 @@ impl ArticleChecker<'_, '_> {
             return;
         };
         if !signatures::count_fits(part, measure) {
-            self.record(
-                REPORTED,
+            self.report(
                 Rule::U1,
                 format!(
                     "{name} '{part}' takes a plain number or a number in {part}, and {} is {}",
@@ -424,8 +416,7 @@ impl ArticleChecker<'_, '_> {
     /// T4 and U1 for the measure of a value assigned to an output that
     /// declares `target`: an `amount` output takes an amount or a plain
     /// number, an output in a unit a number in that unit or a plain number,
-    /// and an output whose value has a unit declares it. RFC-023's pass did
-    /// not hold a value against its output, so every finding is reported.
+    /// and an output whose value has a unit declares it.
     pub(super) fn stored(&mut self, target: Target, value: &Info) {
         let (Some(field), Some(measure)) = (target.measure, value.measured.measure) else {
             return;
@@ -438,25 +429,24 @@ impl ArticleChecker<'_, '_> {
         }
         let describe = &value.describe;
         match (field, measure) {
-            (Measure::Plain, Measure::Amount) => self.record(
-                REPORTED,
+            (Measure::Plain, Measure::Amount) => self.report(
                 Rule::T4,
                 format!(
                     "output is declared number but {describe} is an amount; declare the output \
                      amount"
                 ),
             ),
-            (Measure::Plain, Measure::Unit(unit)) => self.record(
-                REPORTED,
+            (Measure::Plain, Measure::Unit(unit)) => self.report(
                 Rule::U1,
                 format!(
                     "{describe} is in {unit} and the output declares no unit; declare \
-                     `type_spec.unit: {unit}`",
+                     `type_spec.unit: {unit}`, or, when the output counts something else, make \
+                     the value a plain number first: a number in {unit} divided by a number in \
+                     {unit} is plain",
                     unit = unit.name()
                 ),
             ),
-            _ => self.record(
-                REPORTED,
+            _ => self.report(
                 Rule::U1,
                 format!(
                     "output is {} but {describe} is {}",
@@ -508,8 +498,7 @@ impl ArticleChecker<'_, '_> {
         for (place, unit) in declared {
             if unit.as_deref() == Some(EURO) {
                 self.location = place;
-                self.record(
-                    REPORTED,
+                self.report(
                     Rule::U1,
                     "the unit euro is not read: money is the type amount, counted in eurocents; \
                      declare type amount and write the value times 100"
@@ -550,8 +539,7 @@ impl<'l> ArticleChecker<'l, '_> {
 impl ArticleChecker<'_, '_> {
     /// T4 and U1 for an input that reads another article's output: it has
     /// that output's type, where `amount` and `number` are two types, and
-    /// the same unit when both declare one. Neither RFC-037 nor RFC-023's
-    /// pass held an input against its source, so a mismatch is reported.
+    /// the same unit when both declare one.
     pub(super) fn check_source_measures(&mut self) {
         let article = self.article;
         for input in article.get_inputs() {
@@ -599,7 +587,7 @@ impl ArticleChecker<'_, '_> {
                 self.location = Place::Input {
                     name: input.name.clone(),
                 };
-                self.record(REPORTED, rule, message);
+                self.report(rule, message);
             }
         }
     }
@@ -626,7 +614,7 @@ fn measures_of(operands: &[&Info]) -> String {
 #[allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)]
 mod tests {
     use super::super::tests::{check, check_defined, rules};
-    use super::super::{Finding, REPORTED, Rule, check_law};
+    use super::super::{Finding, Rule, check_law};
     use crate::article::{ArticleBasedLaw, LawLoad};
     use crate::diagnostic::Severity;
 
@@ -749,11 +737,10 @@ actions:
         finding
     }
 
-    /// As [`only`], for a finding that is reported and does not refuse.
-    fn reported(output: &str, action: &str, rule: Rule, needle: &str) {
+    /// As [`only`], for a finding that refuses the rulework.
+    fn refused_under(output: &str, action: &str, rule: Rule, needle: &str) {
         let finding = only(output, action, rule, needle);
-        assert_eq!(finding.severity, REPORTED, "{action}");
-        assert!(!finding.refuses(), "{action}");
+        assert!(finding.refuses(), "{action}");
     }
 
     /// As [`only`], for a finding RFC-023's pass made too: it refuses.
@@ -770,7 +757,7 @@ actions:
         assert_clean("number days", &values("SUBTRACT", &["$dagen", "$dagen"]));
         assert_clean("number", &values("MAX", &["$aantal", "5"]));
         for operation in ["ADD", "SUBTRACT", "MIN", "MAX"] {
-            reported(
+            refused_under(
                 "amount",
                 &values(operation, &["$bedrag", "$aantal"]),
                 Rule::U1,
@@ -780,21 +767,20 @@ actions:
                 ),
             );
         }
-        reported(
+        refused_under(
             "amount",
             &values("ADD", &["$bedrag", "5000"]),
             Rule::U1,
             "a definition or field that holds money declares type amount",
         );
-        // The old pass knew no unit for an amount that declares none, so it
-        // let it pass beside a duration.
+        // An amount that declares no unit is still no duration.
         let mixed = only(
             "amount",
             &values("ADD", &["$bedrag", "$dagen"]),
             Rule::U1,
             "'bedrag' is an amount, 'dagen' is in days",
         );
-        assert_eq!(mixed.severity, REPORTED);
+        assert_eq!(mixed.severity, Severity::Error);
         // The remedy for a bare number beside an amount is none for days.
         assert!(!mixed.message.contains("literal 0"), "{}", mixed.message);
         let scaled = only(
@@ -809,7 +795,7 @@ actions:
     #[test]
     fn u1_a_parameter_declared_amount_is_an_amount() {
         assert_clean("amount", &values("ADD", &["$betaald", "$bedrag"]));
-        reported(
+        refused_under(
             "amount",
             &values("ADD", &["$betaald", "$aantal"]),
             Rule::U1,
@@ -877,7 +863,7 @@ actions:
         assert_clean("amount", &values("ADD", &["$bedrag", "$rij.bedrag"]));
         assert_clean("number days", &values("ADD", &["$dagen", "$rij.dagen"]));
         // It hides no mismatch among the others.
-        reported(
+        refused_under(
             "amount",
             &values("ADD", &["$bedrag", "$rij.bedrag", "$dagen"]),
             Rule::U1,
@@ -923,23 +909,27 @@ actions:
         refused("amount", nested, "cannot combine amount and days");
         // It held the declared units against each other whatever stood
         // beside them, so a string among the outcomes of an IF does not
-        // turn its refusal into a report.
+        // take its refusal away.
         let outcomes = "    value:\n      operation: IF\n      cases:\n        - when: {operation: GREATER_THAN, subject: $aantal, value: 1}\n          then: $dagen\n        - when: {operation: GREATER_THAN, subject: $aantal, value: 0}\n          then: $toeslag\n      default: $tekst\n";
         let findings = found("amount", outcomes);
-        let refusals: Vec<&Finding> = findings.iter().filter(|f| f.refuses()).collect();
-        assert_eq!(refusals.len(), 1, "{findings:#?}");
-        assert_eq!(refusals[0].rule, Rule::U1);
-        assert!(
-            refusals[0]
-                .message
-                .contains("Unit mismatch in IF: cannot combine days and amount"),
-            "{findings:#?}"
-        );
+        // The mismatch among the outcomes is refused once, not once per
+        // outcome; the U1 of the days against the amount output is another.
+        let among_outcomes: Vec<&Finding> = findings
+            .iter()
+            .filter(|finding| {
+                finding.rule == Rule::U1
+                    && finding
+                        .message
+                        .contains("Unit mismatch in IF: cannot combine days and amount")
+            })
+            .collect();
+        assert_eq!(among_outcomes.len(), 1, "{findings:#?}");
+        assert!(among_outcomes[0].refuses(), "{findings:#?}");
     }
 
     #[test]
     fn u1_a_refusal_names_the_units_that_refuse() {
-        // The literal beside the amount is only reported; the days refuse.
+        // The days beside the amount are named, not the literal between them.
         let finding = only(
             "amount",
             &values("ADD", &["$toeslag", "100", "$dagen"]),
@@ -975,7 +965,7 @@ actions:
         let action = "    value:\n      operation: ADD\n      values:\n        - operation: MULTIPLY\n          values:\n            - $toeslag\n            - $procent\n        - $dagen\n";
         let findings = found("amount", action);
         assert_eq!(rules(&findings), vec![Rule::U1, Rule::U1], "{findings:#?}");
-        assert_eq!(findings[0].severity, REPORTED);
+        assert_eq!(findings[0].severity, Severity::Error);
         assert!(findings[0].message.contains("Unit mismatch in MULTIPLY"));
         assert_eq!(findings[1].severity, Severity::Error);
         assert!(
@@ -1000,7 +990,7 @@ actions:
         // A daily amount times a number of days, which RFC-023 refused.
         assert_clean("amount", &values("MULTIPLY", &["$toeslag", "$dagen"]));
         // A percentage of an amount is no product: RFC-023 accepted it.
-        reported(
+        refused_under(
             "amount",
             &values("MULTIPLY", &["$toeslag", "$procent"]),
             Rule::U1,
@@ -1036,13 +1026,13 @@ actions:
         assert_clean("amount", &percentage_of("$rij.tarief", "$bedrag"));
         assert_clean("number", &percentage_of("$procent", "$rij.grondslag"));
         // The result is an amount, which a number output does not take.
-        reported(
+        refused_under(
             "number",
             &percentage_of("$procent", "$bedrag"),
             Rule::T4,
             "output is declared number but the PERCENTAGE_OF is an amount",
         );
-        reported(
+        refused_under(
             "number",
             &percentage_of("$procent", "$dagen"),
             Rule::U1,
@@ -1059,7 +1049,7 @@ actions:
         ] {
             let action = percentage_of(percentage, "$vergoeding");
             let finding = only("amount", &action, Rule::U1, phrase);
-            assert_eq!(finding.severity, REPORTED, "{percentage}");
+            assert_eq!(finding.severity, Severity::Error, "{percentage}");
             assert!(
                 finding
                     .message
@@ -1076,7 +1066,7 @@ actions:
             );
         }
         // No measure is claimed for what a refused operation gives.
-        reported(
+        refused_under(
             "number days",
             &percentage_of("$aandeel", "$bedrag"),
             Rule::U1,
@@ -1092,13 +1082,13 @@ actions:
 
     #[test]
     fn t6_percentage_of_takes_numbers_only() {
-        reported(
+        refused_under(
             "amount",
             &percentage_of("$tekst", "$bedrag"),
             Rule::T6,
             "PERCENTAGE_OF is not defined for (string, number)",
         );
-        reported(
+        refused_under(
             "number",
             &percentage_of("$procent", "$datum"),
             Rule::T6,
@@ -1116,13 +1106,13 @@ actions:
         assert_clean("number ratio", &values("DIVIDE", &["$bedrag", "$toeslag"]));
         assert_clean("number", &values("DIVIDE", &["$dagen", "$dagen"]));
         // One dimension, two units: RFC-023 called it a ratio.
-        reported(
+        refused_under(
             "number",
             &values("DIVIDE", &["$maanden", "$dagen"]),
             Rule::U1,
             "Unit mismatch in DIVIDE: cannot combine months and days",
         );
-        reported(
+        refused_under(
             "number",
             &values("DIVIDE", &["$aantal", "$bedrag"]),
             Rule::U1,
@@ -1139,7 +1129,7 @@ actions:
             "boolean",
             "    value:\n      operation: IN\n      subject: $bedrag\n      values:\n        - 100\n        - $toeslag\n",
         );
-        reported(
+        refused_under(
             "boolean",
             &compared("LESS_THAN", "$bedrag", "$dagen"),
             Rule::U1,
@@ -1185,7 +1175,7 @@ actions:
         };
         assert_clean("amount", &rounded("$bedrag"));
         assert_clean("number days", &rounded("$dagen"));
-        reported(
+        refused_under(
             "number",
             &rounded("$dagen"),
             Rule::U1,
@@ -1203,7 +1193,7 @@ actions:
         // An element of a collection has no declared measure.
         assert_clean("amount", &sum("$regel.bedrag"));
         assert_clean("number", &sum("$regel.bedrag"));
-        reported(
+        refused_under(
             "number",
             &sum("$bedrag"),
             Rule::T4,
@@ -1217,13 +1207,13 @@ actions:
     fn u1_an_age_is_in_years_and_a_date_difference_in_the_unit_it_names() {
         let age = "    value:\n      operation: AGE\n      date_of_birth: $datum\n      reference_date: $referencedate\n";
         assert_clean("number years", age);
-        reported(
+        refused_under(
             "number",
             age,
             Rule::U1,
             "the AGE is in years and the output declares no unit; declare `type_spec.unit: years`",
         );
-        reported(
+        refused_under(
             "number months",
             age,
             Rule::U1,
@@ -1235,7 +1225,7 @@ actions:
             )
         };
         assert_clean("number days", &difference("days"));
-        reported(
+        refused_under(
             "number days",
             &difference("months"),
             Rule::U1,
@@ -1271,13 +1261,13 @@ actions:
         assert_clean("date", &add("6"));
         assert_clean("date", &add("$maanden"));
         assert_clean("date", &add("$rij.termijn"));
-        reported(
+        refused_under(
             "date",
             &add("$dagen"),
             Rule::U1,
             "DATE_ADD 'months' takes a plain number or a number in months, and 'dagen' is in days",
         );
-        reported("date", &add("$bedrag"), Rule::U1, "'bedrag' is an amount");
+        refused_under("date", &add("$bedrag"), Rule::U1, "'bedrag' is an amount");
     }
 
     #[test]
@@ -1290,13 +1280,13 @@ actions:
         assert_clean("date", &date("$referencedate.year"));
         assert_clean("date", &date("$aantal"));
         // A part of the reference date is one too, and no amount.
-        reported(
+        refused_under(
             "amount",
             &values("ADD", &["$bedrag", "$referencedate.year"]),
             Rule::U1,
             "'referencedate.year' is a plain number",
         );
-        reported(
+        refused_under(
             "date",
             &date("$bedrag"),
             Rule::U1,
@@ -1308,19 +1298,19 @@ actions:
 
     #[test]
     fn t4_an_amount_is_no_value_for_a_number_output() {
-        reported(
+        refused_under(
             "number",
             "    value: $bedrag\n",
             Rule::T4,
             "output is declared number but 'bedrag' is an amount; declare the output amount",
         );
-        reported(
+        refused_under(
             "number",
             &values("ADD", &["$bedrag", "$toeslag"]),
             Rule::T4,
             "the ADD is an amount",
         );
-        reported(
+        refused_under(
             "number",
             &choice("$aantal", "$bedrag"),
             Rule::T4,
@@ -1336,25 +1326,25 @@ actions:
     #[test]
     fn u1_an_output_takes_a_number_in_its_unit_and_declares_the_unit_its_value_has() {
         assert_clean("number days", "    value: $dagen\n");
-        reported(
+        refused_under(
             "number",
             "    value: $dagen\n",
             Rule::U1,
             "'dagen' is in days and the output declares no unit",
         );
-        reported(
+        refused_under(
             "number months",
             "    value: $dagen\n",
             Rule::U1,
             "output is in months but 'dagen' is in days",
         );
-        reported(
+        refused_under(
             "amount",
             "    value: $dagen\n",
             Rule::U1,
             "output is an amount but 'dagen' is in days",
         );
-        reported(
+        refused_under(
             "number days",
             "    value: $bedrag\n",
             Rule::U1,
@@ -1380,19 +1370,19 @@ actions:
         );
         assert!(branch.refuses());
         // A reference and the result of an operation are held since RFC-055.
-        reported(
+        refused_under(
             "number",
             "    value: $datum\n",
             Rule::T4,
             "output is declared number but is assigned 'datum', which is a date",
         );
-        reported(
+        refused_under(
             "string",
             &compared("EQUALS", "$aantal", "1"),
             Rule::T4,
             "output is declared string but is assigned the EQUALS, which gives a boolean",
         );
-        reported(
+        refused_under(
             "boolean",
             &choice("$rij.veld", "$aantal"),
             Rule::T4,
@@ -1408,15 +1398,14 @@ actions:
         assert_clean("amount", &values("ADD", &["$bedrag", "$vergoeding"]));
         // Without a unit it is a plain number, read in the unit beside it.
         assert_clean("number days", &values("ADD", &["$dagen", "$gegeven"]));
-        // RFC-023's pass did not see the unit of a parameter, so a mismatch
-        // with it is reported and does not refuse the rulework.
-        reported(
+        // In another unit than the one beside it, it refuses the rulework.
+        refused_under(
             "number days",
             &values("ADD", &["$maanden", "$termijn"]),
             Rule::U1,
             "Unit mismatch in ADD",
         );
-        reported(
+        refused_under(
             "amount",
             &values("ADD", &["$bedrag", "$termijn"]),
             Rule::U1,
@@ -1425,7 +1414,7 @@ actions:
     }
 
     #[test]
-    fn u1_the_unit_euro_on_a_parameter_is_reported() {
+    fn u1_the_unit_euro_on_a_parameter_is_refused() {
         let findings = check(
             "parameters:\n  - name: prijs\n    type: number\n    type_spec:\n      unit: euro\n\
              output:\n  - name: x\n    type: number\nactions:\n  - output: x\n    value: 1\n",
@@ -1433,13 +1422,13 @@ actions:
         assert_eq!(rules(&findings), vec![Rule::U1], "{findings:#?}");
         assert_eq!(findings[0].location.to_string(), "parameter 'prijs'");
         assert!(findings[0].message.contains("the unit euro is not read"));
-        assert!(!findings[0].refuses());
+        assert!(findings[0].refuses());
     }
 
     // -- units of the released schemas -------------------------------------------
 
     #[test]
-    fn u1_eurocent_on_a_number_is_an_amount_and_euro_is_reported() {
+    fn u1_eurocent_on_a_number_is_an_amount_and_euro_is_refused() {
         let law_of = |ty: &str, unit: &str| {
             format!(
                 "input:\n  - name: prijs\n    type: {ty}\n    type_spec:\n      unit: {unit}\n    source: {{}}\n  - name: bedrag\n    type: amount\n    type_spec:\n      unit: eurocent\n    source: {{}}\noutput:\n  - name: x\n    type: amount\nactions:\n  - output: x\n    operation: ADD\n    values:\n      - $prijs\n      - $bedrag\n"
@@ -1452,7 +1441,7 @@ actions:
         assert_eq!(rules(&findings), vec![Rule::U1, Rule::U1], "{findings:#?}");
         assert_eq!(findings[0].location.to_string(), "input 'prijs'");
         assert!(findings[0].message.contains("the unit euro is not read"));
-        assert!(!findings[0].refuses());
+        assert!(findings[0].refuses());
         assert!(
             findings[1]
                 .message
@@ -1558,7 +1547,7 @@ actions:
         assert!(other_type[0].message.contains(
             "'gelezen' is declared number and takes 'uitkomst' from bron, which is declared amount"
         ));
-        assert!(!other_type[0].refuses());
+        assert!(other_type[0].refuses());
         assert_eq!(other_type[0].location.to_string(), "input 'gelezen'");
         assert_eq!(rules(&reading("number", "string")), vec![Rule::T4]);
         let other_unit = reading("number months", "number days");
@@ -1670,7 +1659,7 @@ articles:
         assert!(implemented("type: number\ntype_spec:\n  precision: 2", "number ratio").is_empty());
         let other_unit = implemented(IN_PERCENTAGE, "number ratio");
         assert_eq!(rules(&other_unit), vec![Rule::U1], "{other_unit:#?}");
-        assert_eq!(other_unit[0].severity, REPORTED);
+        assert_eq!(other_unit[0].severity, Severity::Error);
         assert_eq!(other_unit[0].location.to_string(), "output 'tarief'");
         assert_eq!(
             other_unit[0].message,
@@ -1690,7 +1679,7 @@ articles:
         assert!(alone("type: number\ntype_spec:\n  precision: 2").is_empty());
         let ratio = alone("type: number\ntype_spec:\n  unit: ratio");
         assert_eq!(rules(&ratio), vec![Rule::U1], "{ratio:#?}");
-        assert_eq!(ratio[0].severity, REPORTED);
+        assert_eq!(ratio[0].severity, Severity::Error);
         assert!(
             ratio[0]
                 .message
@@ -1719,7 +1708,7 @@ articles:
         assert!(defaulted(IN_PERCENTAGE, "21").is_empty());
         let ratio = defaulted(IN_PERCENTAGE, "$aandeel");
         assert_eq!(rules(&ratio), vec![Rule::U1], "{ratio:#?}");
-        assert_eq!(ratio[0].severity, REPORTED);
+        assert_eq!(ratio[0].severity, Severity::Error);
         assert_eq!(ratio[0].location.to_string(), "output 'tarief'");
         assert_eq!(
             ratio[0].message,
@@ -1756,10 +1745,8 @@ articles:
         );
         let text = defaulted(whole, "hoog");
         assert_eq!(rules(&text), vec![Rule::T4], "{text:#?}");
-        // No earlier pass looked at a default: what this one finds is
-        // reported, also where the same finding refuses in an action.
-        assert_eq!(text[0].severity, REPORTED);
-        assert_eq!(text[0].refuses(), REPORTED == Severity::Error);
+        // A default is held as an action is: the finding refuses.
+        assert!(text[0].refuses());
         // A term without `type_spec` has its default held when it runs.
         assert!(defaulted("type: number", "hoog").is_empty());
     }

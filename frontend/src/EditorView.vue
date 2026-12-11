@@ -1731,10 +1731,14 @@ const errors = useErrorsStore();
 // regelwerk. The article, when the engine names one, is in the sentence.
 const engineErrorTitle = computed(() => `${failedLawName.value || 'Dit regelwerk'} kan niet worden uitgevoerd`);
 const saveErrorTitle = computed(() => `${failedLawName.value || 'Het regelwerk'} is niet opgeslagen`);
+// What the engine warns about in the current YAML without refusing it (an
+// output that ends in a division with no rounding, a ratio above 10). These
+// are no error and raise no notification: the row they are about says so.
+const engineWarnings = ref<EngineDiagnostic[]>([]);
 // The engine's findings on the article on screen, for the Machine pane to mark.
 const articleFindings = computed(() => {
   const article = selectedArticle.value ? String(selectedArticle.value.number) : null;
-  return (engineLoadError.value?.diagnostics ?? []).filter(
+  return [...(engineLoadError.value?.diagnostics ?? []), ...engineWarnings.value].filter(
     (finding) => (finding.law_id ?? lawId.value) === lawId.value && finding.article === article,
   );
 });
@@ -1772,6 +1776,7 @@ watch(
 // about it.
 watch([lawId, activeTrajectRef], () => {
   engineLoadError.value = null;
+  engineWarnings.value = [];
 });
 
 // The open regelwerk's other saved versions, so a scenario on a date another
@@ -1802,11 +1807,15 @@ async function reloadEngineLaw(lawYaml: string | null, isReady: boolean) {
   try {
     const others = await otherSavedVersionsOf(id, lawValidFrom.value);
     if (!isCurrent() || lawId.value !== id || activeTrajectRef.value !== trajectRef) return;
-    await loadLawYaml(lawYaml, id, trajectRef, others);
+    // The load gives the warnings too, so each edit is checked once.
+    const warnings = await loadLawYaml(lawYaml, id, trajectRef, others);
     engineLoadError.value = null;
+    if (isCurrent() && lawId.value === id && activeTrajectRef.value === trajectRef) engineWarnings.value = warnings;
   } catch (e) {
     // A newer load, or another regelwerk, has the say by now.
     if (!isCurrent() || lawId.value !== id || activeTrajectRef.value !== trajectRef) return;
+    // A refused regelwerk shows what refuses it; its warnings wait until it loads.
+    engineWarnings.value = [];
     // The same refusal after another keystroke is the same error: a new
     // object would bring back a notification the user dismissed.
     const described = describeEngineLoadError(e);

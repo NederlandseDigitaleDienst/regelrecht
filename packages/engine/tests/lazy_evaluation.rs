@@ -1556,7 +1556,7 @@ articles:
             required: true
         input:
           - name: partner_bsn
-            type: string
+            type: number
             source:
               regulation: lazy_brp
               output: leeftijd

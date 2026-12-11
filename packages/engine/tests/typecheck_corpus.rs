@@ -1,16 +1,13 @@
 //! The corpus stays typed: the static type check (RFC-036 nullability,
 //! RFC-037 and RFC-055 typing) finds nothing in `corpus/regulation`, in the
-//! demo corpus `corpus/demo/regulation`, or in the corpus of the
-//! chronolexografie PoC with its reductions.
+//! demo corpus `corpus/demo/regulation`, in the corpus of the
+//! chronolexografie PoC with its reductions, or in the corpora under
+//! `corpus-poc/`, each also with every one of its variants active.
 //!
-//! What RFC-055 adds (T6, U1, U2, and T4 for every value) is reported and
-//! does not refuse a law yet, until the corpora are brought along (RFC-055,
-//! Migration). Rule P1 is reported with them, and P2 is a warning that never
-//! refuses.
-//! Every one of them counts here all the same: a finding that is only reported
-//! fails the test unless it is one of the findings listed as known
-//! ([`KNOWN_IN_REGULATION`], [`KNOWN_IN_DEMO`]), so a corpus gains no new
-//! one while the known ones wait for their fix.
+//! A finding that refuses a law fails the test. So does one that only warns
+//! (RFC-055, rules U2 and P2), unless it is one of the warnings listed as
+//! known ([`KNOWN_IN_REGULATION`], [`KNOWN_IN_DEMO`]), so a corpus gains no
+//! new one while the known ones wait for their author.
 //!
 //! Every law of a corpus is loaded first, so the cross-law rule (N5) is held
 //! against the version of each referenced law the engine would select, then
@@ -34,57 +31,44 @@ fn repo_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-/// Every law file of a corpus in `dirs`, parsed. Dot-prefixed sidecars are
-/// not laws, and neither is the identity of a cell (`cel.yaml`).
-fn load_corpus(dirs: &[PathBuf]) -> Vec<(PathBuf, ArticleBasedLaw)> {
-    let mut laws = Vec::new();
-    for entry in dirs
+/// Every law file under `dirs`. Dot-prefixed sidecars are not laws, and
+/// neither is the identity of a cell (`cel.yaml`).
+fn law_files(dirs: &[PathBuf]) -> Vec<PathBuf> {
+    let files: Vec<PathBuf> = dirs
         .iter()
         .flat_map(|dir| WalkDir::new(dir).into_iter().filter_map(Result::ok))
-    {
-        let path = entry.path();
-        let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
-        if !path.is_file()
-            || !name.ends_with(".yaml")
-            || name.starts_with('.')
-            || name == "cel.yaml"
-        {
-            continue;
-        }
-        let law = ArticleBasedLaw::from_yaml_file(path)
-            .unwrap_or_else(|e| panic!("{} does not parse: {e}", path.display()));
-        laws.push((path.to_path_buf(), law));
-    }
-    assert!(!laws.is_empty(), "no laws under {dirs:?}");
-    laws
+        .map(|entry| entry.into_path())
+        .filter(|path| {
+            let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+            path.is_file()
+                && name.ends_with(".yaml")
+                && !name.starts_with('.')
+                && name != "cel.yaml"
+        })
+        .collect();
+    assert!(!files.is_empty(), "no laws under {dirs:?}");
+    files
 }
 
-/// What RFC-055's rules report in `corpus/regulation` today, each by the
-/// file, article, place, rule and operands a finding starts with. The change that
-/// switches those rules from reporting to refusing fixes these and empties
-/// the list.
-///
-/// - Wet basisregistratie personen, article 2.7: `geboortedatum` is declared
-///   `string` and is the `date_of_birth` of an `AGE`. The fix is to declare
-///   it `date`.
-const KNOWN_IN_REGULATION: &[&str] = &[
-    "corpus/regulation/nl/wet/wet_basisregistratie_personen/2025-02-12.yaml: \
-     wet_basisregistratie_personen article 2.7 output 'leeftijd': [T6] AGE is not defined for \
-     (string, date)",
-];
+/// The law files, parsed.
+fn load_laws(files: Vec<PathBuf>) -> Vec<(PathBuf, ArticleBasedLaw)> {
+    files
+        .into_iter()
+        .map(|path| {
+            let law = ArticleBasedLaw::from_yaml_file(&path)
+                .unwrap_or_else(|e| panic!("{} does not parse: {e}", path.display()));
+            (path, law)
+        })
+        .collect()
+}
 
-/// What RFC-055's rules report in the demo corpus today, as
-/// [`KNOWN_IN_REGULATION`] lists them for `corpus/regulation`. Neither has a
-/// fix that is only a declaration.
-///
-/// - Burgerlijk Wetboek, handelingsonbekwaamheid, article 381: `curator_bsn`
-///   is declared `string` and takes the BSN of every active curator, an
-///   array. The engine refuses that value when it is computed. Whether the
-///   output is one curator or a list is for the author of the rulework.
-/// - Wet SUWI, article 33: `gewerkte_uren` is a number of days times the
-///   hours in a working day. The product is in `days` by the table for
-///   multiplying, and hours are no unit: RFC-055 has no conversion between
-///   units yet (its open question on that).
+/// The warnings in `corpus/regulation` that wait for a decision of the
+/// author of the rulework, each by the file, article, place and rule a
+/// finding starts with. There are none.
+const KNOWN_IN_REGULATION: &[&str] = &[];
+
+/// The warnings in the demo corpus that wait for a decision, as
+/// [`KNOWN_IN_REGULATION`] lists them for `corpus/regulation`.
 ///
 /// Rule P2 warns and never refuses: these outputs end in a division with no
 /// rounding after it. Whether the legal text prescribes one there is for the
@@ -105,20 +89,18 @@ const KNOWN_IN_DEMO: &[&str] = &[
      wet_inkomstenbelasting article 2.1 output 'bedrijfsinkomen': [P2]",
     "corpus/demo/regulation/nl/wet_inkomstenbelasting/BELASTINGDIENST-2001-01-01.yaml: \
      wet_inkomstenbelasting article 2.1 output 'maandelijks_inkomen': [P2]",
-    "corpus/demo/regulation/nl/burgerlijk_wetboek_handelingsonbekwaamheid/\
-     RECHTSPRAAK-2024-01-01.yaml: burgerlijk_wetboek_handelingsonbekwaamheid article 381 output \
-     'curator_bsn': [T4] output is declared string but a branch assigns the FOREACH, which gives \
-     an array",
-    "corpus/demo/regulation/nl/wet_structuur_uitvoeringsorganisatie_werk_en_inkomen/\
-     UWV-2024-01-01.yaml: wet_structuur_uitvoeringsorganisatie_werk_en_inkomen article 33 output \
-     'gewerkte_uren': [U1] the MULTIPLY is in days and the output declares no unit",
 ];
 
-/// The findings over a corpus, each prefixed with the file it came from.
-/// A finding that is only reported is left out when it is one of `known`;
-/// one that refuses the law never is.
+/// The findings over the corpus in `dirs`, as [`findings_in`] reports them.
 fn findings_over(dirs: &[PathBuf], known: &[&str]) -> Vec<String> {
-    let laws = load_corpus(dirs);
+    findings_in(law_files(dirs), known)
+}
+
+/// The findings over the laws in `files`, loaded together, each prefixed with
+/// the file it came from. A warning is left out when it is one of `known`; a
+/// finding that refuses the law never is.
+fn findings_in(files: Vec<PathBuf>, known: &[&str]) -> Vec<String> {
+    let laws = load_laws(files);
     // The version the engine selects for a date after every version: the
     // latest `valid_from`.
     let mut latest: HashMap<&str, &ArticleBasedLaw> = HashMap::new();
@@ -165,6 +147,80 @@ fn chrono_dirs() -> Vec<PathBuf> {
         }
     }
     dirs
+}
+
+/// The PoCs under `corpus-poc/` that keep a corpus, each by its directory.
+/// Sorted, so the report reads the same on every run.
+fn poc_dirs() -> Vec<PathBuf> {
+    let mut dirs: Vec<PathBuf> = std::fs::read_dir(repo_root().join("corpus-poc"))
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|poc| poc.join("corpus/regulation").is_dir())
+        .collect();
+    dirs.sort();
+    dirs
+}
+
+/// The variants of a PoC that carry laws, each by its directory.
+fn variant_dirs(poc: &Path) -> Vec<PathBuf> {
+    let Ok(entries) = std::fs::read_dir(poc.join("varianten")) else {
+        return Vec::new();
+    };
+    let mut dirs: Vec<PathBuf> = entries
+        .map(|entry| entry.unwrap().path())
+        .filter(|variant| variant.join("corpus/regulation").is_dir())
+        .collect();
+    dirs.sort();
+    dirs
+}
+
+/// The laws a PoC runs on with `variant` active: the base corpus, where a
+/// file of the variant replaces the base file at the same path and a file
+/// the base lacks comes on top. That is how the PoC frontends build the set
+/// (`varianten/<id>/<path>` belongs to `<path>`), so a variant is checked
+/// against the laws it is loaded with and not on its own.
+fn variant_files(poc: &Path, variant: &Path) -> Vec<PathBuf> {
+    let base = poc.join("corpus/regulation");
+    let overlay = variant.join("corpus/regulation");
+    let own = law_files(std::slice::from_ref(&overlay));
+    let replaced: Vec<PathBuf> = own
+        .iter()
+        .map(|path| base.join(path.strip_prefix(&overlay).unwrap()))
+        .collect();
+    law_files(&[base])
+        .into_iter()
+        .filter(|path| !replaced.contains(path))
+        .chain(own)
+        .collect()
+}
+
+#[test]
+fn corpus_poc_has_no_type_findings() {
+    let pocs = poc_dirs();
+    assert!(!pocs.is_empty(), "no PoC with a corpus under corpus-poc/");
+    let mut findings = Vec::new();
+    let mut variants = 0;
+    // The napp PoC keeps its laws in `law/` and has no variants.
+    findings.extend(findings_over(
+        &[repo_root().join("corpus-poc/napp/law")],
+        &[],
+    ));
+    for poc in &pocs {
+        findings.extend(findings_over(&[poc.join("corpus/regulation")], &[]));
+        for variant in variant_dirs(poc) {
+            variants += 1;
+            findings.extend(findings_in(variant_files(poc, &variant), &[]));
+        }
+    }
+    assert!(variants > 0, "no variant with laws under corpus-poc/");
+    findings.sort();
+    findings.dedup();
+    assert!(
+        findings.is_empty(),
+        "{} type finding(s) in the corpora of corpus-poc:\n{}",
+        findings.len(),
+        findings.join("\n")
+    );
 }
 
 #[test]

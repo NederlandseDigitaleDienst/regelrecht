@@ -120,16 +120,18 @@ fn a_type_error_in_a_valid_file_fails() {
     assert!(err.contains("OK:"), "stderr: {err}");
 }
 
-/// A finding the type check only reports (RFC-055, rule T6 while the corpora
-/// are brought along) is a WARN that names the article, the output and the
-/// rule, and does not count in the exit code.
+/// A warning of the type check (RFC-055, rule P2: an output that ends in a
+/// division with no rounding after it) is a WARN that names the article, the
+/// output and the rule, and does not count in the exit code.
 #[test]
-fn a_reported_type_finding_in_a_valid_file_is_a_warning() {
+fn a_type_warning_in_a_valid_file_does_not_fail() {
     let output = run(&[fixture("type_warning.yaml")]);
     let err = stderr(&output);
     assert_eq!(output.status.code(), Some(0), "stderr: {err}");
     assert!(
-        err.contains("typecheck: article 1 output 'leeftijd': [T6] AGE is not defined for"),
+        err.contains(
+            "typecheck: article 1 output 'maandbedrag': [P2] the output ends in a division"
+        ),
         "stderr: {err}"
     );
     assert!(

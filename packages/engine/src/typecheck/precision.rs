@@ -35,7 +35,7 @@
 //! two decimals, and `MULTIPLY [ROUND(x, 2), 100]` has none.
 
 use super::measures::Target;
-use super::{ArticleChecker, Info, REPORTED, Rule};
+use super::{ArticleChecker, Info, Rule};
 use crate::article::{ActionOperation, ActionValue};
 use crate::diagnostic::{Place, Severity};
 use crate::types::{Operation, Value};
@@ -344,8 +344,7 @@ impl<'l> ArticleChecker<'l, '_> {
                     name: input.name.clone(),
                 };
                 let from = &law.id;
-                self.record(
-                    REPORTED,
+                self.report(
                     Rule::P1,
                     format!(
                         "input declares precision {precision} and '{output_name}' from {from} \
@@ -364,8 +363,8 @@ impl ArticleChecker<'_, '_> {
     /// P1 and P2 for `value`, the result of `expr`, assigned to an output
     /// that declares `target`.
     ///
-    /// P1 is reported under [`REPORTED`], as the engine reports the value
-    /// when it runs, for every case in which the decimals are there. P2 is a
+    /// P1 refuses the rulework, as the engine refuses the value when it
+    /// runs, for every case in which the decimals are there. P2 is a
     /// warning whatever the output declares, for a division whose result
     /// can have any number of decimals, and is left out where P1 already
     /// names the same division.
@@ -387,8 +386,7 @@ impl ArticleChecker<'_, '_> {
             });
             if !reported {
                 let describe = &value.describe;
-                self.record(
-                    REPORTED,
+                self.report(
                     Rule::P1,
                     format!(
                         "output declares precision {precision} and {describe} {reason}; {REMEDY}"
@@ -501,10 +499,10 @@ actions:
             assert_one(
                 &found,
                 Rule::P1,
-                REPORTED,
+                Severity::Error,
                 "the DIVIDE divides with no ROUND",
             );
-            assert_eq!(found[0].refuses(), REPORTED == Severity::Error);
+            assert!(found[0].refuses());
             let declares = declared.replace(':', "");
             assert!(
                 found[0]
@@ -517,7 +515,7 @@ actions:
         assert_one(
             &findings("precision: 2", &twelfth),
             Rule::P1,
-            REPORTED,
+            Severity::Error,
             "any number of decimals",
         );
     }
@@ -528,13 +526,13 @@ actions:
         assert_one(
             &findings("precision: 0", &product),
             Rule::P1,
-            REPORTED,
+            Severity::Error,
             "the MULTIPLY can have 4 decimals, with no ROUND, CEIL or FLOOR after it",
         );
         assert_one(
             &findings("precision: 3", &product),
             Rule::P1,
-            REPORTED,
+            Severity::Error,
             "can have 4 decimals",
         );
         assert_clean("precision: 4", &product);
@@ -543,7 +541,7 @@ actions:
         assert_one(
             &findings("precision: 2", &twice),
             Rule::P1,
-            REPORTED,
+            Severity::Error,
             "can have 3 decimals",
         );
     }
@@ -562,7 +560,7 @@ actions:
         assert_one(
             &findings("precision: 0", &share),
             Rule::P1,
-            REPORTED,
+            Severity::Error,
             "the PERCENTAGE_OF can have 2 decimals, with no ROUND, CEIL or FLOOR after it",
         );
         assert_clean("precision: 2", &share);
@@ -571,7 +569,7 @@ actions:
         assert_one(
             &findings("precision: 2", &finer),
             Rule::P1,
-            REPORTED,
+            Severity::Error,
             "can have 3 decimals",
         );
         // Fifty percent is a half, and a hundred percent the number itself.
@@ -591,7 +589,7 @@ actions:
             "TARIEF:\n  value: 0.3693\n",
             &execution("precision: 0", &product),
         );
-        assert_one(&found, Rule::P1, REPORTED, "can have 4 decimals");
+        assert_one(&found, Rule::P1, Severity::Error, "can have 4 decimals");
     }
 
     #[test]
@@ -622,7 +620,7 @@ actions:
                     &rounded(rounding, 2, "DIVIDE", &["$inkomen", "$maanden"]),
                 ),
                 Rule::P1,
-                REPORTED,
+                Severity::Error,
                 &format!("the {rounding} can have 2 decimals"),
             );
         }
@@ -645,7 +643,7 @@ actions:
         assert_one(
             &findings("precision: 0", action),
             Rule::P1,
-            REPORTED,
+            Severity::Error,
             "the MULTIPLY can have 1 decimal,",
         );
     }
@@ -667,14 +665,14 @@ actions:
             assert_one(
                 &findings("precision: 0", &action),
                 Rule::P1,
-                REPORTED,
+                Severity::Error,
                 &format!("the {operation} divides with no ROUND"),
             );
             let literal = values(operation, &["$inkomen", "0.25"]);
             assert_one(
                 &findings("precision: 1", &literal),
                 Rule::P1,
-                REPORTED,
+                Severity::Error,
                 "can have 2 decimals",
             );
             assert_clean("precision: 2", &literal);
@@ -686,7 +684,7 @@ actions:
         assert_one(
             &findings("precision: 0", "    value: 12.5\n"),
             Rule::P1,
-            REPORTED,
+            Severity::Error,
             "the literal can have 1 decimal,",
         );
         assert_clean("precision: 1", "    value: 12.5\n");
@@ -712,7 +710,7 @@ actions:
         assert_one(
             &findings("precision: 0", action),
             Rule::P1,
-            REPORTED,
+            Severity::Error,
             "the MULTIPLY can have 2 decimals",
         );
         assert_clean("precision: 2", action);
@@ -939,7 +937,7 @@ articles:
         // finding and what reads it counts with the declared precision.
         let found = check_law(&reader, &lookup);
         assert_eq!(rules(&found), vec![Rule::P1], "{found:#?}");
-        assert_eq!(found[0].severity, REPORTED);
+        assert_eq!(found[0].severity, Severity::Error);
         assert_eq!(found[0].location.to_string(), "input 'aandeel'");
         assert!(
             found[0].message.contains(
@@ -1038,7 +1036,7 @@ articles:
         assert_one(
             &findings("precision: 0", action),
             Rule::P1,
-            REPORTED,
+            Severity::Error,
             "the MULTIPLY can have 2 decimals",
         );
     }
@@ -1091,7 +1089,7 @@ articles:
         assert_one(
             &findings("precision: 1", &metres),
             Rule::P1,
-            REPORTED,
+            Severity::Error,
             "the DIVIDE can have 2 decimals",
         );
         assert_clean("precision: 0", &values("DIVIDE", &["$inkomen", "0.5"]));
@@ -1174,7 +1172,7 @@ articles:
     }
 
     #[test]
-    fn a_law_with_p1_loads_while_it_is_reported_and_one_with_only_p2_always() {
+    fn a_law_with_p1_is_refused_and_one_with_only_p2_loads() {
         let law = |declared: &str| {
             let execution = execution(declared, &values("DIVIDE", &["$inkomen", "$maanden"]));
             let indented: String = execution
@@ -1188,14 +1186,8 @@ articles:
             )
         };
         let mut service = crate::service::LawExecutionService::new();
-        // P1 follows the switch: the law loads while the rule is reported.
-        match service.load_law(&law("precision: 0")) {
-            Ok(_) => assert_eq!(REPORTED, Severity::Warning),
-            Err(refused) => {
-                assert_eq!(REPORTED, Severity::Error);
-                assert!(refused.to_string().contains("[P1]"), "{refused}");
-            }
-        }
+        let refused = service.load_law(&law("precision: 0")).unwrap_err();
+        assert!(refused.to_string().contains("[P1]"), "{refused}");
         service.load_law(&law("")).unwrap();
         // The checker sees the same in a law parsed on its own.
         let parsed = ArticleBasedLaw::from_yaml_str(&law("")).unwrap();

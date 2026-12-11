@@ -1,11 +1,9 @@
 //! A number that crosses a field with a declared `precision` has no more
 //! decimals than that (RFC-055, "Precision"): a parameter and an input where
 //! they enter, and every output where it is computed, one only another action
-//! reads included. The engine reports such a number and never rounds it; a
-//! rulework that rounds says so with `ROUND`, `CEIL` or `FLOOR`. While the
-//! rules of RFC-055 are reported (`typecheck::REPORTED`) the report is a
-//! warning in the log and the value goes on as it is; once they refuse, it
-//! is the error `PrecisionExceeded`. The tests hold for both.
+//! reads included. The engine refuses such a number with the error
+//! `PrecisionExceeded` and never rounds it; a rulework that rounds says so
+//! with `ROUND`, `CEIL` or `FLOOR`.
 //!
 //! The laws here are toys, written for the engine.
 
@@ -17,8 +15,6 @@ mod log;
 use std::collections::BTreeMap;
 
 use log::logged;
-use regelrecht_engine::diagnostic::Severity;
-use regelrecht_engine::typecheck::REPORTED;
 use regelrecht_engine::{EngineError, LawExecutionService, Value};
 use serde_json::json;
 
@@ -164,33 +160,15 @@ fn output(name: &str, parameters: serde_json::Value) -> Result<Value, EngineErro
         .map(|result| result.outputs[name].clone())
 }
 
-/// `run` meets a number with more decimals than its field declares, and the
-/// engine reports it with `message`. While RFC-055's rules are reported the
-/// engine logs the message as a warning and computes on with the value as
-/// it is, which makes the result `unrounded`; once they refuse, the message
-/// is that of the `PrecisionExceeded` the run fails with.
-fn assert_exceeded(
-    run: impl FnOnce() -> Result<Value, EngineError>,
-    message: &str,
-    unrounded: &str,
-) {
-    let (result, log) = logged(run);
-    match result {
-        Ok(value) => {
-            assert_eq!(REPORTED, Severity::Warning, "let through: {value:?}");
-            assert!(log.contains("WARN"), "{log}");
-            assert!(log.contains(message), "{log}");
-            assert_eq!(written(&value), unrounded);
-        }
-        Err(error) => {
-            assert_eq!(REPORTED, Severity::Error, "refused: {error}");
-            assert!(
-                matches!(error, EngineError::PrecisionExceeded { .. }),
-                "{error:?}"
-            );
-            assert_eq!(error.to_string(), message);
-        }
-    }
+/// `run` meets a number with more decimals than its field declares, and
+/// fails with the `PrecisionExceeded` that says `message`.
+fn assert_exceeded(run: impl FnOnce() -> Result<Value, EngineError>, message: &str) {
+    let error = run().unwrap_err();
+    assert!(
+        matches!(error, EngineError::PrecisionExceeded { .. }),
+        "{error:?}"
+    );
+    assert_eq!(error.to_string(), message);
 }
 
 /// `run` meets no number with more decimals than declared: the engine logs
@@ -211,7 +189,6 @@ fn a_parameter_with_more_decimals_than_declared_is_reported_where_it_enters() {
             )
         },
         "parameter 'bedrag' of wet_toeslag declares precision 0 and received 1000.5",
-        "250.125",
     );
     assert_exceeded(
         || {
@@ -221,7 +198,6 @@ fn a_parameter_with_more_decimals_than_declared_is_reported_where_it_enters() {
             )
         },
         "parameter 'aandeel' of wet_toeslag declares precision 2 and received 0.125",
-        "125",
     );
 }
 
@@ -259,7 +235,6 @@ fn an_input_with_more_decimals_than_declared_is_reported_when_it_is_read() {
     assert_exceeded(
         || evaluate(json!(99.5), "na_korting"),
         "input 'korting' of wet_toeslag declares precision 0 and received 99.5",
-        "900.5",
     );
     // An input no action reads is not held against anything (RFC-043).
     assert_eq!(written(&evaluate(json!(99.5), "vrij_deel").unwrap()), "500");
@@ -277,7 +252,6 @@ fn a_value_passed_under_the_name_of_an_input_is_held_against_its_precision() {
     assert_exceeded(
         || with_opslag(json!(25.75)),
         "input 'opslag' of wet_toeslag declares precision 0 and received 25.75",
-        "1025.75",
     );
 }
 
@@ -291,7 +265,6 @@ fn an_output_with_more_decimals_than_declared_is_reported_and_not_rounded() {
             )
         },
         "output 'deel' of wet_toeslag declares precision 0 and received 250.25",
-        "250.25",
     );
     // The same value in an output that declares one decimal: two is one too
     // many, and a value with one decimal fits.
@@ -304,7 +277,6 @@ fn an_output_with_more_decimals_than_declared_is_reported_and_not_rounded() {
     assert_exceeded(
         || tenths(1001),
         "output 'deel_in_tienden' of wet_toeslag declares precision 1 and received 250.25",
-        "250.25",
     );
     assert_eq!(written(&tenths(1002).unwrap()), "250.5");
     // Where the value fits, the output is what was computed.
@@ -328,7 +300,6 @@ fn an_intermediate_output_is_held_against_its_precision_too() {
             )
         },
         "output 'deel' of wet_toeslag declares precision 0 and received 250.25",
-        "250",
     );
     let toeslag = output(
         "toeslag_via_deel",
@@ -439,7 +410,6 @@ articles:
     assert_exceeded(
         || gevolg(&special("15.5")),
         "override of output 'tarief' of wet_algemeen declares precision 0 and received 15.5",
-        "15.5",
     );
 }
 
@@ -550,7 +520,6 @@ articles:
     assert_exceeded(
         || gevolg(&special("4.5")),
         "override of output 'termijn_weken' of wet_gastheer declares precision 0 and received 4.5",
-        "4.5",
     );
 }
 
@@ -598,10 +567,6 @@ articles:
 /// A hook on every decision that produces `value` under `output`, before
 /// or after the actions of its host (`pre_actions`, `post_actions`).
 fn fee_hook(hook_point: &str, output: &str, value: &str) -> String {
-    typed_fee_hook(hook_point, output, "number", value)
-}
-
-fn typed_fee_hook(hook_point: &str, output: &str, ty: &str, value: &str) -> String {
     format!(
         r#"
 $id: wet_tarief
@@ -620,7 +585,7 @@ articles:
       execution:
         output:
           - name: {output}
-            type: {ty}
+            type: number
         actions:
           - output: {output}
             value: {value}
@@ -647,7 +612,6 @@ fn what_a_hook_fills_into_an_output_of_its_host_is_held_against_its_precision() 
         assert_exceeded(
             || fee_output(&fee_hook(hook_point, "leges", "40.5"), "leges"),
             "output 'leges' of wet_leges declares precision 0 and received 40.5",
-            "40.5",
         );
     }
 }
@@ -661,20 +625,7 @@ fn what_a_pre_hook_gives_for_an_input_of_its_host_is_held_against_its_precision(
     assert_exceeded(
         || fee_output(&fee_hook("pre_actions", "grondslag", "20.5"), "dubbel"),
         "input 'grondslag' of wet_leges declares precision 0 and received 20.5",
-        "41",
     );
-}
-
-#[test]
-fn a_hook_value_of_another_type_than_declared_passes_as_it_is() {
-    // Only the precision of a hook value is held; its type is not, and the
-    // value is not converted to the declared one.
-    for hook_point in ["post_actions", "pre_actions"] {
-        let hook = typed_fee_hook(hook_point, "leges", "string", "veertig");
-        let (result, log) = logged(|| fee_output(&hook, "leges"));
-        assert_eq!(result.unwrap(), Value::String("veertig".to_string()));
-        assert!(!log.contains("declares precision"), "{log}");
-    }
 }
 
 /// A law that leaves a rate open, in tenths of a percent at the finest
@@ -766,7 +717,6 @@ fn a_default_is_held_against_the_precision_its_open_term_declares() {
     assert_exceeded(
         || rate(RATE_DEFAULT, &[], json!({ "gegeven": 20.55 })),
         &format!("open term {RATE_EXCEEDED}"),
-        "20.55",
     );
     assert_kept(
         || rate(RATE_DEFAULT, &[], json!({ "gegeven": 20.5 })),
@@ -779,7 +729,6 @@ fn an_implementation_is_held_against_the_precision_its_open_term_declares() {
     assert_exceeded(
         || rate("", &[RATE_REGULATION], json!({ "gegeven": 20.55 })),
         &format!("open term {RATE_EXCEEDED}"),
-        "20.55",
     );
     assert_kept(
         || rate("", &[RATE_REGULATION], json!({ "gegeven": 20.5 })),
@@ -793,7 +742,6 @@ fn a_finding_is_held_against_the_precision_its_open_term_declares() {
     assert_exceeded(
         || rate(per_case, &[], json!({ "tarief": 20.55 })),
         &format!("finding for open term {RATE_EXCEEDED}"),
-        "20.55",
     );
     assert_kept(|| rate(per_case, &[], json!({ "tarief": 20.5 })), "20.5");
 }

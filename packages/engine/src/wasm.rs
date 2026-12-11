@@ -63,7 +63,7 @@ use crate::config;
 use crate::diagnostic::{Diagnostic, DiagnosticKind};
 use crate::engine::OutputProvenance;
 use crate::error::EngineError;
-use crate::service::{ExecutionOutcome, LawExecutionService, StageState};
+use crate::service::{ExecutionOutcome, LawExecutionService, LoadedLaw, StageState};
 use crate::trace::{TraceBuilder, TraceDocument};
 use crate::types::{RegulatoryLayer, Value};
 
@@ -191,6 +191,27 @@ fn engine_error_text(err: &EngineError) -> String {
     }
 }
 
+impl WasmEngine {
+    /// The load behind `loadLawWithDiagnostics`, before either side is
+    /// turned into a `JsValue`: the law's id and its warnings, or the error
+    /// with the problems behind it.
+    fn load_reporting(&mut self, yaml: &str) -> std::result::Result<LoadedLaw, LoadFailure> {
+        if let Some(error) = oversize_text(yaml) {
+            let diagnostics = vec![Diagnostic::unplaced(
+                DiagnosticKind::Structure,
+                error.clone(),
+            )];
+            return Err(LoadFailure { error, diagnostics });
+        }
+        self.service
+            .load_law_with_warnings(yaml)
+            .map_err(|err| LoadFailure {
+                error: engine_error_text(&err),
+                diagnostics: err.diagnostics(),
+            })
+    }
+}
+
 /// The sentence for a law text over the size limit, or `None` when it fits.
 fn oversize_text(yaml: &str) -> Option<String> {
     (yaml.len() > config::MAX_YAML_SIZE).then(|| {
@@ -202,19 +223,21 @@ fn oversize_text(yaml: &str) -> Option<String> {
 }
 
 /// What `loadLawWithDiagnostics` throws: the error as `loadLaw` words it, and
-/// the problems behind it one by one. Falls back to the bare string when the
-/// object cannot be built.
-fn load_failure_to_wasm(error: String, diagnostics: Vec<Diagnostic>) -> JsValue {
-    #[derive(Serialize)]
-    struct LoadFailure {
-        error: String,
-        diagnostics: Vec<Diagnostic>,
-    }
+/// the problems behind it one by one.
+#[derive(Debug, Serialize)]
+struct LoadFailure {
+    error: String,
+    diagnostics: Vec<Diagnostic>,
+}
 
-    let failure = LoadFailure { error, diagnostics };
-    match failure.serialize(&js_serializer()) {
-        Ok(thrown) => thrown,
-        Err(_) => wasm_error(&failure.error),
+impl LoadFailure {
+    /// The object to throw. Falls back to the bare string when the object
+    /// cannot be built.
+    fn to_wasm(&self) -> JsValue {
+        match self.serialize(&js_serializer()) {
+            Ok(thrown) => thrown,
+            Err(_) => wasm_error(&self.error),
+        }
     }
 }
 
@@ -340,31 +363,31 @@ impl WasmEngine {
         self.service.load_law(yaml).map_err(engine_error_to_wasm)
     }
 
-    /// Load a law like `loadLaw`, and on failure say what is wrong in parts.
+    /// Load a law like `loadLaw`, give its warnings, and on failure say what
+    /// is wrong in parts. The law is checked once.
     ///
     /// # Arguments
     /// * `yaml` - YAML string containing the law definition (max 1 MB)
     ///
     /// # Returns
-    /// * `Ok(String)` - The law ID
+    /// * `Ok(JsValue)` - An object `{ law_id, warnings }`. `warnings` lists
+    ///   the findings of the type check that do not stop the law from
+    ///   loading, such as an output that ends in a division with no rounding
+    ///   after it: records as in `diagnostics` below, each with
+    ///   `severity: "warning"`. Empty for a law without warnings.
     /// * `Err(JsValue)` - An object `{ error, diagnostics }`. `error` is the
     ///   string `loadLaw` throws. `diagnostics` lists the problems one by one:
     ///   `severity`, `kind`, and where the check knows them `law_id`,
     ///   `article`, `place`, `position` and `rule`, each with its `message`.
     ///   The records are factual; wording for an end user is the caller's.
     #[wasm_bindgen(js_name = loadLawWithDiagnostics)]
-    pub fn load_law_with_diagnostics(&mut self, yaml: &str) -> Result<String, JsValue> {
-        if let Some(error) = oversize_text(yaml) {
-            let diagnostics = vec![Diagnostic::unplaced(
-                DiagnosticKind::Structure,
-                error.clone(),
-            )];
-            return Err(load_failure_to_wasm(error, diagnostics));
-        }
-
-        self.service
-            .load_law(yaml)
-            .map_err(|err| load_failure_to_wasm(engine_error_text(&err), err.diagnostics()))
+    pub fn load_law_with_diagnostics(&mut self, yaml: &str) -> Result<JsValue, JsValue> {
+        let loaded = self
+            .load_reporting(yaml)
+            .map_err(|failure| failure.to_wasm())?;
+        loaded
+            .serialize(&js_serializer())
+            .map_err(|e| wasm_error(&format!("Failed to serialize the warnings: {e}")))
     }
 
     /// Execute a law output with automatic cross-law resolution.
@@ -1126,17 +1149,71 @@ articles:
         assert_eq!(engine_error_text(&other), other.to_string());
     }
 
-    /// The accepting side of `loadLawWithDiagnostics` is the one `loadLaw`
-    /// has: the law's id comes back and the law is there. The refusing side
-    /// builds a `JsValue` and cannot run outside wasm32.
+    /// The accepting side of `loadLawWithDiagnostics` loads as `loadLaw`
+    /// does: the law's id comes back and the law is there, with no warnings
+    /// for a law that has none. Building the `JsValue` of either side cannot
+    /// run outside wasm32.
     #[test]
     fn load_law_with_diagnostics_loads_a_law_and_returns_its_id() {
         let mut engine = WasmEngine::new();
 
-        let law_id = engine.load_law_with_diagnostics(MINIMAL_LAW_YAML).ok();
+        let loaded = engine.load_reporting(MINIMAL_LAW_YAML).unwrap();
 
-        assert_eq!(law_id.as_deref(), Some("test_law"));
+        assert_eq!(loaded.law_id, "test_law");
+        assert!(loaded.warnings.is_empty(), "{:?}", loaded.warnings);
         assert!(engine.has_law("test_law"));
+    }
+
+    /// A law that loads and ends an output in a division with no rounding
+    /// has a warning (P2), and the load gives it as a record with its
+    /// article, place and rule.
+    #[test]
+    fn the_warnings_of_a_law_that_loads_come_out_as_records() {
+        let law = "$id: wet_deling\nregulatory_layer: WET\npublication_date: '2025-01-01'\narticles:\n  - number: '3'\n    text: t\n    machine_readable:\n      execution:\n        parameters:\n          - name: jaarbedrag\n            type: number\n        output:\n          - name: maandbedrag\n            type: number\n        actions:\n          - output: maandbedrag\n            value:\n              operation: DIVIDE\n              values:\n                - $jaarbedrag\n                - 12\n";
+        let mut engine = WasmEngine::new();
+
+        let loaded = engine.load_reporting(law).unwrap();
+
+        assert_eq!(loaded.law_id, "wet_deling");
+        assert!(engine.has_law("wet_deling"));
+        let warnings = loaded.warnings;
+        assert_eq!(warnings.len(), 1, "{warnings:?}");
+        let warning = &warnings[0];
+        assert_eq!(warning.severity, crate::diagnostic::Severity::Warning);
+        assert_eq!(warning.kind, DiagnosticKind::TypeCheck);
+        assert_eq!(warning.article.as_deref(), Some("3"));
+        assert_eq!(warning.rule.as_deref(), Some("P2"));
+        assert_eq!(
+            warning.place,
+            Some(crate::diagnostic::Place::Output {
+                name: "maandbedrag".to_string()
+            })
+        );
+    }
+
+    /// A text that is no law, and one over the size limit, are refused with
+    /// the sentence `loadLaw` throws and the problem as a record.
+    #[test]
+    fn a_text_that_does_not_load_gives_its_problems_as_records() {
+        let mut engine = WasmEngine::new();
+
+        let failure = engine.load_reporting("geen: [wet").unwrap_err();
+        assert!(!failure.error.is_empty());
+        assert_eq!(failure.diagnostics.len(), 1, "{failure:?}");
+        assert_eq!(failure.diagnostics[0].kind, DiagnosticKind::Structure);
+
+        let oversize = " ".repeat(config::MAX_YAML_SIZE + 1);
+        let failure = engine.load_reporting(&oversize).unwrap_err();
+        assert_eq!(
+            failure.error,
+            format!(
+                "YAML exceeds maximum size ({} bytes)",
+                config::MAX_YAML_SIZE
+            )
+        );
+        assert_eq!(failure.diagnostics.len(), 1, "{failure:?}");
+        assert_eq!(failure.diagnostics[0].kind, DiagnosticKind::Structure);
+        assert_eq!(failure.diagnostics[0].message, failure.error);
     }
 
     /// De engine-versie reist mee in elk uitvoeringsresultaat en is daarmee

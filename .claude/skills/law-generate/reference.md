@@ -603,7 +603,7 @@ thousand one hundred twelve euro, so `211200` eurocent, not `2112`.
 Every monetary value in every file is `type: amount`, counted in eurocents, with
 no unit. Schema v0.9.0 removed the units `euro` and `eurocent` (RFC-055): the
 type is what tells money from a plain number, and the engine's type checker
-reports an addition of the two. Showing euros is the screen's job, never a division inside a rulework.
+refuses an addition of the two. Showing euros is the screen's job, never a division inside a rulework.
 
 ## Common Legal Phrases → Operations
 
