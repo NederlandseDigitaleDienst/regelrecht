@@ -41,11 +41,12 @@ async fn external_decision(state: &AppState, d: &Decide) -> Result<(), ApiError>
 /// Per external party what the admin panel needs: the submissions that wait
 /// for its decision (`open`), its decisions of which no copy was received
 /// yet (`toe_te_zenden`), and what the law requires it to record and nobody
-/// recorded yet (`open_work`), each with the form to record it. The other
-/// facts it records and its decision forms come with the forms
-/// (`GET /api/formulier`). Beside them, the cells that run on a server of
-/// their own (`gekoppeld`), each with where its employees work
-/// (`voorkant`), if the configuration says.
+/// recorded yet (`open_work`), each with the form to record it; `null` when
+/// a cell of the case runs elsewhere, and this server computes the open work
+/// of its executor alone. The other facts it records and its decision forms
+/// come with the forms (`GET /api/formulier`). Beside them, the cells that
+/// run on a server of their own (`gekoppeld`), each with where its
+/// employees work (`voorkant`), if the configuration says.
 pub(super) async fn external_parties(State(state): State<AppState>) -> ApiResult {
     let forms = state.service.forms().await?;
     let open_work = |cell: &str| {

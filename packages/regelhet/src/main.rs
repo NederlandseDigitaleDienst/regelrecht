@@ -10,7 +10,6 @@ use std::process::ExitCode;
 use regelrecht_regelhet::app;
 use regelrecht_regelhet::check;
 use regelrecht_regelhet::config::Config;
-use tower_http::trace::TraceLayer;
 
 #[tokio::main]
 async fn main() -> ExitCode {
@@ -42,19 +41,7 @@ async fn main() -> ExitCode {
 
 async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let config = Config::from_env(|k| std::env::var(k).ok())?;
-    // The span names the path, not the whole URI: a query has no place in
-    // a log.
-    let router = app::build(&config)
-        .await?
-        .layer(TraceLayer::new_for_http().make_span_with(
-            |request: &axum::http::Request<axum::body::Body>| {
-                tracing::debug_span!(
-                    "request",
-                    method = %request.method(),
-                    path = %request.uri().path(),
-                )
-            },
-        ));
+    let router = app::with_request_spans(app::build(&config).await?);
     let listener = tokio::net::TcpListener::bind(("0.0.0.0", config.port)).await?;
     tracing::info!(
         surface = %config.surface,

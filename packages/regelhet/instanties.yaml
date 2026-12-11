@@ -1,0 +1,26 @@
+---
+# De instanties van RegelHet in het image, elk onder een eigen pad achter de
+# poc /regelhet/ van het poc-portaal. Dit is alleen voor de poc: de host
+# regelrecht-regelhet-poc (src/bin/regelhet-poc/, REGELHET_INSTANTIES in de
+# Dockerfile) draait ze in één proces. Een echte uitrol draait één server per
+# cel. Elke instantie heeft een eigen cel, een eigen kroniek in het geheugen
+# en een eigen sleutel. Instanties van dezelfde casus zijn gekoppeld: ze
+# vragen elkaar over HTTP op de loopback, ondertekend, zoals twee servers dat
+# doen (docs/src/content/docs/components/regelhet.md#the-poc-host).
+#
+# Velden per instantie: `pad` (verplicht), `manifest` (relatief aan dit
+# bestand; zonder: REGELHET_MANIFEST), `casus`, `cel` (zonder: de cel van de
+# casus), `klok_van` (de cel van een andere instantie wier testklok deze
+# volgt) en `titel`. Een pad mag niet boven een ander liggen. Het eerste
+# staat voorop: /regelhet/ leidt ernaartoe.
+instanties:
+  # De gemeente Wilgendaal, de cel van de casus, die de aanvraag behandelt.
+  - pad: /regelhet/gemeente/
+    manifest: bron.yaml
+  # De GGD Wilgendaal, die het geneeskundig advies uitbrengt. Zij volgt de
+  # testklok van de gemeente, zodat één beheerder de dag voor beide zet.
+  - pad: /regelhet/ggd/
+    manifest: bron.yaml
+    cel: ggd_wilgendaal
+    klok_van: gemeente_wilgendaal
+    titel: GGD Wilgendaal

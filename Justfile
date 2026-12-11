@@ -1123,19 +1123,23 @@ regelhet:
     REGELHET_PORT="${REGELHET_PORT:-7180}" \
     cargo run --manifest-path packages/Cargo.toml --package regelrecht-regelhet
 
-# Run RegelHet as it runs behind the poc portal, on
-# http://localhost:7180/regelhet/: the screens built under /regelhet/ into
-# their own directory (dist-poc, so `just regelhet` keeps its build at the
-# root), and the server mounted there. `POC_UPSTREAM_REGELHET=http://127.0.0.1:7180
-# just poc` then shows it through the gate as well.
+# Run RegelHet as it runs behind the poc portal: the instances of
+# packages/regelhet/instanties.yaml in one process on port 7180, the
+# municipality on http://localhost:7180/regelhet/gemeente/ and the GGD on
+# http://localhost:7180/regelhet/ggd/, linked over the loopback. The screens
+# are built with a relative base into their own directory (dist-poc, so `just
+# regelhet` keeps its build at the root); each instance names its path in the
+# page. `POC_UPSTREAM_REGELHET=http://127.0.0.1:7180 just poc` then shows them
+# through the gate as well.
 poc-regelhet port="7180":
     #!/usr/bin/env bash
     set -euo pipefail
-    POC_BASE=/regelhet/ npm run build:all -w frontend-regelhet -- --outDir dist-poc/all
-    echo "regelhet → http://localhost:{{port}}/regelhet/"
-    REGELHET_PORT={{port}} REGELHET_BASE_PATH=/regelhet/ \
+    POC_BASE=./ npm run build:all -w frontend-regelhet -- --outDir dist-poc/all
+    echo "regelhet → http://localhost:{{port}}/regelhet/gemeente/ and http://localhost:{{port}}/regelhet/ggd/"
+    REGELHET_PORT={{port}} \
+    REGELHET_INSTANTIES="$(pwd)/packages/regelhet/instanties.yaml" \
     REGELHET_FRONTEND="$(pwd)/frontend-regelhet/dist-poc" \
-    cargo run --manifest-path packages/Cargo.toml --package regelrecht-regelhet
+    cargo run --manifest-path packages/Cargo.toml --package regelrecht-regelhet --bin regelrecht-regelhet-poc
 
 # Whether the case of a manifest starts, without starting a server: the
 # check loads it as the server does at start, with the store in memory, and

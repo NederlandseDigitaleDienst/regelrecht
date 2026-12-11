@@ -61,7 +61,7 @@ const lijst = computed(() => [
   ...partijen.value.map((p) => ({
     cel: p.cel,
     cel_naam: p.cel_naam,
-    stand: String(p.open_work.length + p.open.length + p.toe_te_zenden.length),
+    stand: String((p.open_work ?? []).length + p.open.length + p.toe_te_zenden.length),
   })),
   ...gekoppeld.value.map((g) => ({ cel: g.cel, cel_naam: g.cel_naam, stand: 'Gekoppeld' })),
 ]);
@@ -85,7 +85,7 @@ const { keuze, kies, sluit } = useVastlegKeuze<Keuze>((a) => {
   const p = partijen.value.find((p) => p.cel === a.cel);
   if (!p) return null;
   if (a.bij) {
-    const w = p.open_work.find((w) => w.record === a.bij && isFeit(w, a));
+    const w = p.open_work?.find((w) => w.record === a.bij && isFeit(w, a));
     return w ? keuzeVan(a.cel, w) : null;
   }
   const h = p.handelingen.find((h) => isFeit(h, a));
@@ -106,9 +106,9 @@ useMenuactie(() => ({
 }));
 
 /** What the info button beside a party says: how its work is entered here. */
-function overPartij(p: { cel_naam: string; open_work: unknown[]; handelingen: unknown[] }): string {
+function overPartij(p: { cel_naam: string; open_work: unknown[] | null; handelingen: unknown[] }): string {
   return [
-    p.open_work.length ? 'Kies wat de wet van haar vraagt om het vast te leggen.' : '',
+    p.open_work?.length ? 'Kies wat de wet van haar vraagt om het vast te leggen.' : '',
     p.handelingen.length ? `Wat ${p.cel_naam} verder doet, legt u vast via Vastleggen in de balk.` : '',
   ]
     .filter(Boolean)
@@ -241,7 +241,7 @@ async function toezenden(cel: string, besluit: Gram) {
             </template>
           </template>
           <template v-if="hier">
-            <nldd-list v-if="hier.open_work.length" appearance="simple" :accessible-label="`Wat de wet van ${hier.cel_naam} vraagt`">
+            <nldd-list v-if="hier.open_work?.length" appearance="simple" :accessible-label="`Wat de wet van ${hier.cel_naam} vraagt`">
               <nldd-list-item
                 v-for="w in hier.open_work"
                 :key="`${w.record} ${w.feit}`"
@@ -286,7 +286,13 @@ async function toezenden(cel: string, besluit: Gram) {
               </nldd-list-item>
             </nldd-list>
             <nldd-inline-dialog
-              v-if="!hier.open_work.length && !hier.open.length && !hier.toe_te_zenden.length"
+              v-if="hier.open_work === null"
+              heading-level="4"
+              :text="`Wat de wet van ${hier.cel_naam} vraagt, staat hier niet`"
+              supporting-text="Een cel van deze casus draait op een eigen server. Deze server rekent daarom alleen uit wat de wet van zijn eigen cel vraagt."
+            ></nldd-inline-dialog>
+            <nldd-inline-dialog
+              v-else-if="!hier.open_work.length && !hier.open.length && !hier.toe_te_zenden.length"
               heading-level="4"
               :text="`Op dit moment vraagt het proces niets van ${hier.cel_naam}`"
             ></nldd-inline-dialog>

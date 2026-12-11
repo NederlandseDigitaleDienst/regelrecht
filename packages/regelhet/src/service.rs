@@ -668,13 +668,18 @@ impl Service {
     }
 
     /// The case as a screen shows it: its text and what follows from the
-    /// law (`Corpus::beschrijving`), and today.
+    /// law (`Corpus::beschrijving`), and today. Its `cel` is the executor of
+    /// this server ([`Service::executor`]), so the back office of a server
+    /// that runs another cell than the case's own, such as the GGD beside
+    /// the municipality, works for that cell; the case's own cell is then
+    /// one of `andere_cellen`.
     ///
     /// # Errors
     ///
     /// As [`Service::today`].
     pub async fn case(&self) -> Result<Value, ServiceError> {
         let mut case = self.corpus.beschrijving();
+        as_seen_by(&mut case, self.executor());
         if let Some(map) = case.as_object_mut() {
             map.insert("vandaag".into(), json!(self.today().await?));
         }
@@ -1178,6 +1183,39 @@ async fn blocking<T: Send + 'static>(
     .map_err(|e| ServiceError::Internal(format!("the step did not finish: {e}")))?
 }
 
+/// `case`, a description of the case (`Corpus::beschrijving`), with
+/// `executor` as its `cel`: when the executor is another cell than the
+/// case's own, the two trade places, with their names and the day each
+/// begins, so the case's own cell becomes one of `andere_cellen`. A case
+/// whose own cell is the executor, or without the executor among its other
+/// cells, stays as it is.
+fn as_seen_by(case: &mut Value, executor: &str) {
+    let Some(map) = case.as_object_mut() else {
+        return;
+    };
+    if map.get("cel").and_then(Value::as_str) == Some(executor) {
+        return;
+    }
+    let Some(others) = map.get_mut("andere_cellen").and_then(Value::as_array_mut) else {
+        return;
+    };
+    let Some(at) = others.iter().position(|c| c["cel"] == executor) else {
+        return;
+    };
+    let mut cell = others.remove(at);
+    for key in ["cel", "cel_naam", "begin"] {
+        let own = map.get(key).cloned().unwrap_or(Value::Null);
+        let theirs = cell.get(key).cloned().unwrap_or(Value::Null);
+        map.insert(key.into(), theirs);
+        if let Some(cell) = cell.as_object_mut() {
+            cell.insert(key.into(), own);
+        }
+    }
+    if let Some(others) = map.get_mut("andere_cellen").and_then(Value::as_array_mut) {
+        others.insert(at, cell);
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 pub(crate) mod tests {
@@ -1191,6 +1229,37 @@ pub(crate) mod tests {
     use crate::store::Channel;
     use crate::store::memory::InMemoryStore;
     use regelrecht_poc_chronolexografie::ui_spec::Tabel;
+
+    #[test]
+    fn the_case_names_the_executor_as_its_cell() {
+        let case = || {
+            json!({
+                "cel": "gemeente", "cel_naam": "de gemeente", "begin": "2026-01-01",
+                "andere_cellen": [
+                    {"cel": "ggd", "cel_naam": "de GGD", "begin": null},
+                    {"cel": "rechtbank", "cel_naam": "de rechtbank", "begin": null}
+                ]
+            })
+        };
+        let mut seen = case();
+        as_seen_by(&mut seen, "ggd");
+        assert_eq!(
+            seen,
+            json!({
+                "cel": "ggd", "cel_naam": "de GGD", "begin": null,
+                "andere_cellen": [
+                    {"cel": "gemeente", "cel_naam": "de gemeente", "begin": "2026-01-01"},
+                    {"cel": "rechtbank", "cel_naam": "de rechtbank", "begin": null}
+                ]
+            })
+        );
+        // The case's own cell, or a cell the case does not know, changes nothing.
+        for executor in ["gemeente", "elders"] {
+            let mut seen = case();
+            as_seen_by(&mut seen, executor);
+            assert_eq!(seen, case(), "{executor}");
+        }
+    }
 
     /// The store in memory, refusing the first `conflicts` commits as if
     /// another request got in first. With `reset_first` the next commit

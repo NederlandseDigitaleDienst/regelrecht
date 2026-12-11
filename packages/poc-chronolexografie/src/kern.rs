@@ -2293,7 +2293,7 @@ fn per_cel(
     uitvoerder: &str,
     on: NaiveDate,
 ) -> Result<(Value, Vec<Value>)> {
-    let mut andere = handelingen(service, corpus, cellen, on)?;
+    let mut andere = handelingen(service, corpus, cellen, Some(uitvoerder), on)?;
     if uitvoerder == cellen.eigen.recording_actor() {
         return Ok((eigen_handelingen(service, corpus, cellen, on)?, andere));
     }
@@ -2312,11 +2312,15 @@ fn per_cel(
 /// the regelwerken of the case that name it as who establishes them
 /// (`competent_authority`), each with the fields the article that requires
 /// it lists. For the parking card: the GGD records its advice (the
-/// municipality's fictitious policy, art. 5).
+/// municipality's fictitious policy, art. 5). With `uitvoerder`, the cells
+/// come with their `open_work`: every cell when all cells run here, and only
+/// the executor when a cell runs elsewhere. Without `uitvoerder`, no cell
+/// does.
 fn handelingen(
     service: &LawExecutionService,
     corpus: &Corpus,
     cellen: &Cellen,
+    uitvoerder: Option<&str>,
     on: NaiveDate,
 ) -> Result<Vec<Value>> {
     let mut uit = Vec::new();
@@ -2328,12 +2332,23 @@ fn handelingen(
             }
         }
         feiten.retain(|f| !required_by_hook(service, f, on));
-        uit.push(json!({
+        let mut forms = json!({
             "cel": cell.recording_actor(),
             "cel_naam": andere.cel_naam,
             "handelingen": met_velden(service, &corpus.ui_spec, feiten, on)?,
-            "open_work": open_work_forms(service, corpus, cellen, cell.recording_actor(), on)?,
-        }));
+        });
+        // Open work is what the other cells require of a cell, and a cell
+        // that runs elsewhere answers only the cell of the server that asks
+        // (`SphereCell::required_of`). With cells elsewhere, this server
+        // therefore computes the open work of its executor alone: that of a
+        // cell elsewhere is for that cell's own server, and another cell
+        // here cannot ask a cell elsewhere. Without cells elsewhere it
+        // computes every cell's.
+        let actor = cell.recording_actor();
+        if uitvoerder.is_some_and(|u| actor == u || cellen.elders().next().is_none()) {
+            forms["open_work"] = json!(open_work_forms(service, corpus, cellen, actor, on)?);
+        }
+        uit.push(forms);
     }
     Ok(uit)
 }
@@ -3171,7 +3186,8 @@ fn record_as_fact(
     let aangeboden = if eigen {
         vec![eigen_handelingen(service, corpus, cellen, on)?]
     } else {
-        handelingen(service, corpus, cellen, on)?
+        // Only which facts are offered counts here, not the open work.
+        handelingen(service, corpus, cellen, None, on)?
     };
     let mag = aangeboden.iter().any(|c| {
         c["cel"] == cel

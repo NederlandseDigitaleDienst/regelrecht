@@ -1,5 +1,7 @@
 [package]
 name = "regelrecht-regelhet"
+# The server; the host of the PoC is a second binary below.
+default-run = "regelrecht-regelhet"
 version = "0.1.0"
 edition.workspace = true
 authors = ["MinBZK <noreply@minbzk.nl>"]
@@ -15,6 +17,11 @@ path = "src/lib.rs"
 [[bin]]
 name = "regelrecht-regelhet"
 path = "src/main.rs"
+
+# Several servers in one process, for the PoC portal only.
+[[bin]]
+name = "regelrecht-regelhet-poc"
+path = "src/bin/regelhet-poc/main.rs"
 
 [dependencies]
 # The process steps and the case loading of the chronolexografie poc, as a
@@ -43,6 +50,8 @@ axum.workspace = true
 chrono.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+# The file of instances of the PoC host (src/bin/regelhet-poc).
+serde_yaml_ng.workspace = true
 # The chronicle store in Postgres (src/store/postgres.rs); plain `query`, no
 # compile-time checked macros, so a build needs no database.
 sqlx = { workspace = true, features = ["runtime-tokio", "tls-rustls-aws-lc-rs", "postgres", "json", "migrate"] }
@@ -67,8 +76,6 @@ futures = "0.3"
 # A Postgres database per test for the store contract tests.
 regelrecht-shared = { path = "../shared", features = ["test-utils"] }
 http-body-util.workspace = true
-# A copy of a case to change in a test.
-serde_yaml_ng.workspace = true
 tempfile.workspace = true
 
 [lints]

@@ -11,7 +11,7 @@ The code is in `packages/regelhet/src/link.rs` and the modules under `src/link/`
 
 ## Configuration
 
-Without peers there is no link: the server runs every cell of the case itself, the link routes do not exist, and nothing changes from a server built before the link.
+Without peers there is no link: the server runs every cell of the case itself, the link routes do not exist, and nothing changes from a server built before the link. A deployment runs one server per cell, each configured from its own environment with the variables below. Only the PoC host runs several servers in one process ([The PoC host](/components/regelhet#the-poc-host)).
 
 | Variable | What it sets |
 |---|---|
@@ -136,6 +136,7 @@ A peer with a `grantHash` is not called directly. Every request to it goes to th
 ## Open points
 
 - **The server signs as its own cell.** A question always carries the server's cell as `iss`, also when another cell that runs locally asks, such as an external party the admin panel enters. For `vereist` and `vastgelegd` the cell on the other server is not asked: the server refuses rather than ask under the wrong name. An `antwoord` does not say who asks it, so it goes out under the server's own cell; the local engine's own ground check (RFC-056) is what stops a cell without a ground.
+- **Open work of the executor alone.** A server with cells elsewhere computes the open work of its own cell only. A cell elsewhere answers only the cell of the server that asks. Another cell that runs here, such as the court beside the municipality, therefore cannot learn what a cell elsewhere requires of it. The admin panel then gives its `open_work` as `null` and says that this server does not compute it.
 - **The ground check knows no `decides_for`.** The engine accepts a policy whose holder decides for the receiving cell; the asked server checks only the asking cell's own name.
 - **One authority, several cells.** An inspection service that works for several municipalities answers each from all its records, the open question of [RFC-061](/rfcs/rfc-061).
 - **No notification.** A server learns that another recorded a fact only by asking again, as when a work list loads.

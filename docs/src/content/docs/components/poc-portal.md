@@ -53,7 +53,7 @@ A source can hold all of a PoC's data, not only extra cases. Regels-op-een-plek 
 
 The proxied PoC is napp, in `packages/poc-napp/` with its frontend in `frontend-poc-napp/`. It runs the subsidy process from a bill as a chain of requests, decisions, payment orders and objections, on an Axum backend with SQLite and a reconstruction of the bill as its law. It has its own README.
 
-RegelHet is proxied as well, at `/regelhet/`. It is the server in `packages/regelhet/` with the screens of `frontend-regelhet/`. It runs the disabled parking card of a fictitious municipality, and one process serves both citizens and the back office, in test mode, with its chronicles in memory. What it runs and how is on its own page, [RegelHet](./regelhet). Its test login sits behind the portal's password, the same way napp's own login does.
+RegelHet is proxied as well, at `/regelhet/`. It is the server in `packages/regelhet/` with the screens of `frontend-regelhet/`. It runs the disabled parking card of a fictitious municipality. One process holds two linked servers: the municipality at `/regelhet/gemeente/` and its GGD at `/regelhet/ggd/`. Each serves both citizens and the back office, in test mode, with its chronicles in memory. What it runs and how is on its own page, [RegelHet](./regelhet). Its test login sits behind the portal's password, the same way napp's own login does.
 
 ### chronolexografie
 
@@ -277,7 +277,7 @@ POC_BRON_<NAME>=<checkout-of-the-source>/path/to/bron.yaml just poc-chronolexogr
 
 The Vite dev server then answers the route of the source from that folder (`frontend/scripts/bron-dev.js`), and so does the portal under `just poc`. The folder is read again on every request, so an edit shows after a reload. With the same variable, `cargo test -p regelrecht-poc-chronolexografie` loads every case in the folder and plays its example to a decision. Without it, a case from that source shows "bron niet beschikbaar" and the test skips the folder.
 
-`just poc` starts none of the proxied PoCs and no assistant. A proxied card answers `503` until its `POC_UPSTREAM_<SLUG>` points at a running backend. `just poc-regelhet` runs RegelHet under `/regelhet/` on port 7180, so `POC_UPSTREAM_REGELHET=http://127.0.0.1:7180 just poc` shows it through the gate. For the assistant, run `just poc-assistent <case>` in a second terminal (it needs `CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY`) and start the portal with the matching variable, for example `POC_ASSISTENT_TERUGBETAALREGIMES=http://127.0.0.1:3600 just poc`.
+`just poc` starts none of the proxied PoCs and no assistant. A proxied card answers `503` until its `POC_UPSTREAM_<SLUG>` points at a running backend. `just poc-regelhet` runs the linked servers of RegelHet below `/regelhet/` on port 7180, so `POC_UPSTREAM_REGELHET=http://127.0.0.1:7180 just poc` shows it through the gate. For the assistant, run `just poc-assistent <case>` in a second terminal (it needs `CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY`) and start the portal with the matching variable, for example `POC_ASSISTENT_TERUGBETAALREGIMES=http://127.0.0.1:3600 just poc`.
 
 ### Playing the scenarios of a source
 
@@ -356,7 +356,7 @@ napp runs as its own component and reads its own variables. The defaults below a
 
 ### regelhet
 
-The image of [RegelHet](./regelhet#behind-the-poc-portal) sets the port to `8000`, the base path to `/regelhet/` (`REGELHET_BASE_PATH`), test mode, the store in memory and the surface `all`, and builds the screens with `POC_BASE=/regelhet/`. The two prefixes have to match.
+The image of [RegelHet](./regelhet#behind-the-poc-portal) sets the port to `8000`, test mode, the store in memory and the surface `all`. It runs `regelrecht-regelhet-poc`, which starts the servers of `packages/regelhet/instanties.yaml` (`REGELHET_INSTANTIES`) in one process, each under a path below `/regelhet/` ([The PoC host](./regelhet#the-poc-host)). It builds the screens once with `POC_BASE=./`; each server names its path in the page. Because every server lives below `/regelhet/`, the portal keeps one slug and one password for them.
 
 ### wetsgeschiedenis
 
