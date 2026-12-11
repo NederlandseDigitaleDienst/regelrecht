@@ -64,9 +64,6 @@
 //!   every cell of the case runs here.
 //! - `REGELHET_KLOK_VAN`: a linked cell whose server's test clock this one
 //!   follows ([`crate::link::clock`]), so one admin sets the day for both.
-//! - `REGELHET_INSTANTIES`: a file of instances that one process runs,
-//!   each under its own path, linked over the loopback
-//!   ([`crate::instances`]); read in `main`, beside this configuration.
 
 use std::path::PathBuf;
 

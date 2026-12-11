@@ -12,7 +12,7 @@
 //! A build made for one path names its files by that path, and only gains
 //! the element.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use axum::Router;
 use axum::body::Body;
@@ -88,7 +88,7 @@ pub(crate) fn with_frontend(app: Router, dir: &Path, base: &BasePath) -> Router 
 
 /// The page at `index`, written for `base` and never kept by the browser
 /// without asking; a `500` when it cannot be read.
-async fn page(index: &PathBuf, base: &BasePath) -> Response {
+async fn page(index: &Path, base: &BasePath) -> Response {
     match tokio::fs::read_to_string(index).await {
         Ok(page) => (
             [

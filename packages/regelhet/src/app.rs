@@ -89,8 +89,9 @@ pub fn load_case(manifest: &Path, case: Option<&str>) -> Result<Corpus, StartupE
 }
 
 /// The routes of the server for `config` on the case `corpus`, not yet
-/// under its base path and without the security headers: [`build`] adds
-/// both for one server, [`crate::instances`] for several in one process.
+/// under its base path and without the security headers, which [`build`]
+/// adds. The host of the PoC (`src/bin/regelhet-poc`) mounts several
+/// servers built this way in one process.
 ///
 /// # Errors
 ///
@@ -172,7 +173,8 @@ fn subject_claim_of(config: &Config, corpus: &Corpus) -> Result<String, StartupE
 
 /// The routes for `state`, with its screens and its sessions in `sessions`
 /// (Postgres) or in memory; the base path of `config` names the cookie's
-/// path and the page's `<base>`, but does not mount the routes.
+/// path and the path the page is written for ([`crate::frontend`]), but
+/// does not mount the routes.
 ///
 /// # Errors
 ///
@@ -192,6 +194,22 @@ async fn serve(
         Some(pool) => with_sessions(app, postgres_sessions(pool).await?, surface, path),
     };
     Ok(app)
+}
+
+/// `router` with a span per request in the log. The span names the path,
+/// not the whole URI: a query has no place in a log.
+pub fn with_request_spans(router: Router) -> Router {
+    router.layer(
+        tower_http::trace::TraceLayer::new_for_http().make_span_with(
+            |request: &axum::http::Request<axum::body::Body>| {
+                tracing::debug_span!(
+                    "request",
+                    method = %request.method(),
+                    path = %request.uri().path(),
+                )
+            },
+        ),
+    )
 }
 
 /// `app` with the security headers the other services of the workspace set

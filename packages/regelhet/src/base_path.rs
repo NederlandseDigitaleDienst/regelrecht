@@ -79,64 +79,9 @@ impl BasePath {
         if self.0.is_empty() {
             return app;
         }
-        self.nest_into(Router::new().route("/health", get(|| async { "ok" })), app)
-    }
-
-    /// `apps`, each under its own path, in one router, as several
-    /// instances of the server in one process serve them
-    /// ([`crate::instances`]). Each path is mounted as [`BasePath::mount`]
-    /// mounts one, and `/health` answers once, outside them all. The paths
-    /// above the first, such as `/regelhet` above `/regelhet/gemeente`,
-    /// lead to it, so an address that names no instance opens the first.
-    /// The paths must not overlap ([`BasePath::overlaps`]), and none may be
-    /// the root or `/health`: axum refuses a second route there
-    /// ([`crate::instances`] checks both).
-    pub fn mount_all(apps: Vec<(BasePath, Router)>) -> Router {
-        let mut router = Router::new().route("/health", get(|| async { "ok" }));
-        if let Some((first, _)) = apps.first() {
-            let segments: Vec<&str> = first.segments().collect();
-            for n in 1..segments.len() {
-                let above = format!("/{}", segments[..n].join("/"));
-                let to = first.0.clone();
-                let redirect = move || async move { Redirect::temporary(&to) };
-                router = router
-                    .route(&above, get(redirect.clone()))
-                    .route(&format!("{above}/"), get(redirect));
-            }
-            let to = first.0.clone();
-            router = router.route("/", get(move || async move { Redirect::temporary(&to) }));
-        }
-        for (base, app) in apps {
-            router = base.nest_into(router, app);
-        }
-        router
-    }
-
-    /// Whether this path and `other` share an address: the one is the
-    /// other, or lies above it, segment by segment. `/regelhet` lies above
-    /// `/regelhet/ggd`, not above `/regelhet-ggd`. The root lies above
-    /// every path.
-    pub fn overlaps(&self, other: &BasePath) -> bool {
-        let (mut a, mut b) = (self.segments(), other.segments());
-        loop {
-            match (a.next(), b.next()) {
-                (Some(x), Some(y)) if x == y => {}
-                (Some(_), Some(_)) => return false,
-                _ => return true,
-            }
-        }
-    }
-
-    /// The segments of the path, none for the root.
-    fn segments(&self) -> impl Iterator<Item = &str> {
-        self.0.split('/').filter(|s| !s.is_empty())
-    }
-
-    /// `router` with `app` under this path, which is not the root, and the
-    /// bare path with its closing slash leading to the path without it.
-    fn nest_into(&self, router: Router, app: Router) -> Router {
         let to = self.0.clone();
-        router
+        Router::new()
+            .route("/health", get(|| async { "ok" }))
             .route(
                 &format!("{}/", self.0),
                 get(move || async move { Redirect::permanent(&to) }),
@@ -234,64 +179,6 @@ mod tests {
         assert_eq!(
             status_and_location(&at_root, "/health").await,
             (StatusCode::OK, None)
-        );
-    }
-
-    #[test]
-    fn paths_overlap_when_one_lies_above_the_other() {
-        let p = |raw: &str| raw.parse::<BasePath>().unwrap();
-        assert!(p("/regelhet/").overlaps(&p("/regelhet/ggd/")));
-        assert!(p("/regelhet/ggd/").overlaps(&p("/regelhet/")));
-        assert!(p("/a/").overlaps(&p("/a/")));
-        assert!(BasePath::default().overlaps(&p("/a/")));
-        assert!(!p("/regelhet/").overlaps(&p("/regelhet-ggd/")));
-        assert!(!p("/regelhet/gemeente/").overlaps(&p("/regelhet/ggd/")));
-    }
-
-    #[tokio::test]
-    async fn several_apps_each_answer_under_their_own_path() {
-        let app =
-            |name: &'static str| Router::new().route("/naam", get(move || async move { name }));
-        let gemeente: BasePath = "/regelhet/gemeente/".parse().unwrap();
-        let ggd: BasePath = "/regelhet/ggd/".parse().unwrap();
-        let mounted = BasePath::mount_all(vec![(gemeente, app("gemeente")), (ggd, app("ggd"))]);
-        for (path, name) in [
-            ("/regelhet/gemeente/naam", "gemeente"),
-            ("/regelhet/ggd/naam", "ggd"),
-        ] {
-            let response = mounted
-                .clone()
-                .oneshot(Request::get(path).body(Body::empty()).unwrap())
-                .await
-                .unwrap();
-            assert_eq!(response.status(), StatusCode::OK, "{path}");
-            let body = http_body_util::BodyExt::collect(response.into_body())
-                .await
-                .unwrap();
-            assert_eq!(body.to_bytes(), name, "{path}");
-        }
-        assert_eq!(
-            status_and_location(&mounted, "/health").await,
-            (StatusCode::OK, None)
-        );
-        assert_eq!(
-            status_and_location(&mounted, "/regelhet/ggd/").await,
-            (StatusCode::PERMANENT_REDIRECT, Some("/regelhet/ggd".into()))
-        );
-        // The paths above the first lead to it.
-        for above in ["/", "/regelhet", "/regelhet/"] {
-            assert_eq!(
-                status_and_location(&mounted, above).await,
-                (
-                    StatusCode::TEMPORARY_REDIRECT,
-                    Some("/regelhet/gemeente".into())
-                ),
-                "{above}"
-            );
-        }
-        assert_eq!(
-            status_and_location(&mounted, "/regelhet/elders").await.0,
-            StatusCode::NOT_FOUND
         );
     }
 }

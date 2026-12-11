@@ -2312,9 +2312,10 @@ fn per_cel(
 /// the regelwerken of the case that name it as who establishes them
 /// (`competent_authority`), each with the fields the article that requires
 /// it lists. For the parking card: the GGD records its advice (the
-/// municipality's fictitious policy, art. 5). With `uitvoerder`, each cell
-/// also comes with its `open_work`, and with cells running elsewhere only
-/// that executor does; without, none does.
+/// municipality's fictitious policy, art. 5). With `uitvoerder`, the cells
+/// come with their `open_work`: every cell when all cells run here, and only
+/// the executor when a cell runs elsewhere. Without `uitvoerder`, no cell
+/// does.
 fn handelingen(
     service: &LawExecutionService,
     corpus: &Corpus,

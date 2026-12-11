@@ -151,16 +151,28 @@ An admin empties the test environment with `POST /api/backoffice/testomgeving/le
 
 ## Behind the PoC portal
 
-RegelHet runs as the unpublished ZAD component `regelhet` and is reached only through the [PoC portal](/components/poc-portal), at `/regelhet/` on `poc.regelrecht.rijks.app`, behind that PoC's password. The portal forwards the path unchanged. The image runs the linked instances of `packages/regelhet/instanties.yaml` in one process, each under its own path below `/regelhet/` ([Several instances in one process](/components/regelhet-koppeling#several-instances-in-one-process)). A server on its own serves itself under the prefix in `REGELHET_BASE_PATH`, `/` by default. Either way the server mounts its routes under its path, sends the logout back to it, and scopes the session cookie to it, so the other PoCs on the host never receive that cookie. The session cookie is always `Secure`. The browser reaches the portal over HTTPS, but the portal forwards plain HTTP, so the server cannot see which scheme the browser used.
+RegelHet runs as the unpublished ZAD component `regelhet` and is reached only through the [PoC portal](/components/poc-portal), at `/regelhet/` on `poc.regelrecht.rijks.app`, behind that PoC's password. The portal forwards the path unchanged. The image runs the linked servers of `packages/regelhet/instanties.yaml` in one process, each under its own path below `/regelhet/` ([The PoC host](#the-poc-host)). A server on its own serves itself under the prefix in `REGELHET_BASE_PATH`, `/` by default. Either way the routes sit under that path, the logout returns to it, and the session cookie is scoped to it, so the other PoCs on the host never receive that cookie. The session cookie is always `Secure`. The browser reaches the portal over HTTPS, but the portal forwards plain HTTP, so the server cannot see which scheme the browser used. Each server serves both sides (`REGELHET_SURFACE=all`) in test mode, so whatever a visitor records is gone at the next deploy.
 
-The page goes out for the path: the server writes it in front of the files a build with a relative base (`POC_BASE=./`) names, and in a `<meta name="regelhet-basis">`. The image builds the screens that way, so one build serves every path; every call to the server goes through `src/gedeeld/basis.ts`, which reads the path from that element. A build for one path (`POC_BASE=/regelhet/`) still works under that path. Each instance serves both sides (`REGELHET_SURFACE=all`) in test mode, so whatever a visitor records is gone at the next deploy.
+A build with a relative base (`POC_BASE=./`) names its files as `./assets/…`. The server writes its path in front of each of them and names the path in a `<meta name="regelhet-basis">`. The image builds the screens that way, so one build serves every path; every call to the server goes through `src/gedeeld/basis.ts`, which reads the path from that element. A build for one path (`POC_BASE=/regelhet/`) still works under that path.
+
+### The PoC host
+
+A deployment of RegelHet is one server with one cell, the binary `regelrecht-regelhet`. To show a [link](/components/regelhet-koppeling) behind one address and one password, the image runs a second binary, `regelrecht-regelhet-poc` (`packages/regelhet/src/bin/regelhet-poc/`). It starts several of those servers in one process, each under a path of its own, and nothing about the server changes for it.
+
+`REGELHET_INSTANTIES` names a YAML file that lists the servers. Per server the file gives its `pad` and, where it differs from the process, its `manifest`, `casus`, `cel`, `klok_van` and `titel`. The port, the surface, the store and the screens are the process's own. The host refuses the variables that configure one server: `REGELHET_BASE_PATH`, `REGELHET_CEL`, `REGELHET_KLOK_VAN` and the three `REGELHET_KOPPELING_*` variables.
+
+Servers that run the same case are linked as peers, each with its own store and its own key. They reach each other at `http://127.0.0.1:<port><pad>`, through the same port as a visitor, so a question between two of them crosses the loopback signed and checked as between two machines. Each server makes its key when the process starts and gives the public half to the others, pinned; nothing about the keys is configured. The admin panel links a peer's `voorkant` to its path.
+
+Two paths may not overlap, because the session cookie of the one would reach the other. `/regelhet/gemeente/` and `/regelhet/ggd/` can stand side by side; `/regelhet/` and `/regelhet/ggd/` cannot. A request for a path above the first server, such as `/regelhet/`, is redirected to it. `/health` answers once, for the whole process. With more than one server the host refuses a PostgreSQL store, because the servers would share one schema. They keep their chronicles in memory. A restart empties all of them at once, so no server remembers what another has forgotten.
+
+On the portal the file holds the municipality of Wilgendaal at `/regelhet/gemeente/` and its GGD at `/regelhet/ggd/`, following the municipality's clock. The court runs in both. A citizen applies at the municipality; the request for medical advice then appears in the work list of the GGD, whose employee records the advice there. A server or a case is added with an entry in that file; ZAD needs no change.
 
 ## Running it locally
 
 ```bash
 just regelhet                 # both sides on http://localhost:7180
 just regelhet-check           # does the case of the manifest start?
-just poc-regelhet             # the linked instances under /regelhet/, as behind the portal
+just poc-regelhet             # the PoC host: linked servers under /regelhet/, as behind the portal
 ```
 
 To keep the chronicles between runs, or to run the two sides apart, start the server with `REGELHET_STORE=postgres` and a `DATABASE_URL`. Give each side its own `REGELHET_SURFACE` and `REGELHET_PORT` on the same database.

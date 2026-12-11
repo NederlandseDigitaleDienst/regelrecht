@@ -1135,11 +1135,11 @@ poc-regelhet port="7180":
     #!/usr/bin/env bash
     set -euo pipefail
     POC_BASE=./ npm run build:all -w frontend-regelhet -- --outDir dist-poc/all
-    echo "regelhet → http://localhost:{{port}}/regelhet/gemeente/ en http://localhost:{{port}}/regelhet/ggd/"
+    echo "regelhet → http://localhost:{{port}}/regelhet/gemeente/ and http://localhost:{{port}}/regelhet/ggd/"
     REGELHET_PORT={{port}} \
     REGELHET_INSTANTIES="$(pwd)/packages/regelhet/instanties.yaml" \
     REGELHET_FRONTEND="$(pwd)/frontend-regelhet/dist-poc" \
-    cargo run --manifest-path packages/Cargo.toml --package regelrecht-regelhet
+    cargo run --manifest-path packages/Cargo.toml --package regelrecht-regelhet --bin regelrecht-regelhet-poc
 
 # Whether the case of a manifest starts, without starting a server: the
 # check loads it as the server does at start, with the store in memory, and

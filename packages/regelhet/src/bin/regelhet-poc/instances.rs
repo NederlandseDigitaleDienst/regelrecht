@@ -1,10 +1,12 @@
 //! Several instances of the server in one process, each under a path of
-//! its own, from a list in a file that `REGELHET_INSTANTIES` names.
+//! its own, from a list in a file that `REGELHET_INSTANTIES` names. This is
+//! the host of the PoC, not part of the server: a real deployment runs one
+//! server per cell, configured from its environment.
 //!
 //! An instance is what one server is on its own: a case, the cell it works
 //! for, its own store and its own key. Instances that run the same case are
-//! linked ([`crate::link`]): each leaves the cells of the others to them, and
-//! asks them over HTTP on the loopback, at the port the process listens on,
+//! linked ([`regelrecht_regelhet::link`]): each leaves the cells of the
+//! others to them, and asks them over HTTP on the loopback, at the port the process listens on,
 //! signed as between two servers. Nothing between them is short-circuited in
 //! the process, so what one instance asks another is what would cross
 //! between two servers. Each instance makes its key at the start and gives
@@ -36,14 +38,15 @@
 use std::path::{Path, PathBuf};
 
 use axum::Router;
+use axum::response::Redirect;
+use axum::routing::get;
+use regelrecht_regelhet::app::{self, StartupError};
+use regelrecht_regelhet::base_path::{BadBasePath, BasePath};
+use regelrecht_regelhet::config::{Config, StoreChoice};
+use regelrecht_regelhet::link::jose::{JoseError, SigningKey};
+use regelrecht_regelhet::link::settings::{KeySource, LinkSettings, PeerSetting};
+use regelrecht_regelhet::theme::{BadTitle, Title};
 use serde::Deserialize;
-
-use crate::app::{self, StartupError};
-use crate::base_path::{BadBasePath, BasePath};
-use crate::config::{Config, StoreChoice};
-use crate::link::jose::{JoseError, SigningKey};
-use crate::link::settings::{KeySource, LinkSettings, PeerSetting};
-use crate::theme::{BadTitle, Title};
 
 /// The variable that names the file of instances.
 pub const VARIABLE: &str = "REGELHET_INSTANTIES";
@@ -62,6 +65,8 @@ const PER_INSTANCE: [&str; 6] = [
 /// Why the instances do not start.
 #[derive(Debug, thiserror::Error)]
 pub enum InstancesError {
+    #[error("{VARIABLE} is not set; it names the file of instances")]
+    Unset,
     #[error("{VARIABLE} is set, and so is {0}, which each instance sets for itself")]
     PerInstance(&'static str),
     #[error("{VARIABLE}: cannot read `{path}`: {reason}")]
@@ -142,21 +147,20 @@ struct Planned {
 
 impl Instances {
     /// The instances that the environment `env` names, on top of the
-    /// configuration `base` of the process; none when [`VARIABLE`] is not
-    /// set, and the process is one server.
+    /// configuration `base` of the process.
     ///
     /// # Errors
     ///
-    /// When a variable of one server is set beside [`VARIABLE`], or the
-    /// file cannot be read or holds no valid list
+    /// When [`VARIABLE`] is not set, a variable of one server is set beside
+    /// it, or the file cannot be read or holds no valid list
     /// ([`Instances::from_yaml`]).
     pub fn from_env(
         env: impl Fn(&str) -> Option<String>,
         base: &Config,
-    ) -> Result<Option<Self>, InstancesError> {
+    ) -> Result<Self, InstancesError> {
         let set = |k: &str| env(k).filter(|v| !v.trim().is_empty());
         let Some(path) = set(VARIABLE) else {
-            return Ok(None);
+            return Err(InstancesError::Unset);
         };
         if let Some(name) = PER_INSTANCE.into_iter().find(|n| set(n).is_some()) {
             return Err(InstancesError::PerInstance(name));
@@ -167,15 +171,13 @@ impl Instances {
             reason: e.to_string(),
         })?;
         let dir = path.parent().unwrap_or(Path::new("."));
-        Self::from_yaml(&text, dir, base)
-            .map(Some)
-            .map_err(|e| match e {
-                InstancesError::Parse { reason, .. } => InstancesError::Parse {
-                    path: path.display().to_string(),
-                    reason,
-                },
-                other => other,
-            })
+        Self::from_yaml(&text, dir, base).map_err(|e| match e {
+            InstancesError::Parse { reason, .. } => InstancesError::Parse {
+                path: path.display().to_string(),
+                reason,
+            },
+            other => other,
+        })
     }
 
     /// The instances the YAML `text` lists, with a relative `manifest`
@@ -184,8 +186,8 @@ impl Instances {
     /// # Errors
     ///
     /// When the text is no list of instances, the list is empty, a path is
-    /// no base path, two paths overlap, a title is no title, or several
-    /// instances would share a database.
+    /// no base path or is the root or `/health`, two paths overlap, a title
+    /// is no title, or several instances would share a database.
     pub fn from_yaml(text: &str, dir: &Path, base: &Config) -> Result<Self, InstancesError> {
         let file: File = serde_yaml_ng::from_str(text).map_err(|e| InstancesError::Parse {
             path: String::new(),
@@ -203,7 +205,7 @@ impl Instances {
             if matches!(base_path.prefix(), "" | "/health") {
                 return Err(InstancesError::ReservedPath(entry.pad));
             }
-            if let Some(other) = configs.iter().find(|c| c.base_path.overlaps(&base_path)) {
+            if let Some(other) = configs.iter().find(|c| overlaps(&c.base_path, &base_path)) {
                 return Err(InstancesError::Overlap(
                     other.base_path.prefix().to_string(),
                     base_path.prefix().to_string(),
@@ -268,7 +270,7 @@ impl Instances {
                 })?;
             apps.push((config.base_path, app));
         }
-        Ok(app::with_security_headers(BasePath::mount_all(apps)))
+        Ok(app::with_security_headers(mount_all(apps)))
     }
 
     /// Each instance with its case loaded, its cell and a fresh key.
@@ -332,6 +334,8 @@ fn links_of(planned: &[Planned]) -> Result<Vec<LinkSettings>, InstancesError> {
 /// `other` as a peer of an instance in the process that listens on `port`.
 fn peer_setting(other: &Planned, port: u16) -> Result<PeerSetting, InstancesError> {
     let path = other.config.base_path.prefix();
+    // A JWK is a map of strings, which always serializes; the error is
+    // mapped only so that no panic is left on the path.
     let jwk = serde_json::to_string(other.key.public_jwk())
         .map_err(|_| InstancesError::Key(JoseError::Crypto))?;
     Ok(PeerSetting {
@@ -343,10 +347,82 @@ fn peer_setting(other: &Planned, port: u16) -> Result<PeerSetting, InstancesErro
     })
 }
 
+/// `apps`, each under its own path, in one router. Each path is mounted as
+/// [`BasePath::mount`] mounts one server, and `/health` answers once,
+/// outside them all. The paths above the first, such as `/regelhet` above
+/// `/regelhet/gemeente`, lead to it, so an address that names no instance
+/// opens the first. The paths must not overlap ([`overlaps`]), and none may
+/// be the root or `/health`: axum refuses a second route there
+/// ([`Instances::from_yaml`] checks both).
+fn mount_all(apps: Vec<(BasePath, Router)>) -> Router {
+    let mut router = Router::new().route("/health", get(|| async { "ok" }));
+    if let Some((first, _)) = apps.first() {
+        let first = first.prefix().to_string();
+        let segments: Vec<&str> = segments(&first).collect();
+        for n in 1..segments.len() {
+            let above = format!("/{}", segments[..n].join("/"));
+            let to = first.clone();
+            let redirect = move || async move { Redirect::temporary(&to) };
+            router = router
+                .route(&above, get(redirect.clone()))
+                .route(&format!("{above}/"), get(redirect));
+        }
+        router = router.route("/", get(move || async move { Redirect::temporary(&first) }));
+    }
+    for (base, app) in apps {
+        let path = base.prefix().to_string();
+        let to = path.clone();
+        router = router
+            .route(
+                &format!("{path}/"),
+                get(move || async move { Redirect::permanent(&to) }),
+            )
+            .nest(&path, app);
+    }
+    router
+}
+
+/// Whether the paths `a` and `b` share an address: the one is the other, or
+/// lies above it, segment by segment. `/regelhet` lies above
+/// `/regelhet/ggd`, not above `/regelhet-ggd`. The root lies above every
+/// path.
+fn overlaps(a: &BasePath, b: &BasePath) -> bool {
+    let (mut a, mut b) = (segments(a.prefix()), segments(b.prefix()));
+    loop {
+        match (a.next(), b.next()) {
+            (Some(x), Some(y)) if x == y => {}
+            (Some(_), Some(_)) => return false,
+            _ => return true,
+        }
+    }
+}
+
+/// The segments of `path`, none for the root.
+fn segments(path: &str) -> impl Iterator<Item = &str> {
+    path.split('/').filter(|s| !s.is_empty())
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
+    use axum::body::Body;
+    use axum::http::{Request, StatusCode, header};
+    use tower::ServiceExt;
+
     use super::*;
+
+    async fn status_and_location(app: &Router, path: &str) -> (StatusCode, Option<String>) {
+        let response = app
+            .clone()
+            .oneshot(Request::get(path).body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        let location = response
+            .headers()
+            .get(header::LOCATION)
+            .map(|l| l.to_str().unwrap().to_string());
+        (response.status(), location)
+    }
 
     fn base() -> Config {
         Config::from_env(|_| None).unwrap()
@@ -423,6 +499,67 @@ mod tests {
             Instances::from_env(env, &base()).unwrap_err(),
             InstancesError::PerInstance("REGELHET_CEL")
         ));
-        assert!(Instances::from_env(|_| None, &base()).unwrap().is_none());
+        assert!(matches!(
+            Instances::from_env(|_| None, &base()).unwrap_err(),
+            InstancesError::Unset
+        ));
+    }
+
+    #[test]
+    fn paths_overlap_when_one_lies_above_the_other() {
+        let p = |raw: &str| raw.parse::<BasePath>().unwrap();
+        assert!(overlaps(&p("/regelhet/"), &p("/regelhet/ggd/")));
+        assert!(overlaps(&p("/regelhet/ggd/"), &p("/regelhet/")));
+        assert!(overlaps(&p("/a/"), &p("/a/")));
+        assert!(overlaps(&BasePath::default(), &p("/a/")));
+        assert!(!overlaps(&p("/regelhet/"), &p("/regelhet-ggd/")));
+        assert!(!overlaps(&p("/regelhet/gemeente/"), &p("/regelhet/ggd/")));
+    }
+
+    #[tokio::test]
+    async fn several_apps_each_answer_under_their_own_path() {
+        let app =
+            |name: &'static str| Router::new().route("/naam", get(move || async move { name }));
+        let gemeente: BasePath = "/regelhet/gemeente/".parse().unwrap();
+        let ggd: BasePath = "/regelhet/ggd/".parse().unwrap();
+        let mounted = mount_all(vec![(gemeente, app("gemeente")), (ggd, app("ggd"))]);
+        for (path, name) in [
+            ("/regelhet/gemeente/naam", "gemeente"),
+            ("/regelhet/ggd/naam", "ggd"),
+        ] {
+            let response = mounted
+                .clone()
+                .oneshot(Request::get(path).body(Body::empty()).unwrap())
+                .await
+                .unwrap();
+            assert_eq!(response.status(), StatusCode::OK, "{path}");
+            let body = http_body_util::BodyExt::collect(response.into_body())
+                .await
+                .unwrap();
+            assert_eq!(body.to_bytes(), name, "{path}");
+        }
+        assert_eq!(
+            status_and_location(&mounted, "/health").await,
+            (StatusCode::OK, None)
+        );
+        assert_eq!(
+            status_and_location(&mounted, "/regelhet/ggd/").await,
+            (StatusCode::PERMANENT_REDIRECT, Some("/regelhet/ggd".into()))
+        );
+        // The paths above the first lead to it.
+        for above in ["/", "/regelhet", "/regelhet/"] {
+            assert_eq!(
+                status_and_location(&mounted, above).await,
+                (
+                    StatusCode::TEMPORARY_REDIRECT,
+                    Some("/regelhet/gemeente".into())
+                ),
+                "{above}"
+            );
+        }
+        assert_eq!(
+            status_and_location(&mounted, "/regelhet/elders").await.0,
+            StatusCode::NOT_FOUND
+        );
     }
 }

@@ -1,4 +1,5 @@
-//! Several instances in one process (`crate::instances`): the municipality
+//! Several instances in one process, as the host of the PoC runs them
+//! (`src/bin/regelhet-poc/instances.rs`, compiled in here): the municipality
 //! and the inspection service of the fixture, each under a path of its own,
 //! linked over the loopback at the port the process listens on. The keys are
 //! made at the start; nothing is configured but the list.
@@ -11,6 +12,10 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 mod common;
+// The module of the binary, which an integration test cannot import.
+#[allow(dead_code)]
+#[path = "../src/bin/regelhet-poc/instances.rs"]
+mod instances;
 
 use std::path::Path;
 
@@ -18,7 +23,7 @@ use axum::Router;
 use axum::extract::Request;
 use axum::http::StatusCode;
 use common::*;
-use regelrecht_regelhet::instances::Instances;
+use instances::Instances;
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
@@ -116,12 +121,13 @@ async fn the_instances_of_one_case_ask_each_other_over_the_loopback() {
     assert_eq!(klok["datum"], json!("2026-04-01"));
     assert_eq!(klok["volgt"]["cel"], json!(GEMEENTE));
 
-    // Its work list asks the municipality what its records require.
+    // Its work list loads; before any application there is nothing to do.
     let (status, werk) = employee(&keuring, "lezer-1", "regelhet-lezer")
         .await
         .get("/api/backoffice/open-werk")
         .await;
     assert_eq!(status, StatusCode::OK, "{werk}");
+    assert_eq!(werk["open_work"], json!([]), "{werk}");
 
     // The municipality's own clock is its own.
     let (status, klok) = employee(&gemeente, "lezer-1", "regelhet-lezer")
@@ -166,6 +172,7 @@ async fn with_a_third_cell_each_instance_shows_its_forms_and_its_work() {
             .get("/api/formulier")
             .await;
         assert_eq!(status, StatusCode::OK, "{name}: {forms}");
+        assert!(forms["andere_cellen"].is_array(), "{name}: {forms}");
     }
 
     let application = anna_applies(&gemeente).await;
@@ -183,6 +190,7 @@ async fn with_a_third_cell_each_instance_shows_its_forms_and_its_work() {
         .get("/api/backoffice/open-werk")
         .await;
     assert_eq!(status, StatusCode::OK, "{werk}");
+    assert!(werk["open_work"].is_array(), "{werk}");
 
     // The admin panel shows the court, whose open work this server does not
     // compute: `null`, not an empty list.

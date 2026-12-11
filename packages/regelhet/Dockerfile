@@ -79,7 +79,7 @@ COPY packages/shared/ shared/
 COPY packages/regelhet/ regelhet/
 COPY schema/ /schema/
 RUN find . -name '*.rs' -exec touch {} + && \
-    cargo build --release --bin regelrecht-regelhet
+    cargo build --release --bin regelrecht-regelhet --bin regelrecht-regelhet-poc
 
 # Stage 4: the screens (frontend-regelhet), built in the npm workspace of
 # the repository: one build per surface, in dist/burger, dist/backoffice and
@@ -107,6 +107,7 @@ RUN apk add --no-cache ca-certificates && \
     addgroup -S app && adduser -S app -G app
 
 COPY --from=builder /build/target/release/regelrecht-regelhet /usr/local/bin/
+COPY --from=builder /build/target/release/regelrecht-regelhet-poc /usr/local/bin/
 COPY --from=frontend /app/frontend-regelhet/dist /app/frontend
 # The manifest and the directories it names, at their place under /app as
 # in the repository: `repo_root: ../..` from /app/packages/regelhet then
@@ -127,12 +128,15 @@ COPY corpus/regulation/ /app/corpus/regulation/
 
 WORKDIR /app
 # This build runs in test mode only, with the test login and the chronicles
-# in memory (src/config.rs). One process runs the instances of
-# instanties.yaml, each under its own path below /regelhet/, where the poc
-# portal reaches them: the municipality and the GGD, linked over the
-# loopback (src/instances.rs). Each instance serves both sides (`all`): in
-# memory, only `all` shares one store between the citizen and the back
-# office. A deployment may override each of these.
+# in memory (src/config.rs). The host of the PoC (regelrecht-regelhet-poc,
+# src/bin/regelhet-poc) runs the servers of instanties.yaml in one process,
+# each under its own path below /regelhet/, where the poc portal reaches
+# them: the municipality and the GGD, linked over the loopback. The image
+# also holds regelrecht-regelhet, the server a real deployment runs, one
+# per cell. Each instance serves both sides (`all`): in memory, only `all`
+# shares one store between the citizen and the back office. A deployment may
+# override each of these; the host refuses REGELHET_BASE_PATH, REGELHET_CEL
+# and the other per-server variables.
 ENV REGELHET_MANIFEST=/app/packages/regelhet/bron.yaml \
     REGELHET_INSTANTIES=/app/packages/regelhet/instanties.yaml \
     REGELHET_FRONTEND=/app/frontend \
@@ -142,4 +146,4 @@ ENV REGELHET_MANIFEST=/app/packages/regelhet/bron.yaml \
     REGELHET_SURFACE=all
 USER app
 EXPOSE 8000
-CMD ["regelrecht-regelhet"]
+CMD ["regelrecht-regelhet-poc"]
