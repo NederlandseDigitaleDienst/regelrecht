@@ -71,11 +71,17 @@ pub struct AnswerRequest<'r> {
 /// and, when the request traces, how the answerer came to it as a trace,
 /// which the engine nests under the node of the answer. `None` from an
 /// answerer that does not explain itself.
+///
+/// `signed` is the answer as its answerer signed it, where it came from
+/// elsewhere signed, such as a compact JWS over a link between servers. The
+/// engine does not read it; the caller that records a decision keeps it
+/// with the decision as proof of what it was given.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Answer {
     pub value: Value,
     pub provenance: AnswerProvenance,
     pub trace: Option<PathNode>,
+    pub signed: Option<String>,
 }
 
 /// Who gave a named answer and from what, as the answerer says it.

@@ -561,6 +561,7 @@ impl OpenTermAnswerer for Fake {
             value: value.clone(),
             provenance: provenance(&self.authority.name, request.name),
             trace: None,
+            signed: None,
         }))
     }
 }

@@ -252,6 +252,7 @@ fn ontvangst(article: &str, fact: &str, besluit: &str, on: &str, velden: Value) 
         recording_actor: "gemeente_wilgendaal".to_string(),
         sequence: 0,
         recorded_at: None,
+        sources: Vec::new(),
         recorded_on: dag(on),
         moment: None,
         fields,

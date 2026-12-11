@@ -105,11 +105,12 @@ async fn pair_where(clock_of_gemeente: bool) -> Pair {
 }
 
 /// `v` with every record id replaced by its place in the order they first
-/// appear, and without the moments records were recorded at, so two runs
-/// that made other ids at other moments compare.
+/// appear, and without the moments records were recorded at or the signed
+/// answers a decision cites, so two runs that made other ids at other
+/// moments, and signed or not, compare.
 fn without_ids(v: &Value) -> Value {
     let mut v = v.clone();
-    drop_recorded_at(&mut v);
+    drop_keys(&mut v, &["recorded_at", "signed"]);
     let mut text = v.to_string();
     let mut order: Vec<String> = Vec::new();
     let mut ids: Vec<(usize, String)> = Vec::new();
@@ -130,14 +131,16 @@ fn without_ids(v: &Value) -> Value {
     serde_json::from_str(&text).unwrap()
 }
 
-/// `v` without the key `recorded_at` at any depth.
-fn drop_recorded_at(v: &mut Value) {
+/// `v` without the keys `keys` at any depth.
+fn drop_keys(v: &mut Value, keys: &[&str]) {
     match v {
         Value::Object(map) => {
-            map.remove("recorded_at");
-            map.values_mut().for_each(drop_recorded_at);
+            for key in keys {
+                map.remove(*key);
+            }
+            map.values_mut().for_each(|v| drop_keys(v, keys));
         }
-        Value::Array(items) => items.iter_mut().for_each(drop_recorded_at),
+        Value::Array(items) => items.iter_mut().for_each(|v| drop_keys(v, keys)),
         _ => {}
     }
 }
@@ -261,7 +264,26 @@ async fn two_linked_servers_decide_as_one_server_with_the_same_explanation() {
     let linked = decide(&gemeente, granting(&application)).await;
     let linked_why = why(&gemeente, &linked).await;
 
+    // The decision cites the answer of the inspection service, with the
+    // answer as that server signed it; on one server nothing is signed.
+    let sources = linked["sources"].as_array().unwrap();
+    let cited = sources
+        .iter()
+        .find(|s| s["answerer"] == json!(KEURINGSDIENST))
+        .unwrap_or_else(|| panic!("the inspection service is cited: {linked}"));
+    let jws = cited["signed"].as_str().unwrap();
+    assert_eq!(jws.split('.').count(), 3, "a compact JWS: {jws}");
+    assert!(cited["last_sequence"].as_u64().is_some(), "{cited}");
+
     let (single, single_why) = on_one_server().await;
+    assert!(
+        single["sources"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|s| s.get("signed").is_none()),
+        "{single}"
+    );
     assert_eq!(without_ids(&linked), without_ids(&single));
     assert_eq!(without_ids(&linked_why), without_ids(&single_why));
     assert!(

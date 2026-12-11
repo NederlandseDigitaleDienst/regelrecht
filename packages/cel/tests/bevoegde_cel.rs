@@ -18,7 +18,7 @@ mod common;
 
 use common::{day, object_map};
 
-use regelrecht_cel::{Cell, Error, Gram, SphereCell};
+use regelrecht_cel::{Cell, Disk, Error, Gram, SphereCell};
 use regelrecht_engine::{FilledBy, LawExecutionService};
 use serde_json::{Map, Value, json};
 
@@ -220,11 +220,17 @@ fn service() -> LawExecutionService {
 /// The cell `actor`, named `name` in its `cel.yaml` (`category`
 /// optional), that gives the answer `eerder_verstrekt` from its reduction.
 fn cell(actor: &str, name: &str, category: Option<&str>) -> Cell {
-    cell_answering(actor, name, category, true)
+    cell_answering(actor, name, category, true, Vec::new())
 }
 
-/// [`cell`], giving the answer or not.
-fn cell_answering(actor: &str, name: &str, category: Option<&str>, answers: bool) -> Cell {
+/// [`cell`], giving the answer or not, with the chronicle `grams`.
+fn cell_answering(
+    actor: &str,
+    name: &str,
+    category: Option<&str>,
+    answers: bool,
+    grams: Vec<Gram>,
+) -> Cell {
     let dir = tempfile::tempdir().unwrap();
     let mut identity = format!("name: {name}\n");
     if let Some(category) = category {
@@ -241,7 +247,7 @@ fn cell_answering(actor: &str, name: &str, category: Option<&str>, answers: bool
         );
     }
     common::write_identity(dir.path(), &identity);
-    Cell::in_memory(actor, dir.path()).unwrap()
+    Cell::restore(&Disk, actor, dir.path(), grams).unwrap()
 }
 
 fn college(actor: &str) -> Cell {
@@ -391,16 +397,36 @@ fn a_replay_after_the_other_cell_recorded_later_is_the_same() {
 }
 
 #[test]
-fn a_record_on_the_same_day_that_changes_the_answer_fails_the_replay() {
+fn a_replay_reads_the_cited_cell_up_to_its_sequence_number() {
     let service = service();
     let mut oostmeer = college("oostmeer");
     let mut rdw = rdw();
     let earlier = first(&service, &mut rdw, &[&oostmeer], "2026-03-01").unwrap();
     assert!(issued(&earlier));
-    // Oostmeer issues a card on the same day, without asking the RDW.
+    // Oostmeer issues a card on the same day, without asking the RDW. Asked
+    // by the day, it would now say a card was issued before.
     assert!(issued(
         &first(&service, &mut oostmeer, &[], "2026-03-01").unwrap()
     ));
+    // The decision cites the answer of Oostmeer, which read nothing then,
+    // so the replay asks Oostmeer up to that and is the decision again.
+    rdw.explain(&service, &[&oostmeer], &earlier.id).unwrap();
+}
+
+#[test]
+fn a_decision_without_sources_is_replayed_by_the_day() {
+    let service = service();
+    let mut oostmeer = college("oostmeer");
+    let mut rdw = rdw();
+    let earlier = first(&service, &mut rdw, &[&oostmeer], "2026-03-01").unwrap();
+    first(&service, &mut oostmeer, &[], "2026-03-01").unwrap();
+    // The same chronicle, as a cell kept it before decisions cited their
+    // sources: it still opens, and its replay asks Oostmeer by the day.
+    let mut grams = rdw.grams().to_vec();
+    for gram in &mut grams {
+        gram.sources.clear();
+    }
+    let rdw = cell_answering("rdw", "RDW", None, true, grams);
     let e = rdw
         .explain(&service, &[&oostmeer], &earlier.id)
         .unwrap_err();
@@ -408,6 +434,48 @@ fn a_record_on_the_same_day_that_changes_the_answer_fails_the_replay() {
         e.to_string().contains("the replay is not this decision"),
         "{e}"
     );
+}
+
+#[test]
+fn a_decision_cites_the_answer_it_took() {
+    let service = service();
+    let mut oostmeer = college("oostmeer");
+    let mut rdw = rdw();
+    first(&service, &mut oostmeer, &[], "2026-03-01").unwrap();
+    let read = oostmeer.grams().last().unwrap().sequence;
+    let decision = issue(&service, &mut rdw, &[&oostmeer], "2026-10-05").unwrap();
+    let [source] = decision.sources.as_slice() else {
+        panic!("one source: {:?}", decision.sources)
+    };
+    assert_eq!(source.provenance.answerer, "oostmeer");
+    assert_eq!(source.provenance.answer, "eerder_verstrekt");
+    assert_eq!(source.provenance.law_id, "reductie_eerder_oostmeer");
+    assert_eq!(source.provenance.last_sequence, Some(read));
+    assert_eq!(source.parameters["bsn"], json!(BSN));
+    assert_eq!(source.value, json!(true));
+    // Within one server nothing is signed.
+    assert_eq!(source.signed, None);
+}
+
+#[test]
+fn the_decisions_resting_on_a_record_are_read_from_the_chronicle() {
+    let service = service();
+    let mut oostmeer = college("oostmeer");
+    let mut rdw = rdw();
+    first(&service, &mut oostmeer, &[], "2026-03-01").unwrap();
+    let read = oostmeer.grams().last().unwrap().sequence;
+    let decision = issue(&service, &mut rdw, &[&oostmeer], "2026-10-05").unwrap();
+    let ids = |sequence| {
+        rdw.citing("oostmeer", sequence)
+            .map(|g| g.id.clone())
+            .collect::<Vec<_>>()
+    };
+    // The decision read Oostmeer up to `read`: it rests on every record up
+    // to it, and on none after it.
+    assert_eq!(ids(1), vec![decision.id.clone()]);
+    assert_eq!(ids(read), vec![decision.id]);
+    assert!(ids(read + 1).is_empty());
+    assert!(rdw.citing("wilgendaal", 1).next().is_none());
 }
 
 #[test]
@@ -460,7 +528,7 @@ fn a_competent_cell_without_the_answer_is_silent() {
     // Oostmeer issued a card, but its catalogue does not give the answer:
     // it says nothing, and the finding decides.
     let service = service();
-    let mut oostmeer = cell_answering("oostmeer", "oostmeer", Some(COLLEGE), false);
+    let mut oostmeer = cell_answering("oostmeer", "oostmeer", Some(COLLEGE), false, Vec::new());
     first(&service, &mut oostmeer, &[], "2026-03-01").unwrap();
     let mut rdw = rdw();
     let e = issue(&service, &mut rdw, &[&oostmeer], "2026-10-05").unwrap_err();

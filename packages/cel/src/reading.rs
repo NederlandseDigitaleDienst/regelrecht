@@ -722,6 +722,7 @@ impl OpenTermAnswerer for Reader<'_> {
             value,
             provenance,
             trace,
+            signed: None,
         }))
     }
 }
@@ -755,6 +756,7 @@ mod tests {
             recording_actor: ACTOR.into(),
             sequence: 0,
             recorded_at: None,
+            sources: Vec::new(),
             recorded_on: NaiveDate::from_ymd_opt(2026, 10, 20).unwrap(),
             moment: None,
             fields: [("eerste_verlofdag".to_string(), json!("2027-02-01"))].into(),

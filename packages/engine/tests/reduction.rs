@@ -778,6 +778,7 @@ impl OpenTermAnswerer for Answerer {
             value,
             provenance: provenance(),
             trace: None,
+            signed: None,
         }))
     }
 }
