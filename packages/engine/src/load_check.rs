@@ -62,6 +62,7 @@ use crate::answer::ChronicleRead;
 use crate::article::ArticleBasedLaw;
 use crate::diagnostic::Place;
 use crate::error::{EngineError, Result};
+use crate::typecheck::UnitOn;
 use regelrecht_law_model::{
     Action, ActionOperation, ActionValue, Article, ArticleRequirement, Column, CombineOp,
     CompetentAuthority, HookDeclaration, HookPoint, MachineReadable, ParameterType,
@@ -528,7 +529,9 @@ pub(crate) fn reject_constructs_before_v0_9_0(law: &ArticleBasedLaw) -> Result<(
             .find(|term| term.type_spec.is_some());
         if let Some(term) = typed_term {
             return refuse(
-                Place::Article,
+                Place::OpenTerm {
+                    name: term.id.clone(),
+                },
                 format!("open term '{}' has a type_spec", term.id),
             );
         }
@@ -1637,7 +1640,9 @@ fn is_scalar(ty: ParameterType) -> bool {
 /// A property of a projection's state is a scalar without columns, or since
 /// schema v0.8.20 (`since_v0_8_20`) an array with its columns
 /// ([`check_columns`]). `nullable` also came with v0.8.20, and an array in
-/// the state is never null. Before v0.8.20 an array in the state is refused as
+/// the state is never null. A unit is declared on a number only, and is
+/// never `euro` (RFC-055, rule U1): a state has a `type_spec` from schema
+/// v0.9.0, which has no unit on an amount. Before v0.8.20 an array in the state is refused as
 /// any other type a state cannot have, unless it declares columns, which
 /// the message then names.
 fn check_state_property(
@@ -1656,6 +1661,11 @@ fn check_state_property(
             "declares state property '{name}' nullable; an array in the state is never null, \
              it starts as an empty list"
         ));
+    }
+    if let Some(why) =
+        crate::typecheck::unread_unit(ty, property.type_spec.as_ref(), UnitOn::SinceV0_9_0)
+    {
+        return Err(format!("gives state property '{name}' a unit: {why}"));
     }
     match property.columns.as_deref() {
         Some(_) if ty == ParameterType::Array && !since_v0_8_20 => Err(format!(
@@ -1807,6 +1817,11 @@ fn check_step_shape(
             .any(|earlier| earlier.name == input.name)
         {
             return Err(format!("names input '{}' twice", input.name));
+        }
+        if let Some(why) =
+            crate::typecheck::unread_unit(input.input_type, input.type_spec.as_ref(), UnitOn::Field)
+        {
+            return Err(format!("gives input '{}' a unit: {why}", input.name));
         }
         let allowed = ["regulation", "output", "parameters", "description"];
         let source = input
@@ -3597,6 +3612,76 @@ articles:
             value: $state.a
 "#
         )
+    }
+
+    /// A unit on a state property or on an input of a step is read on a
+    /// number only (RFC-055, rule U1), as on a field of an article.
+    #[test]
+    fn a_unit_on_a_state_property_or_a_step_input_that_is_no_number_is_refused() {
+        let load = |state: &str, input: &str| {
+            let law = format!(
+                r#"
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.9.0/schema/v0.9.0/schema.json
+$id: projectie
+regulatory_layer: REDUCTIE
+publication_date: '2025-01-01'
+articles:
+  - number: '1'
+    text: t
+    machine_readable:
+      projection:
+        per: wet#1
+        state:
+          - {{name: a, {state}}}
+        steps:
+          - record: wet#1
+            input:
+              - {{name: x, {input}, source: {{regulation: wet, output: o}}}}
+            actions:
+              - {{output: a, value: $x}}
+"#
+            );
+            LawExecutionService::new().load_law(&law)
+        };
+        let in_days = |ty: &str| format!("type: {ty}, type_spec: {{unit: days}}");
+        let not_read = |named: &str| {
+            format!(
+                "a unit: the unit days is not read on {named}: only a number has a unit; drop \
+                 the unit, or declare type number when the field holds a number in days"
+            )
+        };
+        for (ty, named) in [
+            ("string", "a string"),
+            ("date", "a date"),
+            ("boolean", "a boolean"),
+        ] {
+            let err = load(&in_days(ty), &format!("type: {ty}")).expect_err(ty);
+            let why = format!("gives state property 'a' {}", not_read(named));
+            assert!(err.to_string().contains(&why), "{why}: {err}");
+            let err = load(&format!("type: {ty}"), &in_days(ty)).expect_err(ty);
+            let why = format!("gives input 'x' {}", not_read(named));
+            assert!(err.to_string().contains(&why), "{why}: {err}");
+        }
+        // A number has a unit, and a precision alone is no unit.
+        load(&in_days("number"), &in_days("number")).unwrap();
+        // A state has a `type_spec` from schema v0.9.0 only, which has no
+        // unit on an amount. An input of a step is a field, and a field of
+        // an earlier schema may carry one.
+        let err = load(&in_days("amount"), "type: amount").expect_err("amount");
+        let why = format!("gives state property 'a' {}", not_read("an amount"));
+        assert!(err.to_string().contains(&why), "{why}: {err}");
+        load("type: amount", &in_days("amount")).unwrap();
+        // The unit RFC-055 drops is read on neither, as on a field.
+        let in_euro = "type: number, type_spec: {unit: euro}";
+        let euro = "a unit: the unit euro is not read: money is the type amount";
+        let err = load(in_euro, "type: number").expect_err("euro");
+        let why = format!("gives state property 'a' {euro}");
+        assert!(err.to_string().contains(&why), "{why}: {err}");
+        let err = load("type: number", in_euro).expect_err("euro");
+        let why = format!("gives input 'x' {euro}");
+        assert!(err.to_string().contains(&why), "{why}: {err}");
+        let precise = "type: string, type_spec: {precision: 2}";
+        load(precise, precise).unwrap();
     }
 
     /// A projection sits in a reduction, names each property once with a

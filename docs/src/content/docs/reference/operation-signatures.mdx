@@ -1,0 +1,74 @@
+---
+title: "Operation Signatures"
+description: "Which operand types each operation of the law format accepts and what it returns, and how amounts and units combine. Rendered from the table the engine itself reads."
+---
+
+import SignatureTable from '~/components/SignatureTable.astro';
+import KindRules from '~/components/KindRules.astro';
+import KindTable from '~/components/KindTable.astro';
+
+Every operation has a closed list of signatures: the operand types it accepts and the type it returns. Operands that match no signature are an error, never a quiet `false` or a converted value. [RFC-055](/rfcs/rfc-055) decides this and gives the reasons.
+
+The engine keeps that list in one table, `packages/engine/src/signatures.rs`. It holds the values of every operation against it at run time, and the type check holds declared types against it when a rulework loads. The tables on this page are rendered from a snapshot of that table, `docs/src/data/operation-signatures.json`. The engine writes the snapshot with `just signature-reference`, and its test suite fails when the two differ, so this page lists what the engine does.
+
+Which fields an operation is written with (`subject`, `values`, `cases`) is in the [Schema Reference](/reference/schema#operations). How operations make up an action is in [Law Format](/concepts/law-format#operations).
+
+## Signatures
+
+One row is one signature. An operation with several, such as `ADD`, accepts operands that match one of them: numbers, or strings, or arrays, and no mix. `T` stands for one type, whichever it is, that is the same everywhere in the row.
+
+<SignatureTable of="operations" label="The signatures of every operation" />
+
+The types are the six a value shows at run time: `boolean`, `number`, `string`, `date`, `array` and `object`. An `amount` is a `number` here; what sets it apart is in [Kinds of numbers](#kinds-of-numbers).
+
+An absent value (`null`), an unknown one and an untranslatable one have no type. An operation deals with those before it holds its operands against a signature ([RFC-031](/rfcs/rfc-031), [RFC-036](/rfcs/rfc-036)). That is why `EQUALS` has no row for its test against `null`.
+
+### Combining the results of a FOREACH
+
+`FOREACH` gives an array, or with `combine` one value made of its results:
+
+<SignatureTable of="combines" label="The signatures of each combine of a FOREACH" />
+
+### Operations of older schema versions
+
+Schema versions up to v0.4.0 wrote four operations the schema no longer has. The engine still reads them, with the signatures of the form each is read as:
+
+<SignatureTable of="compat" label="The signatures of the operations only older schema versions have" />
+
+## Kinds of numbers
+
+Every number has a kind: it is money (`amount`), it has one unit, or it is plain. A plain number is a literal such as `100`, a count, or a field without a unit. The kind follows from declarations and from the rules below. A value does not show it, so the type check holds operands against these rules when a rulework loads (rule U1) and the engine at run time does not.
+
+An operation that takes or gives numbers has one rule for their kinds:
+
+<KindRules />
+
+A number the type check has no declaration for, such as a field of a record or a `FOREACH` element, has no known kind and fits wherever some kind would. The result of an operation over such a number is one of the kinds the table gives for it. Days times a field of a record are in days or an amount, and that product beside a number of months is refused, because neither adds to months.
+
+Only a number has a unit. A unit declared on a field of another type, such as a `string` or an `object`, is refused when the rulework loads.
+
+In the four tables below a row is the kind of the first operand and a column the kind of the second. A cell holds the kind of the result, and reads error where the pair is refused. An operation with more than two operands goes through them from the first on, with the result so far as the first operand.
+
+### Adding and subtracting
+
+<KindTable rule="alike" label="The kind of a sum or difference, per kind of its two operands" />
+
+A plain number beside an `amount` is an error: a count added to money is a mistake that should not pass. The literal `0`, written in the operation itself, is zero in every kind, so `MAX [0, $bedrag]` sets a floor under an amount.
+
+### Comparing and choosing
+
+<KindTable rule="compared" label="The kinds two compared values may have, and the kind of the outcomes of an IF" />
+
+These are the rows for adding with one more: a plain number beside an `amount` is read as eurocents. For a comparison and for `IN` the table says which pairs are accepted, and the result is a `boolean`. For `IF` it gives the kind of the outcomes.
+
+### Multiplying
+
+<KindTable rule="product" label="The kind of a product, per kind of its two operands" />
+
+One `MULTIPLY` or `DIVIDE` pairs an amount with at most one duration, so `amount × days × days` is an error where the table alone would let it through. A percentage of an amount is `PERCENTAGE_OF`, not a product.
+
+### Dividing
+
+<KindTable rule="quotient" first="Dividend" label="The kind of a quotient, per kind of the dividend and the divisor" />
+
+The row is the dividend and the column the divisor.

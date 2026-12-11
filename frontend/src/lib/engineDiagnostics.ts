@@ -19,7 +19,8 @@ export type DiagnosticPlace =
   | { kind: 'action'; index: number }
   | { kind: 'input'; name: string }
   | { kind: 'definition'; name: string }
-  | { kind: 'parameter'; name: string };
+  | { kind: 'parameter'; name: string }
+  | { kind: 'open_term'; name: string };
 
 /** One problem, as the engine serializes it (packages/engine/src/diagnostic.rs). */
 export interface EngineDiagnostic {
@@ -79,6 +80,8 @@ export function placeLabel(place: DiagnosticPlace | null): string | null {
       return `Definitie ${place.name}`;
     case 'parameter':
       return `Parameter ${place.name}`;
+    case 'open_term':
+      return `Open term ${place.name}`;
     case 'action':
       return `Actie ${place.index}`;
     default:

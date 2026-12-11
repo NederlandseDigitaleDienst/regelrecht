@@ -6,6 +6,7 @@
  * the engine for the duration of the run.
  */
 import * as yaml from 'js-yaml';
+import { moneyUnit } from '@regelrecht/frontend-shared';
 
 /** The fields of a parsed law document this module reads (law-format keys). */
 export interface DefinitionsDoc {
@@ -21,6 +22,8 @@ export interface OverridableDefinition {
   value: number;
   /** The article number that defines it, as a string ('' when it has none). */
   article: string;
+  /** How it is displayed, from its declaration; see `definitionKind`. */
+  kind: DefinitionKind;
 }
 
 /** Law constants changed for a run: definition key -> value. */
@@ -55,7 +58,7 @@ export function overridableDefinitions(doc: DefinitionsDoc | null | undefined): 
       const value = numericValue(definition);
       if (value === undefined || seen.has(key)) continue;
       seen.add(key);
-      out.push({ key, value, article: String(article.number ?? '') });
+      out.push({ key, value, article: String(article.number ?? ''), kind: definitionKind(key, value, definition) });
     }
   }
   return out;
@@ -92,8 +95,39 @@ export function effectiveOverrides(doc: DefinitionsDoc | null | undefined, overr
   return out;
 }
 
-/** Guess how a definition is displayed from its name and magnitude. */
-export function definitionKind(key: string, value: number): DefinitionKind {
+/** The units of a share: a `ratio` (1 is the whole) or a `percentage` (in hundredths). */
+const SHARE_UNITS = new Set(['ratio', 'percentage']);
+
+/**
+ * How a definition is displayed. A structured definition decides by its
+ * declaration (RFC-055): `type: amount` is money in eurocents, a `ratio` or
+ * `percentage` unit is a share, and anything else it declares is a plain
+ * number. Only a definition without a declaration (a bare value, or a
+ * structured one with neither `type` nor `type_spec.unit`) is guessed from
+ * its name and magnitude.
+ */
+export function definitionKind(key: string, value: number, definition?: unknown): DefinitionKind {
+  const declared = declaration(definition);
+  if (declared) {
+    // `euro` is no amount in eurocents, and the engine refuses it (RFC-055).
+    if (moneyUnit(declared.type, declared.unit) === 'eurocent') return 'eurocent';
+    if (typeof declared.unit === 'string' && SHARE_UNITS.has(declared.unit)) return 'percentage';
+    return 'number';
+  }
+  return guessedKind(key, value);
+}
+
+/** The `type` and `type_spec.unit` a structured definition declares, or null when it declares neither. */
+function declaration(definition: unknown): { type: unknown; unit: unknown } | null {
+  if (!isStructured(definition)) return null;
+  const { type, type_spec: spec } = definition as { type?: unknown; type_spec?: unknown };
+  const unit = typeof spec === 'object' && spec !== null ? (spec as { unit?: unknown }).unit : undefined;
+  if ((type === undefined || type === null) && (unit === undefined || unit === null)) return null;
+  return { type, unit };
+}
+
+/** Guess how an undeclared definition is displayed from its name and magnitude. */
+function guessedKind(key: string, value: number): DefinitionKind {
   const k = key.toLowerCase();
   if (/percentage|percent|factor|tarief_perc|_pct/.test(k)) return 'percentage';
   if (/bedrag|drempel|inkomen|premie|grens|max|min|norm|kop|toeslag|vermogen|huur|kosten|tarief|vrijstelling|franchise|uitkering/.test(k) && Number.isInteger(value) && Math.abs(value) >= 100) {

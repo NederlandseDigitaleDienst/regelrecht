@@ -4,19 +4,16 @@
 //! of T4 that keeps an amount out of a `number` output.
 //!
 //! The tables are in [`crate::signatures`]; this module asks them, and says
-//! what a declaration and a literal are measured in. Beside the measure it
-//! carries the unit RFC-023's pass saw ([`crate::units`]): where that pass
-//! refused operands whose measure this one does not know, its refusal
-//! stands, in its own words.
+//! what a declaration and a literal are measured in. Where an operation gives
+//! a number whose measure is not known, it keeps the measures the rows can
+//! give, so a mismatch further up is still found.
 
 use super::precision::Shown;
-use super::{ArticleChecker, Info, Rule, Ty};
+use super::{ArticleChecker, Info, Rule, Ty, with_article};
 use crate::article::ArticleBasedLaw;
 use crate::diagnostic::{Place, Severity};
-use crate::error::EngineError;
-use crate::signatures::{self, Measure, Measures, Quantity, Unit};
+use crate::signatures::{self, Measure, Measures, Possible, Quantity, Unit};
 use crate::types::{ParameterType, Value};
-use crate::units::{self, Label};
 use regelrecht_law_model::{Definition, Number, TypeSpec};
 
 /// The largest share a ratio is likely to hold: one written above it is
@@ -46,8 +43,13 @@ pub(super) struct Measured {
     zero: bool,
     /// A number the rulework writes out above [`LARGEST_LIKELY_RATIO`].
     large: bool,
-    /// The unit RFC-023's pass saw.
-    label: Option<Label>,
+    /// The measures the number can have, where an operation gave it and
+    /// they are not all of them: days times a field of a record is in days
+    /// or an amount. Where `measure` is known it is the only one.
+    among: Option<Possible>,
+    /// The result of an operation U1 refused, or of one over such a result.
+    /// Nothing is claimed about it, so the one mistake is found once.
+    refused: bool,
     /// What the expression shows about its decimals (rule P1).
     pub(super) shown: Shown,
 }
@@ -62,7 +64,8 @@ impl Measured {
             measure: Some(Measure::Plain),
             zero: number.is_zero(),
             large: number > Number::from(LARGEST_LIKELY_RATIO),
-            label: None,
+            among: None,
+            refused: false,
             shown: Shown::literal(value),
         }
     }
@@ -86,8 +89,8 @@ impl Measured {
         Measured::of(Some(Measure::Plain))
     }
 
-    /// A field that declares `ty` and may declare a unit: an input or an
-    /// output. From a released schema `eurocent` on an `amount` says nothing
+    /// A field that declares `ty` and may declare a unit: an input, an
+    /// output or a parameter. From a released schema `eurocent` on an `amount` says nothing
     /// more, `eurocent` on a `number` makes it an amount, and `euro` is no
     /// measure ([`ArticleChecker::check_declared_units`] reports it).
     pub(super) fn declared(ty: ParameterType, type_spec: Option<&TypeSpec>) -> Measured {
@@ -101,30 +104,16 @@ impl Measured {
             (ParameterType::Number, Some(unit)) => Unit::parse(unit).map(Measure::Unit),
             _ => None,
         };
-        Measured {
-            measure,
-            label: Label::parse(unit),
-            ..Measured::default()
-        }
-    }
-
-    /// A parameter, which declares a unit as an input does. RFC-023's pass
-    /// did not see that unit, so a mismatch with it is one only RFC-055
-    /// finds.
-    pub(super) fn parameter(ty: ParameterType, type_spec: Option<&TypeSpec>) -> Measured {
-        Measured {
-            label: None,
-            ..Measured::declared(ty, type_spec)
-        }
+        Measured::of(measure)
     }
 
     /// An open term, which may declare `type_spec` since schema v0.9.0. One
-    /// that declares a unit is measured as a parameter is. Without a unit an
+    /// that declares a unit is measured as an input is. Without a unit an
     /// `amount` is one, and of a `number` the unit is not known, so units
     /// are not compared (RFC-055, "Where a value meets a declaration").
     pub(super) fn open_term(ty: ParameterType, type_spec: Option<&TypeSpec>) -> Measured {
         if type_spec.is_some_and(|spec| spec.unit.is_some()) {
-            return Measured::parameter(ty, type_spec);
+            return Measured::declared(ty, type_spec);
         }
         Measured {
             measure: (ty == ParameterType::Amount).then_some(Measure::Amount),
@@ -158,20 +147,23 @@ impl Measured {
         }
     }
 
-    /// A field of the record this stands for. Nothing declares its measure;
-    /// RFC-023's pass read the unit of the record for it.
-    pub(super) fn field(self) -> Measured {
-        Measured {
-            label: self.label,
-            ..Measured::default()
+    /// What the number can be measured in, where that is known: its
+    /// measure, or the ones an operation can have given it. Empty for a
+    /// number nothing is known of.
+    fn can_be(self) -> Vec<Measure> {
+        match self.among {
+            Some(among) => among.iter().collect(),
+            None => self.measure.into_iter().collect(),
         }
     }
 
     fn quantity(self) -> Quantity {
-        if self.zero {
-            Quantity::zero()
-        } else {
-            Quantity::of(self.measure)
+        match self.among {
+            _ if self.zero => Quantity::zero(),
+            // What an operation gave: one of these, which is `measure`
+            // where that is known.
+            Some(among) => Quantity::among(among),
+            None => Quantity::of(self.measure),
         }
     }
 
@@ -189,6 +181,12 @@ fn phrase(measure: Measure) -> String {
         Measure::Unit(unit) => format!("in {}", unit.name()),
         Measure::Plain => "a plain number".to_string(),
     }
+}
+
+/// Measures a number can be, in a sentence: `an amount or in days`.
+fn phrases(measures: &[Measure]) -> String {
+    let each: Vec<String> = measures.iter().copied().map(phrase).collect();
+    each.join(" or ")
 }
 
 /// The declared output a value is assigned to (T4, U1).
@@ -231,57 +229,13 @@ impl Target {
     }
 }
 
-/// The message of the engine's `UnitMismatch` for two units RFC-023's pass
-/// refused to combine.
-fn clash_message(name: &str, clash: units::Clash) -> String {
-    EngineError::UnitMismatch {
-        operation: name.to_string(),
-        left: clash.left.name().to_string(),
-        right: clash.right.name().to_string(),
-    }
-    .to_string()
-}
-
-/// The message for operands RFC-023's pass refused with `clash`, or `None`
-/// where RFC-055 takes those operands on purpose. The old pass held only the
-/// operands with a declared unit against each other, so only those are named.
-fn old_refusal(
-    rule: Measures,
-    name: &str,
-    operands: &[&Info],
-    clash: units::Clash,
-) -> Option<String> {
-    let declared: Vec<&Info> = operands
-        .iter()
-        .copied()
-        .filter(|operand| operand.measured.label.is_some())
-        .collect();
-    let quantities: Vec<Quantity> = declared
-        .iter()
-        .map(|operand| operand.measured.quantity())
-        .collect();
-    match signatures::measured(rule, name, &quantities) {
-        Err(mismatch) => Some(format!("{mismatch}{}", measures_of(&declared))),
-        // The tables take them. That is RFC-055's decision where it knows
-        // what each is measured in; where it does not (a number in `euro`,
-        // the result of an operation that was refused), the old refusal
-        // stands.
-        Ok(_) => declared
-            .iter()
-            .any(|operand| operand.measured.measure.is_none())
-            .then(|| clash_message(name, clash)),
-    }
-}
-
 impl ArticleChecker<'_, '_> {
     /// U1 for the numbers of an operation: `operands` held against `rule`,
     /// where `name` is how a message names the operation. What comes back
     /// is what the result is measured in.
     ///
     /// Operands of which one is known to be no number are not held against
-    /// the tables: they are T6's, and have no measure. RFC-023's pass looked at
-    /// declared units only, whatever the types beside them, so its refusal
-    /// stands beside a non-number too.
+    /// the tables: they are T6's, and have no measure.
     pub(super) fn measure(
         &mut self,
         rule: Option<Measures>,
@@ -291,37 +245,27 @@ impl ArticleChecker<'_, '_> {
         let Some(rule) = rule else {
             return Measured::default();
         };
-        let labelled = units::labelled(rule, operands.iter().map(|o| o.measured.label));
         if !matches!(rule, Measures::Gives(_))
             && operands
                 .iter()
                 .any(|operand| operand.ty.is_some_and(|ty| !ty.is_numeric()))
         {
-            if let Err(clash) = labelled
-                && let Some(message) = old_refusal(rule, name, operands, clash)
-            {
-                self.report(Rule::U1, message);
-            }
             return Measured::default();
+        }
+        let refused = Measured {
+            refused: true,
+            ..Measured::default()
+        };
+        if operands.iter().any(|operand| operand.measured.refused) {
+            return refused;
         }
         let quantities: Vec<Quantity> = operands
             .iter()
             .map(|operand| operand.measured.quantity())
             .collect();
-        let label = labelled.ok().flatten();
-        match signatures::measured(rule, name, &quantities) {
-            Ok(measure) => {
-                // The tables take these operands. Where the old pass refused
-                // them, that is RFC-055's decision when it knows what each
-                // is measured in (a daily amount times a number of days).
-                // Where it does not (the result of an operation it refused
-                // itself, a number in `euro`), the old refusal stands.
-                if let Err(clash) = labelled
-                    && let Some(message) = old_refusal(rule, name, operands, clash)
-                {
-                    self.report(Rule::U1, message);
-                    return Measured::default();
-                }
+        match signatures::possible(rule, name, &quantities) {
+            Ok(possible) => {
+                let measure = possible.known();
                 // The percentage of a `PERCENTAGE_OF` is read in `percentage`
                 // whatever `of` is, so a large one beside a ratio is no ratio.
                 if measure == Some(Measure::Unit(Unit::Ratio)) && rule != Measures::PercentageOf {
@@ -329,22 +273,12 @@ impl ArticleChecker<'_, '_> {
                 }
                 Measured {
                     measure,
-                    label,
+                    // Every measure is no claim at all.
+                    among: (!possible.is_any()).then_some(possible),
                     ..Measured::default()
                 }
             }
             Err(mismatch) => {
-                // A refusal names the units the old pass refused, which are
-                // not always the first two the tables refuse: in `ADD [$c,
-                // 100, $d]` that is the days beside the amount, not the
-                // literal.
-                if let Err(clash) = labelled
-                    && let Some(message) = old_refusal(rule, name, operands, clash)
-                {
-                    self.report(Rule::U1, message);
-                    // The old pass gave no unit to what it refused.
-                    return Measured::default();
-                }
                 let has = |measure: Measure| {
                     operands
                         .iter()
@@ -360,13 +294,7 @@ impl ArticleChecker<'_, '_> {
                 };
                 let message = format!("{mismatch}{}{hint}", measures_of(operands));
                 self.report(Rule::U1, message);
-                // No measure is claimed for the result. It keeps the unit
-                // the old pass gave it, so what that pass refused further up
-                // is still found.
-                Measured {
-                    label,
-                    ..Measured::default()
-                }
+                refused
             }
         }
     }
@@ -395,30 +323,55 @@ impl ArticleChecker<'_, '_> {
     }
 
     /// U1 for one count of `DATE_ADD`: a plain number, or a number in the
-    /// unit of its name.
+    /// unit of its name. A count that can be one of several measures is
+    /// refused when none of them fits.
     pub(super) fn count(&mut self, name: &str, part: Unit, count: &Info) {
-        let Some(measure) = count.measured.measure else {
+        let can_be = count.measured.can_be();
+        if can_be.is_empty()
+            || can_be
+                .iter()
+                .any(|measure| signatures::count_fits(part, *measure))
+        {
             return;
-        };
-        if !signatures::count_fits(part, measure) {
-            self.report(
-                Rule::U1,
-                format!(
-                    "{name} '{part}' takes a plain number or a number in {part}, and {} is {}",
-                    count.describe,
-                    phrase(measure),
-                    part = part.name()
-                ),
-            );
         }
+        self.report(
+            Rule::U1,
+            format!(
+                "{name} '{part}' takes a plain number or a number in {part}, and {} is {}",
+                count.describe,
+                phrases(&can_be),
+                part = part.name()
+            ),
+        );
     }
 
     /// T4 and U1 for the measure of a value assigned to an output that
     /// declares `target`: an `amount` output takes an amount or a plain
     /// number, an output in a unit a number in that unit or a plain number,
-    /// and an output whose value has a unit declares it.
+    /// and an output whose value has a unit declares it. A value that can
+    /// be one of several measures is refused when the output takes none of
+    /// them.
     pub(super) fn stored(&mut self, target: Target, value: &Info) {
-        let (Some(field), Some(measure)) = (target.measure, value.measured.measure) else {
+        let Some(field) = target.measure else {
+            return;
+        };
+        let Some(measure) = value.measured.measure else {
+            let can_be = value.measured.can_be();
+            if !can_be.is_empty()
+                && !can_be
+                    .iter()
+                    .any(|measure| signatures::field_admits(field, *measure))
+            {
+                self.report(
+                    Rule::U1,
+                    format!(
+                        "output is {} but {} is {}",
+                        phrase(field),
+                        value.describe,
+                        phrases(&can_be)
+                    ),
+                );
+            }
             return;
         };
         if field == Measure::Unit(Unit::Ratio) && value.measured.is_large_plain() {
@@ -457,29 +410,61 @@ impl ArticleChecker<'_, '_> {
         }
     }
 
-    /// U1 and U2 at the declarations of the article: the unit `euro`, which
-    /// RFC-055 drops, and a definition in `ratio` that holds more than
-    /// [`LARGEST_LIKELY_RATIO`].
+    /// U1 and U2 at the declarations of the article (its inputs, outputs,
+    /// parameters, open terms and definitions): the unit `euro`, which
+    /// RFC-055 drops, a unit on a field that is no number, which nothing
+    /// reads, a unit on an open term that is an amount, which schema v0.9.0
+    /// does not have ([`UnitOn`]), and a definition in `ratio` that holds more than
+    /// [`LARGEST_LIKELY_RATIO`]. They hold on every schema version.
     pub(super) fn check_declared_units(&mut self) {
-        let unit_of = |spec: Option<&TypeSpec>| spec.and_then(|spec| spec.unit.clone());
-        let mut declared: Vec<(Place, Option<String>)> = Vec::new();
+        let mut declared: Vec<Declared> = Vec::new();
         for input in self.article.get_inputs() {
             let place = Place::Input {
                 name: input.name.clone(),
             };
-            declared.push((place, unit_of(input.type_spec.as_ref())));
+            let ty = Some(Ty::of(input.input_type));
+            declared.push(Declared::of(
+                place,
+                ty,
+                input.type_spec.as_ref(),
+                UnitOn::Field,
+            ));
         }
         for output in self.article.get_outputs() {
             let place = Place::Output {
                 name: output.name.clone(),
             };
-            declared.push((place, unit_of(output.type_spec.as_ref())));
+            let ty = Some(Ty::of(output.output_type));
+            declared.push(Declared::of(
+                place,
+                ty,
+                output.type_spec.as_ref(),
+                UnitOn::Field,
+            ));
         }
         for parameter in self.article.get_parameters() {
             let place = Place::Parameter {
                 name: parameter.name.clone(),
             };
-            declared.push((place, unit_of(parameter.type_spec.as_ref())));
+            let ty = Some(Ty::of(parameter.param_type));
+            declared.push(Declared::of(
+                place,
+                ty,
+                parameter.type_spec.as_ref(),
+                UnitOn::Field,
+            ));
+        }
+        for term in self.article.get_open_terms().into_iter().flatten() {
+            let place = Place::OpenTerm {
+                name: term.id.clone(),
+            };
+            let ty = Some(Ty::of(term.term_type));
+            declared.push(Declared::of(
+                place,
+                ty,
+                term.type_spec.as_ref(),
+                UnitOn::SinceV0_9_0,
+            ));
         }
         let mut large_ratios: Vec<String> = Vec::new();
         if let Some(definitions) = self.article.get_definitions() {
@@ -487,28 +472,115 @@ impl ArticleChecker<'_, '_> {
             names.sort();
             for name in names {
                 let definition = &definitions[name];
-                let place = Place::Definition { name: name.clone() };
-                declared.push((place, definition.unit().map(str::to_string)));
+                // A definition is what it declares, and without a type what
+                // the value it holds is.
+                let ty = match definition {
+                    Definition::Structured {
+                        def_type: Some(declared),
+                        ..
+                    } => Some(Ty::of(*declared)),
+                    _ => Ty::of_literal(definition.value()),
+                };
+                declared.push(Declared {
+                    place: Place::Definition { name: name.clone() },
+                    ty,
+                    unit: definition.unit().map(str::to_string),
+                    on: UnitOn::Field,
+                });
                 let measured = Measured::definition(definition);
                 if measured.large && measured.measure == Some(Measure::Unit(Unit::Ratio)) {
                     large_ratios.push(name.clone());
                 }
             }
         }
-        for (place, unit) in declared {
-            if unit.as_deref() == Some(EURO) {
-                self.location = place;
-                self.report(
-                    Rule::U1,
-                    "the unit euro is not read: money is the type amount, counted in eurocents; \
-                     declare type amount and write the value times 100"
-                        .to_string(),
-                );
-            }
+        for declaration in declared {
+            let Some(unit) = declaration.unit else {
+                continue;
+            };
+            let Some(message) = unit_not_read(declaration.ty, &unit, declaration.on) else {
+                continue;
+            };
+            let place = declaration.place;
+            self.location = place;
+            self.report(Rule::U1, message);
         }
         for name in large_ratios {
             self.location = Place::Definition { name: name.clone() };
             self.warn_of_large_ratio(&format!("definition '{name}'"));
+        }
+    }
+}
+
+/// Which declaration a unit is written on, which decides the types that
+/// may carry one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum UnitOn {
+    /// An input, output, parameter or definition, also an input of a
+    /// projection's step: a released schema before v0.9.0 let an `amount`
+    /// carry a unit that says nothing, and those files still load.
+    Field,
+    /// An open term or a property of a projection's state. They take a
+    /// `type_spec` from schema v0.9.0 only, which has a unit on a `number`
+    /// alone.
+    SinceV0_9_0,
+}
+
+/// What load says of the unit `unit` on a declaration of type `ty`, or
+/// `None` when the unit is read: `euro` never is, and another unit is read
+/// on a number, and on a field also on an amount ([`UnitOn`]). `ty` is
+/// `None` where nothing says the type (a definition that holds `null`).
+fn unit_not_read(ty: Option<Ty>, unit: &str, on: UnitOn) -> Option<String> {
+    if unit == EURO {
+        return Some(
+            "the unit euro is not read: money is the type amount, counted in eurocents; \
+             declare type amount and write the value times 100"
+                .to_string(),
+        );
+    }
+    let ty = ty?;
+    let read = match on {
+        UnitOn::Field => ty.is_numeric(),
+        UnitOn::SinceV0_9_0 => ty == Ty::Number,
+    };
+    (!read).then(|| {
+        format!(
+            "the unit {unit} is not read on {}: only a number has a unit; drop the unit, or \
+             declare type number when the field holds a number in {unit}",
+            with_article(ty)
+        )
+    })
+}
+
+/// [`unit_not_read`] for a declaration the article checker does not walk: a
+/// property of a projection's state, or an input of one of its steps. The
+/// loader refuses those itself.
+pub(crate) fn unread_unit(
+    ty: ParameterType,
+    type_spec: Option<&TypeSpec>,
+    on: UnitOn,
+) -> Option<String> {
+    let unit = type_spec.and_then(|spec| spec.unit.as_deref())?;
+    unit_not_read(Some(Ty::of(ty)), unit, on)
+}
+
+/// A unit as a declaration of the article gives it: where, on what type, and
+/// which unit, if any.
+struct Declared {
+    place: Place,
+    /// The type of the field, or `None` where nothing says (a definition
+    /// that holds `null`).
+    ty: Option<Ty>,
+    unit: Option<String>,
+    on: UnitOn,
+}
+
+impl Declared {
+    fn of(place: Place, ty: Option<Ty>, type_spec: Option<&TypeSpec>, on: UnitOn) -> Declared {
+        Declared {
+            place,
+            ty,
+            unit: type_spec.and_then(|spec| spec.unit.clone()),
+            on,
         }
     }
 }
@@ -593,14 +665,16 @@ impl ArticleChecker<'_, '_> {
     }
 }
 
-/// What each operand whose measure is known is measured in, for the end of a
-/// message: `: 'toeslag' is an amount, 'termijn' is in days`.
+/// What each operand is measured in, where that is known, for the end of a
+/// message: `: 'toeslag' is an amount, 'termijn' is in days`. Of the result
+/// of an operation it may be known only what it can be: `the MULTIPLY is an
+/// amount or in days`.
 fn measures_of(operands: &[&Info]) -> String {
     let known: Vec<String> = operands
         .iter()
         .filter_map(|operand| {
-            let measure = operand.measured.measure?;
-            Some(format!("{} is {}", operand.describe, phrase(measure)))
+            let can_be = operand.measured.can_be();
+            (!can_be.is_empty()).then(|| format!("{} is {}", operand.describe, phrases(&can_be)))
         })
         .collect();
     if known.is_empty() {
@@ -616,12 +690,12 @@ mod tests {
     use super::super::tests::{check, check_defined, rules};
     use super::super::{Finding, Rule, check_law};
     use crate::article::{ArticleBasedLaw, LawLoad};
+    use crate::diagnostic::Place;
     use crate::diagnostic::Severity;
 
     /// A number of every measure, a date, a record and a string, around one
     /// action for the output `x`, which is declared as `output` says: a type, and a
-    /// unit after a space (`number days`). `toeslag`, `dagen`, `maanden`,
-    /// `aandeel` and `procent` declare a unit RFC-023 read as well.
+    /// unit after a space (`number days`).
     fn execution(output: &str, action: &str) -> String {
         let declared = match output.split_once(' ') {
             Some((ty, unit)) => format!("{ty}\n    type_spec:\n      unit: {unit}"),
@@ -681,11 +755,6 @@ input:
   - name: tekst
     type: string
     source: {{}}
-  - name: periode
-    type: object
-    type_spec:
-      unit: days
-    source: {{}}
 output:
   - name: x
     type: {declared}
@@ -743,7 +812,7 @@ actions:
         assert!(finding.refuses(), "{action}");
     }
 
-    /// As [`only`], for a finding RFC-023's pass made too: it refuses.
+    /// As [`only`], for a finding of U1: it refuses.
     fn refused(output: &str, action: &str, needle: &str) {
         let finding = only(output, action, Rule::U1, needle);
         assert!(finding.refuses(), "{action}");
@@ -804,20 +873,6 @@ actions:
     }
 
     #[test]
-    fn u1_a_field_of_a_record_has_the_unit_rfc_023_read_for_it() {
-        // Nothing declares what a field is measured in, so it fits beside
-        // any number. The old pass read the unit of the record for it and
-        // refused it beside another one.
-        assert_clean("number days", &values("ADD", &["$rij.duur", "$dagen"]));
-        assert_clean("number days", &values("ADD", &["$periode.duur", "$dagen"]));
-        refused(
-            "amount",
-            &values("ADD", &["$toeslag", "$periode.duur"]),
-            "Unit mismatch in ADD: cannot combine eurocent and days",
-        );
-    }
-
-    #[test]
     fn what_an_operation_gives_is_an_amount_or_a_number_by_its_measure() {
         // The message of T6 says of each operand what it is.
         let beside_text = |number: &str| {
@@ -872,8 +927,7 @@ actions:
     }
 
     #[test]
-    fn u1_what_the_unit_pass_of_rfc_023_refused_still_refuses() {
-        // Two declared units that differ, wherever they meet.
+    fn u1_two_declared_units_that_differ_refuse_wherever_they_meet() {
         refused(
             "amount",
             &values("ADD", &["$toeslag", "$dagen"]),
@@ -904,48 +958,91 @@ actions:
             &values("DIVIDE", &["$dagen", "$toeslag"]),
             "Unit mismatch in DIVIDE: cannot combine days and amount",
         );
-        // Nested, the old pass carried the unit up past a plain literal.
+        // Nested, the measure of the product goes up to the sum.
         let nested = "    value:\n      operation: ADD\n      values:\n        - operation: MULTIPLY\n          values:\n            - $toeslag\n            - 2\n        - $dagen\n";
         refused("amount", nested, "cannot combine amount and days");
-        // It held the declared units against each other whatever stood
-        // beside them, so a string among the outcomes of an IF does not
-        // take its refusal away.
-        let outcomes = "    value:\n      operation: IF\n      cases:\n        - when: {operation: GREATER_THAN, subject: $aantal, value: 1}\n          then: $dagen\n        - when: {operation: GREATER_THAN, subject: $aantal, value: 0}\n          then: $toeslag\n      default: $tekst\n";
-        let findings = found("amount", outcomes);
-        // The mismatch among the outcomes is refused once, not once per
-        // outcome; the U1 of the days against the amount output is another.
-        let among_outcomes: Vec<&Finding> = findings
-            .iter()
-            .filter(|finding| {
-                finding.rule == Rule::U1
-                    && finding
-                        .message
-                        .contains("Unit mismatch in IF: cannot combine days and amount")
-            })
-            .collect();
-        assert_eq!(among_outcomes.len(), 1, "{findings:#?}");
-        assert!(among_outcomes[0].refuses(), "{findings:#?}");
     }
 
     #[test]
-    fn u1_a_refusal_names_the_units_that_refuse() {
-        // The days beside the amount are named, not the literal between them.
+    fn u1_a_string_among_the_outcomes_of_an_if_is_for_t6() {
+        // Operands of which one is no number are not held against the
+        // tables: the string among the outcomes is T6's, and it refuses.
+        let outcomes = "    value:\n      operation: IF\n      cases:\n        - when: {operation: GREATER_THAN, subject: $aantal, value: 1}\n          then: $dagen\n        - when: {operation: GREATER_THAN, subject: $aantal, value: 0}\n          then: $toeslag\n      default: $tekst\n";
+        let findings = found("amount", outcomes);
+        assert!(
+            findings
+                .iter()
+                .all(|finding| !finding.message.contains("Unit mismatch")),
+            "{findings:#?}"
+        );
+        assert!(
+            findings
+                .iter()
+                .any(|finding| finding.rule == Rule::T6 && finding.refuses()),
+            "{findings:#?}"
+        );
+    }
+
+    #[test]
+    fn u1_a_refusal_names_the_first_operand_that_fits_no_row() {
+        // The literal beside the amount is refused before the days are.
         let finding = only(
             "amount",
             &values("ADD", &["$toeslag", "100", "$dagen"]),
             Rule::U1,
-            "Unit mismatch in ADD: cannot combine amount and days: 'toeslag' is an amount, \
-             'dagen' is in days",
+            "Unit mismatch in ADD: cannot combine amount and plain number: 'toeslag' is an \
+             amount, the literal is a plain number, 'dagen' is in days",
         );
         assert!(finding.refuses());
-        assert!(!finding.message.contains("literal"), "{}", finding.message);
     }
 
     #[test]
-    fn u1_dividing_amounts_and_an_amount_by_a_duration_load_where_rfc_023_refused() {
-        // RFC-023 made a ratio of an amount divided by an amount and refused
-        // it beside days or a percentage. By the tables of RFC-055 it is a
-        // plain number, which is read in the unit beside it.
+    fn u1_a_product_of_unknown_measure_is_one_of_what_the_table_gives() {
+        let nested = |outer: &str, inner: &str, operand: &str, beside: &str| {
+            format!(
+                "    value:\n      operation: {outer}\n      values:\n        - operation: {inner}\n          values:\n            - $dagen\n            - {operand}\n        - {beside}\n"
+            )
+        };
+        // Days times a field of a record are in days, or an amount when the
+        // field is one. Neither adds to months.
+        refused(
+            "number months",
+            &nested("ADD", "MULTIPLY", "$rij.factor", "$maanden"),
+            "Unit mismatch in ADD: cannot combine number and months: the MULTIPLY is an amount \
+             or in days, 'maanden' is in months",
+        );
+        // Both add to what they can be, and the sum is then that.
+        assert_clean(
+            "number days",
+            &nested("ADD", "MULTIPLY", "$rij.factor", "$dagen"),
+        );
+        assert_clean(
+            "amount",
+            &nested("ADD", "MULTIPLY", "$rij.factor", "$bedrag"),
+        );
+        // Rounded, the product is still one of the two.
+        let rounded = "    value:\n      operation: ADD\n      values:\n        - operation: ROUND\n          precision: 0\n          value:\n            operation: MULTIPLY\n            values:\n              - $dagen\n              - $rij.factor\n        - $maanden\n";
+        refused(
+            "number months",
+            rounded,
+            "the ROUND is an amount or in days",
+        );
+        // Days divided by such a field are in days or plain: how many times
+        // the one fits in the other. A plain number adds to months, so the
+        // tables take the sum.
+        assert_clean(
+            "number months",
+            &nested("ADD", "DIVIDE", "$rij.factor", "$maanden"),
+        );
+        // A product of two fields may be anything, and claims nothing.
+        let unknown = "    value:\n      operation: ADD\n      values:\n        - operation: MULTIPLY\n          values:\n            - $rij.a\n            - $rij.b\n        - $maanden\n";
+        assert_clean("number months", unknown);
+    }
+
+    #[test]
+    fn u1_an_amount_divided_by_an_amount_is_plain_and_by_a_duration_an_amount() {
+        // An amount divided by an amount is a plain number, which is read in
+        // the unit beside it.
         let share = "        - operation: DIVIDE\n          values:\n            - $toeslag\n            - $toeslag\n";
         let added = |unit: &str| {
             format!("    value:\n      operation: ADD\n      values:\n{share}        - {unit}\n")
@@ -959,22 +1056,66 @@ actions:
     }
 
     #[test]
-    fn u1_a_mismatch_under_a_mismatch_rfc_023_accepted_is_still_found() {
-        // RFC-055 refuses the product, the old pass did not and gave it the
-        // unit of the amount; the sum it then refused is refused still.
+    fn u1_what_a_refused_operation_gives_has_no_measure() {
+        // The product is refused. What stands beside it is then held
+        // against nothing, so the one mistake gives one finding.
+        // Were the product an amount, the days beside it would be a second
+        // finding; were the sum then in days, the output would be a third.
         let action = "    value:\n      operation: ADD\n      values:\n        - operation: MULTIPLY\n          values:\n            - $toeslag\n            - $procent\n        - $dagen\n";
-        let findings = found("amount", action);
-        assert_eq!(rules(&findings), vec![Rule::U1, Rule::U1], "{findings:#?}");
-        assert_eq!(findings[0].severity, Severity::Error);
-        assert!(findings[0].message.contains("Unit mismatch in MULTIPLY"));
-        assert_eq!(findings[1].severity, Severity::Error);
-        assert!(
-            findings[1]
-                .message
-                .contains("Unit mismatch in ADD: cannot combine eurocent and days"),
-            "{}",
-            findings[1].message
+        refused("amount", action, "Unit mismatch in MULTIPLY");
+        refused("number months", action, "Unit mismatch in MULTIPLY");
+    }
+
+    /// Days times, or divided by, a field of a record, as the value of the
+    /// action or under `key` in an operation.
+    fn scaled(operation: &str, indent: &str) -> String {
+        format!(
+            "operation: {operation}\n{indent}values:\n{indent}  - $dagen\n{indent}  - $rij.factor\n"
+        )
+    }
+
+    #[test]
+    fn u1_an_output_takes_a_value_that_can_be_what_it_declares() {
+        let assigned =
+            |operation: &str| format!("    value:\n      {}", scaled(operation, "      "));
+        // Days or an amount: no months, and no plain number.
+        refused(
+            "number months",
+            &assigned("MULTIPLY"),
+            "output is in months but the MULTIPLY is an amount or in days",
         );
+        refused(
+            "number",
+            &assigned("MULTIPLY"),
+            "output is a plain number but the MULTIPLY is an amount or in days",
+        );
+        // It can be what these outputs declare.
+        assert_clean("number days", &assigned("MULTIPLY"));
+        assert_clean("amount", &assigned("MULTIPLY"));
+        // Days or plain: a plain number goes into any output.
+        for output in ["number months", "number days", "number", "amount"] {
+            assert_clean(output, &assigned("DIVIDE"));
+        }
+    }
+
+    #[test]
+    fn u1_a_count_of_date_add_can_be_plain_or_in_the_unit_of_its_name() {
+        let added = |part: &str, operation: &str| {
+            format!(
+                "    value:\n      operation: DATE_ADD\n      date: $datum\n      {part}:\n        {}",
+                scaled(operation, "        ")
+            )
+        };
+        refused(
+            "date",
+            &added("months", "MULTIPLY"),
+            "DATE_ADD 'months' takes a plain number or a number in months, and the MULTIPLY is \
+             an amount or in days",
+        );
+        assert_clean("date", &added("days", "MULTIPLY"));
+        // Days divided by the field may be a plain count.
+        assert_clean("date", &added("months", "DIVIDE"));
+        assert_clean("date", &added("days", "DIVIDE"));
     }
 
     #[test]
@@ -987,17 +1128,16 @@ actions:
             "number percentage",
             &values("MULTIPLY", &["$procent", "$aantal"]),
         );
-        // A daily amount times a number of days, which RFC-023 refused.
+        // A daily amount times a number of days.
         assert_clean("amount", &values("MULTIPLY", &["$toeslag", "$dagen"]));
-        // A percentage of an amount is no product: RFC-023 accepted it.
+        // A percentage of an amount is no product.
         refused_under(
             "amount",
             &values("MULTIPLY", &["$toeslag", "$procent"]),
             Rule::U1,
             "Unit mismatch in MULTIPLY: cannot combine amount and percentage",
         );
-        // One product pairs an amount with one duration; two durations
-        // RFC-023 refused as well.
+        // One product pairs an amount with one duration.
         refused(
             "amount",
             &values("MULTIPLY", &["$bedrag", "$dagen", "$dagen"]),
@@ -1105,7 +1245,7 @@ actions:
         assert_clean("number", &values("DIVIDE", &["$bedrag", "$toeslag"]));
         assert_clean("number ratio", &values("DIVIDE", &["$bedrag", "$toeslag"]));
         assert_clean("number", &values("DIVIDE", &["$dagen", "$dagen"]));
-        // One dimension, two units: RFC-023 called it a ratio.
+        // One dimension, two units.
         refused_under(
             "number",
             &values("DIVIDE", &["$maanden", "$dagen"]),
@@ -1436,28 +1576,222 @@ actions:
         };
         let law = |unit: &str| law_of("number", unit);
         assert!(check(&law("eurocent")).is_empty());
-        // The old pass refused euro beside eurocent, and so does this one.
-        let findings = check(&law("euro"));
-        assert_eq!(rules(&findings), vec![Rule::U1, Rule::U1], "{findings:#?}");
-        assert_eq!(findings[0].location.to_string(), "input 'prijs'");
-        assert!(findings[0].message.contains("the unit euro is not read"));
-        assert!(findings[0].refuses());
+        // A number in `euro` is refused where it is declared. It has no
+        // measure, so the sum it stands in is held against nothing.
+        for ty in ["number", "amount"] {
+            let findings = check(&law_of(ty, "euro"));
+            assert_eq!(rules(&findings), vec![Rule::U1], "{findings:#?}");
+            assert_eq!(findings[0].location.to_string(), "input 'prijs'");
+            assert!(findings[0].message.contains("the unit euro is not read"));
+            assert!(findings[0].refuses());
+        }
+    }
+
+    /// A law with one declaration of `ty` in the unit `days`, as an input,
+    /// an output, a parameter or a definition, and nothing that reads it.
+    fn declaring(place: &str, ty: &str) -> Vec<Finding> {
+        let field = format!("  - name: veld\n    type: {ty}\n    type_spec:\n      unit: days\n");
+        let rest =
+            "output:\n  - name: x\n    type: number\nactions:\n  - output: x\n    value: 1\n";
+        match place {
+            "input" => check(&format!("input:\n{field}    source: {{}}\n{rest}")),
+            "parameter" => check(&format!("parameters:\n{field}{rest}")),
+            "output" => check(&format!(
+                "input:\n  - name: bron\n    type: {ty}\n    source: {{}}\noutput:\n{field}actions:\n  - output: veld\n    value: $bron\n"
+            )),
+            _ => panic!("no declaration of {place}"),
+        }
+    }
+
+    #[test]
+    fn u1_a_unit_on_a_field_that_is_no_number_is_refused() {
+        for place in ["input", "output", "parameter"] {
+            for (ty, named) in [
+                ("string", "a string"),
+                ("object", "an object"),
+                ("array", "an array"),
+                ("date", "a date"),
+                ("boolean", "a boolean"),
+            ] {
+                let findings = declaring(place, ty);
+                assert_eq!(
+                    rules(&findings),
+                    vec![Rule::U1],
+                    "{place} {ty} {findings:#?}"
+                );
+                assert_eq!(findings[0].location.to_string(), format!("{place} 'veld'"));
+                assert_eq!(
+                    findings[0].message,
+                    format!(
+                        "the unit days is not read on {named}: only a number has a unit; drop \
+                         the unit, or declare type number when the field holds a number in days"
+                    )
+                );
+                assert!(findings[0].refuses());
+            }
+            // A number has a unit, and an amount of a released schema may
+            // carry one that says nothing.
+            for ty in ["number", "amount"] {
+                let findings = declaring(place, ty);
+                assert!(
+                    findings
+                        .iter()
+                        .all(|finding| !finding.message.contains("not read")),
+                    "{place} {ty} {findings:#?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn u1_a_unit_on_an_open_term_that_is_no_number_is_refused() {
+        let alone = |term: &str| super::super::check_law_alone(&delegating(term));
+        for (ty, named) in [
+            ("string", "a string"),
+            ("object", "an object"),
+            ("array", "an array"),
+            ("date", "a date"),
+            ("boolean", "a boolean"),
+        ] {
+            let findings: Vec<Finding> = alone(&format!("type: {ty}\ntype_spec:\n  unit: days"))
+                .into_iter()
+                .filter(|finding| finding.location.to_string() == "open term 'tarief'")
+                .collect();
+            assert_eq!(rules(&findings), vec![Rule::U1], "{ty} {findings:#?}");
+            assert_eq!(
+                findings[0].location,
+                Place::OpenTerm {
+                    name: "tarief".to_string()
+                }
+            );
+            assert_eq!(
+                findings[0].message,
+                format!(
+                    "the unit days is not read on {named}: only a number has a unit; drop the \
+                     unit, or declare type number when the field holds a number in days"
+                )
+            );
+            assert!(findings[0].refuses());
+        }
+        // A term that is no number is not refused for its precision, and a
+        // number has a unit.
+        let at_the_term = |term: &str| {
+            alone(term)
+                .into_iter()
+                .filter(|finding| matches!(finding.location, Place::OpenTerm { .. }))
+                .count()
+        };
+        assert_eq!(at_the_term("type: string\ntype_spec:\n  precision: 2"), 0);
+        assert_eq!(at_the_term("type: string"), 0);
+        assert_eq!(at_the_term(IN_PERCENTAGE), 0);
+        assert_eq!(at_the_term("type: amount"), 0);
+        // A term has a `type_spec` from schema v0.9.0 only, which has no
+        // unit on an amount: not the one an earlier schema wrote on a field.
+        for unit in ["days", "eurocent"] {
+            let amount: Vec<Finding> = alone(&format!("type: amount\ntype_spec:\n  unit: {unit}"))
+                .into_iter()
+                .filter(|finding| matches!(finding.location, Place::OpenTerm { .. }))
+                .collect();
+            assert_eq!(rules(&amount), vec![Rule::U1], "{amount:#?}");
+            assert!(
+                amount[0]
+                    .message
+                    .starts_with(&format!("the unit {unit} is not read on an amount")),
+                "{}",
+                amount[0].message
+            );
+        }
+        // The unit RFC-055 drops is refused on a term as on a field.
+        let euro = alone("type: number\ntype_spec:\n  unit: euro");
         assert!(
-            findings[1]
-                .message
-                .contains("Unit mismatch in ADD: cannot combine euro and eurocent")
+            euro.iter().any(|finding| finding.rule == Rule::U1
+                && finding.location.to_string() == "open term 'tarief'"
+                && finding.message.starts_with("the unit euro is not read")),
+            "{euro:#?}"
         );
-        assert!(findings[1].refuses());
-        // On an amount `euro` says the same: a hundred times fewer than the
-        // eurocents beside it.
-        let findings = check(&law_of("amount", "euro"));
-        assert_eq!(rules(&findings), vec![Rule::U1, Rule::U1], "{findings:#?}");
+    }
+
+    /// The finding refuses the rulework where it loads, not only in the
+    /// checker.
+    #[test]
+    fn u1_a_unit_on_an_open_term_that_is_no_number_refuses_the_load() {
+        let law = |term: &str| {
+            format!(
+                r#"
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.9.0/schema/v0.9.0/schema.json
+$id: wet
+regulatory_layer: WET
+publication_date: '2025-01-01'
+articles:
+  - number: '4'
+    text: t
+    machine_readable:
+      open_terms:
+        - id: termijn
+          {term}
+      execution:
+        output:
+          - name: x
+            type: number
+        actions:
+          - output: x
+            value: 1
+"#
+            )
+        };
+        let load = |term: &str| crate::service::LawExecutionService::new().load_law(&law(term));
+        for (term, named) in [("type: string", "a string"), ("type: amount", "an amount")] {
+            let err =
+                load(&format!("{term}\n          type_spec: {{unit: days}}")).expect_err(term);
+            let why = format!("[U1] the unit days is not read on {named}");
+            let sentence = err.to_string();
+            assert!(
+                sentence.contains(&why) && sentence.contains("open term 'termijn'"),
+                "{why}: {sentence}"
+            );
+        }
+        load("type: number\n          type_spec: {unit: days}").unwrap();
+        load("type: string").unwrap();
+    }
+
+    #[test]
+    fn u1_a_unit_on_a_definition_that_holds_no_number_is_refused() {
+        let execution =
+            "output:\n  - name: x\n    type: number\nactions:\n  - output: x\n    value: 1\n";
+        let unit = "\n  type_spec:\n    unit: days\n";
+        let not_read = |definitions: &str| {
+            let findings = check_defined(definitions, execution);
+            let named: Vec<String> = findings
+                .iter()
+                .filter(|finding| finding.message.contains("is not read on"))
+                .map(|finding| format!("{}: {}", finding.location, finding.message))
+                .collect();
+            named.join("\n")
+        };
+        // By the type it declares, and without one by the value it holds.
+        let declared = not_read(&format!("NAAM:\n  value: 5\n  type: string{unit}"));
         assert!(
-            findings[1]
-                .message
-                .contains("Unit mismatch in ADD: cannot combine euro and eurocent")
+            declared.starts_with("definition 'NAAM': the unit days is not read on a string"),
+            "{declared}"
         );
-        assert!(findings[1].refuses());
+        let held = not_read(&format!("NAAM:\n  value: tekst{unit}"));
+        assert!(
+            held.starts_with("definition 'NAAM': the unit days is not read on a string"),
+            "{held}"
+        );
+        assert_eq!(not_read(&format!("DUUR:\n  value: 5{unit}")), "");
+        assert_eq!(
+            not_read(&format!("DUUR:\n  value: 5\n  type: number{unit}")),
+            ""
+        );
+    }
+
+    #[test]
+    fn u1_a_field_of_a_record_has_no_measure() {
+        // Nothing declares what a field of a record is measured in, so it
+        // fits beside any number.
+        assert_clean("number days", &values("ADD", &["$rij.duur", "$dagen"]));
+        assert_clean("amount", &values("ADD", &["$toeslag", "$rij.duur"]));
     }
 
     // -- U2 ----------------------------------------------------------------------

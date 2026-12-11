@@ -1,0 +1,1260 @@
+{
+  "combines": [
+    {
+      "measures": {
+        "rule": "alike"
+      },
+      "name": "ADD",
+      "signatures": [
+        {
+          "gives": "number",
+          "operands": {
+            "form": "any",
+            "kinds": [
+              "number"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "measures": null,
+      "name": "AND",
+      "signatures": [
+        {
+          "gives": "boolean",
+          "operands": {
+            "form": "any",
+            "kinds": [
+              "boolean"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "measures": null,
+      "name": "OR",
+      "signatures": [
+        {
+          "gives": "boolean",
+          "operands": {
+            "form": "any",
+            "kinds": [
+              "boolean"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "measures": {
+        "rule": "alike"
+      },
+      "name": "MIN",
+      "signatures": [
+        {
+          "gives": "number",
+          "operands": {
+            "form": "any",
+            "kinds": [
+              "number"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "measures": {
+        "rule": "alike"
+      },
+      "name": "MAX",
+      "signatures": [
+        {
+          "gives": "number",
+          "operands": {
+            "form": "any",
+            "kinds": [
+              "number"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "measures": {
+        "rule": "kept"
+      },
+      "name": "ONLY",
+      "signatures": [
+        {
+          "gives": "operand",
+          "operands": {
+            "form": "elements",
+            "kinds": []
+          }
+        }
+      ]
+    },
+    {
+      "measures": null,
+      "name": "DISTINCT",
+      "signatures": [
+        {
+          "gives": "array",
+          "operands": {
+            "form": "elements",
+            "kinds": []
+          }
+        }
+      ]
+    }
+  ],
+  "date_add_counts": [
+    {
+      "count": "years",
+      "takes": [
+        "years",
+        "plain number"
+      ]
+    },
+    {
+      "count": "months",
+      "takes": [
+        "months",
+        "plain number"
+      ]
+    },
+    {
+      "count": "weeks",
+      "takes": [
+        "weeks",
+        "plain number"
+      ]
+    },
+    {
+      "count": "days",
+      "takes": [
+        "days",
+        "plain number"
+      ]
+    }
+  ],
+  "date_diff_units": [
+    "years",
+    "months",
+    "days"
+  ],
+  "durations": [
+    "years",
+    "months",
+    "weeks",
+    "days"
+  ],
+  "generated": "Written by `just signature-reference` from the signature table of the engine (packages/engine/src/signatures.rs). Never edit this file by hand.",
+  "measures": [
+    "amount",
+    "years",
+    "months",
+    "weeks",
+    "days",
+    "ratio",
+    "percentage",
+    "plain number"
+  ],
+  "operations": [
+    {
+      "compat": false,
+      "measures": {
+        "rule": "compared"
+      },
+      "name": "EQUALS",
+      "signatures": [
+        {
+          "gives": "boolean",
+          "operands": {
+            "form": "alike",
+            "kinds": []
+          }
+        }
+      ]
+    },
+    {
+      "compat": false,
+      "measures": {
+        "rule": "compared"
+      },
+      "name": "GREATER_THAN",
+      "signatures": [
+        {
+          "gives": "boolean",
+          "operands": {
+            "form": "two",
+            "kinds": [
+              "number",
+              "number"
+            ]
+          }
+        },
+        {
+          "gives": "boolean",
+          "operands": {
+            "form": "two",
+            "kinds": [
+              "date",
+              "date"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "compat": false,
+      "measures": {
+        "rule": "compared"
+      },
+      "name": "LESS_THAN",
+      "signatures": [
+        {
+          "gives": "boolean",
+          "operands": {
+            "form": "two",
+            "kinds": [
+              "number",
+              "number"
+            ]
+          }
+        },
+        {
+          "gives": "boolean",
+          "operands": {
+            "form": "two",
+            "kinds": [
+              "date",
+              "date"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "compat": false,
+      "measures": {
+        "rule": "compared"
+      },
+      "name": "GREATER_THAN_OR_EQUAL",
+      "signatures": [
+        {
+          "gives": "boolean",
+          "operands": {
+            "form": "two",
+            "kinds": [
+              "number",
+              "number"
+            ]
+          }
+        },
+        {
+          "gives": "boolean",
+          "operands": {
+            "form": "two",
+            "kinds": [
+              "date",
+              "date"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "compat": false,
+      "measures": {
+        "rule": "compared"
+      },
+      "name": "LESS_THAN_OR_EQUAL",
+      "signatures": [
+        {
+          "gives": "boolean",
+          "operands": {
+            "form": "two",
+            "kinds": [
+              "number",
+              "number"
+            ]
+          }
+        },
+        {
+          "gives": "boolean",
+          "operands": {
+            "form": "two",
+            "kinds": [
+              "date",
+              "date"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "compat": false,
+      "measures": {
+        "rule": "alike"
+      },
+      "name": "ADD",
+      "signatures": [
+        {
+          "gives": "number",
+          "operands": {
+            "form": "each",
+            "kinds": [
+              "number"
+            ]
+          }
+        },
+        {
+          "gives": "string",
+          "operands": {
+            "form": "each",
+            "kinds": [
+              "string"
+            ]
+          }
+        },
+        {
+          "gives": "array",
+          "operands": {
+            "form": "each",
+            "kinds": [
+              "array"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "compat": false,
+      "measures": {
+        "rule": "alike"
+      },
+      "name": "SUBTRACT",
+      "signatures": [
+        {
+          "gives": "number",
+          "operands": {
+            "form": "each",
+            "kinds": [
+              "number"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "compat": false,
+      "measures": {
+        "rule": "product"
+      },
+      "name": "MULTIPLY",
+      "signatures": [
+        {
+          "gives": "number",
+          "operands": {
+            "form": "each",
+            "kinds": [
+              "number"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "compat": false,
+      "measures": {
+        "rule": "quotient"
+      },
+      "name": "DIVIDE",
+      "signatures": [
+        {
+          "gives": "number",
+          "operands": {
+            "form": "each",
+            "kinds": [
+              "number"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "compat": false,
+      "measures": {
+        "rule": "alike"
+      },
+      "name": "MAX",
+      "signatures": [
+        {
+          "gives": "number",
+          "operands": {
+            "form": "each",
+            "kinds": [
+              "number"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "compat": false,
+      "measures": {
+        "rule": "alike"
+      },
+      "name": "MIN",
+      "signatures": [
+        {
+          "gives": "number",
+          "operands": {
+            "form": "each",
+            "kinds": [
+              "number"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "compat": false,
+      "measures": {
+        "rule": "percentage_of"
+      },
+      "name": "PERCENTAGE_OF",
+      "signatures": [
+        {
+          "gives": "number",
+          "operands": {
+            "form": "two",
+            "kinds": [
+              "number",
+              "number"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "compat": false,
+      "measures": {
+        "rule": "kept"
+      },
+      "name": "ROUND",
+      "signatures": [
+        {
+          "gives": "number",
+          "operands": {
+            "form": "one",
+            "kinds": [
+              "number"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "compat": false,
+      "measures": {
+        "rule": "kept"
+      },
+      "name": "CEIL",
+      "signatures": [
+        {
+          "gives": "number",
+          "operands": {
+            "form": "one",
+            "kinds": [
+              "number"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "compat": false,
+      "measures": {
+        "rule": "kept"
+      },
+      "name": "FLOOR",
+      "signatures": [
+        {
+          "gives": "number",
+          "operands": {
+            "form": "one",
+            "kinds": [
+              "number"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "compat": false,
+      "measures": null,
+      "name": "AND",
+      "signatures": [
+        {
+          "gives": "boolean",
+          "operands": {
+            "form": "any",
+            "kinds": [
+              "boolean"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "compat": false,
+      "measures": null,
+      "name": "OR",
+      "signatures": [
+        {
+          "gives": "boolean",
+          "operands": {
+            "form": "any",
+            "kinds": [
+              "boolean"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "compat": false,
+      "measures": null,
+      "name": "NOT",
+      "signatures": [
+        {
+          "gives": "boolean",
+          "operands": {
+            "form": "one",
+            "kinds": [
+              "boolean"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "compat": false,
+      "measures": {
+        "rule": "compared"
+      },
+      "name": "IF",
+      "signatures": [
+        {
+          "gives": "operand",
+          "operands": {
+            "form": "cases",
+            "kinds": []
+          }
+        }
+      ]
+    },
+    {
+      "compat": false,
+      "measures": {
+        "rule": "compared"
+      },
+      "name": "IN",
+      "signatures": [
+        {
+          "gives": "boolean",
+          "operands": {
+            "form": "member_of",
+            "kinds": []
+          }
+        }
+      ]
+    },
+    {
+      "compat": false,
+      "measures": null,
+      "name": "LIST",
+      "signatures": [
+        {
+          "gives": "array",
+          "operands": {
+            "form": "values",
+            "kinds": []
+          }
+        }
+      ]
+    },
+    {
+      "compat": false,
+      "measures": null,
+      "name": "RECORD",
+      "signatures": [
+        {
+          "gives": "object",
+          "operands": {
+            "form": "values",
+            "kinds": []
+          }
+        }
+      ]
+    },
+    {
+      "compat": false,
+      "measures": null,
+      "name": "FOREACH",
+      "signatures": [
+        {
+          "gives": "array",
+          "operands": {
+            "form": "collection",
+            "kinds": []
+          }
+        }
+      ]
+    },
+    {
+      "compat": false,
+      "measures": {
+        "measure": "years",
+        "rule": "gives"
+      },
+      "name": "AGE",
+      "signatures": [
+        {
+          "gives": "number",
+          "operands": {
+            "form": "two",
+            "kinds": [
+              "date",
+              "date"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "compat": false,
+      "measures": {
+        "rule": "counts"
+      },
+      "name": "DATE_ADD",
+      "signatures": [
+        {
+          "gives": "date",
+          "operands": {
+            "form": "date_and_counts",
+            "kinds": []
+          }
+        }
+      ]
+    },
+    {
+      "compat": false,
+      "measures": {
+        "rule": "plain_parts"
+      },
+      "name": "DATE",
+      "signatures": [
+        {
+          "gives": "date",
+          "operands": {
+            "form": "three",
+            "kinds": [
+              "number"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "compat": false,
+      "measures": {
+        "measure": "plain number",
+        "rule": "gives"
+      },
+      "name": "DAY_OF_WEEK",
+      "signatures": [
+        {
+          "gives": "number",
+          "operands": {
+            "form": "one",
+            "kinds": [
+              "date"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "compat": false,
+      "measures": {
+        "rule": "named_unit"
+      },
+      "name": "DATE_DIFF",
+      "signatures": [
+        {
+          "gives": "number",
+          "operands": {
+            "form": "dates_and_unit",
+            "kinds": []
+          }
+        }
+      ]
+    },
+    {
+      "compat": false,
+      "measures": {
+        "measure": "plain number",
+        "rule": "gives"
+      },
+      "name": "DATE_PART",
+      "signatures": [
+        {
+          "gives": "number",
+          "operands": {
+            "form": "date_and_part",
+            "kinds": []
+          }
+        }
+      ]
+    },
+    {
+      "compat": false,
+      "measures": null,
+      "name": "START_OF",
+      "signatures": [
+        {
+          "gives": "date",
+          "operands": {
+            "form": "date_and_part",
+            "kinds": []
+          }
+        }
+      ]
+    },
+    {
+      "compat": true,
+      "measures": {
+        "rule": "compared"
+      },
+      "name": "NOT_EQUALS",
+      "signatures": [
+        {
+          "gives": "boolean",
+          "operands": {
+            "form": "alike",
+            "kinds": []
+          }
+        }
+      ]
+    },
+    {
+      "compat": true,
+      "measures": null,
+      "name": "IS_NULL",
+      "signatures": [
+        {
+          "gives": "boolean",
+          "operands": {
+            "form": "subject",
+            "kinds": []
+          }
+        }
+      ]
+    },
+    {
+      "compat": true,
+      "measures": null,
+      "name": "NOT_NULL",
+      "signatures": [
+        {
+          "gives": "boolean",
+          "operands": {
+            "form": "subject",
+            "kinds": []
+          }
+        }
+      ]
+    },
+    {
+      "compat": true,
+      "measures": {
+        "rule": "compared"
+      },
+      "name": "NOT_IN",
+      "signatures": [
+        {
+          "gives": "boolean",
+          "operands": {
+            "form": "member_of",
+            "kinds": []
+          }
+        }
+      ]
+    }
+  ],
+  "tables": [
+    {
+      "rows": [
+        {
+          "first": "amount",
+          "results": [
+            "amount",
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ]
+        },
+        {
+          "first": "years",
+          "results": [
+            null,
+            "years",
+            null,
+            null,
+            null,
+            null,
+            null,
+            "years"
+          ]
+        },
+        {
+          "first": "months",
+          "results": [
+            null,
+            null,
+            "months",
+            null,
+            null,
+            null,
+            null,
+            "months"
+          ]
+        },
+        {
+          "first": "weeks",
+          "results": [
+            null,
+            null,
+            null,
+            "weeks",
+            null,
+            null,
+            null,
+            "weeks"
+          ]
+        },
+        {
+          "first": "days",
+          "results": [
+            null,
+            null,
+            null,
+            null,
+            "days",
+            null,
+            null,
+            "days"
+          ]
+        },
+        {
+          "first": "ratio",
+          "results": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            "ratio",
+            null,
+            "ratio"
+          ]
+        },
+        {
+          "first": "percentage",
+          "results": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            "percentage",
+            "percentage"
+          ]
+        },
+        {
+          "first": "plain number",
+          "results": [
+            null,
+            "years",
+            "months",
+            "weeks",
+            "days",
+            "ratio",
+            "percentage",
+            "plain number"
+          ]
+        }
+      ],
+      "rule": "alike",
+      "zero": [
+        "amount",
+        "years",
+        "months",
+        "weeks",
+        "days",
+        "ratio",
+        "percentage",
+        "plain number"
+      ]
+    },
+    {
+      "rows": [
+        {
+          "first": "amount",
+          "results": [
+            "amount",
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            "amount"
+          ]
+        },
+        {
+          "first": "years",
+          "results": [
+            null,
+            "years",
+            null,
+            null,
+            null,
+            null,
+            null,
+            "years"
+          ]
+        },
+        {
+          "first": "months",
+          "results": [
+            null,
+            null,
+            "months",
+            null,
+            null,
+            null,
+            null,
+            "months"
+          ]
+        },
+        {
+          "first": "weeks",
+          "results": [
+            null,
+            null,
+            null,
+            "weeks",
+            null,
+            null,
+            null,
+            "weeks"
+          ]
+        },
+        {
+          "first": "days",
+          "results": [
+            null,
+            null,
+            null,
+            null,
+            "days",
+            null,
+            null,
+            "days"
+          ]
+        },
+        {
+          "first": "ratio",
+          "results": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            "ratio",
+            null,
+            "ratio"
+          ]
+        },
+        {
+          "first": "percentage",
+          "results": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            "percentage",
+            "percentage"
+          ]
+        },
+        {
+          "first": "plain number",
+          "results": [
+            "amount",
+            "years",
+            "months",
+            "weeks",
+            "days",
+            "ratio",
+            "percentage",
+            "plain number"
+          ]
+        }
+      ],
+      "rule": "compared",
+      "zero": [
+        "amount",
+        "years",
+        "months",
+        "weeks",
+        "days",
+        "ratio",
+        "percentage",
+        "plain number"
+      ]
+    },
+    {
+      "rows": [
+        {
+          "first": "amount",
+          "results": [
+            null,
+            "amount",
+            "amount",
+            "amount",
+            "amount",
+            "amount",
+            null,
+            "amount"
+          ]
+        },
+        {
+          "first": "years",
+          "results": [
+            "amount",
+            null,
+            null,
+            null,
+            null,
+            "years",
+            null,
+            "years"
+          ]
+        },
+        {
+          "first": "months",
+          "results": [
+            "amount",
+            null,
+            null,
+            null,
+            null,
+            "months",
+            null,
+            "months"
+          ]
+        },
+        {
+          "first": "weeks",
+          "results": [
+            "amount",
+            null,
+            null,
+            null,
+            null,
+            "weeks",
+            null,
+            "weeks"
+          ]
+        },
+        {
+          "first": "days",
+          "results": [
+            "amount",
+            null,
+            null,
+            null,
+            null,
+            "days",
+            null,
+            "days"
+          ]
+        },
+        {
+          "first": "ratio",
+          "results": [
+            "amount",
+            "years",
+            "months",
+            "weeks",
+            "days",
+            "ratio",
+            "percentage",
+            "plain number"
+          ]
+        },
+        {
+          "first": "percentage",
+          "results": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            "percentage",
+            null,
+            "percentage"
+          ]
+        },
+        {
+          "first": "plain number",
+          "results": [
+            "amount",
+            "years",
+            "months",
+            "weeks",
+            "days",
+            "plain number",
+            "percentage",
+            "plain number"
+          ]
+        }
+      ],
+      "rule": "product",
+      "zero": null
+    },
+    {
+      "rows": [
+        {
+          "first": "amount",
+          "results": [
+            "plain number",
+            "amount",
+            "amount",
+            "amount",
+            "amount",
+            "amount",
+            null,
+            "amount"
+          ]
+        },
+        {
+          "first": "years",
+          "results": [
+            null,
+            "plain number",
+            null,
+            null,
+            null,
+            "years",
+            null,
+            "years"
+          ]
+        },
+        {
+          "first": "months",
+          "results": [
+            null,
+            null,
+            "plain number",
+            null,
+            null,
+            "months",
+            null,
+            "months"
+          ]
+        },
+        {
+          "first": "weeks",
+          "results": [
+            null,
+            null,
+            null,
+            "plain number",
+            null,
+            "weeks",
+            null,
+            "weeks"
+          ]
+        },
+        {
+          "first": "days",
+          "results": [
+            null,
+            null,
+            null,
+            null,
+            "plain number",
+            "days",
+            null,
+            "days"
+          ]
+        },
+        {
+          "first": "ratio",
+          "results": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            "plain number",
+            null,
+            "plain number"
+          ]
+        },
+        {
+          "first": "percentage",
+          "results": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            "percentage",
+            "plain number",
+            "percentage"
+          ]
+        },
+        {
+          "first": "plain number",
+          "results": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            "plain number",
+            null,
+            "plain number"
+          ]
+        }
+      ],
+      "rule": "quotient",
+      "zero": null
+    }
+  ]
+}

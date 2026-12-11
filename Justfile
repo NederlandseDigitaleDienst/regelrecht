@@ -362,6 +362,13 @@ test-no-docker:
 test-db:
     cd packages && {{ci_flags}} cargo test {{db_crates}} --all-features
 
+# The reference page /reference/operation-signatures renders this snapshot of the
+# engine's signature table (RFC-055). The test without UPDATE_EXPECTED fails
+# when the two differ, and runs with every `cargo test` of the engine.
+[doc("Rewrite docs/src/data/operation-signatures.json from the engine's signature table")]
+signature-reference:
+    cd packages && UPDATE_EXPECTED=1 cargo test -p regelrecht-engine --test signature_reference
+
 # Run Rust BDD tests
 bdd:
     cd packages/engine && {{ci_flags}} cargo test --test bdd -- --nocapture

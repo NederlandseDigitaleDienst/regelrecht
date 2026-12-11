@@ -15,7 +15,7 @@ describe('overridableDefinitions', () => {
   it('lists numeric definitions once, with their article', () => {
     const defs = overridableDefinitions(DOC);
     expect(defs.map((d) => d.key)).toEqual(['drempelinkomen', 'percentage_alleenstaand', 'maximum_vermogen']);
-    expect(defs[0]).toEqual({ key: 'drempelinkomen', value: 3700000, article: '1' });
+    expect(defs[0]).toEqual({ key: 'drempelinkomen', value: 3700000, article: '1', kind: 'eurocent' });
   });
 
   it('copes with a document without articles', () => {
@@ -39,8 +39,8 @@ describe('a structured definition', () => {
 
   it('is listed with the number it holds', () => {
     expect(overridableDefinitions(STRUCTURED)).toEqual([
-      { key: 'maximum', value: 29067, article: '1' },
-      { key: 'factor', value: 0.5, article: '1' },
+      { key: 'maximum', value: 29067, article: '1', kind: 'eurocent' },
+      { key: 'factor', value: 0.5, article: '1', kind: 'percentage' },
     ]);
   });
 
@@ -83,6 +83,27 @@ describe('effectiveOverrides', () => {
 });
 
 describe('definitionKind', () => {
+  it('decides a declared definition by its declaration, not its name', () => {
+    // A name the guess reads as a plain number, declared money.
+    expect(definitionKind('basisbeurs_uit', 28800, { value: 28800, type: 'amount' })).toBe('eurocent');
+    // An older schema's eurocent on an amount, and on a number, is money too.
+    expect(definitionKind('kortingsdeler', 50, { value: 50, type: 'amount', type_spec: { unit: 'eurocent' } })).toBe('eurocent');
+    expect(definitionKind('grens', 50, { value: 50, type: 'number', type_spec: { unit: 'eurocent' } })).toBe('eurocent');
+    // A name the guess reads as money, declared a share or a count.
+    expect(definitionKind('tarief', 21, { value: 21, type: 'number', type_spec: { unit: 'percentage' } })).toBe('percentage');
+    expect(definitionKind('drempel', 0.05, { value: 0.05, type: 'number', type_spec: { unit: 'ratio' } })).toBe('percentage');
+    expect(definitionKind('maximum_aantal', 1000, { value: 1000, type: 'number' })).toBe('number');
+    expect(definitionKind('drempel_dagen', 365, { value: 365, type: 'number', type_spec: { unit: 'days' } })).toBe('number');
+    // `euro` is refused by the engine and is no amount in eurocents.
+    expect(definitionKind('drempel', 25000, { value: 25000, type: 'number', type_spec: { unit: 'euro' } })).toBe('number');
+  });
+
+  it('guesses only for a definition without a declaration', () => {
+    expect(definitionKind('drempelinkomen', 3700000, 3700000)).toBe('eurocent');
+    expect(definitionKind('drempelinkomen', 3700000, { value: 3700000 })).toBe('eurocent');
+    expect(definitionKind('drempelinkomen', 3700000, { value: 3700000, description: 'x' })).toBe('eurocent');
+  });
+
   it('guesses percentages, amounts and plain numbers', () => {
     expect(definitionKind('percentage_alleenstaand', 0.018)).toBe('percentage');
     expect(definitionKind('drempelinkomen', 3700000)).toBe('eurocent');

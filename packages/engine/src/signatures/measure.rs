@@ -11,7 +11,9 @@
 //! operation, and [`measured`] holds operands against it and says what the
 //! result is measured in. An operand whose measure is not known fits wherever
 //! any measure would, and the result is known only when it is the same for
-//! everything the operand could be.
+//! everything the operand could be. Where it is not the same, the result is
+//! still one of the measures the rows give ([`Possible`]): days times a number
+//! nobody declared is in days or an amount, and neither adds to months.
 
 use crate::article::CombineOp;
 use crate::error::EngineError;
@@ -77,7 +79,7 @@ pub enum Measure {
 
 impl Measure {
     /// Every measure a number of unknown measure could have.
-    const ALL: [Measure; 8] = [
+    pub const ALL: [Measure; 8] = [
         Measure::Amount,
         Measure::Unit(Unit::Years),
         Measure::Unit(Unit::Months),
@@ -103,12 +105,60 @@ impl Measure {
     }
 }
 
+/// The measures a number can have: one for a number a declaration measures,
+/// every one for a number nothing declares, and for the result of an
+/// operation over such a number the ones its rows give.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Possible(u16);
+
+impl Possible {
+    /// Every measure: nothing is known.
+    pub fn any() -> Possible {
+        Possible::of(&Measure::ALL)
+    }
+
+    /// These measures and no other.
+    pub fn of(measures: &[Measure]) -> Possible {
+        // One bit per measure, so the sum of the bits is the set.
+        let bits = Measure::ALL
+            .iter()
+            .enumerate()
+            .filter(|(_, measure)| measures.contains(measure))
+            .map(|(index, _)| 1 << index)
+            .sum();
+        Possible(bits)
+    }
+
+    /// The measures, in the order of [`Measure::ALL`].
+    pub fn iter(self) -> impl Iterator<Item = Measure> {
+        Measure::ALL
+            .into_iter()
+            .enumerate()
+            .filter(move |(index, _)| self.0 & (1 << index) != 0)
+            .map(|(_, measure)| measure)
+    }
+
+    /// The measure, when there is one it has to be.
+    pub fn known(self) -> Option<Measure> {
+        agreed(self.iter())
+    }
+
+    /// Whether nothing is known: every measure is possible.
+    pub fn is_any(self) -> bool {
+        self == Possible::any()
+    }
+
+    fn admits(self, measure: Measure) -> bool {
+        self.iter().any(|possible| possible == measure)
+    }
+}
+
 /// One numeric operand as the rules see it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Quantity {
-    /// Its measure, or `None` when no declaration says (a field of a record,
-    /// a `FOREACH` element, an array item).
-    measure: Option<Measure>,
+    /// What it can be measured in: every measure when no declaration says (a
+    /// field of a record, a `FOREACH` element, an array item).
+    possible: Possible,
     /// Whether it is the literal `0` written in the operation itself, which
     /// is zero in every measure.
     zero: bool,
@@ -117,8 +167,14 @@ pub struct Quantity {
 impl Quantity {
     /// An operand with this measure, or of unknown measure for `None`.
     pub fn of(measure: Option<Measure>) -> Quantity {
+        Quantity::among(measure.map_or_else(Possible::any, |known| Possible::of(&[known])))
+    }
+
+    /// An operand that has one of these measures: the result of an operation
+    /// ([`possible`]).
+    pub fn among(possible: Possible) -> Quantity {
         Quantity {
-            measure,
+            possible,
             zero: false,
         }
     }
@@ -126,25 +182,25 @@ impl Quantity {
     /// The literal `0` written in the operation itself.
     pub fn zero() -> Quantity {
         Quantity {
-            measure: Some(Measure::Plain),
+            possible: Possible::of(&[Measure::Plain]),
             zero: true,
         }
     }
 
-    /// What the operand can be: its measure, or any when it is not known.
+    /// The measure of the operand, when it has to be one.
+    fn measure(self) -> Option<Measure> {
+        self.possible.known()
+    }
+
+    /// What the operand can be.
     fn candidates(self) -> impl Iterator<Item = Addend> {
-        let known = self.measure.map(|measure| {
-            if self.zero {
-                Addend::Zero
-            } else {
-                Addend::Of(measure)
-            }
-        });
-        let any = Measure::ALL
-            .into_iter()
-            .filter(move |_| known.is_none())
+        let zero = self.zero.then_some(Addend::Zero);
+        let measured = self
+            .possible
+            .iter()
+            .filter(move |_| !self.zero)
             .map(Addend::Of);
-        known.into_iter().chain(any)
+        zero.into_iter().chain(measured)
     }
 }
 
@@ -373,7 +429,7 @@ fn fold<S: Copy + PartialEq>(
         if next.is_empty() {
             return Err(Refused {
                 before: agreed(states.iter().map(|state| shows(*state))),
-                operand: operand.measure,
+                operand: operand.measure(),
             });
         }
         states = next;
@@ -404,19 +460,35 @@ fn agreed(mut measures: impl Iterator<Item = Measure>) -> Option<Measure> {
 ///
 /// # Errors
 ///
-/// [`EngineError::UnitMismatch`] when the measures match no row of the rule,
-/// whatever the operands of unknown measure turn out to be.
+/// As [`possible`].
 pub fn measured(
     rule: Measures,
     name: &str,
     operands: &[Quantity],
 ) -> Result<Option<Measure>, EngineError> {
+    possible(rule, name, operands).map(Possible::known)
+}
+
+/// As [`measured`], and where the measure of the result is not known, the
+/// measures it can have: what the rows give for everything the operands can
+/// be. A rule that gives no number makes no claim, so every measure.
+///
+/// # Errors
+///
+/// [`EngineError::UnitMismatch`] when the measures match no row of the rule,
+/// whatever the operands of unknown measure turn out to be.
+pub fn possible(
+    rule: Measures,
+    name: &str,
+    operands: &[Quantity],
+) -> Result<Possible, EngineError> {
     let label = |measure: Option<Measure>| measure.map_or("number", Measure::name).to_string();
     let mismatch = |refused: Refused| EngineError::UnitMismatch {
         operation: name.to_string(),
         left: label(refused.before),
         right: label(refused.operand),
     };
+    let among = |measures: Vec<Measure>| Possible::of(&measures);
     match rule {
         Measures::Alike | Measures::Compared => {
             let lenient = rule == Measures::Compared;
@@ -427,7 +499,7 @@ pub fn measured(
                 Addend::measure,
             )
             .map_err(mismatch)?;
-            Ok(agreed(sums.into_iter().map(Addend::measure)))
+            Ok(among(sums.into_iter().map(Addend::measure).collect()))
         }
         Measures::Product | Measures::Quotient => {
             let table = if rule == Measures::Product {
@@ -445,41 +517,43 @@ pub fn measured(
                 |scaled| scaled.measure,
             )
             .map_err(mismatch)?;
-            Ok(agreed(results.into_iter().map(|scaled| scaled.measure)))
+            Ok(among(
+                results.into_iter().map(|scaled| scaled.measure).collect(),
+            ))
         }
         Measures::Kept => Ok(match operands {
-            [only] => only.measure,
-            _ => None,
+            [only] => only.possible,
+            _ => Possible::any(),
         }),
         Measures::PercentageOf => {
             const PERCENTAGE: Measure = Measure::Unit(Unit::Percentage);
             let [percentage, of] = operands else {
-                return Ok(None);
+                return Ok(Possible::any());
             };
-            match percentage.measure {
-                Some(given) if given != PERCENTAGE && given != Measure::Plain => {
-                    Err(mismatch(Refused {
-                        before: Some(PERCENTAGE),
-                        operand: Some(given),
-                    }))
-                }
-                _ => Ok(of.measure),
+            if percentage.possible.admits(PERCENTAGE) || percentage.possible.admits(Measure::Plain)
+            {
+                Ok(of.possible)
+            } else {
+                Err(mismatch(Refused {
+                    before: Some(PERCENTAGE),
+                    operand: percentage.measure(),
+                }))
             }
         }
-        Measures::Gives(measure) => Ok(Some(measure)),
+        Measures::Gives(measure) => Ok(Possible::of(&[measure])),
         Measures::PlainParts => {
             match operands
                 .iter()
-                .find(|operand| operand.measure.is_some_and(|m| m != Measure::Plain))
+                .find(|operand| !operand.possible.admits(Measure::Plain))
             {
                 Some(part) => Err(mismatch(Refused {
                     before: Some(Measure::Plain),
-                    operand: part.measure,
+                    operand: part.measure(),
                 })),
-                None => Ok(None),
+                None => Ok(Possible::any()),
             }
         }
-        Measures::NamedUnit | Measures::Counts => Ok(None),
+        Measures::NamedUnit | Measures::Counts => Ok(Possible::any()),
     }
 }
 
@@ -600,6 +674,124 @@ mod tests {
 
     /// The measures of RFC-055's two tables, in the order of their columns.
     const COLUMNS: [Option<Measure>; 5] = [AMOUNT, MONTHS, RATIO, PERCENTAGE, PLAIN];
+
+    /// What `rule` can give for these operands; `Err(())` for a mismatch.
+    fn can_give(rule: Measures, operands: &[Quantity]) -> Result<Vec<Measure>, ()> {
+        possible(rule, "OP", operands)
+            .map(|possible| possible.iter().collect())
+            .map_err(|_| ())
+    }
+
+    /// As [`possible`], without the error.
+    fn set(rule: Measures, operands: &[Quantity]) -> Result<Possible, ()> {
+        possible(rule, "OP", operands).map_err(|_| ())
+    }
+
+    #[test]
+    fn the_measures_a_number_can_have_are_a_set() {
+        let days = Measure::Unit(Unit::Days);
+        let both = Possible::of(&[Measure::Plain, days]);
+        // In the order of the measures, whatever order they are given in.
+        assert_eq!(both.iter().collect::<Vec<_>>(), vec![days, Measure::Plain]);
+        assert_eq!(both.known(), None);
+        assert!(!both.is_any());
+        assert_eq!(Possible::of(&[days]).known(), Some(days));
+        assert_eq!(Possible::of(&[days, days]).known(), Some(days));
+        assert_eq!(Possible::of(&[]).known(), None);
+        assert!(Possible::any().is_any());
+        assert_eq!(Possible::any().iter().count(), Measure::ALL.len());
+        assert_eq!(Possible::any().known(), None);
+    }
+
+    #[test]
+    fn a_result_of_unknown_measure_is_one_of_what_the_rows_give() {
+        let days = Measure::Unit(Unit::Days);
+        let months = Measure::Unit(Unit::Months);
+        let of = Quantity::of;
+        // Days times a number nobody declared: in days when that number is
+        // plain or a ratio, an amount when it is one.
+        let product = possible(Measures::Product, "OP", &[of(DAYS), of(UNKNOWN)]).unwrap();
+        assert_eq!(
+            product.iter().collect::<Vec<_>>(),
+            vec![Measure::Amount, days]
+        );
+        // Neither adds to months, and neither is ordered against them.
+        let beside_months = [Quantity::among(product), of(MONTHS)];
+        assert_eq!(can_give(Measures::Alike, &beside_months), Err(()));
+        assert_eq!(can_give(Measures::Compared, &beside_months), Err(()));
+        // Both fit beside the measure they can be; the sum is then that one.
+        let beside_days = [Quantity::among(product), of(DAYS)];
+        assert_eq!(can_give(Measures::Alike, &beside_days), Ok(vec![days]));
+        // Days divided by such a number are in days or plain: how many times
+        // the one fits in the other. A plain number adds to months.
+        let quotient = possible(Measures::Quotient, "OP", &[of(DAYS), of(UNKNOWN)]).unwrap();
+        assert_eq!(
+            quotient.iter().collect::<Vec<_>>(),
+            vec![days, Measure::Plain]
+        );
+        assert_eq!(
+            can_give(Measures::Alike, &[Quantity::among(quotient), of(MONTHS)]),
+            Ok(vec![months])
+        );
+        // Rounding keeps what the number can be, and so does the `of` of a
+        // percentage.
+        assert_eq!(
+            set(Measures::Kept, &[Quantity::among(product)]),
+            Ok(product)
+        );
+        assert_eq!(
+            set(
+                Measures::PercentageOf,
+                &[of(PLAIN), Quantity::among(product)]
+            ),
+            Ok(product)
+        );
+        // A rule that gives no number, or reads none, claims nothing.
+        assert_eq!(set(Measures::Kept, &[]), Ok(Possible::any()));
+        assert_eq!(
+            set(Measures::PercentageOf, &[of(PLAIN)]),
+            Ok(Possible::any())
+        );
+        for rule in [Measures::NamedUnit, Measures::Counts, Measures::PlainParts] {
+            assert_eq!(set(rule, &[of(PLAIN)]), Ok(Possible::any()));
+        }
+    }
+
+    #[test]
+    fn a_number_that_cannot_be_what_a_rule_asks_is_refused() {
+        let of = Quantity::of;
+        let product = possible(Measures::Product, "OP", &[of(DAYS), of(UNKNOWN)]).unwrap();
+        // Days or an amount is no percentage and no plain number.
+        assert_eq!(
+            can_give(
+                Measures::PercentageOf,
+                &[Quantity::among(product), of(AMOUNT)]
+            ),
+            Err(())
+        );
+        assert_eq!(
+            can_give(Measures::PlainParts, &[of(PLAIN), Quantity::among(product)]),
+            Err(())
+        );
+        // Days or plain may be plain.
+        let quotient = possible(Measures::Quotient, "OP", &[of(DAYS), of(UNKNOWN)]).unwrap();
+        assert!(
+            can_give(
+                Measures::PercentageOf,
+                &[Quantity::among(quotient), of(AMOUNT)]
+            )
+            .is_ok()
+        );
+        assert!(can_give(Measures::PlainParts, &[Quantity::among(quotient)]).is_ok());
+        // The literal zero stays zero in every measure beside such a number.
+        assert_eq!(
+            can_give(
+                Measures::Alike,
+                &[Quantity::zero(), Quantity::among(product)]
+            ),
+            Ok(product.iter().collect())
+        );
+    }
 
     #[test]
     fn multiplying_follows_the_table_in_either_order() {
