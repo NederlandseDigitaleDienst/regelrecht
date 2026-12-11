@@ -137,3 +137,39 @@ pub(crate) fn read_as_cited<'c>(
         })
         .collect()
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn cited(parameter: &str, value: bool, last_sequence: u64, signed: &str) -> CitedSource {
+        CitedSource {
+            provenance: AnswerProvenance {
+                answerer: "fictieve_keuringsdienst".into(),
+                answer: "keuring_goedgekeurd".into(),
+                law_id: "reductie_keuring".into(),
+                article: "1".into(),
+                valid_from: "2026-01-01".into(),
+                records_read: 1,
+                last_record: None,
+                last_sequence: Some(last_sequence),
+            },
+            parameters: [("bsn_aanvrager".to_string(), json!(parameter))].into(),
+            value: json!(value),
+            signed: Some(signed.into()),
+        }
+    }
+
+    #[test]
+    fn the_same_answer_signed_twice_is_one_source() {
+        let first = cited("999990032", true, 3, "token-1");
+        // Asked again over a link, the same answer comes in another token.
+        assert!(first.same_answer(&cited("999990032", true, 3, "token-2")));
+        // Another person, another value, or read further is another answer.
+        assert!(!first.same_answer(&cited("999990044", true, 3, "token-1")));
+        assert!(!first.same_answer(&cited("999990032", false, 3, "token-1")));
+        assert!(!first.same_answer(&cited("999990032", true, 4, "token-1")));
+    }
+}
