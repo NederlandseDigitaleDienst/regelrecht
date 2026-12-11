@@ -21,8 +21,8 @@ use chrono::NaiveDate;
 use regelrecht_cel::pending::{Awaited, PendingFact, RecordedBy};
 use regelrecht_cel::{ReadUpTo, Required, SphereCell};
 use regelrecht_engine::{
-    Answer, AnswerProvenance, AnswerRequest, Authority, EngineError, LawExecutionService,
-    OpenTermAnswerer,
+    Answer, AnswerProvenance, AnswerRequest, Authority, CELL_CHRONICLE, EngineError,
+    LawExecutionService, OpenTermAnswerer,
 };
 
 use super::wire::{AskedFact, Question, Reply};
@@ -272,16 +272,28 @@ impl OpenTermAnswerer for RemoteAnswerer<'_> {
 }
 
 /// Refuse an answer of `cell` asked up to a sequence number that says it
-/// read past it: it is not the answer to the question asked.
+/// read past it, or read another chronicle than the one a cell keeps
+/// ([`CELL_CHRONICLE`]), the one the number counts in: it is not the answer
+/// to the question asked.
 fn read_no_further(
     cell: &str,
     upto: ReadUpTo,
     provenance: &AnswerProvenance,
 ) -> regelrecht_engine::Result<()> {
-    match (upto, provenance.last_sequence) {
-        (ReadUpTo::Sequence(upto), Some(read)) if read > upto => Err(EngineError::ResolutionError(
-            format!("'{cell}' was asked up to sequence number {upto} and read up to {read}"),
-        )),
+    let ReadUpTo::Sequence(upto) = upto else {
+        return Ok(());
+    };
+    if provenance.chronicle != CELL_CHRONICLE {
+        return Err(EngineError::ResolutionError(format!(
+            "'{cell}' was asked up to sequence number {upto} in its chronicle '{CELL_CHRONICLE}' \
+             and read the chronicle '{}'",
+            provenance.chronicle
+        )));
+    }
+    match provenance.last_sequence {
+        Some(read) if read > upto => Err(EngineError::ResolutionError(format!(
+            "'{cell}' was asked up to sequence number {upto} and read up to {read}"
+        ))),
         _ => Ok(()),
     }
 }
@@ -294,6 +306,7 @@ mod read_up_to_tests {
     fn read_up_to(last_sequence: Option<u64>) -> AnswerProvenance {
         AnswerProvenance {
             answerer: "fictieve_keuringsdienst".into(),
+            chronicle: CELL_CHRONICLE.into(),
             answer: "keuring_goedgekeurd".into(),
             law_id: "reductie_keuring".into(),
             article: "1".into(),
@@ -316,5 +329,16 @@ mod read_up_to_tests {
         read_no_further(cell, ReadUpTo::Sequence(0), &read_up_to(None)).unwrap();
         let day = NaiveDate::from_ymd_opt(2026, 3, 2).unwrap();
         read_no_further(cell, ReadUpTo::Day(day), &read_up_to(Some(9))).unwrap();
+    }
+
+    #[test]
+    fn an_answer_from_another_chronicle_than_the_number_counts_in_is_refused() {
+        let cell = "fictieve_keuringsdienst";
+        let other = AnswerProvenance {
+            chronicle: "aangiften".into(),
+            ..read_up_to(Some(2))
+        };
+        let e = read_no_further(cell, ReadUpTo::Sequence(3), &other).unwrap_err();
+        assert!(e.to_string().contains("and read the chronicle 'aangiften'"));
     }
 }

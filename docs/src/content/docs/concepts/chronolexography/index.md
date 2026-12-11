@@ -315,11 +315,12 @@ One question goes to one cell. If the call holds more than one cell that the ter
 
 Synthesis is what the asking article does with those answers. It takes answers from different cells, each to its own question, and makes one outcome of them. The business parking permit, for instance, follows from what the Chamber of Commerce records about the company and from the municipality's own record of permits. Each cell reduces only its own chronicle.
 
-A decision cites every answer it took, in `sources`. The *staatsboekhouding* paper asks this of a decision (§5.6): it states "op welke gegevens het is gebaseerd: welke lexostatussen, uit welke kroniek, met welke afspeellogica in welke versie, met welke parameters en tot en met welk volgnummer". A source holds the provenance of the answer (the cell, the answer, the reduction by `$id`, article and `valid_from`, and `last_sequence`), the parameters the binding passed, and the value. The hash of the reduction stays in `law_versions`. An answer that came from a server elsewhere also keeps the answer as that server signed it, a compact JWS, under `signed`:
+A decision cites every answer it took, in `sources`. The *staatsboekhouding* paper asks this of a decision (§5.6): it states "op welke gegevens het is gebaseerd: welke lexostatussen, uit welke kroniek, met welke afspeellogica in welke versie, met welke parameters en tot en met welk volgnummer". A source holds the provenance of the answer (the cell, the chronicle it read, the answer, the reduction by `$id`, article and `valid_from`, and `last_sequence`), the parameters the binding passed, and the value. The sequence number counts in the named chronicle. For now every cell keeps one chronicle, named `kroniek` (`CELL_CHRONICLE` in the engine), and a source kept before sources named their chronicle reads as one from it. The hash of the reduction stays in `law_versions`. An answer that came from a server elsewhere also keeps the answer as that server signed it, a compact JWS, under `signed`:
 
 ```json
 "sources": [
-  { "answerer": "keuringsdienst_voorbeeld", "answer": "keuring_goedgekeurd",
+  { "answerer": "keuringsdienst_voorbeeld", "chronicle": "kroniek",
+    "answer": "keuring_goedgekeurd",
     "law_id": "reductie_keuring", "article": "1", "valid_from": "2026-01-01",
     "records_read": 3, "last_record": "019a1b2e-…", "last_sequence": 7,
     "parameters": { "bsn_aanvrager": "999993653" }, "value": true,
@@ -327,7 +328,7 @@ A decision cites every answer it took, in `sources`. The *staatsboekhouding* pap
 ]
 ```
 
-`Cell::citing` gives the decisions that rest on what a cell recorded up to a sequence number: each cites an answer of that cell that read that far. A correction of record 5 of the inspection service thus finds the decisions that read up to it or further. Whether the record counted in each, its replay tells. The cell reads this from the decisions and keeps no list beside them. A decision taken before decisions cited their sources has none, and is never among them.
+`Cell::citing` gives the decisions that rest on what a cell recorded in its chronicle up to a sequence number: each cites an answer of that cell that read that far in that chronicle. A correction of record 5 of the inspection service thus finds the decisions that read up to it or further. Whether the record counted in each, its replay tells. The cell reads this from the decisions and keeps no list beside them. A decision taken before decisions cited their sources has none, and is never among them.
 
 ## Explaining a decision
 

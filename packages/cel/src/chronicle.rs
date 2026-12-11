@@ -124,8 +124,9 @@ pub struct Gram {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub law_versions: Vec<RegulationRead>,
     /// For a decision, every answer it took, as it cites it
-    /// ([`crate::sources`]): which cell answered from what, with which
-    /// parameters, up to which sequence number, and what. Empty for any
+    /// ([`crate::sources`]): which cell answered from which of its
+    /// chronicles and what reduction, with which parameters, up to which
+    /// sequence number, and what. Empty for any
     /// other record, for a decision that took no answer, and for one from
     /// before the cell kept them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -270,12 +271,12 @@ impl Chronicle {
         &self.grams
     }
 
-    /// The decisions that rest on what the cell `cell` recorded up to and
-    /// including `sequence`: each cites an answer of that cell that read up
-    /// to that number or further ([`Gram::sources`]). A correction of the
-    /// record with that number shows so which decisions may have used it; a
-    /// decision that read past a record need not have counted it, which its
-    /// replay tells. A decision that keeps no sources is not among them.
+    /// The decisions that rest on what the cell `cell` recorded in its
+    /// chronicle up to and including `sequence`: each cites an answer of that
+    /// cell that read up to that number or further in that chronicle
+    /// ([`Gram::sources`]). A correction of the record with that number shows
+    /// so which decisions may have used it; a decision that read past a
+    /// record need not have counted it, which its replay tells. A decision that keeps no sources is not among them.
     /// The chronicle keeps no index of this: it reads it from the decisions.
     pub fn citing<'g, 'c>(
         &'g self,
@@ -284,7 +285,7 @@ impl Chronicle {
     ) -> impl Iterator<Item = &'g Gram> + use<'g, 'c> {
         self.grams.iter().filter(move |gram| {
             gram.sources.iter().any(|s| {
-                s.provenance.answerer == cell
+                s.of_chronicle_of(cell)
                     && s.provenance
                         .last_sequence
                         .is_some_and(|read| read >= sequence)

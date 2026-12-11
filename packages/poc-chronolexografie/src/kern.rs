@@ -6963,6 +6963,7 @@ mod tests {
                 .with_anchor(anker(ARTICLE));
             n.answer = Some(AnswerProvenance {
                 answerer: SCHOOL.into(),
+                chronicle: regelrecht_engine::CELL_CHRONICLE.into(),
                 answer: "begrip".into(),
                 law_id: "reductie".into(),
                 article: "1".into(),

@@ -274,6 +274,12 @@ async fn two_linked_servers_decide_as_one_server_with_the_same_explanation() {
     let jws = cited["signed"].as_str().unwrap();
     assert_eq!(jws.split('.').count(), 3, "a compact JWS: {jws}");
     assert!(cited["last_sequence"].as_u64().is_some(), "{cited}");
+    // The source names the chronicle of the server elsewhere it read.
+    assert_eq!(
+        cited["chronicle"],
+        json!(regelrecht_engine::CELL_CHRONICLE),
+        "{cited}"
+    );
 
     let (single, single_why) = on_one_server().await;
     assert!(
