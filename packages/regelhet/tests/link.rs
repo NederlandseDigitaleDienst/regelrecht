@@ -637,6 +637,13 @@ async fn a_question_without_a_ground_is_refused_for_each_kind() {
     assert_eq!(status, StatusCode::FORBIDDEN);
     only(&body, UNGROUNDED);
 
+    // An answer that names no point to read the chronicle up to.
+    let mut unbounded = advice("2026-03-02");
+    unbounded.as_object_mut().unwrap().remove("bekend_op");
+    let (status, body) = ask(k, &gemeente_key, &question("4", &unbounded)).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    only(&body, UNGROUNDED);
+
     // A fact recorded for a record of another cell than the one asking.
     let other = json!({
         "soort": "vastgelegd",

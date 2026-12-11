@@ -401,10 +401,11 @@ frontmatter on 11 December 2026.
 - **A decision cites rulework versions, not read positions.** An entry keeps
   `law_versions`: each rulework version it ran and the reductions that
   answered it. How far each answering cell read its chronicle
-  (`records_read`, `last_record`, `last_sequence`) is in the answer's provenance in the trace,
+  (`records_read`, `last_record`, `last_sequence`) is in the answer's
+  provenance in the trace,
   not in the entry. A replay takes each chronicle as it was on the day of the
   decision. SB has a decision cite every source up to a sequence number (P20).
-- **The time axis is a sequence number, with a day beside it.** The cell
+- **The time axis is a sequence number, with a day beside it.** The chronicle
   gives each entry a `sequence` and a `recorded_at` when it appends, as P14
   asks, and a question by day reads up to the last number of that day.
   `recorded_on` still serves as the day of receipt and of making known. A
