@@ -126,6 +126,7 @@ impl LawLoad for ArticleBasedLaw {
         crate::load_check::reject_basis_before_its_version(&law)?;
         crate::load_check::reject_malformed_required_when(&law)?;
         crate::load_check::reject_malformed_records(&law)?;
+        crate::load_check::reject_constructs_before_v0_9_0(&law)?;
         crate::load_check::reject_misplaced_reduction(&law)?;
         crate::load_check::reject_misplaced_article_call(&law)?;
         crate::load_check::reject_misplaced_competence(&law)?;
@@ -264,6 +265,10 @@ fn reject_literal_operations(law: &ArticleBasedLaw) -> Result<()> {
                     .try_for_each(|v| walk_action_value(v, where_))
             }
             Op::List { items } => items.iter().try_for_each(|v| walk_action_value(v, where_)),
+            Op::PercentageOf { percentage, of } => {
+                walk_action_value(percentage, where_)?;
+                walk_action_value(of, where_)
+            }
             Op::Record { fields } => fields
                 .values()
                 .try_for_each(|v| walk_action_value(v, where_)),

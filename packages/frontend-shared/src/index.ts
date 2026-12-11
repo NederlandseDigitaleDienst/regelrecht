@@ -23,6 +23,9 @@ export type { ColorSchemePersistence, Theme } from './useColorScheme';
 // for the editor, the demo and the Gherkin runner.
 export { isUnknown, missingFacts } from './values';
 export type { MissingFact, MissingKind, UnknownValue } from './values';
+// Which declarations are money, on every schema version (RFC-055).
+export { moneyUnit } from './money';
+export type { MoneyUnit } from './money';
 // What an article produces, in the object form or as a list (schema v0.8.1).
 export {
   SUBMISSION_KINDS,

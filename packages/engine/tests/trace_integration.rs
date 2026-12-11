@@ -703,3 +703,111 @@ articles:
         "the hook keeps its own line:\n{rendered}"
     );
 }
+
+/// A fictional levy on schema v0.9.0, where an amount declares no unit: a
+/// percentage of what is left of the base after an exemption a register
+/// holds.
+const LEVY_ACT: &str = r#"
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.9.0/schema/v0.9.0/schema.json
+$id: test_levy_act
+regulatory_layer: WET
+publication_date: '2025-01-01'
+valid_from: '2025-01-01'
+articles:
+  - number: '1'
+    text: De heffing bedraagt 21 procent van de grondslag, verminderd met de vrijstelling. FICTIEF.
+    machine_readable:
+      execution:
+        parameters:
+          - name: bsn
+            type: string
+            required: true
+          - name: grondslag
+            type: amount
+        input:
+          - name: vrijstelling
+            type: amount
+            source: {}
+        output:
+          - name: heffing
+            type: amount
+        actions:
+          - output: heffing
+            value:
+              operation: PERCENTAGE_OF
+              percentage: 21
+              of:
+                operation: SUBTRACT
+                values:
+                  - $grondslag
+                  - $vrijstelling
+"#;
+
+/// The step of `PERCENTAGE_OF` shows the percentage, what it is taken of and
+/// the result, and a step for an amount keeps reporting `eurocent` where the
+/// rulework declares no unit (RFC-055): trace format version 1 names money
+/// that way.
+#[test]
+fn a_percentage_of_an_amount_shows_its_operands_and_reports_eurocent() {
+    let mut service = LawExecutionService::new();
+    service.load_law(LEVY_ACT).unwrap();
+    service
+        .register_dict_source_for_law(
+            "test_levy_act",
+            "register",
+            "bsn",
+            vec![record(vec![
+                ("bsn", Value::String(BSN.to_string())),
+                ("vrijstelling", Value::Int(10_000)),
+            ])],
+            10,
+        )
+        .unwrap();
+    let params = record(vec![
+        ("bsn", Value::String(BSN.to_string())),
+        ("grondslag", Value::Int(12_345)),
+    ]);
+    let result = service
+        .evaluate_law_output_with_trace("test_levy_act", "heffing", params, "2025-01-01")
+        .unwrap();
+    let root = result.trace.expect("traced evaluation produces a trace");
+
+    fn walk<'a>(
+        n: &'a regelrecht_engine::trace::PathNode,
+        out: &mut Vec<&'a regelrecht_engine::trace::PathNode>,
+    ) {
+        out.push(n);
+        for c in &n.children {
+            walk(c, out);
+        }
+    }
+    let mut nodes = Vec::new();
+    walk(&root, &mut nodes);
+    let unit_of = |name: &str, node_type: PathNodeType| {
+        nodes
+            .iter()
+            .filter(|n| n.name == name && n.node_type == node_type)
+            .find_map(|n| n.type_spec.as_ref()?.unit.as_deref())
+    };
+
+    let step = nodes
+        .iter()
+        .find(|n| n.name == "PERCENTAGE_OF" && n.node_type == PathNodeType::Operation)
+        .expect("the operation has a step");
+    assert_eq!(
+        step.message.as_deref(),
+        Some("PERCENTAGE_OF(21 percent of 2345) = 492.45")
+    );
+    assert_eq!(
+        step.result.as_ref().map(ToString::to_string).as_deref(),
+        Some("492.45")
+    );
+    // The nested subtraction is a step under it.
+    assert!(step.children.iter().any(|child| child.name == "SUBTRACT"));
+
+    assert_eq!(unit_of("heffing", PathNodeType::Action), Some("eurocent"));
+    assert_eq!(
+        unit_of("vrijstelling", PathNodeType::Resolve),
+        Some("eurocent")
+    );
+}

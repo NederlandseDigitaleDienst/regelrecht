@@ -1,0 +1,24 @@
+---
+# type_spec takes a fixed set of keys and no other, so a misspelled key such
+# as `units` is refused instead of ignored (schema v0.9.0, RFC-055).
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.9.0/schema/v0.9.0/schema.json
+$id: test_conformance_type_spec_unknown_key
+regulatory_layer: WET
+bwb_id: BWBR9999967
+publication_date: '2026-12-09'
+valid_from: '2026-12-09'
+url: https://example.invalid/type-spec-key
+articles:
+  - number: '1'
+    url: https://example.invalid/type-spec-key/1
+    text: De termijn bedraagt 30 dagen.
+    machine_readable:
+      execution:
+        output:
+          - name: termijn
+            type: number
+            type_spec:
+              units: days
+        actions:
+          - output: termijn
+            value: 30

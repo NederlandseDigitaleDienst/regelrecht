@@ -136,6 +136,33 @@ Feature: Operations are defined per type — RFC-055
     Then the execution fails with "MIN is not defined for (string, string)"
 
   # ---------------------------------------------------------------------------
+  # PERCENTAGE_OF: a number as the percentage and a number to take it of.
+  # ---------------------------------------------------------------------------
+
+  @signature:PERCENTAGE_OF:number-number
+  Scenario: PERCENTAGE_OF takes two numbers
+    Given the following "register" data with key "bsn" for law "test_percentage_of":
+      | bsn       | rij                               |
+      | 999993653 | {"percentage": 50, "geheel": 250} |
+    When I evaluate "deel" of "test_percentage_of"
+    Then the execution succeeds
+    Then output "deel" equals 125
+
+  Scenario: PERCENTAGE_OF of a string as the percentage is refused
+    Given the following "register" data with key "bsn" for law "test_percentage_of":
+      | bsn       | rij                                 |
+      | 999993653 | {"percentage": "50", "geheel": 250} |
+    When I evaluate "deel" of "test_percentage_of"
+    Then the execution fails with "PERCENTAGE_OF is not defined for (string, number)"
+
+  Scenario: PERCENTAGE_OF of a boolean is refused
+    Given the following "register" data with key "bsn" for law "test_percentage_of":
+      | bsn       | rij                                |
+      | 999993653 | {"percentage": 50, "geheel": true} |
+    When I evaluate "deel" of "test_percentage_of"
+    Then the execution fails with "PERCENTAGE_OF is not defined for (number, boolean)"
+
+  # ---------------------------------------------------------------------------
   # No operation rounds: a division is exact.
   # ---------------------------------------------------------------------------
 

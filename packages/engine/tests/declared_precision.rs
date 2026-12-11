@@ -11,15 +11,16 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use std::collections::BTreeMap;
-use std::io;
-use std::sync::{Arc, Mutex};
+#[path = "common/log.rs"]
+mod log;
 
+use std::collections::BTreeMap;
+
+use log::logged;
 use regelrecht_engine::diagnostic::Severity;
 use regelrecht_engine::typecheck::REPORTED;
 use regelrecht_engine::{EngineError, LawExecutionService, Value};
 use serde_json::json;
-use tracing_subscriber::fmt::MakeWriter;
 
 const DATE: &str = "2025-06-01";
 
@@ -161,46 +162,6 @@ fn output(name: &str, parameters: serde_json::Value) -> Result<Value, EngineErro
     service(&json!(100))
         .evaluate_law_output("wet_toeslag", name, params(parameters), DATE)
         .map(|result| result.outputs[name].clone())
-}
-
-/// What the engine logs, for a test to read.
-#[derive(Clone, Default)]
-struct Log(Arc<Mutex<Vec<u8>>>);
-
-impl io::Write for Log {
-    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        self.0.lock().unwrap().extend_from_slice(bytes);
-        Ok(bytes.len())
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        Ok(())
-    }
-}
-
-impl<'a> MakeWriter<'a> for Log {
-    type Writer = Log;
-
-    fn make_writer(&'a self) -> Log {
-        self.clone()
-    }
-}
-
-/// What `run` gives, with what the engine logged while it ran.
-fn logged<T>(run: impl FnOnce() -> T) -> (T, String) {
-    let log = Log::default();
-    let subscriber = tracing_subscriber::fmt()
-        .with_writer(log.clone())
-        .with_ansi(false)
-        .finish();
-    let result = tracing::subscriber::with_default(subscriber, || {
-        // Another test thread may have reached the warning first, without a
-        // subscriber, and left its callsite cached as of no interest.
-        tracing::callsite::rebuild_interest_cache();
-        run()
-    });
-    let text = String::from_utf8(log.0.lock().unwrap().clone()).unwrap();
-    (result, text)
 }
 
 /// `run` meets a number with more decimals than its field declares, and the
@@ -714,4 +675,125 @@ fn a_hook_value_of_another_type_than_declared_passes_as_it_is() {
         assert_eq!(result.unwrap(), Value::String("veertig".to_string()));
         assert!(!log.contains("declares precision"), "{log}");
     }
+}
+
+/// A law that leaves a rate open, in tenths of a percent at the finest
+/// (`precision: 1`, schema v0.9.0), and gives it back. `term` adds lines to
+/// the term: a default, or who decides it per case. What fills the term reads
+/// the parameter `gegeven`, of which the checker sees no decimals, so the
+/// engine decides when the law runs.
+fn rate_law(term: &str) -> String {
+    format!(
+        r#"
+$id: wet_tarief
+regulatory_layer: WET
+publication_date: '2025-01-01'
+valid_from: '2025-01-01'
+articles:
+  - number: '1'
+    text: Het tarief wordt bij regeling vastgesteld.
+    machine_readable:
+      open_terms:
+        - id: tarief
+          type: number
+          type_spec:
+            unit: percentage
+            precision: 1
+          required: true
+{term}
+      execution:
+        parameters:
+          - name: gegeven
+            type: number
+        output:
+          - name: tarief_terug
+            type: number
+            type_spec:
+              unit: percentage
+        actions:
+          - output: tarief_terug
+            value: $tarief
+"#
+    )
+}
+
+const RATE_DEFAULT: &str = "          default:\n            actions:\n              - output: tarief\n                value: $gegeven";
+
+const RATE_REGULATION: &str = r#"
+$id: regeling_tarief
+regulatory_layer: MINISTERIELE_REGELING
+publication_date: '2025-01-01'
+valid_from: '2025-01-01'
+articles:
+  - number: '1'
+    text: Het tarief is het gegeven tarief.
+    machine_readable:
+      implements:
+        - law: wet_tarief
+          article: '1'
+          open_term: tarief
+      execution:
+        parameters:
+          - name: gegeven
+            type: number
+        output:
+          - name: tarief
+            type: number
+            type_spec:
+              unit: percentage
+        actions:
+          - output: tarief
+            value: $gegeven
+"#;
+
+/// The rate [`rate_law`] gives back with `term` on its term, the laws in
+/// `others` loaded beside it, and `parameters` passed.
+fn rate(term: &str, others: &[&str], parameters: serde_json::Value) -> Result<Value, EngineError> {
+    let mut service = LawExecutionService::new();
+    service.load_law(&rate_law(term)).unwrap();
+    for other in others {
+        service.load_law(other).unwrap();
+    }
+    service
+        .evaluate_law_output("wet_tarief", "tarief_terug", params(parameters), DATE)
+        .map(|result| result.outputs["tarief_terug"].clone())
+}
+
+const RATE_EXCEEDED: &str = "'tarief' of wet_tarief declares precision 1 and received 20.55";
+
+#[test]
+fn a_default_is_held_against_the_precision_its_open_term_declares() {
+    assert_exceeded(
+        || rate(RATE_DEFAULT, &[], json!({ "gegeven": 20.55 })),
+        &format!("open term {RATE_EXCEEDED}"),
+        "20.55",
+    );
+    assert_kept(
+        || rate(RATE_DEFAULT, &[], json!({ "gegeven": 20.5 })),
+        "20.5",
+    );
+}
+
+#[test]
+fn an_implementation_is_held_against_the_precision_its_open_term_declares() {
+    assert_exceeded(
+        || rate("", &[RATE_REGULATION], json!({ "gegeven": 20.55 })),
+        &format!("open term {RATE_EXCEEDED}"),
+        "20.55",
+    );
+    assert_kept(
+        || rate("", &[RATE_REGULATION], json!({ "gegeven": 20.5 })),
+        "20.5",
+    );
+}
+
+#[test]
+fn a_finding_is_held_against_the_precision_its_open_term_declares() {
+    let per_case = "          decided_per_case_by: de inspecteur";
+    assert_exceeded(
+        || rate(per_case, &[], json!({ "tarief": 20.55 })),
+        &format!("finding for open term {RATE_EXCEEDED}"),
+        "20.55",
+    );
+    assert_kept(|| rate(per_case, &[], json!({ "tarief": 20.5 })), "20.5");
 }

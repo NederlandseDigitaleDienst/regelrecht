@@ -33,6 +33,10 @@ const EURO: &str = "euro";
 const MONEY_HINT: &str = "; beside an amount only the literal 0 adds, and a definition or field \
                           that holds money declares type amount";
 
+/// What the `percentage` of a `PERCENTAGE_OF` takes, for the end of a message.
+const PERCENTAGE_HINT: &str = "; `percentage` takes a number in percentage or a plain number, \
+                               in hundredths: 21 for 21 percent";
+
 /// What the checker knows about a number beyond its type.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(super) struct Measured {
@@ -115,9 +119,14 @@ impl Measured {
         }
     }
 
-    /// A field whose `type_spec` the model does not keep: an open term. An
-    /// `amount` is one; of a `number` the unit is not known.
-    pub(super) fn without_type_spec(ty: ParameterType) -> Measured {
+    /// An open term, which may declare `type_spec` since schema v0.9.0. One
+    /// that declares a unit is measured as a parameter is. Without a unit an
+    /// `amount` is one, and of a `number` the unit is not known, so units
+    /// are not compared (RFC-055, "Where a value meets a declaration").
+    pub(super) fn open_term(ty: ParameterType, type_spec: Option<&TypeSpec>) -> Measured {
+        if type_spec.is_some_and(|spec| spec.unit.is_some()) {
+            return Measured::parameter(ty, type_spec);
+        }
         Measured {
             measure: (ty == ParameterType::Amount).then_some(Measure::Amount),
             ..Measured::default()
@@ -201,6 +210,15 @@ impl Target {
         Target {
             branch: true,
             ..self
+        }
+    }
+
+    /// An open term as the target of its `default`: the unit is held only
+    /// when the term declares one ([`Measured::open_term`]).
+    pub(super) fn of_open_term(ty: ParameterType, type_spec: Option<&TypeSpec>) -> Target {
+        Target {
+            measure: Measured::open_term(ty, type_spec).measure,
+            ..Target::of(ty, type_spec)
         }
     }
 
@@ -306,7 +324,9 @@ impl ArticleChecker<'_, '_> {
                     self.record(Severity::Error, Rule::U1, message);
                     return Measured::default();
                 }
-                if measure == Some(Measure::Unit(Unit::Ratio)) {
+                // The percentage of a `PERCENTAGE_OF` is read in `percentage`
+                // whatever `of` is, so a large one beside a ratio is no ratio.
+                if measure == Some(Measure::Unit(Unit::Ratio)) && rule != Measures::PercentageOf {
                     self.warn_of_large_ratios(operands);
                 }
                 Measured {
@@ -340,6 +360,8 @@ impl ArticleChecker<'_, '_> {
                 let hint = if rule == Measures::Alike && has(Measure::Amount) && has(Measure::Plain)
                 {
                     MONEY_HINT
+                } else if rule == Measures::PercentageOf {
+                    PERCENTAGE_HINT
                 } else {
                     ""
                 };
@@ -993,6 +1015,97 @@ actions:
         );
     }
 
+    /// `PERCENTAGE_OF` of `percentage` and `of`, as the value of the action.
+    fn percentage_of(percentage: &str, of: &str) -> String {
+        format!(
+            "    value:\n      operation: PERCENTAGE_OF\n      percentage: {percentage}\n      \
+             of: {of}\n"
+        )
+    }
+
+    #[test]
+    fn u1_a_percentage_of_a_number_is_what_that_number_is() {
+        // 21 percent of an amount is an amount, declared or written out.
+        assert_clean("amount", &percentage_of("$procent", "$bedrag"));
+        assert_clean("amount", &percentage_of("21", "$bedrag"));
+        assert_clean("amount", &percentage_of("$aantal", "$toeslag"));
+        assert_clean("number days", &percentage_of("50", "$dagen"));
+        assert_clean("number ratio", &percentage_of("$procent", "$aandeel"));
+        assert_clean("number", &percentage_of("$procent", "$aantal"));
+        // A field of a record has no known measure and fits either side.
+        assert_clean("amount", &percentage_of("$rij.tarief", "$bedrag"));
+        assert_clean("number", &percentage_of("$procent", "$rij.grondslag"));
+        // The result is an amount, which a number output does not take.
+        reported(
+            "number",
+            &percentage_of("$procent", "$bedrag"),
+            Rule::T4,
+            "output is declared number but the PERCENTAGE_OF is an amount",
+        );
+        reported(
+            "number",
+            &percentage_of("$procent", "$dagen"),
+            Rule::U1,
+            "the PERCENTAGE_OF is in days and the output declares no unit",
+        );
+    }
+
+    #[test]
+    fn u1_the_percentage_of_a_percentage_of_is_in_percentage_or_plain() {
+        for (percentage, phrase) in [
+            ("$aandeel", "'aandeel' is in ratio"),
+            ("$bedrag", "'bedrag' is an amount"),
+            ("$dagen", "'dagen' is in days"),
+        ] {
+            let action = percentage_of(percentage, "$vergoeding");
+            let finding = only("amount", &action, Rule::U1, phrase);
+            assert_eq!(finding.severity, REPORTED, "{percentage}");
+            assert!(
+                finding
+                    .message
+                    .starts_with("Unit mismatch in PERCENTAGE_OF: cannot combine percentage and"),
+                "{}",
+                finding.message
+            );
+            assert!(
+                finding
+                    .message
+                    .ends_with("in hundredths: 21 for 21 percent"),
+                "{}",
+                finding.message
+            );
+        }
+        // No measure is claimed for what a refused operation gives.
+        reported(
+            "number days",
+            &percentage_of("$aandeel", "$bedrag"),
+            Rule::U1,
+            "Unit mismatch in PERCENTAGE_OF",
+        );
+    }
+
+    #[test]
+    fn u2_a_large_percentage_of_a_ratio_is_no_large_ratio() {
+        // 21 is read as a percentage, whatever `of` is measured in.
+        assert_clean("number ratio", &percentage_of("21", "$aandeel"));
+    }
+
+    #[test]
+    fn t6_percentage_of_takes_numbers_only() {
+        reported(
+            "amount",
+            &percentage_of("$tekst", "$bedrag"),
+            Rule::T6,
+            "PERCENTAGE_OF is not defined for (string, number)",
+        );
+        reported(
+            "number",
+            &percentage_of("$procent", "$datum"),
+            Rule::T6,
+            "PERCENTAGE_OF is not defined for (number, date)",
+        );
+    }
+
     #[test]
     fn u1_dividing_follows_the_table() {
         assert_clean("amount", &values("DIVIDE", &["$bedrag", "12"]));
@@ -1455,5 +1568,199 @@ actions:
                 "'gelezen' is in days and takes 'uitkomst' from bron, which is in months"
             )
         );
+    }
+    // -- An open term that declares `type_spec` (schema v0.9.0) -----------------
+
+    /// A law whose article 4 leaves `tarief` open, declared as `term` says
+    /// (the lines under its id), and computes a levy with it.
+    fn delegating(term: &str) -> ArticleBasedLaw {
+        let term: String = term
+            .lines()
+            .map(|line| format!("          {line}\n"))
+            .collect();
+        let yaml = format!(
+            r#"
+$id: wet
+regulatory_layer: WET
+publication_date: '2025-01-01'
+articles:
+  - number: '4'
+    text: t
+    machine_readable:
+      definitions:
+        VAST_AANDEEL:
+          value: 0.21
+          type: number
+          type_spec:
+            unit: ratio
+      open_terms:
+        - id: tarief
+{term}
+      execution:
+        parameters:
+          - name: grondslag
+            type: amount
+          - name: aandeel
+            type: number
+            type_spec:
+              unit: ratio
+          - name: procent
+            type: number
+            type_spec:
+              unit: percentage
+        output:
+          - name: heffing
+            type: amount
+        actions:
+          - output: heffing
+            value:
+              operation: PERCENTAGE_OF
+              percentage: $tarief
+              of: $grondslag
+"#
+        );
+        ArticleBasedLaw::from_yaml_str(&yaml).unwrap_or_else(|e| panic!("{e}\n{yaml}"))
+    }
+
+    /// A regulation whose output `tarief`, declared as `output` says
+    /// ([`execution`]), implements the term of [`delegating`].
+    fn implementing(output: &str) -> ArticleBasedLaw {
+        let declared = match output.split_once(' ') {
+            Some((ty, unit)) => format!("{ty}\n            type_spec:\n              unit: {unit}"),
+            None => output.to_string(),
+        };
+        let yaml = format!(
+            r#"
+$id: regeling
+regulatory_layer: MINISTERIELE_REGELING
+publication_date: '2025-01-01'
+articles:
+  - number: '1'
+    text: t
+    machine_readable:
+      implements:
+        - law: wet
+          article: '4'
+          open_term: tarief
+      execution:
+        output:
+          - name: tarief
+            type: {declared}
+        actions:
+          - output: tarief
+            value: 1
+"#
+        );
+        ArticleBasedLaw::from_yaml_str(&yaml).unwrap_or_else(|e| panic!("{e}\n{yaml}"))
+    }
+
+    const IN_PERCENTAGE: &str = "type: number\ntype_spec:\n  unit: percentage";
+
+    #[test]
+    fn u1_an_implementing_output_has_the_unit_its_open_term_declares() {
+        let implemented = |term: &str, output: &str| {
+            let wet = delegating(term);
+            let lookup = |id: &str| (id == "wet").then_some(&wet);
+            check_law(&implementing(output), &lookup)
+        };
+        assert!(implemented(IN_PERCENTAGE, "number percentage").is_empty());
+        // Units are compared when both declare one.
+        assert!(implemented(IN_PERCENTAGE, "number").is_empty());
+        assert!(implemented("type: number", "number ratio").is_empty());
+        assert!(implemented("type: number\ntype_spec:\n  precision: 2", "number ratio").is_empty());
+        let other_unit = implemented(IN_PERCENTAGE, "number ratio");
+        assert_eq!(rules(&other_unit), vec![Rule::U1], "{other_unit:#?}");
+        assert_eq!(other_unit[0].severity, REPORTED);
+        assert_eq!(other_unit[0].location.to_string(), "output 'tarief'");
+        assert_eq!(
+            other_unit[0].message,
+            "'tarief' is in ratio and implements the term 'tarief' of wet article 4, which is in \
+             percentage"
+        );
+        // The delegating law not in view: silent.
+        assert!(check_law(&implementing("number ratio"), &|_| None).is_empty());
+    }
+
+    #[test]
+    fn u1_an_open_term_is_measured_in_the_unit_it_declares() {
+        let alone = |term: &str| super::super::check_law_alone(&delegating(term));
+        assert!(alone(IN_PERCENTAGE).is_empty());
+        // Without a unit the term is of no known measure, and fits.
+        assert!(alone("type: number").is_empty());
+        assert!(alone("type: number\ntype_spec:\n  precision: 2").is_empty());
+        let ratio = alone("type: number\ntype_spec:\n  unit: ratio");
+        assert_eq!(rules(&ratio), vec![Rule::U1], "{ratio:#?}");
+        assert_eq!(ratio[0].severity, REPORTED);
+        assert!(
+            ratio[0]
+                .message
+                .contains("cannot combine percentage and ratio: 'tarief' is in ratio"),
+            "{}",
+            ratio[0].message
+        );
+        // An amount is one with or without `type_spec`.
+        let amount = alone("type: amount");
+        assert_eq!(rules(&amount), vec![Rule::U1], "{amount:#?}");
+    }
+
+    /// [`delegating`] with a term declared `term` whose default gives it
+    /// `value`.
+    fn defaulted(term: &str, value: &str) -> Vec<Finding> {
+        let term = format!(
+            "{term}\ndefault:\n  actions:\n    - output: tarief\n      value: {value}\n    - \
+             output: anders\n      value: tekst"
+        );
+        super::super::check_law_alone(&delegating(&term))
+    }
+
+    #[test]
+    fn u1_the_default_of_an_open_term_is_in_the_unit_the_term_declares() {
+        assert!(defaulted(IN_PERCENTAGE, "$procent").is_empty());
+        assert!(defaulted(IN_PERCENTAGE, "21").is_empty());
+        let ratio = defaulted(IN_PERCENTAGE, "$aandeel");
+        assert_eq!(rules(&ratio), vec![Rule::U1], "{ratio:#?}");
+        assert_eq!(ratio[0].severity, REPORTED);
+        assert_eq!(ratio[0].location.to_string(), "output 'tarief'");
+        assert_eq!(
+            ratio[0].message,
+            "output is in percentage but 'aandeel' is in ratio"
+        );
+        // Without a unit on the term, units are not compared.
+        assert!(defaulted("type: number", "$aandeel").is_empty());
+        assert!(defaulted("type: number\ntype_spec:\n  precision: 2", "$aandeel").is_empty());
+        // A default runs apart from the article and reads none of its
+        // definitions, so the unit of one is no claim about the default.
+        assert!(defaulted(IN_PERCENTAGE, "$VAST_AANDEEL").is_empty());
+        // Another term is in view, with the unit it declares.
+        let own = defaulted("type: number\ntype_spec:\n  unit: ratio", "$tarief");
+        assert!(
+            own.iter()
+                .all(|finding| finding.location.to_string() != "output 'tarief'"),
+            "{own:#?}"
+        );
+    }
+
+    #[test]
+    fn the_default_of_an_open_term_has_its_type_and_keeps_its_precision() {
+        let whole = "type: number\ntype_spec:\n  precision: 0";
+        assert!(defaulted(whole, "21").is_empty());
+        let fraction = defaulted(whole, "20.5");
+        assert_eq!(rules(&fraction), vec![Rule::P1], "{fraction:#?}");
+        assert_eq!(fraction[0].location.to_string(), "output 'tarief'");
+        assert!(
+            fraction[0]
+                .message
+                .starts_with("output declares precision 0 and"),
+            "{}",
+            fraction[0].message
+        );
+        let text = defaulted(whole, "hoog");
+        assert_eq!(rules(&text), vec![Rule::T4], "{text:#?}");
+        // No earlier pass looked at a default: what this one finds is
+        // reported, also where the same finding refuses in an action.
+        assert_eq!(text[0].severity, REPORTED);
+        assert_eq!(text[0].refuses(), REPORTED == Severity::Error);
+        // A term without `type_spec` has its default held when it runs.
+        assert!(defaulted("type: number", "hoog").is_empty());
     }
 }

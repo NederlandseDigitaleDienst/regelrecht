@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "$id": "https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.27/schema/v0.8.27/schema.json",
-  "title": "Machine-Readable Dutch Law Schema v0.8.27",
+  "$id": "https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.9.0/schema/v0.9.0/schema.json",
+  "title": "Machine-Readable Dutch Law Schema v0.9.0",
   "description": "Article-based schema for machine-readable representation of Dutch laws and regulations.",
   "type": "object",
   "required": [
@@ -1104,7 +1104,7 @@
         },
         "type": {
           "type": "string",
-          "description": "Value type. What an `amount` is counted in is declared separately, in `type_spec.unit`; units are opt-in per law, and an un-annotated value has unit `unknown` and is never checked (RFC-023). A `decision` is a decision value `{basis, fields, findings, outputs}`: the article that decided (`<regulation>#<article>`), the parameters that article was given and declares, its findings per case (the open terms it leaves to an authority per case, `decided_per_case_by`, under their ids), and the outputs of its decision item (RFC-050). A value built from a recorded decision may also carry `taken_on`: the article that established the submission the decision was taken on.",
+          "description": "Value type. An `amount` is money, counted in eurocents, and may have decimals; a field that holds whole cents says so with `type_spec.precision: 0` (RFC-055). Only a `number` may declare a unit, in `type_spec.unit`. A `decision` is a decision value `{basis, fields, findings, outputs}`: the article that decided (`<regulation>#<article>`), the parameters that article was given and declares, its findings per case (the open terms it leaves to an authority per case, `decided_per_case_by`, under their ids), and the outputs of its decision item (RFC-050). A value built from a recorded decision may also carry `taken_on`: the article that established the submission the decision was taken on.",
           "enum": [
             "string",
             "number",
@@ -1122,14 +1122,12 @@
         },
         "type_spec": {
           "type": "object",
-          "description": "Additional type specifications for numeric and temporal values.",
+          "description": "Additional type specifications: the unit, precision and bounds of a number, and for a form the choices of a value or the element type of a list. No other key is allowed. Since v0.9.0 (RFC-055) a unit is declared only on a `number`: a unit on an `amount` or on any other type is refused. An `amount` is money in eurocents and declares no unit.",
           "properties": {
             "unit": {
               "type": "string",
-              "description": "Unit of measurement for the value (RFC-023). A label, never a computational constraint: tagging a value never changes it. `ratio` (0-1) and `percentage` (0-100) are distinct labels; any division by 100 is an explicit value operation, never implied by the label.",
+              "description": "Unit of a `number` that is not money (RFC-023, RFC-055). `years`, `months`, `weeks` and `days` are durations; `ratio` is a share where 1 is the whole, `percentage` a share in hundredths. No unit converts into another: adding or comparing `ratio` and `percentage`, or `days` and `months`, is an error. A label never changes a value; a percentage of a number is the operation PERCENTAGE_OF. Since v0.9.0 the money units `euro` and `eurocent` are gone, because money is the type `amount`.",
               "enum": [
-                "euro",
-                "eurocent",
                 "ratio",
                 "percentage",
                 "years",
@@ -1140,7 +1138,7 @@
             },
             "precision": {
               "type": "integer",
-              "description": "Number of decimal places for numeric values. Parsed as metadata and not yet enforced by the engine.",
+              "description": "Number of decimal places the value may have, in its own unit. A value with more decimals is an error (RFC-055): the checker reports it at load where the expression already shows it (P1), and the engine at run time, on every output, intermediate ones included, and on inputs and parameters. The law rounds with ROUND, CEIL or FLOOR where its text says how; the check never rounds.",
               "minimum": 0
             },
             "min": {
@@ -1150,11 +1148,44 @@
             "max": {
               "type": "number",
               "description": "Maximum allowed value. Parsed as metadata and not yet enforced by the engine."
+            },
+            "enum": {
+              "type": "array",
+              "description": "The values this field may take, for a field that is a choice from a fixed list. Metadata for a form that asks for the value; the engine does not enforce it.",
+              "items": {
+                "type": [
+                  "string",
+                  "number"
+                ]
+              },
+              "minItems": 1
+            },
+            "enum_labels": {
+              "type": "object",
+              "description": "A label to show for each value in `enum`, keyed by that value. Metadata for a form that asks for the value; the engine does not read it.",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "item_type": {
+              "type": "string",
+              "description": "The type of each element of an `array` field. Metadata; the engine does not enforce it.",
+              "enum": [
+                "string",
+                "number",
+                "boolean",
+                "amount",
+                "object",
+                "array",
+                "date",
+                "decision"
+              ]
             }
           },
+          "additionalProperties": false,
           "examples": [
             {
-              "unit": "eurocent"
+              "unit": "months"
             },
             {
               "unit": "ratio",
@@ -1208,7 +1239,33 @@
           "$ref": "#/definitions/legalBasis",
           "description": "The provision this field rests on. On an output it is the article granting the entitlement; on an input, the provision that makes the value relevant."
         }
-      }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "type_spec"
+            ],
+            "properties": {
+              "type_spec": {
+                "required": [
+                  "unit"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "const": "number"
+              }
+            }
+          }
+        }
+      ]
     },
     "variableReference": {
       "type": "string",
@@ -1591,6 +1648,42 @@
             },
             "$jaren_voor_volledig_pensioen"
           ]
+        }
+      ]
+    },
+    "percentageOfOperation": {
+      "type": "object",
+      "description": "Since v0.9.0 (RFC-055): a percentage of a number, `percentage` divided by 100 times `of`. The result has the kind of `of`: 21 percent of an amount of 10000 is an amount of 2100. `percentage` is a number in the unit `percentage` or a plain number; an amount, a duration or a ratio there is an error, since a ratio of 0.21 would be read as 0.21 percent. The operation's name says that it divides by 100, so a unit label never changes a value, and MULTIPLY of an amount and a percentage stays an error.",
+      "required": [
+        "operation",
+        "percentage",
+        "of"
+      ],
+      "properties": {
+        "operation": {
+          "type": "string",
+          "const": "PERCENTAGE_OF",
+          "description": "Operation discriminator. Pins this object to the PERCENTAGE_OF form; the engine dispatches on it and the schema rejects any other key combination."
+        },
+        "percentage": {
+          "$ref": "#/definitions/operationValue",
+          "description": "The percentage, in hundredths: `21` for 21 percent."
+        },
+        "of": {
+          "$ref": "#/definitions/operationValue",
+          "description": "The number the percentage is taken of. The result has its kind."
+        },
+        "legal_basis": {
+          "$ref": "#/definitions/legalBasis",
+          "description": "The article this particular step rests on. Set it where one action combines rules from several provisions and the operands come from different articles, so a trace can name the provision behind each step."
+        }
+      },
+      "additionalProperties": false,
+      "examples": [
+        {
+          "operation": "PERCENTAGE_OF",
+          "percentage": "$tarief",
+          "of": "$bedrag"
         }
       ]
     },
@@ -2237,6 +2330,7 @@
         "DIVIDE",
         "MIN",
         "MAX",
+        "PERCENTAGE_OF",
         "AND",
         "OR",
         "NOT",
@@ -2267,6 +2361,9 @@
       "oneOf": [
         {
           "$ref": "#/definitions/arithmeticOperation"
+        },
+        {
+          "$ref": "#/definitions/percentageOfOperation"
         },
         {
           "$ref": "#/definitions/roundingOperation"
@@ -2757,6 +2854,79 @@
                 ],
                 "description": "Data type of the expected value."
               },
+              "type_spec": {
+                "type": "object",
+                "description": "Since v0.9.0 (RFC-055): unit and precision of the value, as on a field; a unit only with `type: number`. With a unit, the implementing output's unit is compared with it as for an input; without one units are not compared.",
+                "properties": {
+                  "unit": {
+                    "type": "string",
+                    "description": "Unit of a `number` that is not money (RFC-023, RFC-055). `years`, `months`, `weeks` and `days` are durations; `ratio` is a share where 1 is the whole, `percentage` a share in hundredths. No unit converts into another: adding or comparing `ratio` and `percentage`, or `days` and `months`, is an error. A label never changes a value; a percentage of a number is the operation PERCENTAGE_OF. Since v0.9.0 the money units `euro` and `eurocent` are gone, because money is the type `amount`.",
+                    "enum": [
+                      "ratio",
+                      "percentage",
+                      "years",
+                      "weeks",
+                      "months",
+                      "days"
+                    ]
+                  },
+                  "precision": {
+                    "type": "integer",
+                    "description": "Number of decimal places the value may have, in its own unit. A value with more decimals is an error (RFC-055): the checker reports it at load where the expression already shows it (P1), and the engine at run time, on every output, intermediate ones included, and on inputs and parameters. The law rounds with ROUND, CEIL or FLOOR where its text says how; the check never rounds.",
+                    "minimum": 0
+                  },
+                  "min": {
+                    "type": "number",
+                    "description": "Minimum allowed value. Parsed as metadata and not yet enforced by the engine."
+                  },
+                  "max": {
+                    "type": "number",
+                    "description": "Maximum allowed value. Parsed as metadata and not yet enforced by the engine."
+                  },
+                  "enum": {
+                    "type": "array",
+                    "description": "The values this field may take, for a field that is a choice from a fixed list. Metadata for a form that asks for the value; the engine does not enforce it.",
+                    "items": {
+                      "type": [
+                        "string",
+                        "number"
+                      ]
+                    },
+                    "minItems": 1
+                  },
+                  "enum_labels": {
+                    "type": "object",
+                    "description": "A label to show for each value in `enum`, keyed by that value. Metadata for a form that asks for the value; the engine does not read it.",
+                    "additionalProperties": {
+                      "type": "string"
+                    }
+                  },
+                  "item_type": {
+                    "type": "string",
+                    "description": "The type of each element of an `array` field. Metadata; the engine does not enforce it.",
+                    "enum": [
+                      "string",
+                      "number",
+                      "boolean",
+                      "amount",
+                      "object",
+                      "array",
+                      "date",
+                      "decision"
+                    ]
+                  }
+                },
+                "additionalProperties": false,
+                "examples": [
+                  {
+                    "unit": "months"
+                  },
+                  {
+                    "unit": "ratio",
+                    "precision": 4
+                  }
+                ]
+              },
               "required": {
                 "type": "boolean",
                 "default": true,
@@ -2827,7 +2997,33 @@
                 ]
               }
             },
-            "additionalProperties": false
+            "additionalProperties": false,
+            "allOf": [
+              {
+                "if": {
+                  "required": [
+                    "type_spec"
+                  ],
+                  "properties": {
+                    "type_spec": {
+                      "required": [
+                        "unit"
+                      ]
+                    }
+                  }
+                },
+                "then": {
+                  "required": [
+                    "type"
+                  ],
+                  "properties": {
+                    "type": {
+                      "const": "number"
+                    }
+                  }
+                }
+              }
+            ]
           },
           "examples": [
             [
@@ -2912,8 +3108,163 @@
         },
         "definitions": {
           "type": "object",
-          "description": "Definitions and constants. Each entry is either a bare value (`naam: 123`) or the optionally-structured form carrying a `type` and `type_spec` so the constant can declare its quantity-kind (RFC-023): `naam: {value: 123, type: amount, type_spec: {unit: eurocent}}`.",
-          "additionalProperties": true
+          "description": "Definitions and constants, by name, each read as `$naam`. Since v0.9.0 an entry is a bare value or a mapping of `value`, `type`, `type_spec` and `description` and nothing else (RFC-055).",
+          "additionalProperties": {
+            "description": "One constant of `definitions`. Either a bare value that is not a mapping (`naam: 123`, a string, a boolean, null or a list), or a mapping with `value` and optionally `type`, `type_spec` and `description`, and no other key, so a misspelled key or unit is refused (RFC-055). A constant that holds money declares `type: amount`; one in a unit declares `type: number` with `type_spec.unit`.",
+            "oneOf": [
+              {
+                "type": [
+                  "number",
+                  "string",
+                  "boolean",
+                  "null",
+                  "array"
+                ]
+              },
+              {
+                "type": "object",
+                "required": [
+                  "value"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "value": {
+                    "description": "The value of the constant. An amount is written in eurocents."
+                  },
+                  "description": {
+                    "type": "string",
+                    "description": "What the constant stands for, for a reader. The engine does not read it."
+                  },
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "string",
+                      "number",
+                      "boolean",
+                      "amount",
+                      "date",
+                      "array",
+                      "object"
+                    ],
+                    "description": "The type of the constant, as on a field."
+                  },
+                  "type_spec": {
+                    "type": "object",
+                    "description": "Unit and precision of the constant, as on a field. A unit is allowed only with `type: number`.",
+                    "properties": {
+                      "unit": {
+                        "type": "string",
+                        "description": "Unit of a `number` that is not money (RFC-023, RFC-055). `years`, `months`, `weeks` and `days` are durations; `ratio` is a share where 1 is the whole, `percentage` a share in hundredths. No unit converts into another: adding or comparing `ratio` and `percentage`, or `days` and `months`, is an error. A label never changes a value; a percentage of a number is the operation PERCENTAGE_OF. Since v0.9.0 the money units `euro` and `eurocent` are gone, because money is the type `amount`.",
+                        "enum": [
+                          "ratio",
+                          "percentage",
+                          "years",
+                          "weeks",
+                          "months",
+                          "days"
+                        ]
+                      },
+                      "precision": {
+                        "type": "integer",
+                        "description": "Number of decimal places the value may have, in its own unit. A value with more decimals is an error (RFC-055): the checker reports it at load where the expression already shows it (P1), and the engine at run time, on every output, intermediate ones included, and on inputs and parameters. The law rounds with ROUND, CEIL or FLOOR where its text says how; the check never rounds.",
+                        "minimum": 0
+                      },
+                      "min": {
+                        "type": "number",
+                        "description": "Minimum allowed value. Parsed as metadata and not yet enforced by the engine."
+                      },
+                      "max": {
+                        "type": "number",
+                        "description": "Maximum allowed value. Parsed as metadata and not yet enforced by the engine."
+                      },
+                      "enum": {
+                        "type": "array",
+                        "description": "The values this field may take, for a field that is a choice from a fixed list. Metadata for a form that asks for the value; the engine does not enforce it.",
+                        "items": {
+                          "type": [
+                            "string",
+                            "number"
+                          ]
+                        },
+                        "minItems": 1
+                      },
+                      "enum_labels": {
+                        "type": "object",
+                        "description": "A label to show for each value in `enum`, keyed by that value. Metadata for a form that asks for the value; the engine does not read it.",
+                        "additionalProperties": {
+                          "type": "string"
+                        }
+                      },
+                      "item_type": {
+                        "type": "string",
+                        "description": "The type of each element of an `array` field. Metadata; the engine does not enforce it.",
+                        "enum": [
+                          "string",
+                          "number",
+                          "boolean",
+                          "amount",
+                          "object",
+                          "array",
+                          "date",
+                          "decision"
+                        ]
+                      }
+                    },
+                    "additionalProperties": false,
+                    "examples": [
+                      {
+                        "unit": "months"
+                      },
+                      {
+                        "unit": "ratio",
+                        "precision": 4
+                      }
+                    ]
+                  }
+                },
+                "allOf": [
+                  {
+                    "if": {
+                      "required": [
+                        "type_spec"
+                      ],
+                      "properties": {
+                        "type_spec": {
+                          "required": [
+                            "unit"
+                          ]
+                        }
+                      }
+                    },
+                    "then": {
+                      "required": [
+                        "type"
+                      ],
+                      "properties": {
+                        "type": {
+                          "const": "number"
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            ],
+            "examples": [
+              {
+                "value": 500000,
+                "type": "amount"
+              },
+              {
+                "value": 0.0186,
+                "type": "number",
+                "type_spec": {
+                  "unit": "ratio",
+                  "precision": 4
+                }
+              }
+            ]
+          }
         },
         "execution": {
           "type": "object",
@@ -3122,6 +3473,79 @@
                     "type": "boolean",
                     "description": "Since v0.8.20: whether the property may hold null (absence: the record says there is none), as `nullable` on a field (RFC-036). A nullable boolean, number or amount starts as null, and a step may set it to null; without it such a property starts as false or 0, and a null that reaches it fails the step. A string or a date may hold null either way and starts as null, so the flag changes nothing for it. An array is never null: it starts as an empty list, and `nullable: true` is refused. Each cell of an array with columns may hold null, as a nullable field does. The loader refuses a step that fills a property that is not nullable from a source that may be null: a nullable field of the record, a nullable property of the state, or an input the step declares nullable."
                   },
+                  "type_spec": {
+                    "type": "object",
+                    "description": "Since v0.9.0 (RFC-055): unit and precision of the property, as on a field; a unit only with `type: number`. A value a step gives the property is checked against it as a caller's parameter is.",
+                    "properties": {
+                      "unit": {
+                        "type": "string",
+                        "description": "Unit of a `number` that is not money (RFC-023, RFC-055). `years`, `months`, `weeks` and `days` are durations; `ratio` is a share where 1 is the whole, `percentage` a share in hundredths. No unit converts into another: adding or comparing `ratio` and `percentage`, or `days` and `months`, is an error. A label never changes a value; a percentage of a number is the operation PERCENTAGE_OF. Since v0.9.0 the money units `euro` and `eurocent` are gone, because money is the type `amount`.",
+                        "enum": [
+                          "ratio",
+                          "percentage",
+                          "years",
+                          "weeks",
+                          "months",
+                          "days"
+                        ]
+                      },
+                      "precision": {
+                        "type": "integer",
+                        "description": "Number of decimal places the value may have, in its own unit. A value with more decimals is an error (RFC-055): the checker reports it at load where the expression already shows it (P1), and the engine at run time, on every output, intermediate ones included, and on inputs and parameters. The law rounds with ROUND, CEIL or FLOOR where its text says how; the check never rounds.",
+                        "minimum": 0
+                      },
+                      "min": {
+                        "type": "number",
+                        "description": "Minimum allowed value. Parsed as metadata and not yet enforced by the engine."
+                      },
+                      "max": {
+                        "type": "number",
+                        "description": "Maximum allowed value. Parsed as metadata and not yet enforced by the engine."
+                      },
+                      "enum": {
+                        "type": "array",
+                        "description": "The values this field may take, for a field that is a choice from a fixed list. Metadata for a form that asks for the value; the engine does not enforce it.",
+                        "items": {
+                          "type": [
+                            "string",
+                            "number"
+                          ]
+                        },
+                        "minItems": 1
+                      },
+                      "enum_labels": {
+                        "type": "object",
+                        "description": "A label to show for each value in `enum`, keyed by that value. Metadata for a form that asks for the value; the engine does not read it.",
+                        "additionalProperties": {
+                          "type": "string"
+                        }
+                      },
+                      "item_type": {
+                        "type": "string",
+                        "description": "The type of each element of an `array` field. Metadata; the engine does not enforce it.",
+                        "enum": [
+                          "string",
+                          "number",
+                          "boolean",
+                          "amount",
+                          "object",
+                          "array",
+                          "date",
+                          "decision"
+                        ]
+                      }
+                    },
+                    "additionalProperties": false,
+                    "examples": [
+                      {
+                        "unit": "months"
+                      },
+                      {
+                        "unit": "ratio",
+                        "precision": 4
+                      }
+                    ]
+                  },
                   "columns": {
                     "type": "array",
                     "minItems": 1,
@@ -3180,6 +3604,30 @@
                         "required": [
                           "nullable"
                         ]
+                      }
+                    }
+                  },
+                  {
+                    "if": {
+                      "required": [
+                        "type_spec"
+                      ],
+                      "properties": {
+                        "type_spec": {
+                          "required": [
+                            "unit"
+                          ]
+                        }
+                      }
+                    },
+                    "then": {
+                      "required": [
+                        "type"
+                      ],
+                      "properties": {
+                        "type": {
+                          "const": "number"
+                        }
                       }
                     }
                   }

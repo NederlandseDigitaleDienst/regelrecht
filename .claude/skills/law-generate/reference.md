@@ -20,16 +20,14 @@ machine_readable:
 
   definitions:                  # Constants (optional, arbitrary keys)
     standaardpremie_vast:       # Structured: value, type, and a unit for a quantity (RFC-023)
-      value: 211200             # € 2.112 in eurocent
-      type: amount              # string | number | boolean | amount | date | array
-      type_spec:
-        unit: eurocent          # amount: always eurocent
+      value: 211200             # € 2.112, counted in eurocents
+      type: amount              # string | number | boolean | amount | date | array; an amount has no unit
       description: "Description"
     termijn_rapportage:
       value: 4                  # "vier jaar"
       type: number
       type_spec:
-        unit: years             # number: ratio | percentage | years | months | weeks | days
+        unit: years             # only on a number: ratio | percentage | years | months | weeks | days
     # A bare `simple_key: "simple value"` is valid but carries no type; write
     # the structured form.
 
@@ -97,14 +95,10 @@ machine_readable:
           output: "toetsingsinkomen"
           parameters:
             bsn: "$bsn"
-        type_spec:
-          unit: "eurocent"      # eurocent | years | months | weeks | days
 
     output:                     # What this article produces
       - name: "hoogte_zorgtoeslag"
         type: "amount"
-        type_spec:
-          unit: "eurocent"
         description: "Hoogte van de zorgtoeslag"
 
     actions:                    # Computation logic
@@ -210,6 +204,22 @@ values:
   - $operand_1              # Each item is an operationValue
   - $operand_2              # (literal, $variable, or nested operation)
 ```
+
+### PERCENTAGE_OF, a percentage of a number (RFC-055)
+```yaml
+operation: PERCENTAGE_OF
+percentage: $tarief         # 21 for 21 percent: a `percentage` or a plain number
+of: $bedrag                 # the base; the result has its kind (an amount stays an amount)
+```
+
+The engine divides by 100, so the formula never does. `MULTIPLY` of an amount
+and a `percentage` is an error (U1), and a ratio as `percentage` is one too
+(a ratio of 0.21 would be read as 0.21 percent). `PERCENTAGE_OF` is an operation
+value: write it under an action's `value:` or nested in another operation, not
+as an action-level `operation:`. It needs `$schema` v0.9.0 or later: a file on
+an older version keeps `MULTIPLY` with a `ratio`, or moves to v0.9.0 and then
+drops `unit: eurocent` from its amounts. `type: amount` without a unit is right
+on every version.
 
 ### Logical Operations, with a `conditions` array
 ```yaml
@@ -437,8 +447,8 @@ precision: -2                      # Required: decimals in the value's own unit
 
 `ROUND` is half-up (rekenkundig, the Hoge Raad default), `CEIL` rounds up
 ("naar boven"), `FLOOR` rounds down ("naar beneden", afkapping). `precision`
-counts decimals in the value's **own** unit (RFC-023), so rounding a eurocent
-amount to whole euros is `precision: -2` and to whole tens of euros `-3`.
+counts decimals in the value's **own** unit (RFC-023), and an amount counts in
+eurocents, so rounding an amount to whole euros is `precision: -2` and to whole tens of euros `-3`.
 
 Rounding is never implicit. Model the rounding a law states and round nothing
 where it states none.
@@ -502,8 +512,6 @@ machine_readable:
     output:
       - name: standaardpremie
         type: amount
-        type_spec:
-          unit: eurocent
     actions:
       - output: standaardpremie
         value: $standaardpremie   # Engine resolves via implements_index
@@ -521,8 +529,6 @@ machine_readable:
     output:
       - name: standaardpremie
         type: amount
-        type_spec:
-          unit: eurocent
     actions:
       - output: standaardpremie
         value: 211200
@@ -594,11 +600,10 @@ separator, the opposite of English. `€1.234,56` is one thousand two hundred
 thirty-four euro and fifty-six cents, so `123456` eurocent. `€2.112` is two
 thousand one hundred twelve euro, so `211200` eurocent, not `2112`.
 
-Every monetary value in every file is `type: amount` with
-`type_spec: { unit: eurocent }`. A file that uses `unit: euro` is broken even
-when it is consistent with itself, because `unit` is a label and never a
-conversion (RFC-023) and the engine will not notice the factor of a hundred at a
-law boundary.
+Every monetary value in every file is `type: amount`, counted in eurocents, with
+no unit. Schema v0.9.0 removed the units `euro` and `eurocent` (RFC-055): the
+type is what tells money from a plain number, and the engine's type checker
+reports an addition of the two. Showing euros is the screen's job, never a division inside a rulework.
 
 ## Common Legal Phrases → Operations
 
@@ -612,6 +617,7 @@ law boundary.
 | "gelijk aan X" | `EQUALS`, value: X |
 | "vermenigvuldigd met" | `MULTIPLY`, values: [...] |
 | "gedeeld door" | `DIVIDE`, values: [...] |
+| "X procent van" / "X% van" | `PERCENTAGE_OF`, percentage: X, of: ... |
 | "vermeerderd met" | `ADD`, values: [...] |
 | "verminderd met" | `SUBTRACT`, values: [...] |
 | "indien ... en ..." | `AND`, conditions: [...] |
@@ -624,7 +630,7 @@ law boundary.
 | "het kalenderjaar waarin" / "het berekeningsjaar" | `DATE_PART`, date: ..., in: year |
 | "de eerste dag van de kalendermaand volgende op" | `DATE_ADD` over `START_OF`, in: month, months: 1 |
 | "na de eerste dag van de maand" | `GREATER_THAN` on `DATE_PART`, in: day, value: 1 |
-| "afgerond op hele euro's" | `ROUND` with `precision: -2` on a eurocent value |
+| "afgerond op hele euro's" | `ROUND` with `precision: -2` on an amount |
 | "voor zover" | A bound on an amount: `MAX`/`MIN` around the qualifying part. A boolean here loses the partial case, and always in the citizen's disfavour |
 | "dan wel" (two measures side by side) | `OR` over two comparisons, each with its own parameter. One parameter whose description covers both is not a model of the disjunction |
 | "in afwijking van artikel X" | `overrides` declaration |
@@ -646,7 +652,8 @@ dependencies get in.
 6. Comparison takes `subject` (a `$variable`) plus `value`
 7. `NOT` takes `value`, never `conditions` or `subject`
 8. `source` takes `regulation` and `output`, never `url`
-9. Monetary fields are `type: amount` with `type_spec: { unit: eurocent }`
+9. Monetary fields are `type: amount` without a unit; a percentage of one is
+   `PERCENTAGE_OF`, never a `MULTIPLY` or a `DIVIDE` by 100
 10. `AGE` takes `date_of_birth` and `reference_date`
 11. `DATE_ADD` takes `date` plus optional `years`/`months`/`weeks`/`days`
 12. `ROUND`, `CEIL` and `FLOOR` require `precision`

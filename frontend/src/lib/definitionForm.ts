@@ -9,10 +9,16 @@
  * form does not edit (`description`, `type_spec.precision`, ...) are kept.
  *
  * A unit is a label and never a conversion (RFC-023): the form shows a
- * `percentage` as the number it is and a `ratio` as the 0-1 number it is. The
- * one conversion is money, which the corpus stores in eurocent and the user
- * types in euros.
+ * `percentage` as the number it is and a `ratio` as the number it is, where 1
+ * is the whole. The one conversion is money: `type: amount`, which counts in
+ * eurocents and which the user types in euros (RFC-055).
+ *
+ * A new amount gets no unit: schema v0.9.0 refuses one. An amount that
+ * already carries the legacy `unit: eurocent` keeps it, because only an older
+ * version allows it there and ignores it, and a save must not change what
+ * the user did not touch.
  */
+import { moneyUnit } from '@regelrecht/frontend-shared';
 import { eurosToCents } from '../utils/currency';
 import type { RawDefinition } from './lawFormat';
 
@@ -20,9 +26,8 @@ import type { RawDefinition } from './lawFormat';
  *  constant of those is kept but not edited here. */
 export type DefinitionType = 'number' | 'amount' | 'string' | 'boolean' | 'date' | 'array';
 
-/** The units a `number` can carry. Money is `amount` with unit `eurocent`;
- *  `euro` is left out on purpose, because the corpus counts money in eurocent
- *  and a law in euro next to one in eurocent binds without anyone noticing. */
+/** The units a `number` can carry. Money is not a number but an `amount`,
+ *  which carries no unit. */
 export type NumberUnit = 'percentage' | 'ratio' | 'years' | 'months' | 'weeks' | 'days';
 
 /** What the value field shows, decided by the type or, without one, by the value. */
@@ -41,7 +46,7 @@ export const DEFINITION_TYPES: { value: DefinitionType | ''; label: string }[] =
 export const NUMBER_UNITS: { value: NumberUnit | ''; label: string; suffix: string }[] = [
   { value: '', label: 'Geen eenheid', suffix: '' },
   { value: 'percentage', label: 'Percentage (0-100)', suffix: '%' },
-  { value: 'ratio', label: 'Ratio (0-1)', suffix: '' },
+  { value: 'ratio', label: 'Verhouding (1 = geheel)', suffix: '' },
   { value: 'years', label: 'Jaren', suffix: 'jaar' },
   { value: 'months', label: 'Maanden', suffix: 'maanden' },
   { value: 'weeks', label: 'Weken', suffix: 'weken' },
@@ -158,8 +163,8 @@ function unsupportedReason(raw: RawDefinition | null | undefined): string | null
   const declared = typeof obj?.type === 'string' ? obj.type : '';
   const unit = unitOf(obj);
   if (declared && !TYPES.has(declared)) return `type ${declared}`;
-  if (declared === 'amount' && unit === undefined) return 'bedrag zonder eenheid';
-  if (declared === 'amount' && unit !== 'eurocent') return `bedrag in ${unit}`;
+  // An amount needs no unit; the legacy `eurocent` says the same, anything else does not.
+  if (declared === 'amount' && unit !== undefined && unit !== 'eurocent') return `bedrag in ${unit}`;
   if (declared === 'number' && unit !== undefined && !UNITS.has(unit)) return `getal in ${unit}`;
   if (declared && !VALUE_CHECK[declared as DefinitionType](value)) {
     return `waarde die niet past bij type ${declared}`;
@@ -298,8 +303,10 @@ export function fromForm(
   else delete out.type;
 
   const spec: Record<string, unknown> = { ...(asRecord(out.type_spec) ?? {}) };
-  if (form.type === 'amount') spec.unit = 'eurocent';
-  else if (form.type === 'number' && form.unit) spec.unit = form.unit;
+  // An amount is money by its type alone, so it writes no unit; a legacy
+  // `unit: eurocent` it already had stays (see the top of this file).
+  if (form.type === 'number' && form.unit) spec.unit = form.unit;
+  else if (form.type === 'amount' && spec.unit === 'eurocent') { /* keep the legacy unit */ }
   else if (form.type) delete spec.unit;
   // The user cleared the type: the unit that went with it goes too. A
   // definition that never had a type keeps its unit, which the form never
@@ -327,12 +334,14 @@ export function valueSuffix(form: DefinitionForm): string {
  * percentage with its sign, a ratio with the percentage it amounts to, a
  * duration with its unit. Without a unit the value is shown as it is; the old
  * guess that read every number between 0 and 1 as a percentage is gone,
- * because nothing in the YAML says so.
+ * because nothing in the YAML says so. Money is decided by `moneyUnit`: an
+ * amount is money without a unit or with a money unit.
  */
-export function formatDefinitionValue(value: unknown, unit: string | undefined): string {
+export function formatDefinitionValue(value: unknown, unit: string | undefined, type?: string): string {
   if (typeof value === 'number') {
     const nl = (n: number) => n.toLocaleString('nl-NL', { maximumFractionDigits: 6 });
-    if (unit === 'eurocent') return (value / 100).toLocaleString('nl-NL', { style: 'currency', currency: 'EUR' });
+    const money = moneyUnit(type, unit);
+    if (money) return (money === 'eurocent' ? value / 100 : value).toLocaleString('nl-NL', { style: 'currency', currency: 'EUR' });
     if (unit === 'percentage') return `${nl(value)}%`;
     if (unit === 'ratio') return `${nl(value)} (${nl(value * 100)}%)`;
     const suffix = NUMBER_UNITS.find((u) => u.value === unit)?.suffix;

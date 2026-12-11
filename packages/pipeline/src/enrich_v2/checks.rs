@@ -524,6 +524,9 @@ pub fn enum_provenance(doc: &Value) -> Vec<Finding> {
 /// are not one list: rounding, date arithmetic and comparison live in
 /// different definitions. Out of date is better than absent, and the check
 /// only ever suggests.
+///
+/// `PERCENTAGE_OF` exists only from schema v0.9.0, so [`marking_discipline`]
+/// leaves its row out for a file on an older version.
 pub const AVAILABLE_OPERATIONS: &[(&str, &[&str])] = &[
     ("ROUND", &["afronden", "afronding", "rounding", "round"]),
     (
@@ -548,6 +551,12 @@ pub const AVAILABLE_OPERATIONS: &[(&str, &[&str])] = &[
         &["datum optellen", "date add", "termijn optellen bij"],
     ),
     ("AGE", &["leeftijd berekenen", "leeftijd op", "age"]),
+    // "percentage van" is deliberately absent: "het percentage van de korting"
+    // names the share itself, not the taking of a share of a number.
+    (
+        "PERCENTAGE_OF",
+        &["procent van", "percent van", "percentage of"],
+    ),
     (
         "DAY_OF_WEEK",
         &["dag van de week", "day of week", "weekdag"],
@@ -761,6 +770,10 @@ pub fn citations_in_companion_files(
 pub fn marking_discipline(doc: &Value, text_corpus: &str) -> Vec<Finding> {
     let mut findings = Vec::new();
     let corpus_lower = text_corpus.to_lowercase();
+    let percentage_of = has_percentage_of(doc);
+    let operations = AVAILABLE_OPERATIONS
+        .iter()
+        .filter(|(op, _)| percentage_of || *op != "PERCENTAGE_OF");
 
     for article in articles(doc).iter() {
         let number = article_number(article).unwrap_or_default();
@@ -801,7 +814,7 @@ pub fn marking_discipline(doc: &Value, text_corpus: &str) -> Vec<Finding> {
             // without reading the prose for an absence claim first.
             let resolution = entry.get("resolution").and_then(Value::as_str);
             if resolution == Some("operation") {
-                for (op, phrases) in AVAILABLE_OPERATIONS {
+                for (op, phrases) in operations.clone() {
                     if phrases.iter().any(|p| both.contains(p)) {
                         findings.push(Finding::new(
                             "marking",
@@ -1326,6 +1339,26 @@ fn articles(doc: &Value) -> &[Value] {
         .and_then(Value::as_sequence)
         .map(|s| s.as_slice())
         .unwrap_or(&[])
+}
+
+/// The first schema version that has `PERCENTAGE_OF` (RFC-055).
+const PERCENTAGE_OF_SINCE: (u32, u32, u32) = (0, 9, 0);
+
+/// Whether the schema version the file declares has `PERCENTAGE_OF`.
+///
+/// A file keeps its own `$schema`, and most of the corpus is on a version
+/// before v0.9.0, where the operation does not exist and the schema refuses
+/// it. Pointing such a file at `PERCENTAGE_OF` sends the agent to write
+/// something its own file cannot hold. A file whose version cannot be read is
+/// treated as current, as the engine does: [`schema_errors`] already reports
+/// the missing version, and that is the finding to fix first.
+fn has_percentage_of(doc: &Value) -> bool {
+    let Some(url) = doc.get("$schema").and_then(Value::as_str) else {
+        return true;
+    };
+    regelrecht_engine::schema::detect_version(&serde_json::json!({ "$schema": url }))
+        .and_then(regelrecht_shared::parse_schema_version)
+        .is_none_or(|declared| declared >= PERCENTAGE_OF_SINCE)
 }
 
 fn article_number(article: &Value) -> Option<String> {
@@ -3095,10 +3128,21 @@ pub fn override_targets(doc: &Value, corpus_root: Option<&Path>) -> Vec<Finding>
 /// checks this; across a law boundary `resolver.rs` checks nothing, which is
 /// why the failure is silent rather than loud.
 ///
-/// Measured cost of the silence: the zorgtoeslag counts in eurocent 42 times
-/// and the Awir in euro 67 times, and the same person on the same income comes
-/// out at € 827,63 or € 1.550,46 depending on which convention wins. Nothing
-/// warns.
+/// Measured cost of the silence, before RFC-055: the zorgtoeslag counted in
+/// eurocent 42 times and the Awir in euro 67 times, and the same person on the
+/// same income came out at € 827,63 or € 1.550,46 depending on which
+/// convention won. Nothing warned.
+///
+/// Schema v0.9.0 ended that case: money is the type `amount`, counted in
+/// eurocents, and the units `euro` and `eurocent` are gone. What is left to
+/// compare is the unit of a `number` (`months` against `years`, `ratio`
+/// against `percentage`), plus the money units an older file may still carry.
+/// The engine's rule U1 compares the same thing, and `just validate` runs it
+/// with the corpus at hand. This check stays because the enrichment's type
+/// gate runs the checker on one law alone (`check_law_alone` in `enrich.rs`),
+/// where U1 cannot see the other side of a binding, and keeps only findings
+/// that refuse the law, which U1 does not yet do. Drop this check when that
+/// gate checks with the corpus.
 ///
 /// Says nothing when either side omits `unit`. A year number and a month index
 /// are properly dimensionless, and demanding a label there would train people
@@ -3540,10 +3584,23 @@ impl Report {
 ///
 /// RFC-023 lets a constant say what kind of quantity it is, and a bare number
 /// says nothing: `13.7` could be 13,7 percent or a multiplier of 13,7, and
-/// `3971900` could be cents or euros. Only numbers are asked: for a text, a
+/// `3971900` could be money or a count. Since RFC-055 the type is also what
+/// the engine's rule U1 reads: the type checker reports a bare number beside
+/// an amount in an `ADD`. Only numbers are asked: for a text, a
 /// yes/no or a list, a missing type hides no factor.
 pub fn definitions_carry_a_type(doc: &Value) -> Vec<Finding> {
     let mut findings = Vec::new();
+    // How a percentage is applied depends on the file's schema version: an
+    // older one has no PERCENTAGE_OF, so the share there is a ratio that a
+    // MULTIPLY takes.
+    let share = if has_percentage_of(doc) {
+        "a share is type number with the unit that matches how the value is written (ratio \
+         where 1 is the whole, percentage in hundredths, taken of a number with \
+         PERCENTAGE_OF)"
+    } else {
+        "a share is type number with the unit ratio, where 1 is the whole, and is applied \
+         with MULTIPLY (PERCENTAGE_OF needs schema v0.9.0 or later)"
+    };
     for (article, mr) in articles_with_models(doc) {
         let Some(defs) = mr.get("definitions").and_then(Value::as_mapping) else {
             continue;
@@ -3562,11 +3619,10 @@ pub fn definitions_carry_a_type(doc: &Value) -> Vec<Finding> {
                 Some(&article),
                 format!(
                     "definition {name} is a number without a type. Add a type and, for a \
-                     quantity, a unit, and leave the value as it is: an amount is type amount \
-                     with unit eurocent, a share is type number with the unit that matches how \
-                     the value is written (ratio for 0-1, percentage for 0-100), a duration \
-                     carries years/months/weeks/days, and a plain count is type number \
-                     without a unit"
+                     quantity other than money, a unit, and leave the value as it is: an \
+                     amount is type amount without a unit, counted in eurocents; {share}; a \
+                     duration carries years/months/weeks/days; and a plain count is type \
+                     number without a unit"
                 ),
             ));
         }
@@ -3698,6 +3754,10 @@ mod tests {
             })
             .collect();
         assert_eq!(reported, ["kaal", "zonder_type"]);
+        // Money has no unit since schema v0.9.0, so the advice names none.
+        let advice = &definitions_carry_a_type(&doc)[0].detail;
+        assert!(!advice.contains("unit eurocent"), "{advice}");
+        assert!(advice.contains("PERCENTAGE_OF"), "{advice}");
         assert!(
             definitions_carry_a_type(&doc)
                 .iter()
@@ -6109,6 +6169,100 @@ articles:
             findings[0].detail.contains("ROUND"),
             "{}",
             findings[0].detail
+        );
+    }
+
+    #[test]
+    fn a_marking_that_asks_for_a_percentage_of_an_amount_is_flagged() {
+        // Schema v0.9.0 has PERCENTAGE_OF, so "21 procent van het bedrag" is
+        // an operation and no longer a reason for a marking.
+        let yaml = r#"
+articles:
+  - number: '1'
+    text: De korting bedraagt 21 procent van het bedrag.
+    machine_readable:
+      markings:
+        - about: 21 procent van het bedrag
+          resolution: operation
+          target: [korting]
+          legal_text_excerpt: De korting bedraagt 21 procent van het bedrag.
+"#;
+        let doc: Value = serde_yaml_ng::from_str(yaml).unwrap();
+        let findings = marking_discipline(&doc, "De korting bedraagt 21 procent van het bedrag.");
+        assert_eq!(findings.len(), 1, "{findings:?}");
+        assert!(
+            findings[0].detail.contains("PERCENTAGE_OF"),
+            "{}",
+            findings[0].detail
+        );
+    }
+
+    /// The marking of the test above, in a file that declares `schema`.
+    fn percentage_marking_on(schema: &str) -> Value {
+        serde_yaml_ng::from_str(&format!(
+            r#"
+$schema: https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-{schema}/schema/{schema}/schema.json
+articles:
+  - number: '1'
+    text: De korting bedraagt 21 procent van het bedrag.
+    machine_readable:
+      markings:
+        - about: 21 procent van het bedrag
+          resolution: operation
+          target: [korting]
+          legal_text_excerpt: De korting bedraagt 21 procent van het bedrag.
+"#
+        ))
+        .unwrap()
+    }
+
+    #[test]
+    fn a_percentage_marking_points_to_percentage_of_from_schema_v0_9_0() {
+        let text = "De korting bedraagt 21 procent van het bedrag.";
+        let findings = marking_discipline(&percentage_marking_on("v0.9.0"), text);
+        assert_eq!(findings.len(), 1, "{findings:?}");
+        assert!(
+            findings[0].detail.contains("PERCENTAGE_OF"),
+            "{}",
+            findings[0].detail
+        );
+    }
+
+    #[test]
+    fn a_percentage_marking_before_schema_v0_9_0_is_not_pointed_to_percentage_of() {
+        // v0.8.x has no PERCENTAGE_OF, so the marking names no operation the
+        // file could use, and the check has nothing to say about it.
+        let text = "De korting bedraagt 21 procent van het bedrag.";
+        let findings = marking_discipline(&percentage_marking_on("v0.8.27"), text);
+        assert!(findings.is_empty(), "{findings:?}");
+    }
+
+    #[test]
+    fn the_definition_advice_names_percentage_of_only_from_schema_v0_9_0() {
+        let advice = |schema: &str| {
+            let doc: Value = serde_yaml_ng::from_str(&format!(
+                "$schema: https://example.org/schema/{schema}/schema.json
+articles:
+  - number: '2'
+    text: tekst
+    machine_readable:
+      definitions:
+        kaal: 13.7
+"
+            ))
+            .unwrap();
+            definitions_carry_a_type(&doc)[0].detail.clone()
+        };
+        let current = advice("v0.9.0");
+        assert!(
+            current.contains("taken of a number with PERCENTAGE_OF"),
+            "{current}"
+        );
+        let older = advice("v0.8.27");
+        assert!(older.contains("applied with MULTIPLY"), "{older}");
+        assert!(
+            older.contains("PERCENTAGE_OF needs schema v0.9.0"),
+            "{older}"
         );
     }
 

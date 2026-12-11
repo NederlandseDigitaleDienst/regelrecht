@@ -1,0 +1,71 @@
+---
+# A percentage of an amount is PERCENTAGE_OF; a unit sits on a number only,
+# a definition is a bare value or a mapping of value, description, type and
+# type_spec, and an open term may declare type_spec (schema v0.9.0, RFC-055).
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.9.0/schema/v0.9.0/schema.json
+$id: test_conformance_v0_9_0_percentage_of
+regulatory_layer: WET
+bwb_id: BWBR9999963
+publication_date: '2026-12-09'
+valid_from: '2026-12-09'
+url: https://example.invalid/percentage-of
+articles:
+  - number: '1'
+    url: https://example.invalid/percentage-of/1
+    text: |
+      De heffing bedraagt het tarief van de grondslag. Het tarief wordt bij
+      ministeriële regeling vastgesteld en bedraagt ten hoogste 21 procent.
+    machine_readable:
+      definitions:
+        MAANDEN_PER_JAAR: 12
+        HEFFINGSVRIJE_VOET:
+          value: 500000
+          type: amount
+          description: Fictieve heffingsvrije voet
+          type_spec:
+            precision: 0
+        MAXIMUM_TARIEF:
+          value: 21
+          type: number
+          type_spec:
+            unit: percentage
+            precision: 2
+      open_terms:
+        - id: tarief
+          description: Het bij ministeriële regeling vastgestelde tarief.
+          type: number
+          type_spec:
+            unit: percentage
+            precision: 2
+            min: 0
+            max: 21
+          required: false
+          delegated_to: Onze Minister
+          delegation_type: MINISTERIELE_REGELING
+          default:
+            actions:
+              - output: tarief
+                value: $MAXIMUM_TARIEF
+      execution:
+        parameters:
+          - name: grondslag
+            type: amount
+            type_spec:
+              precision: 0
+          - name: termijn
+            type: number
+            type_spec:
+              unit: months
+        output:
+          - name: heffing
+            type: amount
+        actions:
+          - output: heffing
+            value:
+              operation: PERCENTAGE_OF
+              percentage: $tarief
+              of:
+                operation: SUBTRACT
+                values:
+                  - $grondslag
+                  - $HEFFINGSVRIJE_VOET

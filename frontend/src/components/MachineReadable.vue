@@ -20,6 +20,7 @@ import { useFeatureFlagsStore } from '../stores/featureFlags';
 /** A definition written as an object, with its value and type_spec. */
 interface DefinitionObject {
   value?: unknown;
+  type?: string;
   type_spec?: { unit?: string } | null;
 }
 
@@ -174,13 +175,14 @@ const definitions = computed(() => {
     const isObject = def !== null && typeof def === 'object';
     const val = isObject ? (def as DefinitionObject).value : def;
     const unit = isObject ? (def as DefinitionObject).type_spec?.unit : undefined;
+    const type = isObject ? (def as DefinitionObject).type : undefined;
     // Per-token parts for read-only display: a list keeps its raw items
     // (each wrapped in <wbr>-breakable tokens), a scalar is the formatted
     // single value. Lets long underscore identifiers wrap instead of
     // overflowing the (no longer fit-content) value cell.
     const isList = Array.isArray(val);
-    const parts = isList ? val.map((v) => String(v)) : [formatValue(val, unit)];
-    return { name, value: val, unit, isList, parts };
+    const parts = isList ? val.map((v) => String(v)) : [formatValue(val, unit, type)];
+    return { name, value: val, unit, type, isList, parts };
   });
 });
 
@@ -210,7 +212,7 @@ const hasDecision = computed(() => {
 //
 // That is not hypothetical: RECHTSPOSITIE was added to legal_character in
 // schema v0.5.9 (RFC-038) and this list was not updated, so the editor could
-// not set it on a law for the whole of that release. Current as of v0.8.27.
+// not set it on a law for the whole of that release. Current as of v0.9.0.
 const LEGAL_CHARACTERS = [
   'BESCHIKKING', 'TOETS', 'WAARDEBEPALING', 'BESLUIT_VAN_ALGEMENE_STREKKING', 'INFORMATIEF',
   'RECHTSPOSITIE', 'UITSPRAAK',
@@ -490,7 +492,7 @@ function addOutput() {
             <nldd-spacer-cell size="8"></nldd-spacer-cell>
           </template>
           <template v-if="editable">
-            <nldd-text-cell :supporting-text="rowFindings({ kind: 'definition', name: def.name })"><BreakableName :name="def.name" /> = {{ formatValue(def.value, def.unit) }}</nldd-text-cell>
+            <nldd-text-cell :supporting-text="rowFindings({ kind: 'definition', name: def.name })"><BreakableName :name="def.name" /> = {{ formatValue(def.value, def.unit, def.type) }}</nldd-text-cell>
             <nldd-spacer-cell size="8"></nldd-spacer-cell>
           </template>
           <template v-else>

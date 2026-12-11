@@ -13,7 +13,7 @@
  */
 import { missingFacts } from '@regelrecht/frontend-shared';
 import type { MissingFact } from '@regelrecht/frontend-shared';
-import { fieldSpec } from './format';
+import { fieldSpec, isAmountSpec } from './format';
 import type { FieldSpec, LawDocLike } from './format';
 
 const IDENTITY = new Set(['bsn', 'kvk_nummer']);
@@ -101,8 +101,10 @@ export function evaluationParamsFor(personaParams: Readonly<Record<string, unkno
 /** How a question is answered, from its declared type or the shape of its value. */
 export function inputKind(spec: FieldSpec | null | undefined, value: unknown = null): InputKind {
   if (spec?.type === 'boolean' || typeof value === 'boolean') return 'boolean';
-  if (spec?.type === 'amount' || spec?.type_spec?.unit === 'eurocent') return 'amount';
-  if (spec?.type === 'number') return 'number';
+  if (isAmountSpec(spec)) return 'amount';
+  // An amount that is not counted in eurocents (whole euros, or a unit that is
+  // not money on an older schema) is asked as the number it is.
+  if (spec?.type === 'number' || spec?.type === 'amount') return 'number';
   if (spec?.type === 'date') return 'date';
   if (spec?.type === 'array' || spec?.type === 'object') return 'json';
   return 'text';

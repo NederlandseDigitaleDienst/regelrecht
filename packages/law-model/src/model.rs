@@ -132,8 +132,11 @@ pub struct ProvisionReference {
 /// Type specification for input/output/definition fields.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct TypeSpec {
-    /// Unit of measurement (e.g., "eurocent", "euro", "ratio", "percentage", "days").
-    /// A unit is a label, never a computational constraint (RFC-023).
+    /// Unit of measurement (e.g., "ratio", "percentage", "days"). A label,
+    /// never a computational constraint (RFC-023). Schema v0.9.0 drops the
+    /// money units "euro" and "eurocent" and allows a unit only on a
+    /// `number` (RFC-055); older versions still carry them, so the model
+    /// reads any string.
     #[serde(default)]
     pub unit: Option<String>,
     /// Number of decimal places for the value, in its own unit (RFC-023 §2,
@@ -927,6 +930,13 @@ pub enum ActionOperation {
         #[serde(rename = "in")]
         unit: String,
     },
+    /// `percentage` divided by 100 times `of` (schema v0.9.0, RFC-055). The
+    /// result has the kind of `of`, so a percentage of an amount is an amount.
+    #[serde(rename = "PERCENTAGE_OF")]
+    PercentageOf {
+        percentage: ActionValue,
+        of: ActionValue,
+    },
 }
 
 /// Aggregation applied to the per-element results of a FOREACH (RFC-016).
@@ -1055,6 +1065,7 @@ impl ActionOperation {
             | ActionOperation::DatePart { date, .. }
             | ActionOperation::StartOf { date, .. } => vec![date],
             ActionOperation::DateDiff { from, to, unit } => vec![from, to, unit],
+            ActionOperation::PercentageOf { percentage, of } => vec![percentage, of],
         }
     }
 
@@ -1094,6 +1105,7 @@ impl ActionOperation {
             ActionOperation::DateDiff { .. } => "DATE_DIFF",
             ActionOperation::DatePart { .. } => "DATE_PART",
             ActionOperation::StartOf { .. } => "START_OF",
+            ActionOperation::PercentageOf { .. } => "PERCENTAGE_OF",
         }
     }
 }
@@ -1178,6 +1190,11 @@ pub struct Execution {
 /// A constant may be a bare value (`naam: 123`, backward-compatible) or the
 /// optionally-structured form carrying a `type` and `type_spec` so it can
 /// declare its quantity-kind (RFC-023).
+///
+/// Since schema v0.9.0 (RFC-055) the structured form takes no key besides
+/// `value`, `type`, `type_spec` and `description`, and a bare value is never a mapping. The
+/// model reads every version, where a bare mapping and other keys were
+/// allowed, so the schema enforces that shape and the model does not.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum Definition {
@@ -1188,6 +1205,9 @@ pub enum Definition {
         def_type: Option<ParameterType>,
         #[serde(default)]
         type_spec: Option<TypeSpec>,
+        /// What the constant stands for, for a reader; the engine does not read it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        description: Option<String>,
     },
     /// Simple value (for backward compatibility)
     Simple(Value),
@@ -1237,6 +1257,10 @@ pub struct OpenTerm {
     /// Data type of the expected value
     #[serde(rename = "type")]
     pub term_type: ParameterType,
+    /// Unit and precision of the expected value, as on a field (schema
+    /// v0.9.0, RFC-055).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub type_spec: Option<TypeSpec>,
     /// Whether an implementation is mandatory (default: true)
     #[serde(default = "default_true")]
     pub required: bool,
@@ -2024,6 +2048,10 @@ pub struct StateProperty {
     /// null whatever this says, as before; an array never does.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub nullable: Option<bool>,
+    /// Unit and precision of the property, as on a field (schema v0.9.0,
+    /// RFC-055).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub type_spec: Option<TypeSpec>,
     /// Only and always with type `array` (schema v0.8.20): the columns of
     /// each row, so the property holds a table.
     #[serde(default, skip_serializing_if = "Option::is_none")]

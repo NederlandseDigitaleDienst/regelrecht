@@ -30,7 +30,7 @@
 //! ```
 
 use crate::answer::AnswerProvenance;
-use crate::types::{PathNodeType, ResolveType, TypeSpec, Value};
+use crate::types::{ParameterType, PathNodeType, ResolveType, TypeSpec, Value};
 use regelrecht_law_model::{Article, ArticleBasedLaw, ProvisionReference};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -195,6 +195,28 @@ pub struct ValueTypeSpec {
     /// Number of decimal places for the value, in its own unit.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub precision: Option<i64>,
+}
+
+/// The unit a step reports for money. Schema v0.9.0 drops it from the law
+/// format, where money is the type `amount`; trace format version 1 keeps
+/// naming it, so a screen still recognizes an amount (RFC-055).
+const MONEY_UNIT: &str = "eurocent";
+
+/// What the step of a field of type `declared` reports of its `type_spec`:
+/// the declaration, and for an `amount` that declares no unit the unit money
+/// is counted in. `None` for a field that declares nothing and is no amount.
+pub(crate) fn reported_type_spec(
+    declared: ParameterType,
+    type_spec: Option<&TypeSpec>,
+) -> Option<TypeSpec> {
+    let unit_declared = type_spec.is_some_and(|spec| spec.unit.is_some());
+    if declared != ParameterType::Amount || unit_declared {
+        return type_spec.cloned();
+    }
+    Some(TypeSpec {
+        unit: Some(MONEY_UNIT.to_string()),
+        ..type_spec.cloned().unwrap_or_default()
+    })
 }
 
 impl ValueTypeSpec {
@@ -1681,6 +1703,50 @@ articles:
         assert_eq!(
             root.type_spec.as_ref().and_then(|t| t.unit.as_deref()),
             Some("eurocent")
+        );
+    }
+
+    #[test]
+    fn an_amount_without_a_unit_is_reported_in_eurocent() {
+        let unit = |declared, spec: Option<&TypeSpec>| {
+            reported_type_spec(declared, spec).and_then(|reported| reported.unit)
+        };
+        let precise = TypeSpec {
+            precision: Some(0),
+            ..TypeSpec::default()
+        };
+        let in_days = TypeSpec {
+            unit: Some("days".to_string()),
+            ..TypeSpec::default()
+        };
+        assert_eq!(
+            unit(ParameterType::Amount, None).as_deref(),
+            Some("eurocent")
+        );
+        // What the amount does declare is kept beside the unit.
+        let reported = reported_type_spec(ParameterType::Amount, Some(&precise));
+        assert_eq!(
+            reported,
+            Some(TypeSpec {
+                unit: Some("eurocent".to_string()),
+                precision: Some(0),
+                ..TypeSpec::default()
+            })
+        );
+        // A unit a released schema wrote on an amount is reported as written.
+        assert_eq!(
+            unit(ParameterType::Amount, Some(&in_days)).as_deref(),
+            Some("days")
+        );
+        // A number is no money: it reports what it declares, or nothing.
+        assert_eq!(reported_type_spec(ParameterType::Number, None), None);
+        assert_eq!(
+            reported_type_spec(ParameterType::Number, Some(&precise)),
+            Some(precise.clone())
+        );
+        assert_eq!(
+            unit(ParameterType::Number, Some(&in_days)).as_deref(),
+            Some("days")
         );
     }
 

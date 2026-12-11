@@ -102,6 +102,10 @@ const KNOWN_GAPS: &[&str] = &[
     "produces_list_decision_type_on_submission.yaml", // schema v0.8.1 allows `decision_type` and `procedure_id` only on a decision; the model has them on every item, and a submission's are never read
     "temporal_unknown_type.yaml", // schema pins period|point_in_time; model reads any string
     "start_of_week_unit.yaml", // schema pins START_OF `in` to year|month; model reads any string, engine errors at runtime (same family as date_part_plural_unit)
+    "eurocent_on_amount_v0_9_0.yaml", // schema v0.9.0 drops `eurocent`; the model reads `type_spec.unit` as a string, because older versions carry `euro` and `eurocent` and RFC-055 reads them there
+    "unit_on_amount_v0_9_0.yaml", // schema v0.9.0 allows a unit only on a `number` (`if`/`then`); the model reads a unit on any field, as every older version allowed
+    "type_spec_unknown_key_v0_9_0.yaml", // schema v0.9.0 closes `type_spec`; the model's TypeSpec denies no fields and drops the unknown key, as every older version allowed
+    "definition_unknown_key.yaml", // schema v0.9.0 closes the structured definition; the model parses it as `Structured` and ignores the unknown key (the untagged enum denies no fields), as every older version allowed
     //
     // -- Required fields the model does not enforce. Metadata-completeness
     // errors the schema gate catches as long as the file passes CI; the model
@@ -507,6 +511,7 @@ const UNCOVERED_SCHEMA_KEYS: &[(&str, &str)] = &[
         "model drops it (see note above)",
     ),
     ("arithmeticOperation.legal_basis", "model drops it"),
+    ("percentageOfOperation.legal_basis", "model drops it"),
     ("comparisonOperation.legal_basis", "model drops it"),
     ("dateAddOperation.legal_basis", "model drops it"),
     ("dateConstructOperation.legal_basis", "model drops it"),
@@ -522,6 +527,17 @@ const UNCOVERED_SCHEMA_KEYS: &[(&str, &str)] = &[
     ("notOperation.legal_basis", "model drops it"),
     ("roundingOperation.legal_basis", "model drops it"),
     ("startOfOperation.legal_basis", "model drops it"),
+    // Schema v0.9.0 closes `type_spec` and lists the three keys the demo
+    // corpus uses to build a form: the choices of a value and their labels,
+    // and the element type of a list. The demo reads them from the YAML; the
+    // model's `TypeSpec` has no field for them and drops them, so a valid
+    // fixture would fail the Tier-B round trip. Metadata, not evaluated.
+    ("baseField.enum", "model drops it (see note above)"),
+    ("baseField.enum_labels", "model drops it"),
+    ("baseField.item_type", "model drops it"),
+    ("machineReadableSection.enum", "model drops it"),
+    ("machineReadableSection.enum_labels", "model drops it"),
+    ("machineReadableSection.item_type", "model drops it"),
 ];
 
 /// Every `(owner, property)` pair the schema defines, where `owner` is the

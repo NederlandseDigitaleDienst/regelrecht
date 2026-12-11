@@ -307,6 +307,15 @@ pub fn execute_operation<R: ValueResolver>(
                         format!("{} = {}", summary, format_value_for_trace(value))
                     }
                     (_, Some(why_unknown)) if value.is_unknown() => why_unknown,
+                    // PERCENTAGE_OF names its two operands, so the step
+                    // shows the percentage and what it is taken of.
+                    (ActionOperation::PercentageOf { .. }, Some(operands)) => {
+                        format!(
+                            "PERCENTAGE_OF({}) = {}",
+                            operands,
+                            format_value_for_trace(value)
+                        )
+                    }
                     _ => format!(
                         "Compute {}(...) = {}",
                         op_name,
@@ -520,6 +529,9 @@ fn execute_operation_internal<R: ValueResolver>(
         }
         ActionOperation::DatePart { date, part } => execute_date_part(date, part, resolver, depth),
         ActionOperation::StartOf { date, unit } => execute_start_of(date, unit, resolver, depth),
+        ActionOperation::PercentageOf { percentage, of } => {
+            execute_percentage_of(percentage, of, resolver, depth)
+        }
     }
 }
 
@@ -1022,6 +1034,51 @@ fn execute_divide<R: ValueResolver>(
 
     // Division always returns a decimal (like Python's `/`)
     Ok(Value::Decimal(within_size_limit("DIVIDE", result)?))
+}
+
+/// How many hundredths make the whole: what `PERCENTAGE_OF` divides by.
+const PERCENT: i64 = 100;
+
+/// Execute PERCENTAGE_OF: `percentage` hundredths of `of` (RFC-055).
+///
+/// The result is `percentage × of ÷ 100`, exact, and always a `Decimal`, as
+/// the result of DIVIDE is. Whether `of` is an amount or carries a unit is
+/// not something a value shows; the type checker gives the result the kind
+/// of `of` at load.
+fn execute_percentage_of<R: ValueResolver>(
+    percentage: &ActionValue,
+    of: &ActionValue,
+    resolver: &R,
+    depth: usize,
+) -> Result<Value> {
+    const NAME: &str = "PERCENTAGE_OF";
+    let evaluated = [
+        evaluate_value(percentage, resolver, depth)?,
+        evaluate_value(of, resolver, depth)?,
+    ];
+
+    if let Some(tainted) = find_untranslatable(&evaluated) {
+        return Ok(tainted);
+    }
+    if let Some(unknown) = propagate_unknown(resolver, NAME, &evaluated) {
+        return Ok(unknown);
+    }
+    reject_null(NAME, &evaluated)?;
+    require_signature(Operation::PercentageOf, &evaluated)?;
+
+    let [percentage, of] = &evaluated;
+    if resolver.has_trace() {
+        resolver.trace_set_message(format!(
+            "{} percent of {}",
+            format_value_for_trace(percentage),
+            format_value_for_trace(of)
+        ));
+    }
+    let product = &to_decimal(percentage)? * &to_decimal(of)?;
+    let result = product
+        .checked_div(&Number::from(PERCENT))
+        .ok_or(EngineError::DivisionByZero)?;
+    Ok(Value::Decimal(within_size_limit(NAME, result)?))
 }
 
 // =============================================================================
@@ -3265,6 +3322,149 @@ mod tests {
                 execute_operation(&ActionOperation::Add { values }, &resolver, 0).unwrap_err();
             assert!(
                 matches!(&err, EngineError::ArithmeticOverflow(message) if message.contains("ADD")),
+                "{err}"
+            );
+        }
+
+        fn percentage_of(percentage: ActionValue, of: ActionValue) -> ActionOperation {
+            ActionOperation::PercentageOf { percentage, of }
+        }
+
+        #[test]
+        fn percentage_of_is_the_percentage_times_the_number_over_a_hundred() {
+            let resolver = TestResolver::new();
+            let op = percentage_of(lit(21i64), lit(10_000i64));
+            assert_eq!(
+                execute_operation(&op, &resolver, 0).unwrap(),
+                Value::Decimal(dec("2100"))
+            );
+            // The operands are not interchangeable with a ratio: 0.21 is
+            // 0.21 percent.
+            let op = percentage_of(lit(0.21f64), lit(10_000i64));
+            assert_eq!(
+                execute_operation(&op, &resolver, 0).unwrap(),
+                Value::Decimal(dec("21"))
+            );
+        }
+
+        #[test]
+        fn percentage_of_always_gives_a_decimal_and_does_not_round() {
+            let resolver = TestResolver::new();
+            // Whole operands and a whole result: a decimal, as from DIVIDE.
+            let whole = percentage_of(lit(50i64), lit(8i64));
+            let half = execute_operation(&whole, &resolver, 0).unwrap();
+            assert!(matches!(half, Value::Decimal(_)), "{half:?}");
+            assert_eq!(half, Value::Decimal(dec("4")));
+            let cents = percentage_of(lit(5.5f64), lit(333i64));
+            assert_eq!(
+                execute_operation(&cents, &resolver, 0).unwrap(),
+                Value::Decimal(dec("18.315"))
+            );
+            // A third of a percent of 300 is exactly 1.
+            let third = nested(ActionOperation::Divide {
+                values: vec![lit(1i64), lit(3i64)],
+            });
+            let exact = percentage_of(third, lit(300i64));
+            assert_eq!(
+                execute_operation(&exact, &resolver, 0).unwrap(),
+                Value::Decimal(dec("1"))
+            );
+        }
+
+        #[test]
+        fn percentage_of_takes_a_negative_and_a_zero_operand() {
+            let resolver = TestResolver::new();
+            let negative = percentage_of(lit(10i64), lit(-250i64));
+            assert_eq!(
+                execute_operation(&negative, &resolver, 0).unwrap(),
+                Value::Decimal(dec("-25"))
+            );
+            let none = percentage_of(lit(0i64), lit(250i64));
+            assert_eq!(
+                execute_operation(&none, &resolver, 0).unwrap(),
+                Value::Decimal(dec("0"))
+            );
+        }
+
+        #[test]
+        fn percentage_of_reads_its_operands_and_nests() {
+            let resolver = TestResolver::new()
+                .with_var("tarief", 21i64)
+                .with_var("grondslag", 12_000i64);
+            let of = nested(ActionOperation::Subtract {
+                values: vec![var("grondslag"), lit(2_000i64)],
+            });
+            let rounded = ActionOperation::Round {
+                value: nested(percentage_of(var("tarief"), of)),
+                precision: 0,
+            };
+            assert_eq!(
+                execute_operation(&rounded, &resolver, 0).unwrap(),
+                Value::Int(2100)
+            );
+        }
+
+        #[test]
+        fn percentage_of_refuses_a_null_operand_on_either_side() {
+            let resolver = TestResolver::new();
+            for op in [
+                percentage_of(lit(Value::Null), lit(100i64)),
+                percentage_of(lit(21i64), lit(Value::Null)),
+            ] {
+                let err = execute_operation(&op, &resolver, 0).unwrap_err();
+                assert!(
+                    matches!(&err, EngineError::AbsentOperand { operation } if operation == "PERCENTAGE_OF"),
+                    "{err}"
+                );
+            }
+        }
+
+        #[test]
+        fn percentage_of_passes_an_unknown_and_an_untranslatable_operand_on() {
+            let resolver = TestResolver::new().with_var("tarief", unknown_fact("tarief"));
+            let unknown =
+                execute_operation(&percentage_of(var("tarief"), lit(100i64)), &resolver, 0)
+                    .unwrap();
+            assert_eq!(missing_names(&unknown), vec!["tarief"]);
+
+            let tainted = Value::Untranslatable {
+                article: "3".to_string(),
+                construct: "billijkheid".to_string(),
+            };
+            // Untranslatable wins over unknown, whichever side it is on.
+            let both = percentage_of(var("tarief"), lit(tainted.clone()));
+            assert_eq!(execute_operation(&both, &resolver, 0).unwrap(), tainted);
+        }
+
+        #[test]
+        fn percentage_of_refuses_an_operand_that_is_no_number() {
+            let resolver = TestResolver::new();
+            let op = percentage_of(lit("21"), lit(100i64));
+            let err = execute_operation(&op, &resolver, 0).unwrap_err();
+            assert_eq!(
+                err.to_string(),
+                "PERCENTAGE_OF is not defined for (string, number)"
+            );
+            let op = percentage_of(lit(21i64), lit(true));
+            let err = execute_operation(&op, &resolver, 0).unwrap_err();
+            assert_eq!(
+                err.to_string(),
+                "PERCENTAGE_OF is not defined for (number, boolean)"
+            );
+        }
+
+        #[test]
+        fn percentage_of_a_number_beyond_the_range_of_a_double_is_an_overflow() {
+            let resolver = TestResolver::new();
+            let op = percentage_of(
+                lit(1e200f64),
+                nested(ActionOperation::Multiply {
+                    values: vec![lit(1e200f64), lit(0.5f64)],
+                }),
+            );
+            let err = execute_operation(&op, &resolver, 0).unwrap_err();
+            assert!(
+                matches!(&err, EngineError::ArithmeticOverflow(message) if message.contains("PERCENTAGE_OF")),
                 "{err}"
             );
         }
@@ -8810,6 +9010,46 @@ body:
             let root = trace.borrow_mut().pop().unwrap();
             let node = root.children.into_iter().next().unwrap();
             assert_eq!(node.message.as_deref(), Some("Compute AND(...) = True"));
+        }
+
+        /// The trace node of `op`, run with tracing on and `tarief` unknown.
+        fn traced(op: &ActionOperation) -> crate::trace::PathNode {
+            let mut context = RuleContext::new(BTreeMap::new(), "2025-01-01").unwrap();
+            context.set_local("tarief", unknown_fact("tarief"));
+            let trace = std::rc::Rc::new(std::cell::RefCell::new(
+                crate::trace::TraceBuilder::new_untimed(),
+            ));
+            context.set_trace(std::rc::Rc::clone(&trace));
+            trace.borrow_mut().push("root", PathNodeType::Action);
+            execute_operation(op, &context, 0).unwrap();
+            let root = trace.borrow_mut().pop().unwrap();
+            root.children.into_iter().next().unwrap()
+        }
+
+        #[test]
+        fn the_trace_of_percentage_of_shows_the_percentage_the_number_and_the_result() {
+            let node = traced(&ActionOperation::PercentageOf {
+                percentage: lit(21i64),
+                of: lit(10_000i64),
+            });
+            assert_eq!(node.name, "PERCENTAGE_OF");
+            assert_eq!(node.result, Some(Value::Decimal(dec("2100"))));
+            assert_eq!(
+                node.message.as_deref(),
+                Some("PERCENTAGE_OF(21 percent of 10000) = 2100.0")
+            );
+        }
+
+        #[test]
+        fn the_trace_of_an_unknown_percentage_of_says_what_is_missing() {
+            let node = traced(&ActionOperation::PercentageOf {
+                percentage: var("tarief"),
+                of: lit(10_000i64),
+            });
+            assert_eq!(
+                node.message.as_deref(),
+                Some("PERCENTAGE_OF with an unknown operand: unknown (missing: testwet.tarief)")
+            );
         }
 
         #[test]

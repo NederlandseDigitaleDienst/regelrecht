@@ -60,6 +60,9 @@ pub const CONSTRUCTS: &[Construct] = &[
     op("SUBTRACT", "ADD"),
     op("MULTIPLY", "DIVIDE"),
     op("DIVIDE", "MULTIPLY"),
+    node("PERCENTAGE_OF", "one percent more", |n| {
+        add_one(n, "percentage")
+    }),
     op("MAX", "MIN"),
     op("MIN", "MAX"),
     op("ROUND", "FLOOR"),

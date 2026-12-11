@@ -35,7 +35,7 @@ Besides type, name, result and children, a node can carry fields that let a cons
 - `node_id`, the node's address within the trace: the chain of child indices from the root, written `n0.2.1`. The same inputs produce the same address on a later run.
 - `anchor`, the provision the engine was executing when it took the step, taken from the law model.
 - `legal_basis`, the citation the YAML element carries, as written. It is kept apart from `anchor`, so a `legal_basis` hung on the wrong provision stays visible.
-- `source`, where a value came from, and `type_spec`, the unit and precision of the result.
+- `source`, where a value came from, and `type_spec`, the unit and precision of the result. The step of an output or input of type `amount` that declares no unit reports `eurocent` on every schema version, so a screen recognizes money in version 1 of the format now that schema v0.9.0 drops the unit ([RFC-055](/rfcs/rfc-055)). The step of a `PERCENTAGE_OF` names the percentage and the number it is taken of in its `message`.
 
 The `message` on a node is for a person reading a terminal. Its phrasing is not a contract; every fact it states is also available as a field. The format also defines `yaml_path` and `uri`, but the engine does not fill them yet.
 

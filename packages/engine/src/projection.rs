@@ -52,10 +52,13 @@ use regelrecht_law_model::{
 use serde::{Deserialize, Serialize};
 
 use crate::answer::Call;
+use crate::diagnostic::Severity;
 use crate::engine::ArticleResult;
 use crate::error::{EngineError, Result};
 use crate::service::LawExecutionService;
+use crate::signatures::Unit;
 use crate::trace::{PathNode, TraceBuilder};
+use crate::typecheck::REPORTED;
 use crate::types::{ParameterType, PathNodeType, RegulatoryLayer, Value};
 
 /// The kind of a record of a fact (RFC-051), as the cell writes it.
@@ -852,8 +855,21 @@ impl LawExecutionService {
             let source = set_source(value).map_err(fail)?;
             let read_value = read(&source, &inputs)?;
             let to = match projection.state.iter().find(|p| &p.name == property) {
-                Some(declared) => conform(declared, read_value)
-                    .map_err(|why| fail(format!("it sets '{property}' from {source} {why}")))?,
+                Some(declared) => {
+                    let to = conform(declared, read_value)
+                        .map_err(|why| fail(format!("it sets '{property}' from {source} {why}")))?;
+                    // A property that declares a precision takes no number
+                    // with more decimals, as a caller's parameter (RFC-055).
+                    crate::declared::keep_precision(
+                        law_id,
+                        "state property",
+                        property,
+                        declared.type_spec.as_ref(),
+                        &to,
+                    )
+                    .map_err(|why| fail(format!("it sets '{property}': {why}")))?;
+                    to
+                }
                 None => read_value,
             };
             let from = state.get(property).cloned().unwrap_or(Value::Null);
@@ -1629,8 +1645,87 @@ pub(crate) fn check_step<'l>(
             .as_ref()
             .map(|(article, kind)| (*article, kind.as_deref() == Some(EXECUTOGRAM)));
         check_filling(projection, step, holder, property, &source, since_v0_8_20)?;
+        check_unit(projection, step, holder, property, &source, REPORTED)?;
     }
     Ok(())
+}
+
+/// The unit a field declares, when it is a `number` in one of RFC-055's
+/// units.
+fn declared_unit(
+    ty: ParameterType,
+    type_spec: Option<&regelrecht_law_model::TypeSpec>,
+) -> Option<Unit> {
+    if ty != ParameterType::Number {
+        return None;
+    }
+    Unit::parse(type_spec?.unit.as_deref()?)
+}
+
+/// The unit of what `source` reads, as far as the loader can tell: that of
+/// the field of the record ([`record_field`]), of the property of the state,
+/// or of the input the step declares.
+fn source_unit(
+    projection: &Projection,
+    step: &ProjectionStep,
+    record: Option<(&Article, bool)>,
+    source: &StepSource,
+) -> Option<Unit> {
+    match source {
+        StepSource::Record(field) => match record_field(record, field)? {
+            RecordField::Output(output) => {
+                declared_unit(output.output_type, output.type_spec.as_ref())
+            }
+            RecordField::Parameter(parameter) => {
+                declared_unit(parameter.param_type, parameter.type_spec.as_ref())
+            }
+        },
+        StepSource::State(property) => {
+            let property = projection.state.iter().find(|p| &p.name == property)?;
+            declared_unit(property.property_type, property.type_spec.as_ref())
+        }
+        StepSource::Input(name) => {
+            let input = step.input.iter().find(|i| &i.name == name)?;
+            declared_unit(input.input_type, input.type_spec.as_ref())
+        }
+    }
+}
+
+/// A property of the state that declares a unit (schema v0.9.0) is filled
+/// from a source in that unit, or from one that declares none: the state is
+/// held as a caller's parameter is (RFC-055, rule U1). A property without a
+/// unit is not held. `severity` says what becomes of a mismatch: an error
+/// refuses the step, and a warning logs it and lets the step stand, as the
+/// type checker's own new findings do ([`REPORTED`]).
+fn check_unit(
+    projection: &Projection,
+    step: &ProjectionStep,
+    record: Option<(&Article, bool)>,
+    property: &str,
+    source: &StepSource,
+    severity: Severity,
+) -> std::result::Result<(), String> {
+    let declared = projection.state.iter().find(|p| p.name == property);
+    let wanted = declared.and_then(|p| declared_unit(p.property_type, p.type_spec.as_ref()));
+    let given = source_unit(projection, step, record, source);
+    let (Some(wanted), Some(given)) = (wanted, given) else {
+        return Ok(());
+    };
+    if wanted == given {
+        return Ok(());
+    }
+    let why = format!(
+        "sets '{property}', which is in {}, from {source}, which is in {}",
+        wanted.name(),
+        given.name()
+    );
+    match severity {
+        Severity::Error => Err(why),
+        Severity::Warning => {
+            tracing::warn!("unit: a step {why}");
+            Ok(())
+        }
+    }
 }
 
 /// What a step may fill `property` from, beyond its type (schema
@@ -5526,5 +5621,127 @@ articles:
                 .expect_err(why);
             assert!(err.to_string().contains(why), "{why}: {err}");
         }
+    }
+    /// A state with a property in months, one in days, one without a unit
+    /// and an amount, and a step with an input in days.
+    fn measured_projection() -> Projection {
+        serde_yaml_ng::from_str(
+            r#"
+state:
+  - {name: maanden, type: number, type_spec: {unit: months}}
+  - {name: dagen, type: number, type_spec: {unit: days}}
+  - {name: kaal, type: number}
+  - {name: bedrag, type: amount, type_spec: {unit: days}}
+steps:
+  - record: wet#1
+    input:
+      - name: berekend
+        type: number
+        type_spec: {unit: days}
+        source: {regulation: wet, output: looptijd}
+    actions: []
+"#,
+        )
+        .unwrap()
+    }
+
+    /// An article whose record holds a parameter and an output in weeks.
+    fn measured_article() -> Article {
+        serde_yaml_ng::from_str(
+            r#"
+number: '1'
+text: t
+machine_readable:
+  execution:
+    parameters:
+      - {name: gevraagd, type: number, type_spec: {unit: weeks}}
+    output:
+      - {name: verleend, type: number, type_spec: {unit: weeks}}
+"#,
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn a_property_in_a_unit_is_filled_from_that_unit_or_from_none() {
+        let projection = measured_projection();
+        let step = &projection.steps[0];
+        let fill = |property: &str, source: StepSource| {
+            check_unit(&projection, step, None, property, &source, Severity::Error)
+        };
+        let state = |name: &str| StepSource::State(name.to_string());
+        assert_eq!(fill("dagen", state("dagen")), Ok(()));
+        assert_eq!(fill("dagen", state("kaal")), Ok(()));
+        // A property without a unit is not held, whatever fills it.
+        assert_eq!(fill("kaal", state("dagen")), Ok(()));
+        // A unit is a unit of a number: on an amount it says nothing.
+        assert_eq!(fill("bedrag", state("maanden")), Ok(()));
+        assert_eq!(fill("maanden", state("bedrag")), Ok(()));
+        // A property or source the state does not have is another check's.
+        assert_eq!(fill("onbekend", state("dagen")), Ok(()));
+        assert_eq!(fill("dagen", state("onbekend")), Ok(()));
+        assert_eq!(
+            fill("maanden", state("dagen")),
+            Err(
+                "sets 'maanden', which is in months, from $state.dagen, which is in days"
+                    .to_string()
+            )
+        );
+        assert_eq!(
+            fill("maanden", StepSource::Input("berekend".to_string())),
+            Err("sets 'maanden', which is in months, from $berekend, which is in days".to_string())
+        );
+        assert_eq!(
+            fill("dagen", StepSource::Input("berekend".to_string())),
+            Ok(())
+        );
+        assert_eq!(
+            fill("maanden", StepSource::Input("onbekend".to_string())),
+            Ok(())
+        );
+    }
+
+    #[test]
+    fn a_property_in_a_unit_is_held_against_the_unit_of_the_field_of_the_record() {
+        let projection = measured_projection();
+        let step = &projection.steps[0];
+        let article = measured_article();
+        let fill = |of_fact: bool, field: &str| {
+            check_unit(
+                &projection,
+                step,
+                Some((&article, of_fact)),
+                "dagen",
+                &StepSource::Record(field.to_string()),
+                Severity::Error,
+            )
+        };
+        for (of_fact, field) in [(false, "verleend"), (false, "gevraagd"), (true, "gevraagd")] {
+            assert_eq!(
+                fill(of_fact, field),
+                Err(format!(
+                    "sets 'dagen', which is in days, from $record.{field}, which is in weeks"
+                )),
+                "{field}"
+            );
+        }
+        // A fact holds no outputs, and a field the record does not have has
+        // no unit.
+        assert_eq!(fill(true, "verleend"), Ok(()));
+        assert_eq!(fill(false, "onbekend"), Ok(()));
+    }
+
+    #[test]
+    fn a_reported_unit_mismatch_lets_the_step_stand() {
+        let projection = measured_projection();
+        let filled = check_unit(
+            &projection,
+            &projection.steps[0],
+            None,
+            "maanden",
+            &StepSource::State("dagen".to_string()),
+            Severity::Warning,
+        );
+        assert_eq!(filled, Ok(()));
     }
 }

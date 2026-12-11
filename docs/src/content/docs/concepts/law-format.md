@@ -204,7 +204,7 @@ Values are referred to as `$name`, whether they are parameters, inputs, outputs 
 
 An action computes one output. The logic is a tree of operations, and article 3 follows the sentence of the law. Lid 1 names two grounds joined by "of": the applicant's own assets exceed the first limit, or, for someone with the same partner all year, the joint assets exceed the second. The test passes when neither ground holds, so the action is an `AND` of the first comparison and a conditional that applies the second only to a partner of the whole year. Dienst Toeslagen applies only the joint limit to a couple; the two readings differ when the applicant's own assets are above the first limit and the joint assets below the second. The model follows the letter, and a scenario in the corpus fixes that choice so it can be revisited on purpose.
 
-The schema defines 28 operations: arithmetic, comparison, logic, a conditional, rounding, collections and dates. Each one, with the operands it takes, is in [Operations](/reference/schema#operations) in the reference. They share one shape ([RFC-004](/rfcs/rfc-004)): the operation names what happens, and named operands say what it happens to, so `subject` and `value` in a comparison read in the order the law states them.
+The schema defines 30 operations: arithmetic, comparison, logic, a conditional, rounding, collections and dates. Each one, with the operands it takes, is in [Operations](/reference/schema#operations) in the reference. They share one shape ([RFC-004](/rfcs/rfc-004)): the operation names what happens, and named operands say what it happens to, so `subject` and `value` in a comparison read in the order the law states them.
 
 Each operation accepts a closed list of operand types ([RFC-055](/rfcs/rfc-055)). Numbers add, strings and arrays join, and a number and a string do not: `ADD is not defined for (number, string)`. `AND`, `OR`, `NOT`, the condition of an `IF` and a `FOREACH` filter take a boolean, so a count is not a verdict and `0` is not `false`. `EQUALS` compares two values of one type, or tests for an absence with `null`; a number against a string is an error, where it used to be a quiet `false`. An ordering takes two numbers or two dates, and a date makes a date of a string in the form `YYYY-MM-DD` beside it. `IN` compares as `EQUALS` does and takes its list as `values` or as `value`, never both; a `value` that is no list is an error. A path such as `$a.b` leads through records only. The list is one table in `packages/engine/src/signatures.rs`, and the engine holds the operands of every operation against it when it executes them.
 
@@ -253,7 +253,7 @@ Every output of an article belongs to at most one item, under `outputs` or `deri
 
 A field's `type` says what kind of value it is; `type_spec.unit` says what a number that is not money is counted in. Units exist because a law mixes euros, eurocent, fractions, percentages and durations, and adding a number of days to an amount of money is a mistake a type system can catch ([RFC-023](/rfcs/rfc-023)).
 
-A unit is a **label, never a computational constraint**: tagging a value never changes it. In particular, a `percentage` is not silently divided by 100; any `… / 100` is an explicit operation written where the value is applied. `ratio` and `percentage` are distinct labels for the same dimension, and the corpus keeps both so that a law saying "1,896" and a law saying "30 procent" are each transcribed as written. The available units are listed under [unit](/reference/schema#unit).
+A unit is a **label, never a computational constraint**: tagging a value never changes it. In particular, a `percentage` is not silently divided by 100. The division is written where the value is applied, as the operation `PERCENTAGE_OF` (schema v0.9.0), whose name says that it divides. `ratio` and `percentage` are distinct labels for the same dimension, and the corpus keeps both so that a law saying "1,896" and a law saying "30 procent" are each transcribed as written. The available units are listed under [unit](/reference/schema#unit).
 
 The type check uses them when a rulework loads, as rule U1 of [RFC-055](/rfcs/rfc-055#amounts-and-units). Every number is an amount, a number in one unit, or a plain number, and each operation says which of those it combines. Money is `type: amount`, counted in eurocent. Adding an amount to a number of days is a unit mismatch, and so is adding `months` to `days`: `Unit mismatch in ADD: cannot combine months and days`. An amount times a `ratio` is an amount, and an amount divided by an amount is a plain number. A plain number does not pass for money in a sum, so a definition that holds money says so:
 
@@ -264,9 +264,19 @@ definitions:
     type: amount
 ```
 
+A percentage of an amount is `PERCENTAGE_OF`, and multiplying the two is a unit mismatch, so a product written by hand cannot come out a hundred times too large:
+
+```yaml
+operation: PERCENTAGE_OF
+percentage: $tarief   # 21 for 21 percent
+of: $grondslag
+```
+
+The result is `percentage × of ÷ 100`, exact, and has the kind of `of`: 21 percent of an amount of 10000 is an amount of 2100. `percentage` takes a number in the unit `percentage` or a plain number. A `ratio` there is refused, because `0.21` would be read as 0.21 percent.
+
 The literal `0` is the exception, as in `MAX [0, $bedrag]`. A comparison does take a plain number beside an amount and reads it as eurocent. A number the type check has no declaration for, such as a field of a record, fits everywhere. A parameter declares its unit under `type_spec` as an input does.
 
-The same check holds a value against the output it is assigned to. An amount does not go into an output declared `number`, and an output whose value has a known unit declares that unit: an `AGE` is in `years`, a `DATE_DIFF` in the unit it counts in. An input that reads an output of another article has that output's type and unit.
+The same check holds a value against the output it is assigned to. An amount does not go into an output declared `number`, and an output whose value has a known unit declares that unit: an `AGE` is in `years`, a `DATE_DIFF` in the unit it counts in. An input that reads an output of another article has that output's type and unit. Since schema v0.9.0 an open term and a property of a projection's state may declare `type_spec` too. An output that implements a term in a unit has that unit when it declares one, and a step fills a property in a unit from a source in that unit or in none. Without a unit on the term or the property, units are not compared. The `default` of a term that declares `type_spec` is checked at load as the value of an output is, against the parameters and open terms of its article, which is all a default reads. Everything found there is a warning for now.
 
 What the engine refused for its units before RFC-055 still refuses the rulework: two different units added or compared, among them `euro` beside `eurocent`. What only RFC-055 finds is a warning for now, like the findings of T6 under [Operations](#operations): a bare number added to an amount, an output without the unit of its value, an amount in a `number` output, and the unit `euro`, which is no longer read. A ratio above `10` written in a rulework is probably a percentage and gets a warning that stays a warning (rule U2). Units are checked at load only. The engine cannot read from a value at run time whether it is an amount or in a unit.
 
@@ -309,7 +319,7 @@ output 'toeslag' of wet_toeslag declares precision 0 and received 83.33…
 
 For now the engine reports it: it logs that message as a warning and lets the value through as it is. Once the corpora are fixed it refuses the value instead, on the same switch as the rules of the type check that only report today.
 
-That holds for a parameter and an input where the value enters, and for every output where it is computed, also one that only another action reads or that a hook fills in. Of a hook's value only the precision is held for now, not its type. An input is checked when it is first read. A field without a `precision` takes any number of decimals, so an output may be one third.
+That holds for a parameter and an input where the value enters, and for every output where it is computed, also one that only another action reads or that a hook fills in. Of a hook's value only the precision is held for now, not its type. An input is checked when it is first read. An open term that declares a `precision` holds whatever fills it (an implementation, its default or a finding), and a property of a projection's state holds what a step sets. A field without a `precision` takes any number of decimals, so an output may be one third.
 
 The rulework rounds where the legal text says how. Where the text prescribes no rounding, the field declares no `precision`.
 

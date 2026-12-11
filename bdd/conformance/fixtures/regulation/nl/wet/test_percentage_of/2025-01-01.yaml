@@ -1,0 +1,118 @@
+---
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.9.0/schema/v0.9.0/schema.json
+$id: test_percentage_of
+name: Testwet percentage van een getal
+regulatory_layer: WET
+bwb_id: BWBR9999964
+publication_date: '2025-01-01'
+valid_from: '2025-01-01'
+url: https://example.com/test_percentage_of
+
+# Synthetische wet voor de conformance-suite van RFC-055: PERCENTAGE_OF is het
+# percentage maal het getal, gedeeld door honderd. De uitkomst is exact, wordt
+# nergens afgerond en is van de soort van het getal waarvan het percentage
+# genomen wordt.
+#
+# Artikel 1 neemt zijn operanden uit de velden van een record: daarvan kent de
+# typecontrole het type niet, zodat de scenario's bepalen wat de engine bereikt
+# en de engine zelf moet weigeren wat niet past. Artikel 2 rekent met een
+# gedeclareerd tarief en een gedeclareerd bedrag, en rondt af waar de tekst dat
+# zegt. Artikel 3 leest het tarief uit een register, waar het kan ontbreken.
+
+articles:
+  - number: '1'
+    url: https://example.com/test_percentage_of/1
+    text: >-
+      Het deel is het percentage van het geheel. FICTIEF.
+    machine_readable:
+      execution:
+        parameters:
+          - name: bsn
+            type: string
+            required: true
+        input:
+          - name: rij
+            type: object
+            source: {}
+        output:
+          - name: deel
+            type: number
+        actions:
+          - output: deel
+            value:
+              operation: PERCENTAGE_OF
+              percentage: $rij.percentage
+              of: $rij.geheel
+  - number: '2'
+    url: https://example.com/test_percentage_of/2
+    text: >-
+      De heffing bedraagt 21 procent van de grondslag, verminderd met de
+      heffingsvrije voet van 100 euro. De verschuldigde heffing is de heffing,
+      rekenkundig afgerond op hele centen. FICTIEF.
+    machine_readable:
+      definitions:
+        TARIEF:
+          value: 21
+          type: number
+          type_spec:
+            unit: percentage
+        HEFFINGSVRIJE_VOET:
+          value: 10000
+          type: amount
+      execution:
+        parameters:
+          - name: grondslag
+            type: amount
+            required: true
+        output:
+          - name: heffing
+            type: amount
+          - name: verschuldigde_heffing
+            type: amount
+            type_spec:
+              precision: 0
+        actions:
+          - output: heffing
+            value:
+              operation: PERCENTAGE_OF
+              percentage: $TARIEF
+              of:
+                operation: SUBTRACT
+                values:
+                  - $grondslag
+                  - $HEFFINGSVRIJE_VOET
+          - output: verschuldigde_heffing
+            value:
+              operation: ROUND
+              value: $heffing
+              precision: 0
+  - number: '3'
+    url: https://example.com/test_percentage_of/3
+    text: >-
+      De korting is het kortingspercentage van het bedrag van 400 euro.
+      FICTIEF.
+    machine_readable:
+      definitions:
+        BEDRAG:
+          value: 40000
+          type: amount
+      execution:
+        parameters:
+          - name: bsn
+            type: string
+            required: true
+        input:
+          - name: kortingspercentage
+            type: number
+            type_spec:
+              unit: percentage
+            source: {}
+        output:
+          - name: korting
+            type: amount
+        actions:
+          - output: korting
+            value:
+              operation: PERCENTAGE_OF
+              percentage: $kortingspercentage
+              of: $BEDRAG

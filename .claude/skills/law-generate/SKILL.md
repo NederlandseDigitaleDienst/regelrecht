@@ -436,8 +436,6 @@ machine_readable:
     output:
       - name: standaardpremie
         type: amount
-        type_spec:
-          unit: eurocent
     actions:
       - output: standaardpremie
         value: $standaardpremie   # the engine resolves this through implements
@@ -564,14 +562,15 @@ belongs to. Not "derivable from", not "equal to": present.
   If this lid states no fallback, it has none.
 
 **The one sanctioned conversion is money.** Every monetary value in every file is
-`type: amount` with `type_spec: { unit: eurocent }`, and the literal from the text
-is multiplied by 100. This is a corpus-wide convention and it outranks the rule
-above, because `unit` is a label and never a conversion (RFC-023): a law written
-in euro and a law written in eurocent will bind to each other and the engine will
-not notice. In round 3 the Awir chose euro and the zorgtoeslag chose eurocent,
-each internally consistent, and the same person came out at € 827,63 or
-€ 1.550,46 depending on which file you believed. A file that uses `unit: euro`
-anywhere is broken even if it is consistent with itself.
+`type: amount`, counted in eurocents, and the literal from the text is
+multiplied by 100: "€ 2.112" is `211200`. An amount declares no unit, and
+`type: amount` without a unit is right on every schema version. Since schema
+v0.9.0 the units `euro` and `eurocent` no longer exist and the schema refuses
+them (RFC-055); a file on an older version may still carry `unit: eurocent`. The type is what makes this hold across laws: the
+engine knows an amount from a plain number, and refuses an addition of the two.
+In round 3, before money was a type of its own, the Awir counted in euros and
+the zorgtoeslag in eurocents, each internally consistent, and the same person
+came out at € 827,63 or € 1.550,46 depending on which file you believed.
 
 **Every constant says what kind of quantity it is.** Write each entry in
 `definitions` in the structured form, with a `type` and, for a quantity, a
@@ -583,8 +582,6 @@ definitions:
   drempelinkomen_alleenstaande:     # "€ 39.719" in the text
     value: 3971900
     type: amount
-    type_spec:
-      unit: eurocent
   termijn_rapportage:               # "vier jaar" in the text
     value: 4
     type: number
@@ -592,13 +589,28 @@ definitions:
       unit: years
 ```
 
-Money is `type: amount` with `unit: eurocent`, as above. A duration takes its
-unit (`years`, `months`, `weeks`, `days`). A share takes the unit that matches
-how its value is written: `ratio` for a value between 0 and 1, `percentage` for
-one between 0 and 100. A unit is a label and never converts, so the formula
-that uses the value has to match it. A count or another plain number is
-`type: number` without a unit, and a text, a yes/no, a date or a list is
-`type: string`, `boolean`, `date` or `array`.
+Money is `type: amount` without a unit, as above. A plain number beside an
+amount in `ADD`, `SUBTRACT`, `MIN` or `MAX` is reported by the engine's type
+checker unless it is the literal `0`, so a sum of money the formula needs goes in a definition with
+`type: amount`, never inline. A duration takes its unit
+(`years`, `months`, `weeks`, `days`). A share takes the unit that matches how
+its value is written: `ratio` where 1 is the whole (`0.05` for 5 percent),
+`percentage` in hundredths (`5` for 5 percent). Neither has a range: 143
+percent of the minimum wage is a ratio of `1.43`. A unit is a label and never
+converts, so the formula that uses the value has to match it. A percentage the
+text states ("1,896%") is written as stated, as a `number` with the unit
+`percentage`, and applied with `PERCENTAGE_OF`, which divides by 100 itself.
+Never write that division out: `MULTIPLY` of an amount and a percentage is an
+error (U1), and a `DIVIDE` by 100 you add is a number that is not in the text.
+
+`PERCENTAGE_OF` needs `$schema` v0.9.0 or later; an older schema does not know
+the operation and refuses the file. Read the file's `$schema` before you write
+it. A file on an older version keeps `MULTIPLY` with the share as a `ratio`
+(`0.01896` for "1,896%"), or moves to v0.9.0 as a whole. Moving means dropping
+`unit: eurocent` from every `type: amount` in the file, because v0.9.0 refuses
+that unit.
+A count or another plain number is `type: number` without a unit, and a text, a
+yes/no, a date or a list is `type: string`, `boolean`, `date` or `array`.
 
 Rounding is not part of this. The engine has `ROUND`, `CEIL` and `FLOOR`, so
 model the rounding the law states and round nothing where it states none.
@@ -635,6 +647,7 @@ actions:
 | Category | Operations | Operand shape |
 |----------|-----------|---------------|
 | Arithmetic | `ADD`, `SUBTRACT`, `MULTIPLY`, `DIVIDE`, `MIN`, `MAX` | `values:` array |
+| Percentage | `PERCENTAGE_OF` | `percentage:` + `of:` |
 | Comparison | `EQUALS`, `GREATER_THAN`, `LESS_THAN`, `GREATER_THAN_OR_EQUAL`, `LESS_THAN_OR_EQUAL` | `subject:` (must be a `$variable`) + `value:` |
 | Logical | `AND`, `OR` | `conditions:` array |
 | Negation | `NOT` | `value:` |
@@ -645,8 +658,9 @@ actions:
 | Date | `AGE` (`date_of_birth`, `reference_date`), `DATE_ADD` (`date` + `years`/`months`/`weeks`/`days`), `DATE` (`year`, `month`, `day`), `DATE_DIFF` (`from`, `to`, `in`), `DAY_OF_WEEK` (`date`), `DATE_PART` (`date`, `in`), `START_OF` (`date`, `in`) | named fields |
 
 `ROUND` is half-up (rekenkundig, the Hoge Raad default), `CEIL` rounds up,
-`FLOOR` rounds down. `precision` counts decimals in the value's own unit, so a
-eurocent amount rounded to whole euros is `precision: -2`.
+`FLOOR` rounds down. `precision` counts decimals in the value's own unit, and
+an amount counts in eurocents, so an amount rounded to whole euros is
+`precision: -2`.
 
 Operations nest: any operand may itself be an operation. `reference.md` has the
 full shapes and `examples.md` the worked cases.
@@ -661,7 +675,8 @@ full shapes and `examples.md` the worked cases.
 | "indien ... en ... " / "indien ... of ..." | `AND` / `OR` with `conditions` |
 | "tenzij" / "niet" | `NOT` wrapping the positive condition |
 | "vermenigvuldigd met" / "verminderd met" / "vermeerderd met" | `MULTIPLY` / `SUBTRACT` / `ADD` |
-| "afgerond op hele euro's" | `ROUND` with `precision: -2` on a eurocent value |
+| "X procent van" / "X% van" | `PERCENTAGE_OF` with `percentage: X` (a `percentage`) and `of:` the base |
+| "afgerond op hele euro's" | `ROUND` with `precision: -2` on an amount |
 | "binnen X weken na" | `DATE_ADD` with `weeks` |
 | "het aantal maanden tussen" | `DATE_DIFF` with `in: months` |
 | "het kalenderjaar waarin" / "het berekeningsjaar" | `DATE_PART` with `in: year` |
@@ -687,8 +702,6 @@ input:
       output: toetsingsinkomen
       parameters:
         bsn: $bsn
-    type_spec:
-      unit: eurocent
 ```
 
 Omit `regulation` for a reference to another article of the same law.

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildOperationTree, describeSubtitle } from './operationTree';
+import { buildOperationTree, describeSubtitle, schemaVersionAtLeast } from './operationTree';
 
 // The canonical "eerste dag van de kalendermaand volgende op": truncate first,
 // add afterwards, so the day-clamping of DATE_ADD never comes into play.
@@ -51,9 +51,27 @@ describe('operationTree', () => {
 
       expect(tree.map(n => n.operation)).toEqual(['RECORD', 'ADD']);
     });
+
+    it('walks into both operands of PERCENTAGE_OF', () => {
+      const tree = buildOperationTree({
+        output: 'bijdrage',
+        value: {
+          operation: 'PERCENTAGE_OF',
+          percentage: { operation: 'MIN', values: ['$a', '$b'] },
+          of: { operation: 'SUBTRACT', values: ['$inkomen', '$drempel'] },
+        },
+      });
+
+      expect(tree.map(n => n.operation)).toEqual(['PERCENTAGE_OF', 'MIN', 'SUBTRACT']);
+    });
   });
 
   describe('describeSubtitle', () => {
+    it('reads PERCENTAGE_OF as a percentage of a base', () => {
+      expect(describeSubtitle({ operation: 'PERCENTAGE_OF', percentage: '$standaardpremie_percentage', of: '$inkomen' }))
+        .toBe('$standaardpremie_percentage procent van $inkomen');
+    });
+
     it('names the columns of a RECORD', () => {
       expect(describeSubtitle({ operation: 'RECORD', fields: { naam: '$n', aantal: 1 } }))
         .toBe('rij met naam, aantal');
@@ -77,5 +95,25 @@ describe('operationTree', () => {
       expect(describeSubtitle(dateAdd))
         .toBe('$geboortedatum + offset');
     });
+  });
+});
+
+describe('schemaVersionAtLeast', () => {
+  const url = (v: string) =>
+    `https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v${v}/schema/v${v}/schema.json`;
+
+  it('compares the version in the URL numerically', () => {
+    expect(schemaVersionAtLeast(url('0.9.0'), [0, 9, 0])).toBe(true);
+    expect(schemaVersionAtLeast(url('0.9.1'), [0, 9, 0])).toBe(true);
+    expect(schemaVersionAtLeast(url('0.10.0'), [0, 9, 0])).toBe(true);
+    expect(schemaVersionAtLeast(url('1.0.0'), [0, 9, 0])).toBe(true);
+    expect(schemaVersionAtLeast(url('0.8.25'), [0, 9, 0])).toBe(false);
+    expect(schemaVersionAtLeast(url('0.5.0'), [0, 9, 0])).toBe(false);
+  });
+
+  it('treats a missing or unrecognised URL as older', () => {
+    expect(schemaVersionAtLeast(null, [0, 9, 0])).toBe(false);
+    expect(schemaVersionAtLeast(undefined, [0, 9, 0])).toBe(false);
+    expect(schemaVersionAtLeast('https://example.org/schema.json', [0, 9, 0])).toBe(false);
   });
 });

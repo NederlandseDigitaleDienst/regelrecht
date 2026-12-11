@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { OPERATIONS, renderAction, renderFocus, makeVocabulary, normalise, type ArticleContext, type Operation, type Unit } from './index';
+import { OPERATIONS, articleContext, renderAction, renderFocus, makeVocabulary, normalise, type ArticleContext, type Operation, type Unit } from './index';
 
 const schemaPath = fileURLToPath(new URL('../../../../schema/latest/schema.json', import.meta.url));
 const schema = JSON.parse(readFileSync(schemaPath, 'utf8'));
@@ -16,6 +16,7 @@ const SAMPLES: Record<string, Operation> = {
   DIVIDE: { operation: 'DIVIDE', values: ['$a', 12] },
   MIN: { operation: 'MIN', values: ['$a', '$b'] },
   MAX: { operation: 'MAX', values: ['$a', '$b'] },
+  PERCENTAGE_OF: { operation: 'PERCENTAGE_OF', percentage: 21, of: '$a' },
   AND: { operation: 'AND', conditions: ['$a', '$b'] },
   OR: { operation: 'OR', conditions: ['$a', '$b'] },
   NOT: { operation: 'NOT', value: '$a' },
@@ -48,6 +49,7 @@ const EXPECTED: Record<string, string> = {
   DIVIDE: '[a] gedeeld door 12',
   MIN: 'de kleinste van ( [a]; [b] )',
   MAX: 'de grootste van ( [a]; [b] )',
+  PERCENTAGE_OF: '21 procent van [a]',
   AND: '[a] én [b]',
   OR: '[a] óf [b]',
   NOT: 'niet [a]',
@@ -202,6 +204,51 @@ describe('RegelRijm covers the schema', () => {
     expect(read('$e', 2)).toBe('[u] wordt: afgerond op 2 decimalen ( [e] )');
   });
 
+  it('reads money from type amount, without a unit (schema v0.9.0)', () => {
+    const article = { machine_readable: {
+      definitions: { drempel: { value: 3971900, type: 'amount' }, termijn: { value: 4, type: 'number', type_spec: { unit: 'weeks' } } },
+      execution: { input: [{ name: 'inkomen', type: 'amount' }], output: [{ name: 'u', type: 'amount' }] },
+    } };
+    const c = articleContext(article);
+    expect(c.declared.get('inkomen')).toBe('eurocent');
+    expect(c.declared.get('drempel')).toBe('eurocent');
+    expect(c.declared.get('termijn')).toBe('weeks');
+    const read = (value: unknown) => renderAction({ output: 'u', value }, { article, ctx: c }).text;
+    expect(read({ operation: 'ROUND', value: '$inkomen', precision: -2 })).toBe("[u] wordt: afgerond op hele euro's ( [inkomen] )");
+    expect(read({ operation: 'IF', cases: [{ when: '$p', then: 150000 }], default: '$inkomen' })).toBe('[u] wordt: € 1.500,00 als [p], anders [inkomen]');
+  });
+
+  it('lends no money to a plain number beside an amount in a sum or an extreme', () => {
+    const c: ArticleContext = { declared: new Map<string, Unit>([['bedrag', 'eurocent'], ['dagen', 'days']]), vocab: makeVocabulary() };
+    const read = (value: unknown) => renderAction({ output: 'u', value }, { ctx: c }).text;
+    // The engine reports 5000 here as a unit mismatch (U1); the reading does not dress it up as € 50,00.
+    expect(read({ operation: 'ADD', values: ['$bedrag', 5000] })).toBe('[u] wordt: [bedrag] plus 5000');
+    expect(read({ operation: 'MAX', values: [0, '$bedrag'] })).toBe('[u] wordt: de grootste van ( 0; [bedrag] )');
+    // A unit that is not money still takes a plain number beside it.
+    expect(read({ operation: 'ADD', values: ['$dagen', 2] })).toBe('[u] wordt: [dagen] plus 2 dagen');
+  });
+
+  it('reads a percentage of an amount with the kind of the amount', () => {
+    const c: ArticleContext = { declared: new Map<string, Unit>([['bedrag', 'eurocent'], ['tarief', 'percentage']]), vocab: makeVocabulary(), constants: new Set() };
+    const read = (value: unknown) => renderAction({ output: 'u', value }, { ctx: c }).text;
+    const pof = (percentage: unknown, of: unknown) => ({ operation: 'PERCENTAGE_OF', percentage, of });
+    expect(read(pof('$tarief', '$bedrag'))).toBe('[u] wordt: [tarief] procent van [bedrag]');
+    expect(read(pof(1.896, '$bedrag'))).toBe('[u] wordt: 1,896 procent van [bedrag]');
+    expect(read({ operation: 'ADD', values: [pof(21, '$a'), '$b'] })).toBe('[u] wordt: ( 21 procent van [a] ) plus [b]');
+    expect(read(pof(21, { operation: 'ADD', values: ['$a', '$b'] }))).toBe('[u] wordt: 21 procent van ( [a] plus [b] )');
+    const f = renderFocus({ output: 'u', value: { operation: 'MAX', values: [0, pof('$tarief', { operation: 'SUBTRACT', values: ['$bedrag', '$korting'] })] } }, ['value'], { ctx: c, depth: 1 });
+    expect(f.signature).toMatch(/^bedrag uit /);
+  });
+
+  it('signs a percentage of a plain number as a number, and of a duration as that duration', () => {
+    const c: ArticleContext = { declared: new Map<string, Unit>([['dagen', 'days']]), vocab: makeVocabulary(), constants: new Set() };
+    const sign = (of: unknown) => renderFocus({ output: 'u', value: { operation: 'PERCENTAGE_OF', percentage: '$p', of } }, ['value'], { ctx: c }).signature;
+    expect(sign('$aantal')).toMatch(/^getal uit /);
+    expect(sign(1000)).toMatch(/^getal uit /);
+    expect(sign({ operation: 'ADD', values: ['$a', '$b'] })).toMatch(/^getal uit /);
+    expect(sign('$dagen')).toMatch(/^aantal dagen uit /);
+  });
+
   it('folds a part into its signature: what it gives and what it reads', () => {
     const c: ArticleContext = { declared: new Map([['premie', 'eurocent'], ['inkomen', 'eurocent']]), vocab: makeVocabulary(), constants: new Set(['drempel']) };
     const premie = { operation: 'IF', cases: [{ when: { operation: 'EQUALS', subject: '$heeft_partner', value: true }, then: { operation: 'MULTIPLY', values: [2, '$premie'] } }], default: '$premie' };
@@ -233,16 +280,16 @@ describe('RegelRijm covers the schema', () => {
     const bijdrage = { operation: 'MULTIPLY', values: [{ operation: 'SUBTRACT', values: ['$inkomen', '$drempel', '$korting'] }, '$percentage_inkomen'] };
     const action = { output: 'hoogte', value: { operation: 'MAX', values: [0, bijdrage] } };
     const read = (...open: string[]) => renderFocus(action, ['value'], { ctx: c, depth: 1, open: new Set(open) });
-    expect(read().text).toBe('[hoogte] wordt: de grootste van ( € 0,00; ⟨bedrag uit [inkomen], [korting] en [percentage inkomen]⟩ )');
+    expect(read().text).toBe('[hoogte] wordt: de grootste van ( 0; ⟨bedrag uit [inkomen], [korting] en [percentage inkomen]⟩ )');
     // Opened, the part shows its own parts folded, numbered as in the full reading.
     const once = read('value/values/1');
-    expect(once.text).toBe('[hoogte] wordt: de grootste van ( € 0,00; ⟨bedrag uit [inkomen] en [korting]⟩ maal [percentage inkomen] )');
+    expect(once.text).toBe('[hoogte] wordt: de grootste van ( 0; ⟨bedrag uit [inkomen] en [korting]⟩ maal [percentage inkomen] )');
     expect(once.folds.map((x) => x.number)).toEqual(['1.1.1']);
     // A bracket inside a bracket breaks, one operand per line.
     expect(read('value/values/1', 'value/values/1/values/0').text).toBe([
       '[hoogte] wordt:',
       '\tde grootste van (',
-      '\t\t€ 0,00;',
+      '\t\t0;',
       '\t\t( [inkomen] min [drempel] min [korting] ) maal [percentage inkomen]',
       '\t)',
     ].join('\n'));

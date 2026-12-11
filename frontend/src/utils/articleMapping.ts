@@ -1,3 +1,5 @@
+import { moneyUnit } from '@regelrecht/frontend-shared';
+
 /**
  * The parts of a field declaration (an execution input, parameter or output in
  * the law format) that these maps read. Only the fields read here; the YAML is
@@ -72,11 +74,17 @@ export function buildArticleMap(articles: readonly ArticleLike[] | null | undefi
  * (`nullable`, schema v0.5.8, RFC-036). `nullable` is a boolean with schema
  * default false, so a declaration without the key is a field that is never
  * absent; the form then offers a value or a blank cell, not `null`.
+ *
+ * Money is decided by `moneyUnit` (RFC-055): an amount without a unit, the
+ * declaration since schema v0.9.0, gets the unit `eurocent` here, so every
+ * reader of the meta treats it like the amounts of older versions.
  */
 function fieldMeta(field: FieldDeclaration & { type: string }): FieldMeta {
+  const unit = field.type_spec?.unit ?? null;
   return {
-    type: field.type,
-    unit: field.type_spec?.unit ?? null,
+    // An older schema reads `eurocent` on a number as an amount (RFC-055).
+    type: field.type === 'number' && unit === 'eurocent' ? 'amount' : field.type,
+    unit: moneyUnit(field.type, unit) ?? unit,
     nullable: field.nullable === true,
   };
 }
@@ -140,7 +148,9 @@ export function buildOutputTypeMap(articles: readonly ArticleLike[] | null | und
   for (const article of articles || []) {
     for (const o of article.machine_readable?.execution?.output || []) {
       if (o?.name && !map.has(o.name)) {
-        map.set(o.name, { type: o.type ?? null, unit: o.type_spec?.unit ?? null });
+        const unit = o.type_spec?.unit ?? null;
+        // An amount is money by its type alone; since v0.9.0 it has no unit.
+        map.set(o.name, { type: o.type ?? null, unit: moneyUnit(o.type, unit) ?? unit });
       }
     }
   }

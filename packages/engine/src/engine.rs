@@ -562,12 +562,10 @@ impl<'a> ArticleEngine<'a> {
                 // mid-expression: the law states its unit, so the step can
                 // report it and a reader sees an amount rather than a bare
                 // count of cents.
-                if let Some(ts) = self
-                    .article
-                    .find_output(output_name)
-                    .and_then(|o| o.type_spec.as_ref())
-                {
-                    context.trace_set_type_spec(ts.clone());
+                if let Some(ts) = self.article.find_output(output_name).and_then(|o| {
+                    crate::trace::reported_type_spec(o.output_type, o.type_spec.as_ref())
+                }) {
+                    context.trace_set_type_spec(ts);
                 }
             }
 
@@ -882,7 +880,8 @@ pub(crate) fn action_to_operation(
         | Operation::DayOfWeek
         | Operation::DateDiff
         | Operation::DatePart
-        | Operation::StartOf => Err(EngineError::InvalidOperation(format!(
+        | Operation::StartOf
+        | Operation::PercentageOf => Err(EngineError::InvalidOperation(format!(
             "{} must be nested inside 'value', not used directly at action level",
             operation.name()
         ))),
