@@ -109,13 +109,14 @@ async fn page(index: &Path, base: &BasePath) -> Response {
     }
 }
 
-/// `page` for the path `base`: every attribute value that starts with
-/// `./`, as a build with a relative base names its files, starts with the
-/// path instead, and a `<meta name="regelhet-basis">` names the path as the
+/// `page` for the path `base`: every `="./` or `='./` in the text, which is
+/// how a build with a relative base names its files, starts with the path
+/// instead, and a `<meta name="regelhet-basis">` names the path as the
 /// first element of the head. A page without a head keeps its text, and its
 /// screens fall back on the base of their build. The path needs no
 /// escaping: a [`BasePath`] holds only letters, digits, `-`, `_`, `.` and
-/// slashes.
+/// slashes. The text is the `index.html` Vite writes, which holds no
+/// inline script; a page that did would have such a string rewritten too.
 fn for_path(page: &str, base: &BasePath) -> String {
     let path = format!("{}/", base.prefix());
     let page = page

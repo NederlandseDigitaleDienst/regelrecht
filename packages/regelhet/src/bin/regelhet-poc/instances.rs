@@ -348,8 +348,9 @@ fn peer_setting(other: &Planned, port: u16) -> Result<PeerSetting, InstancesErro
 }
 
 /// `apps`, each under its own path, in one router. Each path is mounted as
-/// [`BasePath::mount`] mounts one server, and `/health` answers once,
-/// outside them all. The paths above the first, such as `/regelhet` above
+/// [`BasePath::mount`] mounts one server, but with a temporary redirect from
+/// the path with its closing slash, since a path may move to another
+/// instance; `/health` answers once, outside them all. The paths above the first, such as `/regelhet` above
 /// `/regelhet/gemeente`, lead to it, so an address that names no instance
 /// opens the first. The paths must not overlap ([`overlaps`]), and none may
 /// be the root or `/health`: axum refuses a second route there
@@ -375,7 +376,7 @@ fn mount_all(apps: Vec<(BasePath, Router)>) -> Router {
         router = router
             .route(
                 &format!("{path}/"),
-                get(move || async move { Redirect::permanent(&to) }),
+                get(move || async move { Redirect::temporary(&to) }),
             )
             .nest(&path, app);
     }
@@ -544,7 +545,7 @@ mod tests {
         );
         assert_eq!(
             status_and_location(&mounted, "/regelhet/ggd/").await,
-            (StatusCode::PERMANENT_REDIRECT, Some("/regelhet/ggd".into()))
+            (StatusCode::TEMPORARY_REDIRECT, Some("/regelhet/ggd".into()))
         );
         // The paths above the first lead to it.
         for above in ["/", "/regelhet", "/regelhet/"] {
