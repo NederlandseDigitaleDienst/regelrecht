@@ -574,6 +574,7 @@ fn provenance(answerer: &str, answer: &str) -> AnswerProvenance {
         valid_from: "2026-01-01".to_string(),
         records_read: 1,
         last_record: None,
+        last_sequence: None,
     }
 }
 

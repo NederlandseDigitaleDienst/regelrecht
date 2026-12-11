@@ -73,3 +73,19 @@ Feature: A cell corrects a fact it recorded
     And output "postcode" equals "1000AB"
     When I evaluate "huisnummer" of "test_reductie_adres" over the chronicle
     Then output "huisnummer" equals 0
+
+  Scenario: A question up to a sequence number reads the address as it was registered then
+    # The registration is number 1 and the correction number 2, on the same
+    # day. Asked again up to number 1, the reduction reads only the
+    # registration, whatever the cell recorded after it.
+    When the cell records fact "ingeschreven" as "inschrijving" under article "1" of "test_chronicle_corrections" with:
+      | bewoner    | burger_x |
+      | postcode   | 1000AA   |
+      | huisnummer | 12       |
+    And the cell records fact "postcode_gecorrigeerd" as "correctie" about "inschrijving" under article "2" of "test_chronicle_corrections" with:
+      | bewoner  | burger_x |
+      | postcode | 1000AB   |
+    And I evaluate "postcode" of "test_reductie_adres" over the chronicle up to sequence number 1
+    Then output "postcode" equals "1000AA"
+    When I evaluate "postcode" of "test_reductie_adres" over the chronicle
+    Then output "postcode" equals "1000AB"
