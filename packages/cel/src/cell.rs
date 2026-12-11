@@ -581,10 +581,10 @@ impl Cell {
     /// (RFC-048): this cell from `own`, its chronicle up to the submission,
     /// and every other cell of `sphere` from what it recorded up to and
     /// including `on` ([`SphereCell::known`]). A record made on a later day does
-    /// not change what the submission gives. One another cell makes later on
-    /// the same day does, when the submission is asked again by day: each
-    /// answer says up to which sequence number it read, but the submission
-    /// keeps no sequence numbers of other cells yet.
+    /// not change what the submission gives. A record that another cell makes
+    /// later on the same day does change it when the submission is asked
+    /// again by day. Each answer says up to which sequence number it read,
+    /// but the submission does not keep those numbers yet.
     #[allow(clippy::too_many_arguments)]
     fn given(
         &self,

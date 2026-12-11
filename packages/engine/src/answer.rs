@@ -96,9 +96,11 @@ pub struct AnswerProvenance {
     pub records_read: usize,
     pub last_record: Option<String>,
     /// The sequence number of the last record it read, in the order of its
-    /// records: it read up to and including that number, and the same
-    /// question up to that number gives the same answer. `None` when it read
-    /// none, or numbers no records.
+    /// records. For a cell asked as a cell of the sphere, which reads its
+    /// chronicle from the start, the same question up to that number gives
+    /// the same answer. A cell answering its own decision may leave a record
+    /// out, so there the number says only how far it read. `None` when it
+    /// read none, or numbers no records.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_sequence: Option<u64>,
 }

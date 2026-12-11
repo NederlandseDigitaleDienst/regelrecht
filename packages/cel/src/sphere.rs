@@ -15,7 +15,7 @@
 
 use chrono::NaiveDate;
 use regelrecht_engine::{Authority, LawExecutionService, OpenTermAnswerer};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 use crate::error::Result;
 use crate::pending::PendingFact;
@@ -75,8 +75,7 @@ pub trait SphereCell {
 /// (*Chronolexografie als staatsboekhouding* §3.5): the asked cell reads a
 /// day up to the last sequence number it recorded on or before that day
 /// ([`crate::Chronicle::last_on`]).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReadUpTo {
     /// As the cell knew things on the day.
     Day(NaiveDate),

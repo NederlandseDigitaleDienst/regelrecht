@@ -11,11 +11,11 @@
 //!   in, the moment it was recorded, who asked for it (`recorded_by`) and by
 //!   which channel (`recorded_via`). The sequence number and the moment are
 //!   those of the record itself ([`Gram::sequence`], [`Gram::recorded_at`]),
-//!   which the cell gave it: `seq` and `recorded_at` index them. A record
-//!   stored before the record held them has none in its JSON; the cell
-//!   numbers it by its place when it reads the chronicle back. A trigger refuses every `UPDATE`, `DELETE`
-//!   and `TRUNCATE`: a chronicle only grows, except that a reset of the
-//!   test setup may empty it;
+//!   which the cell gave it: `seq` and `recorded_at` hold them as columns.
+//!   A record stored before the record held them has none in its JSON; the
+//!   cell numbers it by its place when it reads the chronicle back. A
+//!   trigger refuses every `UPDATE`, `DELETE` and `TRUNCATE`: a chronicle
+//!   only grows, except that a reset of the test setup may empty it;
 //! - `heads`: per cell its head, the number of records in it;
 //! - `receipts`: per idempotency key what the request under it answered;
 //! - `test_clock`: the day the test clock was set to;
@@ -564,6 +564,14 @@ async fn write_append(
     let mut seq = head;
     for gram in &append.grams {
         seq += 1;
+        // A row whose number is not its place would not load again, and a
+        // row is never changed: refuse it before it is written.
+        if gram.sequence != 0 && gram.sequence != seq {
+            return Err(StoreError::Backend(format!(
+                "record '{}' of '{}' is numbered {} where it comes {seq}",
+                gram.id, append.cell, gram.sequence
+            )));
+        }
         let actor = actor_of(gram);
         sqlx::query(
             "INSERT INTO regelhet.grams \
@@ -958,6 +966,20 @@ mod tests {
         // number takes it from its place once a cell reads it.
         let read = f.store.load("a").await.unwrap().into_grams();
         assert_eq!(read, [numbered, contract::gram("2", "a")]);
+    }
+
+    #[tokio::test]
+    async fn a_record_numbered_for_another_place_is_not_written() {
+        let f = Fixture::new().await;
+        // Numbered 2 where it comes first: the row would not load again,
+        // and a row is never changed, so the store refuses it.
+        let mut misplaced = contract::gram("1", "a");
+        misplaced.sequence = 2;
+        let mut grams = append("a", 0, &[]);
+        grams.grams.push(misplaced);
+        let e = f.store.append(unkeyed(grams)).await.unwrap_err();
+        assert!(e.to_string().contains("numbered 2 where it comes 1"), "{e}");
+        assert!(f.store.load("a").await.unwrap().into_grams().is_empty());
     }
 
     /// The service on the fixture's case, on `store`.
