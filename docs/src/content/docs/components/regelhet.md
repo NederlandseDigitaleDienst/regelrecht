@@ -85,7 +85,7 @@ The keys in requests and answers are those of the kern (`velden`, `bevindingen`,
 |---|---|---|
 | `GET /health` | anyone | `ok` once the server runs |
 | `GET /api/uiterlijk` | anyone | The accent color and the title of the screens |
-| `GET /api/casus` | citizen or employee | The case and today's date |
+| `GET /api/casus` | citizen or employee | The case and today's date, with this server's cell as `cel`. On a server for another cell, the case's own cell moves to `andere_cellen` |
 | `GET /api/formulier` | citizen or employee | The forms, with what the UI spec says of each field |
 | `GET /api/klok` | citizen or employee | Today's date, and that the clock can be set |
 | `GET /api/ik` | citizen or employee | Who is logged in and what the account may do |

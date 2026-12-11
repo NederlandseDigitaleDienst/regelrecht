@@ -121,6 +121,14 @@ async fn the_instances_of_one_case_ask_each_other_over_the_loopback() {
     assert_eq!(klok["datum"], json!("2026-04-01"));
     assert_eq!(klok["volgt"]["cel"], json!(GEMEENTE));
 
+    // Its screens work for its own cell: the case names it as the cell.
+    let (status, casus) = employee(&keuring, "lezer-1", "regelhet-lezer")
+        .await
+        .get("/api/casus")
+        .await;
+    assert_eq!(status, StatusCode::OK, "{casus}");
+    assert_eq!(casus["cel"], json!(KEURINGSDIENST), "{casus}");
+
     // Its work list loads; before any application there is nothing to do.
     let (status, werk) = employee(&keuring, "lezer-1", "regelhet-lezer")
         .await
