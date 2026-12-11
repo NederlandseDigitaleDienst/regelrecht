@@ -151,14 +151,16 @@ An admin empties the test environment with `POST /api/backoffice/testomgeving/le
 
 ## Behind the PoC portal
 
-RegelHet runs as the unpublished ZAD component `regelhet` and is reached only through the [PoC portal](/components/poc-portal), at `/regelhet/` on `poc.regelrecht.rijks.app`, behind that PoC's password. The portal forwards the path unchanged, so the server serves itself under the prefix in `REGELHET_BASE_PATH` (`/` by default, `/regelhet/` in the image). It mounts its routes there, sends the logout back to it, and scopes the session cookie to it, so the other PoCs on the host never receive that cookie. The session cookie is always `Secure`. The browser reaches the portal over HTTPS, but the portal forwards plain HTTP, so the server cannot see which scheme the browser used. The screens are built with the same prefix (`POC_BASE`); every call to the server goes through `src/gedeeld/basis.ts`. The image runs one process for both sides (`REGELHET_SURFACE=all`) in test mode, so whatever a visitor records is gone at the next deploy.
+RegelHet runs as the unpublished ZAD component `regelhet` and is reached only through the [PoC portal](/components/poc-portal), at `/regelhet/` on `poc.regelrecht.rijks.app`, behind that PoC's password. The portal forwards the path unchanged. The image runs the linked instances of `packages/regelhet/instanties.yaml` in one process, each under its own path below `/regelhet/` ([Several instances in one process](/components/regelhet-koppeling#several-instances-in-one-process)). A server on its own serves itself under the prefix in `REGELHET_BASE_PATH`, `/` by default. Either way the server mounts its routes under its path, sends the logout back to it, and scopes the session cookie to it, so the other PoCs on the host never receive that cookie. The session cookie is always `Secure`. The browser reaches the portal over HTTPS, but the portal forwards plain HTTP, so the server cannot see which scheme the browser used.
+
+The page goes out for the path: the server writes it in front of the files a build with a relative base (`POC_BASE=./`) names, and in a `<meta name="regelhet-basis">`. The image builds the screens that way, so one build serves every path; every call to the server goes through `src/gedeeld/basis.ts`, which reads the path from that element. A build for one path (`POC_BASE=/regelhet/`) still works under that path. Each instance serves both sides (`REGELHET_SURFACE=all`) in test mode, so whatever a visitor records is gone at the next deploy.
 
 ## Running it locally
 
 ```bash
 just regelhet                 # both sides on http://localhost:7180
 just regelhet-check           # does the case of the manifest start?
-just poc-regelhet             # under /regelhet/, as behind the portal
+just poc-regelhet             # the linked instances under /regelhet/, as behind the portal
 ```
 
 To keep the chronicles between runs, or to run the two sides apart, start the server with `REGELHET_STORE=postgres` and a `DATABASE_URL`. Give each side its own `REGELHET_SURFACE` and `REGELHET_PORT` on the same database.

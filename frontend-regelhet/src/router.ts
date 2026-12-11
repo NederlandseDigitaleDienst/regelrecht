@@ -8,6 +8,7 @@ import { createRouter, createWebHistory } from 'vue-router';
 import type { RouteLocationNormalized, RouteLocationRaw, RouteRecordRaw } from 'vue-router';
 import { isMedewerker, laadIk, startpagina } from './gedeeld/ik';
 import { ALLE_KANTEN, terugNaar } from './gedeeld/terug';
+import { appBasis } from './gedeeld/basis';
 import { herstelChunks } from './gedeeld/chunkfout';
 import type { Ik } from './gedeeld/types';
 
@@ -31,7 +32,7 @@ export function omleiding(to: RouteLocationNormalized, wie: Ik | null): RouteLoc
 /** The router of a web build with the sides `kanten`. */
 export function maakRouter(kanten: RouteRecordRaw[]) {
   const router = createRouter({
-    history: createWebHistory(import.meta.env.BASE_URL),
+    history: createWebHistory(appBasis()),
     routes: [
       { path: '/', component: { render: () => null } },
       { path: '/inloggen', name: 'inloggen', component: () => import('./inloggen/InloggenView.vue'), meta: { paginanaam: 'Inloggen' } },

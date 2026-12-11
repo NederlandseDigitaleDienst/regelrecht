@@ -97,10 +97,9 @@ COPY frontend-regelhet/package.json frontend-regelhet/
 RUN npm ci --ignore-scripts
 COPY packages/frontend-shared/ packages/frontend-shared/
 COPY frontend-regelhet/ frontend-regelhet/
-# Under the same prefix as REGELHET_BASE_PATH below: the poc portal forwards
-# /regelhet/... unchanged, so the page names its scripts and calls the API
-# under that prefix (docs: components/poc-portal.md).
-RUN POC_BASE=/regelhet/ npm run build -w frontend-regelhet
+# With a relative base: each instance below serves the same build under its
+# own path, and writes that path into the page (src/frontend.rs).
+RUN POC_BASE=./ npm run build -w frontend-regelhet
 
 # Stage 5: runtime.
 FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
@@ -115,6 +114,8 @@ COPY --from=frontend /app/frontend-regelhet/dist /app/frontend
 # a directory the manifest adds asks no change here; the server reads only
 # what the manifest names.
 COPY packages/regelhet/bron.yaml /app/packages/regelhet/bron.yaml
+# The instances this image runs, each under its own path below /regelhet/.
+COPY packages/regelhet/instanties.yaml /app/packages/regelhet/instanties.yaml
 # The UI spec says which field of the application the login fills.
 COPY packages/regelhet/ui_spec.yaml /app/packages/regelhet/ui_spec.yaml
 COPY packages/regelhet/berichten.yaml /app/packages/regelhet/berichten.yaml
@@ -126,14 +127,16 @@ COPY corpus/regulation/ /app/corpus/regulation/
 
 WORKDIR /app
 # This build runs in test mode only, with the test login and the chronicles
-# in memory (src/config.rs), and serves itself under /regelhet/, where the
-# poc portal reaches it. One process for both sides (`all`): until the
-# chronicles live in a database, only `all` shares one store between the
-# citizen and the back office. A deployment may override each of these.
+# in memory (src/config.rs). One process runs the instances of
+# instanties.yaml, each under its own path below /regelhet/, where the poc
+# portal reaches them: the municipality and the GGD, linked over the
+# loopback (src/instances.rs). Each instance serves both sides (`all`): in
+# memory, only `all` shares one store between the citizen and the back
+# office. A deployment may override each of these.
 ENV REGELHET_MANIFEST=/app/packages/regelhet/bron.yaml \
+    REGELHET_INSTANTIES=/app/packages/regelhet/instanties.yaml \
     REGELHET_FRONTEND=/app/frontend \
     REGELHET_PORT=8000 \
-    REGELHET_BASE_PATH=/regelhet/ \
     REGELHET_MODE=test \
     REGELHET_STORE=memory \
     REGELHET_SURFACE=all

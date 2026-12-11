@@ -159,6 +159,11 @@ describe('the admin panel', () => {
     expect(knoppen(zonder)).not.toContain('Naar het systeem van Adviseur Voorbeeld');
   });
 
+  it('says so when this server does not compute what the law asks of a party', async () => {
+    const w = await toon('rechter', [{ cel: 'rechter', cel_naam: 'Rechtbank Voorbeeld', open: [], toe_te_zenden: [], open_work: null }]);
+    expect(w.findAll('nldd-inline-dialog').map((d) => d.attributes('text'))).toEqual(['Wat de wet van Rechtbank Voorbeeld vraagt, staat hier niet']);
+  });
+
   it('says so when the process asks nothing of a party', async () => {
     const w = await toon('rechter', [{ cel: 'rechter', cel_naam: 'Rechtbank Voorbeeld', open: [], toe_te_zenden: [], open_work: [] }]);
     expect(knoppen(w)).toEqual([]);

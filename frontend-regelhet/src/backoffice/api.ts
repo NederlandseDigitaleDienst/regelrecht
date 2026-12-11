@@ -34,8 +34,11 @@ export interface Partij {
   open: Wachtend[];
   /** Its decisions of which no other cell received a copy yet. */
   toe_te_zenden: Gram[];
-  /** The facts the law requires it to record and nobody recorded yet, such as an advice the executor asks of it. */
-  open_work: OpenWork[];
+  /**
+   * The facts the law requires it to record and nobody recorded yet, such as an advice the executor asks of it;
+   * `null` when this server does not compute them, because a cell of the case runs on a server of its own.
+   */
+  open_work: OpenWork[] | null;
 }
 
 /** `GET /api/backoffice/beheer/partijen`: the executor, and per external party what waits for it. */

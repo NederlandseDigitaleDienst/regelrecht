@@ -3,6 +3,7 @@
 // ../vervoer.ts. Not deployed yet; the build is `--mode burger`.
 import { createWebHistory } from 'vue-router';
 import { foutTekst, nietIngelogd } from '../../gedeeld/http';
+import { appBasis } from '../../gedeeld/basis';
 import { cookieSessie } from '../../gedeeld/sessie';
 import type { Sessie } from '../../gedeeld/sessie';
 import type { Ik } from '../../gedeeld/types';
@@ -46,5 +47,5 @@ export const vervoer: Vervoer = {
     },
   },
   onderschrift: () => '',
-  history: () => createWebHistory(import.meta.env.BASE_URL),
+  history: () => createWebHistory(appBasis()),
 };

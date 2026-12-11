@@ -15,6 +15,7 @@
 //! restarts keeps its logins and a second instance of the same surface
 //! serves them too.
 
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -68,10 +69,33 @@ pub enum StartupError {
 /// the case, the stores do not open, the link does not open, or the
 /// service does not start.
 pub async fn build(config: &Config) -> Result<Router, StartupError> {
-    let (corpus, messages) = case::load_chosen(&config.manifest, config.case.as_deref())?;
+    let corpus = load_case(&config.manifest, config.case.as_deref())?;
+    let app = build_unmounted(config, corpus).await?;
+    Ok(with_security_headers(config.base_path.mount(app)))
+}
+
+/// The case `case` of the manifest `manifest`, or its only case; what the
+/// loading noted goes to the log.
+///
+/// # Errors
+///
+/// [`StartupError::Case`] when the manifest gives no such case.
+pub fn load_case(manifest: &Path, case: Option<&str>) -> Result<Corpus, StartupError> {
+    let (corpus, messages) = case::load_chosen(manifest, case)?;
     for message in &messages {
         tracing::warn!(%message, "loading the case");
     }
+    Ok(corpus)
+}
+
+/// The routes of the server for `config` on the case `corpus`, not yet
+/// under its base path and without the security headers: [`build`] adds
+/// both for one server, [`crate::instances`] for several in one process.
+///
+/// # Errors
+///
+/// As [`build`], apart from loading the case.
+pub async fn build_unmounted(config: &Config, corpus: Corpus) -> Result<Router, StartupError> {
     let subject_claim = subject_claim_of(config, &corpus)?;
     let stores = open_store(&config.store, CONNECT_TIMEOUT).await?;
     let clock = Arc::new(ControllableClock::new(
@@ -147,8 +171,8 @@ fn subject_claim_of(config: &Config, corpus: &Corpus) -> Result<String, StartupE
 }
 
 /// The routes for `state`, with its screens and its sessions in `sessions`
-/// (Postgres) or in memory, under the base path of `config`, and the
-/// security headers around everything.
+/// (Postgres) or in memory; the base path of `config` names the cookie's
+/// path and the page's `<base>`, but does not mount the routes.
 ///
 /// # Errors
 ///
@@ -159,7 +183,7 @@ async fn serve(
     sessions: Option<PgPool>,
 ) -> Result<Router, StartupError> {
     let frontend = config.frontend.join(config.surface.name());
-    let app = with_frontend(router(state.clone()), &frontend).layer(
+    let app = with_frontend(router(state.clone()), &frontend, &config.base_path).layer(
         middleware::from_fn_with_state(state, regelrecht_auth::refresh_session_token::<AppState>),
     );
     let (surface, path) = (config.surface, config.base_path.cookie_path());
@@ -167,7 +191,7 @@ async fn serve(
         None => with_sessions(app, MemoryStore::default(), surface, path),
         Some(pool) => with_sessions(app, postgres_sessions(pool).await?, surface, path),
     };
-    Ok(with_security_headers(config.base_path.mount(app)))
+    Ok(app)
 }
 
 /// `app` with the security headers the other services of the workspace set
@@ -175,7 +199,7 @@ async fn serve(
 /// frontend's fallback is covered too. The policy is the editor's: an SPA
 /// with the NLDD components, a WebAssembly engine and calls to its own
 /// origin only.
-fn with_security_headers(app: Router) -> Router {
+pub fn with_security_headers(app: Router) -> Router {
     app.layer(middleware::from_fn(
         regelrecht_auth::security_headers::security_headers(
             regelrecht_auth::security_headers::EDITOR_CSP,

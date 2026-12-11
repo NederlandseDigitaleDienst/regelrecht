@@ -49,6 +49,7 @@ pub mod dossier;
 pub mod external;
 mod frontend;
 pub mod identity;
+pub mod instances;
 pub mod link;
 pub mod login;
 pub mod service;

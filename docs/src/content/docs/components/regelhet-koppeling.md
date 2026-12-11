@@ -20,6 +20,7 @@ Without peers there is no link: the server runs every cell of the case itself, t
 | `REGELHET_KOPPELING_SLEUTEL` | This server's private ES256 key, PKCS#8 PEM. |
 | `REGELHET_KOPPELING_SLEUTEL_FILE` | The same key, read from a file. Setting both is refused. |
 | `REGELHET_KLOK_VAN` | A linked cell whose server's test clock this server follows ([The test clock](#the-test-clock)). |
+| `REGELHET_INSTANTIES` | A file of servers that one process runs side by side, linked over the loopback ([Several instances in one process](#several-instances-in-one-process)). The variables above are then set per instance and refused here. |
 
 A server given no private key makes one at every start. That suits the test mode this build runs in, and nothing else: a peer that pinned the old public key stops trusting the server after a restart. A peer without a pinned key must have an `https` address. Its key is then read from `GET /koppeling/v1/sleutel`, and read again when a signature stops verifying. The server tries that at most once every ten seconds per peer, whether the last try worked or not.
 
@@ -129,6 +130,20 @@ A request also lapses when its record is undone. When the municipality records a
 
 Two servers that each keep a test clock can disagree on the day. The inspection service could then date an inspection before the application it answers, and its cell refuses that. With `REGELHET_KLOK_VAN` naming the municipality, the inspection service's server asks the municipality its day (`klok`) whenever a step needs one, so one admin sets the day for both. `GET /api/klok` on the following server says so under `volgt` with `bestuurbaar: false`, and `PUT /api/backoffice/klok` there answers `409`. The checks at startup still run on the server's own clock. When the followed server does not answer, a step stops as for any other question, with `503`. Emptying the test environment on the followed server sets its clock back to the case's `speeldatum`. The following server keeps its records with their later days, so empty both together.
 
+## Several instances in one process
+
+One process can also run several servers of a case side by side, each under a path of its own. `REGELHET_INSTANTIES` names a YAML file that lists them, and the code is in `packages/regelhet/src/instances.rs`. Per instance the file gives its `pad` and, where the instance differs from the process, its `manifest`, `casus`, `cel`, `klok_van` and `titel`. The port, the surface, the store and the screens are the process's own. Beside `REGELHET_INSTANTIES` the process refuses the variables that configure one server: `REGELHET_BASE_PATH`, `REGELHET_CEL`, `REGELHET_KLOK_VAN` and the three `REGELHET_KOPPELING_*` variables.
+
+Instances that run the same case are linked as peers, each with its own store and its own key. They reach each other at `http://127.0.0.1:<port><pad>`, through the same port as a visitor, so a question between two instances crosses the loopback signed and checked as between two servers. Each instance makes its key when the process starts and gives the public half to the others, pinned; nothing about the keys is configured. The admin panel links a peer's `voorkant` to its path.
+
+Two paths may not overlap: `/regelhet/gemeente/` and `/regelhet/ggd/` can stand side by side, `/regelhet/` and `/regelhet/ggd/` cannot, because the session cookie of the one would reach the other. The paths above the first instance lead to it. `/health` answers once, for the whole process. Several instances keep their chronicles in memory only, since in PostgreSQL they would share one schema. A restart empties all of them at once, so no instance remembers what another has forgotten.
+
+The screens are built once with a relative base (`POC_BASE=./`). Each instance serves that build with its path written in front of the files the page names, and in a `<meta name="regelhet-basis">` the screens read their path from (`frontend-regelhet/src/gedeeld/basis.ts`). A `<base>` would be simpler, but the security headers forbid one (`base-uri 'none'`).
+
+### On the PoC portal
+
+The image runs the instances of `packages/regelhet/instanties.yaml` in the component `regelhet`, behind the PoC's password: the municipality of Wilgendaal at `/regelhet/gemeente/` and its GGD at `/regelhet/ggd/`, following the municipality's clock. `/regelhet/` leads to the municipality. The court runs in both instances. A citizen applies at the municipality; the request for a medical advice then appears in the work list of the GGD, whose employee records the advice there. An instance or a case is added with an entry in that file; ZAD needs no change. How the portal reaches the component is on the page of [RegelHet](/components/regelhet#behind-the-poc-portal).
+
 ## Through FSC
 
 A peer with a `grantHash` is not called directly. Every request to it goes to this server's own FSC outway at `url`, with the header `Fsc-Grant-Hash`. What is sent stays the same, signature included. FSC decides which organization may call; the signature says which cell asks.
@@ -136,6 +151,7 @@ A peer with a `grantHash` is not called directly. Every request to it goes to th
 ## Open points
 
 - **The server signs as its own cell.** A question always carries the server's cell as `iss`, also when another cell that runs locally asks, such as an external party the admin panel enters. For `vereist` and `vastgelegd` the cell on the other server is not asked: the server refuses rather than ask under the wrong name. An `antwoord` does not say who asks it, so it goes out under the server's own cell; the local engine's own ground check (RFC-056) is what stops a cell without a ground.
+- **Open work of the executor alone.** A server with cells elsewhere computes the open work of its own cell only. A cell elsewhere answers only the cell of the server that asks, so another cell that runs here, such as the court beside the municipality, cannot learn what a cell elsewhere requires of it. The admin panel then gives its `open_work` as `null` and says that this server does not compute it.
 - **The ground check knows no `decides_for`.** The engine accepts a policy whose holder decides for the receiving cell; the asked server checks only the asking cell's own name.
 - **One authority, several cells.** An inspection service that works for several municipalities answers each from all its records, the open question of [RFC-061](/rfcs/rfc-061).
 - **No notification.** A server learns that another recorded a fact only by asking again, as when a work list loads.

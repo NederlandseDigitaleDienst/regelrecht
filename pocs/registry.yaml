@@ -270,11 +270,13 @@ pocs:
     samenvatting_intern: >-
       De server uit packages/regelhet, met de schermen uit frontend-regelhet,
       op de casus van de gehandicaptenparkeerkaart bij de fictieve gemeente
-      Wilgendaal. Een burger vraagt de kaart aan, de backoffice van de
-      gemeente wacht op het advies van de GGD, een beheerder legt dat advies
-      vast in het beheerpaneel, de gemeente besluit en bestelt en reikt de
-      kaart uit. Inloggen gaat met een testlogin, als burger, medewerker of
-      beheerder.
+      Wilgendaal. De gemeente en de GGD draaien elk als eigen server, onder
+      /regelhet/gemeente/ en /regelhet/ggd/, en vragen elkaar wat ze nodig
+      hebben over een ondertekende koppeling. Een burger vraagt de kaart aan
+      bij de gemeente, een medewerker van de GGD ziet het verzoek om advies
+      in haar eigen werkvoorraad en legt het advies vast, de gemeente besluit
+      en bestelt en reikt de kaart uit. Inloggen gaat met een testlogin, als
+      burger, medewerker of beheerder.
     soort: proxy
     upstream: regelhet
     corpus: []
@@ -284,8 +286,9 @@ pocs:
     voorbehoud: >-
       De server draait in testmodus: iedereen logt in als wie hij wil, en
       wat je vastlegt staat alleen in het geheugen en is weg na een
-      herstart. De gemeente, de GGD, het beleid en alle gegevens zijn
-      verzonnen; er wordt niets echt besloten of besteld.
+      herstart, bij de gemeente en de GGD tegelijk. De gemeente, de GGD,
+      het beleid en alle gegevens zijn verzonnen; er wordt niets echt
+      besloten of besteld.
 
   - slug: invulhulp
     titel: Een invulhulp uit de regels

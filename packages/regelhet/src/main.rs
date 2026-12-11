@@ -10,6 +10,7 @@ use std::process::ExitCode;
 use regelrecht_regelhet::app;
 use regelrecht_regelhet::check;
 use regelrecht_regelhet::config::Config;
+use regelrecht_regelhet::instances::Instances;
 use tower_http::trace::TraceLayer;
 
 #[tokio::main]
@@ -42,22 +43,35 @@ async fn main() -> ExitCode {
 
 async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let config = Config::from_env(|k| std::env::var(k).ok())?;
+    let (router, paths) = match Instances::from_env(|k| std::env::var(k).ok(), &config)? {
+        Some(instances) => {
+            let paths: Vec<String> = instances
+                .configs()
+                .iter()
+                .map(|c| format!("{}/", c.base_path.prefix()))
+                .collect();
+            (instances.build().await?, paths)
+        }
+        None => (
+            app::build(&config).await?,
+            vec![format!("{}/", config.base_path.prefix())],
+        ),
+    };
     // The span names the path, not the whole URI: a query has no place in
     // a log.
-    let router = app::build(&config)
-        .await?
-        .layer(TraceLayer::new_for_http().make_span_with(
-            |request: &axum::http::Request<axum::body::Body>| {
-                tracing::debug_span!(
-                    "request",
-                    method = %request.method(),
-                    path = %request.uri().path(),
-                )
-            },
-        ));
+    let router = router.layer(TraceLayer::new_for_http().make_span_with(
+        |request: &axum::http::Request<axum::body::Body>| {
+            tracing::debug_span!(
+                "request",
+                method = %request.method(),
+                path = %request.uri().path(),
+            )
+        },
+    ));
     let listener = tokio::net::TcpListener::bind(("0.0.0.0", config.port)).await?;
     tracing::info!(
         surface = %config.surface,
+        paths = ?paths,
         store = config.store.name(),
         db_max_connections = config
             .store
