@@ -587,6 +587,7 @@ impl<'c> Reader<'c> {
             valid_from: law.valid_from.clone().unwrap_or_default(),
             records_read: self.grams.len(),
             last_record: self.grams.last().map(|g| g.id.clone()),
+            last_sequence: self.grams.last().map(|g| g.sequence).filter(|&n| n > 0),
         };
         Ok(Some((provenance, result)))
     }
@@ -746,6 +747,8 @@ mod tests {
             received: None,
             after: None,
             recording_actor: ACTOR.into(),
+            sequence: 0,
+            recorded_at: None,
             recorded_on: NaiveDate::from_ymd_opt(2026, 10, 20).unwrap(),
             moment: None,
             fields: [("eerste_verlofdag".to_string(), json!("2027-02-01"))].into(),

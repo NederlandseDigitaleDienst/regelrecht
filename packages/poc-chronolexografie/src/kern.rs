@@ -6969,6 +6969,7 @@ mod tests {
                 valid_from: "2026-08-01".into(),
                 records_read: 1,
                 last_record: None,
+                last_sequence: None,
             });
             PathNode::new(PathNodeType::OpenTermResolution, "begrip")
                 .with_result(V::Bool(false))
@@ -9144,6 +9145,8 @@ mod tests {
             received: None,
             after: None,
             recording_actor: "gemeente_wilgendaal".to_string(),
+            sequence: 0,
+            recorded_at: None,
             recorded_on: day(on),
             moment: None,
             fields: fields.as_object().unwrap().clone().into_iter().collect(),

@@ -182,7 +182,15 @@ pub fn dispatch(
             args[4].as_str(),
         ),
         "evaluate_over_chronicle" => {
-            evaluate_over_chronicle(world, args[0].as_str(), args[1].as_str())
+            let all = world.extension.chronicle.grams().len();
+            evaluate_over_chronicle(world, args[0].as_str(), args[1].as_str(), all)
+        }
+        "evaluate_over_chronicle_up_to" => {
+            // A sequence number is a whole count of records.
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            let upto = args[2].as_num() as u64;
+            let count = world.extension.chronicle.up_to(upto).len();
+            evaluate_over_chronicle(world, args[0].as_str(), args[1].as_str(), count)
         }
         "evaluate_with_cell" => evaluate_with_cell(
             world,
@@ -528,6 +536,8 @@ fn gram(
         received: None,
         after: None,
         recording_actor: CELL.to_string(),
+        sequence: 0,
+        recorded_at: None,
         recorded_on: today(world),
         moment: None,
         fields: to_stored(fields),
@@ -846,11 +856,12 @@ fn evaluate_with_cell(
     }
 }
 
-/// Play every record of the chronicle through the projection of `law` and
-/// keep the answer, with the engine's trace.
-fn evaluate_over_chronicle(world: &mut RegelrechtWorld, output: &str, law: &str) {
-    let records = regelrecht_cel::reading::chronicle_records(world.extension.chronicle.grams())
-        .expect("the chronicle as records");
+/// Play the first `count` records of the chronicle through the projection
+/// of `law` and keep the answer, with the engine's trace.
+fn evaluate_over_chronicle(world: &mut RegelrechtWorld, output: &str, law: &str, count: usize) {
+    let grams = &world.extension.chronicle.grams()[..count];
+    let records =
+        regelrecht_cel::reading::chronicle_records(grams).expect("the chronicle as records");
     let outcome = world.service.evaluate_projection(
         law,
         &[output],

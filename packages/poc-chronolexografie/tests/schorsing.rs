@@ -250,6 +250,8 @@ fn ontvangst(article: &str, fact: &str, besluit: &str, on: &str, velden: Value) 
         }),
         after: None,
         recording_actor: "gemeente_wilgendaal".to_string(),
+        sequence: 0,
+        recorded_at: None,
         recorded_on: dag(on),
         moment: None,
         fields,

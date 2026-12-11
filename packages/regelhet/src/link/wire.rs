@@ -6,6 +6,7 @@
 use std::collections::BTreeMap;
 
 use chrono::NaiveDate;
+use regelrecht_cel::ReadUpTo;
 use regelrecht_engine::{AnswerProvenance, PathNode, Value};
 use serde::{Deserialize, Serialize};
 use serde_json::Map;
@@ -14,16 +15,22 @@ use serde_json::Map;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "soort", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Question {
-    /// What the asked cell answers as it knew things on `bekend_op`
-    /// ([`regelrecht_cel::SphereCell::known_on`]), for the answer `naam`
-    /// with the `parameters` a binding passes, in an execution on
-    /// `rekendatum`; with `uitleg`, how it came to the answer.
+    /// What the asked cell answers from its chronicle read up to and
+    /// including the sequence number `tot_en_met`, or else as it knew
+    /// things on `bekend_op` ([`regelrecht_cel::SphereCell::known`]), for
+    /// the answer `naam` with the `parameters` a binding passes, in an
+    /// execution on `rekendatum`; with `uitleg`, how it came to the answer.
+    /// The answer names the sequence number it read up to
+    /// (`herkomst.last_sequence`).
     Antwoord {
         naam: String,
         #[serde(default)]
         parameters: BTreeMap<String, Value>,
         rekendatum: NaiveDate,
-        bekend_op: NaiveDate,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        bekend_op: Option<NaiveDate>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        tot_en_met: Option<u64>,
         #[serde(default)]
         uitleg: bool,
     },
@@ -37,6 +44,16 @@ pub enum Question {
     /// takes its clock from there (`REGELHET_KLOK_VAN`): one admin then
     /// sets the day for both. Only this build's test mode has it.
     Klok {},
+}
+
+/// How far a [`Question::Antwoord`] reads: up to `tot_en_met` where it is
+/// given, else as known on `bekend_op`; `None` when it names neither.
+pub fn read_up_to(bekend_op: Option<NaiveDate>, tot_en_met: Option<u64>) -> Option<ReadUpTo> {
+    match (tot_en_met, bekend_op) {
+        (Some(sequence), _) => Some(ReadUpTo::Sequence(sequence)),
+        (None, Some(day)) => Some(ReadUpTo::Day(day)),
+        (None, None) => None,
+    }
 }
 
 impl Question {
@@ -125,7 +142,7 @@ pub struct RecordedFact {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(clippy::unwrap_used, clippy::panic)]
 mod tests {
     use super::*;
     use serde_json::json;
@@ -144,6 +161,34 @@ mod tests {
         let q: Question = serde_json::from_value(json!({ "soort": "vereist" })).unwrap();
         assert_eq!(q, Question::Vereist {});
         assert!(serde_json::from_value::<Question>(json!({ "soort": "invoer" })).is_err());
+    }
+
+    #[test]
+    fn a_question_for_an_answer_reads_up_to_a_sequence_number_or_a_day() {
+        let q: Question = serde_json::from_value(json!({
+            "soort": "antwoord",
+            "naam": "keuring_goedgekeurd",
+            "rekendatum": "2026-03-02",
+            "bekend_op": "2026-03-02",
+            "tot_en_met": 12,
+        }))
+        .unwrap();
+        let Question::Antwoord {
+            bekend_op,
+            tot_en_met,
+            ..
+        } = q
+        else {
+            panic!("{q:?}");
+        };
+        // The sequence number goes first: it reads the same records again.
+        assert_eq!(
+            read_up_to(bekend_op, tot_en_met),
+            Some(ReadUpTo::Sequence(12))
+        );
+        let day = NaiveDate::from_ymd_opt(2026, 3, 2).unwrap();
+        assert_eq!(read_up_to(Some(day), None), Some(ReadUpTo::Day(day)));
+        assert_eq!(read_up_to(None, None), None);
     }
 
     #[test]

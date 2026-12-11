@@ -54,6 +54,8 @@ A chronicle holds three kinds of entry. An executogram is a fact that an article
   "kind": "BESCHIKKING",
   "basis": "wet_voorbeeld#3",
   "recording_actor": "gemeente_voorbeeldstad",
+  "sequence": 4,
+  "recorded_at": "2026-10-20T09:14:03.512204Z",
   "recorded_on": "2026-10-20",
   "refers_to": "019a1b2c-…",
   "fields": { "bsn_aanvrager": "999993653", "medische_beoordeling": true },
@@ -65,6 +67,8 @@ A chronicle holds three kinds of entry. An executogram is a fact that an article
 ```
 
 A chronolexogram does not copy anything the law already says. The law in force on `recorded_on` tells where each field came from and on what legal basis. To see which fields were the authority's findings, the cell takes the decision again (a replay). The chronicle only grows: entries are added in date order and never changed.
+
+The order of a chronicle lies in the `sequence` of each entry, and beside it stands `recorded_at`, the moment the entry was written. The cell gives both when it appends, not the caller, and neither goes back. This follows the sequel to the position paper, *Chronolexografie als staatsboekhouding* (§3.5): "De volgorde in een kroniek ligt vast in het volgnummer; bij elk nummer staat de vastleggingstijd. Die loopt niet terug." A question reads a chronicle up to and including a sequence number. A question by day reads up to the last number recorded on or before that day, as the paper has it: "Een vraag naar een moment wordt vertaald naar het laatste volgnummer tot dat moment." The day of an entry stays `recorded_on`. An entry kept before entries were numbered has neither field; it takes its number from its place when the chronicle is read back, and has no moment.
 
 A submission and a decision do name the law they rest on. `law_versions` lists, once each, every rulework version whose articles ran when the entry was recorded, and the version of each reduction whose answer it took: the `$id`, the `valid_from` and a hash of the content. That is a reference, as a decision letter cites the article it rests on. What a reduction reads in turn is not listed.
 
@@ -289,7 +293,7 @@ When it opens a chronicle, the cell checks `after` and every receipt in the same
 A cell knows the other cells of its sphere only by the questions they answer. It never reads their chronicles. The position paper allows no processing outside the cell ("Op geen enkele wijze is bewerking hiervan buiten de cel mogelijk") and has reduction take place in the cell that holds the chronolexograms, at the request of whoever asks. In `packages/cel` the questions are the trait `SphereCell`, and a sphere is a list of `&dyn SphereCell`:
 
 - who are you: `recording_actor` and `authority`;
-- what do you answer, as you knew things on day D: `known_on`, which the engine asks as it asks any answerer ([Answers of other cells](#answers-of-other-cells));
+- what do you answer, from your chronicle up to sequence number N or as you knew things on day D: `known`, which the engine asks as it asks any answerer ([Answers of other cells](#answers-of-other-cells)). The answer names the number it read up to (`last_sequence`), and the same question up to that number gives the same answer again, also after the asked cell recorded more that day;
 - which facts do your records require of me: `required_of`;
 - on which day did you record fact F for my record R: `fact_recorded_on`.
 

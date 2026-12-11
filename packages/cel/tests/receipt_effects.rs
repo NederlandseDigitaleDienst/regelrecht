@@ -59,6 +59,8 @@ fn gram(
         received: None,
         after: None,
         recording_actor: actor.to_string(),
+        sequence: 0,
+        recorded_at: None,
         recorded_on: day("2025-03-01"),
         moment: None,
         fields: map(fields),
@@ -465,8 +467,10 @@ fn a_fact_refers_only_to_a_record_of_the_chronicle() {
         json!("2025-03-01"),
     )]);
     fact.outputs = BTreeMap::new();
-    // After the application, before the grant it refers to.
+    // After the application, before the grant it refers to. The records
+    // take their numbers from their places.
     tampered.insert(1, fact);
+    tampered.iter_mut().for_each(|g| g.sequence = 0);
     let err = Cell::restore(&Disk, CELL, fixtures().join("cells").join(CELL), tampered)
         .expect_err("refers to no earlier record");
     assert!(

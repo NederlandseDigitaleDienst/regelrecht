@@ -2,7 +2,7 @@
 //! each question of [`SphereCell`] goes over the link
 //! ([`Link::ask`]), and nothing of the other cell is kept here. An answer
 //! is remembered only within one execution, by the answerer one call of
-//! [`SphereCell::known_on`] gives, so one decision that asks the same answer
+//! [`SphereCell::known`] gives, so one decision that asks the same answer
 //! twice asks the other server once; the next step asks again.
 //!
 //! A cell elsewhere that does not answer gives an error, never an empty
@@ -19,7 +19,7 @@ use std::sync::Arc;
 
 use chrono::NaiveDate;
 use regelrecht_cel::pending::{Awaited, PendingFact, RecordedBy};
-use regelrecht_cel::{Required, SphereCell};
+use regelrecht_cel::{ReadUpTo, Required, SphereCell};
 use regelrecht_engine::{
     Answer, AnswerRequest, Authority, EngineError, LawExecutionService, OpenTermAnswerer,
 };
@@ -113,10 +113,10 @@ impl SphereCell for RemoteCell {
         &self.authority
     }
 
-    fn known_on(&self, on: NaiveDate) -> Box<dyn OpenTermAnswerer + '_> {
+    fn known(&self, upto: ReadUpTo) -> Box<dyn OpenTermAnswerer + '_> {
         Box::new(RemoteAnswerer {
             cell: self,
-            on,
+            upto,
             given: RefCell::new(BTreeMap::new()),
         })
     }
@@ -180,10 +180,11 @@ impl SphereCell for RemoteCell {
 /// execution and whether it traces.
 type Asked = (String, String, String, bool);
 
-/// The cell elsewhere as it answers on one day, within one execution.
+/// The cell elsewhere as it answers from its chronicle read up to one
+/// point, within one execution.
 struct RemoteAnswerer<'c> {
     cell: &'c RemoteCell,
-    on: NaiveDate,
+    upto: ReadUpTo,
     given: RefCell<BTreeMap<Asked, Option<Answer>>>,
 }
 
@@ -208,11 +209,16 @@ impl OpenTermAnswerer for RemoteAnswerer<'_> {
         if let Some(given) = self.given.borrow().get(&key) {
             return Ok(given.clone());
         }
+        let (bekend_op, tot_en_met) = match self.upto {
+            ReadUpTo::Day(day) => (Some(day), None),
+            ReadUpTo::Sequence(sequence) => (None, Some(sequence)),
+        };
         let question = Question::Antwoord {
             naam: request.name.to_string(),
             parameters: request.parameters.clone(),
             rekendatum: calculation_date,
-            bekend_op: self.on,
+            bekend_op,
+            tot_en_met,
             uitleg: request.trace,
         };
         let cell = &self.cell.cell;
