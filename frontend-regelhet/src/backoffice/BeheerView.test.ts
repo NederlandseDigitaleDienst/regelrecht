@@ -51,8 +51,8 @@ vi.mock('./api', () => ({
   beheerApi: { partijen: async () => panel.value },
 }));
 
-async function toon(cel: string | undefined, partijen: Partijen['partijen']) {
-  panel.value = { ...panel.value, partijen };
+async function toon(cel: string | undefined, partijen: Partijen['partijen'], gekoppeld: Partijen['gekoppeld'] = []) {
+  panel.value = { ...panel.value, partijen, gekoppeld };
   const leeg = { render: () => null };
   const router = createRouter({
     history: createMemoryHistory(),
@@ -140,6 +140,23 @@ describe('the admin panel', () => {
     await flushPromises();
     expect(router.currentRoute.value.hash).toBe('');
     expect(w.findComponent({ name: 'FeitVastleggen' }).props('keuze')).toBeNull();
+  });
+
+  it('marks a cell with a server of its own as linked, enters nothing for it and points to its system', async () => {
+    const elders = [{ cel: 'adviseur', cel_naam: 'Adviseur Voorbeeld', voorkant: 'https://adviseur.example.invalid/' }];
+    const w = await toon('adviseur', [], elders);
+    expect(lijst(w)).toEqual(['Adviseur Voorbeeld Gekoppeld']);
+    const melding = w.find('nldd-inline-dialog');
+    expect(melding.attributes('text')).toBe('Adviseur Voorbeeld is gekoppeld');
+    expect(melding.attributes('supporting-text')).toContain('U voert hier niets voor haar in');
+    const naar = w.findAll('nldd-button').find((b) => b.attributes('text') === 'Naar het systeem van Adviseur Voorbeeld');
+    expect(naar?.attributes('href')).toBe('https://adviseur.example.invalid/');
+    expect(naar?.attributes('target')).toBe('_blank');
+    expect(w.findAll('nldd-list[accessible-label^="Wat de wet"]')).toHaveLength(0);
+
+    // Without an address of its screens, it says so without a link.
+    const zonder = await toon('adviseur', [], [{ cel: 'adviseur', cel_naam: 'Adviseur Voorbeeld', voorkant: null }]);
+    expect(knoppen(zonder)).not.toContain('Naar het systeem van Adviseur Voorbeeld');
   });
 
   it('says so when the process asks nothing of a party', async () => {

@@ -15,7 +15,9 @@
 //!   for it;
 //! - `vastgelegd`: the records asked after are the asking cell's own; this
 //!   cell only says when it recorded a fact holding such a record as
-//!   `received`.
+//!   `received`;
+//! - `klok`: any linked cell may ask the day of the test clock, unless this
+//!   server's clock follows another itself ([`crate::link::clock`]).
 
 use std::sync::Arc;
 
@@ -85,12 +87,25 @@ impl Service {
     /// question, and a [`ServiceError`] when the store fails or the cell
     /// cannot derive the answer.
     pub async fn answer_peer(&self, asker: &str, question: Question) -> Result<Reply, AnswerError> {
+        // The day reads no chronicle and takes no turn of the heavy work.
+        if question == (Question::Klok {}) {
+            return match self.clock_follows() {
+                Some(other) => Err(AnswerError::Ungrounded(format!(
+                    "the clock of this server follows that of '{other}', and is not followed"
+                ))),
+                None => Ok(Reply::Klok {
+                    vandaag: self.today().await?,
+                }),
+            };
+        }
+        // The day first: on a server that follows another clock it is a
+        // question over the link, which must not hold a turn while it waits.
+        let today = self.today().await?;
         let turn = self.heavy.take().await?;
         let read = self.read().await?;
         let corpus = Arc::clone(&self.corpus);
         let own = self.own.clone();
         let asker = asker.to_string();
-        let today = self.today().await?;
         blocking(move || {
             let _turn = turn;
             let cellen = restore(&corpus, read)?;
@@ -126,6 +141,10 @@ impl Service {
                 }
                 Question::Vereist {} => asked.required(today),
                 Question::Vastgelegd { feiten } => asked.recorded(feiten),
+                // Answered above, without a turn.
+                Question::Klok {} => Err(ServiceError::Internal(
+                    "the clock question reached the heavy work".into(),
+                )),
             }
         })
         .await?

@@ -64,6 +64,7 @@ impl RemoteCell {
             Ok(runtime) => runtime.block_on(self.link.ask(&self.cell, question)),
             Err(e) => Err(LinkFailure::Unreachable {
                 cell: self.cell.clone(),
+                name: self.link.name_of(&self.cell),
                 reason: format!("no runtime to ask on: {e}"),
             }),
         };

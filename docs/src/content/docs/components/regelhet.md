@@ -26,7 +26,7 @@ The field that identifies an applicant is the case's own login field, or else th
 
 One cell is the executor: the organization this server runs the process for, and the only one whose employees log in. It is the cell the case file names under `cel`, here the municipality, or the one `REGELHET_CEL` names. A cell of the case may also run on a server of its own; this server then asks that server what it needs, over the [RegelHet link](/components/regelhet-koppeling). The other cells that run on this server stay in the process, because the steps need their chronicles, but nobody works for them here, and no route returns their chronicle.
 
-Those other cells are external parties, such as the GGD that advises the municipality. Until a server of their own exists, an admin enters what such a party did in the admin panel (`/api/backoffice/beheer/...`). The panel shows a party only what that input needs: the submissions that wait for its decision, its decisions of which no copy reached another cell, and the facts the law requires of it. What it records lands in the party's own chronicle, kept as entered through the panel (`beheerpaneel`) by the admin's account.
+Those other cells are external parties, such as the GGD that advises the municipality. Until a server of their own exists, an admin enters what such a party did in the admin panel (`/api/backoffice/beheer/...`). The panel shows a party only what that input needs: the submissions that wait for its decision, its decisions of which no copy reached another cell, and the facts the law requires of it. What it records lands in the party's own chronicle, kept as entered through the panel (`beheerpaneel`) by the admin's account. A cell that runs on a server of its own is no external party: the panel lists it as linked, enters nothing for it, and links to its screens when the configuration gives them.
 
 ## Facts the law requires
 
@@ -44,7 +44,7 @@ Each step loads the chronicles of all cells of the case from the store at one mo
 
 A writing request may carry an `Idempotency-Key` header. Sent again by the same account with the same request, it gets the first answer and nothing is recorded twice. The same key from another account, or with another request, is refused with `409`. A login through the case's login step takes no key: the stored request leaves out the password, so a replay would skip its check.
 
-The day of a step comes from a clock (`src/clock.rs`) that starts on the case's `speeldatum` and that an admin sets with `PUT /api/backoffice/klok`. The day an admin set is kept in the store, beside the chronicles.
+The day of a step comes from a clock (`src/clock.rs`) that starts on the case's `speeldatum` and that an admin sets with `PUT /api/backoffice/klok`. The day an admin set is kept in the store, beside the chronicles. A linked server can take its day from another instead ([The test clock](/components/regelhet-koppeling/#the-test-clock)); it then refuses to be set itself.
 
 ## Storage
 

@@ -62,6 +62,8 @@
 //!   `…_SLEUTEL_FILE`): the cells of the case that run on a server of their
 //!   own, and this server's key ([`crate::link::settings`]). Without peers
 //!   every cell of the case runs here.
+//! - `REGELHET_KLOK_VAN`: a linked cell whose server's test clock this one
+//!   follows ([`crate::link::clock`]), so one admin sets the day for both.
 
 use std::path::PathBuf;
 
@@ -186,6 +188,9 @@ pub struct Config {
     pub own_cell: Option<String>,
     /// The cells that run on servers of their own, and this server's key.
     pub link: LinkSettings,
+    /// The linked cell whose server's clock this one follows, when
+    /// `REGELHET_KLOK_VAN` names one.
+    pub clock_of: Option<String>,
 }
 
 /// Why the environment gives no configuration.
@@ -301,7 +306,9 @@ impl Config {
         let heavy = heavy_work(&set)?;
         let own_cell = set("REGELHET_CEL").map(|c| c.trim().to_string());
         let link = LinkSettings::from_env(&set)?;
+        let clock_of = set("REGELHET_KLOK_VAN").map(|c| c.trim().to_string());
         Ok(Self {
+            clock_of,
             own_cell,
             link,
             heavy,
@@ -393,6 +400,9 @@ mod tests {
         .unwrap();
         assert_eq!(c.own_cell.as_deref(), Some("keuringsdienst"));
         assert_eq!(c.link.peers[0].cell, "gemeente");
+        assert_eq!(c.clock_of, None);
+        let c = Config::from_env(env(&[&[("REGELHET_KLOK_VAN", " gemeente ")]])).unwrap();
+        assert_eq!(c.clock_of.as_deref(), Some("gemeente"));
         assert!(matches!(
             error(&[&[("REGELHET_KOPPELING_PEERS", "geen lijst")]]),
             ConfigError::Link(_)

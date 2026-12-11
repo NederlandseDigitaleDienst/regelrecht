@@ -155,13 +155,21 @@ impl Submit {
 
 impl Record {
     /// The fact recorded by the kern, with what the system fills in it
-    /// ([`Step::apply`]).
-    fn apply(&self, corpus: &Corpus, cellen: &mut Cellen, on: NaiveDate) -> kern::Result<Value> {
+    /// ([`Step::apply`]), on the server of the cell `executor`.
+    fn apply(
+        &self,
+        corpus: &Corpus,
+        cellen: &mut Cellen,
+        executor: &str,
+        on: NaiveDate,
+    ) -> kern::Result<Value> {
         // What the UI spec has the system fill in a fact, such as its day by
         // the clock, is filled here, on the day the step runs; a request that
         // names such a field is refused. Only for the executor's own facts:
-        // an external party's fact is recorded as that party gave it.
-        let filled = if self.cell == corpus.casus.cel {
+        // an external party's fact is recorded as that party gave it. The
+        // executor is the cell this server works for, which on a linked
+        // server is not always the case's own.
+        let filled = if self.cell == executor {
             kern::feit_systeemvelden(corpus, &self.fact, on)?
         } else {
             Map::new()
@@ -182,11 +190,13 @@ impl Record {
 }
 
 impl Step {
-    /// Run the step of the kern on `cellen`, on `on`.
+    /// Run the step of the kern on `cellen`, on `on`, on the server of the
+    /// cell `executor`.
     pub(super) fn apply(
         &self,
         corpus: &Corpus,
         cellen: &mut Cellen,
+        executor: &str,
         on: NaiveDate,
     ) -> kern::Result<Value> {
         match self {
@@ -200,7 +210,7 @@ impl Step {
                     .explanation(kern::Uitleg::Met);
                 to_value(&kern::record(corpus, cellen, what, on)?)
             }
-            Self::Record(r) => r.apply(corpus, cellen, on),
+            Self::Record(r) => r.apply(corpus, cellen, executor, on),
             Self::SendCopy(s) => to_value(&kern::toezenden(corpus, cellen, &s.decision, on)?),
             Self::LogIn(l) => to_value(&inlogstap::inloggen(
                 corpus,

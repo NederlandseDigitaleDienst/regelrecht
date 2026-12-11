@@ -2,8 +2,9 @@
 //! environment ([`crate::config`]):
 //!
 //! - `REGELHET_KOPPELING_PEERS`: a JSON list, per peer its cell (`cel`), its
-//!   address (`url`), and optionally its public key as a JWK (`sleutel`) and
-//!   the hash of an FSC grant (`grantHash`).
+//!   address (`url`), and optionally its public key as a JWK (`sleutel`),
+//!   the hash of an FSC grant (`grantHash`) and the address of its screens
+//!   (`voorkant`), which the admin panel links to.
 //! - `REGELHET_KOPPELING_SLEUTEL`, or `REGELHET_KOPPELING_SLEUTEL_FILE`: this
 //!   server's private ES256 key, PKCS#8 PEM. Without one the server makes a
 //!   key at every start, which is fine in test mode, the only mode this
@@ -31,6 +32,11 @@ pub struct PeerSetting {
     /// reads it from the peer itself (`GET /koppeling/v1/sleutel`).
     #[serde(default, rename = "sleutel", deserialize_with = "jwk_text")]
     pub key: Option<String>,
+    /// Where the employees of that cell work, its screens: the admin panel
+    /// of this server links there for the cell, which it enters nothing
+    /// for.
+    #[serde(default, rename = "voorkant")]
+    pub screens: Option<String>,
 }
 
 /// A JWK in the configuration, kept as text until the link opens.
@@ -98,6 +104,15 @@ impl LinkSettings {
                 return Err(LinkSettingsError::Peers(format!(
                     "`{}` is no http(s) address",
                     peer.url
+                )));
+            }
+            peer.screens = peer.screens.take().map(|v| v.trim().to_string());
+            if let Some(screens) = &peer.screens
+                && !(screens.starts_with("https://") || screens.starts_with("http://"))
+            {
+                return Err(LinkSettingsError::Peers(format!(
+                    "the `voorkant` of '{}', `{screens}`, is no http(s) address",
+                    peer.cell
                 )));
             }
             peer.grant_hash = peer.grant_hash.take().map(|h| h.trim().to_string());
@@ -171,8 +186,17 @@ mod tests {
         assert!(settings(&[("REGELHET_KOPPELING_PEERS", twice)]).is_err());
         let ftp = r#"[{"cel": "a", "url": "ftp://x"}]"#;
         assert!(settings(&[("REGELHET_KOPPELING_PEERS", ftp)]).is_err());
-        let unknown = r#"[{"cel": "a", "url": "http://x", "voorkant": "http://y"}]"#;
+        let unknown = r#"[{"cel": "a", "url": "http://x", "partijen": "http://y"}]"#;
         assert!(settings(&[("REGELHET_KOPPELING_PEERS", unknown)]).is_err());
+        let screens = r#"[{"cel": "a", "url": "http://x", "voorkant": "javascript:alert(1)"}]"#;
+        assert!(settings(&[("REGELHET_KOPPELING_PEERS", screens)]).is_err());
+        let screens =
+            r#"[{"cel": "a", "url": "http://x", "voorkant": " https://a.example.invalid/ "}]"#;
+        let s = settings(&[("REGELHET_KOPPELING_PEERS", screens)]).unwrap();
+        assert_eq!(
+            s.peers[0].screens.as_deref(),
+            Some("https://a.example.invalid/")
+        );
     }
 
     #[test]

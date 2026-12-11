@@ -16,7 +16,13 @@
 //! - `vereist`: which facts the records of the asked cell require of the
 //!   asking one (RFC-061);
 //! - `vastgelegd`: on which day the asked cell recorded a fact for a record
-//!   of the asking one.
+//!   of the asking one;
+//! - `klok`: what day the asked server's test clock gives, for a server
+//!   that follows it ([`clock`]).
+//!
+//! A server that works for another cell than the case's own lists that
+//! cell's open work (`kern::vormen_voor`), asked of the cells whose records
+//! require it.
 //!
 //! Every question goes to `POST /koppeling/v1/vragen` as a compact JWS
 //! (ES256) of the asking cell (`iss`) for the asked one (`aud`), with a
@@ -58,6 +64,7 @@ use serde_json::{Value, json};
 use crate::api::{ApiError, AppState};
 use crate::service::{AnswerError, ServiceError};
 
+pub mod clock;
 pub mod jose;
 pub mod remote;
 pub mod settings;
@@ -115,24 +122,42 @@ pub enum LinkError {
     /// the way.
     #[error("the linked cell '{0}' has no pinned key (`sleutel`), so its address must be https")]
     Unpinned(String),
+    /// `REGELHET_KLOK_VAN` names a cell this server is not linked with.
+    #[error("REGELHET_KLOK_VAN names '{0}', which is no linked cell of this server")]
+    ClockOfUnlinked(String),
 }
 
-/// Why a question to a peer got no answer.
+/// Why a question to a peer got no answer. Each names the cell and the
+/// name a screen shows for it (`cel_naam` in the case), so a screen can say
+/// whose server did not answer.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum LinkFailure {
     /// The peer did not answer, or not in time, or not with an answer that
     /// verifies.
     #[error("the server of '{cell}' does not answer: {reason}")]
-    Unreachable { cell: String, reason: String },
+    Unreachable {
+        cell: String,
+        name: String,
+        reason: String,
+    },
     /// The peer refused the question.
     #[error("the server of '{cell}' refused the question: {reason}")]
-    Refused { cell: String, reason: String },
+    Refused {
+        cell: String,
+        name: String,
+        reason: String,
+    },
 }
 
 /// The server of a linked cell.
 #[derive(Debug)]
 struct Peer {
+    /// The name a screen shows for the cell; its id until
+    /// [`Link::with_names`] gives one.
+    name: String,
     url: String,
+    /// Where its employees work ([`settings::PeerSetting::screens`]).
+    screens: Option<String>,
     /// The FSC grant under which `url`, an outway, reaches the peer.
     grant_hash: Option<String>,
     /// Its public key when the configuration pins one.
@@ -250,7 +275,9 @@ impl Link {
             peers.insert(
                 peer.cell.clone(),
                 Peer {
+                    name: peer.cell.clone(),
                     url: peer.url.clone(),
+                    screens: peer.screens.clone(),
                     grant_hash: peer.grant_hash.clone(),
                     pinned,
                 },
@@ -265,6 +292,32 @@ impl Link {
             replay: Replay::default(),
             http: regelrecht_auth::http_client(),
         }))
+    }
+
+    /// The link with the name a screen shows for each linked cell, as
+    /// `name` gives it (`cel_naam` in the case).
+    #[must_use]
+    pub fn with_names(mut self, name: impl Fn(&str) -> String) -> Self {
+        for (cell, peer) in &mut self.peers {
+            peer.name = name(cell);
+        }
+        self
+    }
+
+    /// The name a screen shows for the linked cell `cell`, or the id when
+    /// it is no linked cell.
+    pub fn name_of(&self, cell: &str) -> String {
+        self.peers
+            .get(cell)
+            .map_or_else(|| cell.to_string(), |p| p.name.clone())
+    }
+
+    /// Each linked cell as a screen names it: its id, its name, and where
+    /// its employees work, if the configuration says.
+    pub fn linked(&self) -> impl Iterator<Item = (&str, &str, Option<&str>)> {
+        self.peers
+            .iter()
+            .map(|(cell, p)| (cell.as_str(), p.name.as_str(), p.screens.as_deref()))
     }
 
     /// The cell this server works for, which signs what it sends.
@@ -330,12 +383,15 @@ impl Link {
     /// [`LinkFailure::Unreachable`] when no attempt gave an answer that
     /// verifies, [`LinkFailure::Refused`] when the peer refused.
     pub async fn ask(&self, cell: &str, question: &Question) -> Result<Reply, LinkFailure> {
+        let name = self.name_of(cell);
         let unreachable = |reason: String| LinkFailure::Unreachable {
             cell: cell.to_string(),
+            name: name.clone(),
             reason,
         };
         let peer = self.peers.get(cell).ok_or_else(|| LinkFailure::Refused {
             cell: cell.to_string(),
+            name: name.clone(),
             reason: "it is no linked cell of this server".into(),
         })?;
         let body = serde_json::to_value(question).map_err(|e| unreachable(e.to_string()))?;
@@ -373,6 +429,7 @@ impl Link {
             if !status.is_success() {
                 return Err(LinkFailure::Refused {
                     cell: cell.to_string(),
+                    name: name.clone(),
                     reason: format!("{status}: {text}"),
                 });
             }
@@ -419,6 +476,7 @@ impl Link {
             (Question::Antwoord { .. }, Reply::Antwoord(_))
                 | (Question::Vereist {}, Reply::Vereist { .. })
                 | (Question::Vastgelegd { .. }, Reply::Vastgelegd { .. })
+                | (Question::Klok {}, Reply::Klok { .. })
         );
         if !same {
             return Err(format!("the answer is not one to `{}`", question.kind()));
@@ -645,6 +703,7 @@ mod tests {
                 cell: PEER.into(),
                 url: "http://gemeente.example.invalid".into(),
                 grant_hash: None,
+                screens: None,
                 key: Some(serde_json::to_string(peer.public_jwk()).unwrap()),
             }],
             key: None,
@@ -764,6 +823,7 @@ mod tests {
                 cell: PEER.into(),
                 url: "https://outway.example.invalid".into(),
                 grant_hash: Some("grant-1".into()),
+                screens: None,
                 key: None,
             }],
             key: None,
@@ -788,6 +848,7 @@ mod tests {
                 cell: PEER.into(),
                 url: url.into(),
                 grant_hash: None,
+                screens: None,
                 key: None,
             }],
             key: None,

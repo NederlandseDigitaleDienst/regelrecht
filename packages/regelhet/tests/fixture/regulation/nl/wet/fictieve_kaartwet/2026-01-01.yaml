@@ -5,7 +5,9 @@
 # daarna overhandigen (requires, when en after; RFC-060 en RFC-061). Het
 # open begrip van artikel 1 laat de gemeente de uitslag van die keuring
 # vragen aan de keuringsdienst, die hem uit haar eigen kroniek haalt
-# (RFC-048, RFC-056).
+# (RFC-048, RFC-056). Artikel 6 laat de keuringsdienst een verstrekte
+# kaart registreren, en artikel 7 laat de gemeente die verstrekking
+# herroepen, waarmee het verzoek van artikel 6 vervalt.
 $schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.27/schema/v0.8.27/schema.json
 $id: fictieve_kaartwet
 name: Fictieve kaartwet
@@ -210,3 +212,63 @@ articles:
         actions:
           - output: kaart_bestellen
             value: $kaart_verstrekt
+
+  - number: '6'
+    url: https://example.invalid/fictieve_kaartwet#6
+    text: >-
+      FICTIEF. Verstrekt de gemeente een kaart, dan registreert de
+      keuringsdienst die kaart.
+    machine_readable:
+      hooks:
+        - hook_point: post_actions
+          applies_to:
+            legal_character: BESCHIKKING
+            stage: BESLUIT
+            basis: fictieve_kaartwet#1
+      requires:
+        - fact: kaart_geregistreerd
+          description: Dat de keuringsdienst de verstrekte kaart registreerde.
+          parameters: [besluit_datum, geregistreerd_op]
+          competent_authority:
+            - name: Fictieve keuringsdienst
+          when: $kaart_registreren
+      execution:
+        parameters:
+          - name: besluit_datum
+            type: date
+            description: De dag van het besluit dat de kaart verstrekt.
+          - name: geregistreerd_op
+            type: date
+            description: De dag waarop de keuringsdienst de kaart registreerde.
+          - name: kaart_verstrekt
+            type: boolean
+            description: Of het besluit de kaart verstrekt.
+        output:
+          - name: kaart_registreren
+            type: boolean
+        actions:
+          - output: kaart_registreren
+            value: $kaart_verstrekt
+
+  - number: '7'
+    url: https://example.invalid/fictieve_kaartwet#7
+    text: >-
+      FICTIEF. De gemeente kan de verstrekking van een kaart herroepen.
+    machine_readable:
+      # De herroeping verwijst naar het besluit en laat het vervallen
+      # (effects, revokes). Wat de wet op dat besluit vroeg, zoals de
+      # registratie van artikel 6, vervalt mee (RFC-060).
+      requires:
+        - fact: verstrekking_herroepen
+          description: Dat de gemeente het besluit herriep waarnaar het feit verwijst.
+          competent_authority:
+            - name: Fictieve gemeente
+          parameters:
+            - herroepen_op
+          effects:
+            - revokes: refers_to
+      execution:
+        parameters:
+          - name: herroepen_op
+            type: date
+            description: De dag waarop de gemeente het besluit herriep.

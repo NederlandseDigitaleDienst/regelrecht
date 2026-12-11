@@ -22,3 +22,8 @@ elements:
             'false': {tone: warning, text: Vul uw adres in.}
       - name: woont_in_gemeente
         label: Ik woon in de gemeente
+      # De dag waarop de keuringsdienst een kaart registreert, volgens de
+      # klok van de server die vastlegt (fictieve kaartwet, artikel 6).
+      - name: geregistreerd_op
+        visibility: hidden
+        fill: {by: system, submission: date}

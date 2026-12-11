@@ -2,6 +2,7 @@
 //! test environment.
 
 use axum::extract::State;
+use axum::http::StatusCode;
 use axum::{Extension, Json};
 use chrono::NaiveDate;
 use serde::Deserialize;
@@ -14,12 +15,20 @@ use super::{ApiError, ApiResult, AppState};
 
 /// Today, in test mode, on a clock an admin can set. The screens read
 /// `modus` and `bestuurbaar` to offer the clock.
+///
+/// A clock that follows the server of a linked cell (`REGELHET_KLOK_VAN`)
+/// is not set here: `bestuurbaar` is false, and `volgt` names that cell.
 async fn clock_state(state: &AppState) -> ApiResult {
-    Ok(Json(json!({
+    let follows = state.service.clock_follows();
+    let mut answer = json!({
         "datum": state.service.today().await?,
         "modus": "test",
-        "bestuurbaar": true,
-    })))
+        "bestuurbaar": follows.is_none(),
+    });
+    if let Some(cell) = follows {
+        answer["volgt"] = json!({ "cel": cell, "cel_naam": state.service.cell_name(cell) });
+    }
+    Ok(Json(answer))
 }
 
 /// `GET /api/klok`.
@@ -41,6 +50,12 @@ pub(super) async fn set_clock(
 ) -> ApiResult {
     if !principal.has(Level::Admin) {
         return Err(access::forbidden());
+    }
+    if let Some(cell) = state.service.clock_follows() {
+        return Err(ApiError::new(
+            StatusCode::CONFLICT,
+            format!("the clock of this server follows that of '{cell}'; set it there"),
+        ));
     }
     state
         .clock

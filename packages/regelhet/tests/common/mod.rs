@@ -48,6 +48,7 @@ pub fn config_on(surface: Surface) -> Config {
         heavy: HeavyWork::default(),
         own_cell: None,
         link: LinkSettings::default(),
+        clock_of: None,
     }
 }
 

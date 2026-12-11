@@ -42,6 +42,8 @@ export interface Partij {
 export interface Partijen {
   uitvoerder: { cel: string; cel_naam: string };
   partijen: Partij[];
+  /** The cells that run on a server of their own: the panel enters nothing for them, and links to their screens (`voorkant`) if the server knows them. */
+  gekoppeld?: { cel: string; cel_naam: string; voorkant?: string | null }[];
 }
 
 /** A fact the cell `cel` records. */

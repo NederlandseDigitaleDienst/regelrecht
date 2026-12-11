@@ -137,10 +137,10 @@ impl Service {
     /// cell (which the preview carries as `geweigerd`), and
     /// [`ServiceError::AtCapacity`] when no turn for heavy work came free.
     pub async fn preview(&self, d: Decide, uitleg: kern::Uitleg) -> Result<Value, ServiceError> {
+        let today = self.today().await?;
         let turn = self.heavy.take().await?;
         let read = self.read().await?;
         let corpus = Arc::clone(&self.corpus);
-        let today = self.today().await?;
         blocking(move || {
             let _turn = turn;
             let cellen = restore(&corpus, read)?;

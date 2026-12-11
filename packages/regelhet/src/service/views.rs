@@ -137,6 +137,7 @@ impl Service {
         let cells = self.cells.clone();
         let today = self.today().await?;
         let id = id.to_string();
+        let own = self.own.clone();
         blocking(move || {
             let chronicles: Vec<Vec<Gram>> = read
                 .chronicles
@@ -156,7 +157,7 @@ impl Service {
                 .collect();
             let sources = crate::timeline::Sources {
                 cells: &per_cell,
-                executor: &corpus.casus.cel,
+                executor: &own,
                 pending: &pending,
                 afleiding: &corpus.afleiding,
                 deadlines: &deadlines,

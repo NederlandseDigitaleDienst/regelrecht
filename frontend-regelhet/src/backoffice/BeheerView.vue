@@ -16,6 +16,11 @@
 // the sidebar with how much waits for each, the chosen party's work in the
 // main pane beside it. A row of open work opens the sheet that records it; a
 // submission being decided takes the main pane (BehandelenPaneel.vue).
+//
+// A cell that runs on a server of its own (`gekoppeld`) stands in the
+// sidebar too, marked as linked. Its employees work in their own system,
+// so the panel enters nothing for it and points to that system
+// (`voorkant`) when the server knows where it is.
 import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { hoofdletter } from '@regelrecht/frontend-shared/chronolex/waarden';
@@ -49,14 +54,23 @@ const partijen = computed(() =>
 
 const gekozen = computed(() => partijen.value.find((p) => p.cel === props.cel));
 
-/** Every party, in the sidebar, with how many things wait for it. */
-const lijst = computed(() =>
-  partijen.value.map((p) => ({ cel: p.cel, cel_naam: p.cel_naam, aantal: p.open_work.length + p.open.length + p.toe_te_zenden.length })),
-);
+/** The cells with a server of their own, which the panel only points to. The server never lists such a cell among `partijen`, so a `cel` names one entry. */
+const gekoppeld = computed(() => panel.value?.gekoppeld ?? []);
+/** Every party, in the sidebar, with how many things wait for it; a linked cell says it is linked instead. */
+const lijst = computed(() => [
+  ...partijen.value.map((p) => ({
+    cel: p.cel,
+    cel_naam: p.cel_naam,
+    stand: String(p.open_work.length + p.open.length + p.toe_te_zenden.length),
+  })),
+  ...gekoppeld.value.map((g) => ({ cel: g.cel, cel_naam: g.cel_naam, stand: 'Gekoppeld' })),
+]);
 /** The party chosen in the sidebar, whose work the main pane shows. */
 const partij = computed(() => lijst.value.find((l) => l.cel === props.cel));
 /** The chosen party, with what the admin enters for it. */
 const hier = computed(() => partijen.value.find((p) => p.cel === props.cel));
+/** The chosen cell, when it runs on a server of its own. */
+const elders = computed(() => gekoppeld.value.find((g) => g.cel === props.cel));
 // The back button of a submission leads to its party, that of a party to the list of parties.
 function terug() {
   if (props.id && props.cel) void router.push({ name: 'beheer', params: { cel: props.cel } });
@@ -167,7 +181,7 @@ async function toezenden(cel: string, besluit: Gram) {
             >
               <nldd-text-cell :text="hoofdletter(l.cel_naam)"></nldd-text-cell>
               <nldd-spacer-cell size="8"></nldd-spacer-cell>
-              <nldd-text-cell :text="String(l.aantal)" color="secondary" width="fit-content" horizontal-alignment="right"></nldd-text-cell>
+              <nldd-text-cell :text="l.stand" color="secondary" width="fit-content" horizontal-alignment="right"></nldd-text-cell>
               <nldd-spacer-cell size="2"></nldd-spacer-cell>
               <nldd-icon-cell size="20"><nldd-icon icon="chevron-right"></nldd-icon></nldd-icon-cell>
             </nldd-list-item>
@@ -205,6 +219,26 @@ async function toezenden(cel: string, besluit: Gram) {
           <template v-if="melding && melding.cel === cel">
             <nldd-inline-dialog icon="warning" icon-color="critical" text="Dat lukt niet" :supporting-text="melding.tekst"></nldd-inline-dialog>
             <nldd-spacer size="16"></nldd-spacer>
+          </template>
+          <template v-if="elders">
+            <nldd-inline-dialog
+              icon="info"
+              heading-level="4"
+              :text="`${hoofdletter(elders.cel_naam)} is gekoppeld`"
+              :supporting-text="`${hoofdletter(elders.cel_naam)} werkt in een eigen systeem. Wat het proces van haar vraagt, ziet zij daar, en wat zij vastlegt vraagt deze server bij haar op. U voert hier niets voor haar in.`"
+            ></nldd-inline-dialog>
+            <template v-if="elders.voorkant">
+              <nldd-spacer size="16"></nldd-spacer>
+              <nldd-button-group orientation="horizontal">
+                <nldd-button
+                  appearance="secondary"
+                  end-icon="external-link"
+                  :text="`Naar het systeem van ${elders.cel_naam}`"
+                  :href="elders.voorkant"
+                  target="_blank"
+                ></nldd-button>
+              </nldd-button-group>
+            </template>
           </template>
           <template v-if="hier">
             <nldd-list v-if="hier.open_work.length" appearance="simple" :accessible-label="`Wat de wet van ${hier.cel_naam} vraagt`">
