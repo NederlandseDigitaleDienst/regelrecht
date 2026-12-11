@@ -52,8 +52,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use chrono::NaiveDate;
 use regelrecht_engine::{
     Answer as EngineAnswer, AnswerProvenance, AnswerRequest, ArticleBasedLaw, ArticleResult,
-    Authority, Call, Chronicle as ChronicleSource, ChronicleRead, ChronicleRecord, EngineError,
-    LawExecutionService, OpenTermAnswerer, ProjectionOptions, RegulatoryLayer, Value,
+    Authority, CELL_CHRONICLE, Call, Chronicle as ChronicleSource, ChronicleRead, ChronicleRecord,
+    EngineError, LawExecutionService, OpenTermAnswerer, ProjectionOptions, RegulatoryLayer, Value,
     has_projection,
 };
 use serde::Serialize;
@@ -581,6 +581,7 @@ impl<'c> Reader<'c> {
         };
         let provenance = AnswerProvenance {
             answerer: self.recording_actor.to_string(),
+            chronicle: CELL_CHRONICLE.to_string(),
             answer: name.to_string(),
             law_id: reduction.to_string(),
             article: article.number.clone(),

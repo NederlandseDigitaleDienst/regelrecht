@@ -84,11 +84,27 @@ pub struct Answer {
     pub signed: Option<String>,
 }
 
+/// The name of the chronicle of a cell, while a cell keeps one: every
+/// answer names it ([`AnswerProvenance::chronicle`]), and an answer recorded
+/// before it named a chronicle reads as one from it. *Chronolexografie als
+/// staatsboekhouding* (§5.6) has a decision state "uit welke kroniek" each
+/// of its data came; a cell that keeps more chronicles names each its own.
+pub const CELL_CHRONICLE: &str = "kroniek";
+
+fn cell_chronicle() -> String {
+    CELL_CHRONICLE.to_string()
+}
+
 /// Who gave a named answer and from what, as the answerer says it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AnswerProvenance {
     /// Who answered, as it names itself.
     pub answerer: String,
+    /// The chronicle of the answerer it read for the answer, the one its
+    /// `last_sequence` counts in. [`CELL_CHRONICLE`] when absent, as in an
+    /// answer recorded before answers named their chronicle.
+    #[serde(default = "cell_chronicle")]
+    pub chronicle: String,
     /// The name of the answer it gave.
     pub answer: String,
     /// The rulework whose result the answer is, by `$id`, the article in it
@@ -115,9 +131,10 @@ impl std::fmt::Display for AnswerProvenance {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
             f,
-            "answer '{}' of {} with {} article {} (valid from {}), over {} records",
+            "answer '{}' of {} (chronicle '{}') with {} article {} (valid from {}), over {} records",
             self.answer,
             self.answerer,
+            self.chronicle,
             self.law_id,
             self.article,
             self.valid_from,

@@ -748,6 +748,7 @@ fn cell_authority() -> Authority {
 fn provenance() -> AnswerProvenance {
     AnswerProvenance {
         answerer: "een_cel".to_string(),
+        chronicle: regelrecht_engine::CELL_CHRONICLE.to_string(),
         answer: ONCE.to_string(),
         law_id: REDUCTION.to_string(),
         article: "1".to_string(),
@@ -863,8 +864,8 @@ fn the_answerer_fills_the_bound_term() {
     let trace = root.render_box_drawing();
     assert!(
         trace.contains(&format!(
-            "Answered by answer '{ONCE}' of een_cel with {REDUCTION} article 1 (valid from \
-             2026-08-01), over 3 records up to 'gram-3'"
+            "Answered by answer '{ONCE}' of een_cel (chronicle 'kroniek') with {REDUCTION} \
+             article 1 (valid from 2026-08-01), over 3 records up to 'gram-3'"
         )),
         "{trace}"
     );

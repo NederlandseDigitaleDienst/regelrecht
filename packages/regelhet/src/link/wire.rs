@@ -20,8 +20,8 @@ pub enum Question {
     /// things on `bekend_op` ([`regelrecht_cel::SphereCell::known`]), for
     /// the answer `naam` with the `parameters` a binding passes, in an
     /// execution on `rekendatum`; with `uitleg`, how it came to the answer.
-    /// The answer names the sequence number it read up to
-    /// (`herkomst.last_sequence`).
+    /// The answer names the chronicle it read (`herkomst.chronicle`) and the
+    /// sequence number it read up to in it (`herkomst.last_sequence`).
     Antwoord {
         naam: String,
         #[serde(default)]

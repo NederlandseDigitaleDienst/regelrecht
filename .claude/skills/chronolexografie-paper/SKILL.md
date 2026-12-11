@@ -401,10 +401,11 @@ frontmatter on 11 December 2026.
 - **A decision cites rulework versions and its sources.**
   An entry keeps `law_versions`: each rulework version it ran and the
   reductions that answered it, with a hash. Beside it, `sources` cites each
-  answer as P20 asks: the cell, the reduction by `$id`, article and
-  `valid_from`, the parameters, the value and `last_sequence`, and for an
-  answer from another server the signed answer. A replay reads each cited
-  cell up to that number.
+  answer as P20 asks: the cell and its chronicle, the reduction by `$id`,
+  article and `valid_from`, the parameters, the value and `last_sequence`,
+  and for an answer from another server the signed answer. A replay reads
+  each cited cell up to that number in that chronicle. A cell keeps one
+  chronicle for now, `kroniek` (`CELL_CHRONICLE`); P8 allows more.
 - **The time axis is a sequence number, with a day beside it.** The chronicle
   gives each entry a `sequence` and a `recorded_at` when it appends, as P14
   asks, and a question by day reads up to the last number of that day.

@@ -62,8 +62,8 @@ pub use annotation::{
     law_id_from_source, resolve as resolve_note,
 };
 pub use answer::{
-    Answer, AnswerProvenance, AnswerRequest, Authority, Call, Chronicle, ChronicleRead,
-    OpenTermAnswerer, authorities,
+    Answer, AnswerProvenance, AnswerRequest, Authority, CELL_CHRONICLE, Call, Chronicle,
+    ChronicleRead, OpenTermAnswerer, authorities,
 };
 pub use article::{
     Action, ActionOperation, ActionValue, Article, ArticleBasedLaw, Case, Execution,

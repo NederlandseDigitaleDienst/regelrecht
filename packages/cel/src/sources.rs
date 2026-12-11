@@ -20,8 +20,8 @@ use std::collections::BTreeMap;
 
 use chrono::NaiveDate;
 use regelrecht_engine::{
-    Answer, AnswerProvenance, AnswerRequest, Authority, EngineError, LawExecutionService,
-    OpenTermAnswerer,
+    Answer, AnswerProvenance, AnswerRequest, Authority, CELL_CHRONICLE, EngineError,
+    LawExecutionService, OpenTermAnswerer,
 };
 use regelrecht_law_model::stored;
 use serde::{Deserialize, Serialize};
@@ -31,9 +31,10 @@ use crate::sphere::{ReadUpTo, SphereCell};
 /// One answer a decision took, as the decision cites it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CitedSource {
-    /// Who answered from what, as the answerer said it: the cell (and so
-    /// its chronicle), the answer, the reduction by `$id`, article and
-    /// `valid_from`, and how far it read, up to `last_sequence`.
+    /// Who answered from what, as the answerer said it: the cell and the
+    /// chronicle of it it read, the answer, the reduction by `$id`, article
+    /// and `valid_from`, and how far it read, up to `last_sequence` in that
+    /// chronicle.
     #[serde(flatten)]
     pub provenance: AnswerProvenance,
     /// The parameters the binding passed, as the chronicle stores values.
@@ -48,6 +49,13 @@ pub struct CitedSource {
 }
 
 impl CitedSource {
+    /// Whether it cites an answer of the cell `cell` that read the chronicle
+    /// a cell keeps ([`CELL_CHRONICLE`]), the one its sequence number counts
+    /// in.
+    pub(crate) fn of_chronicle_of(&self, cell: &str) -> bool {
+        self.provenance.answerer == cell && self.provenance.chronicle == CELL_CHRONICLE
+    }
+
     /// Whether `other` cites the same answer: all but how it came signed.
     fn same_answer(&self, other: &Self) -> bool {
         self.provenance == other.provenance
@@ -118,7 +126,7 @@ impl OpenTermAnswerer for Citing<'_> {
 
 /// The cells of `sphere` as they answer again a decision taken on `on` that
 /// cites `sources`: a cited cell up to the last sequence number its answers
-/// read, so it reads what it read then; a cell the decision cites no answer
+/// read in its chronicle, so it reads what it read then; a cell the decision cites no answer
 /// of, as it knew things on `on`, as for a decision that keeps no sources.
 pub(crate) fn read_as_cited<'c>(
     sphere: &[&'c dyn SphereCell],
@@ -130,7 +138,7 @@ pub(crate) fn read_as_cited<'c>(
         .map(|cell| {
             let read = sources
                 .iter()
-                .filter(|s| s.provenance.answerer == cell.recording_actor())
+                .filter(|s| s.of_chronicle_of(cell.recording_actor()))
                 .map(|s| s.provenance.last_sequence.unwrap_or(0))
                 .max();
             cell.known(read.map_or(ReadUpTo::Day(on), ReadUpTo::Sequence))
@@ -148,6 +156,7 @@ mod tests {
         CitedSource {
             provenance: AnswerProvenance {
                 answerer: "fictieve_keuringsdienst".into(),
+                chronicle: CELL_CHRONICLE.into(),
                 answer: "keuring_goedgekeurd".into(),
                 law_id: "reductie_keuring".into(),
                 article: "1".into(),
@@ -171,5 +180,35 @@ mod tests {
         assert!(!first.same_answer(&cited("999990044", true, 3, "token-1")));
         assert!(!first.same_answer(&cited("999990032", false, 3, "token-1")));
         assert!(!first.same_answer(&cited("999990032", true, 4, "token-1")));
+    }
+
+    #[test]
+    fn a_source_kept_without_a_chronicle_reads_from_the_chronicle_of_the_cell() {
+        // As a decision kept it before a source named its chronicle.
+        let kept = json!({
+            "answerer": "fictieve_keuringsdienst",
+            "answer": "keuring_goedgekeurd",
+            "law_id": "reductie_keuring",
+            "article": "1",
+            "valid_from": "2026-01-01",
+            "records_read": 1,
+            "last_record": null,
+            "last_sequence": 3,
+            "parameters": { "bsn_aanvrager": "999990032" },
+            "value": true
+        });
+        let source: CitedSource = serde_json::from_value(kept).unwrap();
+        assert_eq!(source.provenance.chronicle, CELL_CHRONICLE);
+        assert!(source.of_chronicle_of("fictieve_keuringsdienst"));
+        // Written again, it names the chronicle.
+        let written = serde_json::to_value(&source).unwrap();
+        assert_eq!(written["chronicle"], json!(CELL_CHRONICLE));
+    }
+
+    #[test]
+    fn a_source_from_another_chronicle_is_not_one_of_the_chronicle_of_the_cell() {
+        let mut source = cited("999990032", true, 3, "token-1");
+        source.provenance.chronicle = "aangiften".into();
+        assert!(!source.of_chronicle_of("fictieve_keuringsdienst"));
     }
 }

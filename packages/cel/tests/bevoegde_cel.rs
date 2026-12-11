@@ -455,6 +455,10 @@ fn a_decision_cites_the_answer_it_took() {
         panic!("one source: {:?}", decision.sources)
     };
     assert_eq!(source.provenance.answerer, "oostmeer");
+    assert_eq!(
+        source.provenance.chronicle,
+        regelrecht_engine::CELL_CHRONICLE
+    );
     assert_eq!(source.provenance.answer, "eerder_verstrekt");
     assert_eq!(source.provenance.law_id, "reductie_eerder_oostmeer");
     assert_eq!(source.provenance.last_sequence, Some(read));
