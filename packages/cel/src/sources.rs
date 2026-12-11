@@ -125,9 +125,7 @@ impl OpenTermAnswerer for Citing<'_> {
 }
 
 /// The cells of `sphere` as they answer again a decision taken on `on` that
-/// cites `sources`: a cited cell up to the last sequence number its answers
-/// read in its chronicle, so it reads what it read then; a cell the decision cites no answer
-/// of, as it knew things on `on`, as for a decision that keeps no sources.
+/// cites `sources`: each as far as [`cited_read`] says.
 pub(crate) fn read_as_cited<'c>(
     sphere: &[&'c dyn SphereCell],
     on: NaiveDate,
@@ -135,15 +133,24 @@ pub(crate) fn read_as_cited<'c>(
 ) -> Vec<Box<dyn OpenTermAnswerer + 'c>> {
     sphere
         .iter()
-        .map(|cell| {
-            let read = sources
-                .iter()
-                .filter(|s| s.of_chronicle_of(cell.recording_actor()))
-                .map(|s| s.provenance.last_sequence.unwrap_or(0))
-                .max();
-            cell.known(read.map_or(ReadUpTo::Day(on), ReadUpTo::Sequence))
-        })
+        .map(|cell| cell.known(cited_read(cell.recording_actor(), on, sources)))
         .collect()
+}
+
+/// How far a replay of a decision taken on `on` that cites `sources` reads
+/// the cell `cell`: up to the last sequence number its cited answers read in
+/// its chronicle, so it reads what it read then; as it knew things on `on`
+/// when the decision cites no answer of it from that chronicle, as for a
+/// decision that keeps no sources.
+fn cited_read(cell: &str, on: NaiveDate, sources: &[CitedSource]) -> ReadUpTo {
+    sources
+        .iter()
+        .filter(|s| s.of_chronicle_of(cell))
+        // A cell of the sphere answers from appended records only, each with
+        // a number, so no number means it read none: up to 0.
+        .map(|s| s.provenance.last_sequence.unwrap_or(0))
+        .max()
+        .map_or(ReadUpTo::Day(on), ReadUpTo::Sequence)
 }
 
 #[cfg(test)]
@@ -210,5 +217,27 @@ mod tests {
         let mut source = cited("999990032", true, 3, "token-1");
         source.provenance.chronicle = "aangiften".into();
         assert!(!source.of_chronicle_of("fictieve_keuringsdienst"));
+    }
+
+    #[test]
+    fn a_replay_reads_a_cell_up_to_the_furthest_number_cited_in_its_chronicle() {
+        let cell = "fictieve_keuringsdienst";
+        let on = NaiveDate::from_ymd_opt(2026, 3, 2).unwrap();
+        let mut elsewhere = cited("999990044", true, 9, "token-3");
+        elsewhere.provenance.chronicle = "aangiften".into();
+        let sources = [
+            cited("999990032", true, 3, "token-1"),
+            cited("999990044", false, 5, "token-2"),
+            elsewhere.clone(),
+        ];
+        // The number in another chronicle does not count.
+        assert_eq!(cited_read(cell, on, &sources), ReadUpTo::Sequence(5));
+        // A cell cited only from another chronicle, or not at all, is read
+        // by the day.
+        assert_eq!(cited_read(cell, on, &[elsewhere]), ReadUpTo::Day(on));
+        assert_eq!(
+            cited_read("fictieve_gemeente", on, &sources),
+            ReadUpTo::Day(on)
+        );
     }
 }
