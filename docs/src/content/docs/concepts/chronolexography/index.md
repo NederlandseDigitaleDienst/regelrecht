@@ -319,7 +319,7 @@ A decision cites every answer it took, in `sources`. The *staatsboekhouding* pap
 
 ```json
 "sources": [
-  { "answerer": "keuringsdienst_voorbeeld", "chronicle": "kroniek",
+  { "answerer": "fictieve_keuringsdienst", "chronicle": "kroniek",
     "answer": "keuring_goedgekeurd",
     "law_id": "reductie_keuring", "article": "1", "valid_from": "2026-01-01",
     "records_read": 3, "last_record": "019a1b2e-…", "last_sequence": 7,
@@ -328,13 +328,13 @@ A decision cites every answer it took, in `sources`. The *staatsboekhouding* pap
 ]
 ```
 
-`Cell::citing` gives the decisions that rest on what a cell recorded in its chronicle up to a sequence number: each cites an answer of that cell that read that far in that chronicle. A correction of record 5 of the inspection service thus finds the decisions that read up to it or further. Whether the record counted in each, its replay tells. The cell reads this from the decisions and keeps no list beside them. A decision taken before decisions cited their sources has none, and is never among them.
+`Cell::citing` gives the decisions that rest on what a cell recorded in its chronicle up to a sequence number: each cites an answer of that cell that read that far in that chronicle. A correction of record 5 of `fictieve_keuringsdienst` thus finds the decisions that read up to it or further. Its replay tells whether the record counted in each. The cell reads this from the decisions and keeps no list beside them. A decision taken before decisions cited their sources has none, and is never among them.
 
 ## Explaining a decision
 
 The cell stores no reasons. It explains a decision by taking it again.
 
-- `Cell::explain` takes the decision again on its original day, with the law the corpus now holds in force on that day. It reads its own chronicle up to the decision, and asks each cell the decision cites up to the sequence number its answer read. Another cell may record more on the same day, and the replay does not see it. It fails if the outcome differs.
+- `Cell::explain` takes the decision again on its original day, with the law the corpus now holds in force on that day. It reads its own chronicle up to the decision, and asks each cell the decision cites up to the sequence number its answer read. A cited cell may record more on the same day, and the replay does not see it. It fails if the outcome differs.
 - The replay asks every other cell as that cell knew things on the day of the decision. This includes each cell the decision cites no answer of, and every cell when the decision keeps no sources. A cell that gave no answer did so because the answer is not in its catalogue, its reduction was not yet in force, or a parameter named nobody. Its records change none of these, so it is silent again. An answer of null is an answer, and the decision cites it.
 - `Cell::law_since` compares the `law_versions` of an entry with the corpus, without a replay. It names each version that is gone, has other content, or has been replaced on the day of the entry by a later version.
 - `Cell::findings` reads from that replay which findings counted.

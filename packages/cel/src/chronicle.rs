@@ -274,10 +274,11 @@ impl Chronicle {
     /// The decisions that rest on what the cell `cell` recorded in its
     /// chronicle up to and including `sequence`: each cites an answer of that
     /// cell that read up to that number or further in that chronicle
-    /// ([`Gram::sources`]). A correction of the record with that number shows
-    /// so which decisions may have used it; a decision that read past a
-    /// record need not have counted it, which its replay tells. A decision that keeps no sources is not among them.
-    /// The chronicle keeps no index of this: it reads it from the decisions.
+    /// ([`Gram::sources`]). A correction of the record with that number thus
+    /// shows which decisions may have used it; a decision that read past a
+    /// record need not have counted it, which its replay tells. A decision
+    /// that keeps no sources is not among them. The chronicle keeps no index
+    /// of this: it reads it from the decisions.
     pub fn citing<'g, 'c>(
         &'g self,
         cell: &'c str,
