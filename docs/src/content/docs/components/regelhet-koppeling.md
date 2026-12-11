@@ -85,7 +85,7 @@ The answer is a JWS of the asked cell for the asking one, with its own `jti` and
 }
 ```
 
-The answer is signed too, because it goes into a decision. The asking server checks the signature, the sender, the audience, `in_antwoord_op` and `exp` before it uses the answer, and refuses an `herkomst` that names another cell or another answer than the one it asked. The decision keeps that `herkomst`, as it does for an answer of a cell that runs locally; the signed answer itself is not stored.
+The answer is signed too, because it goes into a decision. The asking server checks the signature, the sender, the audience, `in_antwoord_op` and `exp` before it uses the answer, and refuses an `herkomst` that names another cell or another answer than the one it asked, or that read past the sequence number asked for. The decision cites the answer among its `sources`, as it does for an answer of a cell that runs locally, and keeps the signed answer beside it under `signed` ([Chronolexography](/concepts/chronolexography#answers-of-other-cells)). A replay asks the inspection service again with `tot_en_met` set to the number the answer read.
 
 ## What the asked server checks
 
