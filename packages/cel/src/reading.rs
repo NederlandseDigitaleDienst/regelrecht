@@ -587,7 +587,7 @@ impl<'c> Reader<'c> {
             valid_from: law.valid_from.clone().unwrap_or_default(),
             records_read: self.grams.len(),
             last_record: self.grams.last().map(|g| g.id.clone()),
-            last_sequence: self.grams.last().map(|g| g.sequence).filter(|&n| n > 0),
+            last_sequence: last_sequence(&self.grams),
         };
         Ok(Some((provenance, result)))
     }
@@ -726,6 +726,12 @@ impl OpenTermAnswerer for Reader<'_> {
     }
 }
 
+/// The sequence number of the last of `grams`: `None` when there are none,
+/// or the last is not numbered, as a record not yet appended is not.
+fn last_sequence(grams: &[Gram]) -> Option<u64> {
+    grams.last().map(|g| g.sequence).filter(|&n| n > 0)
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod tests {
@@ -755,6 +761,17 @@ mod tests {
             missing: Vec::new(),
             outputs: [("verlof_verleend".to_string(), json!(true))].into(),
         }
+    }
+
+    #[test]
+    fn an_answer_names_the_number_of_the_last_record_it_read() {
+        let mut first = gram("AANVRAAG", BASIS, None);
+        first.sequence = 1;
+        let pending = gram("BESCHIKKING", BASIS, None);
+        assert_eq!(last_sequence(&[]), None);
+        assert_eq!(last_sequence(std::slice::from_ref(&first)), Some(1));
+        // A record not yet in the chronicle has no number to name.
+        assert_eq!(last_sequence(&[first, pending]), None);
     }
 
     /// The chronicle as a projection reads it: every gram in order, with

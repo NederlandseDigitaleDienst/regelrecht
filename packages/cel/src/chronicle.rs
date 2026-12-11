@@ -463,6 +463,8 @@ mod tests {
         // One act, one moment; and the moment does not go back.
         assert_eq!(batch[0].recorded_at, batch[1].recorded_at);
         assert!(a.recorded_at.unwrap() <= batch[0].recorded_at.unwrap());
+        // The number is kept with the record.
+        assert_eq!(serde_json::to_value(&a).unwrap()["sequence"], 1);
     }
 
     #[test]
