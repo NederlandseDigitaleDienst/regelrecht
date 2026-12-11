@@ -5,7 +5,7 @@ description: "The argument behind RegelRecht's execution-first validation method
 
 ## Problem statement
 
-Turning law into working software is hard. For fifteen years, teams have worked in silos on methods, frameworks, and languages for formalizing legal rules. None of them scale.
+Turning law into working software is hard. For fifteen years, teams have worked in silos on methods, frameworks, and languages for formalizing legal rules. Scalability is a challenge. 
 
 This document traces those fifteen years and sets out a validation method that fits the way RegelRecht works. The procedure as it runs today is summarized on [Execution-First Validation](./methodology); this page is the argument behind it.
 
@@ -13,9 +13,9 @@ This document traces those fifteen years and sets out a validation method that f
 
 ### Wetsanalyse
 
-Wetsanalyse is a legal analysis method developed in the practice of Dutch implementation agencies (Belastingdienst, UWV, DUO). The method is codified in the book *Wetsanalyse* (Ausems, Bulles & Lokin, 2021) and maintained by Lokin (Hooghiemstra & Partners) and Gort (ICTU).
+Wetsanalyse is a legal analysis method developed in the practice of Dutch Tax Administration. The method is codified in the book *Wetsanalyse* (Ausems, Bulles & Lokin, 2021). Further development is taken up in the context of the implementation of rules as code in Dutch administration.
 
-The core of Wetsanalyse is the **Juridisch Analyseschema (JAS)**: a classification system of 13 element types that labels every formulation in legislation, from legal subject and legal relationship to derivation rule and condition.
+The core of Wetsanalyse is the **Juridisch Analyseschema (JAS)**: a classification system of 13 element types that labels every formulation in legislation, from legal subject and legal relationship to derivation rule, variables and parameters. 
 
 The process has six steps:
 
@@ -37,9 +37,10 @@ It has three characteristics:
 2. **Validation checks your own work**: the multidisciplinary team reviews models it built itself
 3. **Traceability is built in**: every element in the knowledge model points back to the source text in the law
 
-The output is a knowledge model consisting of a data model (FBM/ER), rule model (DMN decision tables), and process model (BPMN). This model is the basis for building an IT system.
+The output is a knowledge model consisting of a data model (FBM/ER), rule model (DMN decision tables) and process model (BPMN). This model is the basis for building an IT system.
 
-### Common ground across existing methods
+### Common ground across existing methodst
+[Mariette: er wordt maar één methode beschreven, als je onderstaande kenmerken wil noemen en iets zeggen over common ground, dan zou je iig. Flint moeten noemen (al heeft dat niet alle onderstaande karakteristieken]
 
 Despite differences in terminology, existing methods follow the same pattern:
 
@@ -167,7 +168,7 @@ flowchart TD
     B3 --> C
 
     subgraph C ["Phase C: Scenario validation (workshop)"]
-        C1[C1. Walk through MvT scenarios\nDo outcomes match\nlegislative intent?]
+        C1[C1. Walk through MvT scenarios if present\nDo outcomes match\nlegislative intent?]
         C2["C2. Expert builds\nadversarial scenarios\n— Edge cases from practice\n— Unless-paths\n— Boundary values\n— Concurrence"]
         C3[C3. Run adversarial scenarios\non the engine]
         C1 --> C2 --> C3
@@ -200,6 +201,7 @@ This is the current pipeline, run by hand through the `law-interpret` skill or a
 The expert reviews the proposal *before* scenarios are run. It draws on insights from Wetsanalyse. The desk skills now prepare most of the material for it: the corpus review reports coverage (B1), reverse validation lists the assumptions (B2), and the letter-fidelity audit lists the places where the letter and the toelichting part ways (B3). The judgement on each item is still the expert's.
 
 **B1. Completeness check**: Are all articles covered? Did the AI skip articles that contain executable logic? This is analogous to the scope step (step 1) of Wetsanalyse, asked after the fact: has everything been analyzed?
+[Mariette: hoe weet je wat 'compleet' is? Dat vereist dat vooraf duidelijk is wat het werkgebied voor de uit te voeren taak is. Hoe bepaalt RR dat, en wordt dat vastgelegd? Bv. in de Participatiewet zitten verschillende voorzieningen (algemene bijstand, bijzondere bijstand, inkomenstoeslag etc.) met verschillende specs]
 
 **B2. Assumption assessment**: Reverse validation has flagged assumptions. The expert assesses each one: is this a defensible choice, or does it need to change? This addresses the risk of implicit interpretation choices.
 
@@ -211,13 +213,13 @@ The expert validates the *behavior* of the rulework, not the YAML itself.
 
 **C1. Walk through MvT scenarios**: The engine runs scenarios from parliamentary documents. The expert checks whether the outcomes follow from the law as enacted, and where they differ from the example, which of the two is right.
 
-**C2. Build adversarial scenarios**: This is where the expert is irreplaceable. The AI has no access to case law, implementation practice, or political context. The expert builds scenarios that stress-test the rulework:
+**C2. Build additional scenarios**: This is where the expert is irreplaceable. The AI has no access to case law, implementation practice, or political context. The expert builds scenarios that stress-test the rulework:
 - Edge cases from practice and case law
 - Exception paths ("unless" clauses)
 - Boundary values (just above/below thresholds)
 - Concurrence situations (interaction between laws)
 
-**C3. Run adversarial scenarios**: The engine runs them. The expert checks the outcomes. Errors lead to iteration.
+**C3. Run additional scenarios**: The engine runs them. The expert checks the outcomes. Errors lead to iteration.
 
 ### Phase D: Wrap-up
 
@@ -233,16 +235,17 @@ Analogous to the policy-gap step (step 5) of Wetsanalyse:
 
 The expert reviews *reports* and *outcomes*, not the rulework itself. The automated pipeline delivers:
 - A traceability report in readable form
-- Scenario outcomes with references to legal articles
-- A list of assumptions and interpretation choices
+- Scenario outcomes with references to articles in the law
+- A list of assumptions and interpretation choices with references to the relevant concepts in the law
 
 ### The expert challenges the proposal
 
-The difference with Wetsanalyse validation matters: the expert did not build the proposal and must actively search for errors. The method structures that search by asking for adversarial scenarios.
+The difference with Wetsanalyse validation matters: the expert did not build the proposal and must actively search for errors. The method structures that search by asking for adversarial scenarios. [Mariette: mi. gebeurt dat in WA ook; praktijkvoorbeelden of scenario's dienen om de classificatie en interpretatie (vastgelegde betekenis) te challengen]
 
 ### The letter leads, the MvT tests
 
-The first version of this method treated worked examples from the Memorie van Toelichting as ground truth: when the engine disagreed with an example, the rulework was wrong. Practice showed that rule to be too strong. An MvT explains the bill as introduced, and Parliament then amends it; in the Wet op de zorgtoeslag the original memorandum works out an example in which an insured person with an uninsured partner receives no allowance at all, an outcome a nota van wijziging rejected and replaced with the rule in the law today. An example is therefore a test to be checked against the enacted text, not a norm. When the two disagree, the text decides, and the disagreement itself is a finding worth recording.
+The first version of this method treated worked examples from the Memorie van Toelichting as ground truth: when the engine disagreed with an example, the rulework was wrong. Practice showed that rule to be too strong. An MvT explains the bill as introduced, and Cabinet and Parliament can amend it; in the Wet op de zorgtoeslag the original memorandum works out an example in which an insured person with an uninsured partner receives no allowance at all, an outcome a nota van wijziging rejected and replaced with the rule in the law today. An example is therefore a test to be checked against the enacted text, not a norm. When the two disagree, the text decides, and the disagreement itself is a finding worth recording.
+[Mariette: ik denk dat de TK deze uitkomst niet ok vond (en dat opmerkte in het Verslag) en dat het kabinet dit daarom in de NvW aanpaste; nog checken in de parlementaire geschiedenis] 
 
 ### The method is iterative
 
