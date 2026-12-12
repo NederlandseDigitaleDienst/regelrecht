@@ -22,6 +22,15 @@ The text is the standard. A model that reaches the evidently intended outcome by
 a route the words do not describe is a finding, and one that survives review
 longest, because the answer looks right.
 
+## As a check on its own
+
+This skill also runs without a generate step before it, on a model someone else
+wrote: the verify recipe of the enrichment pipeline, or a review by hand. The
+job is then narrower. Correct what the text does not support and leave what it
+does support exactly as it is. Write no model for an entry that has none, and
+do not finish a model that stops at a marking: say in the report what is
+missing. A rewrite is a new translation, and nobody asked for one.
+
 ## Scope, both directions
 
 Each `machine_readable` interprets ONLY the text of its own entry. Two opposite
@@ -76,11 +85,13 @@ the halving in article 2, fourth lid never happened.
 | NO, but in another provision | YES | **Scope violation**: refactor to a `source` reference |
 | NO | YES | Report as assumption |
 | NO | NO | **Remove** |
-| Produced here, restricting, read by nothing | (any) | **Dangling restriction**: bind it from the entry whose outcome it restricts |
+| Produced here, restricting, read by nothing | (any) | **Dangling restriction**: bind it from the entry whose outcome it restricts, when that entry is in your scope; otherwise report it |
 
 4. Remove what has to go, collect the assumptions for the report.
 5. Re-run `just validate <file>` after any removal. Removing an element can break
    a required field or leave a dangling `$variable`. Fix that before reporting.
+   Without a shell, read the entry again for both and leave the validation to
+   the worker.
 
 ## Cross-law binding check
 
@@ -98,6 +109,12 @@ A dangling binding is a modelling error, never an engine limitation. Fix the
 output name, or add the output to the target law on the entry that should own it.
 Never downgrade the binding to a plain parameter to make the error disappear:
 that hides the gap instead of closing it.
+
+When only this one law is on disk, as in the enrichment pipeline, the two
+questions above cannot be answered and the target law cannot be changed. Check
+what can be checked here: that the entry's text names the regulation and the
+value the binding names. The worker asks the two questions against the corpus
+afterwards.
 
 **A binding to a law that has not been harvested yet is not a finding.** The
 binding is correct and it says where the answer has to come from. Whether the
@@ -164,7 +181,7 @@ Signs that a construct was approximated instead of marked:
   percent lager", a division by 12 for "naar tijdsgelang herrekend"
 
 Extract the construct to a `markings` entry, keep everything that does fit,
-re-run `just validate`, and report it.
+re-run `just validate` when a shell is available, and report it.
 
 ## Operation correctness
 

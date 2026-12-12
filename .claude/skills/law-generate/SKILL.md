@@ -711,6 +711,11 @@ Where the target law does not produce the output you need, add that output to th
 target law first, on the article that should own it, then bind to it. Do not
 leave the reference in a description only.
 
+When only this one law is on disk, as in the enrichment pipeline, you can neither
+check the target law nor change it. Write the binding with the name the text and
+the context brief support, and leave it at that: the worker holds every binding
+against the corpus afterwards and comes back with what does not resolve.
+
 **Every law the entry's text cites is read by the model or fills an open term.**
 The harvester records the citation in the entry's `references` block, and a check
 holds that block against what the model does: a cited law that the model neither
@@ -818,7 +823,7 @@ law_id: wet_op_de_zorgtoeslag
 related_legislation:
   - name: Regeling vaststelling standaardpremie en bestuursrechtelijke premie
     relation: delegated_regeling      # source_regulation | legal_basis | delegated_regeling
-    bwb_id: BWBR0037841               # optional, best effort
+    bwb_id: BWBR0037841               # optional, only when a text you read states it
     slug: regeling_standaardpremie    # optional, best effort
     open_term: standaardpremie        # optional, delegations only
   - name: Algemene wet inkomensafhankelijke regelingen
@@ -827,7 +832,9 @@ related_legislation:
 
 One entry for every `source.regulation` you bound, every `legal_basis` you
 anchored on, and every open term you declared. `name` is required; the rest is
-best effort.
+best effort. Leave `bwb_id` out unless the law's text or the context brief
+states it: a number from memory looks exactly like one that was read, and the
+pipeline resolves the name itself.
 
 **This must not go in the law YAML.** The law file stays strictly
 schema-conformant. There is no `related_legislation:` key anywhere inside it.
@@ -836,6 +843,8 @@ schema-conformant. There is no `related_legislation:` key anywhere inside it.
 
 Report on the entries you were given and on nothing else. `{TOTAL}` is the size
 of that scope, not the size of the law: a targeted run of one entry reports one.
+Leave the `Validation` and `BDD scenarios` lines out when you had no shell: the
+worker validates, and a result you did not see is not a result.
 
 ```
 Interpreted {LAW_NAME}

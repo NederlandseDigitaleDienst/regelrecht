@@ -186,6 +186,9 @@ For each extracted example, note:
 
 ## Step 4: Generate Gherkin Feature File
 
+`examples.md` in this skill directory works one passage out, from the
+rekenvoorbeeld to the scenario.
+
 Write the `.feature` file **beside the law it tests**, in a `scenarios/`
 directory next to the law YAML:
 
