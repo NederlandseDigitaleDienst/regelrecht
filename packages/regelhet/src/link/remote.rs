@@ -21,11 +21,12 @@ use chrono::NaiveDate;
 use regelrecht_cel::pending::{Awaited, PendingFact, RecordedBy};
 use regelrecht_cel::{ReadUpTo, Required, SphereCell};
 use regelrecht_engine::{
-    Answer, AnswerRequest, Authority, EngineError, LawExecutionService, OpenTermAnswerer,
+    Answer, AnswerProvenance, AnswerRequest, Authority, CELL_CHRONICLE, EngineError,
+    LawExecutionService, OpenTermAnswerer,
 };
 
 use super::wire::{AskedFact, Question, Reply};
-use super::{Link, LinkFailure};
+use super::{Link, LinkFailure, SignedReply};
 
 thread_local! {
     /// The last question to a cell elsewhere that got no answer on this
@@ -60,8 +61,14 @@ impl RemoteCell {
 
     /// Ask the cell `question` and wait for its answer.
     fn ask(&self, question: &Question) -> Result<Reply, LinkFailure> {
+        self.ask_signed(question).map(|signed| signed.reply)
+    }
+
+    /// Ask the cell `question` and wait for its answer, with the token the
+    /// cell signed it in.
+    fn ask_signed(&self, question: &Question) -> Result<SignedReply, LinkFailure> {
         let answered = match tokio::runtime::Handle::try_current() {
-            Ok(runtime) => runtime.block_on(self.link.ask(&self.cell, question)),
+            Ok(runtime) => runtime.block_on(self.link.ask_signed(&self.cell, question)),
             Err(e) => Err(LinkFailure::Unreachable {
                 cell: self.cell.clone(),
                 name: self.link.name_of(&self.cell),
@@ -222,9 +229,9 @@ impl OpenTermAnswerer for RemoteAnswerer<'_> {
             uitleg: request.trace,
         };
         let cell = &self.cell.cell;
-        let reply = self
+        let SignedReply { reply, jws } = self
             .cell
-            .ask(&question)
+            .ask_signed(&question)
             .map_err(|e| EngineError::ResolutionError(e.to_string()))?;
         let Reply::Antwoord(given) = reply else {
             return Err(EngineError::ResolutionError(format!(
@@ -249,13 +256,89 @@ impl OpenTermAnswerer for RemoteAnswerer<'_> {
                     provenance.answer, provenance.answerer, request.name
                 )));
             }
+            read_no_further(cell, self.upto, &provenance)?;
+            // The signed answer goes with it: a decision that takes it
+            // keeps it among its sources.
             Some(Answer {
                 value: given.waarde,
                 provenance,
                 trace: given.spoor.filter(|_| request.trace),
+                signed: Some(jws),
             })
         };
         self.given.borrow_mut().insert(key, answer.clone());
         Ok(answer)
+    }
+}
+
+/// Refuse an answer of `cell` asked up to a sequence number that says it
+/// read past it, or read another chronicle than the one a cell keeps
+/// ([`CELL_CHRONICLE`]), the one the number counts in: it is not the answer
+/// to the question asked.
+fn read_no_further(
+    cell: &str,
+    upto: ReadUpTo,
+    provenance: &AnswerProvenance,
+) -> regelrecht_engine::Result<()> {
+    let ReadUpTo::Sequence(upto) = upto else {
+        return Ok(());
+    };
+    if provenance.chronicle != CELL_CHRONICLE {
+        return Err(EngineError::ResolutionError(format!(
+            "'{cell}' was asked up to sequence number {upto} in its chronicle '{CELL_CHRONICLE}' \
+             and read the chronicle '{}'",
+            provenance.chronicle
+        )));
+    }
+    match provenance.last_sequence {
+        Some(read) if read > upto => Err(EngineError::ResolutionError(format!(
+            "'{cell}' was asked up to sequence number {upto} and read up to {read}"
+        ))),
+        _ => Ok(()),
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod read_up_to_tests {
+    use super::*;
+
+    fn read_up_to(last_sequence: Option<u64>) -> AnswerProvenance {
+        AnswerProvenance {
+            answerer: "fictieve_keuringsdienst".into(),
+            chronicle: CELL_CHRONICLE.into(),
+            answer: "keuring_goedgekeurd".into(),
+            law_id: "reductie_keuring".into(),
+            article: "1".into(),
+            valid_from: "2026-01-01".into(),
+            records_read: 0,
+            last_record: None,
+            last_sequence,
+        }
+    }
+
+    #[test]
+    fn an_answer_that_read_past_the_number_asked_is_refused() {
+        let cell = "fictieve_keuringsdienst";
+        let e = read_no_further(cell, ReadUpTo::Sequence(3), &read_up_to(Some(4))).unwrap_err();
+        assert!(
+            e.to_string()
+                .contains("asked up to sequence number 3 and read up to 4")
+        );
+        read_no_further(cell, ReadUpTo::Sequence(3), &read_up_to(Some(3))).unwrap();
+        read_no_further(cell, ReadUpTo::Sequence(0), &read_up_to(None)).unwrap();
+        let day = NaiveDate::from_ymd_opt(2026, 3, 2).unwrap();
+        read_no_further(cell, ReadUpTo::Day(day), &read_up_to(Some(9))).unwrap();
+    }
+
+    #[test]
+    fn an_answer_from_another_chronicle_than_the_number_counts_in_is_refused() {
+        let cell = "fictieve_keuringsdienst";
+        let other = AnswerProvenance {
+            chronicle: "aangiften".into(),
+            ..read_up_to(Some(2))
+        };
+        let e = read_no_further(cell, ReadUpTo::Sequence(3), &other).unwrap_err();
+        assert!(e.to_string().contains("and read the chronicle 'aangiften'"));
     }
 }

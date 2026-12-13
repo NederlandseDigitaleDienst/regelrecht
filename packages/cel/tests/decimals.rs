@@ -551,6 +551,7 @@ fn a_gram_that_would_not_open_again_is_not_appended() {
         recording_actor: ACTOR.into(),
         sequence: 0,
         recorded_at: None,
+        sources: Vec::new(),
         recorded_on: day(),
         moment: None,
         fields: [("teller".to_string(), json!({"__decimal": "0,5"}))].into(),

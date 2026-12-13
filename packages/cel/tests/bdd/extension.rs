@@ -528,6 +528,7 @@ fn gram(
     };
     Gram {
         law_versions: Vec::new(),
+        sources: Vec::new(),
         id: id.to_string(),
         kind,
         basis,
