@@ -297,3 +297,26 @@ impl Call<'_> {
         }
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_answer_recorded_before_answers_named_their_chronicle_reads_from_the_chronicle_of_the_cell()
+     {
+        let provenance: AnswerProvenance = serde_json::from_value(serde_json::json!({
+            "answerer": "fictieve_ggd",
+            "answer": "onderzoek_heeft_plaatsgehad",
+            "law_id": "reductie_onderzoek",
+            "article": "1",
+            "valid_from": "2026-01-01",
+            "records_read": 1,
+            "last_record": null,
+        }))
+        .unwrap();
+        assert_eq!(provenance.chronicle, CELL_CHRONICLE);
+        assert!(!provenance.chronicle.is_empty());
+    }
+}
