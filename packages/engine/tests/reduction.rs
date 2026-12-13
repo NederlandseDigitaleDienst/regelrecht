@@ -864,7 +864,7 @@ fn the_answerer_fills_the_bound_term() {
     let trace = root.render_box_drawing();
     assert!(
         trace.contains(&format!(
-            "Answered by answer '{ONCE}' of een_cel (chronicle 'kroniek') with {REDUCTION} \
+            "Answered by answer '{ONCE}' of een_cel (chronicle 'chronicle') with {REDUCTION} \
              article 1 (valid from 2026-08-01), over 3 records up to 'gram-3'"
         )),
         "{trace}"

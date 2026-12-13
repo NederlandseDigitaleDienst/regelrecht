@@ -89,7 +89,7 @@ pub struct Answer {
 /// before it named a chronicle reads as one from it. *Chronolexografie als
 /// staatsboekhouding* (§5.6) has a decision state "uit welke kroniek" each
 /// of its data came; a cell that keeps more chronicles names each its own.
-pub const CELL_CHRONICLE: &str = "kroniek";
+pub const CELL_CHRONICLE: &str = "chronicle";
 
 fn cell_chronicle() -> String {
     CELL_CHRONICLE.to_string()

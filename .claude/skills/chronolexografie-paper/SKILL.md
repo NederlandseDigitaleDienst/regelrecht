@@ -405,7 +405,7 @@ frontmatter on 11 December 2026.
   article and `valid_from`, the parameters, the value and `last_sequence`,
   and for an answer from another server the signed answer. A replay reads
   each cited cell up to that number in that chronicle. A cell keeps one
-  chronicle for now, `kroniek` (`CELL_CHRONICLE`); P8 allows more.
+  chronicle for now, `chronicle` (`CELL_CHRONICLE`); P8 allows more.
 - **The time axis is a sequence number, with a day beside it.** The chronicle
   gives each entry a `sequence` and a `recorded_at` when it appends, as P14
   asks, and a question by day reads up to the last number of that day.
