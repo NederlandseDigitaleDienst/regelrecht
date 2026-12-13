@@ -539,7 +539,8 @@ The principles it draws (*Toepassen van het patroon*):
 The pattern page places the definition of reduction and synthesis at the
 consumer (Brongetrouwheid); the position paper has the cell reduce "op verzoek
 van een businessproces". SB sides with the pattern page: the user derives the
-playback logic and the keeper's cell runs it (SB §5.5 above). In regelrecht
-each cell decides for itself how it reduces, and the asker names the answer it
-wants (RFC-048 §1 and §2). Keep that difference in mind before you quote
+playback logic and the keeper's cell runs it (SB §5.5 above). In the regelrecht
+code each cell decides for itself how it reduces, and the asker names the
+answer it wants. RFC-046 §7 (revised December 2026) follows SB instead; that
+is not built yet. Keep that difference in mind before you quote
 Brongetrouwheid or SB §5.5 in a design.

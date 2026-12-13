@@ -792,7 +792,7 @@ export function actionFields(): Field[] {
  * require an identifier. The one for `REDUCTIE` is structural: it requires no
  * identifier but forbids keys on every article's `machine_readable` (a
  * `not`/`anyOf` of `required`), and its `else` keeps `source.decisions` and
- * `source.facts` to that layer. Two more yield no row (RFC-048), both keyed on
+ * `source.facts` to that layer. Two more yield no row (RFC-046 §8), both keyed on
  * `UITVOERINGSBELEID`: one has only an `else`, which keeps `source.reduction`
  * to that layer, and one nests its rules (an article that takes an answer
  * fills an open term; the policy then needs a named root
