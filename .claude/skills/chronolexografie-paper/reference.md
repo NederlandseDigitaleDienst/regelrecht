@@ -4,8 +4,8 @@ Companion to `SKILL.md`. All quotes are literal. The first part is from
 [the position paper](https://chronolexografie.nl/position-paper/) (PP) v2.0.0
 (11 December 2025), read on 9 December 2026. The second part is from
 [Chronolexografie als staatsboekhouding](https://doi.org/10.5281/zenodo.25056210)
-(SB) v1.0.0 (10 December 2026), read on 11 December 2026. The last part is the
-other page.
+(SB) v1.0.0 (10 December 2026), read on 11 December 2026 and checked against
+the PDF on 13 December 2026. The last part is the other page.
 
 ## Position paper
 
@@ -155,9 +155,10 @@ The seven topics, each in full:
 
 ## Chronolexografie als staatsboekhouding
 
-Section numbers and names as in SB. Footnote markers are left out of the quotes.
+Section numbers and names as in SB, with the page of the PDF, which is also the
+printed page. Footnote markers are left out of the quotes.
 
-### 1.5 Chronolexografie is adequate bijhouding van de rechtstoestand
+### 1.5 Chronolexografie is adequate bijhouding van de rechtstoestand (p. 5)
 
 > Dit paper is het vervolg op ons position paper Chronolexografie (2025) dat
 > chronolexografie beschrijft als praktijk voor het adequaat bijhouden van (de
@@ -169,7 +170,7 @@ Section numbers and names as in SB. Footnote markers are left out of the quotes.
 Footnote 3 places RegelRecht beside it: "Andere initiatieven richten zich op de
 regels en op de toegang, zoals RegelRecht en FSC voor burgers."
 
-### 2.4 Kopieën zonder status
+### 2.4 Kopieën zonder status (p. 9)
 
 > Wie een gegeven overneemt in een eigen administratie, legt daarmee een nieuw
 > gegeven vast: vanuit zijn perspectief is het zijn eigen vastlegging. In de
@@ -178,7 +179,7 @@ regels en op de toegang, zoals RegelRecht en FSC voor burgers."
 > behandeld alsof ze de oorspronkelijke bron zijn. Meestal is niet vastgelegd
 > wanneer en uit welke versie is overgenomen.
 
-### 3.2 Eenheid van vastlegging
+### 3.2 Eenheid van vastlegging (p. 12)
 
 > Eén vastlegging legt één handeling van de vastlegger vast, met alles wat in
 > die handeling samen gebeurt. Het gaat daarbij om de handeling van wie
@@ -191,7 +192,31 @@ regels en op de toegang, zoals RegelRecht en FSC voor burgers."
 > te zien krijgt, wordt dan bepaald en gefilterd bij het afleiden, op basis van
 > de rechten van degene die de vraag stelt.
 
-### 3.3 Corrigeren, with footnote 6
+> Ook kan naar eerdere vastleggingen worden verwezen. Elke vastlegging is van
+> iemand. Een latere vastlegging kan verwijzen naar een eerdere, of naar een
+> onderdeel daarvan, ook in andermans kroniek. Al ruim twee eeuwen wordt
+> bijvoorbeeld een naamswijziging als latere vermelding bij de geboorteakte
+> aangetekend.
+
+### 4 Het vastleggen is zelf een menselijke handeling, and 4.2 Techniek is gereedschap (p. 18-19)
+
+> Wie vastlegt gebruikt techniek, maar de handeling blijft de zijne. Eén
+> gebeurtenis in de leefwereld leidt vaak tot meerdere vastleggingen, elk
+> vanuit een eigen perspectief.
+
+> Wie handelt en wie bijhoudt, is altijd een mens, regelmatig namens een
+> organisatie. Die mens gebruikt techniek, zoals pen, formulier of computer.
+> Ook wat hij met technische middelen doet, is zijn handeling. Zeggen dat “het
+> systeem” bijhoudt, is een antropomorfisering die verbergt wie er handelt.
+> “Het systeem heeft uw adres gewijzigd” is een fictie: er is altijd
+> aanwijsbaar wie dat heeft gedaan en op grond waarvan.
+
+> Verstuurt een organisatie in één verwerking honderdduizend aanslagen, dan
+> zijn dat, zo bezien, honderdduizend handelingen van wie die verwerking in
+> gang zette en ervoor instaat. Het maakt niet uit hoeveel systemen ervoor
+> gebruikt worden door die persoon.
+
+### 3.3 Corrigeren, with footnote 6 (p. 12-13)
 
 > Klopte de vastlegging, maar bleek de wereld anders, dan is dat geen
 > correctie. Er komt dan simpelweg een nieuwe vastlegging bij. Een verschrijving
@@ -208,7 +233,7 @@ regels en op de toegang, zoals RegelRecht en FSC voor burgers."
 > vernietigen: de vastlegging blijft bestaan, maar telt bij het afleiden niet
 > meer mee.
 
-### 3.4 Waarnemen en besluiten, with footnote 8
+### 3.4 Waarnemen en besluiten, with footnote 8 (p. 13-14)
 
 > De gemeente die een aangifte van adreswijziging ontvangt, legt vast dat die
 > binnenkwam, niet dat zij klopt. De ontvangst is daarmee zelf een feit, met
@@ -237,7 +262,7 @@ Table 1 gives, per class, what the recorder vouches for and examples:
 | Lexogram | een wijziging van een regel of van haar status | een wetsvoorstel ingediend, aangenomen, bekrachtigd of bekendgemaakt |
 | Executogram | de nakoming | een betaling verwerkt op een aanslag |
 
-### 3.5 Eén tijd, and 7.5 Bitemporaliteit
+### 3.5 Eén tijd, and 7.5 Bitemporaliteit (p. 14-15 and 36)
 
 > Een vastlegging kent vaak meerdere tijdselementen. Op 3 april legt de
 > gemeente vast dat Lotje die dag aangifte deed van een verhuizing per 2
@@ -259,7 +284,7 @@ Table 1 gives, per class, what the recorder vouches for and examples:
 > adreswijziging met haar ingangsdatum. Welke datum ertoe doet, hangt af van de
 > vraag.
 
-### 3.7 Reductie en synthese
+### 3.7 Reductie en synthese (p. 15-16)
 
 > Wie bronnen combineert, kan niet vertrouwen op de volgorde van de
 > vastleggingen; reductie is dus alleen mogelijk als die volgorde gegarandeerd
@@ -277,7 +302,7 @@ Table 1 gives, per class, what the recorder vouches for and examples:
 > heeft, dan neemt hij een besluit. En als dat besluit rechtsgeldig kan en moet
 > zijn, moet het kenbaar zijn en worden vastgelegd als zijn handeling.
 
-### 5.1 De kroniek
+### 5.1 De kroniek (p. 20)
 
 > Kronieken worden niet ingedeeld naar de personen of zaken waarover ze gaan:
 > er is geen kroniek per persoon of per wet. Een geboortemelding gaat immers
@@ -292,7 +317,7 @@ Table 1 gives, per class, what the recorder vouches for and examples:
 > eigenlijk altijd na die aangifte, ook als de twee kronieken geen
 > gemeenschappelijke klok hebben.
 
-### 5.2 De cel, and 5.3 Scriptorium en castellum
+### 5.2 De cel, and 5.3 Scriptorium en castellum (p. 21)
 
 > Wat wordt gebruikt om kronieken te bewaren en er reducties mee uit te
 > voeren, noemen we een cel. Zoals alle techniek doet een cel strikt genomen
@@ -311,7 +336,7 @@ Table 1 gives, per class, what the recorder vouches for and examples:
 > castellum. Vanuit een scriptorium is technisch gezien elke cel beschikbaar;
 > of je er ook daadwerkelijk bij kunt, hangt af van toegangsrechten.
 
-### 5.4 Bijhoudingsmodel
+### 5.4 Bijhoudingsmodel (p. 22)
 
 > Bijhouden is het gevolg van het toepassen van regels. Welke regels gelden,
 > volgt uit de wet, dus uit lexogrammen. Als het goed is, volgen
@@ -321,7 +346,7 @@ Table 1 gives, per class, what the recorder vouches for and examples:
 > die erbij horen. Optionele eigenschappen bestaan niet, want afwezigheid kan
 > “niet van toepassing”, “niet bekend” of “niet vastgelegd” betekenen.
 
-### 5.5 Gebruiksmodel
+### 5.5 Gebruiksmodel (p. 23-24)
 
 > De vorm van wat een reductie oplevert, noemen we het gebruiksmodel. Wat
 > beschrijft hoe een vraag via reductie wordt beantwoord, noemen we de
@@ -346,7 +371,7 @@ Table 1 gives, per class, what the recorder vouches for and examples:
 > vraag op. Wie heeft bijgehouden, voert die afspeellogica uit in zijn cel en
 > levert de lexostatus, als de vrager daar recht op heeft.
 
-### 5.6 Bronvermelding bij besluiten
+### 5.6 Bronvermelding bij besluiten (p. 24-26)
 
 > Wie een eerder gestelde vraag opnieuw stelt, krijgt hetzelfde antwoord.
 > Dankzij de herhaalbaarheid van reducties op basis van gedefinieerde
@@ -375,7 +400,7 @@ Table 1 gives, per class, what the recorder vouches for and examples:
 > nieuw besluit: herstellen, de regels wijzigen of de tegenstrijdigheid bewust
 > laten bestaan.
 
-### 5.7 Repertorium
+### 5.7 Repertorium (p. 26-27)
 
 > Tussen kronieken bestaat normaal geen gemeenschappelijke volgorde. Dat volgt
 > uit de zelfstandigheid van wie ze bijhouden. Wie voor allen de volgorde
@@ -398,7 +423,17 @@ Table 1 gives, per class, what the recorder vouches for and examples:
 > opgenomen. Zonder repertorium bepaalt elke gebruiker de volgorde zelf. Twee
 > gebruikers kunnen dan op goede gronden ook verschillend uitkomen.
 
-### 6.1 De geldende wet volgt uit haar wijzigingen
+### 6.1 De geldende wet volgt uit haar wijzigingen (p. 29-30)
+
+> Een wet komt tot stand doordat verschillende staatsorganen elk hun deel doen:
+> een voorstel wordt ingediend, aangenomen, bekrachtigd en bekendgemaakt. De
+> tekst die op een dag geldt, volgt uit alle wijzigingen die tot dan zijn
+> bekendgemaakt.
+
+> Elke partij in het wetgevingsproces legt haar eigen handeling vast in haar
+> eigen kroniek, bijvoorbeeld in de vorm van WetswijzigingIngediend,
+> WetswijzigingAangenomen, WetswijzigingBekrachtigd en
+> WetswijzigingGepubliceerd, allemaal lexogrammen.
 
 > Als een canonieke volgorde over meerdere partijen heen nodig is, is een
 > repertorium nodig. In een repertorium wordt dan de volgorde van wijzigingen
@@ -424,7 +459,12 @@ The example, W1 and W2:
 > Welk tarief geldt voor 2026? Gevraagd op 1 mei 2026 is het antwoord 36%,
 > gevraagd op 1 oktober 2026 is het 38%.
 
-### 6.2 and 6.3: werkvoorraad and bekendmaking
+### 6.2 and 6.3: werkvoorraad and bekendmaking (p. 31-32)
+
+> Op één aangifte kunnen meerdere besluiten volgen, zoals het toekennen van een
+> burgerservicenummer en de inschrijving. Die kunnen ook los van elkaar
+> voorkomen: wie eerder in Nederland woonde en terugkeert, heeft al een nummer
+> en wordt alleen ingeschreven.
 
 > Op de kronieken van de gemeente zijn verschillende afleidingen mogelijk. De
 > ene geeft de werkvoorraad: geboorteaangiften waarop nog geen inschrijving
@@ -435,7 +475,26 @@ The example, W1 and W2:
 > zijn voor wie het moet kunnen kennen. Wat daarvoor wordt vastgelegd, zoals de
 > verzending van de brief, is een keuze in de inrichting.
 
-### 8.2 Technische implementatie
+### 7.4 Event sourcing (p. 36)
+
+> Het aggregate uit event sourcing is namelijk tegelijk een identiteit, een
+> grens van wat samen wordt vastgelegd en een toestand. Bij chronolexografie
+> vallen die zaken bewust uiteen. Een vastlegging bevat alleen aanwijzingen,
+> zoals een naam of een nummer. Welk object daarmee bedoeld is, wordt bij het
+> afleiden bepaald, volgens regels in de afspeellogica. De grens voor
+> samenhang volgt uit de eenheid van vastlegging en de indeling in kronieken;
+> de toestand volgt uit het gebruiksmodel van de context aldaar.
+
+### 7.6 Gedistribueerde grootboeken (p. 37)
+
+> Chronolexografie deelt het uitgangspunt dat wat is vastgelegd niet wordt
+> gewijzigd. In de rechtsstaat gaat het echter niet om transacties, maar om
+> handelingen: ieder legt vast wat hij zelf deed en staat daarvoor in. Bij de
+> scheiding der machten past dat elke staatsmacht haar eigen bijhouding in de
+> hand heeft, zonder dat anderen moeten meedoen. Chronolexografie geeft
+> daarom ieder een eigen kroniek.
+
+### 8.2 Technische implementatie (p. 38-39)
 
 > Daar horen allerlei uitdagingen bij, zoals hoe een partij iets aanbiedt en
 > een ander het ontvangt, hoe een vraag wordt aanvaard en afgehandeld, hoe
@@ -451,17 +510,25 @@ The example, W1 and W2:
 > dienen zo te worden vastgelegd dat de wet er direct mee kan worden
 > uitgevoerd.
 
+> Ook de begrippen van de wet, welke objecten er zijn en welke handelingen
+> erover kunnen plaatsvinden, liggen dan in vastleggingen. Het
+> bijhoudingsmodel volgt zo uit lexogrammen.
+
 Footnote 23 describes RegelRecht: "Hotting en Schuth stellen voor de uitvoering
 van de wet te publiceren als machine-uitvoerbare specificatie; elk besluit legt
 dan vast met welke versie en met welke invoer is gerekend."
 
-### 8.3 Open vragen
+### 8.3 Open vragen (p. 39)
 
 > Er zijn ook nog andere open vragen op conceptueel niveau. Is er bijvoorbeeld
 > één begin nodig waaruit alle kronieken voortkomen, of kunnen partijen gewoon
 > onafhankelijk van elkaar beginnen met bijhouden? En mogen zij dat wel? En hoe
 > ontstaan verbinding en samenwerking in de praktijk ook bottom up? En hoe
 > blijft het aantal typen vastgelegde handelingen beheersbaar?
+
+> Waar de wet zelf algemene handelingen beschrijft, zoals de Algemene wet
+> bestuursrecht voor aanvragen en besluiten, keren dezelfde soorten
+> handelingen in elk domein terug.
 
 > En wat doet een wendbare bijhouding met wetten in het algemeen? Gaat het
 > tempo waarmee wetswijzigingen elkaar opvolgen dan nog verder omhoog, of komt
@@ -471,7 +538,7 @@ dan vast met welke versie en met welke invoer is gerekend."
 > beschrijft hoe wordt bijgehouden, niet welke zaken moeten worden
 > bijgehouden; dat volgt uit de wet en uit de keuzes van wie bijhoudt [...]
 
-### Begrippenlijst
+### Begrippenlijst (p. 40)
 
 | Begrip | Betekenis | § |
 |---|---|---|
@@ -541,5 +608,7 @@ consumer (Brongetrouwheid); the position paper has the cell reduce "op verzoek
 van een businessproces". SB sides with the pattern page: the user derives the
 playback logic and the keeper's cell runs it (SB §5.5 above). In regelrecht
 each cell decides for itself how it reduces, and the asker names the answer it
-wants (RFC-048 §1 and §2). Keep that difference in mind before you quote
-Brongetrouwheid or SB §5.5 in a design.
+wants (RFC-048 §1 and §2). On 11 December 2026 regelrecht chose SB's reading
+instead ("Readings settled on 11 December 2026" in `SKILL.md`); until the code
+follows, keep the difference in mind before you quote Brongetrouwheid or SB
+§5.5 in a design.
