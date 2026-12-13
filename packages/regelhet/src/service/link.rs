@@ -130,10 +130,10 @@ impl Service {
                     parameters,
                     rekendatum,
                     bekend_op,
-                    tot_en_met,
+                    up_to_sequence,
                     uitleg,
                 } => {
-                    let Some(upto) = read_up_to(bekend_op, tot_en_met) else {
+                    let Some(upto) = read_up_to(bekend_op, up_to_sequence) else {
                         return Ok(Err(format!(
                             "the question for the answer '{naam}' names neither a sequence \
                              number nor a day to read up to"

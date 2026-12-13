@@ -16,7 +16,7 @@ use serde_json::Map;
 #[serde(tag = "soort", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Question {
     /// What the asked cell answers from its chronicle read up to and
-    /// including the sequence number `tot_en_met`, or else as it knew
+    /// including the sequence number `up_to_sequence`, or else as it knew
     /// things on `bekend_op` ([`regelrecht_cel::SphereCell::known`]), for
     /// the answer `naam` with the `parameters` a binding passes, in an
     /// execution on `rekendatum`; with `uitleg`, how it came to the answer.
@@ -30,7 +30,7 @@ pub enum Question {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         bekend_op: Option<NaiveDate>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        tot_en_met: Option<u64>,
+        up_to_sequence: Option<u64>,
         #[serde(default)]
         uitleg: bool,
     },
@@ -46,10 +46,11 @@ pub enum Question {
     Klok {},
 }
 
-/// How far a [`Question::Antwoord`] reads: up to `tot_en_met` where it is
-/// given, else as known on `bekend_op`; `None` when it names neither.
-pub fn read_up_to(bekend_op: Option<NaiveDate>, tot_en_met: Option<u64>) -> Option<ReadUpTo> {
-    match (tot_en_met, bekend_op) {
+/// How far a [`Question::Antwoord`] reads: up to the sequence number
+/// `up_to_sequence` where it is given, else as known on the day
+/// `known_on`; `None` when it names neither.
+pub fn read_up_to(known_on: Option<NaiveDate>, up_to_sequence: Option<u64>) -> Option<ReadUpTo> {
+    match (up_to_sequence, known_on) {
         (Some(sequence), _) => Some(ReadUpTo::Sequence(sequence)),
         (None, Some(day)) => Some(ReadUpTo::Day(day)),
         (None, None) => None,
@@ -170,12 +171,12 @@ mod tests {
             "naam": "keuring_goedgekeurd",
             "rekendatum": "2026-03-02",
             "bekend_op": "2026-03-02",
-            "tot_en_met": 12,
+            "up_to_sequence": 12,
         }))
         .unwrap();
         let Question::Antwoord {
             bekend_op,
-            tot_en_met,
+            up_to_sequence,
             ..
         } = q
         else {
@@ -183,7 +184,7 @@ mod tests {
         };
         // The sequence number goes first: it reads the same records again.
         assert_eq!(
-            read_up_to(bekend_op, tot_en_met),
+            read_up_to(bekend_op, up_to_sequence),
             Some(ReadUpTo::Sequence(12))
         );
         let day = NaiveDate::from_ymd_opt(2026, 3, 2).unwrap();

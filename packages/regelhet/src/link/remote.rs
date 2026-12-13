@@ -209,7 +209,7 @@ impl OpenTermAnswerer for RemoteAnswerer<'_> {
         if let Some(given) = self.given.borrow().get(&key) {
             return Ok(given.clone());
         }
-        let (bekend_op, tot_en_met) = match self.upto {
+        let (known_on, up_to_sequence) = match self.upto {
             ReadUpTo::Day(day) => (Some(day), None),
             ReadUpTo::Sequence(sequence) => (None, Some(sequence)),
         };
@@ -217,8 +217,8 @@ impl OpenTermAnswerer for RemoteAnswerer<'_> {
             naam: request.name.to_string(),
             parameters: request.parameters.clone(),
             rekendatum: calculation_date,
-            bekend_op,
-            tot_en_met,
+            bekend_op: known_on,
+            up_to_sequence,
             uitleg: request.trace,
         };
         let cell = &self.cell.cell;
