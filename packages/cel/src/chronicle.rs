@@ -4,13 +4,21 @@
 //! one chronolexogram per line, written (and synced) before the chronolexogram
 //! is added in memory. A chronicle has one writer: two cells open on the same
 //! file do not see each other's chronolexograms.
+//!
+//! The order of a chronicle lies in the sequence number of each
+//! chronolexogram, and beside each number stands the time it was recorded
+//! ("De volgorde in een kroniek ligt vast in het volgnummer; bij elk nummer
+//! staat de vastleggingstijd. Die loopt niet terug.", *Chronolexografie als
+//! staatsboekhouding* §3.5). The chronicle gives both when it appends a
+//! chronolexogram, not the caller. A question about a moment reads up to the
+//! last sequence number of that moment ([`Chronicle::last_on`]).
 
 use std::collections::BTreeMap;
 use std::fs::OpenOptions;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use chrono::NaiveDate;
+use chrono::{DateTime, NaiveDate, SubsecRound, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -72,6 +80,20 @@ pub struct Gram {
     pub after: Option<String>,
     /// The cell that recorded it (RFC-022 `recording_actor`).
     pub recording_actor: String,
+    /// Its place in the order of the chronicle (volgnummer): 1 for the
+    /// first chronolexogram, one more for each after it. The chronicle
+    /// numbers it when it appends it ([`Chronicle::append`]), whatever the
+    /// caller held; 0 only for a chronolexogram in no chronicle yet. One
+    /// kept before chronicles numbered theirs gets its number when the
+    /// chronicle is read back ([`Chronicle::open`]).
+    #[serde(default, skip_serializing_if = "is_unnumbered")]
+    pub sequence: u64,
+    /// The moment the chronicle wrote it (vastleggingstijd), to the
+    /// microsecond. The chronicle takes its clock when it appends, and never
+    /// a moment before the last one it recorded. Absent for one kept before
+    /// chronicles recorded the moment.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recorded_at: Option<DateTime<Utc>>,
     /// The day the cell recorded it.
     pub recorded_on: NaiveDate,
     /// The moment that counts, when the law names one (`produces.moment`).
@@ -100,6 +122,11 @@ pub struct Gram {
     /// kept them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub law_versions: Vec<RegulationRead>,
+}
+
+/// Whether `sequence` is the number of a chronolexogram in no chronicle.
+fn is_unnumbered(sequence: &u64) -> bool {
+    *sequence == 0
 }
 
 impl Gram {
@@ -204,10 +231,11 @@ impl Chronicle {
             if line.trim().is_empty() {
                 continue;
             }
-            let gram: Gram = serde_json::from_str(line)
+            let mut gram: Gram = serde_json::from_str(line)
                 .map_err(|e| setup(format!("{} line {}: {e}", path.display(), i + 1)))?;
             readable(&gram)
                 .map_err(|e| setup(format!("{} line {}: {e}", path.display(), i + 1)))?;
+            chronicle.place(&mut gram);
             chronicle.check(&gram)?;
             chronicle.grams.push(gram);
         }
@@ -217,11 +245,13 @@ impl Chronicle {
 
     /// A chronicle in memory that holds `grams`, in order. They must keep
     /// the rules of [`Chronicle::append`], and their values read back as
-    /// [`Chronicle::open`] reads them.
+    /// [`Chronicle::open`] reads them. A chronolexogram without a sequence
+    /// number gets the next one, as [`Chronicle::open`] gives it.
     pub fn in_memory_with(grams: Vec<Gram>) -> Result<Self> {
         let mut chronicle = Self::in_memory();
-        for gram in grams {
+        for mut gram in grams {
             readable(&gram)?;
+            chronicle.place(&mut gram);
             chronicle.check(&gram)?;
             chronicle.grams.push(gram);
         }
@@ -230,6 +260,25 @@ impl Chronicle {
 
     pub fn grams(&self) -> &[Gram] {
         &self.grams
+    }
+
+    /// The chronolexograms up to and including the sequence number
+    /// `sequence`: all of them when the chronicle holds fewer. A question
+    /// that reads up to the same number reads the same chronolexograms,
+    /// whatever the chronicle recorded after it.
+    pub fn up_to(&self, sequence: u64) -> &[Gram] {
+        let end = usize::try_from(sequence).map_or(self.grams.len(), |n| n.min(self.grams.len()));
+        &self.grams[..end]
+    }
+
+    /// The sequence number of the last chronolexogram recorded on or before
+    /// `on`, 0 when there is none: a question about a day reads up to it
+    /// ("Een vraag naar een moment wordt vertaald naar het laatste
+    /// volgnummer tot dat moment", SB §3.5). The day is `recorded_on`,
+    /// which does not go back either.
+    pub fn last_on(&self, on: NaiveDate) -> u64 {
+        let count = self.grams.partition_point(|g| g.recorded_on <= on);
+        self.grams[..count].last().map_or(0, |g| g.sequence)
     }
 
     /// The same chronolexograms, in a chronicle in memory: what is appended
@@ -242,7 +291,8 @@ impl Chronicle {
     }
 
     /// Append a chronolexogram: to the file first (if there is one), then to
-    /// memory.
+    /// memory. The chronicle gives it the next sequence number and the
+    /// moment it records it ([`Gram::sequence`], [`Gram::recorded_at`]).
     ///
     /// The chronicle has one clock and it only moves forward: a chronolexogram
     /// dated before the last chronolexogram is refused. The same day is fine.
@@ -252,9 +302,20 @@ impl Chronicle {
     }
 
     /// Append `grams` together: all of them, or none, so a batch half
-    /// written never reaches the file.
-    pub fn append_all(&mut self, grams: Vec<Gram>) -> Result<&[Gram]> {
+    /// written never reaches the file. They take the next sequence numbers,
+    /// in order, and one moment of recording.
+    ///
+    /// # Errors
+    ///
+    /// A chronolexogram the chronicle refuses ([`Chronicle::append`]), a
+    /// value that does not read back, and a file that cannot be written.
+    pub fn append_all(&mut self, mut grams: Vec<Gram>) -> Result<&[Gram]> {
         let before = self.grams.len();
+        let at = self.next_moment();
+        for (sequence, gram) in (self.next_sequence()..).zip(grams.iter_mut()) {
+            gram.sequence = sequence;
+            gram.recorded_at = Some(at);
+        }
         for gram in &grams {
             // Checked against the chronicle and the ones before it, and
             // read back as `open` reads it, so no file is written that does
@@ -292,7 +353,52 @@ impl Chronicle {
         Ok(&self.grams[before..])
     }
 
+    /// The sequence number the next chronolexogram gets.
+    fn next_sequence(&self) -> u64 {
+        self.grams.last().map_or(1, |g| g.sequence + 1)
+    }
+
+    /// The moment of recording for what is appended now: the clock, or the
+    /// last moment recorded where the clock stands before it, so the moment
+    /// does not go back. To the microsecond, as a store such as PostgreSQL
+    /// keeps it.
+    fn next_moment(&self) -> DateTime<Utc> {
+        let now = Utc::now().trunc_subsecs(6);
+        self.last_moment().map_or(now, |last| now.max(last))
+    }
+
+    /// The moment of the last chronolexogram that holds one.
+    fn last_moment(&self) -> Option<DateTime<Utc>> {
+        self.grams.iter().rev().find_map(|g| g.recorded_at)
+    }
+
+    /// Give `gram`, read back from where the chronicle is kept, its
+    /// sequence number if it holds none: the next one. A chronolexogram kept
+    /// before chronicles numbered theirs takes its place in the order so.
+    fn place(&self, gram: &mut Gram) {
+        if gram.sequence == 0 {
+            gram.sequence = self.next_sequence();
+        }
+    }
+
     fn check(&self, gram: &Gram) -> Result<()> {
+        let next = self.next_sequence();
+        if gram.sequence != next {
+            return Err(refused(format!(
+                "chronolexogram '{}' has sequence number {}, where the chronicle is at {next}: \
+                 the numbers follow each other",
+                gram.id, gram.sequence
+            )));
+        }
+        if let (Some(at), Some(last)) = (gram.recorded_at, self.last_moment())
+            && at < last
+        {
+            return Err(refused(format!(
+                "chronolexogram '{}' was recorded at {at}, before the last moment of the \
+                 chronicle ({last}): the moment of recording does not go back",
+                gram.id
+            )));
+        }
         if self.grams.iter().any(|g| g.id == gram.id) {
             return Err(refused(format!(
                 "chronolexogram '{}' is already in the chronicle",
@@ -307,5 +413,123 @@ impl Chronicle {
             ))),
             _ => Ok(()),
         }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod tests {
+    use super::*;
+
+    fn day(text: &str) -> NaiveDate {
+        NaiveDate::parse_from_str(text, "%Y-%m-%d").unwrap()
+    }
+
+    /// A fictional executogram with id `id`, recorded on `on`.
+    fn gram(id: &str, on: &str) -> Gram {
+        Gram {
+            id: id.into(),
+            kind: EXECUTOGRAM.into(),
+            basis: "test_wet#1".into(),
+            fact: Some("feit".into()),
+            refers_to: None,
+            received: None,
+            after: None,
+            recording_actor: "test_cel".into(),
+            sequence: 0,
+            recorded_at: None,
+            recorded_on: day(on),
+            moment: None,
+            fields: BTreeMap::new(),
+            missing: Vec::new(),
+            outputs: BTreeMap::new(),
+            law_versions: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn the_chronicle_numbers_each_record_and_gives_its_moment() {
+        let mut chronicle = Chronicle::in_memory();
+        // What the caller holds does not count: the chronicle numbers.
+        let mut first = gram("a", "2026-03-01");
+        first.sequence = 7;
+        let a = chronicle.append(first).unwrap().clone();
+        assert_eq!(a.sequence, 1);
+        let batch = chronicle
+            .append_all(vec![gram("b", "2026-03-01"), gram("c", "2026-03-02")])
+            .unwrap()
+            .to_vec();
+        assert_eq!(batch.iter().map(|g| g.sequence).collect::<Vec<_>>(), [2, 3]);
+        // One act, one moment; and the moment does not go back.
+        assert_eq!(batch[0].recorded_at, batch[1].recorded_at);
+        assert!(a.recorded_at.unwrap() <= batch[0].recorded_at.unwrap());
+        // The number is kept with the record.
+        assert_eq!(serde_json::to_value(&a).unwrap()["sequence"], 1);
+    }
+
+    #[test]
+    fn a_record_kept_without_a_number_takes_its_place_when_read_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("kroniek.jsonl");
+        // Two lines as a chronicle wrote them before it numbered records.
+        let mut text = String::new();
+        for g in [gram("a", "2026-03-01"), gram("b", "2026-03-02")] {
+            let line = serde_json::to_value(&g).unwrap();
+            assert!(line.get("sequence").is_none() && line.get("recorded_at").is_none());
+            text.push_str(&format!("{line}\n"));
+        }
+        std::fs::write(&path, text).unwrap();
+        let mut chronicle = Chronicle::open(&path).unwrap();
+        let read: Vec<(u64, Option<DateTime<Utc>>)> = chronicle
+            .grams()
+            .iter()
+            .map(|g| (g.sequence, g.recorded_at))
+            .collect();
+        assert_eq!(read, [(1, None), (2, None)]);
+        // What is appended after them counts on, and opens again so.
+        chronicle.append(gram("c", "2026-03-03")).unwrap();
+        let again = Chronicle::open(&path).unwrap();
+        assert_eq!(again.grams()[2].sequence, 3);
+        assert!(again.grams()[2].recorded_at.is_some());
+    }
+
+    #[test]
+    fn numbers_that_do_not_follow_each_other_do_not_open() {
+        let mut second = gram("b", "2026-03-01");
+        second.sequence = 3;
+        let e = Chronicle::in_memory_with(vec![gram("a", "2026-03-01"), second]).unwrap_err();
+        assert!(
+            e.to_string().contains("the numbers follow each other"),
+            "{e}"
+        );
+    }
+
+    #[test]
+    fn a_moment_of_recording_before_the_last_does_not_open() {
+        let mut first = gram("a", "2026-03-01");
+        first.recorded_at = Some("2026-03-01T10:00:00Z".parse().unwrap());
+        let mut second = gram("b", "2026-03-01");
+        second.recorded_at = Some("2026-03-01T09:00:00Z".parse().unwrap());
+        let e = Chronicle::in_memory_with(vec![first, second]).unwrap_err();
+        assert!(e.to_string().contains("does not go back"), "{e}");
+    }
+
+    #[test]
+    fn read_up_to_sequence_number() {
+        let chronicle = Chronicle::in_memory_with(vec![
+            gram("a", "2026-03-01"),
+            gram("b", "2026-03-01"),
+            gram("c", "2026-03-03"),
+        ])
+        .unwrap();
+        let ids = |grams: &[Gram]| grams.iter().map(|g| g.id.clone()).collect::<Vec<_>>();
+        assert_eq!(ids(chronicle.up_to(2)), ["a", "b"]);
+        assert_eq!(ids(chronicle.up_to(0)), Vec::<String>::new());
+        assert_eq!(ids(chronicle.up_to(9)), ["a", "b", "c"]);
+        // A day reads up to the last number recorded on or before it.
+        assert_eq!(chronicle.last_on(day("2026-02-28")), 0);
+        assert_eq!(chronicle.last_on(day("2026-03-01")), 2);
+        assert_eq!(chronicle.last_on(day("2026-03-02")), 2);
+        assert_eq!(chronicle.last_on(day("2026-03-03")), 3);
     }
 }

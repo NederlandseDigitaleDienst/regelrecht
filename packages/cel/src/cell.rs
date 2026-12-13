@@ -29,7 +29,7 @@ use crate::identity;
 use crate::pending::Executor;
 use crate::reading::{AnswerParameter, Asked, GivenAnswer, Reader};
 use crate::shape::{self, Field, Shape};
-use crate::sphere::{Required, SphereCell};
+use crate::sphere::{ReadUpTo, Required, SphereCell};
 use crate::versions::{self, LawSince};
 use regelrecht_law_model::stored;
 
@@ -285,16 +285,15 @@ impl Cell {
         &self.authority
     }
 
-    /// The cell as it answers on `on`: from what it recorded up to and
-    /// including that day ([`SphereCell::known_on`]).
-    fn reader_on(&self, on: NaiveDate) -> Reader<'_> {
-        let grams = self
-            .grams()
-            .iter()
-            .filter(|g| g.recorded_on <= on)
-            .cloned()
-            .collect();
-        self.reader(grams, None)
+    /// The cell as it answers from its chronicle read up to `upto`
+    /// ([`SphereCell::known`]): a day reads up to the last sequence number
+    /// recorded on or before it.
+    fn reader_up_to(&self, upto: ReadUpTo) -> Reader<'_> {
+        let sequence = match upto {
+            ReadUpTo::Day(on) => self.chronicle.last_on(on),
+            ReadUpTo::Sequence(sequence) => sequence,
+        };
+        self.reader(self.chronicle.up_to(sequence).to_vec(), None)
     }
 
     pub fn grams(&self) -> &[Gram] {
@@ -560,6 +559,8 @@ impl Cell {
             received: filled.received,
             after: None,
             recording_actor: self.recording_actor.clone(),
+            sequence: 0,
+            recorded_at: None,
             recorded_on: on,
             moment,
             fields,
@@ -579,9 +580,11 @@ impl Cell {
     /// The cells answer the engine as they did when the submission came in
     /// (RFC-048): this cell from `own`, its chronicle up to the submission,
     /// and every other cell of `sphere` from what it recorded up to and
-    /// including `on` ([`SphereCell::known_on`]). A record made on a later day does
-    /// not change what the submission gives; one another cell makes later on
-    /// the same day does, which RFC-048 §6 leaves open.
+    /// including `on` ([`SphereCell::known`]). A record made on a later day does
+    /// not change what the submission gives. A record that another cell makes
+    /// later on the same day does change it when the submission is asked
+    /// again by day. Each answer says up to which sequence number it read,
+    /// but the submission does not keep those numbers yet.
     #[allow(clippy::too_many_arguments)]
     fn given(
         &self,
@@ -808,6 +811,8 @@ impl Cell {
             received,
             after: None,
             recording_actor: self.recording_actor.clone(),
+            sequence: 0,
+            recorded_at: None,
             recorded_on: on,
             moment: None,
             fields,
@@ -970,6 +975,8 @@ impl Cell {
             }),
             after: None,
             recording_actor: self.recording_actor.clone(),
+            sequence: 0,
+            recorded_at: None,
             recorded_on: on,
             moment: None,
             fields,
@@ -1375,6 +1382,8 @@ impl Cell {
             received: None,
             after: after.map(str::to_string),
             recording_actor: self.recording_actor.clone(),
+            sequence: 0,
+            recorded_at: None,
             recorded_on: on,
             moment: None,
             fields,
@@ -1476,7 +1485,8 @@ impl Cell {
         parameters: &BTreeMap<String, Value>,
         on: NaiveDate,
     ) -> Result<Option<GivenAnswer>> {
-        self.reader_on(on).give(service, name, parameters, on)
+        self.reader_up_to(ReadUpTo::Day(on))
+            .give(service, name, parameters, on)
     }
 
     /// What the output `source` (`<regulation>#<article>#<output>`) comes to
@@ -1581,7 +1591,7 @@ impl Cell {
                 )));
             }
         }
-        let reader = self.reader_on(on);
+        let reader = self.reader_up_to(ReadUpTo::Day(on));
         let others = known_on(sphere, on);
         let call = Answerers::new(&reader, &others).call(BTreeMap::new());
         let date = on.to_string();
@@ -2303,14 +2313,13 @@ impl SphereCell for Cell {
         &self.authority
     }
 
-    /// The cell from what it recorded up to and including `on`. The
-    /// decision that asks keeps only the day, not a position in this
-    /// chronicle; a replay asks it as of that day (RFC-046: a source says
-    /// what it knew on a given day). A record it makes later, dated up to
-    /// that day, enters the replay; whether that fails the replay is an open
-    /// question (RFC-048 §6).
-    fn known_on(&self, on: NaiveDate) -> Box<dyn OpenTermAnswerer + '_> {
-        Box::new(self.reader_on(on))
+    /// The cell from its chronicle up to `upto`. Each answer names the
+    /// sequence number of the last record it read, so a question up to that
+    /// number reads the same records again. A question by day reads what the
+    /// cell recorded up to and including it, so a record made later, dated
+    /// that day, enters a question asked again by that day (RFC-048 §6).
+    fn known(&self, upto: ReadUpTo) -> Box<dyn OpenTermAnswerer + '_> {
+        Box::new(self.reader_up_to(upto))
     }
 
     fn required_of(
@@ -2447,12 +2456,16 @@ fn decides_for<'c>(submission: &Gram, sphere: &[&'c dyn SphereCell]) -> Option<&
         .map(|cell| cell.authority())
 }
 
-/// The cells of `sphere` as they answer a decision on `on`.
+/// The cells of `sphere` as they answer a decision on `on`: each from
+/// what it recorded up to and including that day.
 fn known_on<'c>(
     sphere: &[&'c dyn SphereCell],
     on: NaiveDate,
 ) -> Vec<Box<dyn OpenTermAnswerer + 'c>> {
-    sphere.iter().map(|cell| cell.known_on(on)).collect()
+    sphere
+        .iter()
+        .map(|cell| cell.known(ReadUpTo::Day(on)))
+        .collect()
 }
 
 /// A decision taken again ([`Cell::replay`]): the engine's result, what the
@@ -3252,6 +3265,8 @@ mod tests {
             received: None,
             after: None,
             recording_actor: "test_cel".to_string(),
+            sequence: 0,
+            recorded_at: None,
             recorded_on: NaiveDate::from_ymd_opt(2025, 3, 1).unwrap(),
             moment: None,
             fields: serde_json::from_value(fields).unwrap(),

@@ -612,8 +612,12 @@ fn fact_required_of_another_authority_is_answered_once_in_the_chronicle() {
             day("2026-03-05"),
         )
         .unwrap();
-    let opens =
-        |grams: Vec<Gram>| Cell::restore(&regelrecht_cel::Disk, EXAMINERS, dir.path(), grams);
+    // The copies take their place by position: their numbers are cleared,
+    // as in a chronicle kept before records were numbered.
+    let opens = |mut grams: Vec<Gram>| {
+        grams.iter_mut().for_each(|g| g.sequence = 0);
+        Cell::restore(&regelrecht_cel::Disk, EXAMINERS, dir.path(), grams)
+    };
 
     let mut again = answer.clone();
     again.id = "0190a5a0-0000-7000-8000-00000000000a".to_string();

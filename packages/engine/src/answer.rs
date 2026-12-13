@@ -95,6 +95,14 @@ pub struct AnswerProvenance {
     /// and the id of the last. `None` when it read none.
     pub records_read: usize,
     pub last_record: Option<String>,
+    /// The sequence number of the last record it read, in the order of its
+    /// records. For a cell asked as a cell of the sphere, which reads its
+    /// chronicle from the start, the same question up to that number gives
+    /// the same answer. A cell answering its own decision may leave a record
+    /// out, so there the number says only how far it read. `None` when it
+    /// read none, or numbers no records.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_sequence: Option<u64>,
 }
 
 impl std::fmt::Display for AnswerProvenance {
@@ -111,6 +119,9 @@ impl std::fmt::Display for AnswerProvenance {
         )?;
         if let Some(last) = &self.last_record {
             write!(f, " up to '{last}'")?;
+        }
+        if let Some(sequence) = self.last_sequence {
+            write!(f, " (sequence number {sequence})")?;
         }
         Ok(())
     }
