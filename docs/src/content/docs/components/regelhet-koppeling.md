@@ -102,7 +102,7 @@ The server keeps each `jti` in memory until its `exp`, so a restart forgets them
 
 A question that verifies is then checked for a ground, from the regelwerken the asked server loaded itself:
 
-- **`antwoord`**: a policy in force on `rekendatum` binds an open term to `naam`, and that term names the asked cell as competent. The policy must also be the asking cell's own, or one the law gives the term to ([RFC-056](/rfcs/rfc-056)). The asking engine checks the same ground; the asked server does not rely on that. The ground is per answer, not per person: a cell with a ground may ask the answer about any `parameters`.
+- **`antwoord`**: a policy in force on `rekendatum` binds an open term to `naam`, and that term names the asked cell as competent. The policy must also be the asking cell's own, or one the law gives the term to ([RFC-046](/rfcs/rfc-046) §9). The asking engine checks the same ground; the asked server does not rely on that. The ground is per answer, not per person: a cell with a ground may ask the answer about any `parameters`.
 - **`vereist`**: some regelwerk in force today requires a fact of which the asking cell is the competent authority.
 - **`vastgelegd`**: every record asked after is one of the asking cell. A cell does not ask after another cell's records.
 - **`klok`**: any linked cell may ask, unless the asked server follows another clock itself. This keeps two servers from following each other in a circle.
@@ -135,7 +135,7 @@ A peer with a `grantHash` is not called directly. Every request to it goes to th
 
 ## Open points
 
-- **The server signs as its own cell.** A question always carries the server's cell as `iss`, also when another cell that runs locally asks, such as an external party the admin panel enters. For `vereist` and `vastgelegd` the cell on the other server is not asked: the server refuses rather than ask under the wrong name. An `antwoord` does not say who asks it, so it goes out under the server's own cell; the local engine's own ground check (RFC-056) is what stops a cell without a ground.
+- **The server signs as its own cell.** A question always carries the server's cell as `iss`, also when another cell that runs locally asks, such as an external party the admin panel enters. For `vereist` and `vastgelegd` the cell on the other server is not asked: the server refuses rather than ask under the wrong name. An `antwoord` does not say who asks it, so it goes out under the server's own cell; the local engine's own ground check (RFC-046 §9) is what stops a cell without a ground.
 - **Open work of the executor alone.** A server with cells elsewhere computes the open work of its own cell only. A cell elsewhere answers only the cell of the server that asks. Another cell that runs here, such as the court beside the municipality, therefore cannot learn what a cell elsewhere requires of it. The admin panel then gives its `open_work` as `null` and says that this server does not compute it.
 - **The ground check knows no `decides_for`.** The engine accepts a policy whose holder decides for the receiving cell; the asked server checks only the asking cell's own name.
 - **One authority, several cells.** An inspection service that works for several municipalities answers each from all its records, the open question of [RFC-061](/rfcs/rfc-061).

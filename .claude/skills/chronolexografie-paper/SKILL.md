@@ -71,12 +71,12 @@ regelrecht has no counterpart yet.
 | scriptorium | SB: the place from which a human writes and signs, as a combination of human, role and party | none; an entry names only its cell (`recording_actor`) |
 | castellum | SB: the one point where an organization can be addressed from outside; its cells belong to it | closest is the actor that keeps one or more cells (RFC-022 §2); no term of its own |
 | bijhoudingsmodel | SB: the form of what is recorded; a type of act is a name with its properties | what an article declares a record holds: its parameters, `produces`, `requires` |
-| chronolexoreductie, reductie | PP: reuse of facts later, inside the cell, into a lexostatus. SB: a mechanical derivation within one chronicle, or over several in the order of a repertorium | a rulework with `regulatory_layer: REDUCTIE` (RFC-048) |
+| chronolexoreductie, reductie | PP: reuse of facts later, inside the cell, into a lexostatus. SB: a mechanical derivation within one chronicle, or over several in the order of a repertorium | a rulework with `regulatory_layer: REDUCTIE` (RFC-046 §7) |
 | afspeellogica | SB: what describes how a question is answered by reduction: which types count, how they combine, which time counts, its parameters | a reduction, by `$id` and version |
 | gebruiksmodel | SB: the form of what a reduction yields | the outputs of a reduction |
 | tijdlijn | SB: a usage model with the state through time | none as such |
 | lexostatus | the legal state from the requested perspective, on the facts known in that cell | a named answer of a cell, listed under `answers` in `cel.yaml` |
-| chronolexosynthese, synthese | PP: combining several lexostatussen from several cells. SB: combining sources and judging which prevails | what the asking article of law or policy does with the answers (RFC-048 §4) |
+| chronolexosynthese, synthese | PP: combining several lexostatussen from several cells. SB: combining sources and judging which prevails | what the asking article of law or policy does with the answers (RFC-046 §9) |
 | repertorium | SB: a separately kept order over several chronicles, itself recorded in a chronicle | none |
 | chronolexosfeer | PP: the set of cells | `sphere`, the cells a cell knows (RFC-061) |
 | staatsboekhouding | SB: a shared, recognizable practice for what parties in the rule of law must keep | none |
@@ -393,11 +393,11 @@ frontmatter on 11 December 2026.
   following P1, while elements that arise together stay one decretogram (P4).
 - **Recording is an optional layer** in `packages/cel`, and a chronolexogram
   does not repeat the law (RFC-046, Proposed). The chronicle only grows (P13).
-  RFC-046 adds rules the paper does not have: one submission gets one decision,
-  and a decision is replaced at most once ("the Awb has no such rule, and this
-  RFC adds it"). The cell refuses a recording that breaks them. SB argues
-  against technical checks that stop a recording in advance (P21). A decision
-  is explained by taking it again.
+  The code still refuses a second decision on one submission and a second
+  replacement. RFC-046 §4 (revised December 2026) drops both and has the cell
+  refuse only on integrity, as SB asks (P21); a receipt is always recorded,
+  with what did not fit. Not built yet. A decision is explained by taking it
+  again.
 - **A decision cites rulework versions and its sources.**
   An entry keeps `law_versions`: each rulework version it ran and the
   reductions that answered it, with a hash. Beside it, `sources` cites each
@@ -419,19 +419,20 @@ frontmatter on 11 December 2026.
   page says the cell "falls short of the paper here" (P8). What bounds a
   chronicle and how a decision reads across two is undecided; SB's answers are
   P18 and P22.
-- **A reduction is rulework, and a cell declares its answers** (RFC-048,
-  Proposed). Declaring a catalogue is "a RegelRecht addition (RFC-022 §4.1). In
-  the paper a cell reduces when asked and declares nothing in advance." Only a
-  reduction reads a chronicle, and it never calls a reduction of another cell
-  (P9). The cell, not the asker, writes the reduction; SB puts that at the
-  asker (P19).
+- **A reduction is rulework, and a cell declares its answers** (built; RFC-046
+  §7, Proposed). Only a reduction reads a chronicle, and it never calls a
+  reduction of another cell (P9). In the code the cell, not the asker, writes
+  the reduction. RFC-046 §7 (revised December 2026) moves it to the asker, as
+  SB does (P19): published rulework of the asker, run in the keeper's cell,
+  with `answers` kept as a convenience. Not built yet.
 - **`EXECUTOGRAM` is wider than SB's executogram.** It records any fact an
   article requires (RFC-051) and the receipt of a copy (RFC-053). SB keeps
   executogram for fulfilment and calls a receipt an observogram (P16). The
-  entry names its cell, not the human, role and party behind it (P17).
-- **One question goes to one cell; the engine never merges answers** (RFC-048
-  §4). Synthesis happens in the asking article of law or policy (P11).
-- **Using another cell's answer needs a legal basis** (RFC-056, Proposed).
+  entry names its cell, not the human, role and party behind it (P17);
+  RFC-046 §5 asks for all three and a signature by the cell, not built yet.
+- **One question goes to one cell; the engine never merges answers** (RFC-046
+  §9). Synthesis happens in the asking article of law or policy (P11).
+- **Using another cell's answer needs a legal basis** (RFC-046 §9, Proposed).
   PP only says that parties use the information they need "en daar recht op
   hebben" (PP, *Chronolexografie: adequaat digitaal vastleggen van de
   rechtstoestand*). SB adds that whether someone may use a recording "hangt

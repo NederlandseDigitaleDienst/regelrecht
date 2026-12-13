@@ -54,7 +54,7 @@ open_terms:
       - name: CBR
 ```
 
-A cell is an organization that keeps its own chronicle and answers questions from it. A cell's answer reaches a term like this one through the policy of the deciding authority. That policy binds the term to the answer (`source.reduction`, [RFC-048](/rfcs/rfc-048)).
+A cell is an organization that keeps its own chronicle and answers questions from it. A cell's answer reaches a term like this one through the policy of the deciding authority. That policy binds the term to the answer (`source.reduction`, [RFC-046](/rfcs/rfc-046)).
 
 Wherever that binding runs, the engine asks the one cell in the call that the term names. It does not ask a cell that the term does not name. If the call holds more than one cell that the term names, the decision fails. The engine merges no answers, and which cell of a category answers is an [open question](/concepts/chronolexography/open-questions). For a term without `competent_authority`, the engine asks the cell of the authority that holds the policy. The article's own `competent_authority` plays no part in which cell the engine asks.
 
@@ -75,7 +75,7 @@ Art. 13a of the Leerplichtwet 1969 says that the head of the school grants the l
 
 The fictitious policy of Wilgendaal lets the college judge four medical criteria when there is no advice, for instance because it left out the examination. No law makes the GGD the judge of those criteria, and the terms name no authority. So the college gives those findings, as the holder of the policy.
 
-A cell gives findings only on the terms it answers. It refuses a finding on a term that another authority answers. [RFC-048](/rfcs/rfc-048) §2 sets out the rule.
+A cell gives findings only on the terms it answers. It refuses a finding on a term that another authority answers. [RFC-046](/rfcs/rfc-046) §8 sets out the rule.
 
 ## One law, several authorities
 
@@ -102,6 +102,6 @@ A policy that binds an open term to a cell's answer must name its holder this wa
 - [Notes and Annotations](./notes-and-annotations) - how note authority is derived from the competent authority
 - [RFC-002: Bevoegdheid](/rfcs/rfc-002) - full specification
 - [RFC-051: Facts and Competence](/rfcs/rfc-051) - competence on an open term and a fact
-- [RFC-048: Reduction and Synthesis](/rfcs/rfc-048) - binding a cell's answer, and asking the competent cell for it
+- [RFC-046: The Cell](/rfcs/rfc-046) - binding a cell's answer, and asking the competent cell for it
 - [Rules as Executed, section 4.3](/research/rules-as-executed#sec:whochooses) - the position paper on which authority chooses and publishes an encoding
 - [Rules as Executed, section 4.6](/research/rules-as-executed#sec:overrides) - the position paper on overrides and discretion
