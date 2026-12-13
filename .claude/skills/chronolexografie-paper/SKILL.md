@@ -305,15 +305,15 @@ afgeleid en vervolgens in de cel van de bijhouder uitgevoerd, uiteraard alleen
 als de aanvrager daar recht op heeft." (§5.5, p. 23) This is how SB answers PP's
 research question on Consumer Driven Contracts, which footnote 10 explains:
 the consumer of a service "legt [...] vast wat hij ervan verwacht en toetst de
-aanbieder zijn dienst aan het geheel van die verwachtingen" (p. 23). The writer publishes its types: "Wie schrijft,
-publiceert ook de structuurinformatie van de typen handelingen die hij
-vastlegt, zodat deze gebruikt kunnen worden om afspeellogica te ontwerpen."
-(§5.4 *Bijhoudingsmodel*, p. 22) and "Hij hoeft niet vooraf af te stemmen met
-iedereen die zijn vastleggingen ooit wil gebruiken." (§5.5, p. 24)
-Both sides come from the rules: "Als het goed is, volgen bijhoudingsmodel en
-afspeellogica daarom ook passend bij elkaar uit de wet." (§5.4, p. 22) The
-playback logic is itself "een regel uit de wet (of uitvoeringsbeleid)" (§5.5,
-p. 23).
+aanbieder zijn dienst aan het geheel van die verwachtingen" (p. 23).
+The writer publishes its types: "Wie schrijft, publiceert ook de
+structuurinformatie van de typen handelingen die hij vastlegt, zodat deze
+gebruikt kunnen worden om afspeellogica te ontwerpen." (§5.4
+*Bijhoudingsmodel*, p. 22) and "Hij hoeft niet vooraf af te stemmen met
+iedereen die zijn vastleggingen ooit wil gebruiken." (§5.5, p. 24) Both sides
+come from the rules: "Als het goed is, volgen bijhoudingsmodel en afspeellogica
+daarom ook passend bij elkaar uit de wet." (§5.4, p. 22) The playback logic is
+itself "een regel uit de wet (of uitvoeringsbeleid)" (§5.5, p. 23).
 
 **P20. A decision cites its sources up to a sequence number.**
 A decision can state "op welke gegevens het is gebaseerd: welke
@@ -332,12 +332,12 @@ nieuwe broninformatie gebaseerd is." (§5.6, p. 25)
 **P21. Source citation instead of refusal in advance.**
 "Chronolexografie kiest daarom in plaats van rigide controle op vastleggingen
 vooraf voor bronvermelding als borging." and "Maar wie bevoegd is iets vast te
-leggen, hoort daartoe zelf te kunnen besluiten." (§5.6, p. 26) Its sharpest
-sentence: "De techniek en praktijk van bijhouding, die in feite gereedschap
-zijn, zo inrichten dat vastleggen onmogelijk is, zou neerkomen op iemand die
-zichzelf weigert iets te doen wat hij wel wil." (§5.6, p. 26) A rule is checked
-by deriving, before by the one who decides and after by anyone. A
-contradiction calls for a new decision: "herstellen, de regels wijzigen of de
+leggen, hoort daartoe zelf te kunnen besluiten." (§5.6, p. 26) And: "De
+techniek en praktijk van bijhouding, die in feite gereedschap zijn, zo
+inrichten dat vastleggen onmogelijk is, zou neerkomen op iemand die zichzelf
+weigert iets te doen wat hij wel wil." (§5.6, p. 26) A rule is checked by
+deriving, before by the one who decides and after by anyone. A contradiction
+calls for a new decision: "herstellen, de regels wijzigen of de
 tegenstrijdigheid bewust laten bestaan." (§5.6, p. 26) SB adds that
 chronolexography can help warn in advance against a recording that would lead
 to an unclear situation. SB names no ground on which a cell refuses a
@@ -419,16 +419,19 @@ elke vastlegging een volgnummer en een vastleggingstijd krijgt en dat zij
 ondertekend is. Zo zijn een kroniek, een volgnummer en een onderdeel van een
 vastlegging aan te wijzen." (§5.2, p. 21) Figure 17 repeats it: "Volgnummer,
 vastleggingstijd en ondertekening krijgt elke vastlegging in de cel." (p. 23)
-The number, the time and the signature come from the cell, not from the one who
-writes. Beside these the cell guards access ("Hier is de cel-inrichting dus een
+The number and the time come from the cell. Figure 17 also lists the
+signature as "uit de cel", while the scriptorium is where a human "schrijft en
+ondertekent" (§5.3, p. 21; glossary, p. 40); who holds the key, SB does not
+say. Beside these the cell guards access ("Hier is de cel-inrichting dus een
 hulpmiddel om de toegang tot gegevens te bewaken", §5.5, p. 23); SB gives it no
 check on content.
 
 **P30. A recording may refer to an earlier one, also in another's chronicle.**
 "Elke vastlegging is van iemand. Een latere vastlegging kan verwijzen naar een
 eerdere, of naar een onderdeel daarvan, ook in andermans kroniek." (§3.2,
-p. 12) What a reference points at is a chronicle, a sequence number and a part
-of a recording (P29). Which part it touches need not be in the reference:
+p. 12) With a cell, a chronicle, a sequence number and a part of a recording
+can be pointed at (P29); SB does not say what a reference must contain. Which
+part it touches need not be in the reference:
 "Welk onderdeel de vermelding raakt, hoeft niet in een verwijzing te staan: dat
 bepaalt de afspeellogica bij het gebruik." (fig. 7, p. 12) In figure 13 "De
 pijlen zijn verwijzingen naar een eerdere vastlegging in een andere kroniek."
@@ -522,8 +525,8 @@ PP did not treat these at all. SB now does, in part:
   security model at all"). SB has the cell safeguard a signature on each
   recording (P29), requires that it shows a competent human (P17), and puts
   identity and access in building blocks of their own, for instance "met een
-  toegangskroniek" (§8.2, p. 38). It adds that a cell may record who requested
-  what, for supervision.
+  toegangskroniek" (§8.2, p. 38). It adds that who requested what can be
+  recorded, so that supervision is possible.
 
 SB opens new questions (§8.3, p. 39, in full in `reference.md`): whether all
 chronicles need one beginning, how cooperation grows bottom up, and how the
@@ -576,8 +579,9 @@ on 11 December 2026. The last part lists readings regelrecht settled on
   (P28). What bounds a chronicle and how a decision reads across two is
   undecided; SB's answers are P18 and P22.
 - **A reference to another cell names a cell and an id.** `received` holds
-  `from` (a cell) and `id`. SB lets a reference point at a chronicle, a
-  sequence number and a part of a recording (P29, P30).
+  `from` (a cell) and `id`, but no chronicle or sequence number. In SB a
+  chronicle, a sequence number and a part of a recording can be pointed at
+  (P29, P30).
 - **A reduction is rulework, and a cell declares its answers** (RFC-048,
   Proposed). Declaring a catalogue is "a RegelRecht addition (RFC-022 §4.1). In
   the paper a cell reduces when asked and declares nothing in advance." Only a
@@ -650,7 +654,7 @@ them. Until then a design follows them, and a departure says why.
 - **The playback logic is the asker's.** A reduction is rulework or policy of
   the asker, published in the corpus; the keeper publishes its types, and its
   cell runs a published reduction once the asker's legal basis is checked
-  (P19, p. 23). `answers` stays as a catalogue. A cell never runs code that an
+  (P19, p. 23). `answers` stays as a catalog. A cell never runs code that an
   asker sends along.
 - **Person, role and party are in the recording, and the cell signs.** Each
   recording names the specific person, the role and the party (P17). For a
@@ -658,8 +662,9 @@ them. Until then a design follows them, and a departure says why.
   with the article as its ground. The role is for now the access level
   (`Level` in `packages/regelhet/src/access.rs`); a role from rulework, such as
   a mandate, is issue #2261. The cell signs with its key and so vouches for that
-  datum (P29); a signature by the human follows when the identity building
-  block exists (§8.2, p. 38).
+  datum; that the cell's key signs is regelrecht's reading, since SB has the
+  human sign from the scriptorium as well (P29, P17). A signature by the human
+  follows when the identity building block exists (§8.2, p. 38).
 - **A party with a cell is asked through that cell.** One party asks the
   other's cell; the request and its receipt are recorded on both sides, and the
   asker cites the answer as a source (P20, P26). A receipt from a party without
@@ -691,7 +696,7 @@ then an RFC says so. The last rows point to where the papers are silent.
 | Does a record store a resulting state ("woont op") where it should store who did what? | P2, P3 |
 | Does a record fix which object it is about, or a state, when it is recorded, as an aggregate would? | P31 |
 | Does one record hold both the receipt of something and the decision on it? | P16 |
-| Can a receipt from outside be refused, so that it leaves no trace? It may be refused only on integrity. | P16; settled: refuse only on integrity |
+| Can a receipt from outside be refused for its content or form, so that it leaves no trace? | P16; settled: refuse only on integrity |
 | Does a rule allow only one decision on one receipt? | P16 |
 | Does a correction change or remove an existing record, or record a changed world as a correction? | P13, P15 |
 | Does a date in law serve as a time axis, rather than as content a reduction picks? | P14 |
@@ -701,7 +706,7 @@ then an RFC says so. The last rows point to where the papers are silent.
 | Does a type of record have optional fields, or a name from the sender's side? | P24 |
 | Does a cell combine answers from other cells into its own answer? | P11 |
 | Does a cell keep a copy of another cell's fact without recording when and from which version it took it? | P12 |
-| Does a reference to a recording in another chronicle leave out the chronicle or the sequence number? | P29, P30 |
+| Can a reference to a recording in another chronicle fail to identify that recording? | P29, P30 |
 | Does an exchange between two parties leave a recording on one side only? | P26, P32; settled: asked through that cell |
 | Does the answer to a question rely on facts the answering cell does not hold? | P10 |
 | Does a lexostatus come back without what it rests on? | P33 |

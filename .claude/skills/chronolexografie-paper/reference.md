@@ -198,24 +198,6 @@ regels en op de toegang, zoals RegelRecht en FSC voor burgers."
 > bijvoorbeeld een naamswijziging als latere vermelding bij de geboorteakte
 > aangetekend.
 
-### 4 Het vastleggen is zelf een menselijke handeling, and 4.2 Techniek is gereedschap (p. 18-19)
-
-> Wie vastlegt gebruikt techniek, maar de handeling blijft de zijne. Eén
-> gebeurtenis in de leefwereld leidt vaak tot meerdere vastleggingen, elk
-> vanuit een eigen perspectief.
-
-> Wie handelt en wie bijhoudt, is altijd een mens, regelmatig namens een
-> organisatie. Die mens gebruikt techniek, zoals pen, formulier of computer.
-> Ook wat hij met technische middelen doet, is zijn handeling. Zeggen dat “het
-> systeem” bijhoudt, is een antropomorfisering die verbergt wie er handelt.
-> “Het systeem heeft uw adres gewijzigd” is een fictie: er is altijd
-> aanwijsbaar wie dat heeft gedaan en op grond waarvan.
-
-> Verstuurt een organisatie in één verwerking honderdduizend aanslagen, dan
-> zijn dat, zo bezien, honderdduizend handelingen van wie die verwerking in
-> gang zette en ervoor instaat. Het maakt niet uit hoeveel systemen ervoor
-> gebruikt worden door die persoon.
-
 ### 3.3 Corrigeren, with footnote 6 (p. 12-13)
 
 > Klopte de vastlegging, maar bleek de wereld anders, dan is dat geen
@@ -301,6 +283,24 @@ Table 1 gives, per class, what the recorder vouches for and examples:
 > daarmee is de toeslag niet toegekend. Wil iemand dat de uitkomst gevolgen
 > heeft, dan neemt hij een besluit. En als dat besluit rechtsgeldig kan en moet
 > zijn, moet het kenbaar zijn en worden vastgelegd als zijn handeling.
+
+### 4 Het vastleggen is zelf een menselijke handeling, and 4.2 Techniek is gereedschap (p. 18-19)
+
+> Wie vastlegt gebruikt techniek, maar de handeling blijft de zijne. Eén
+> gebeurtenis in de leefwereld leidt vaak tot meerdere vastleggingen, elk
+> vanuit een eigen perspectief.
+
+> Wie handelt en wie bijhoudt, is altijd een mens, regelmatig namens een
+> organisatie. Die mens gebruikt techniek, zoals pen, formulier of computer.
+> Ook wat hij met technische middelen doet, is zijn handeling. Zeggen dat “het
+> systeem” bijhoudt, is een antropomorfisering die verbergt wie er handelt.
+> “Het systeem heeft uw adres gewijzigd” is een fictie: er is altijd
+> aanwijsbaar wie dat heeft gedaan en op grond waarvan.
+
+> Verstuurt een organisatie in één verwerking honderdduizend aanslagen, dan
+> zijn dat, zo bezien, honderdduizend handelingen van wie die verwerking in
+> gang zette en ervoor instaat. Het maakt niet uit hoeveel systemen ervoor
+> gebruikt worden door die persoon.
 
 ### 5.1 De kroniek (p. 20)
 
