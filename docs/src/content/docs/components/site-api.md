@@ -15,6 +15,8 @@ Every other value is neutralized before it goes into the Markdown table. Control
 
 A client may post 10 times per 10 minutes, whatever the posts hold. Across all clients, at most 100 signups an hour reach the chat. Only signups that pass the checks and are sent to the chat count toward that, including one the chat then refuses. Past either limit the answer is 429 with `Retry-After`. The client is the last entry of `X-Forwarded-For`, the one the platform's ingress appends; nginx passes the header on unchanged, so earlier entries a client writes itself do not count.
 
+An IPv6 client is its /64 network, because one subscriber holds all the addresses in it. An entry that is not an IP address puts the request in a bucket shared with every other request without a usable address. The server keeps counters for at most 10,000 clients at a time; a client beyond that shares one counter with the others that did not fit, so a flood of addresses cannot grow the memory.
+
 Without `SIGNUP_WEBHOOK_URL` a valid signup gets a 503, and a webhook that fails gives a 502. In both cases the form shows its error message, so nobody is thanked for a signup that went nowhere.
 
 The fixed-window counters come from `regelrecht_shared::rate_limit`, which the editor API also uses for its GitHub fetch budget.

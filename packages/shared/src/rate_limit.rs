@@ -4,7 +4,7 @@
 //! the signup form.
 //!
 //! [`FixedWindow`] is one counter. [`KeyedLimiter`] keeps one per key, such as
-//! a client address, and forgets the windows that have passed.
+//! a client address, for a bounded number of keys.
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -54,15 +54,26 @@ impl FixedWindow {
     }
 }
 
-/// How many keys a [`KeyedLimiter`] holds before it drops the expired ones.
-const PRUNE_AT: usize = 10_000;
+/// How many keys a [`KeyedLimiter`] holds at most.
+const MAX_KEYS: usize = 10_000;
 
-/// A [`FixedWindow`] per key. Memory stays bounded by the number of keys seen
-/// within one window: past [`PRUNE_AT`] keys the expired windows are dropped.
+/// A [`FixedWindow`] per key, for at most [`MAX_KEYS`] keys at a time.
+///
+/// A new key that finds the limiter full first drops the windows that have
+/// passed. When none have, it counts in one window shared by every key that
+/// did not fit, so a flood of fresh keys cannot grow the memory and gets one
+/// limit between them instead of one each.
 #[derive(Debug)]
 pub struct KeyedLimiter {
     limit: Limit,
-    windows: Mutex<HashMap<String, FixedWindow>>,
+    windows: Mutex<Windows>,
+}
+
+#[derive(Debug, Default)]
+struct Windows {
+    by_key: HashMap<String, FixedWindow>,
+    /// Counts the keys that found `by_key` full.
+    overflow: FixedWindow,
 }
 
 impl KeyedLimiter {
@@ -70,7 +81,7 @@ impl KeyedLimiter {
     pub fn new(limit: Limit) -> Self {
         Self {
             limit,
-            windows: Mutex::new(HashMap::new()),
+            windows: Mutex::new(Windows::default()),
         }
     }
 
@@ -78,7 +89,8 @@ impl KeyedLimiter {
     ///
     /// # Errors
     ///
-    /// When the window of `key` is full; see [`FixedWindow::take`].
+    /// When the window of `key` is full; see [`FixedWindow::take`]. For a key
+    /// that did not fit, when the shared window is full.
     pub fn take(&self, key: &str, now: Instant) -> Result<(), Duration> {
         // A poisoned lock only means another thread panicked mid-count; the
         // counters themselves are still usable.
@@ -86,10 +98,20 @@ impl KeyedLimiter {
             .windows
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if windows.len() >= PRUNE_AT {
-            windows.retain(|_, window| !window.is_over(now, self.limit));
+        if let Some(window) = windows.by_key.get_mut(key) {
+            return window.take(now, self.limit);
+        }
+        if windows.by_key.len() >= MAX_KEYS {
+            let limit = self.limit;
+            windows
+                .by_key
+                .retain(|_, window| !window.is_over(now, limit));
+        }
+        if windows.by_key.len() >= MAX_KEYS {
+            return windows.overflow.take(now, self.limit);
         }
         windows
+            .by_key
             .entry(key.to_string())
             .or_default()
             .take(now, self.limit)
@@ -133,20 +155,44 @@ mod tests {
         assert!(limiter.take("192.0.2.1", now).is_err());
     }
 
-    #[test]
-    fn expired_keys_are_dropped_once_the_map_is_full() {
-        let start = Instant::now();
-        let limiter = KeyedLimiter::new(TWO_PER_MINUTE);
-        for i in 0..PRUNE_AT {
-            assert!(limiter.take(&i.to_string(), start).is_ok());
-        }
-        let later = start + Duration::from_secs(61);
-        assert!(limiter.take("nieuw", later).is_ok());
-        let len = limiter
+    fn key_count(limiter: &KeyedLimiter) -> usize {
+        limiter
             .windows
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .len();
-        assert_eq!(len, 1);
+            .by_key
+            .len()
+    }
+
+    #[test]
+    fn expired_keys_are_dropped_once_the_limiter_is_full() {
+        let start = Instant::now();
+        let limiter = KeyedLimiter::new(TWO_PER_MINUTE);
+        for i in 0..MAX_KEYS {
+            assert!(limiter.take(&i.to_string(), start).is_ok());
+        }
+        let later = start + Duration::from_secs(61);
+        assert!(limiter.take("new", later).is_ok());
+        assert_eq!(key_count(&limiter), 1);
+    }
+
+    #[test]
+    fn keys_that_do_not_fit_share_one_window_and_add_no_memory() {
+        let now = Instant::now();
+        let limiter = KeyedLimiter::new(TWO_PER_MINUTE);
+        for i in 0..MAX_KEYS {
+            assert!(limiter.take(&i.to_string(), now).is_ok());
+        }
+        assert!(limiter.take("extra-1", now).is_ok());
+        assert!(limiter.take("extra-2", now).is_ok());
+        assert_eq!(
+            limiter.take("extra-3", now),
+            Err(Duration::from_secs(60)),
+            "the third key that did not fit shares the first two's window"
+        );
+        assert_eq!(key_count(&limiter), MAX_KEYS);
+        // A key that got its own window keeps it.
+        assert!(limiter.take("0", now).is_ok());
+        assert!(limiter.take("0", now).is_err());
     }
 }

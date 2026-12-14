@@ -177,6 +177,22 @@ async fn one_client_is_limited_even_when_it_forges_earlier_entries() {
 }
 
 #[tokio::test]
+async fn rotating_through_an_ipv6_network_does_not_escape_the_limit() {
+    let server = webhook(200).await;
+    let app = app(hook_url(&server));
+    let mut statuses = Vec::new();
+    for i in 0..11 {
+        let forwarded = format!("2001:db8:1:2::{i:x}");
+        statuses.push(post(&app, valid().to_string(), &forwarded).await);
+    }
+    assert!(
+        statuses[..10].iter().all(|s| *s == StatusCode::OK),
+        "{statuses:?}"
+    );
+    assert_eq!(statuses[10], StatusCode::TOO_MANY_REQUESTS);
+}
+
+#[tokio::test]
 async fn a_refused_client_is_told_when_to_come_back() {
     let server = webhook(200).await;
     let app = app(hook_url(&server));

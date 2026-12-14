@@ -14,6 +14,7 @@
 //! nowhere.
 
 use std::fmt;
+use std::net::{IpAddr, Ipv6Addr, SocketAddr};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -51,6 +52,9 @@ const GLOBAL: Limit = Limit {
     max: 100,
     window: Duration::from_secs(60 * 60),
 };
+
+/// The network part of an IPv6 address that counts as one client: a /64.
+const IPV6_CLIENT_MASK: u128 = !0 << 64;
 
 /// Inserted after `@`, `~`, `.` and `:` to break mentions and autolinks.
 const ZWSP: char = '\u{200B}';
@@ -345,14 +349,16 @@ pub(crate) fn compose_message(signup: &CheckedSignup) -> String {
     )
 }
 
-/// The client's address, as the proxies in front of this server saw it.
+/// The key the client is rate-limited on: its address as the proxies in front
+/// of this server saw it.
 ///
 /// A proxy appends the address it received the request from to
 /// `X-Forwarded-For`, so the entries at the end are the ones a client cannot
 /// forge. `trusted_hops` is the number of proxies that append; the nginx in
 /// front of this server passes the header on unchanged, so the platform's
-/// ingress is the only hop that appends. With fewer entries than that there is
-/// no address to trust, and `None` puts the request in one shared bucket.
+/// ingress is the only hop that appends. With fewer entries than that, or an
+/// entry that is not an address, there is nothing to trust, and `None` puts
+/// the request in one shared bucket. See [`address_key`] for the key itself.
 pub(crate) fn client_address(headers: &HeaderMap, trusted_hops: usize) -> Option<String> {
     let entries: Vec<&str> = headers
         .get_all("x-forwarded-for")
@@ -366,7 +372,28 @@ pub(crate) fn client_address(headers: &HeaderMap, trusted_hops: usize) -> Option
         return None;
     }
     let index = entries.len().checked_sub(trusted_hops)?;
-    entries.get(index).map(|entry| (*entry).to_string())
+    entries.get(index).copied().and_then(address_key)
+}
+
+/// The rate-limit key for one `X-Forwarded-For` entry, or `None` when it is
+/// not an IP address (with or without a port).
+///
+/// An IPv4 address is its own key. An IPv6 address counts as its /64: a
+/// provider hands a subscriber at least that much, so the 2^64 addresses in
+/// it are one client, not that many. Parsing also bounds the key: whatever
+/// else a header holds never becomes one.
+fn address_key(entry: &str) -> Option<String> {
+    let address = entry
+        .parse::<IpAddr>()
+        .or_else(|_| entry.parse::<SocketAddr>().map(|socket| socket.ip()))
+        .ok()?;
+    Some(match address.to_canonical() {
+        IpAddr::V4(v4) => v4.to_string(),
+        IpAddr::V6(v6) => {
+            let network = u128::from(v6) & IPV6_CLIENT_MASK;
+            format!("{}/64", Ipv6Addr::from(network))
+        }
+    })
 }
 
 /// A 429 that says when to come back.
@@ -726,6 +753,38 @@ mod tests {
         assert_eq!(client_address(&forwarded(" , "), 1), None);
         assert_eq!(client_address(&forwarded("203.0.113.9"), 2), None);
         assert_eq!(client_address(&forwarded("203.0.113.9"), 0), None);
+    }
+
+    #[test]
+    fn an_entry_that_is_not_an_address_is_no_client_address() {
+        assert_eq!(client_address(&forwarded("unknown"), 1), None);
+        assert_eq!(client_address(&forwarded("203.0.113.9.evil"), 1), None);
+        let long = "a".repeat(4000);
+        assert_eq!(client_address(&forwarded(&long), 1), None);
+    }
+
+    #[test]
+    fn an_address_with_a_port_is_the_address() {
+        let key = client_address(&forwarded("203.0.113.9:4711"), 1);
+        assert_eq!(key.as_deref(), Some("203.0.113.9"));
+        let key = client_address(&forwarded("[2001:db8::1]:4711"), 1);
+        assert_eq!(key.as_deref(), Some("2001:db8::/64"));
+    }
+
+    #[test]
+    fn ipv6_addresses_in_one_64_are_one_client() {
+        let one = client_address(&forwarded("2001:db8:1:2:aaaa::1"), 1);
+        let other = client_address(&forwarded("2001:db8:1:2:bbbb:cccc:dddd:eeee"), 1);
+        assert_eq!(one.as_deref(), Some("2001:db8:1:2::/64"));
+        assert_eq!(one, other);
+        let neighbour = client_address(&forwarded("2001:db8:1:3::1"), 1);
+        assert_ne!(one, neighbour);
+    }
+
+    #[test]
+    fn an_ipv4_mapped_address_is_the_ipv4_client() {
+        let key = client_address(&forwarded("::ffff:203.0.113.9"), 1);
+        assert_eq!(key.as_deref(), Some("203.0.113.9"));
     }
 
     #[test]
