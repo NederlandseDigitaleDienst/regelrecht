@@ -360,19 +360,22 @@ pub(crate) fn compose_message(signup: &CheckedSignup) -> String {
 /// entry that is not an address, there is nothing to trust, and `None` puts
 /// the request in one shared bucket. See [`address_key`] for the key itself.
 pub(crate) fn client_address(headers: &HeaderMap, trusted_hops: usize) -> Option<String> {
-    let entries: Vec<&str> = headers
-        .get_all("x-forwarded-for")
-        .iter()
-        .filter_map(|value| value.to_str().ok())
-        .flat_map(|value| value.split(','))
-        .map(str::trim)
-        .filter(|entry| !entry.is_empty())
-        .collect();
     if trusted_hops == 0 {
         return None;
     }
+    // Split on the bytes, not on text: nginx joins the header lines into one,
+    // so a client that writes bytes outside ASCII into its own entry would
+    // otherwise make the whole value unreadable, the ingress's entry with it.
+    let entries: Vec<&[u8]> = headers
+        .get_all("x-forwarded-for")
+        .iter()
+        .flat_map(|value| value.as_bytes().split(|byte| *byte == b','))
+        .map(<[u8]>::trim_ascii)
+        .filter(|entry| !entry.is_empty())
+        .collect();
     let index = entries.len().checked_sub(trusted_hops)?;
-    entries.get(index).copied().and_then(address_key)
+    let entry = std::str::from_utf8(entries.get(index)?).ok()?;
+    address_key(entry)
 }
 
 /// The rate-limit key for one `X-Forwarded-For` entry, or `None` when it is
@@ -753,6 +756,14 @@ mod tests {
         assert_eq!(client_address(&forwarded(" , "), 1), None);
         assert_eq!(client_address(&forwarded("203.0.113.9"), 2), None);
         assert_eq!(client_address(&forwarded("203.0.113.9"), 0), None);
+    }
+
+    #[test]
+    fn a_forged_entry_of_unreadable_bytes_does_not_hide_the_trusted_one() {
+        let mut headers = HeaderMap::new();
+        let value = HeaderValue::from_bytes(b"caf\xe9 \xff, 203.0.113.9").unwrap();
+        headers.insert("x-forwarded-for", value);
+        assert_eq!(client_address(&headers, 1).as_deref(), Some("203.0.113.9"));
     }
 
     #[test]
