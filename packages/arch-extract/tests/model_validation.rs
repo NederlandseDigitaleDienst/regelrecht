@@ -110,6 +110,7 @@ fn product_crates_present() {
         "poc-portal",
         "poc-wetsgeschiedenis",
         "shared",
+        "site-api",
         "tui",
         "regelhet",
     ]
