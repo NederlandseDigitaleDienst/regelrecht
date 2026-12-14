@@ -159,6 +159,12 @@ What to check after a change is easiest on a preview (label the PR `deploy:previ
 
 The demo needs no secrets to run. With `DEMO_WHY_PASSWORD` and `CLAUDE_CODE_OAUTH_TOKEN` set on the `demo` component, the container also starts the backend of the "why" explanation next to nginx; see [Demo](/components/demo). Without them the button does not appear. Its build takes longer than the other frontends because of the Rust-to-WASM step. The `wasm-builder` stage pins the Rust image to the version in `rust-toolchain.toml` (a pre-commit test, `script/dockerfile-consistency.test.mjs`, fails when the two drift) and pins `wasm-bindgen-cli` to the version in `packages/Cargo.lock`; the build itself fails loudly when that second pair diverges.
 
+## The signup form
+
+The docs image runs two processes: nginx, which serves the site, and the [site-api](/components/site-api), which answers the signup form on `/api/aanmelden`. nginx proxies that one path to the site-api on `127.0.0.1:7402`. `docs/start.sh` starts both under tini and exits as soon as either ends, so the platform restarts the container rather than keep one whose form fails while `/health` answers.
+
+The webhook address is set as `SIGNUP_WEBHOOK_URL` on the ZAD component `docs`; the [site-api configuration](/components/site-api#configuration) lists it with the other variables. A preview copies the environment of production when it is created, so a preview made before the variable was set answers 503 on a signup, as any deployment without it does.
+
 ## ZAD CLI
 
 Use [`zad-cli`](https://github.com/RijksICTGilde/zad-cli) to manage deployments directly:

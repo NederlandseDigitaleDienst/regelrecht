@@ -41,7 +41,7 @@ RUN set -eu; \
 # Trim workspace members to engine + law-model + shared. When adding a new
 # workspace member that this image does NOT build, add it here as well.
 RUN grep -qE '^members = \[$' Cargo.toml && \
-    sed -i '/"admin"/d; /"arch-extract"/d; /"cel"/d; /"auth"/d; /"corpus"/d; /"editor-api"/d; /"github"/d; /"harvester"/d; /"pipeline"/d; /"poc-napp"/d; /"poc-portal"/d; /"poc-chronolexografie"/d; /"regelhet"/d; /"poc-wetsgeschiedenis"/d; /"tui"/d' Cargo.toml
+    sed -i '/"admin"/d; /"arch-extract"/d; /"cel"/d; /"auth"/d; /"corpus"/d; /"editor-api"/d; /"github"/d; /"harvester"/d; /"pipeline"/d; /"poc-napp"/d; /"poc-portal"/d; /"poc-chronolexografie"/d; /"regelhet"/d; /"poc-wetsgeschiedenis"/d; /"site-api"/d; /"tui"/d' Cargo.toml
 COPY packages/engine/ engine/
 COPY packages/law-model/ law-model/
 COPY packages/shared/ shared/
@@ -88,10 +88,36 @@ RUN LANDING_REPO_ROOT=/ LANDING_DOCS_ROOT=/app /script/landing-laws.sh
 RUN npx playwright install --with-deps chromium
 RUN npm run build
 
+# Stage 1b: the site-api, the small backend that runs next to nginx and
+# answers the signup form (packages/site-api). A static musl binary, so the
+# runtime image needs no Rust toolchain or libraries for it. The workspace is
+# trimmed to the crate and the shared crate it uses; when adding a workspace
+# member, add it to this list as well.
+FROM rust:1.96-alpine@sha256:a41f7740f8b45d45795624eec13a8b42263cc700f19f7e4e86e04d3dda08a479 AS site-api-builder
+RUN apk add --no-cache musl-dev
+WORKDIR /build
+COPY packages/Cargo.lock packages/Cargo.toml ./
+RUN grep -qE '^members = \[$' Cargo.toml && \
+    sed -i '/"admin"/d; /"arch-extract"/d; /"auth"/d; /"cel"/d; /"corpus"/d; /"editor-api"/d; /"engine"/d; /"github"/d; /"harvester"/d; /"law-model"/d; /"pipeline"/d; /"poc-chronolexografie"/d; /"poc-napp"/d; /"poc-portal"/d; /"poc-wetsgeschiedenis"/d; /"regelhet"/d; /"tui"/d' Cargo.toml
+COPY packages/shared/ shared/
+COPY packages/site-api/ site-api/
+RUN cargo build --release -p regelrecht-site-api
+
 # Stage 2: Production (unprivileged nginx for Kubernetes/OpenShift)
 FROM nginx/nginx-unprivileged:1.30.7-alpine@sha256:0c53a1f2890c3526bfd201440f0fd3970e5b78f80630f58284aad0d34b5ec7bd
+# tini as PID 1: it reaps, and with -g passes a stop signal to nginx and the
+# site-api alike. ca-certificates: the site-api posts to the chat over HTTPS.
+USER root
+RUN apk add --no-cache tini ca-certificates
+COPY --from=site-api-builder /build/target/release/regelrecht-site-api /usr/local/bin/regelrecht-site-api
+COPY --chmod=0755 docs/start.sh /usr/local/bin/start-docs
+USER 101
 COPY docs/nginx.conf /etc/nginx/conf.d/default.conf
 COPY deploy/nginx/security-headers.conf /etc/nginx/security-headers.conf
 COPY --from=builder /app/dist /usr/share/nginx/html
 EXPOSE 8000
-CMD ["nginx", "-g", "daemon off;"]
+# SIGTERM, not the SIGQUIT of the nginx image: start.sh stops both processes
+# on it, and the site-api ends on SIGTERM by default.
+STOPSIGNAL SIGTERM
+ENTRYPOINT ["/sbin/tini", "-g", "--"]
+CMD ["start-docs"]

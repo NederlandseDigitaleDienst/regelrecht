@@ -2,6 +2,7 @@
 pub mod dates;
 #[cfg(feature = "postgres")]
 pub mod postgres;
+pub mod rate_limit;
 pub mod regulatory_layer;
 pub mod schema_version;
 #[cfg(feature = "telemetry")]

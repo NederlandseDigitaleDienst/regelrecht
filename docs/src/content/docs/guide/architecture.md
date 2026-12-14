@@ -89,6 +89,7 @@ regelrecht/
 │   ├── github/           # GitHub REST client
 │   ├── frontend-shared/  # Code shared by the Vue frontends
 │   ├── poc-portal/       # Password-gated portal for the PoCs
+│   ├── site-api/         # Backend of the website's signup form, next to nginx in the docs image
 │   ├── poc-napp/         # Backend of the napp PoC
 │   ├── poc-chronolexografie/ # The chronolexography PoC: the cell as an app per case, as WASM, with its frontend in frontend/
 │   ├── regelhet/         # Server that runs one legal process on the cells, for many users

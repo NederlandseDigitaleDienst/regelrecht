@@ -4416,6 +4416,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "regelrecht-site-api"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "http-body-util",
+ "pretty_assertions",
+ "regelrecht-shared",
+ "reqwest 0.13.2",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tower",
+ "tracing",
+ "wiremock",
+]
+
+[[package]]
 name = "regelrecht-tui"
 version = "0.1.0"
 dependencies = [
