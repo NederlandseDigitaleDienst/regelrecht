@@ -56,7 +56,8 @@ const GLOBAL: Limit = Limit {
 /// The network part of an IPv6 address that counts as one client: a /64.
 const IPV6_CLIENT_MASK: u128 = !0 << 64;
 
-/// Inserted after `@`, `~`, `.` and `:` to break mentions, autolinks and emoji.
+/// Inserted after `@`, `~`, `.` and `:` to break mentions, autolinks and emoji
+/// names.
 const ZWSP: char = '\u{200B}';
 
 /// The signup endpoint's configuration and counters, shared by all requests.
@@ -292,15 +293,16 @@ fn is_breaking(c: char) -> bool {
 /// there as it was typed.
 ///
 /// Breaking characters ([`is_breaking`]) and runs of whitespace become one
-/// space, so a value cannot start a new row, line or block; a heading, list
-/// or quote can then not begin either. Only characters that do something
-/// inside a cell are changed, each in a way both Mattermost renderers undo
+/// space, so a value cannot start a new row, line or block; nor can a heading,
+/// list or quote begin. Only characters that do something inside a cell are
+/// changed, each in a way both Mattermost renderers undo
 /// (the web app's marked, the mobile app's commonmark):
 ///
 /// - `\`, `` ` ``, `*`, `_`, `~`, `[` and `]` get a backslash: no code span,
 ///   emphasis, strikethrough or link. Both renderers drop that backslash.
-///   Marked does not drop one before other punctuation, so a comma or an
-///   apostrophe is left alone.
+///   Marked drops a backslash only before the GFM escape set, so one before
+///   a comma or an apostrophe would show; the rest of that set does nothing
+///   inside a cell. Other punctuation is therefore left alone.
 /// - `|` becomes `&#124;`: the table is split on the raw line, so the entity
 ///   cannot end the cell, and it still shows as a pipe.
 /// - `<`, `>` and `&` become entities: no HTML or autolink in angle brackets,
@@ -309,7 +311,8 @@ fn is_breaking(c: char) -> bool {
 /// - A zero-width space after `@` and `~` stops mentions (`@channel`, `@all`)
 ///   and channel links, which the chat server matches on the raw text; one
 ///   after `.` and `:` stops autolinks (`www.x`, `https://x`) and emoji
-///   (`:smile:`).
+///   names (`:smile:`). An emoticon such as `;)` still shows as an emoji,
+///   which is harmless.
 pub(crate) fn neutralize(value: &str) -> String {
     let mut out = String::with_capacity(value.len() * 2);
     let mut space = false;

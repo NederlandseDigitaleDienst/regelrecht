@@ -11,7 +11,11 @@ The form posts JSON to `/api/aanmelden` on the site's own host, and nginx passes
 
 The browser sends values, and the server writes the message. The body is JSON of at most 4 KB with only the fields of the form: `naam`, `email`, `organisatie`, `functie`, `bijdragen` (`Ja` or `Nee`) and the hidden honeypot `_honey`. Each has a maximum length, and any other key is refused with 400. An address must be one the chat can show verbatim in a code span, so a backtick, a pipe or whitespace in it is refused.
 
-Every other value is neutralized before it goes into the Markdown table, and should still read as typed in the channel. Control characters and invisible format characters become a space, so a value stays on its row. A backslash goes before ``\``, `` ` ``, `*`, `_`, `~`, `[` and `]`, which both Mattermost renderers remove again. Other punctuation keeps no backslash, because the web app would show it: a name like `van 't Hof, Jansen-de Vries` arrives unchanged. A pipe becomes `&#124;`, and `<`, `>`, `&` and `$` become entities too, so they cannot end the cell, form HTML or start inline LaTeX. A zero-width space after `@`, `~`, `.` and `:` stops mentions such as `@channel`, channel links, emoji and autolinks.
+Every other value is neutralized before it goes into the Markdown table, and should still read as typed in the channel. Control characters and invisible format characters become a space, so a value stays on its row.
+
+A backslash goes before ``\``, `` ` ``, `*`, `_`, `~`, `[` and `]`, which the web and mobile apps both remove again. The web app removes a backslash only before a fixed set of characters, so one before a comma or an apostrophe would show, and the rest of that set does nothing inside a table cell. A pipe becomes `&#124;`, and `<`, `>`, `&` and `$` become entities as well, so they cannot end the cell, form HTML or start inline LaTeX. Apart from these, punctuation is left alone, and a name like `van 't Hof, Jansen-de Vries` arrives unchanged.
+
+A zero-width space after `@`, `~`, `.` and `:` stops mentions such as `@channel`, channel links, emoji names such as `:smile:` and autolinks. An emoticon such as `;)` still shows as an emoji.
 
 A filled honeypot gets a 200 and goes nowhere.
 
