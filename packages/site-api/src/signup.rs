@@ -349,11 +349,10 @@ pub(crate) fn compose_message(signup: &CheckedSignup) -> String {
 ///
 /// A proxy appends the address it received the request from to
 /// `X-Forwarded-For`, so the entries at the end are the ones a client cannot
-/// forge. `trusted_hops` is the number of proxies that append; the docs
-/// site's nginx passes the header on unchanged, so a request through it
-/// counts the same hops as one straight to the editor. With fewer entries
-/// than that there is no address to trust, and `None` puts the request in one
-/// shared bucket.
+/// forge. `trusted_hops` is the number of proxies that append; the nginx in
+/// front of this server passes the header on unchanged, so the platform's
+/// ingress is the only hop that appends. With fewer entries than that there is
+/// no address to trust, and `None` puts the request in one shared bucket.
 pub(crate) fn client_address(headers: &HeaderMap, trusted_hops: usize) -> Option<String> {
     let entries: Vec<&str> = headers
         .get_all("x-forwarded-for")

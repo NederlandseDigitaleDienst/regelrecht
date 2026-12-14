@@ -163,7 +163,7 @@ The demo needs no secrets to run. With `DEMO_WHY_PASSWORD` and `CLAUDE_CODE_OAUT
 
 The docs image runs two processes: nginx, which serves the site, and the [site-api](/components/site-api), which answers the signup form on `/api/aanmelden`. nginx proxies that one path to the site-api on `127.0.0.1:7402`. `docs/start.sh` starts both under tini and exits as soon as either ends, so the platform restarts the container rather than keep one whose form fails while `/health` answers.
 
-The address of the Mattermost webhook that receives the signups is set as `SIGNUP_WEBHOOK_URL` on the ZAD component `docs`. It is a secret and appears nowhere in the repository or the page. Without it the form answers 503 and shows its error message. A preview copies the environment of production when it is created, so a preview made before the variable was set answers 503 on a signup too.
+The webhook address is set as `SIGNUP_WEBHOOK_URL` on the ZAD component `docs`; the [site-api configuration](/components/site-api#configuration) lists it with the other variables. A preview copies the environment of production when it is created, so a preview made before the variable was set answers 503 on a signup, as any deployment without it does.
 
 ## ZAD CLI
 

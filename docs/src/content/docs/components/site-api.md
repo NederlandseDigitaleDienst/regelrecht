@@ -13,7 +13,7 @@ The browser sends values, and the server writes the message. The body is JSON of
 
 Every other value is neutralized before it goes into the Markdown table. Control characters and invisible format characters become a space, and ASCII punctuation is escaped. A zero-width space after `@`, `~`, `.` and `:` stops mentions such as `@channel`, and keeps the chat from turning text into links. A filled honeypot gets a 200 and goes nowhere.
 
-A client may post 10 times per 10 minutes, whatever the posts hold. Across all clients, at most 100 signups an hour reach the chat. Refused posts and posts caught by the honeypot do not count toward that. Past either limit the answer is 429 with `Retry-After`. The client is the last entry of `X-Forwarded-For`, the one the platform's ingress appends; nginx passes the header on unchanged, so earlier entries a client writes itself do not count.
+A client may post 10 times per 10 minutes, whatever the posts hold. Across all clients, at most 100 signups an hour reach the chat. Only signups that pass the checks and are sent to the chat count toward that, including one the chat then refuses. Past either limit the answer is 429 with `Retry-After`. The client is the last entry of `X-Forwarded-For`, the one the platform's ingress appends; nginx passes the header on unchanged, so earlier entries a client writes itself do not count.
 
 Without `SIGNUP_WEBHOOK_URL` a valid signup gets a 503, and a webhook that fails gives a 502. In both cases the form shows its error message, so nobody is thanked for a signup that went nowhere.
 
@@ -26,7 +26,7 @@ Set on the ZAD component `docs`.
 | Variable | Default | Purpose |
 |----------|---------|---------|
 | `SIGNUP_WEBHOOK_URL` | none | Mattermost incoming webhook that receives the signups. A secret: set it in ZAD, never in the repository. Without it `/api/aanmelden` answers 503. |
-| `SIGNUP_TRUSTED_HOPS` | `1` | How many proxies append to `X-Forwarded-For` in front of the site; the client address is the entry that many from the end |
+| `SIGNUP_TRUSTED_HOPS` | `1` | How many proxies append to `X-Forwarded-For` in front of the site; the client address is the entry that many from the end. |
 | `SITE_API_PORT` | `7402` | Port on localhost; `docs/nginx.conf` proxies to 7402 |
 | `RUST_LOG` | `info` | Log filter |
 
