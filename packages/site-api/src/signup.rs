@@ -56,7 +56,8 @@ const GLOBAL: Limit = Limit {
 /// The network part of an IPv6 address that counts as one client: a /64.
 const IPV6_CLIENT_MASK: u128 = !0 << 64;
 
-/// Inserted after `@`, `~`, `.` and `:` to break mentions and autolinks.
+/// Inserted after `@`, `~`, `.` and `:` to break mentions, autolinks and emoji
+/// names.
 const ZWSP: char = '\u{200B}';
 
 /// The signup endpoint's configuration and counters, shared by all requests.
@@ -288,15 +289,30 @@ fn is_breaking(c: char) -> bool {
         )
 }
 
-/// A value made safe for one cell of a Mattermost Markdown table.
+/// A value made safe for one cell of a Mattermost Markdown table, and shown
+/// there as it was typed.
 ///
 /// Breaking characters ([`is_breaking`]) and runs of whitespace become one
-/// space, so a value cannot start a new row, line or block. Every ASCII
-/// punctuation character is backslash-escaped, the CommonMark rule, which
-/// covers `|`, links, emphasis, headings and HTML. A zero-width space after
-/// `@` and `~` stops mentions (`@channel`, `@all`) and channel links, which
-/// the chat server matches on the raw text; one after `.` and `:` stops the
-/// autolinker from turning `www.x` or `https://x` into a link.
+/// space, so a value cannot start a new row, line or block; nor can a heading,
+/// list or quote begin. Only characters that do something inside a cell are
+/// changed, each in a way both Mattermost renderers undo
+/// (the web app's marked, the mobile app's commonmark):
+///
+/// - `\`, `` ` ``, `*`, `_`, `~`, `[` and `]` get a backslash: no code span,
+///   emphasis, strikethrough or link. Both renderers drop that backslash.
+///   Marked drops a backslash only before the GFM escape set, so one before
+///   a comma or an apostrophe would show; the rest of that set does nothing
+///   inside a cell. Other punctuation is therefore left alone.
+/// - `|` becomes `&#124;`: the table is split on the raw line, so the entity
+///   cannot end the cell, and it still shows as a pipe.
+/// - `<`, `>` and `&` become entities: no HTML or autolink in angle brackets,
+///   and an entity typed in the form shows as typed.
+/// - `$` becomes `&#36;`, so no inline LaTeX.
+/// - A zero-width space after `@` and `~` stops mentions (`@channel`, `@all`)
+///   and channel links, which the chat server matches on the raw text; one
+///   after `.` and `:` stops autolinks (`www.x`, `https://x`) and emoji
+///   names (`:smile:`). An emoticon such as `;)` still shows as an emoji,
+///   which is harmless.
 pub(crate) fn neutralize(value: &str) -> String {
     let mut out = String::with_capacity(value.len() * 2);
     let mut space = false;
@@ -309,10 +325,18 @@ pub(crate) fn neutralize(value: &str) -> String {
             out.push(' ');
             space = false;
         }
-        if c.is_ascii_punctuation() {
-            out.push('\\');
+        match c {
+            '|' => out.push_str("&#124;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '&' => out.push_str("&amp;"),
+            '$' => out.push_str("&#36;"),
+            '\\' | '`' | '*' | '_' | '~' | '[' | ']' => {
+                out.push('\\');
+                out.push(c);
+            }
+            _ => out.push(c),
         }
-        out.push(c);
         if matches!(c, '@' | '~' | '.' | ':') {
             out.push(ZWSP);
         }
@@ -529,8 +553,29 @@ mod tests {
     }
 
     #[test]
-    fn every_pipe_is_escaped() {
-        assert_eq!(neutralize("a | b|c"), "a \\| b\\|c");
+    fn every_pipe_becomes_an_entity() {
+        assert_eq!(neutralize("a | b|c"), "a &#124; b&#124;c");
+    }
+
+    #[test]
+    fn an_ordinary_name_comes_through_unchanged() {
+        for name in [
+            "van 't Hof, Jansen-de Vries",
+            "Jan \"de Rooij\" (BZK); afdeling 3/4? 100% #ja!",
+        ] {
+            assert_eq!(neutralize(name), name);
+        }
+    }
+
+    #[test]
+    fn an_entity_in_the_input_shows_as_typed() {
+        assert_eq!(neutralize("&#64;channel"), "&amp;#64;channel");
+        assert_eq!(neutralize("<b>"), "&lt;b&gt;");
+    }
+
+    #[test]
+    fn dollars_do_not_start_inline_latex() {
+        assert_eq!(neutralize("$x$"), "&#36;x&#36;");
     }
 
     #[test]
@@ -545,19 +590,21 @@ mod tests {
     #[test]
     fn a_zero_width_space_in_the_input_does_not_undo_the_break() {
         let out = neutralize(&format!("@{ZWSP}channel"));
-        assert_eq!(out, format!("\\@{ZWSP} channel"));
+        assert_eq!(out, format!("@{ZWSP} channel"));
     }
 
     #[test]
     fn no_link_image_emphasis_or_html_survives() {
-        let out = neutralize("[klik](https://example.org) ![x](y) **vet** _schuin_ <b>");
+        let out =
+            neutralize("[klik](https://example.org) ![x](y) **vet** _schuin_ ~~weg~~ `code` <b>");
         let mut previous = ' ';
         for c in out.chars() {
-            if "[]()!*_<>".contains(c) {
+            if "[]*_~`".contains(c) {
                 assert_eq!(previous, '\\', "unescaped {c} in {out}");
             }
             previous = c;
         }
+        assert!(!out.contains(['<', '>']), "{out}");
     }
 
     #[test]
@@ -717,12 +764,8 @@ mod tests {
         let message = compose_message(&signup);
         assert_eq!(message.lines().count(), 8);
         let naam_row = message.lines().nth(3).unwrap();
-        // The row's own two separators plus the outer ones: no others unescaped.
-        let bare_pipes = naam_row
-            .char_indices()
-            .filter(|&(i, c)| c == '|' && (i == 0 || !naam_row[..i].ends_with('\\')))
-            .count();
-        assert_eq!(bare_pipes, 3, "{naam_row}");
+        // The row's own separators, and no pipe from the value.
+        assert_eq!(naam_row.matches('|').count(), 3, "{naam_row}");
         assert!(!message.contains("@channel"));
         assert!(!message.contains("://"));
     }
