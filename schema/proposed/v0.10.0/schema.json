@@ -435,7 +435,7 @@
                   },
                   "minItems": 1,
                   "uniqueItems": true,
-                  "description": "Since v0.10.0 (RFC-062): fields of the kind this stage `records` whose value is the day the cell records the stage, such as `bekendmaking_datum` at BEKENDMAKING. A field not listed comes from an output of the article or a hook at this stage. Only with `records`; every name must be a date field of that kind, which the loader checks."
+                  "description": "Since v0.10.0 (RFC-062): fields of the kind this stage `records` whose value is the day the cell records the stage, such as `bekendmaking_datum` at BEKENDMAKING. A field not listed comes from a non-nullable output of the article or of a hook at this stage. Only with `records`; every name must be a date field of that kind, which the loader checks."
                 },
                 "requires": {
                   "type": "array",
@@ -1425,7 +1425,7 @@
                       "$ref": "#/definitions/variableReference"
                     }
                   ],
-                  "description": "The article whose decision this input takes: `<regulation>#<article>`, or a `$`-reference to a value that holds one, such as the `basis` of a `decision` value, or that is a `decision` value itself. A `decision` value is called anew: the engine runs its `basis` with its own `fields` as parameters and its own `findings`. Without `output` the engine runs the decision item of that article at stage BESLUIT, and the input is a `decision` value `{basis, fields, findings, outputs}`. With `output`, the input is that one output of the decision item. The article is the one in force on the calculation date; one that is not in force, or that takes no decision, is an error at run time. The parameters are the `fields` of a `decision` value, then those of `parameters_from`, with `parameters` on top; a name the article does not declare is dropped, and the trace names it, unless it is the id of an open term the article leaves to an authority per case (`decided_per_case_by`): that is the finding for this case, kept under `findings`, not `fields`. A finding the caller of the engine gives for the execution, apart from the parameters, wins over one the call passes, and an implementation of the term still wins over both (RFC-047). It stands apart from `regulation`, `decisions` and `endpoint`."
+                  "description": "The article whose decision this input takes: `<regulation>#<article>`, or a `$`-reference to a value that holds one, such as the `basis` of a `decision` value, or that is a `decision` value itself. A `decision` value is called anew: the engine runs its `basis` with its own `fields` as parameters and its own `findings`. Without `output` the engine runs the decision item of that article outside a procedure, so no hook fires (RFC-062), and the input is a `decision` value `{basis, fields, findings, outputs}`. With `output`, the input is that one output of the decision item. The article is the one in force on the calculation date; one that is not in force, or that takes no decision, is an error at run time. The parameters are the `fields` of a `decision` value, then those of `parameters_from`, with `parameters` on top; a name the article does not declare is dropped, and the trace names it, unless it is the id of an open term the article leaves to an authority per case (`decided_per_case_by`): that is the finding for this case, kept under `findings`, not `fields`. A finding the caller of the engine gives for the execution, apart from the parameters, wins over one the call passes, and an implementation of the term still wins over both (RFC-047). It stands apart from `regulation`, `decisions` and `endpoint`."
                 },
                 "parameters_from": {
                   "type": "array",
@@ -3660,7 +3660,7 @@
                     "not": {
                       "pattern": " lid [0-9]"
                     },
-                    "description": "The article the record rests on (its `basis`), as `<regulation>#<article>`. When the article produces or requires more than one kind of record, a third segment names the kind: a submission kind, a legal character or `EXECUTOGRAM`, such as `test_chronicle_effects#1#BESCHIKKING` for the decision of an article that also establishes an application. Without it the article must give one kind of record; with it, the kind must be one the article gives. A step on an article that requires a fact applies to the instances of that fact. Since v0.8.18 the third segment may instead be the name of a fact the article requires, in lower case, such as `test_chronicle_corrections#4#plaats_gehuurd`: the step applies to the instances of that fact alone, and `$record` reads the fields of that fact. An article that requires more than one fact has a step per fact, each by its name; without a name, or with `EXECUTOGRAM`, it cannot have a step. Since v0.8.16 the loader checks this when the reduction loads, against the newest version it holds of that law, and the engine again when it plays the projection, against the version in force on the calculation date.",
+                    "description": "The article the record rests on (its `basis`), as `<regulation>#<article>`. When the article produces or requires more than one kind of record, a third segment names the kind: a kind of record or `EXECUTOGRAM`, such as `test_chronicle_effects#1#BESCHIKKING` for the decision of an article that also establishes an application. Without it the article must give one kind of record; with it, the kind must be one the article gives. A step on an article that requires a fact applies to the instances of that fact. Since v0.8.18 the third segment may instead be the name of a fact the article requires, in lower case, such as `test_chronicle_corrections#4#plaats_gehuurd`: the step applies to the instances of that fact alone, and `$record` reads the fields of that fact. An article that requires more than one fact has a step per fact, each by its name; without a name, or with `EXECUTOGRAM`, it cannot have a step. Since v0.8.16 the loader checks this when the reduction loads, against the newest version it holds of that law, and the engine again when it plays the projection, against the version in force on the calculation date.",
                     "examples": [
                       "test_chronicle_effects#3",
                       "test_chronicle_effects#1#BESCHIKKING",
@@ -3982,7 +3982,6 @@
             "properties": {
               "kind": {
                 "type": "string",
-                "pattern": "^[A-Z][A-Z0-9_]*$",
                 "description": "The name of the kind, such as BESCHIKKING (Awb 1:3) or BEKENDMAKING (Awb 3:41)."
               },
               "fields": {
@@ -4014,7 +4013,7 @@
                     }
                   }
                 },
-                "description": "The fields every record of this kind carries. A declared field is required: a type of act has no optional properties (RFC-062). The loader checks that each stage that records the kind can fill every field, from the clock (`from_clock`) or from an output of the article or a hook at that stage."
+                "description": "The fields every record of this kind carries. A declared field is required: a type of act has no optional properties (RFC-062). The loader checks that each stage that records the kind can fill every field, from the clock (`from_clock`) or from a non-nullable output of the article or of a hook at that stage."
               }
             }
           },
@@ -4050,7 +4049,6 @@
               },
               "variant": {
                 "type": "string",
-                "pattern": "^[A-Z][A-Z0-9_]*$",
                 "description": "The name of the variant, such as BELEIDSREGEL (Awb 1:3 lid 4) or AANSLAG (AWR article 11)."
               }
             }
@@ -4160,11 +4158,11 @@
       "properties": {
         "type": {
           "type": "string",
-          "description": "Since v0.10.0 a string (RFC-062): the kind of this item, such as AANVRAAG or BESCHIKKING, a kind a loaded rulework declares. What the item is to the engine follows from what it holds: an item with `requests` asks for a decision, an item with `outputs` is what the deciding body records. An article lists at most one item of each kind (RFC-047)."
+          "description": "Since v0.10.0 a string (RFC-062): the kind of this item, such as AANVRAAG or BESCHIKKING, a kind a loaded rulework declares. What the item is to the engine follows from what it holds: an item with `requests` asks for a decision, an item without `requests` is what the deciding body records. An article lists at most one item of each kind (RFC-047)."
         },
         "requests": {
           "$ref": "#/definitions/articleReference",
-          "description": "Only on a submission: the article whose decision it asks for, as `<regulation>#<article>`, also when that is this article (Awb 1:3 lid 3, Awb 4:2 lid 1 onder c). The target is that article's decision: the item with `outputs` in the list form, or the article itself in the object form with a `record`. The loader checks a target in the same law; a target in another law is checked when it is used (RFC-047)."
+          "description": "Only on a submission: the article whose decision it asks for, as `<regulation>#<article>`, also when that is this article (Awb 1:3 lid 3, Awb 4:2 lid 1 onder c). The target is that article's decision: the item without `requests` in the list form, or the article itself in the object form with a `record`. The loader checks a target in the same law; a target in another law is checked when it is used (RFC-047)."
         },
         "parameters": {
           "type": "array",
@@ -4197,12 +4195,12 @@
           "type": "array",
           "items": {
             "type": "object",
-            "description": "An earlier record this item revokes, named by a parameter of the article whose value is the id of that record, and optionally `when`.",
+            "description": "Since v0.8.14: an earlier record this item revokes, named by a parameter of the article whose value is the id of that record, and optionally `when`. Since v0.8.15 the record may be any earlier record, such as a fact.",
             "additionalProperties": false,
             "properties": {
               "revokes": {
                 "type": "string",
-                "description": "A string or decision parameter (a decision counts by its id) that names the earlier record this decision revokes: it does not count, from the start (ex tunc), such as the contested decision revoked on objection (`revokes: bestreden_besluit`, Awb 7:11 lid 2). A decision in the place of another revokes it, and counts as a decision of its own. From v0.8.15 the loader refuses a parameter of another type or one that may be null. From v0.8.17 that record is one this decision is about, through its `refers_to`."
+                "description": "A string or decision parameter (a decision counts by its id) that names the earlier record this item revokes: it does not count, from the start (ex tunc), such as the contested decision revoked on objection (`revokes: bestreden_besluit`, Awb 7:11 lid 2). A decision in the place of another revokes it, and counts as a decision of its own. From v0.8.15 the loader refuses a parameter of another type or one that may be null. From v0.8.17 that record is one this item is about, through its `refers_to`."
               },
               "when": {
                 "type": "string",
@@ -4214,7 +4212,7 @@
             ]
           },
           "minItems": 1,
-          "description": "Since v0.8.14: the earlier records this item revokes, such as the decision on an objection that revokes the contested decision (Awb 7:11 lid 2). Since v0.10.0 any item may carry effects, such as a withdrawal of an application, which revokes the application (RFC-062). Each effect names a parameter of this article that names the other record, and with `when` a boolean output that must be true. A record counts unless a later record that itself counts revokes it. From v0.8.17 an item revokes only a record it is about, through its `refers_to`."
+          "description": "Since v0.8.14: the earlier records this item revokes, such as the decision on an objection that revokes the contested decision (Awb 7:11 lid 2), or a new decision in the place of the contested one, which revokes it and counts itself. Since v0.10.0 any item may carry effects, not only a decision, such as a withdrawal of an application, which revokes the application (RFC-062). What follows says \"decision\" for the item that carries the effects; it holds for any such item. Each effect names a parameter of this article that names the other record: a string that holds its id, or a decision, which counts by its id, and with `when` a boolean output of this decision that must be true for the effect to hold. From the effects a runtime that records decisions and facts derives which records count: a record counts unless a later record that itself counts revokes it. A revoked record has no consequences and revokes nothing, so a record it alone revoked counts again; a new decision that should keep a revocation in force declares that effect itself. A revocation takes a record out of the whole history (ex tunc). A change from a later day on (ex nunc), such as a suspension or a withdrawal with effect from a date, is no effect: it is a step of the reduction with a date property, and whether the record counts never depends on the day asked about. From v0.8.17 a decision revokes only a record it is about: its `refers_to` names that record, or names a record that refers to it in turn, as a decision on an objection refers to the objection and the objection to the decision it contests. A decision taken on no submission, such as a withdrawal ex officio, refers to the decision it affects. The cell and the engine refuse a decision that revokes another record; they count no fixed number of steps, so a decision on an objection (Awb 7:11) and one the court puts in place (Awb 8:72) follow the same rule. `refers_to` names, on every record, the record this record is about. A fact the article requires may have effects as well (`requires[].effects`, since v0.8.15). The engine carries the effects out when it plays a chronicle through a reduction with a `projection`; the loader checks that every named parameter is a parameter of the article (from v0.8.15 a string or decision parameter that is not nullable), and that every `when` names a boolean output of the decision."
         },
         "variant": {
           "type": "string",
@@ -4285,7 +4283,7 @@
           }
         }
       ],
-      "description": "One thing that executing this article yields, when produces is a list (RFC-047): a submission, such as an application with what it contains and the decision it asks for, or a decision with the outputs that belong to it. `type` selects which hooks fire and, for a decision, with `procedure_id` the Awb procedure.",
+      "description": "One thing that executing this article yields, when produces is a list (RFC-047): a submission, such as an application with what it contains and the decision it asks for, or a decision with the outputs that belong to it. `type` selects which hooks fire and, for a decision, with `procedure_id` the procedure.",
       "examples": [
         {
           "type": "AANVRAAG",
