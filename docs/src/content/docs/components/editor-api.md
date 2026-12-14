@@ -44,8 +44,17 @@ Derived from the router in `packages/editor-api/src/router.rs` (and `github_oaut
 | GET | `/api/feature-flags` | Public |
 | PUT | `/api/feature-flags/{key}` | Admin |
 | GET | `/api/document-upload-formats` | Public |
+| POST | `/api/aanmelden` | Public (the signup form of the landing page; see [Signup form](#signup-form)) |
 
 Any other path falls through to the single-page app in `STATIC_DIR`.
+
+### Signup form
+
+The signup form on the landing page (`/aanmelden`) posts to `/api/aanmelden` on the docs host, and the docs site's nginx passes the request on to this service in the same deployment ([The signup form](/operations/deployment#the-signup-form)). The handler is in `signup.rs` and posts one message per signup to a Mattermost incoming webhook. The browser never learns the webhook's address, because anyone who has it can write to the channel.
+
+The browser sends values, and the server writes the message. The body is JSON of at most 4 KB with only the fields of the form: `naam`, `email`, `organisatie`, `functie`, `bijdragen` (`Ja` or `Nee`) and the hidden honeypot `_honey`. Each has a maximum length, and any other key is refused with 400. An address must be one the chat can show verbatim in a code span, so a backtick, a pipe or whitespace in it is refused. Every other value is neutralized before it goes into the Markdown table: line breaks and invisible format characters become a space, ASCII punctuation is escaped, and a zero-width space after `@`, `~`, `.` and `:` stops mentions such as `@channel` and keeps the chat from turning text into links. A filled honeypot gets a 200 and goes nowhere.
+
+A client may sign up 10 times per 10 minutes, and all clients together 100 times an hour; past either limit the answer is 429 with `Retry-After`. The client is the last entry of `X-Forwarded-For`, the one the platform's ingress appends, so earlier entries a client writes itself do not count. The limit for everyone is the backstop for when addresses cannot be told apart. Without `SIGNUP_WEBHOOK_URL` a valid signup gets a 503 with `X-Error-Code: service_not_configured`, and a webhook that fails gives a 502. The form shows its error message in both cases rather than a thank-you for a signup that went nowhere.
 
 ### Global corpus (read-only)
 
@@ -265,6 +274,15 @@ From `github_oauth.rs`. The first three are all-or-nothing: set all of them or n
 | `GITHUB_USER_TOKEN_REQUIRED` | `false` | `1` or `true` forces a personal token for traject writes, regardless of the feature flag |
 | `GITHUB_OAUTH_CALLBACK_BASE` | none | Fixed callback host for relay mode (preview deployments) |
 | `GITHUB_OAUTH_ALLOWED_ORIGIN_SUFFIXES` | none | Comma-separated host suffixes the relay may forward to. Required when `GITHUB_OAUTH_CALLBACK_BASE` is set. |
+
+### Signup form
+
+From `signup.rs`.
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `SIGNUP_WEBHOOK_URL` | none | Mattermost incoming webhook that receives the signups. A secret: set it on the ZAD component `editor`, never in the repository. Without it `/api/aanmelden` answers 503. |
+| `SIGNUP_TRUSTED_HOPS` | `1` | How many proxies append to `X-Forwarded-For` in front of this service; the client address is the entry that many from the end |
 
 ## Running locally
 

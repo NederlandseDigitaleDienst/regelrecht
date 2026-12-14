@@ -141,6 +141,7 @@ async fn main() {
         trajects: Arc::new(traject_corpus::TrajectCorpusCache::new()),
         integrity: Arc::new(traject_integrity::IntegrityCache::new()),
         readiness: readiness.clone(),
+        signup: Arc::new(regelrecht_editor_api::signup::Signup::from_env()),
     };
 
     // The laws are loaded in the background, so startup does not wait for

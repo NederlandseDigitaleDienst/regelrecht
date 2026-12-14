@@ -18,8 +18,8 @@ use axum::routing::get;
 use crate::state::AppState;
 use crate::{
     accounts, corpus_handlers, enrich_review, favorites, feature_flags, github_oauth,
-    harvest_proxy, health, middleware, task_requests, tasks_api, traject_integrity, traject_runs,
-    trajects, user_notes, user_settings,
+    harvest_proxy, health, middleware, signup, task_requests, tasks_api, traject_integrity,
+    traject_runs, trajects, user_notes, user_settings,
 };
 
 /// Whether a route group's handlers need the caller's account row.
@@ -231,6 +231,14 @@ fn public_api_routes() -> Router<AppState> {
         // auth because it triggers outbound requests to zoekservice.overheid.nl
         // and would otherwise be an amplification vector.)
         .route("/api/harvest/status", get(harvest_proxy::proxy_harvest))
+        // The signup form on the landing page. The docs site proxies the path
+        // here, so the form posts to its own origin; the endpoint checks the
+        // fields and rate-limits per client itself.
+        .route(
+            "/api/aanmelden",
+            axum::routing::post(signup::submit)
+                .layer(axum::extract::DefaultBodyLimit::max(signup::MAX_BODY_BYTES)),
+        )
 }
 
 /// Reader routes — `editor-reader` covers user-scoped reads (favorites,

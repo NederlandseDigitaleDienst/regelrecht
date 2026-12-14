@@ -99,6 +99,7 @@ const ROUTES: &[Route] = &[
     route(Method::GET, "/api/feature-flags", Public),
     route(Method::GET, "/api/document-upload-formats", Public),
     route(Method::GET, "/api/harvest/status", Public),
+    route(Method::POST, "/api/aanmelden", Public),
     // User-scoped reads and writes, session only.
     route(Method::GET, "/api/favorites", Role(READER)),
     route(Method::PUT, "/api/favorites/{law_id}", Role(READER)),

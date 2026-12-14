@@ -9,6 +9,7 @@ use tokio::sync::Mutex;
 
 use crate::config::AppConfig;
 use crate::health::Readiness;
+use crate::signup::Signup;
 use crate::traject_corpus::TrajectCorpusCache;
 use crate::traject_integrity::IntegrityCache;
 
@@ -51,6 +52,8 @@ pub struct AppState {
     /// Whether this process takes new requests; flips once on shutdown (see
     /// [`crate::health`]).
     pub readiness: Readiness,
+    /// The signup form's webhook and rate limits (see [`crate::signup`]).
+    pub signup: Arc<Signup>,
 }
 
 impl OidcAppState for AppState {
@@ -194,32 +197,20 @@ impl LazyBodies {
             .budget
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        budget.take(std::time::Instant::now(), GLOBAL_FETCHES_PER_HOUR)
+        budget
+            .take(std::time::Instant::now(), per_hour(GLOBAL_FETCHES_PER_HOUR))
+            .is_ok()
     }
 }
 
 /// A fixed one-hour window of fetches.
-#[derive(Default)]
-struct FetchBudget {
-    window_start: Option<std::time::Instant>,
-    used: u32,
-}
+type FetchBudget = crate::rate_limit::FixedWindow;
 
-impl FetchBudget {
-    fn take(&mut self, now: std::time::Instant, per_hour: u32) -> bool {
-        let hour = std::time::Duration::from_secs(3600);
-        if self
-            .window_start
-            .is_none_or(|start| now.duration_since(start) >= hour)
-        {
-            self.window_start = Some(now);
-            self.used = 0;
-        }
-        if self.used >= per_hour {
-            return false;
-        }
-        self.used += 1;
-        true
+/// The limit on [`FetchBudget`]: `per_hour` fetches in one hour.
+fn per_hour(per_hour: u32) -> crate::rate_limit::Limit {
+    crate::rate_limit::Limit {
+        max: per_hour,
+        window: std::time::Duration::from_secs(3600),
     }
 }
 
@@ -258,8 +249,7 @@ impl CorpusState {
 
 #[cfg(test)]
 mod tests {
-    use super::{FetchBudget, GLOBAL_FETCHES_PER_HOUR, LazyBodies};
-    use std::time::{Duration, Instant};
+    use super::{GLOBAL_FETCHES_PER_HOUR, LazyBodies};
 
     #[tokio::test]
     async fn a_reload_starts_an_empty_cache_on_the_same_budget() {
@@ -276,15 +266,5 @@ mod tests {
         let after = before.emptied();
         assert!(after.cache.read().await.get("central/wet_a").is_none());
         assert!(!after.take_fetch(), "a reload handed out a fresh hour");
-    }
-
-    #[test]
-    fn the_fetch_budget_runs_out_and_refills_after_an_hour() {
-        let start = Instant::now();
-        let mut budget = FetchBudget::default();
-        assert!(budget.take(start, 2));
-        assert!(budget.take(start, 2));
-        assert!(!budget.take(start + Duration::from_secs(10), 2));
-        assert!(budget.take(start + Duration::from_secs(3600), 2));
     }
 }

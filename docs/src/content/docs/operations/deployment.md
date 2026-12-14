@@ -159,6 +159,14 @@ What to check after a change is easiest on a preview (label the PR `deploy:previ
 
 The demo needs no secrets to run. With `DEMO_WHY_PASSWORD` and `CLAUDE_CODE_OAUTH_TOKEN` set on the `demo` component, the container also starts the backend of the "why" explanation next to nginx; see [Demo](/components/demo). Without them the button does not appear. Its build takes longer than the other frontends because of the Rust-to-WASM step. The `wasm-builder` stage pins the Rust image to the version in `rust-toolchain.toml` (a pre-commit test, `script/dockerfile-consistency.test.mjs`, fails when the two drift) and pins `wasm-bindgen-cli` to the version in `packages/Cargo.lock`; the build itself fails loudly when that second pair diverges.
 
+## The signup form
+
+The signup form on the landing page posts to `/api/aanmelden` on the docs host. The docs image is static, so its nginx passes that one path to the editor of the same deployment, which checks the fields and posts them to a Mattermost webhook ([Signup form](/components/editor-api#signup-form)). The form thus posts to its own origin, with no CORS involved, and the browser never sees the webhook.
+
+Which editor that is follows from the pod's `HOSTNAME`, the same signal the editor uses to find `pipelineapi`. `docs/signup-backend.sh` runs from `/docker-entrypoint.d` before nginx starts. It derives the deployment (`regelrecht` or `pr<N>`) and writes `/etc/nginx/signup-backend.conf` with the in-cluster name `<deployment>-editor.<namespace>:8000` and the pod's nameserver. nginx resolves that name per request, so a deployment without an editor still starts and the form gets a 502. Outside the cluster `SIGNUP_BACKEND_URL` on the `docs` component names the target; with neither, the path answers 503. nginx passes `X-Forwarded-For` on as the ingress wrote it, so the editor rate-limits the visitor's address and not the ingress.
+
+The webhook address is set as `SIGNUP_WEBHOOK_URL` on the ZAD component `editor`, not on `docs`. A preview copies the environment of production when it is created, so a preview made before the variable was set answers 503 on a signup.
+
 ## ZAD CLI
 
 Use [`zad-cli`](https://github.com/RijksICTGilde/zad-cli) to manage deployments directly:

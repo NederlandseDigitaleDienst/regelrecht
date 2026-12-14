@@ -92,6 +92,12 @@ RUN npm run build
 FROM nginx/nginx-unprivileged:1.30.7-alpine@sha256:0c53a1f2890c3526bfd201440f0fd3970e5b78f80630f58284aad0d34b5ec7bd
 COPY docs/nginx.conf /etc/nginx/conf.d/default.conf
 COPY deploy/nginx/security-headers.conf /etc/nginx/security-headers.conf
+# /api/aanmelden goes to the editor-api of the same deployment; the script
+# works out which at start (see docs/signup-backend.sh). The file it writes
+# starts out as "no backend", so nginx also starts where the script does not
+# run.
+COPY --chmod=0755 docs/signup-backend.sh /docker-entrypoint.d/40-signup-backend.sh
+COPY --chown=101:0 --chmod=0664 docs/signup-backend.default.conf /etc/nginx/signup-backend.conf
 COPY --from=builder /app/dist /usr/share/nginx/html
 EXPOSE 8000
 CMD ["nginx", "-g", "daemon off;"]

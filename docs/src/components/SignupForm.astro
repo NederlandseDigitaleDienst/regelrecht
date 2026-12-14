@@ -34,12 +34,15 @@
  *
  * The honeypot (off-screen, aria-hidden) stays bare HTML for spam protection.
  *
- * Vue reactivity is replaced by a vanilla TypeScript handler in the inline
- * <script>: honeypot early-return, the same email/name validation (regex
- * /^[^\s@]+@[^\s@]+\.[^\s@]+$/, same error strings), the exact markdown webhook
- * payload, fetch in no-cors mode, and focus management. The three states
- * (idle/success/error) are rendered and toggled with `hidden`. Values are read
- * from the element properties (.value / .checked), never from event.detail.
+ * The inline <script> validates email and name for quick feedback (regex
+ * /^[^\s@]+@[^\s@]+\.[^\s@]+$/), then posts the fields as JSON to
+ * /api/aanmelden on this origin. nginx passes that to the editor-api
+ * (packages/editor-api/src/signup.rs), which checks
+ * them again, honeypot included, composes the chat message and holds the
+ * webhook: the browser never sees where the message goes. A 2xx goes to the
+ * thank-you page; any other status or a network failure shows the inline
+ * error. Values are read from the element properties (.value / .checked),
+ * never from event.detail.
  */
 import { content } from '~/lib/landing-content';
 
@@ -199,8 +202,7 @@ const successUrl = lang === 'en' ? '/en/signup/thanks' : '/aanmelden/bedankt';
 </div>
 
 <script>
-  const WEBHOOK =
-    'https://digilab.overheid.nl/chat/hooks/khcsah5zg3gy8notbfy5baoxwh';
+  const ENDPOINT = '/api/aanmelden';
   const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
   // Minimal structural views over the NLDD custom elements. We read .value /
@@ -341,7 +343,6 @@ const successUrl = lang === 'en' ? '/en/signup/thanks' : '/aanmelden/bedankt';
 
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
-      if (honeypot.value) return;
 
       judged = true;
       if (!validate()) {
@@ -359,30 +360,31 @@ const successUrl = lang === 'en' ? '/en/signup/thanks' : '/aanmelden/bedankt';
       const bijdragen =
         radioFields.find((f) => f.checked)?.value || 'Ja';
 
-      const text =
-        '#### Nieuwe aanmelding: RegelRecht\n' +
-        '| Veld | Waarde |\n' +
-        '|:-----|:-------|\n' +
-        `| **Naam** | ${naamField.value} |\n` +
-        `| **E-mail** | ${emailField.value} |\n` +
-        `| **Organisatie** | ${orgField.value || '-'} |\n` +
-        `| **Functie** | ${functieField.value || '-'} |\n` +
-        `| **Meedenken over validatie** | ${bijdragen} |`;
+      // The server checks every field again and composes the chat message; a
+      // filled honeypot is accepted there and forwarded nowhere.
+      const body = {
+        naam: naamField.value,
+        email: emailField.value.trim(),
+        organisatie: orgField.value,
+        functie: functieField.value,
+        bijdragen,
+        _honey: honeypot.value,
+      };
 
       try {
-        await fetch(WEBHOOK, {
+        const res = await fetch(ENDPOINT, {
           method: 'POST',
-          mode: 'no-cors',
-          body: JSON.stringify({ text }),
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
         });
-        // Go to the dedicated thank-you page.
+        if (!res.ok) throw new Error(`signup answered ${res.status}`);
         window.location.assign(successUrl);
       } catch {
-        // Network failure: surface the inline error and let the user retry with
-        // their input intact.
+        // Refused or unreachable: surface the inline error and let the user
+        // retry with their input intact.
         setBusy(false);
         errorBox.hidden = false;
-        (errorBox.querySelector('h3') as HTMLElement)?.focus();
+        (errorBox.querySelector('h2') as HTMLElement | null)?.focus();
       }
     });
 
