@@ -205,12 +205,12 @@ let variantNumber = 0;
  * the same thing on every tab; the difference between runs is the point.
  */
 function runLabel(r: ShownRun) {
-  const changes = Object.values(r.overrides ?? {}).flatMap((byKey) => Object.entries(byKey));
+  const changes = Object.entries(r.overrides ?? {}).flatMap(([lawId, byKey]) => Object.entries(byKey).map(([key, value]) => ({ lawId, key, value })));
   if (!changes.length) return `${r.number} · ${t('sim.run.label.default')}`;
   // `changes` is not empty here (checked above).
-  const [key, value] = changes[0]!;
-  const kindOf = definitionKind(key, value);
-  const shown = kindOf === 'eurocent' ? formatValue(value, { type: 'amount' }) : kindOf === 'percentage' ? `${num(value * 100, 3)}%` : num(value, 3);
+  const { lawId, key, value } = changes[0]!;
+  const kindOf = definitionsByLaw.value[lawId]?.find((d) => d.key === key)?.kind ?? definitionKind(key, value);
+  const shown = kindOf === 'eurocent' ? formatValue(value, { type: 'amount' }) : kindOf === 'percentage' ? `${num(value <= 1 ? value * 100 : value, 3)}%` : num(value, 3);
   const more = changes.length > 1 ? ` +${changes.length - 1}` : '';
   return `${r.number} · ${humanize(key)} ${shown}${more}`;
 }
@@ -336,7 +336,7 @@ function firstError(run: ShownRun, lawId: string) {
   return run.results.find((r) => r.laws[lawId] && !r.laws[lawId].ok)?.laws[lawId]!.error;
 }
 function definitionHint(def: OverridableDefinition) {
-  const k = definitionKind(def.key, def.value);
+  const k = def.kind;
   if (k === 'eurocent') return t('sim.inspector.hint.eurocent', { amount: formatValue(def.value, { type: 'amount' }) });
   if (k === 'percentage') {
     return def.value <= 1

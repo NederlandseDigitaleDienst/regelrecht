@@ -23,6 +23,7 @@ describe('placeLabel', () => {
     expect(placeLabel({ kind: 'input', name: 'inkomen' })).toBe('Invoer inkomen');
     expect(placeLabel({ kind: 'definition', name: 'GRENS' })).toBe('Definitie GRENS');
     expect(placeLabel({ kind: 'parameter', name: 'dosis' })).toBe('Parameter dosis');
+    expect(placeLabel({ kind: 'open_term', name: 'tarief' })).toBe('Open term tarief');
     expect(placeLabel({ kind: 'action', index: 3 })).toBe('Actie 3');
   });
 

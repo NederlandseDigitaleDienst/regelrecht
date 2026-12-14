@@ -25,6 +25,10 @@ just validate <file_path>
   broken article or field, re-run. Still failing after two repair rounds: stop
   and report the validation errors. Do not run BDD against schema-invalid YAML;
   the failures look like logic bugs and cost you iterations on the wrong problem.
+- A `typecheck` line (`[T4]`, `[T6]`, `[U1]`, `[P1]`, `[N2]` and the other
+  rules) is a finding of the type check, and a `WARN` (`[U2]`, `[P2]`) does
+  not fail the run but asks you to look. The `rulework-conform` skill has per
+  rule what the message means, the usual fix, and which fixes a human decides.
 
 ## Run the BDD suites
 
