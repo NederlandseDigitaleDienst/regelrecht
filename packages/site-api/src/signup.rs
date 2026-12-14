@@ -1,10 +1,10 @@
 //! The backend of the signup form on the landing page (`/aanmelden`).
 //!
 //! `POST /api/aanmelden` takes the fields of the form as JSON and posts one
-//! message to a Mattermost incoming webhook. The docs site proxies the path
-//! here (`docs/nginx.conf`), so the browser posts to its own origin and never
-//! learns where the message goes: the webhook address lives in
-//! `SIGNUP_WEBHOOK_URL` and nowhere else.
+//! message to a Mattermost incoming webhook. nginx in the docs image proxies
+//! the path to this server on localhost (`docs/nginx.conf`), so the browser
+//! posts to its own origin and never learns where the message goes: the
+//! webhook address lives in `SIGNUP_WEBHOOK_URL` and nowhere else.
 //!
 //! The browser sends values, never text for the channel. [`check`] accepts the
 //! fixed fields only, each with a maximum length, and [`compose_message`]
@@ -26,9 +26,9 @@ use axum::response::{IntoResponse, Response};
 use serde::Deserialize;
 use serde_json::json;
 
-use crate::error::ErrorCode;
-use crate::rate_limit::{FixedWindow, KeyedLimiter, Limit};
-use crate::state::AppState;
+use regelrecht_shared::rate_limit::{FixedWindow, KeyedLimiter, Limit};
+
+use crate::AppState;
 
 /// A signup is a few short strings; anything bigger is not one.
 pub(crate) const MAX_BODY_BYTES: usize = 4096;
@@ -423,8 +423,7 @@ pub(crate) async fn submit(
 
     let Some(webhook_url) = signup.webhook_url.as_deref() else {
         tracing::error!("SIGNUP_WEBHOOK_URL is not set; refused a signup");
-        return ErrorCode::ServiceNotConfigured
-            .unavailable_with(Json(json!({ "error": "signup is not configured" })));
+        return refuse(StatusCode::SERVICE_UNAVAILABLE, "signup is not configured");
     };
     if let Err(wait) = signup.take_global(Instant::now()) {
         return too_many(wait);

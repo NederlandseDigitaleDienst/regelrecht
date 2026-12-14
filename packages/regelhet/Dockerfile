@@ -39,7 +39,7 @@ COPY packages/Cargo.lock packages/Cargo.toml ./
 # sources. The grep assertion fails when the members array is ever put on one
 # line; the sed would then pass it by without a word.
 RUN grep -qE '^members = \[$' Cargo.toml && \
-    sed -i '/"admin"/d; /"arch-extract"/d; /"editor-api"/d; /"harvester"/d; /"pipeline"/d; /"poc-napp"/d; /"poc-portal"/d; /"tui"/d; /"poc-wetsgeschiedenis"/d' Cargo.toml
+    sed -i '/"admin"/d; /"arch-extract"/d; /"editor-api"/d; /"harvester"/d; /"pipeline"/d; /"poc-napp"/d; /"poc-portal"/d; /"tui"/d; /"poc-wetsgeschiedenis"/d; /"site-api"/d' Cargo.toml
 # The session keys, the security headers and `/auth/status` (src/login.rs).
 COPY packages/auth/ auth/
 COPY packages/cel/ cel/

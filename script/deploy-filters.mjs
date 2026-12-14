@@ -66,9 +66,10 @@ export const COMPONENTS = {
   // als de demo: de engine-crate, het gedeelde frontend-pakket waar de
   // Gherkin-runner uit komt, en de wetten die script/landing-laws.sh meeneemt.
   // Zonder die paden bleef productie na een corpuswijziging de oude wettekst
-  // tonen, precies de drift die landing-demo.ts zegt te voorkomen.
+  // tonen, precies de drift die landing-demo.ts zegt te voorkomen. Het image
+  // bouwt ook de site-api (het aanmeldformulier) en draait die naast nginx.
   docs: {
-    crate: 'regelrecht-engine',
+    crate: ['regelrecht-engine', 'regelrecht-site-api'],
     paths: [
       'docs/',
       'packages/frontend-shared/',

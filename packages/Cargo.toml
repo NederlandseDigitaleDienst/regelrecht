@@ -18,6 +18,7 @@ members = [
     "poc-wetsgeschiedenis",
     "regelhet",
     "shared",
+    "site-api",
     "tui",
 ]
 

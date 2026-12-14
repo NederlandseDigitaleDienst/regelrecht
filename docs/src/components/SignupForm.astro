@@ -36,8 +36,8 @@
  *
  * The inline <script> validates email and name for quick feedback (regex
  * /^[^\s@]+@[^\s@]+\.[^\s@]+$/), then posts the fields as JSON to
- * /api/aanmelden on this origin. nginx passes that to the editor-api
- * (packages/editor-api/src/signup.rs), which checks
+ * /api/aanmelden on this origin. nginx passes that to the site-api next to it
+ * in the docs image (packages/site-api/src/signup.rs), which checks
  * them again, honeypot included, composes the chat message and holds the
  * webhook: the browser never sees where the message goes. A 2xx goes to the
  * thank-you page; any other status or a network failure shows the inline

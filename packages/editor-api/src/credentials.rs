@@ -507,7 +507,6 @@ mod tests {
             reload_lock: Arc::new(Mutex::new(())),
             integrity: Default::default(),
             readiness: Default::default(),
-            signup: Default::default(),
             trajects: Arc::new(TrajectCorpusCache::new()),
         }
     }

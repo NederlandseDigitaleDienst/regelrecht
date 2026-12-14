@@ -1,5 +1,8 @@
 //! Fixed-window counters: how many times something may happen per window.
 //!
+//! Used by the editor-api for its GitHub fetch budget and by the site-api for
+//! the signup form.
+//!
 //! [`FixedWindow`] is one counter. [`KeyedLimiter`] keeps one per key, such as
 //! a client address, and forgets the windows that have passed.
 
@@ -9,22 +12,28 @@ use std::time::{Duration, Instant};
 
 /// At most `max` events per `window`.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Limit {
-    pub(crate) max: u32,
-    pub(crate) window: Duration,
+pub struct Limit {
+    /// How many events a window holds.
+    pub max: u32,
+    /// How long a window lasts.
+    pub window: Duration,
 }
 
 /// One counter that starts over when its window has passed.
 #[derive(Default, Debug)]
-pub(crate) struct FixedWindow {
+pub struct FixedWindow {
     window_start: Option<Instant>,
     used: u32,
 }
 
 impl FixedWindow {
-    /// Count one event at `now`. `Err` holds how long to wait when the window
-    /// is full; the refused event is not counted.
-    pub(crate) fn take(&mut self, now: Instant, limit: Limit) -> Result<(), Duration> {
+    /// Count one event at `now`.
+    ///
+    /// # Errors
+    ///
+    /// When the window is full: the error holds how long until it starts
+    /// over. The refused event is not counted.
+    pub fn take(&mut self, now: Instant, limit: Limit) -> Result<(), Duration> {
         let start = match self.window_start {
             Some(start) if now.duration_since(start) < limit.window => start,
             _ => {
@@ -51,21 +60,26 @@ const PRUNE_AT: usize = 10_000;
 /// A [`FixedWindow`] per key. Memory stays bounded by the number of keys seen
 /// within one window: past [`PRUNE_AT`] keys the expired windows are dropped.
 #[derive(Debug)]
-pub(crate) struct KeyedLimiter {
+pub struct KeyedLimiter {
     limit: Limit,
     windows: Mutex<HashMap<String, FixedWindow>>,
 }
 
 impl KeyedLimiter {
-    pub(crate) fn new(limit: Limit) -> Self {
+    /// A limiter that allows `limit` per key.
+    pub fn new(limit: Limit) -> Self {
         Self {
             limit,
             windows: Mutex::new(HashMap::new()),
         }
     }
 
-    /// Count one event for `key` at `now`; see [`FixedWindow::take`].
-    pub(crate) fn take(&self, key: &str, now: Instant) -> Result<(), Duration> {
+    /// Count one event for `key` at `now`.
+    ///
+    /// # Errors
+    ///
+    /// When the window of `key` is full; see [`FixedWindow::take`].
+    pub fn take(&self, key: &str, now: Instant) -> Result<(), Duration> {
         // A poisoned lock only means another thread panicked mid-count; the
         // counters themselves are still usable.
         let mut windows = self

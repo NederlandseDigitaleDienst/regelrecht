@@ -9,7 +9,6 @@ use tokio::sync::Mutex;
 
 use crate::config::AppConfig;
 use crate::health::Readiness;
-use crate::signup::Signup;
 use crate::traject_corpus::TrajectCorpusCache;
 use crate::traject_integrity::IntegrityCache;
 
@@ -52,8 +51,6 @@ pub struct AppState {
     /// Whether this process takes new requests; flips once on shutdown (see
     /// [`crate::health`]).
     pub readiness: Readiness,
-    /// The signup form's webhook and rate limits (see [`crate::signup`]).
-    pub signup: Arc<Signup>,
 }
 
 impl OidcAppState for AppState {
@@ -204,11 +201,11 @@ impl LazyBodies {
 }
 
 /// A fixed one-hour window of fetches.
-type FetchBudget = crate::rate_limit::FixedWindow;
+type FetchBudget = regelrecht_shared::rate_limit::FixedWindow;
 
 /// The limit on [`FetchBudget`]: `per_hour` fetches in one hour.
-fn per_hour(per_hour: u32) -> crate::rate_limit::Limit {
-    crate::rate_limit::Limit {
+fn per_hour(per_hour: u32) -> regelrecht_shared::rate_limit::Limit {
+    regelrecht_shared::rate_limit::Limit {
         max: per_hour,
         window: std::time::Duration::from_secs(3600),
     }

@@ -4,17 +4,14 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-mod common;
-
 use std::sync::Arc;
 
 use axum::Router;
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt;
-use regelrecht_editor_api::router;
-use regelrecht_editor_api::signup::Signup;
-use regelrecht_editor_api::state::AppState;
+use regelrecht_site_api::signup::Signup;
+use regelrecht_site_api::{AppState, router};
 use serde_json::{Value, json};
 use tower::ServiceExt;
 use wiremock::matchers::{method, path};
@@ -25,7 +22,7 @@ const HOOK_PATH: &str = "/hooks/fictief";
 fn app(webhook_url: Option<String>) -> Router {
     router(AppState {
         signup: Arc::new(Signup::new(webhook_url, 1)),
-        ..common::app_state(None, None)
+        http_client: reqwest::Client::new(),
     })
 }
 
@@ -138,14 +135,13 @@ async fn a_refused_body_is_told_apart_by_its_status() {
 }
 
 #[tokio::test]
-async fn without_a_webhook_a_signup_is_refused_with_a_code() {
+async fn without_a_webhook_a_signup_is_refused_with_503() {
     let request = Request::post("/api/aanmelden")
         .header("content-type", "application/json")
         .body(Body::from(valid().to_string()))
         .unwrap();
     let response = app(None).oneshot(request).await.unwrap();
     assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
-    assert_eq!(response.headers()["x-error-code"], "service_not_configured");
     let body = response.into_body().collect().await.unwrap().to_bytes();
     assert!(String::from_utf8_lossy(&body).contains("not configured"));
 }
