@@ -193,7 +193,7 @@ Each crate's tests read their own fixtures. Those of `packages/cel` are in `pack
 
 ### The corpus type check
 
-`packages/engine/tests/typecheck_corpus.rs` runs the static type check over the corpus, the demo corpus and the corpus of the chronolexografie PoC, and fails on any finding. That includes a finding the checker only reports, as it does for what only the rules of RFC-055 find (T6, U1, P1, and T4 beyond a literal), until the corpora are fixed, and a warning that stays one, such as P2 for an output that ends in a division. The findings those rules have today are listed in the test as known, each with what its fix waits for, and a new one fails the test. Unlike the trace test it reads the live corpora on purpose, because it guards the corpus.
+`packages/engine/tests/typecheck_corpus.rs` runs the static type check over the corpus, the demo corpus, the corpus of the chronolexografie PoC and the corpora under `corpus-poc/`, and fails on any finding. A PoC with variants is checked once per variant as well, on the set of ruleworks its frontend loads for it: the base corpus, with each file of the variant replacing the base file at the same path. That includes a warning, such as P2 for an output that ends in a division. The warnings the corpora have today are listed in the test as known, each with what it waits for, and a new one fails the test. Unlike the trace test it reads the live corpora on purpose, because it guards the corpus.
 
 ## Schema conformance
 

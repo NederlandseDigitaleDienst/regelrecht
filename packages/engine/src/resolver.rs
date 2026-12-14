@@ -467,6 +467,23 @@ impl RuleResolver {
     ///
     /// Enforces [`config::MAX_LOADED_LAWS`] to prevent memory exhaustion.
     pub fn load_law(&mut self, law: ArticleBasedLaw) -> Result<()> {
+        self.load_law_with_warnings(law).map(drop)
+    }
+
+    /// Load a law as [`Self::load_law`] does, and give what the type check
+    /// warns about in it: the findings that do not refuse it (RFC-055, rules
+    /// U2 and P2), held against the loaded set with the law standing in for
+    /// its own id. Loading logs them; an editor shows them where the author
+    /// can act on them, without checking the law a second time.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::load_law`]: a load check or the type check refuses the
+    /// law, or the maximum number of laws would be exceeded.
+    pub fn load_law_with_warnings(
+        &mut self,
+        law: ArticleBasedLaw,
+    ) -> Result<Vec<crate::typecheck::Finding>> {
         // RFC-036: an unknown is produced by resolution, never written by a
         // law. Refuse a document that carries the serialized sentinel.
         crate::load_check::reject_unknown_literals(&law)?;
@@ -492,9 +509,8 @@ impl RuleResolver {
                 self.get_law(id)
             }
         };
-        // RFC-055: a finding the checker only reports does not refuse the
-        // law, because the corpora are still being brought along. It is
-        // logged below, once the law is in.
+        // A warning (RFC-055, rules U2 and P2) does not refuse the law. It
+        // is logged below, once the law is in.
         let (findings, reported): (Vec<_>, Vec<_>) = crate::typecheck::check_law(&law, &lookup)
             .into_iter()
             .partition(crate::typecheck::Finding::refuses);
@@ -541,7 +557,7 @@ impl RuleResolver {
         // [`Self::hook_coupling_warnings`].
         let law_id = law.id.clone();
         self.insert_law(law)?;
-        for finding in reported {
+        for finding in &reported {
             tracing::warn!(law_id = %law_id, "type check: {finding}");
         }
         for finding in consumer_reports {
@@ -550,7 +566,7 @@ impl RuleResolver {
         for warning in self.hook_coupling_warnings_touching(Some(&law_id)) {
             tracing::warn!(law_id = %law_id, "{warning}");
         }
-        Ok(())
+        Ok(reported)
     }
 
     /// The type check of every loaded law that reads `law`, held against
@@ -2206,33 +2222,58 @@ articles:
         .unwrap()
     }
 
-    #[test]
-    fn a_report_about_a_consumer_that_loaded_first_comes_out_when_its_source_arrives() {
-        // The consumer reads an amount into a number, which is only reported
-        // and can only be seen once the source is there. Its own report, a
-        // bare number added to an amount, it had before.
+    /// A consumer that reads the output `uitkomst` of `bron` into a number,
+    /// and the source that declares that output an amount: a mismatch (T4)
+    /// that shows only once both are there.
+    fn number_reader_and_amount_source() -> (ArticleBasedLaw, ArticleBasedLaw) {
         let consumer = law_with_execution(
             "afnemer",
-            "input:\n  - name: gelezen\n    type: number\n    source:\n      regulation: bron\n      output: uitkomst\n  - name: bedrag\n    type: amount\n    source: {}\noutput:\n  - name: x\n    type: amount\nactions:\n  - output: x\n    value:\n      operation: ADD\n      values:\n        - $bedrag\n        - 5\n",
+            "input:\n  - name: gelezen\n    type: number\n    source:\n      regulation: bron\n      output: uitkomst\noutput:\n  - name: x\n    type: number\nactions:\n  - output: x\n    value: $gelezen\n",
         );
         let source = law_with_execution(
             "bron",
             "output:\n  - name: uitkomst\n    type: amount\nactions:\n  - output: uitkomst\n    value: 1\n",
         );
+        (consumer, source)
+    }
+
+    #[test]
+    fn a_source_that_leaves_a_consumer_loaded_first_ill_typed_is_refused() {
+        // RFC-037's load order holds for what RFC-055 finds between two
+        // laws: the consumer loads while its source is not there, and the
+        // source is refused for the finding it brings out in the consumer.
+        let (consumer, source) = number_reader_and_amount_source();
         let mut resolver = RuleResolver::new();
         resolver.load_law(consumer).unwrap();
 
         let (refusing, reported) = resolver.recheck_consumers(&source);
-        assert!(refusing.is_empty(), "{refusing:#?}");
-        let said: Vec<String> = reported.iter().map(ToString::to_string).collect();
+        assert!(reported.is_empty(), "{reported:#?}");
+        let said: Vec<String> = refusing.iter().map(ToString::to_string).collect();
         assert_eq!(said.len(), 1, "{said:#?}");
         assert!(said[0].contains("afnemer"), "{said:#?}");
-        assert!(said[0].contains("input 'gelezen'"), "{said:#?}");
+        assert!(said[0].contains("input 'gelezen': [T4]"), "{said:#?}");
 
-        // Once the source is in, loading it again brings out nothing new.
-        resolver.load_law(source.clone()).unwrap();
-        let (_, again) = resolver.recheck_consumers(&source);
-        assert!(again.is_empty(), "{again:#?}");
+        let err = resolver.load_law(source).unwrap_err().to_string();
+        assert!(
+            err.contains("loading law 'bron' makes 'afnemer' ill-typed (1 finding):"),
+            "{err}"
+        );
+        assert!(!resolver.has_law("bron"));
+        assert!(resolver.has_law("afnemer"));
+    }
+
+    #[test]
+    fn a_consumer_that_is_ill_typed_against_a_source_loaded_first_is_refused() {
+        // The other order: the same finding refuses the consumer itself, so
+        // either way the set that stays loaded is well-typed.
+        let (consumer, source) = number_reader_and_amount_source();
+        let mut resolver = RuleResolver::new();
+        resolver.load_law(source).unwrap();
+        let err = resolver.load_law(consumer).unwrap_err().to_string();
+        assert!(err.contains("law 'afnemer' fails the type check"), "{err}");
+        assert!(err.contains("input 'gelezen': [T4]"), "{err}");
+        assert!(resolver.has_law("bron"));
+        assert!(!resolver.has_law("afnemer"));
     }
 
     fn make_test_law_with_valid_from(valid_from: &str, value: i32) -> String {
@@ -6011,5 +6052,39 @@ articles:
             !window(day(2024, 1, 1), day(2024, 12, 31)).overlaps(&window(day(2025, 1, 1), None))
         );
         assert!(window(day(2024, 1, 1), day(2025, 1, 1)).overlaps(&window(day(2025, 1, 1), None)));
+    }
+
+    /// The warnings a load gives are found against the loaded set: an output
+    /// that divides what it reads from another law ends in unbounded decimals
+    /// (P2) only because the output it reads does. Without that law there is
+    /// nothing to warn about, and the law that does not warn loads too.
+    #[test]
+    fn the_warnings_of_a_load_read_the_other_laws_from_the_loaded_set() {
+        let source = || {
+            law_with_execution(
+                "bron",
+                "parameters:\n  - name: jaar\n    type: number\noutput:\n  - name: twaalfde\n    type: number\nactions:\n  - output: twaalfde\n    value:\n      operation: DIVIDE\n      values:\n        - $jaar\n        - 12\n",
+            )
+        };
+        let reader = || {
+            law_with_execution(
+                "afnemer",
+                "input:\n  - name: gelezen\n    type: number\n    source:\n      regulation: bron\n      output: twaalfde\noutput:\n  - name: kwart\n    type: number\nactions:\n  - output: kwart\n    value:\n      operation: DIVIDE\n      values:\n        - $gelezen\n        - 4\n",
+            )
+        };
+        let mut alone = RuleResolver::new();
+        assert!(alone.load_law_with_warnings(reader()).unwrap().is_empty());
+        assert!(alone.has_law("afnemer"));
+
+        let mut resolver = RuleResolver::new();
+        let of_source = resolver.load_law_with_warnings(source()).unwrap();
+        assert_eq!(of_source.len(), 1, "{of_source:?}");
+        assert_eq!(of_source[0].law_id, "bron");
+        let warnings = resolver.load_law_with_warnings(reader()).unwrap();
+
+        assert_eq!(warnings.len(), 1, "{warnings:?}");
+        assert_eq!(warnings[0].rule, crate::typecheck::Rule::P2);
+        assert_eq!(warnings[0].law_id, "afnemer");
+        assert!(resolver.has_law("afnemer"));
     }
 }

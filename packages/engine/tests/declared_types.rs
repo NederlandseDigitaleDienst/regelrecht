@@ -377,8 +377,7 @@ fn a_decimal_is_refused_in_a_string_input() {
 }
 
 /// A law that passes a number and a date on to `wet_velden`, whose fields
-/// declare them `string`, and that computes an integer for an output it
-/// declares `string`.
+/// declare them `string`.
 const CALLER: &str = r#"
 $id: wet_aanroeper
 regulatory_layer: WET
@@ -416,15 +415,11 @@ articles:
             type: string
           - name: dag_doorgegeven
             type: string
-          - name: getal_als_tekst
-            type: string
         actions:
           - output: code_doorgegeven
             value: $code_als_tekst
           - output: dag_doorgegeven
             value: $dag_als_tekst
-          - output: getal_als_tekst
-            value: $getal
 "#;
 
 fn caller() -> LawExecutionService {
@@ -463,11 +458,42 @@ fn a_date_one_law_passes_to_a_string_parameter_of_another_arrives_as_its_text() 
 #[test]
 fn an_integer_the_law_computes_for_a_string_output_is_refused() {
     // The conversions are for values whose writer the format does not
-    // control; the law that computes an output declares it as it is.
-    let error = caller_output("getal_als_tekst").unwrap_err();
+    // control; the law that computes an output declares it as it is. Where
+    // the type check sees the integer it refuses the law (rule T4), so this
+    // one reads it from a record, whose fields nothing declares.
+    let law = r#"
+$id: wet_berekend_getal
+regulatory_layer: WET
+publication_date: '2025-01-01'
+valid_from: '2025-01-01'
+articles:
+  - number: '1'
+    text: Het kenmerk is het nummer uit de registratie.
+    machine_readable:
+      execution:
+        parameters:
+          - name: rij
+            type: object
+        output:
+          - name: getal_als_tekst
+            type: string
+        actions:
+          - output: getal_als_tekst
+            value: $rij.getal
+"#;
+    let mut service = LawExecutionService::new();
+    service.load_law(law).unwrap();
+    let error = service
+        .evaluate_law_output(
+            "wet_berekend_getal",
+            "getal_als_tekst",
+            params(json!({ "rij": { "getal": 6201 } })),
+            DATE,
+        )
+        .unwrap_err();
     assert!(
         matches!(&error, EngineError::TypeMismatch { expected, actual }
-            if expected.contains("string for output 'getal_als_tekst' of wet_aanroeper")
+            if expected.contains("string for output 'getal_als_tekst' of wet_berekend_getal")
                 && actual == "number"),
         "{error}"
     );
@@ -754,7 +780,9 @@ articles:
 #[test]
 fn a_date_the_law_computes_for_a_string_output_is_refused() {
     // A date becomes its text only where it enters a `string` field
-    // (conversion 6), not where the law computes it.
+    // (conversion 6), not where the law computes it. Where the type check
+    // sees the date it refuses the law (rule T4), so this one takes it out
+    // of a list, whose elements nothing declares.
     let law = r#"
 $id: wet_berekend
 regulatory_layer: WET
@@ -771,9 +799,16 @@ articles:
         actions:
           - output: einddatum
             value:
-              operation: DATE_ADD
-              date: '2025-01-31'
-              months: 1
+              operation: FOREACH
+              collection:
+                operation: LIST
+                items:
+                  - operation: DATE_ADD
+                    date: '2025-01-31'
+                    months: 1
+              as: dag
+              body: $dag
+              combine: ONLY
 "#;
     let mut service = LawExecutionService::new();
     service.load_law(law).unwrap();
@@ -864,13 +899,13 @@ articles:
       execution:
         input:
           - name: termijn
-            type: string
+            type: number
             source:
               regulation: wet_gastheer
               output: termijn_weken
         output:
           - name: gevolg
-            type: string
+            type: number
         actions:
           - output: gevolg
             value: $termijn
@@ -886,17 +921,167 @@ articles:
             .evaluate_law_output("wet_afwijkend", "gevolg", BTreeMap::new(), DATE)
             .map(|result| result.outputs["gevolg"].clone())
     };
-    // A number in its place arrives as its text in the reading law's string
-    // input (conversion 7), so the override applied.
-    assert_eq!(
-        gevolg(&special("4", "number")).unwrap(),
-        Value::String("4".to_string())
-    );
+    // A number in its place reaches the reading law, so the override
+    // applied.
+    assert_eq!(gevolg(&special("4", "number")).unwrap(), Value::Int(4));
     let error = gevolg(&special("vier", "string")).unwrap_err();
     assert!(
         matches!(&error, EngineError::TypeMismatch { expected, actual }
             if expected.contains("number for override of output 'termijn_weken' of wet_gastheer")
                 && actual == "string"),
         "{error}"
+    );
+}
+
+/// A decision whose article reads a register number and a start date, and
+/// declares a term and an end date that no action of its own computes: hooks
+/// fill those.
+const HOOK_HOST: &str = r#"
+$id: wet_besluit
+regulatory_layer: WET
+publication_date: '2025-01-01'
+valid_from: '2025-01-01'
+articles:
+  - number: '1'
+    text: Het besluit op de aanvraag.
+    machine_readable:
+      execution:
+        produces:
+          legal_character: BESCHIKKING
+        input:
+          - name: kenmerk
+            type: string
+            source: {}
+          - name: ingang
+            type: date
+            source: {}
+        output:
+          - name: toegekend
+            type: boolean
+          - name: termijn_weken
+            type: number
+          - name: einde
+            type: date
+          - name: kenmerk_terug
+            type: string
+          - name: ingang_terug
+            type: date
+        actions:
+          - output: toegekend
+            value: true
+          - output: kenmerk_terug
+            value: $kenmerk
+          - output: ingang_terug
+            value: $ingang
+"#;
+
+/// A hook on every decision that produces `value` under `output`, declared
+/// `ty`, before or after the actions of its host.
+fn decision_hook(hook_point: &str, output: &str, ty: &str, value: &str) -> String {
+    format!(
+        r#"
+$id: wet_haak
+regulatory_layer: WET
+publication_date: '2025-01-01'
+valid_from: '2025-01-01'
+articles:
+  - number: '1'
+    text: Bij een besluit geldt dit.
+    machine_readable:
+      hooks:
+        - hook_point: {hook_point}
+          applies_to:
+            legal_character: BESCHIKKING
+            stage: BESLUIT
+      execution:
+        output:
+          - name: {output}
+            type: {ty}
+        actions:
+          - output: {output}
+            value: {value}
+"#
+    )
+}
+
+/// The output `name` of the host with `hook` loaded beside it.
+fn hooked_output(hook: &str, name: &str) -> Result<Value, EngineError> {
+    let mut service = LawExecutionService::new();
+    service.load_law(HOOK_HOST).unwrap();
+    service.load_law(hook).unwrap();
+    service
+        .evaluate_law("wet_besluit", &["toegekend", name], BTreeMap::new(), DATE)
+        .map(|result| result.outputs[name].clone())
+}
+
+#[test]
+fn a_hook_value_of_another_type_than_the_output_it_fills_is_refused() {
+    // A hook produces an ordinary output, and the host declares the field
+    // it lands in: the value is held as what an action computes for that
+    // output is.
+    for hook_point in ["post_actions", "pre_actions"] {
+        let hook = decision_hook(hook_point, "termijn_weken", "string", "zes");
+        let error = hooked_output(&hook, "termijn_weken").unwrap_err();
+        assert!(
+            matches!(&error, EngineError::TypeMismatch { expected, actual }
+                if expected == "number for output 'termijn_weken' of wet_besluit"
+                    && actual == "string"),
+            "{hook_point}: {error}"
+        );
+        let fitting = decision_hook(hook_point, "termijn_weken", "number", "6");
+        assert_eq!(
+            hooked_output(&fitting, "termijn_weken").unwrap(),
+            Value::Int(6),
+            "{hook_point}"
+        );
+    }
+}
+
+#[test]
+fn a_day_a_hook_writes_as_text_for_a_date_output_is_a_date() {
+    // Conversion 1, as for what an action computes; text that is no day is
+    // refused.
+    for hook_point in ["post_actions", "pre_actions"] {
+        let hook = decision_hook(hook_point, "einde", "string", "'2026-05-01'");
+        assert_eq!(
+            hooked_output(&hook, "einde").unwrap(),
+            Value::Date("2026-05-01".parse().unwrap()),
+            "{hook_point}"
+        );
+        let no_day = decision_hook(hook_point, "einde", "string", "binnenkort");
+        let error = hooked_output(&no_day, "einde").unwrap_err();
+        assert!(
+            matches!(&error, EngineError::InvalidDate(message)
+                if message.contains("output 'einde' of wet_besluit is declared a date")),
+            "{hook_point}: {error}"
+        );
+    }
+}
+
+#[test]
+fn a_pre_hook_value_of_another_type_than_the_input_it_stands_in_for_is_refused() {
+    let hook = decision_hook("pre_actions", "ingang", "boolean", "true");
+    let error = hooked_output(&hook, "ingang_terug").unwrap_err();
+    assert!(
+        matches!(&error, EngineError::TypeMismatch { expected, actual }
+            if expected == "date for input 'ingang' of wet_besluit" && actual == "boolean"),
+        "{error}"
+    );
+}
+
+#[test]
+fn a_pre_hook_value_enters_the_input_it_stands_in_for_as_a_value_from_a_source_does() {
+    // The entry conversions: a number for a `string` input arrives as its
+    // text (conversion 7), and a day written as text for a `date` input as
+    // a date (conversion 1).
+    let number = decision_hook("pre_actions", "kenmerk", "number", "6201");
+    assert_eq!(
+        hooked_output(&number, "kenmerk_terug").unwrap(),
+        Value::String("6201".to_string())
+    );
+    let day = decision_hook("pre_actions", "ingang", "string", "'2026-05-01'");
+    assert_eq!(
+        hooked_output(&day, "ingang_terug").unwrap(),
+        Value::Date("2026-05-01".parse().unwrap())
     );
 }

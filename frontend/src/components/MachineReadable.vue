@@ -10,7 +10,7 @@ import BreakableName from './BreakableName.vue';
 import RowActionsMenu from './RowActionsMenu.vue';
 import MachineEmptyState from './MachineEmptyState.vue';
 import RegelRijmPane from '../regelrijm/RegelRijmPane.vue';
-import { findingsAt, findingsText, type EngineDiagnostic, type RowPlace } from '../lib/engineDiagnostics';
+import { findingsAt, findingsTextBySeverity, worstSeverity, type EngineDiagnostic, type RowPlace } from '../lib/engineDiagnostics';
 import type { LinkedFragment } from '../regelrijm/regelrijmLinks';
 import type { Path } from '@regelrecht/frontend-shared/regelrijm/index';
 import { useFeatureFlagsStore } from '../stores/featureFlags';
@@ -112,11 +112,29 @@ const props = withDefaults(defineProps<{
 
 const { displayName: lawDisplayName } = useCorpus();
 
-/** The text for the findings on a row; undefined for a row without any. */
+/**
+ * The text for the findings on a row, the errors under "Fout:" and the
+ * warnings under "Waarschuwing:"; undefined for a row without any.
+ */
 function rowFindings(row: RowPlace): string | undefined {
-  // "Fout:" in the text, because the icon beside it has no name of its own.
-  const text = findingsText(findingsAt(props.findings, row));
-  return text ? `Fout: ${text}` : undefined;
+  // The severity is in the text, because the icon beside it has no name of
+  // its own and shows only the worst of the two.
+  const parts = findingsTextBySeverity(findingsAt(props.findings, row)).map(
+    ({ severity, text }) => `${severity === 'warning' ? 'Waarschuwing' : 'Fout'}: ${text}`,
+  );
+  return parts.length > 0 ? parts.join(' ') : undefined;
+}
+
+/** Whether the findings on a row refuse the regelwerk or only warn; null for a row without any. */
+function rowSeverity(row: RowPlace): 'error' | 'warning' | null {
+  return worstSeverity(findingsAt(props.findings, row));
+}
+
+/** The icon and its color for a row with findings. */
+function rowIcon(row: RowPlace): { icon: string; color: string } {
+  return rowSeverity(row) === 'warning'
+    ? { icon: 'warning', color: 'warning' }
+    : { icon: 'error', color: 'critical' };
 }
 
 // Provided by AppShell; see LibraryView's "Bewerken" button.
@@ -486,9 +504,9 @@ function addOutput() {
       <nldd-title size="display-5" data-testid="section-definitions"><h5>Definities</h5></nldd-title>
       <nldd-spacer size="8"></nldd-spacer>
       <nldd-list appearance="box-tinted">
-        <nldd-list-item v-for="def in definitions" :key="def.name" size="md" :data-finding="rowFindings({ kind: 'definition', name: def.name }) ? '' : undefined">
+        <nldd-list-item v-for="def in definitions" :key="def.name" size="md" :data-finding="rowSeverity({ kind: 'definition', name: def.name }) ?? undefined">
           <template v-if="rowFindings({ kind: 'definition', name: def.name })">
-            <nldd-icon-cell size="20" color="critical" icon="error"></nldd-icon-cell>
+            <nldd-icon-cell size="20" :color="rowIcon({ kind: 'definition', name: def.name }).color" :icon="rowIcon({ kind: 'definition', name: def.name }).icon"></nldd-icon-cell>
             <nldd-spacer-cell size="8"></nldd-spacer-cell>
           </template>
           <template v-if="editable">
@@ -564,9 +582,9 @@ function addOutput() {
       <nldd-title size="display-5" data-testid="section-inputs"><h5>Inputs</h5></nldd-title>
       <nldd-spacer size="8"></nldd-spacer>
       <nldd-list appearance="box-tinted">
-        <nldd-list-item v-for="(input, index) in inputs" :key="input.name" :data-testid="`input-row-${input.name}`" size="md" :data-finding="rowFindings({ kind: 'input', name: input.name }) ? '' : undefined">
+        <nldd-list-item v-for="(input, index) in inputs" :key="input.name" :data-testid="`input-row-${input.name}`" size="md" :data-finding="rowSeverity({ kind: 'input', name: input.name }) ?? undefined">
           <template v-if="rowFindings({ kind: 'input', name: input.name })">
-            <nldd-icon-cell size="20" color="critical" icon="error"></nldd-icon-cell>
+            <nldd-icon-cell size="20" :color="rowIcon({ kind: 'input', name: input.name }).color" :icon="rowIcon({ kind: 'input', name: input.name }).icon"></nldd-icon-cell>
             <nldd-spacer-cell size="8"></nldd-spacer-cell>
           </template>
           <nldd-text-cell
@@ -628,11 +646,11 @@ function addOutput() {
           :key="index"
           size="md"
           :button="!editable"
-          :data-finding="rowFindings({ kind: 'action', output: action.output ?? null, index: index + 1 }) ? '' : undefined"
+          :data-finding="rowSeverity({ kind: 'action', output: action.output ?? null, index: index + 1 }) ?? undefined"
           @click="!editable && emit('open-action', action)"
         >
           <template v-if="rowFindings({ kind: 'action', output: action.output ?? null, index: index + 1 })">
-            <nldd-icon-cell size="20" color="critical" icon="error"></nldd-icon-cell>
+            <nldd-icon-cell size="20" :color="rowIcon({ kind: 'action', output: action.output ?? null, index: index + 1 }).color" :icon="rowIcon({ kind: 'action', output: action.output ?? null, index: index + 1 }).icon"></nldd-icon-cell>
             <nldd-spacer-cell size="8"></nldd-spacer-cell>
           </template>
           <nldd-text-cell :text="action.output" :supporting-text="rowFindings({ kind: 'action', output: action.output ?? null, index: index + 1 })"></nldd-text-cell>

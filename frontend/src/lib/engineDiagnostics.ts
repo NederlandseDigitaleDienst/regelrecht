@@ -4,7 +4,8 @@
  *
  * `loadLawWithDiagnostics` (packages/engine/src/wasm.rs) throws
  * `{ error, diagnostics }`: the sentence the engine has always given, and the
- * same problems apart, each with the article and place it is about. The
+ * same problems apart, each with the article and place it is about. A load
+ * that succeeds returns the warnings as the same kind of record. The
  * records are factual and in the engine's English; what the user reads is
  * written here.
  */
@@ -178,6 +179,39 @@ const UNNAMED_FINDING = 'De engine kan dit niet lezen of uitvoeren. De technisch
 export function findingsText(findings: readonly EngineDiagnostic[]): string | undefined {
   if (findings.length === 0) return undefined;
   return [...new Set(findings.map((finding) => ruleText(finding) ?? UNNAMED_FINDING))].join(' ');
+}
+
+/** The sentences for the findings of one severity on a row. */
+export interface SeverityText {
+  severity: EngineDiagnostic['severity'];
+  text: string;
+}
+
+/**
+ * What a row says about its findings, the errors apart from the warnings and
+ * the errors first, so a warning is never read as a reason the regelwerk is
+ * refused. A severity without findings is left out.
+ */
+export function findingsTextBySeverity(findings: readonly EngineDiagnostic[]): SeverityText[] {
+  const isWarning = (finding: EngineDiagnostic) => finding.severity === 'warning';
+  const groups: Array<[SeverityText['severity'], EngineDiagnostic[]]> = [
+    ['error', findings.filter((finding) => !isWarning(finding))],
+    ['warning', findings.filter(isWarning)],
+  ];
+  return groups.flatMap(([severity, group]) => {
+    const text = findingsText(group);
+    return text ? [{ severity, text }] : [];
+  });
+}
+
+/**
+ * How serious the findings on a row are together: an error when one of them
+ * refuses the regelwerk, a warning when they only ask the author to look.
+ * Null for a row without findings.
+ */
+export function worstSeverity(findings: readonly EngineDiagnostic[]): EngineDiagnostic['severity'] | null {
+  if (findings.length === 0) return null;
+  return findings.some((finding) => finding.severity !== 'warning') ? 'error' : 'warning';
 }
 
 /** Provided by the editor: opens the article a finding is about. */

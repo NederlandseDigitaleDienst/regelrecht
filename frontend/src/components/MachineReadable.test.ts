@@ -481,4 +481,52 @@ describe('MachineReadable', () => {
       expect(firstPayload(events)).toEqual({ section: 'action', index: 0 });
     });
   });
+
+  describe('findings of the engine', () => {
+    const finding = {
+      kind: 'type_check' as const,
+      law_id: null,
+      article: '2',
+      place: { kind: 'output' as const, name: 'hoogte' },
+      position: null,
+      message: 'the engine says',
+    };
+    function mountWith(findings: InstanceType<typeof MachineReadable>['$props']['findings']) {
+      return mount(MachineReadable, { props: { article: createArticle(), findings } });
+    }
+
+    it('marks a row with a warning as a warning, not as an error', () => {
+      const wrapper = mountWith([{ ...finding, severity: 'warning', rule: 'P2' }]);
+
+      const row = wrapper.find('nldd-list-item[data-finding]');
+      expect(row.attributes('data-finding')).toBe('warning');
+      const icon = row.find('nldd-icon-cell');
+      expect(icon.attributes('icon')).toBe('warning');
+      expect(icon.attributes('color')).toBe('warning');
+      const text = row.find('nldd-text-cell').attributes('supporting-text');
+      expect(text).toMatch(/^Waarschuwing: De uitkomst eindigt in een deling zonder afronding/);
+    });
+
+    it('marks a row with an error as an error, also when it has a warning beside it', () => {
+      const wrapper = mountWith([
+        { ...finding, severity: 'warning', rule: 'P2' },
+        { ...finding, severity: 'error', rule: 'T4' },
+      ]);
+
+      const row = wrapper.find('nldd-list-item[data-finding]');
+      expect(row.attributes('data-finding')).toBe('error');
+      const icon = row.find('nldd-icon-cell');
+      expect(icon.attributes('icon')).toBe('error');
+      expect(icon.attributes('color')).toBe('critical');
+      // The error's sentence under "Fout:", the warning's under its own word.
+      expect(row.find('nldd-text-cell').attributes('supporting-text')).toBe(
+        'Fout: De waarde heeft een ander type dan de uitkomst. '
+          + 'Waarschuwing: De uitkomst eindigt in een deling zonder afronding. Schrijft de wettekst hier een afronding voor?',
+      );
+    });
+
+    it('leaves a row without findings unmarked', () => {
+      expect(mountWith([]).find('nldd-list-item[data-finding]').exists()).toBe(false);
+    });
+  });
 });

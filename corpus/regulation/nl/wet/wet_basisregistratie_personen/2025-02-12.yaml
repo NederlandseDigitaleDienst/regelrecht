@@ -425,11 +425,13 @@ articles:
             required: true
         input:
           - name: geboortedatum
-            type: string
+            type: date
             source: {}
         output:
           - name: leeftijd
             type: number
+            type_spec:
+              unit: years
         actions:
           - output: leeftijd
             value:

@@ -96,6 +96,13 @@ articles:
           type: number
           type_spec:
             unit: days
+        # Dagen gedeeld door één dag is een telling van dagen: een kaal getal, dat
+        # maal de uren per dag een aantal uren geeft en geen aantal dagen (RFC-055).
+        een_dag:
+          value: 1
+          type: number
+          type_spec:
+            unit: days
         uren_per_dag: 8
       execution:
         produces:
@@ -177,25 +184,28 @@ articles:
             value:
               operation: MULTIPLY
               values:
-                - operation: FOREACH
-                  collection: $dienstverbandperiodes
-                  body:
-                    operation: DATE_DIFF
-                    from: $start_date
-                # POC: een lopende periode had geen einddatum (leeg/None) en telde tot de
-                # peildatum; de engine eist een datum, daarom expliciet gemaakt.
-                # Art. 33 Wet SUWI: ontbrekende einddatum is afwezig (null), geen lege tekst; POC-tak verwijderd.
-                    to:
-                      operation: IF
-                      cases:
-                        - when:
-                            operation: EQUALS
-                            subject: $end_date
-                            value: null
-                          then: $referencedate
-                      default: $end_date
-                    in: days
-                  combine: ADD
+                - operation: DIVIDE
+                  values:
+                    - operation: FOREACH
+                      collection: $dienstverbandperiodes
+                      body:
+                        operation: DATE_DIFF
+                        from: $start_date
+                    # POC: een lopende periode had geen einddatum (leeg/None) en telde tot de
+                    # peildatum; de engine eist een datum, daarom expliciet gemaakt.
+                    # Art. 33 Wet SUWI: ontbrekende einddatum is afwezig (null), geen lege tekst; POC-tak verwijderd.
+                        to:
+                          operation: IF
+                          cases:
+                            - when:
+                                operation: EQUALS
+                                subject: $end_date
+                                value: null
+                              then: $referencedate
+                          default: $end_date
+                        in: days
+                      combine: ADD
+                    - $een_dag
                 - $uren_per_dag
       untranslatables:
         - construct: >-

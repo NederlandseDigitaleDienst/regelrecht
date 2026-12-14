@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { articlesOf, diagnosticsOf, findingsAt, findingsByArticle, findingsText, flaggedParts, placeLabel, ruleText, type EngineDiagnostic } from './engineDiagnostics';
+import { articlesOf, diagnosticsOf, findingsAt, findingsByArticle, findingsText, findingsTextBySeverity, flaggedParts, placeLabel, ruleText, worstSeverity, type EngineDiagnostic } from './engineDiagnostics';
 
 const base: EngineDiagnostic = {
   severity: 'error', kind: 'type_check', law_id: 't', article: '2', place: null, position: null, rule: 'N1', message: 'm',
@@ -85,6 +85,39 @@ describe('findingsText', () => {
       'De engine kan dit niet lezen of uitvoeren. De technische details zeggen waarom.',
     );
     expect(findingsText([])).toBeUndefined();
+  });
+});
+
+describe('findingsTextBySeverity', () => {
+  const warning: EngineDiagnostic = { ...base, severity: 'warning', rule: 'P2' };
+  const p2 = 'De uitkomst eindigt in een deling zonder afronding. Schrijft de wettekst hier een afronding voor?';
+  const t4 = 'De waarde heeft een ander type dan de uitkomst.';
+
+  it('keeps the sentences of a warning apart from those of an error, errors first', () => {
+    expect(findingsTextBySeverity([warning, { ...base, rule: 'T4' }])).toEqual([
+      { severity: 'error', text: t4 },
+      { severity: 'warning', text: p2 },
+    ]);
+  });
+
+  it('leaves out a severity without findings', () => {
+    expect(findingsTextBySeverity([warning])).toEqual([{ severity: 'warning', text: p2 }]);
+    expect(findingsTextBySeverity([{ ...base, rule: 'T4' }])).toEqual([{ severity: 'error', text: t4 }]);
+    expect(findingsTextBySeverity([])).toEqual([]);
+  });
+});
+
+describe('worstSeverity', () => {
+  const warning: EngineDiagnostic = { ...base, severity: 'warning', rule: 'P2' };
+
+  it('is a warning only when nothing on the row refuses the regelwerk', () => {
+    expect(worstSeverity([warning])).toBe('warning');
+    expect(worstSeverity([warning, base])).toBe('error');
+    expect(worstSeverity([base])).toBe('error');
+  });
+
+  it('is nothing for a row without findings', () => {
+    expect(worstSeverity([])).toBeNull();
   });
 });
 

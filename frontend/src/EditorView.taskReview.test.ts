@@ -102,7 +102,7 @@ vi.mock('./composables/useEngine', () => ({
     lawLoadError: () => null,
     initEngine: vi.fn().mockResolvedValue(null),
     getEngine: vi.fn(),
-    loadLawYaml: vi.fn(),
+    loadLawYaml: vi.fn().mockResolvedValue([]),
     unloadAllLaws: vi.fn(),
   }),
 }));
