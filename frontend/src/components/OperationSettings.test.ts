@@ -50,12 +50,13 @@ function makeOpProp(node: TestNode): OperationTreeRow {
   };
 }
 
-function mountOp(node: TestNode, { editable = true } = {}) {
+function mountOp(node: TestNode, { editable = true, lawSchema = null as string | null } = {}) {
   const wrapper = mount(OperationSettings, {
     props: {
       operation: makeOpProp(node),
       article: { machine_readable: { execution: { input: [] } } },
       editable,
+      lawSchema,
     },
   });
   // Script-setup bindings are reachable on vm at runtime, but not in its type.
@@ -452,5 +453,102 @@ describe('OperationSettings - RECORD', () => {
     const values = (node: TestNode) => mountOp(node).vm.typeOptions.map((o) => o.value);
     expect(values({ operation: 'ADD', values: [1, 2] })).not.toContain('RECORD');
     expect(values({ operation: 'RECORD', fields: { naam: '$n' } })).toContain('RECORD');
+  });
+});
+
+describe('OperationSettings - PERCENTAGE_OF op', () => {
+  const V090 = 'https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.9.0/schema/v0.9.0/schema.json';
+  const V088 = 'https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.8/schema/v0.8.8/schema.json';
+  const typeValues = (node: TestNode, lawSchema: string | null) =>
+    mountOp(node, { lawSchema }).vm.typeOptions.map((o) => o.value);
+
+  describe('typeOptions', () => {
+    it('offers PERCENTAGE_OF on a v0.9.0 file', () => {
+      expect(typeValues({ operation: 'MULTIPLY', values: [1, 2] }, V090)).toContain('PERCENTAGE_OF');
+    });
+
+    it('does not offer PERCENTAGE_OF on an older or unknown file', () => {
+      expect(typeValues({ operation: 'MULTIPLY', values: [1, 2] }, V088)).not.toContain('PERCENTAGE_OF');
+      expect(typeValues({ operation: 'MULTIPLY', values: [1, 2] }, null)).not.toContain('PERCENTAGE_OF');
+    });
+
+    it('does not offer PERCENTAGE_OF for an operation written inline on an action', () => {
+      // The action itself is the root node: `{output, operation, ...}` without `value:`.
+      expect(typeValues({ output: 'hoogte', operation: 'MULTIPLY', values: [1, 2] }, V090)).not.toContain('PERCENTAGE_OF');
+    });
+
+    it('keeps the type of a PERCENTAGE_OF that is already there', () => {
+      expect(typeValues({ operation: 'PERCENTAGE_OF', percentage: 5, of: '$x' }, V088)).toContain('PERCENTAGE_OF');
+    });
+  });
+
+  describe('operationValues', () => {
+    it('returns a percentage row and an of row', () => {
+      const nested = { operation: 'ADD', values: ['$a', '$b'] };
+      const rows = mountOp({ operation: 'PERCENTAGE_OF', percentage: 2.5, of: nested }).vm.operationValues;
+      expect(rows).toHaveLength(2);
+      expect(rows[0]).toMatchObject({ _label: 'Percentage', _value: 2.5, _kind: 'percentage' });
+      expect(rows[1]).toMatchObject({ _label: 'Van', _value: nested, _kind: 'of' });
+    });
+
+    it('shows empty slots on a node that misses them', () => {
+      const rows = mountOp({ operation: 'PERCENTAGE_OF' }).vm.operationValues;
+      expect(rows.map((r) => r._value)).toEqual(['', '']);
+    });
+  });
+
+  describe('changeOperationType', () => {
+    it('to PERCENTAGE_OF seeds percentage and of and drops values', () => {
+      const node: TestNode = { operation: 'MULTIPLY', values: ['$a', 0.05] };
+      mountOp(node, { lawSchema: V090 }).vm.changeOperationType('PERCENTAGE_OF');
+      expect(node).toEqual({ operation: 'PERCENTAGE_OF', percentage: '', of: '' });
+    });
+
+    it('to PERCENTAGE_OF drops the FOREACH and comparison slots', () => {
+      const node: TestNode = { operation: 'FOREACH', collection: '$c', as: 'x', body: '$x', combine: 'ADD' };
+      mountOp(node).vm.changeOperationType('PERCENTAGE_OF');
+      expect(node).toEqual({ operation: 'PERCENTAGE_OF', percentage: '', of: '' });
+    });
+
+    it.each([
+      { operation: 'ROUND', value: '$a', precision: 2 },
+      { operation: 'DATE_ADD', date: '$d', years: 1, months: 2, weeks: 3, days: 4 },
+      { operation: 'DATE_PART', date: '$d', part: 'year' },
+      { operation: 'START_OF', date: '$d', unit: 'month' },
+    ])('to PERCENTAGE_OF from $operation keeps no slot of the old operation', (start) => {
+      const node: TestNode = { ...start };
+      mountOp(node, { lawSchema: V090 }).vm.changeOperationType('PERCENTAGE_OF');
+      expect(node).toEqual({ operation: 'PERCENTAGE_OF', percentage: '', of: '' });
+    });
+
+    it.each(['ADD', 'EQUALS', 'AND', 'IF', 'SWITCH', 'NOT', 'AGE', 'DATE_DIFF', 'FOREACH'])(
+      'away from PERCENTAGE_OF to %s drops percentage and of',
+      (newType) => {
+        const node: TestNode = { operation: 'PERCENTAGE_OF', percentage: 5, of: '$x' };
+        mountOp(node).vm.changeOperationType(newType);
+        expect(node.operation).toBe(newType);
+        expect(node).not.toHaveProperty('percentage');
+        expect(node).not.toHaveProperty('of');
+      },
+    );
+  });
+
+  describe('editing', () => {
+    it('writes each row to its own slot', () => {
+      const node: TestNode = { operation: 'PERCENTAGE_OF', percentage: '', of: '' };
+      const wrapper = mountOp(node);
+      wrapper.vm.applyValueMutation({ _kind: 'percentage' }, 7);
+      wrapper.vm.applyValueMutation({ _kind: 'of' }, '$inkomen');
+      expect(node).toEqual({ operation: 'PERCENTAGE_OF', percentage: 7, of: '$inkomen' });
+    });
+
+    it('has a fixed shape: no add button, no removable row, both rows can hold an operation', () => {
+      const wrapper = mountOp({ operation: 'PERCENTAGE_OF', percentage: 5, of: '$x' });
+      expect(wrapper.vm.canAddValue).toBe(false);
+      expect(wrapper.vm.canRemoveValue({ _kind: 'percentage' })).toBe(false);
+      expect(wrapper.vm.canRemoveValue({ _kind: 'of' })).toBe(false);
+      expect(wrapper.vm.canChangeValueKind({ _kind: 'percentage' })).toBe(true);
+      expect(wrapper.vm.canChangeValueKind({ _kind: 'of' })).toBe(true);
+    });
   });
 });

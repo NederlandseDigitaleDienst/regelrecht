@@ -1,0 +1,27 @@
+---
+# Schema v0.9.0 drops the unit eurocent: money is the type amount, and a unit
+# on an amount is refused (RFC-055).
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.9.0/schema/v0.9.0/schema.json
+$id: test_conformance_eurocent_on_amount_v0_9_0
+regulatory_layer: WET
+bwb_id: BWBR9999964
+publication_date: '2026-12-09'
+valid_from: '2026-12-09'
+url: https://example.invalid/eurocent
+articles:
+  - number: '1'
+    url: https://example.invalid/eurocent/1
+    text: De toeslag bedraagt het bedrag.
+    machine_readable:
+      execution:
+        parameters:
+          - name: bedrag
+            type: amount
+        output:
+          - name: toeslag
+            type: amount
+            type_spec:
+              unit: eurocent
+        actions:
+          - output: toeslag
+            value: $bedrag

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
+import { moneyUnit } from '@regelrecht/frontend-shared';
 import { centsToEuros, eurosToCents } from '../utils/currency';
 import { isNullText } from '../utils/nullability';
 
@@ -16,7 +17,7 @@ import { isNullText } from '../utils/nullability';
 const props = withDefaults(defineProps<{
   /** Declared datatype: string | number | boolean | amount | date */
   type?: string;
-  /** type_spec.unit for amounts (e.g. 'eurocent' | 'euro'); null when unannotated */
+  /** type_spec.unit for amounts: null (schema v0.9.0), legacy 'eurocent', or 'euro' on an older schema */
   unit?: string | null;
   /** Raw stored value (string or already-typed) */
   value?: unknown;
@@ -49,10 +50,11 @@ const emit = defineEmits<{
 // allows an absence) is the other.
 const showsNull = computed(() => isNullText(props.value));
 
-// Amounts whose unit is eurocent are stored as integer cents but entered in
-// euros. Any other amount (unit 'euro' or unannotated) is entered raw, so we
-// never silently scale a value whose unit we don't actually know.
-const isEurocent = computed(() => props.type === 'amount' && props.unit === 'eurocent');
+// An amount is stored as integer cents but entered in euros (RFC-055): one
+// without a unit (schema v0.9.0) the same as one with the legacy unit
+// eurocent. Only an amount in 'euro', from an older schema, is entered as is,
+// because it already counts in euros.
+const isEurocent = computed(() => props.type === 'amount' && moneyUnit(props.type, props.unit) === 'eurocent');
 
 // Interpret the incoming (possibly string) value for display per datatype.
 const displayValue = computed(() => {
@@ -118,7 +120,7 @@ function onSwitchChange(event: FieldEvent) {
     @change="onSwitchChange"
   >{{ name }}</nldd-switch-field>
 
-  <!-- amount -> number-field; enters euros (eurocent unit) or raw otherwise.
+  <!-- amount -> number-field; enters euros, stored as eurocents unless the unit is euro.
        Both @input and @change are intentional: @input gives live updates,
        @change delivers the locale-normalised value on commit/blur. -->
   <nldd-number-field

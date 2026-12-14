@@ -29,6 +29,7 @@ const COVERED: &[Operation] = &[
     Operation::Subtract,
     Operation::Multiply,
     Operation::Divide,
+    Operation::PercentageOf,
     Operation::Min,
     Operation::Max,
     Operation::Round,

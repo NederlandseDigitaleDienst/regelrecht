@@ -28,6 +28,8 @@ export interface OperationNode {
   as?: string;
   combine?: string;
   fields?: Record<string, unknown>;
+  percentage?: unknown;
+  of?: unknown;
 }
 
 /** An execution action, or a bare operation node, as buildOperationTree accepts it. */
@@ -62,6 +64,27 @@ interface ArticleLike {
   } | null;
 }
 
+/**
+ * Whether a law's `$schema` URL names schema version `min` or later. The
+ * version is read from the `/vX.Y.Z/` path segment every released schema URL
+ * carries; a missing or unrecognised URL counts as older, so an operation that
+ * needs a newer schema is not offered on a file whose version is unknown.
+ */
+export function schemaVersionAtLeast(
+  schemaUrl: string | null | undefined,
+  min: readonly [number, number, number],
+): boolean {
+  const match = schemaUrl ? /\/v(\d+)\.(\d+)\.(\d+)\//.exec(schemaUrl) : null;
+  // The engine and pipeline read a missing `$schema` as current; the editor is
+  // stricter because a wrong guess here only hides an operation (PERCENTAGE_OF),
+  // while offering it could write a file an older schema refuses.
+  if (!match) return false;
+  const [major, minor, patch] = [Number(match[1]), Number(match[2]), Number(match[3])];
+  if (major !== min[0]) return major > min[0];
+  if (minor !== min[1]) return minor > min[1];
+  return patch >= min[2];
+}
+
 export const OPERATION_LABELS: Record<string, string> = {
   // Rekenkundig
   ADD: 'optellen',
@@ -70,6 +93,7 @@ export const OPERATION_LABELS: Record<string, string> = {
   DIVIDE: 'delen',
   MIN: 'minimum',
   MAX: 'maximum',
+  PERCENTAGE_OF: 'procent van',
   // Vergelijking
   EQUALS: 'gelijk aan',
   GREATER_THAN: 'groter dan',
@@ -232,6 +256,9 @@ function getChildOperations(node: OperationNode): OperationNode[] {
   // DATE_DIFF holds its operands in from/to (the `in` unit is never an operation)
   if (isOperationNode(node.from)) children.push(node.from);
   if (isOperationNode(node.to)) children.push(node.to);
+  // PERCENTAGE_OF (schema v0.9.0) holds its operands in percentage/of.
+  if (isOperationNode(node.percentage)) children.push(node.percentage);
+  if (isOperationNode(node.of)) children.push(node.of);
 
   // The date operations (DATE_ADD, DAY_OF_WEEK, DATE_PART, START_OF) hold their
   // operand in `date`, and the canonical "eerste dag van de volgende maand"
@@ -335,6 +362,10 @@ export function describeSubtitle(node: OperationNode): string {
     const labels = values.map(nameableOperand);
     if (labels.some(l => l === null)) return `${fn} van ${values.length} waarden`;
     return `${fn}(${labels.join(', ')})`;
+  }
+
+  if (op === 'PERCENTAGE_OF') {
+    return `${formatArgName(node.percentage)} procent van ${formatArgName(node.of)}`;
   }
 
   if (op === 'CONCAT') {

@@ -72,7 +72,7 @@ maakt het echt casus-agnostisch: een nieuwe wet hoeft niet in een voorgebakken h
 | `untranslatables` | waar **menselijk oordeel** zit → de mens-taken-wachtrij |
 | caller-params (leaf-inputs), per leaf geclassificeerd naar *herkomst* | welke **gegevens** nodig zijn en *van wie* (burger / ander systeem / oordeel ambtenaar) → de last, en of een portaal zin heeft vs. vooraf-invullen |
 | `source:` / `implements:` | **ketensamenwerking** → andere partijen/systemen, data-herkomst |
-| `type_spec` (days / weeks / eurocent) | **termijnen & bedragen** in de dienst |
+| `type_spec` (days / weeks) en `type: amount` | **termijnen & bedragen** in de dienst |
 | verzoek-param + AANVRAAG-hook (aan/afwezig) | **initiatie**: burger-geïnitieerd vs. ambtshalve vs. melding |
 
 Uit deze **service-spec** assembleert de skill de PoC: welke lenzen (burger / behandelaar /

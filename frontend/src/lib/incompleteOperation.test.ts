@@ -10,6 +10,7 @@ describe('findIncompleteOperation', () => {
     expect(findIncompleteOperation({ operation: 'ADD', values: ['$a', 1] })).toBeNull();
     expect(findIncompleteOperation({ operation: 'NOT_NULL', subject: '$a' })).toBeNull();
     expect(findIncompleteOperation({ operation: 'IN', subject: '$a', value: [1, 2] })).toBeNull();
+    expect(findIncompleteOperation({ operation: 'PERCENTAGE_OF', percentage: 0, of: '$inkomen' })).toBeNull();
   });
 
   it.each([
@@ -21,6 +22,9 @@ describe('findIncompleteOperation', () => {
     ['an IN with an empty list', { operation: 'IN', subject: '$a', value: [] }, 'IN'],
     ['a NOT without value', { operation: 'NOT', value: '' }, 'NOT'],
     ['an AGE without a reference date', { operation: 'AGE', date_of_birth: '$geb', reference_date: '' }, 'AGE'],
+    ['the PERCENTAGE_OF stub', { operation: 'PERCENTAGE_OF', percentage: '', of: '' }, 'PERCENTAGE_OF'],
+    ['a PERCENTAGE_OF without a percentage', { operation: 'PERCENTAGE_OF', percentage: '', of: '$x' }, 'PERCENTAGE_OF'],
+    ['a PERCENTAGE_OF without an amount', { operation: 'PERCENTAGE_OF', percentage: 5, of: '' }, 'PERCENTAGE_OF'],
   ])('refuses %s', (_label, tree, op) => {
     expect(findIncompleteOperation(tree)).toBe(op);
   });
@@ -32,5 +36,11 @@ describe('findIncompleteOperation', () => {
     };
     expect(findIncompleteOperation(tree)).toBe('MULTIPLY');
     expect(findIncompleteOperation({ operation: 'ADD', values: [1, { operation: 'OR', conditions: [] }] })).toBe('OR');
+  });
+
+  it('walks into both operands of a PERCENTAGE_OF', () => {
+    const incomplete = { operation: 'EQUALS', subject: '', value: 1 };
+    expect(findIncompleteOperation({ operation: 'PERCENTAGE_OF', percentage: 5, of: incomplete })).toBe('EQUALS');
+    expect(findIncompleteOperation({ operation: 'PERCENTAGE_OF', percentage: incomplete, of: '$x' })).toBe('EQUALS');
   });
 });

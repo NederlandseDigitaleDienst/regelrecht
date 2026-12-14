@@ -16,8 +16,6 @@ machine_readable:
     output:
       - name: standaardpremie
         type: amount
-        type_spec:
-          unit: eurocent
     actions:
       - output: standaardpremie
         value: 211200  # €2.112 in eurocent
@@ -134,13 +132,9 @@ machine_readable:
     VERMOGENSGRENS_ALLEENSTAAND:
       value: 15485900  # €154.859 in eurocent
       type: amount
-      type_spec:
-        unit: eurocent
     VERMOGENSGRENS_GEHUWD:
       value: 18687500  # €186.875 in eurocent
       type: amount
-      type_spec:
-        unit: eurocent
   execution:
     parameters:
       - name: bsn
@@ -151,8 +145,6 @@ machine_readable:
         type: amount
         source:
           description: "Vermogen van de belanghebbende (extern)"
-        type_spec:
-          unit: eurocent
       - name: heeft_partner
         type: boolean
         source:
@@ -191,21 +183,23 @@ machine_readable:
 
 ## Example 4. Complex Nested Calculation
 
-From the actual zorgtoeslag law (simplified):
+After the zorgtoeslag law (simplified). The text states the percentages
+("1,896%"), so they are written as stated, in the unit `percentage`, and
+`PERCENTAGE_OF` takes them of the income:
 
 ```yaml
 machine_readable:
   definitions:
     percentage_drempelinkomen_alleenstaande:
-      value: 0.01896
+      value: 1.896
       type: number
       type_spec:
-        unit: ratio
+        unit: percentage
     percentage_drempelinkomen_partner:
-      value: 0.04273
+      value: 4.273
       type: number
       type_spec:
-        unit: ratio
+        unit: percentage
   execution:
     parameters:
       - name: bsn
@@ -216,8 +210,6 @@ machine_readable:
         type: amount
         source:
           output: standaardpremie
-        type_spec:
-          unit: eurocent
       - name: toetsingsinkomen
         type: amount
         source:
@@ -225,8 +217,6 @@ machine_readable:
           output: toetsingsinkomen
           parameters:
             bsn: $bsn
-        type_spec:
-          unit: eurocent
       - name: heeft_toeslagpartner
         type: boolean
         source:
@@ -237,8 +227,6 @@ machine_readable:
     output:
       - name: hoogte_zorgtoeslag
         type: amount
-        type_spec:
-          unit: eurocent
     actions:
       - output: hoogte_zorgtoeslag
         value:
@@ -259,22 +247,29 @@ machine_readable:
                           - 2
                           - $standaardpremie
                   default: $standaardpremie
-                - operation: MULTIPLY
-                  values:
-                    - operation: IF
-                      cases:
-                        - when:
-                            operation: EQUALS
-                            subject: $heeft_toeslagpartner
-                            value: true
-                          then: $percentage_drempelinkomen_partner
-                      default: $percentage_drempelinkomen_alleenstaande
-                    - $toetsingsinkomen
+                - operation: PERCENTAGE_OF
+                  percentage:
+                    operation: IF
+                    cases:
+                      - when:
+                          operation: EQUALS
+                          subject: $heeft_toeslagpartner
+                          value: true
+                        then: $percentage_drempelinkomen_partner
+                    default: $percentage_drempelinkomen_alleenstaande
+                  of: $toetsingsinkomen
 ```
 
 **Key points:**
 - Action uses `value:` wrapper with nested `operation: MAX` + `values: [...]`
-- Operations nest deeply: MAX → SUBTRACT → MULTIPLY → IF
+- Operations nest deeply: MAX → SUBTRACT → PERCENTAGE_OF → IF
+- `PERCENTAGE_OF` divides by 100 itself; a `MULTIPLY` of the amount and a
+  `percentage` is an error, and a `DIVIDE` by 100 is a number the text lacks
+- `PERCENTAGE_OF` needs `$schema` v0.9.0 or later; on an older version the
+  file keeps `MULTIPLY` with the share as a `ratio`
+- Amounts are `type: amount` with no unit; the corpus file still stores these
+  shares as a `ratio` (`0.01896`, where 1 is the whole), which is also correct
+  with `MULTIPLY`
 - Each nested operation is a full operation object
 - No `subject`/`value` on arithmetic, only a `values` array
 - IF uses `cases`/`default` everywhere
@@ -300,8 +295,6 @@ machine_readable:
     output:
       - name: standaardpremie
         type: amount
-        type_spec:
-          unit: eurocent
     actions:
       - output: standaardpremie
         value: $standaardpremie   # Resolved by engine via implements_index
@@ -332,8 +325,6 @@ machine_readable:
     output:
       - name: standaardpremie
         type: amount
-        type_spec:
-          unit: eurocent
       - name: berekeningsjaar
         type: number
     actions:
@@ -915,13 +906,15 @@ output:
     type: number  # Should be amount for monetary values
 ```
 
+Also wrong, since schema v0.9.0: `type_spec: { unit: eurocent }` or
+`unit: euro` on an amount. The schema refuses a unit on anything but a
+`number`; an amount is counted in eurocents without saying so.
+
 **Correct:**
 ```yaml
 output:
   - name: bedrag
     type: amount
-    type_spec:
-      unit: eurocent
 ```
 
 ### Mistake 10. Treating $referencedate as a built-in

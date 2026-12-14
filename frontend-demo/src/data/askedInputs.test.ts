@@ -64,6 +64,9 @@ describe('inputKind / parseAnswer', () => {
   it('derives the control from the spec', () => {
     expect(inputKind({ type: 'amount' })).toBe('amount');
     expect(inputKind({ type: 'number', type_spec: { unit: 'eurocent' } })).toBe('amount');
+    expect(inputKind({ type: 'amount', type_spec: {} })).toBe('amount');
+    // An amount not counted in eurocents is asked as the number it is.
+    expect(inputKind({ type: 'amount', type_spec: { unit: 'euro' } })).toBe('number');
     expect(inputKind({ type: 'boolean' })).toBe('boolean');
     expect(inputKind({ type: 'date' })).toBe('date');
     expect(inputKind({ type: 'array' })).toBe('json');

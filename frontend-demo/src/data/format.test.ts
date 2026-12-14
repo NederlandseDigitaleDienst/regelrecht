@@ -86,6 +86,17 @@ describe('helpers', () => {
     expect(isAmountSpec(null)).toBe(false);
   });
 
+  it('isAmountSpec decides money as moneyUnit does, on every schema version', () => {
+    // Schema v0.9.0: an amount declares no unit; older: it may say eurocent.
+    expect(isAmountSpec({ type: 'amount', type_spec: {} })).toBe(true);
+    expect(isAmountSpec({ type: 'amount', type_spec: { unit: 'eurocent' } })).toBe(true);
+    // An amount with a unit that is not money (an older schema allowed it) is no money.
+    expect(isAmountSpec({ type: 'amount', type_spec: { unit: 'percentage' } })).toBe(false);
+    // Whole euros are money, but not counted in eurocents.
+    expect(isAmountSpec({ type: 'amount', type_spec: { unit: 'euro' } })).toBe(false);
+    expect(formatValue(3610, { type: 'amount', type_spec: { unit: 'euro' } })).toBe('€\u00a03.610,00');
+  });
+
   it('numericImpact scales eurocents to euros and ignores non-numbers', () => {
     expect(numericImpact(250000, { type: 'amount' })).toBe(2500);
     expect(numericImpact(4, { type: 'number' })).toBe(4);

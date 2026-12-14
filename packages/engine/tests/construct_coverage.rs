@@ -366,6 +366,20 @@ fn date_operands_are_swapped_or_shifted() {
 }
 
 #[test]
+fn a_percentage_of_gets_one_percent_more() {
+    let (mr, sites) = mutate(
+        "PERCENTAGE_OF",
+        &with_value("operation: PERCENTAGE_OF\npercentage: $p\nof: $n"),
+    );
+    assert_eq!(sites, 1);
+    let percentage = &action_value(&mr)["percentage"];
+    assert_eq!(percentage["operation"].as_str(), Some("ADD"));
+    assert_eq!(percentage["values"][0].as_str(), Some("$p"));
+    assert_eq!(percentage["values"][1].as_i64(), Some(1));
+    assert_eq!(action_value(&mr)["of"].as_str(), Some("$n"));
+}
+
+#[test]
 fn a_quoted_synthetic_id_is_recognised() {
     let law = law(
         "execution:\n  actions:\n    - output: x\n      operation: ADD\n      values: [1, 2]\n",

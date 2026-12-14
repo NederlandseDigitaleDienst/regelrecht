@@ -1764,6 +1764,35 @@ fn check_finding(
     }
 }
 
+/// The value an implementation or the `default` gives the open term `term`
+/// of the rulework `law_id`: held against the type the term declares
+/// ([`hold`]) and, when the term declares one (schema v0.9.0), against its
+/// `precision`.
+///
+/// # Errors
+///
+/// As [`hold`] and [`keep_precision`].
+fn hold_term(law_id: &str, term: &crate::article::OpenTerm, value: Value) -> Result<Value> {
+    const ROLE: &str = "open term";
+    let value = hold(law_id, ROLE, &term.id, term.term_type, value)?;
+    keep_precision(law_id, ROLE, &term.id, term.type_spec.as_ref(), &value)?;
+    Ok(value)
+}
+
+/// A finding `value` where it enters the open term `term` of the rulework
+/// `law_id`, as a caller's parameter enters its field: held against the
+/// type the term declares ([`admit`]) and against its `precision`.
+///
+/// # Errors
+///
+/// As [`admit`] and [`keep_precision`].
+fn admit_finding(law_id: &str, term: &crate::article::OpenTerm, value: Value) -> Result<Value> {
+    const ROLE: &str = "finding for open term";
+    let value = admit(law_id, ROLE, &term.id, term.term_type, value)?;
+    keep_precision(law_id, ROLE, &term.id, term.type_spec.as_ref(), &value)?;
+    Ok(value)
+}
+
 /// `value` where it enters `input` of the rulework `law_id`: held against the
 /// type the input declares ([`admit`]) and against its `precision`.
 fn admit_input(law_id: &str, input: &crate::article::Input, value: Value) -> Result<Value> {
@@ -5834,7 +5863,7 @@ impl LawExecutionService {
         if let Some((value, by)) = filled {
             // The implementing output fills a term the delegating law
             // declares, and has the type the term declares (RFC-055).
-            let value = match hold(&law.id, "open term", &term.id, term.term_type, value) {
+            let value = match hold_term(&law.id, term, value) {
                 Ok(value) => value,
                 Err(e) => {
                     res_ctx.trace_set_message(e.to_string());
@@ -5873,15 +5902,9 @@ impl LawExecutionService {
             // caller's parameter is, and is held against the term's type
             // the same way (RFC-055), by the same rule as a caller's finding
             // whichever way it came: a decision value, `parameters_from`.
-            let value = match check_finding(&law.id, &article.number, term, value).and_then(|()| {
-                admit(
-                    &law.id,
-                    "finding for open term",
-                    &term.id,
-                    term.term_type,
-                    value.clone(),
-                )
-            }) {
+            let value = match check_finding(&law.id, &article.number, term, value)
+                .and_then(|()| admit_finding(&law.id, term, value.clone()))
+            {
                 Ok(value) => value,
                 Err(e) => {
                     res_ctx.trace_set_message(e.to_string());
@@ -6059,7 +6082,7 @@ impl LawExecutionService {
 
         res_ctx.leave(&ot_key);
         // A default gives the term a value of the type the term declares.
-        hold(&law.id, "open term", &term.id, term.term_type, value).inspect_err(|e| {
+        hold_term(&law.id, term, value).inspect_err(|e| {
             res_ctx.trace_set_message(e.to_string());
         })
     }
@@ -6303,8 +6326,10 @@ impl LawExecutionService {
                 // RFC-039). Only where a declaration carries one; a value
                 // computed mid-expression has none, and version 1 does not
                 // infer one.
-                if let Some(ref ts) = input.type_spec {
-                    res_ctx.trace_set_type_spec(ts.clone());
+                if let Some(ts) =
+                    crate::trace::reported_type_spec(input.input_type, input.type_spec.as_ref())
+                {
+                    res_ctx.trace_set_type_spec(ts);
                 }
                 res_ctx.trace_set_message(format!(
                     "Resolving from SOURCE {}: {}",

@@ -164,6 +164,10 @@ const ADD: &[Signature] = &[
     positional(Positional::Each(Kind::Array), Kind::Array),
 ];
 const ROUNDING: &[Signature] = &[positional(Positional::One(Kind::Number), Kind::Number)];
+const PERCENTAGE_OF: &[Signature] = &[positional(
+    Positional::Two(Kind::Number, Kind::Number),
+    Kind::Number,
+)];
 const EQUALITY: &[Signature] = &[positional(Positional::Alike, Kind::Boolean)];
 const ORDERING: &[Signature] = &[
     positional(Positional::Two(Kind::Number, Kind::Number), Kind::Boolean),
@@ -230,6 +234,7 @@ pub fn signatures(operation: Operation) -> &'static [Signature] {
         Operation::DatePart => DATE_PART,
         Operation::DayOfWeek => DAY_OF_WEEK,
         Operation::StartOf => START_OF,
+        Operation::PercentageOf => PERCENTAGE_OF,
     }
 }
 
@@ -456,6 +461,17 @@ mod tests {
         }
         assert!(matching(Operation::Round, &[Number]).is_ok());
         assert!(matching(Operation::Round, &[String]).is_err());
+    }
+
+    #[test]
+    fn percentage_of_takes_two_numbers_and_gives_a_number() {
+        use Kind::{Boolean, Number, String};
+        let row = matching(Operation::PercentageOf, &[Number, Number]);
+        assert_eq!(row.map(|row| row.gives).ok(), Some(Gives::Kind(Number)));
+        assert!(matching(Operation::PercentageOf, &[String, Number]).is_err());
+        assert!(matching(Operation::PercentageOf, &[Number, Boolean]).is_err());
+        assert!(matching(Operation::PercentageOf, &[Number]).is_err());
+        assert!(matching(Operation::PercentageOf, &[Number, Number, Number]).is_err());
     }
 
     #[test]

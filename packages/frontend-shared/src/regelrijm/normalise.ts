@@ -19,6 +19,7 @@ export const OPERATION_FIELDS: Readonly<Record<string, readonly string[]>> = Obj
   DIVIDE: ['values'],
   MIN: ['values'],
   MAX: ['values'],
+  PERCENTAGE_OF: ['percentage', 'of'],
   AND: ['conditions'],
   OR: ['conditions'],
   NOT: ['value'],

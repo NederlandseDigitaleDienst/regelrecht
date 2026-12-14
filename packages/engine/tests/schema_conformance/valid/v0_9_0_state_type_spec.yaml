@@ -1,0 +1,32 @@
+---
+# A property of the state of a projection may declare type_spec, with a unit
+# only on a number (schema v0.9.0, RFC-055).
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.9.0/schema/v0.9.0/schema.json
+$id: test_conformance_v0_9_0_state_type_spec
+regulatory_layer: REDUCTIE
+publication_date: '2026-12-09'
+valid_from: '2026-12-09'
+url: https://example.invalid/state-type-spec
+name: Testreductie met een eenheid in de staat
+articles:
+  - number: termijn
+    url: https://example.invalid/state-type-spec/termijn
+    text: Per besluit de termijn in maanden en het bedrag.
+    machine_readable:
+      projection:
+        per: test_conformance_parameter_columns#1
+        state:
+          - name: termijn
+            type: number
+            type_spec:
+              unit: months
+              precision: 0
+          - name: bedrag
+            type: amount
+            type_spec:
+              precision: 0
+        steps:
+          - record: test_conformance_parameter_columns#1
+            actions:
+              - output: termijn
+                value: $state.termijn

@@ -152,9 +152,12 @@ pub(crate) fn labelled(
             Ok(so_far)
         }
         Measures::Gives(Measure::Unit(Unit::Years)) => Ok(Some(Label::Years)),
-        Measures::Gives(_) | Measures::NamedUnit | Measures::PlainParts | Measures::Counts => {
-            Ok(None)
-        }
+        // `PERCENTAGE_OF` came with RFC-055: the old pass never saw one.
+        Measures::Gives(_)
+        | Measures::NamedUnit
+        | Measures::PlainParts
+        | Measures::Counts
+        | Measures::PercentageOf => Ok(None),
     }
 }
 

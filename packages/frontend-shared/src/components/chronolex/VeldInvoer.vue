@@ -2,7 +2,10 @@
 // One field as the law asks it: its type picks the input, and the article it
 // rests on stands in the line under it ("Volgens Awb artikel 4:2."), where a
 // reader meets it as a sentence rather than as a second label. An amount
-// (`amount`) is a number in the unit the law counts it in, such as eurocent.
+// (`amount`) is entered like a number: the field passes on the number as
+// typed and converts nothing, so the applicant types it in the unit the field
+// declares (eurocents, or whole euros where an older schema writes
+// `unit: euro`). This component does not read the unit.
 // An empty text or date field is `undefined`: the submission then leaves it
 // out, and the cell names it in `missing` (Awb 4:5).
 // `herkomst` is the line under a prefilled field: which cell it comes from, or

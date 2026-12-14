@@ -393,6 +393,14 @@ export class Renderer {
         for (const it of items.slice(1)) doc.push(line, K(word), ' ', it);
         return { doc: group(doc), level: logic ? LEVEL.LOGIC : LEVEL.ARITH };
       }
+      case 'PERCENTAGE_OF': {
+        // `21 procent van [bedrag]`. Both operands closed, and the whole at
+        // the level of arithmetic, so `( 21 procent van [a] ) plus [b]` and
+        // `21 procent van ( [a] plus [b] )` cannot read alike.
+        const pct = at(LEVEL.CLOSED, field('percentage'));
+        const of = at(LEVEL.CLOSED, field('of'));
+        return { doc: group(pct, ' ', K('procent van'), nest(line, of)), level: LEVEL.ARITH };
+      }
       case 'MIN': case 'MAX': {
         const v = n.values;
         if (op === 'MAX' && Array.isArray(v) && v.length === 2 && v[0] === 0

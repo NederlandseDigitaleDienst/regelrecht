@@ -804,6 +804,10 @@ pub enum Operation {
     Max,
     Min,
 
+    /// `percentage` divided by 100 times `of` (schema v0.9.0, RFC-055).
+    /// Nested-only: its operands are named, not a `values` list.
+    PercentageOf,
+
     // Rounding operations (3) — unary, with a `precision` (RFC-024)
     Round,
     Ceil,
@@ -867,6 +871,7 @@ impl Operation {
         Operation::Divide,
         Operation::Max,
         Operation::Min,
+        Operation::PercentageOf,
         Operation::Round,
         Operation::Ceil,
         Operation::Floor,
@@ -915,6 +920,7 @@ impl Operation {
         Operation::Divide,
         Operation::Max,
         Operation::Min,
+        Operation::PercentageOf,
         Operation::Round,
         Operation::Ceil,
         Operation::Floor,
@@ -1001,6 +1007,7 @@ impl Operation {
             Operation::Divide => "DIVIDE",
             Operation::Max => "MAX",
             Operation::Min => "MIN",
+            Operation::PercentageOf => "PERCENTAGE_OF",
             Operation::Round => "ROUND",
             Operation::Ceil => "CEIL",
             Operation::Floor => "FLOOR",

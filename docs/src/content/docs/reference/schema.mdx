@@ -13,12 +13,12 @@ This page owns the field-level detail, down to which operands each operation tak
 
 ## Current Version
 
-The current schema version is **v0.8.27**.
+The current schema version is **v0.9.0**.
 
 Schema URLs use immutable git tags to guarantee reproducibility. The format is:
 
 ```
-https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.27/schema/v0.8.27/schema.json
+https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.9.0/schema/v0.9.0/schema.json
 ```
 
 The tag `schema-vX.Y.Z` is created when a schema version is released. Using tags instead of `refs/heads/main` ensures that the schema a version of a rulework references can never change underneath it. See [RFC-013](/rfcs/rfc-013) for the rationale.
@@ -31,6 +31,7 @@ This table is the single source of truth for which schema version introduced whi
 
 | Version | Introduces | RFC |
 |---------|-----------|-----|
+| v0.9.0 | A breaking version after the v0.8 releases. `PERCENTAGE_OF` takes a `percentage` and an `of` and gives `percentage` divided by 100 times `of`, with the kind of `of`. The units `euro` and `eurocent` are gone, because money is the type `amount`, counted in eurocents. A unit is allowed only on a `number`; one on an `amount` or on any other type is refused. A definition is a bare value that is not a mapping, or a mapping of `value`, `type`, `type_spec` and `description` with no other key, so a misspelled key or unit is refused. `type_spec` takes `unit`, `precision`, `min`, `max`, `enum`, `enum_labels` and `item_type` and no other key. An open term and a property of the state of a projection may declare `type_spec`. The schema now says that a value may not have more decimals than `type_spec.precision` allows; the engine checks this on every version. A rulework stays on its version and moves to v0.9.0 when it needs what this version adds; one that moves drops `unit: eurocent` from its amounts | [RFC-055](/rfcs/rfc-055) |
 | v0.8.27 | `requires[].fact` may name a fact another article declares, as `<regulation>#<article>#<fact>`. Such a requirement takes `when` and gives no `parameters`, `competent_authority` or `effects`: those come from the declaration. `after` sits on an entry with `fact` and `when`. It names another fact the same article requires `when`, and the fact is required for a record only once that other fact is recorded for it. The loader refuses a reference to a fact the loaded declaring regulation does not declare, an unknown `after`, a cycle of `after`s, and either construct in a file on v0.8.26 or earlier | [RFC-061](/rfcs/rfc-061) |
 | v0.8.26 | A `requires` entry with `fact` takes `when`, a `$`-reference to a boolean output of the same article. On an article that fires as a hook the fact is then required for each record the hook fires on where that output is true. Whoever does what the fact describes records it, referring to that record. Without `when` the entry requires nothing to happen, as before. The schema refuses `when` without `fact`. The loader also refuses it on an article without `hooks`, a `when` that names no boolean output, and `when` in a file on v0.8.25 or earlier | [RFC-060](/rfcs/rfc-060) |
 | v0.8.25 | A hook on a decision takes an optional `applies_to.basis`, an article reference (`<regulation>#<article>`): the hook fires only on the decision that article takes, such as the decision on an objection. Without it the hook fires on every decision of its legal character. `basis` sits next to `legal_character` only; a hook on a submission is narrowed with `established_by`. A file on v0.8.24 or earlier that uses `basis` is refused | [RFC-007](/rfcs/rfc-007) |

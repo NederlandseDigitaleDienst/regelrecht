@@ -164,6 +164,10 @@ pub enum Measures {
     Quotient,
     /// The measure of the one operand: `ROUND`, `CEIL`, `FLOOR`.
     Kept,
+    /// A percentage and the number it is taken of, in that order:
+    /// `PERCENTAGE_OF`. The first is in `percentage` or plain, and the result
+    /// has the measure of the second.
+    PercentageOf,
     /// Always this measure: `AGE` in years, a plain `DATE_PART`.
     Gives(Measure),
     /// The unit the operation names: `DATE_DIFF` and its `in`
@@ -186,6 +190,7 @@ pub fn measures(operation: Operation) -> Option<Measures> {
         Operation::Multiply => Some(Measures::Product),
         Operation::Divide => Some(Measures::Quotient),
         Operation::Round | Operation::Ceil | Operation::Floor => Some(Measures::Kept),
+        Operation::PercentageOf => Some(Measures::PercentageOf),
         Operation::Equals
         | Operation::NotEquals
         | Operation::GreaterThan
@@ -446,6 +451,21 @@ pub fn measured(
             [only] => only.measure,
             _ => None,
         }),
+        Measures::PercentageOf => {
+            const PERCENTAGE: Measure = Measure::Unit(Unit::Percentage);
+            let [percentage, of] = operands else {
+                return Ok(None);
+            };
+            match percentage.measure {
+                Some(given) if given != PERCENTAGE && given != Measure::Plain => {
+                    Err(mismatch(Refused {
+                        before: Some(PERCENTAGE),
+                        operand: Some(given),
+                    }))
+                }
+                _ => Ok(of.measure),
+            }
+        }
         Measures::Gives(measure) => Ok(Some(measure)),
         Measures::PlainParts => {
             match operands
@@ -671,6 +691,38 @@ mod tests {
         assert_eq!(named_unit("years"), YEARS);
         assert_eq!(named_unit("weeks"), None);
         assert_eq!(named_unit("eons"), None);
+    }
+
+    #[test]
+    fn a_percentage_of_a_number_has_the_measure_of_that_number() {
+        let of = |percentage, of| give(Measures::PercentageOf, &[percentage, of]);
+        // The percentage is in `percentage` or plain, and `of` is anything.
+        for percentage in [PERCENTAGE, PLAIN, UNKNOWN] {
+            for measure in [AMOUNT, MONTHS, RATIO, PERCENTAGE, PLAIN, UNKNOWN] {
+                assert_eq!(of(percentage, measure), Ok(measure), "{percentage:?}");
+            }
+        }
+        // A ratio of 0.21 would be read as 0.21 percent.
+        for percentage in [AMOUNT, YEARS, MONTHS, DAYS, RATIO] {
+            assert_eq!(of(percentage, AMOUNT), Err(()), "{percentage:?}");
+            assert_eq!(of(percentage, UNKNOWN), Err(()), "{percentage:?}");
+        }
+        assert_eq!(
+            measures(Operation::PercentageOf),
+            Some(Measures::PercentageOf)
+        );
+    }
+
+    #[test]
+    fn the_error_of_a_percentage_names_what_was_given_as_one() {
+        let operands = [Quantity::of(RATIO), Quantity::of(AMOUNT)];
+        let Err(error) = measured(Measures::PercentageOf, "PERCENTAGE_OF", &operands) else {
+            panic!("a ratio is taken as a percentage");
+        };
+        assert_eq!(
+            error.to_string(),
+            "Unit mismatch in PERCENTAGE_OF: cannot combine percentage and ratio"
+        );
     }
 
     #[test]

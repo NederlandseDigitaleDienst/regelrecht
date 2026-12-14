@@ -26,8 +26,10 @@ const props = withDefaults(defineProps<{
   /** Show the selected part as a RegelRijm reading (with flag
    *  `panel.regelrijm`); only the editor sets it, as it handles `navigate`. */
   regelrijm?: boolean;
-  /** For the RegelRijm reading (flag `panel.regelrijm`): the law the article
-   *  belongs to, so a name in the reading can lead to the rule computing it. */
+  /** The law the article belongs to. The RegelRijm reading (flag
+   *  `panel.regelrijm`) uses it so a name can lead to the rule computing it;
+   *  the operation settings read its `$schema` to know which operations the
+   *  file's schema version allows. */
   law?: Record<string, unknown> | null;
   lawId?: string | null;
   /** The path of the part to open at, from a click on an operation word in a
@@ -56,6 +58,13 @@ const emit = defineEmits<{
 const featureFlags = useFeatureFlagsStore();
 
 const sheetEl = ref<NLDDSheet | null>(null);
+
+// The open law's `$schema` URL, which decides which operation types the
+// settings panel may offer.
+const lawSchema = computed(() => {
+  const schema = props.law?.$schema;
+  return typeof schema === 'string' ? schema : null;
+});
 
 const operationTree = computed(() => props.action ? buildOperationTree(props.action) : []);
 
@@ -313,7 +322,7 @@ async function followName(seg: Token) {
 
         <!-- Section B: Operation Settings -->
         <nldd-spacer v-if="!reading && parentOperations.length && selectedOperation" size="24"></nldd-spacer>
-        <OperationSettings v-if="selectedOperation" :operation="selectedOperation" :article="article" :editable="editable" :hide-title-row="editable && !parentOperations.length" @select-operation="selectOperationByNode">
+        <OperationSettings v-if="selectedOperation" :operation="selectedOperation" :article="article" :editable="editable" :hide-title-row="editable && !parentOperations.length" :law-schema="lawSchema" @select-operation="selectOperationByNode">
           <template #lead-row>
             <nldd-list-item v-if="editable && action && !parentOperations.length" size="md">
               <nldd-text-cell text="Output" width="120px"></nldd-text-cell>

@@ -49,6 +49,12 @@ export function valueKind(node: unknown, unit: Unit | null, declared: ReadonlyMa
   }
   const u = exprUnit(node, declared) ?? unit;
   if (u && UNIT_KINDS[u]) return UNIT_KINDS[u];
+  if (op === 'PERCENTAGE_OF') {
+    // A percentage of something gives the kind of that something, and of a
+    // plain number a number: the result always counts.
+    const kind = valueKind(node.of, null, declared);
+    return kind === 'waarde' ? 'getal' : kind;
+  }
   if (op === 'IF') {
     // A choice between conditions is a condition.
     const branches = [...ifCases(node).map((c) => c.then), node.default].filter((b) => b !== undefined);

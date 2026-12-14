@@ -3,6 +3,7 @@
 // on what the article declares, never on the literal itself, so the renderer
 // and the test parser compute the same unit for the same position.
 import { ifCases, isOperation, isReference } from './normalise';
+import { moneyUnit } from '../money';
 import { isRecord, type Path, type PathStep, type Unit } from './types';
 
 export const UNITS: readonly Unit[] = Object.freeze(['euro', 'eurocent', 'ratio', 'percentage', 'years', 'weeks', 'months', 'days'] as const);
@@ -15,9 +16,26 @@ export function pathKey(path: Path): string {
   return path.join('/');
 }
 
+function isMoney(u: Unit | null): boolean {
+  return u === 'euro' || u === 'eurocent';
+}
+
 /**
- * The declared `type_spec.unit` of every name an article can read:
- * parameters, inputs, outputs and structured definitions.
+ * The unit a declaration gives its name. Money is the type `amount`, counted
+ * in eurocents (RFC-055): since schema v0.9.0 an amount declares no unit, so
+ * the type says it. A file on an older schema may still write `euro` on an
+ * amount, and that unit is kept; any other unit comes from `type_spec.unit`.
+ * `moneyUnit` decides which declarations are money.
+ */
+function unitOf(decl: Record<string, unknown>): Unit | undefined {
+  const u = isRecord(decl.type_spec) ? decl.type_spec.unit : undefined;
+  return moneyUnit(decl.type, u) ?? (isUnit(u) ? u : undefined);
+}
+
+/**
+ * The unit of every name an article can read: parameters, inputs, outputs and
+ * structured definitions. An `amount` is money; anything else has the unit
+ * its `type_spec.unit` declares.
  */
 export function declaredUnits(article: unknown): Map<string, Unit> {
   const units = new Map<string, Unit>();
@@ -28,19 +46,19 @@ export function declaredUnits(article: unknown): Map<string, Unit> {
     if (!Array.isArray(list)) continue;
     for (const f of list as unknown[]) {
       if (!isRecord(f)) continue;
-      const u = isRecord(f.type_spec) ? f.type_spec.unit : undefined;
-      if (typeof f.name === 'string' && f.name && isUnit(u)) units.set(f.name, u);
+      const u = unitOf(f);
+      if (typeof f.name === 'string' && f.name && u) units.set(f.name, u);
     }
   }
   const defs = isRecord(mr.definitions) ? mr.definitions : {};
   for (const [name, def] of Object.entries(defs)) {
-    const u = isRecord(def) && isRecord(def.type_spec) ? def.type_spec.unit : undefined;
-    if (isUnit(u)) units.set(name, u);
+    const u = isRecord(def) ? unitOf(def) : undefined;
+    if (u) units.set(name, u);
   }
   return units;
 }
 
-/** The unit of an expression, when its shape says: a reference with a declared unit, or a sum, extreme, choice or rounding of one. */
+/** The unit of an expression, when its shape says: a reference with a declared unit, or a sum, extreme, choice, rounding or percentage of one. */
 export function exprUnit(node: unknown, declared: ReadonlyMap<string, Unit>): Unit | null {
   if (isReference(node)) {
     const name = node.slice(1);
@@ -54,6 +72,8 @@ export function exprUnit(node: unknown, declared: ReadonlyMap<string, Unit>): Un
       return firstUnit([...ifCases(node).map((c) => c.then), node.default], declared);
     case 'ROUND': case 'CEIL': case 'FLOOR':
       return exprUnit(node.value, declared);
+    case 'PERCENTAGE_OF':
+      return exprUnit(node.of, declared);
     default:
       return null;
   }
@@ -101,8 +121,22 @@ export function literalUnits(
       if (Array.isArray(list)) list.forEach((v: unknown, i) => visit(v, u, [...path, key, i]));
     };
     switch (node.operation) {
-      case 'ADD': case 'SUBTRACT': case 'MIN': case 'MAX':
-        each('values', firstUnit(node.values, declared) ?? unit);
+      case 'ADD': case 'SUBTRACT': case 'MIN': case 'MAX': {
+        // A plain number beside an amount is no money (RFC-055): the engine
+        // refuses it, apart from the literal 0, which is zero in any
+        // currency. So a literal here takes a unit only when it is not
+        // money. A unit such as days does take a plain number beside it.
+        const u = firstUnit(node.values, declared) ?? unit;
+        const list = node.values;
+        if (Array.isArray(list)) list.forEach((v: unknown, i) => visit(v, isLiteral(v) && isMoney(u) ? null : u, [...path, 'values', i]));
+        return;
+      }
+      case 'PERCENTAGE_OF':
+        // The percentage is a count of hundredths, read as a plain number
+        // (`21 procent van`); the result, and so `of`, has the unit of the
+        // position. A literal `of` is no money for the same reason as above.
+        at('percentage', null);
+        at('of', isLiteral(node.of) && isMoney(unit) ? null : unit);
         return;
       case 'MULTIPLY': case 'DIVIDE':
         each('values', null);

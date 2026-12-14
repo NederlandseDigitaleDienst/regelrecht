@@ -724,6 +724,8 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
         self.check_source_measures();
         self.check_input_sources();
         self.check_implements();
+        self.check_implemented_units();
+        self.check_open_term_defaults();
         let Some(actions) = self
             .article
             .get_execution_spec()
@@ -787,6 +789,116 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
                         output.name, term.id, declaration.law, declaration.article
                     ),
                 );
+            }
+        }
+    }
+
+    /// U1 for delegation (RFC-055): an output that implements an open term
+    /// has the unit the term declares, when both declare one. A term declares
+    /// a unit in `type_spec` since schema v0.9.0; without one, units are not
+    /// compared. No earlier pass held this, so a mismatch is reported. Only
+    /// the units are compared here: that the output has the term's type is
+    /// held when the term is filled ([`crate::declared::hold`]).
+    fn check_implemented_units(&mut self) {
+        let Some(implements) = self.article.get_implements() else {
+            return;
+        };
+        for declaration in implements {
+            let Some(output) = self.article.find_output(&declaration.open_term) else {
+                continue;
+            };
+            let Some(term) = self
+                .law_named(&declaration.law)
+                .and_then(|law| law.find_article_by_number(&declaration.article))
+                .and_then(|article| article.get_open_terms())
+                .and_then(|terms| terms.iter().find(|t| t.id == declaration.open_term))
+            else {
+                continue;
+            };
+            let ours = Measured::declared(output.output_type, output.type_spec.as_ref()).measure;
+            let theirs = Measured::open_term(term.term_type, term.type_spec.as_ref()).measure;
+            if let (Some(Measure::Unit(ours)), Some(Measure::Unit(theirs))) = (ours, theirs)
+                && ours != theirs
+            {
+                self.location = Place::Output {
+                    name: output.name.clone(),
+                };
+                self.report_new(
+                    Rule::U1,
+                    format!(
+                        "'{}' is in {} and implements the term '{}' of {} article {}, which is \
+                         in {}",
+                        output.name,
+                        ours.name(),
+                        term.id,
+                        declaration.law,
+                        declaration.article,
+                        theirs.name()
+                    ),
+                );
+            }
+        }
+    }
+
+    /// The `default` of an open term that declares `type_spec` (schema
+    /// v0.9.0), held as the value of an output is: it has the term's type
+    /// (T4), its unit when the term declares one (U1), and no more decimals
+    /// than its `precision` (P1). The default of a term without `type_spec`
+    /// is held when it runs only, as it was before v0.9.0.
+    ///
+    /// A default runs apart from the article, with its parameters and its
+    /// open terms and nothing else, so it is checked against those alone. No
+    /// earlier pass looked at a default, so whatever this one finds in its
+    /// expression is reported and does not refuse ([`REPORTED`]).
+    ///
+    /// Only the default's action that writes the term itself is checked, and
+    /// its scope holds the article's parameters and open terms. A helper
+    /// output another action of the default computes is therefore not in
+    /// scope, so a reference to it is not seen as that output's type.
+    fn check_open_term_defaults(&mut self) {
+        let Some(terms) = self.article.get_open_terms() else {
+            return;
+        };
+        let article = self.article;
+        let visible = |name: &String| {
+            article.get_parameters().iter().any(|p| &p.name == name)
+                || terms.iter().any(|term| &term.id == name)
+        };
+        let scope: BTreeMap<String, Symbol> = self
+            .symbols
+            .iter()
+            .filter(|(name, _)| visible(name))
+            .map(|(name, symbol)| (name.clone(), *symbol))
+            .collect();
+        let whole = std::mem::replace(&mut self.symbols, scope);
+        let before = self.findings.len();
+        for term in terms {
+            let Some(type_spec) = term.type_spec.as_ref() else {
+                continue;
+            };
+            let actions = term.default.as_ref().and_then(|d| d.actions.as_deref());
+            let slot = Slot {
+                target: Some(Target::of_open_term(term.term_type, Some(type_spec))),
+                ..ABSENCE_ALLOWED
+            };
+            for action in actions.unwrap_or_default() {
+                if action.output.as_deref() != Some(term.id.as_str()) {
+                    continue;
+                }
+                let Some(expression) = action_expression(action) else {
+                    continue;
+                };
+                self.location = Place::Output {
+                    name: term.id.clone(),
+                };
+                self.output = Some(term.id.clone());
+                self.check_expr(&expression, &Facts::default(), slot);
+            }
+        }
+        self.symbols = whole;
+        for finding in self.findings.iter_mut().skip(before) {
+            if finding.severity == Severity::Error {
+                finding.severity = REPORTED;
             }
         }
     }
@@ -1132,20 +1244,8 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
         };
         let facts = Facts::default();
 
-        let expression = match &action.operation {
-            Some(operation) => match crate::engine::action_to_operation(action, operation) {
-                Ok(op) => ActionValue::Operation(Box::new(op)),
-                // A malformed inline action is the evaluator's error to
-                // report; the checker claims nothing about it.
-                Err(_) => return,
-            },
-            // `value: null` at the action level deserializes to no value at
-            // all, and the evaluator then yields `null`: it is the literal null
-            // written in the only way YAML allows here.
-            None => action
-                .value
-                .clone()
-                .unwrap_or(ActionValue::Literal(Value::Null)),
+        let Some(expression) = action_expression(action) else {
+            return;
         };
 
         let info = self.check_expr(&expression, &facts, slot);
@@ -1747,6 +1847,31 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
         Info::present(result_type(gives, &infos), &format!("the {name}")).measured_in(measured)
     }
 
+    /// `PERCENTAGE_OF` (T6, U1): two numbers, of which the first is a
+    /// percentage. The result is what `of` is, an amount when that is one.
+    /// RFC-037 knew no such operation, so every finding is reported.
+    fn percentage_of(&mut self, percentage: &ActionValue, of: &ActionValue, facts: &Facts) -> Info {
+        let operation = Operation::PercentageOf;
+        let name = operation.name();
+        let percentage = self.operand(percentage, facts, name);
+        let of = self.operand(of, facts, name);
+        let gives = self.hold(
+            signatures::signatures(operation),
+            name,
+            &[Operand::of(&percentage), Operand::of(&of)],
+            Standing::New,
+        );
+        let shown = Shown::of_operation(operation, &[percentage.measured.shown, of.measured.shown]);
+        let measured = self
+            .measure(signatures::measures(operation), name, &[&percentage, &of])
+            .showing(shown);
+        Info::present(
+            result_type(gives, std::slice::from_ref(&of)),
+            &format!("the {name}"),
+        )
+        .measured_in(measured)
+    }
+
     /// `ROUND`, `CEIL` or `FLOOR` of `value` to `precision` decimals: a
     /// number that has no more decimals than that, whatever `value` had.
     fn rounding(
@@ -2159,6 +2284,9 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
                 self.date_operand(name, date, facts);
                 Info::present(Some(Ty::Date), "the START_OF")
             }
+            ActionOperation::PercentageOf { percentage, of } => {
+                self.percentage_of(percentage, of, facts)
+            }
         }
     }
 
@@ -2472,6 +2600,26 @@ fn with_article(ty: Ty) -> String {
     format!("{article} {}", ty.name())
 }
 
+/// The expression an action computes, or `None` for a malformed inline
+/// action: that is the evaluator's error to report, and the checker claims
+/// nothing about it.
+fn action_expression(action: &Action) -> Option<ActionValue> {
+    match &action.operation {
+        Some(operation) => crate::engine::action_to_operation(action, operation)
+            .ok()
+            .map(|op| ActionValue::Operation(Box::new(op))),
+        // `value: null` at the action level deserializes to no value at
+        // all, and the evaluator then yields `null`: it is the literal null
+        // written in the only way YAML allows here.
+        None => Some(
+            action
+                .value
+                .clone()
+                .unwrap_or(ActionValue::Literal(Value::Null)),
+        ),
+    }
+}
+
 /// The reference an `EQUALS`/`NOT_EQUALS` tests against a literal `null`.
 fn null_tested<'v>(subject: &'v ActionValue, value: &'v ActionValue) -> Option<&'v str> {
     if is_null_literal(value) {
@@ -2553,7 +2701,7 @@ fn environment(article: &Article) -> BTreeMap<String, Symbol> {
                 declared(
                     term.term_type,
                     !term.required && !term.has_default(),
-                    Measured::without_type_spec(term.term_type),
+                    Measured::open_term(term.term_type, term.type_spec.as_ref()),
                 ),
             );
         }
