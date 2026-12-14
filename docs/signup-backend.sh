@@ -53,7 +53,13 @@ backend=""
 if [ -n "$deployment" ] && [ -n "$search" ]; then
   backend="http://${deployment}-editor.${search}:8000"
 elif [ -n "${SIGNUP_BACKEND_URL:-}" ]; then
-  backend=$SIGNUP_BACKEND_URL
+  # The value lands in nginx config: only a plain http(s) URL, nothing that
+  # could end the directive or add another.
+  case "$SIGNUP_BACKEND_URL" in
+    *[!]A-Za-z0-9.:/_[-]*) echo "signup-backend: SIGNUP_BACKEND_URL has characters a URL here may not; ignored" ;;
+    http://* | https://*) backend=$SIGNUP_BACKEND_URL ;;
+    *) echo "signup-backend: SIGNUP_BACKEND_URL is not an http(s) URL; ignored" ;;
+  esac
 fi
 
 if [ -n "$backend" ] && [ -n "$nameserver" ]; then

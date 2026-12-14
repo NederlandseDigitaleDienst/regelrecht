@@ -179,3 +179,42 @@ async fn one_client_is_limited_even_when_it_forges_earlier_entries() {
         StatusCode::OK
     );
 }
+
+#[tokio::test]
+async fn a_refused_client_is_told_when_to_come_back() {
+    let server = webhook(200).await;
+    let app = app(hook_url(&server));
+    for _ in 0..10 {
+        post(&app, valid().to_string(), "203.0.113.20").await;
+    }
+    let request = Request::post("/api/aanmelden")
+        .header("content-type", "application/json")
+        .header("x-forwarded-for", "203.0.113.20")
+        .body(Body::from(valid().to_string()))
+        .unwrap();
+    let response = app.oneshot(request).await.unwrap();
+    assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
+    let retry_after: u64 = response.headers()["retry-after"]
+        .to_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert!(retry_after > 0);
+}
+
+#[tokio::test]
+async fn honeypot_and_junk_posts_do_not_use_up_everyones_limit() {
+    let server = webhook(200).await;
+    let app = app(hook_url(&server));
+    let mut honeypot = valid();
+    honeypot["_honey"] = json!("Spam BV");
+    for i in 0..=255u8 {
+        let bot = format!("198.51.100.{i}");
+        post(&app, honeypot.to_string(), &bot).await;
+        post(&app, "{niet json".to_string(), &bot).await;
+    }
+    assert_eq!(
+        post(&app, valid().to_string(), "203.0.113.30").await,
+        StatusCode::OK
+    );
+}

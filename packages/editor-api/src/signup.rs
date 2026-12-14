@@ -56,7 +56,8 @@ const GLOBAL: Limit = Limit {
 const ZWSP: char = '\u{200B}';
 
 /// The signup endpoint's configuration and counters, shared by all requests.
-#[derive(Debug)]
+///
+/// `Debug` is written by hand so the webhook address never reaches a log.
 pub struct Signup {
     webhook_url: Option<String>,
     trusted_hops: usize,
@@ -81,10 +82,13 @@ impl Signup {
     /// platform's ingress).
     pub fn from_env() -> Self {
         let webhook_url = std::env::var("SIGNUP_WEBHOOK_URL").ok();
-        let trusted_hops = std::env::var("SIGNUP_TRUSTED_HOPS")
-            .ok()
-            .and_then(|hops| hops.parse().ok())
-            .unwrap_or(1);
+        let trusted_hops = match std::env::var("SIGNUP_TRUSTED_HOPS") {
+            Err(_) => 1,
+            Ok(hops) => hops.parse().unwrap_or_else(|_| {
+                tracing::warn!(value = %hops, "SIGNUP_TRUSTED_HOPS is not a number; using 1");
+                1
+            }),
+        };
         let signup = Self::new(webhook_url, trusted_hops);
         if signup.webhook_url.is_none() {
             tracing::warn!("SIGNUP_WEBHOOK_URL is not set; POST /api/aanmelden answers 503");
@@ -92,15 +96,35 @@ impl Signup {
         signup
     }
 
-    /// Count one signup from `client`; `Err` holds how long to wait.
-    fn take(&self, client: &str, now: Instant) -> Result<(), Duration> {
-        self.per_client.take(client, now)?;
+    /// Count one request from `client`, whatever it holds; `Err` holds how
+    /// long to wait.
+    fn take_client(&self, client: &str, now: Instant) -> Result<(), Duration> {
+        self.per_client.take(client, now)
+    }
+
+    /// Count one signup that is about to be forwarded. Only those count
+    /// against everyone's limit, so junk and honeypot posts cannot use it up.
+    fn take_global(&self, now: Instant) -> Result<(), Duration> {
         // A poisoned lock only means another thread panicked mid-count; the
         // counter itself is still usable.
         self.global
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .take(now, GLOBAL)
+    }
+}
+
+impl fmt::Debug for Signup {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let webhook = if self.webhook_url.is_some() {
+            "<set>"
+        } else {
+            "<unset>"
+        };
+        f.debug_struct("Signup")
+            .field("webhook_url", &webhook)
+            .field("trusted_hops", &self.trusted_hops)
+            .finish_non_exhaustive()
     }
 }
 
@@ -184,7 +208,9 @@ pub(crate) fn check(form: &SignupForm) -> Result<Submission, FieldError> {
     let email = within("email", &form.email, MAX_EMAIL)?;
     let organisatie = within("organisatie", &form.organisatie, MAX_ORGANISATIE)?;
     let functie = within("functie", &form.functie, MAX_FUNCTIE)?;
-    if naam.is_empty() {
+    // `trim` leaves format characters such as a zero-width space, which
+    // `neutralize` turns into nothing: such a name is no name.
+    if neutralize(naam).is_empty() {
         return Err(FieldError::NameMissing);
     }
     if !is_email(email) {
@@ -344,6 +370,16 @@ pub(crate) fn client_address(headers: &HeaderMap, trusted_hops: usize) -> Option
     entries.get(index).map(|entry| (*entry).to_string())
 }
 
+/// A 429 that says when to come back.
+fn too_many(wait: Duration) -> Response {
+    let mut response = refuse(StatusCode::TOO_MANY_REQUESTS, "too many signups");
+    let seconds = wait.as_secs().saturating_add(1);
+    response
+        .headers_mut()
+        .insert(RETRY_AFTER, HeaderValue::from(seconds));
+    response
+}
+
 fn refuse(status: StatusCode, message: &str) -> Response {
     (status, Json(json!({ "error": message }))).into_response()
 }
@@ -371,13 +407,8 @@ pub(crate) async fn submit(
 ) -> Response {
     let signup = &state.signup;
     let client = client_address(&headers, signup.trusted_hops);
-    if let Err(wait) = signup.take(client.as_deref().unwrap_or("-"), Instant::now()) {
-        let mut response = refuse(StatusCode::TOO_MANY_REQUESTS, "too many signups");
-        let seconds = wait.as_secs().saturating_add(1);
-        response
-            .headers_mut()
-            .insert(RETRY_AFTER, HeaderValue::from(seconds));
-        return response;
+    if let Err(wait) = signup.take_client(client.as_deref().unwrap_or("-"), Instant::now()) {
+        return too_many(wait);
     }
 
     let form = match body {
@@ -395,6 +426,9 @@ pub(crate) async fn submit(
         return ErrorCode::ServiceNotConfigured
             .unavailable_with(Json(json!({ "error": "signup is not configured" })));
     };
+    if let Err(wait) = signup.take_global(Instant::now()) {
+        return too_many(wait);
+    }
     match post_to_webhook(&state.http_client, webhook_url, &checked).await {
         Ok(()) => Json(json!({ "ok": true })).into_response(),
         Err(message) => refuse(StatusCode::BAD_GATEWAY, message),
@@ -697,23 +731,43 @@ mod tests {
     }
 
     #[test]
-    fn one_client_is_limited_before_all_clients_are() {
+    fn one_client_is_limited_on_its_own() {
         let signup = Signup::new(None, 1);
         let now = Instant::now();
         for _ in 0..PER_CLIENT.max {
-            assert!(signup.take("192.0.2.1", now).is_ok());
+            assert!(signup.take_client("192.0.2.1", now).is_ok());
         }
-        assert!(signup.take("192.0.2.1", now).is_err());
-        assert!(signup.take("192.0.2.2", now).is_ok());
+        assert!(signup.take_client("192.0.2.1", now).is_err());
+        assert!(signup.take_client("192.0.2.2", now).is_ok());
     }
 
     #[test]
-    fn all_clients_together_are_limited() {
+    fn forwarded_signups_together_are_limited() {
         let signup = Signup::new(None, 1);
         let now = Instant::now();
-        for i in 0..GLOBAL.max {
-            assert!(signup.take(&i.to_string(), now).is_ok());
+        for _ in 0..GLOBAL.max {
+            assert!(signup.take_global(now).is_ok());
         }
-        assert!(signup.take("nog een", now).is_err());
+        assert!(signup.take_global(now).is_err());
+    }
+
+    #[test]
+    fn debug_does_not_show_the_webhook() {
+        let signup = Signup::new(
+            Some("https://chat.example.org/hooks/fictief".to_string()),
+            1,
+        );
+        let shown = format!("{signup:?}");
+        assert!(!shown.contains("example.org"), "{shown}");
+        assert!(shown.contains("<set>"));
+    }
+
+    #[test]
+    fn an_invisible_name_is_no_name() {
+        let form = SignupForm {
+            naam: format!("{ZWSP}\u{202E}"),
+            ..form()
+        };
+        assert_eq!(check(&form), Err(FieldError::NameMissing));
     }
 }
