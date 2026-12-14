@@ -1640,11 +1640,13 @@ fn is_scalar(ty: ParameterType) -> bool {
 /// A property of a projection's state is a scalar without columns, or since
 /// schema v0.8.20 (`since_v0_8_20`) an array with its columns
 /// ([`check_columns`]). `nullable` also came with v0.8.20, and an array in
-/// the state is never null. A unit is declared on a number only, and is
-/// never `euro` (RFC-055, rule U1): a state has a `type_spec` from schema
-/// v0.9.0, which has no unit on an amount. Before v0.8.20 an array in the state is refused as
-/// any other type a state cannot have, unless it declares columns, which
+/// the state is never null. Before v0.8.20 an array in the state is refused
+/// as any other type a state cannot have, unless it declares columns, which
 /// the message then names.
+///
+/// A unit is declared on a number only, and is never `euro` (RFC-055, rule
+/// U1): a state has a `type_spec` from schema v0.9.0, which has no unit on
+/// an amount.
 fn check_state_property(
     property: &StateProperty,
     since_v0_8_20: bool,
