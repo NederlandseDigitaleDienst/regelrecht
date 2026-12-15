@@ -54,6 +54,7 @@ pub mod law_migrate;
 pub mod law_status;
 pub mod markings;
 pub mod models;
+pub mod provider_pause;
 pub mod run_activity;
 pub mod tasks;
 #[cfg(feature = "test-utils")]

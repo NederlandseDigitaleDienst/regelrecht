@@ -12,7 +12,7 @@ import type { MaybeRefOrGetter, WatchSource } from 'vue';
 import { apiFetch } from '@regelrecht/frontend-shared';
 import type { RunningJob, Task, TaskPayload } from '../lib/taskCategories';
 import { jobInTraject, taskInTraject } from '../lib/taskReview';
-import type { RunActivity } from '../lib/trajectRuns';
+import type { RunActivity, RunWaiting } from '../lib/trajectRuns';
 
 /** The payload fields read in the editor; the backend stores free-form JSON. */
 export interface TaskRecordPayload extends TaskPayload {
@@ -49,6 +49,8 @@ export interface RunningTaskJob extends RunningJob {
   activity?: RunActivity | null;
   /** When a member asked to stop the job; set while it winds down. */
   cancel_requested_at?: string | null;
+  /** What a pending enrichment waits for when its provider is held back. */
+  waiting?: RunWaiting | null;
   /**
    * The articles an enrichment was asked for; null or absent for the whole
    * law and for other jobs. Runs on different articles of one law go side by
@@ -266,6 +268,38 @@ async function stopRun(trajectRef: string, jobId: string): Promise<StopState> {
   return json?.state ?? 'done';
 }
 
+/** What a request to move a run to another provider did. */
+export interface SwitchOutcome {
+  switched: boolean;
+  /**
+   * The editor-api's own words for a refusal (409): the run already started
+   * or was stopped, or the provider asked for cannot take it now. '' when
+   * switched, and when it gave none.
+   */
+  refusal: string;
+}
+
+/**
+ * Move an enrichment that has not started yet to another provider, in place.
+ * Refreshes the shared task list whether or not it went through, so its row
+ * shows what the run does now.
+ */
+async function switchRunProvider(trajectRef: string, jobId: string, provider: string): Promise<SwitchOutcome> {
+  const res = await apiFetch(
+    `/api/trajects/${encodeURIComponent(trajectRef)}/runs/${encodeURIComponent(jobId)}/provider`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ provider }),
+      allowStatuses: [409],
+    },
+  );
+  const switched = res.status !== 409;
+  const refusal = switched ? '' : await plainText(res);
+  await refresh();
+  return { switched, refusal };
+}
+
 export function useTasks() {
   // Increment/register-unmount are both gated on an active component
   // instance, and both need the SAME gate: a caller without one (e.g. a
@@ -306,6 +340,7 @@ export function useTasks() {
     applyEnrichment,
     requestEnrich,
     stopRun,
+    switchRunProvider,
   };
 }
 
@@ -346,6 +381,7 @@ export function useTaskActions() {
     applyEnrichment,
     requestEnrich,
     stopRun,
+    switchRunProvider,
     refresh,
     running,
     tasks,

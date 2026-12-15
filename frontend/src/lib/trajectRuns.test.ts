@@ -12,9 +12,12 @@ import {
   runStatusText,
   runSupportingText,
   runTitle,
+  runWaitingText,
   splitRuns,
+  switchActionText,
+  switchChoices,
 } from './trajectRuns';
-import type { RunStep } from './trajectRuns';
+import type { RunStep, RunWaiting } from './trajectRuns';
 import { makeRun } from '../test-utils/runFixtures';
 
 const lawName = (id: string) => (id === 'wet_op_de_zorgtoeslag' ? 'Wet op de zorgtoeslag' : id);
@@ -53,6 +56,68 @@ describe('runTitle', () => {
     expect(runTitle(makeRun({ job_type: 'law_convert', law_id: 'lawdoc:t/voorstel.pdf', target_path: 'voorstel.pdf' }))).toBe(
       'Conversie van voorstel.pdf naar een regelwerk',
     );
+  });
+});
+
+// The pause of a provider, as the server reports it on a pending enrichment.
+const HOURLY_LIMIT: RunWaiting = {
+  reason: 'hourly_limit',
+  provider: 'claude',
+  until: '2026-12-15T14:00:00Z',
+  alternatives: ['opencode'],
+};
+
+describe('runWaitingText', () => {
+  it('names the held-back provider and the hour its runs start again', () => {
+    const run = makeRun({ status: 'pending', attempts: 0, waiting: HOURLY_LIMIT });
+    // The hour is shown in the viewer's time zone, which a test does not fix.
+    expect(runWaitingText(run)).toMatch(/^Wacht op de uurlimiet van Claude, kan om \d{2}:00 starten$/);
+    expect(runStatusText(run)).toBe(runWaitingText(run));
+    expect(runningStateText(run)).toBe(runWaitingText(run));
+  });
+
+  it('leaves the hour out when the server gives none', () => {
+    const run = makeRun({ status: 'pending', waiting: { ...HOURLY_LIMIT, until: null } });
+    expect(runWaitingText(run)).toBe('Wacht op de uurlimiet van Claude');
+  });
+
+  it('says a provider without a budget does not run', () => {
+    const run = makeRun({ status: 'pending', waiting: { ...HOURLY_LIMIT, reason: 'no_budget', until: null } });
+    expect(runWaitingText(run)).toBe('Claude verrijkt hier nu niet');
+  });
+
+  it('wins over the retry text: the wait is what holds the run now', () => {
+    const run = makeRun({ status: 'pending', attempts: 1, waiting: HOURLY_LIMIT });
+    expect(runStatusText(run)).toBe(runWaitingText(run));
+  });
+
+  it('says nothing for a run that is not waiting on a provider', () => {
+    expect(runWaitingText(makeRun({ status: 'pending' }))).toBeNull();
+    expect(runWaitingText(makeRun({ status: 'pending', waiting: null }))).toBeNull();
+    // A stale wait on a run that started anyway.
+    expect(runWaitingText(makeRun({ status: 'processing', waiting: HOURLY_LIMIT }))).toBeNull();
+    // A reason from a newer server.
+    const later = makeRun({ status: 'pending', attempts: 0, waiting: { ...HOURLY_LIMIT, reason: 'later' } });
+    expect(runWaitingText(later)).toBeNull();
+    expect(runStatusText(later)).toBe('In de wachtrij');
+  });
+});
+
+describe('switchChoices', () => {
+  it('offers the providers that are not held back, by the name the menu gives them', () => {
+    const choices = switchChoices(makeRun({ status: 'pending', waiting: HOURLY_LIMIT }));
+    expect(choices.map((c) => c.id)).toEqual(['opencode']);
+    expect(switchActionText(choices[0]!)).toBe('Nu verrijken met VLAM');
+  });
+
+  it('offers nothing when no other provider is free, or the editor does not know it', () => {
+    expect(switchChoices(makeRun({ status: 'pending', waiting: { ...HOURLY_LIMIT, alternatives: [] } }))).toEqual([]);
+    expect(switchChoices(makeRun({ status: 'pending', waiting: { ...HOURLY_LIMIT, alternatives: ['later'] } }))).toEqual([]);
+  });
+
+  it('offers nothing on a run that does not wait', () => {
+    expect(switchChoices(makeRun({ status: 'pending' }))).toEqual([]);
+    expect(switchChoices(makeRun({ status: 'processing', waiting: HOURLY_LIMIT }))).toEqual([]);
   });
 });
 

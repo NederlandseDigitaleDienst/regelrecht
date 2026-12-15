@@ -9,15 +9,22 @@
  * with open review tasks links to those tasks. The error of a failed run is
  * shown in full here; the list only says it failed. An enrichment or a
  * conversion that is still going can be stopped from here, after a question
- * (StopRunDialog).
+ * (StopRunDialog). An enrichment that waits because its provider is held back
+ * says so in its status, and can be moved to a provider that is not.
  *
  * The rows look like the table on the law's Algemeen page: label left, value
  * right, in a tinted box.
  */
-import { computed, ref } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import { useTrajectRunsStore } from '../stores/trajectRuns';
+import { useTaskActions } from '../composables/useTasks';
 import StopRunDialog from './StopRunDialog.vue';
+import { providerLabel } from '../lib/enrichProviders';
 import {
+  switchActionText,
+  switchChoices,
+  SWITCH_FAILED_TEXT,
+  SWITCH_TOO_LATE_TEXT,
   articlesText,
   canStop,
   coverageText,
@@ -68,7 +75,7 @@ const rows = computed<Row[]>(() => {
     [endLabel(r.status), formatMoment(r.completed_at)],
     [isActive(r) ? 'Loopt al' : 'Duur', durationText(r)],
     ['Pogingen', r.attempts > 1 ? `${r.attempts} van ${r.max_attempts}` : null],
-    ['Taalmodel', r.provider],
+    ['Taalmodel', r.provider ? providerLabel(r.provider) : null],
     ['Uitvoerbare artikelen', articlesText(r)],
     ['Nieuw verrijkt', coverageText(r.coverage_score)],
     ['Conversie', r.converted_with],
@@ -107,6 +114,48 @@ function askStop(): void {
 async function onStopped(): Promise<void> {
   await store.refresh();
 }
+
+// A run that waits for a held-back provider can move to one that is not. No
+// question first: nothing is lost, the run has not started.
+const { switchRunProvider } = useTaskActions();
+const choices = computed(() => (props.trajectRef && run.value ? switchChoices(run.value) : []));
+const switching = ref(false);
+const switchNotice = ref<string | null>(null);
+async function switchProvider(provider: string): Promise<void> {
+  if (!props.trajectRef || !run.value || switching.value) return;
+  switching.value = true;
+  stopError.value = null;
+  switchNotice.value = null;
+  let refused: string | null = null;
+  try {
+    const outcome = await switchRunProvider(props.trajectRef, run.value.job_id, provider);
+    if (!outcome.switched) refused = outcome.refusal || SWITCH_TOO_LATE_TEXT;
+  } catch {
+    stopError.value = SWITCH_FAILED_TEXT;
+  }
+  // Also when it was refused: the status then shows what the run does now.
+  // Still in flight until this is back, or the button would take a second
+  // click on a run that has already moved.
+  try {
+    await store.refresh();
+  } finally {
+    switching.value = false;
+  }
+  if (refused) {
+    // After the watcher below has seen that refresh, so it does not clear the
+    // notice it was the reason for.
+    await nextTick();
+    switchNotice.value = refused;
+  }
+}
+// A refusal is about one run as it was: another run, or the next refresh of
+// this one, takes it away.
+watch(
+  () => [props.jobId, store.runs] as const,
+  () => {
+    switchNotice.value = null;
+  },
+);
 </script>
 
 <template>
@@ -144,11 +193,25 @@ async function onStopped(): Promise<void> {
       </nldd-rich-text>
     </template>
 
-    <template v-if="showStop || stopError">
+    <template v-if="showStop || stopError || switchNotice || choices.length > 0">
       <nldd-spacer size="24"></nldd-spacer>
       <template v-if="stopError">
         <nldd-inline-dialog variant="alert" :text="stopError"></nldd-inline-dialog>
         <nldd-spacer size="16"></nldd-spacer>
+      </template>
+      <template v-if="switchNotice">
+        <nldd-inline-dialog data-testid="switch-notice" :text="switchNotice"></nldd-inline-dialog>
+        <nldd-spacer size="16"></nldd-spacer>
+      </template>
+      <template v-for="option in choices" :key="option.id">
+        <nldd-button
+          appearance="primary"
+          data-testid="switch-provider-btn"
+          :text="switchActionText(option)"
+          :disabled="switching || undefined"
+          @click="switchProvider(option.id)"
+        ></nldd-button>
+        <nldd-spacer size="8"></nldd-spacer>
       </template>
       <nldd-button
         v-if="showStop"

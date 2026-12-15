@@ -114,13 +114,24 @@ describe('RunsListPane', () => {
   });
 });
 
+// An enrichment whose provider is held back, with one provider that is free.
+const WAITING_RUN = makeRun({
+  job_id: 'waiting',
+  status: 'pending',
+  attempts: 0,
+  started_at: null,
+  completed_at: null,
+  provider: 'claude',
+  waiting: { reason: 'hourly_limit', provider: 'claude', until: '2026-12-15T14:00:00Z', alternatives: ['opencode'] },
+});
+
 describe('RunDetailPane', () => {
   beforeEach(() => {
     apiFetch.mockReset();
     confirmShown = false;
     setActivePinia(createPinia());
     const store = useTrajectRunsStore();
-    store.runs = [...RUNS, ...STOPPED_RUNS];
+    store.runs = [...RUNS, ...STOPPED_RUNS, WAITING_RUN];
     store.loaded = true;
   });
 
@@ -219,6 +230,147 @@ describe('RunDetailPane', () => {
     expect(apiFetch).toHaveBeenCalledWith('/api/trajects/t-abcd1234/runs/running', { method: 'DELETE' });
     expect(refresh).toHaveBeenCalled();
     wrapper.unmount();
+  });
+
+  it('says what a waiting enrichment waits for, and offers the provider that is free', () => {
+    const wrapper = mount(RunDetailPane, { props: { jobId: 'waiting', trajectRef: 't-abcd1234' } });
+    expect(rows(wrapper).Status).toMatch(/^Wacht op de uurlimiet van Claude, kan om \d{2}:00 starten$/);
+    expect(wrapper.get('[data-testid="switch-provider-btn"]').attributes('text')).toBe('Nu verrijken met VLAM');
+    // It can still be stopped as well.
+    expect(wrapper.find('[data-testid="stop-run-btn"]').exists()).toBe(true);
+  });
+
+  it('offers no other provider on a run that does not wait, or without the traject', () => {
+    for (const props of [
+      { jobId: 'retry', trajectRef: 't-abcd1234' },
+      { jobId: 'running', trajectRef: 't-abcd1234' },
+      { jobId: 'waiting' },
+    ]) {
+      const wrapper = mount(RunDetailPane, { props });
+      expect(wrapper.find('[data-testid="switch-provider-btn"]').exists()).toBe(false);
+    }
+  });
+
+  it('moves a waiting enrichment to the free provider, then reloads the runs', async () => {
+    const store = useTrajectRunsStore();
+    const refresh = vi.spyOn(store, 'refresh').mockImplementation(async () => {
+      store.runs = [makeRun({ ...WAITING_RUN, provider: 'opencode', waiting: null })];
+    });
+    apiFetch.mockResolvedValue({ status: 200, json: async () => ({ provider: 'opencode' }) });
+    const wrapper = mount(RunDetailPane, { props: { jobId: 'waiting', trajectRef: 't-abcd1234' } });
+    await wrapper.get('[data-testid="switch-provider-btn"]').trigger('click');
+    await flushPromises();
+    expect(apiFetch).toHaveBeenCalledWith('/api/trajects/t-abcd1234/runs/waiting/provider', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ provider: 'opencode' }),
+      allowStatuses: [409],
+    });
+    expect(refresh).toHaveBeenCalled();
+    expect(rows(wrapper).Status).toBe('In de wachtrij');
+    expect(wrapper.find('[data-testid="switch-provider-btn"]').exists()).toBe(false);
+    expect(wrapper.find('nldd-inline-dialog').exists()).toBe(false);
+  });
+
+  it('says so when the enrichment already started or stopped, and reloads the runs', async () => {
+    const store = useTrajectRunsStore();
+    const refresh = vi.spyOn(store, 'refresh').mockImplementation(async () => {
+      store.runs = [makeRun({ ...WAITING_RUN, status: 'processing', waiting: null })];
+    });
+    apiFetch.mockImplementation(async (url: string) =>
+      url.endsWith('/provider')
+        ? { status: 409, ok: false, json: async () => ({}) }
+        : { status: 200, json: async () => ({ tasks: [], running: [] }) },
+    );
+    const wrapper = mount(RunDetailPane, { props: { jobId: 'waiting', trajectRef: 't-abcd1234' } });
+    await wrapper.get('[data-testid="switch-provider-btn"]').trigger('click');
+    await flushPromises();
+    expect(refresh).toHaveBeenCalled();
+    expect(wrapper.get('[data-testid="switch-notice"]').attributes('text')).toBe(
+      'Deze verrijking is al gestart of gestopt.',
+    );
+    expect(rows(wrapper).Status).toBe('Bezig');
+    expect(wrapper.find('[data-testid="switch-provider-btn"]').exists()).toBe(false);
+  });
+
+  it('gives the reason the server gives for a refusal, until the runs change or another run opens', async () => {
+    const store = useTrajectRunsStore();
+    vi.spyOn(store, 'refresh').mockImplementation(async () => {
+      store.runs = [...store.runs];
+    });
+    apiFetch.mockImplementation(async (url: string) =>
+      url.endsWith('/provider')
+        ? {
+            status: 409,
+            ok: false,
+            headers: { get: () => 'text/plain; charset=utf-8' },
+            text: async () => 'Dit taalmodel wacht nu zelf op zijn uurlimiet.',
+          }
+        : { status: 200, json: async () => ({ tasks: [], running: [] }) },
+    );
+    const wrapper = mount(RunDetailPane, { props: { jobId: 'waiting', trajectRef: 't-abcd1234' } });
+    const notice = () => wrapper.find('[data-testid="switch-notice"]');
+    await wrapper.get('[data-testid="switch-provider-btn"]').trigger('click');
+    await flushPromises();
+    expect(notice().attributes('text')).toBe('Dit taalmodel wacht nu zelf op zijn uurlimiet.');
+
+    // The next poll replaces the runs.
+    store.runs = [...store.runs];
+    await flushPromises();
+    expect(notice().exists()).toBe(false);
+
+    await wrapper.get('[data-testid="switch-provider-btn"]').trigger('click');
+    await flushPromises();
+    expect(notice().exists()).toBe(true);
+    await wrapper.setProps({ jobId: 'running' });
+    expect(notice().exists()).toBe(false);
+  });
+
+  it('sends one request when the button is clicked twice in a row', async () => {
+    const store = useTrajectRunsStore();
+    vi.spyOn(store, 'refresh').mockResolvedValue();
+    let answer: (res: unknown) => void = () => {};
+    apiFetch.mockImplementation((url: string) =>
+      url.endsWith('/provider')
+        ? new Promise((resolve) => { answer = resolve; })
+        : Promise.resolve({ status: 200, json: async () => ({ tasks: [], running: [] }) }),
+    );
+    const wrapper = mount(RunDetailPane, { props: { jobId: 'waiting', trajectRef: 't-abcd1234' } });
+    const button = () => wrapper.get('[data-testid="switch-provider-btn"]');
+    await button().trigger('click');
+    expect(button().attributes('disabled')).toBeDefined();
+    await button().trigger('click');
+    const sent = () => apiFetch.mock.calls.filter(([url]) => String(url).endsWith('/provider')).length;
+    expect(sent()).toBe(1);
+
+    answer({ status: 200, json: async () => ({ provider: 'opencode' }) });
+    await flushPromises();
+    expect(button().attributes('disabled')).toBeUndefined();
+    expect(sent()).toBe(1);
+  });
+
+  // The proposed action stands out; stopping stays the lesser one.
+  it('makes the other provider the primary action, beside a secondary stop', () => {
+    const wrapper = mount(RunDetailPane, { props: { jobId: 'waiting', trajectRef: 't-abcd1234' } });
+    expect(wrapper.get('[data-testid="switch-provider-btn"]').attributes('appearance')).toBe('primary');
+    expect(wrapper.get('[data-testid="stop-run-btn"]').attributes('appearance')).toBe('secondary');
+  });
+
+  it('names the language model as the menu does, not by its id', () => {
+    const wrapper = mount(RunDetailPane, { props: { jobId: 'waiting', trajectRef: 't-abcd1234' } });
+    expect(rows(wrapper).Taalmodel).toBe('Claude');
+  });
+
+  it('says so when moving to another provider fails', async () => {
+    apiFetch.mockRejectedValue(new Error('403'));
+    const store = useTrajectRunsStore();
+    vi.spyOn(store, 'refresh').mockResolvedValue();
+    const wrapper = mount(RunDetailPane, { props: { jobId: 'waiting', trajectRef: 't-abcd1234' } });
+    await wrapper.get('[data-testid="switch-provider-btn"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.get('nldd-inline-dialog').attributes('text')).toBe(
+      'Wisselen van taalmodel is mislukt. Probeer het opnieuw.',
+    );
   });
 
   it('says so when stopping fails', async () => {

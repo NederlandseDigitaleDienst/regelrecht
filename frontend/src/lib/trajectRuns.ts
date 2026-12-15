@@ -7,6 +7,8 @@
  * law name comes in as a function (useCorpusLaws' displayName), because a run
  * carries only the raw law_id.
  */
+import { providerLabel, providerOption } from './enrichProviders';
+import type { EnrichProviderOption } from './enrichProviders';
 
 export type RunStatus = 'pending' | 'processing' | 'completed' | 'failed' | 'cancelled';
 export type RunJobType = 'enrich' | 'traject_harvest' | 'document_convert' | 'law_convert';
@@ -30,12 +32,29 @@ const STEP_TEXT: Record<RunStep, string> = {
   references: 'Verwijzingen worden gecontroleerd',
 };
 
+/**
+ * What a pending enrichment waits for when the worker holds its provider back
+ * (RunWait in packages/pipeline/src/provider_pause.rs). Which provider that is,
+ * and which ones the run could move to, is the server's to say.
+ */
+export interface RunWaiting {
+  /** `hourly_limit`: this hour's runs are used up. `no_budget`: the provider does not run here. */
+  reason: 'hourly_limit' | 'no_budget' | string;
+  provider: string;
+  /** When the provider's runs start again; null when no end is known. */
+  until: string | null;
+  /** The providers that are not held back. */
+  alternatives: string[];
+}
+
 /** What the state of a run is read from; a run and a running task job both have it. */
 export interface RunState {
   status: string;
   attempts?: number;
   max_attempts?: number;
   activity?: RunActivity | null;
+  /** Set on a pending enrichment whose provider is held back. */
+  waiting?: RunWaiting | null;
   /** When a member asked to stop the run; set while it winds down. */
   cancel_requested_at?: string | null;
 }
@@ -69,6 +88,8 @@ export interface TrajectRun {
   tasks_open_mine: number;
   /** When a member asked to stop the run; set while it winds down and after. */
   cancel_requested_at: string | null;
+  /** What a pending enrichment waits for; null when its provider is not held back. */
+  waiting?: RunWaiting | null;
 }
 
 /** `GET /api/trajects/{ref}/runs` (TrajectRunList in editor-api). */
@@ -135,6 +156,47 @@ export function runStepText(run: RunState): string | null {
 }
 
 /**
+ * Why a pending enrichment does not start, when its provider is held back:
+ * "Wacht op de uurlimiet van Claude, kan om 15:00 starten". Null for a run
+ * that waits for nothing but its turn, and for a reason from a newer server.
+ */
+export function runWaitingText(run: RunState): string | null {
+  const waiting = run.status === 'pending' ? run.waiting : null;
+  if (!waiting) return null;
+  const name = providerLabel(waiting.provider);
+  if (waiting.reason === 'no_budget') return `${name} verrijkt hier nu niet`;
+  if (waiting.reason !== 'hourly_limit') return null;
+  const time = formatTime(waiting.until);
+  return time
+    ? `Wacht op de uurlimiet van ${name}, kan om ${time} starten`
+    : `Wacht op de uurlimiet van ${name}`;
+}
+
+/**
+ * The providers a waiting enrichment can be moved to: those the server says
+ * are not held back, as far as the menu of this editor offers them.
+ */
+export function switchChoices(run: RunState): EnrichProviderOption[] {
+  if (!runWaitingText(run)) return [];
+  return (run.waiting?.alternatives ?? [])
+    .map((id) => providerOption(id))
+    .filter((option): option is EnrichProviderOption => option !== null);
+}
+
+/** The action that moves a waiting enrichment to `option`: "Nu verrijken met VLAM". */
+export function switchActionText(option: EnrichProviderOption): string {
+  return `Nu verrijken met ${option.label}`;
+}
+
+/**
+ * What a member reads when the run could not be moved and the server did not
+ * say why. Its usual reason: the run is no longer waiting.
+ */
+export const SWITCH_TOO_LATE_TEXT = 'Deze verrijking is al gestart of gestopt.';
+/** What a member reads when moving the run failed. */
+export const SWITCH_FAILED_TEXT = 'Wisselen van taalmodel is mislukt. Probeer het opnieuw.';
+
+/**
  * The state of the run in words. A run that failed once and waits for its next
  * attempt is pending again, but saying "In de wachtrij" would hide that
  * something went wrong.
@@ -146,9 +208,10 @@ export function runStatusText(run: RunState): string {
       if (run.cancel_requested_at) return 'Wordt gestopt';
       return runStepText(run) ?? 'Bezig';
     case 'pending':
-      return run.attempts
+      // A held-back provider explains the wait better than the queue does.
+      return runWaitingText(run) ?? (run.attempts
         ? `Nieuwe poging (${run.attempts + 1} van ${run.max_attempts})`
-        : 'In de wachtrij';
+        : 'In de wachtrij');
     case 'completed':
       return 'Klaar';
     case 'failed':
@@ -237,6 +300,14 @@ export function formatMoment(iso: string | null | undefined): string | null {
   // Made per call, not at module level: a formatter fixes its options when it
   // is created, and this is cheap next to rendering the row.
   return new Intl.DateTimeFormat('nl-NL', { dateStyle: 'medium', timeStyle: 'short' }).format(date);
+}
+
+/** `15:00`, in Dutch, in the viewer's time zone. */
+export function formatTime(iso: string | null | undefined): string | null {
+  if (!iso) return null;
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return null;
+  return new Intl.DateTimeFormat('nl-NL', { timeStyle: 'short' }).format(date);
 }
 
 /** How long the run took, or has been running: `45 s`, `12 min`, `1 u 3 min`. */

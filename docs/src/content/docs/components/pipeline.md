@@ -53,6 +53,7 @@ flowchart LR
 | `tasks.rs` | Personal review tasks that tie a finished job to the account that requested it |
 | `feature_flags.rs` | Read and write the shared `feature_flags` table |
 | `worker.rs` | Polling loops for the harvest and enrich workers |
+| `provider_pause.rs` | The provider an enrich worker holds back on its hourly budget, recorded for the editor |
 | `health.rs` | The small HTTP health endpoint inside each worker |
 | `api/` | Handlers of the `pipeline-api` service |
 | `models.rs` | Data types: `Job`, `LawEntry`, `JobType`, `JobStatus`, `LawStatusValue`, `Priority` |
@@ -229,12 +230,53 @@ The enrich worker:
 The hourly budget applies to the `claude` provider, which runs on a personal
 subscription token, whatever the worker's own `LLM_PROVIDER` is: a user picks
 the provider per enrichment in the editor. It counts claude runs per clock hour
-(Europe/Amsterdam), and because it is counted in the `jobs` table it survives a
-restart. Once the claude runs of the hour are used up, claude jobs wait for the
+(Europe/Amsterdam). Every claim of an enrich job writes a row to
+`enrich_run_starts` with the provider that attempt runs on, the worker's own
+`LLM_PROVIDER` for a job that names none, and the budget counts the jobs with
+a start in the current hour. The count survives a restart, and it does not
+follow the job: a run stays counted when its job fails, is retried, is moved
+to another provider or is deleted afterwards. A job retried within the hour
+counts once. Next to the run starts the count still reads `jobs`, as it did
+before that table existed: a worker of an older version claims without writing
+a start, so during a rolling deploy its runs are counted from the job's own
+`started_at` and provider. The worker removes run starts older than two days.
+Once the claude runs of the hour are used up, claude jobs wait for the
 next hour and the worker keeps running jobs for other providers. The `opencode`
 provider (VLAM) has no cap for now. The budget fails closed: without
 `ENRICH_HOURLY_LIMIT`, or with `0`, no claude job runs, so a forgotten variable
 cannot spend the subscription on the whole corpus.
+
+The cap is set in the worker's environment, which the editor-api cannot read.
+While the worker holds a provider back it therefore keeps a row for that
+provider in `enrich_provider_pauses` (`src/provider_pause.rs`), with the cap
+that was reached and the end of the clock hour the count read, and deletes the
+row when it claims the provider's jobs again. Every row expires, and a reader
+ignores an expired one. A reached cap expires at the end of its hour. A cap of
+`0` has no such end; its row stays valid for `WORKER_JOB_TIMEOUT_SECS` plus
+`WORKER_MAX_POLL_INTERVAL_SECS` plus five minutes after each write, because
+the worker runs a job inline and only writes at a poll. A worker that starts
+writes or deletes the row at its first poll, whatever an earlier one left.
+
+Workers that share a database write the same row, so they must share
+`ENRICH_HOURLY_LIMIT` and `ENRICH_NIGHT_MULTIPLIER`. A second deployment with
+other settings on the same database is not supported: the row would follow
+whoever wrote last, and what the editor shows would go back and forth. A
+worker on its way out is handled. Each worker writes its decision again every
+five minutes, the delete included, so a pause that a departing worker wrote
+after its successor cleared it is gone within five minutes of that worker's
+last write.
+
+The editor-api reads these rows for the runs of a traject and for the running
+jobs in the task list. A pending enrichment that names a paused provider
+carries `waiting`: the reason (`hourly_limit`, or `no_budget` for a cap of
+`0`), the provider, until when, and the providers that are not paused. A member
+can move such a run to one of those, which changes only the provider in the
+job's payload: the job keeps its id, its priority and its place in the queue,
+and the worker claims it at its next poll. The move is refused onto a provider
+that is paused itself, and it frees no run on the provider the job leaves. A job that names no provider runs on
+the `LLM_PROVIDER` of whichever worker claims it, which the editor-api does not
+know, so it carries no `waiting`. Every request from a traject names one. When
+the pauses cannot be read, the runs are listed without `waiting`.
 
 ### Large laws and agent sessions
 
@@ -538,8 +580,8 @@ agent's note is not used. There is no percentage: a gate only calls the agent
 when it has findings, and the article count covers the whole law, so it can be
 complete while the gates still run. Claiming a job clears the progress of an
 earlier attempt. A worker that lost its claim can still write progress for a
-moment, because the write carries no claim. A claude job held back by the hourly budget shows as queued,
-because the reason is only in the worker's log.
+moment, because the write carries no claim. A job held back by the hourly budget has no progress; the editor
+shows what it waits for from the pause the worker recorded (see [Enrich Worker](#enrich-worker)).
 
 A claude call that writes nothing for `ENRICH_AGENT_IDLE_SECS` (default 600)
 is stopped as stalled, and fails like a timeout, with the same retries. With

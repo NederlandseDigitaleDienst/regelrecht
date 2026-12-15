@@ -22,6 +22,7 @@ use uuid::Uuid;
 
 use crate::error::Result;
 use crate::models::{JobStatus, JobType};
+use crate::provider_pause::{CurrentPauses, RunWait, WaitReason};
 use crate::run_activity::RunActivity;
 
 /// How many runs one request returns at most, newest first.
@@ -58,7 +59,8 @@ pub struct TrajectRun {
     /// waits for its next attempt.
     pub error: Option<String>,
     /// The LLM provider of an enrichment: the one it ran on when it finished,
-    /// otherwise the one it was requested with.
+    /// otherwise the one it was requested with. A pending run names the one
+    /// in its request, also after an earlier attempt on another provider.
     pub provider: Option<String>,
     /// Enrichment only: articles in the law, and articles with a
     /// `machine_readable` section afterwards (pre-existing ones included).
@@ -88,6 +90,11 @@ pub struct TrajectRun {
     /// still winding down ("Wordt gestopt") and kept on the cancelled run
     /// after.
     pub cancel_requested_at: Option<DateTime<Utc>>,
+    /// What a pending enrichment waits for when its provider is held back;
+    /// `None` for every other run. Filled after the query, from the pauses
+    /// the worker recorded.
+    #[sqlx(skip)]
+    pub waiting: Option<RunWait>,
 }
 
 /// The id part of a traject's refs: the first eight hex characters of its id.
@@ -125,7 +132,7 @@ pub async fn list_traject_runs(
     // The traject match is written exactly as idx_jobs_traject_key (migration
     // 0038) indexes it: `right(traject_ref, 9)` with `traject_ref IS NOT NULL`.
     // Rephrase it and the planner falls back to scanning every traject's jobs.
-    let runs = sqlx::query_as::<_, TrajectRun>(
+    let mut runs = sqlx::query_as::<_, TrajectRun>(
         "SELECT j.id AS job_id, j.job_type, j.law_id, \
                 COALESCE(j.payload->>'target_path', j.payload->>'filename') AS target_path, \
                 j.payload->>'law_name' AS law_name, \
@@ -133,7 +140,8 @@ pub async fn list_traject_runs(
                 j.created_at, j.started_at, j.completed_at, \
                 a.name AS requested_by_name, \
                 j.result->>'error' AS error, \
-                COALESCE(j.result->>'provider', j.payload->>'provider') AS provider, \
+                CASE WHEN j.status = 'pending' THEN j.payload->>'provider' \
+                     ELSE COALESCE(j.result->>'provider', j.payload->>'provider') END AS provider, \
                 (j.result->>'articles_total')::bigint AS articles_total, \
                 (j.result->>'articles_with_machine_readable')::bigint AS articles_with_machine_readable, \
                 (j.result->>'coverage_score')::float8 AS coverage_score, \
@@ -171,6 +179,12 @@ pub async fn list_traject_runs(
     .bind(law.and_then(|l| l.bwb_id))
     .fetch_all(pool)
     .await?;
+    if runs.iter().any(|run| run.status == JobStatus::Pending) {
+        let pauses = CurrentPauses::load_or_none(pool).await;
+        for run in &mut runs {
+            run.waiting = pauses.wait_of(run.job_type, run.status, run.provider.as_deref());
+        }
+    }
     Ok(runs)
 }
 
@@ -278,6 +292,89 @@ pub async fn stop_traject_run(
     tx.commit().await?;
     if outcome != StopOutcome::Done {
         tracing::info!(job_id = %job_id, outcome = ?outcome, "stop requested for traject run");
+    }
+    Ok(outcome)
+}
+
+/// What a request to move a run to another provider did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SwitchOutcome {
+    /// The run is still pending and now names the new provider.
+    Switched,
+    /// Nothing changed: the run is no longer pending (a worker claimed it, or
+    /// it was stopped), or it is not an enrichment of this traject.
+    NotPending,
+    /// Nothing changed: the provider asked for is held back itself right now,
+    /// for this reason, so the run would only wait there.
+    ProviderPaused(WaitReason),
+    /// Nothing changed: another active enrichment of the same law in this
+    /// traject already names that provider.
+    ProviderTaken,
+}
+
+/// Move the pending enrichment `job_id` of the traject `traject_id` to
+/// `provider`, on behalf of a member (the caller checks membership, the role
+/// and that the pipeline knows `provider`).
+///
+/// Only the provider in the payload changes: the job keeps its id, priority
+/// and place in the queue, and a payload carries nothing else that depends on
+/// the provider. For a run that waits on a provider the worker holds back
+/// (see [`crate::provider_pause`]), this is what lets it start now.
+///
+/// Any provider the pipeline knows may be asked for, also for a run that is
+/// not waiting, except one that is held back at this moment. That check is a
+/// read before the UPDATE: a pause recorded in between is not seen, and the
+/// run then waits on the new provider as it did on the old.
+///
+/// A run that waits for a retry keeps the starts it already had on its old
+/// provider in that provider's hourly count
+/// ([`crate::job_queue::count_enrich_runs_in_hour`]), so moving it frees no
+/// run there.
+///
+/// One UPDATE decides, as in [`stop_traject_run`]: a worker claiming the run
+/// at that moment either claimed it first (this changes nothing) or claims it
+/// with the new provider.
+///
+/// # Errors
+///
+/// Returns an error when the statement fails; nothing changed then.
+pub async fn switch_run_provider(
+    pool: &PgPool,
+    traject_id: Uuid,
+    job_id: Uuid,
+    provider: &str,
+) -> Result<SwitchOutcome> {
+    if let Some(reason) = CurrentPauses::load(pool).await?.pause_of(provider) {
+        return Ok(SwitchOutcome::ProviderPaused(reason));
+    }
+    let switched = sqlx::query(
+        "UPDATE jobs \
+         SET payload = jsonb_set(payload, '{provider}', to_jsonb($4::text)) \
+         WHERE id = $1 \
+           AND status = 'pending' \
+           AND traject_ref IS NOT NULL \
+           AND right(traject_ref, 9) = '-' || $2 \
+           AND payload->>'traject_id' = $3 \
+           AND job_type = 'enrich' AND payload->>'deliver' = 'task'",
+    )
+    .bind(job_id)
+    .bind(traject_key(traject_id))
+    .bind(traject_id.to_string())
+    .bind(provider)
+    .execute(pool)
+    .await;
+    let outcome = match switched {
+        Ok(done) if done.rows_affected() > 0 => SwitchOutcome::Switched,
+        Ok(_) => SwitchOutcome::NotPending,
+        // idx_unique_active_enrich_job: the law already has an active
+        // enrichment on that provider in this traject.
+        Err(sqlx::Error::Database(ref db_err)) if db_err.code().as_deref() == Some("23505") => {
+            SwitchOutcome::ProviderTaken
+        }
+        Err(e) => return Err(e.into()),
+    };
+    if outcome == SwitchOutcome::Switched {
+        tracing::info!(job_id = %job_id, provider, "traject run moved to another provider");
     }
     Ok(outcome)
 }
