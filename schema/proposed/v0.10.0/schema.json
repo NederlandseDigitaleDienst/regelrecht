@@ -3311,7 +3311,7 @@
                   "properties": {
                     "legal_character": {
                       "type": "string",
-                      "description": "Legal character of the output. BESCHIKKING: a besluit not of general scope (Awb art. 1:3 lid 2). RECHTSPOSITIE: a legal position of a person that arises by operation of law, without a besluit and without an aanvraag (voting rights, majority, nationality). UITSPRAAK (since v0.8.10): the judgment of an administrative court on an appeal (Awb 8:70); no besluit, because a court is no bestuursorgaan (Awb 1:1 lid 2 onder c) (RFC-053). Since v0.10.0 a free string (RFC-062): a value a kind a loaded rulework declares under `record_kinds` is a kind the engine acts on, through hooks and procedures; any other value, such as TOETS, is a label the engine does not read."
+                      "description": "Legal character of the output. BESCHIKKING: a besluit not of general scope (Awb art. 1:3 lid 2). RECHTSPOSITIE: a legal position of a person that arises by operation of law, without a besluit and without an aanvraag (voting rights, majority, nationality). UITSPRAAK (since v0.8.10): the judgment of an administrative court on an appeal (Awb 8:70); no besluit, because a court is no bestuursorgaan (Awb 1:1 lid 2 onder c) (RFC-053). Since v0.10.0 a free string (RFC-062): a value that a loaded rulework declares under `record_kinds` is a kind the engine acts on, through hooks and procedures; any other value, such as TOETS, is a label the engine does not read."
                     },
                     "variant": {
                       "type": "string",
@@ -3790,7 +3790,7 @@
                 "properties": {
                   "legal_character": {
                     "type": "string",
-                    "description": "Since v0.10.0 a string (RFC-062): the kind of record this hook fires on, a kind a loaded rulework declares under `record_kinds`, such as BESCHIKKING, or AANVRAAG for a submission. It matches the kind of an item an article produces (`produces.legal_character` or `produces.submission.kind` in the object form, an item's `type` in the list form), not the kind a stage records. The loader refuses an undeclared value: a hook on it would never fire."
+                    "description": "Since v0.10.0 a string (RFC-062): the kind of record this hook fires on, a kind a loaded rulework declares under `record_kinds`, such as BESCHIKKING, or AANVRAAG for a submission. It matches the kind of an item an article produces (`produces.legal_character` or `produces.submission.kind` in the object form, an item's `type` in the list form), not the kind a stage records. The loader refuses an undeclared value: a hook on it would never fire. The field keeps its old name, so for a submission it names a kind that is not a legal character in the strict sense."
                   },
                   "variant": {
                     "type": "string",
@@ -4158,7 +4158,7 @@
       "properties": {
         "type": {
           "type": "string",
-          "description": "Since v0.10.0 a free string (RFC-062): the kind of this item, such as AANVRAAG or BESCHIKKING. A value a kind a loaded rulework declares under `record_kinds` is a kind the engine acts on; any other value is a label. What the item is to the engine follows from what it holds: an item with `requests` asks for a decision, an item without `requests` is what the deciding body records. An article lists at most one item of each kind (RFC-047)."
+          "description": "Since v0.10.0 a free string (RFC-062): the kind of this item, such as AANVRAAG or BESCHIKKING. A value that a loaded rulework declares under `record_kinds` is a kind the engine acts on; any other value is a label. What the item is to the engine follows from what it holds: an item with `requests` asks for a decision, an item without `requests` is what the deciding body records. An article lists at most one item of each kind (RFC-047)."
         },
         "requests": {
           "$ref": "#/definitions/articleReference",
