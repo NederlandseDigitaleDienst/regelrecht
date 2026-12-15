@@ -403,7 +403,7 @@
             "properties": {
               "legal_character": {
                 "type": "string",
-                "description": "The legal character this procedure governs, such as BESCHIKKING: since v0.10.0 a string, a kind a rulework declares under `act_kinds` (RFC-062). A check over the corpus reports an undeclared kind (issue #2271)."
+                "description": "The legal character this procedure governs, such as BESCHIKKING. Since v0.10.0 it names a kind a rulework declares under `act_kinds` (RFC-062). A check over the corpus reports an undeclared kind (issue #2271)."
               }
             },
             "description": "Which decisions this procedure governs, matched on the legal character an article declares in `produces`."
@@ -470,7 +470,8 @@
                         ],
                         "description": "Since v0.10.0 (RFC-062): `clock` when the value is the day the cell records the stage. Without it the value comes from an earlier stage, a hook or the caller."
                       }
-                    }
+                    },
+                    "additionalProperties": false
                   }
                 }
               },
@@ -487,7 +488,8 @@
                     ]
                   }
                 }
-              ]
+              ],
+              "additionalProperties": false
             },
             "description": "The stages in order. Each names itself, the act it performs, if any, and the input it needs before it runs."
           }
@@ -3371,7 +3373,8 @@
                       ]
                     }
                   },
-                  "description": "What executing this article yields in legal terms: its legal character, the variant and the procedure that governs it. `legal_character` with `procedure_id` selects the procedure, and a hook's `legal_character` and `variant` narrow on them; which hooks fire follows from the act a stage performs (RFC-062)."
+                  "description": "What executing this article yields in legal terms: its legal character, the variant and the procedure that governs it. `legal_character` with `procedure_id` selects the procedure, and a hook's `legal_character` and `variant` narrow on them; which hooks fire follows from the act a stage performs (RFC-062).",
+                  "additionalProperties": false
                 },
                 {
                   "type": "array",
@@ -3790,7 +3793,7 @@
                 "properties": {
                   "act": {
                     "type": "string",
-                    "description": "Since v0.10.0, required (RFC-062): the kind of act this hook fires on, such as AANVRAAG, BESCHIKKING or BEKENDMAKING, a kind a rulework declares under `act_kinds`. The hook fires at every stage whose `act` is this kind, whatever the stage is called, for a decision and for a submission alike. A check over the corpus reports an undeclared kind (issue #2271). A hook on an undeclared kind never fires."
+                    "description": "Since v0.10.0, required (RFC-062): the kind of act this hook fires on, such as AANVRAAG, BESCHIKKING or BEKENDMAKING, a kind a rulework declares under `act_kinds`. The hook fires at every stage whose `act` is this kind, whatever the stage is called, for a decision and for a submission alike. A check over the corpus reports an undeclared kind (issue #2271). The hook fires only where a stage performs this kind, so a misspelled kind matches no stage and the hook never fires."
                   },
                   "basis": {
                     "$ref": "#/definitions/articleReference",
@@ -3798,7 +3801,7 @@
                   },
                   "legal_character": {
                     "type": "string",
-                    "description": "Since v0.10.0 an optional narrowing (RFC-062): only an act that concerns a decision of this kind, such as an application for a BESCHIKKING (Awb 4:2, afdeling 4.1.1). For a decision, that is the decision itself; for a submission, the decision it asks for with `requests`, also when that is in another article; for an announcement, the decision announced, which is the decision of the article whose procedure performs the announcement. The kind of a decision is its `produces.legal_character` in the object form, or the `type` of its decision item (the item without `requests`) in the list form."
+                    "description": "Since v0.10.0 an optional narrowing (RFC-062): only an act that concerns a decision of this kind, such as an application for a BESCHIKKING (Awb 4:2, afdeling 4.1.1). For a decision, that is the decision itself; for a submission, the decision it asks for with `requests`, also when that is in another article; for an announcement, the decision announced, which is the decision of the article whose procedure performs the announcement. The kind of a decision is its `produces.legal_character` in the object form, or the `type` of its decision item in the list form."
                   },
                   "variant": {
                     "type": "string",
@@ -4000,6 +4003,7 @@
                         "string",
                         "number",
                         "boolean",
+                        "amount",
                         "date",
                         "array",
                         "object"
@@ -4153,11 +4157,11 @@
       "properties": {
         "type": {
           "type": "string",
-          "description": "Since v0.10.0 a free string (RFC-062): the kind of this item, such as AANVRAAG or BESCHIKKING. A value that a loaded rulework declares under `act_kinds` is a kind the engine acts on; any other value is a label. What the item is to the engine follows from what it holds: an item with `requests` asks for a decision, an item without `requests` is what the deciding body records. An article lists at most one item of each kind (RFC-047)."
+          "description": "Since v0.10.0 a free string (RFC-062): the kind of this item, such as AANVRAAG or BESCHIKKING. A value that a loaded rulework declares under `act_kinds` is a kind the engine acts on; any other value is a label. What the item is to the engine follows from what it holds: an item with `requests` asks for a decision, and an item with `outputs` is what the deciding body records. How the engine tells a submission from a decision when an item holds neither, such as a withdrawal with only `parameters` and `effects`, is an open question of RFC-062. An article lists at most one item of each kind (RFC-047)."
         },
         "requests": {
           "$ref": "#/definitions/articleReference",
-          "description": "Only on a submission: the article whose decision it asks for, as `<regulation>#<article>`, also when that is this article (Awb 1:3 lid 3, Awb 4:2 lid 1 onder c). The target is that article's decision: the item without `requests` in the list form, or the article itself in the object form with a legal_character. The loader checks a target in the same law; a target in another law is checked when it is used (RFC-047)."
+          "description": "Only on a submission: the article whose decision it asks for, as `<regulation>#<article>`, also when that is this article (Awb 1:3 lid 3, Awb 4:2 lid 1 onder c). The target is that article's decision: its decision item in the list form, or the article itself in the object form with a legal_character. The loader checks a target in the same law; a target in another law is checked when it is used (RFC-047)."
         },
         "parameters": {
           "type": "array",
@@ -4175,7 +4179,7 @@
           },
           "minItems": 1,
           "uniqueItems": true,
-          "description": "The names of this article's outputs that this item yields, such as the outputs of the decision. A submission without it yields none; the decision without it yields every output that no other item lists and that it does not list under `derived`. Every name must be an output of the article; the loader checks it. Every output belongs to exactly one item, under `outputs` or, for data derived for the decision, under `derived` (RFC-047, RFC-050). In a staged execution, a stage computes the outputs of the item whose kind is the stage's `act`, and a stage whose act is no item of the article those of the decision with the data derived for it (RFC-062)."
+          "description": "The names of this article's outputs that this item yields, such as the outputs of the decision. A submission without it yields none; the decision without it yields every output that no other item lists and that it does not list under `derived`. Every name must be an output of the article; the loader checks it. Every output belongs to exactly one item, under `outputs` or, for data derived for the decision, under `derived` (RFC-047, RFC-050). In a staged execution, a stage computes the outputs of the item whose kind is the stage's `act`, and a stage whose act is no item of the article, or that performs no act, those of the decision with the data derived for it (RFC-062)."
         },
         "derived": {
           "type": "array",
