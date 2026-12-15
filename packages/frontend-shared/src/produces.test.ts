@@ -59,7 +59,8 @@ describe('produces', () => {
   });
 
   it('gives the decision in the object form terms', () => {
-    expect(decisionOf(list)).toEqual({ legal_character: 'BESCHIKKING', decision_type: 'TOEKENNING', procedure_id: undefined });
+    expect(decisionOf(list)).toEqual({ legal_character: 'BESCHIKKING', variant: 'TOEKENNING', decision_type: 'TOEKENNING', procedure_id: undefined });
+    expect(decisionOf({ legal_character: 'BESCHIKKING', variant: 'AANSLAG' })?.variant).toBe('AANSLAG');
     expect(decisionOf(object)?.legal_character).toBe('BESCHIKKING');
     expect(decisionOf([list[0]])).toBeNull();
     expect(decisionOf({ submission: { kind: 'AANVRAAG' } })).toBeNull();
