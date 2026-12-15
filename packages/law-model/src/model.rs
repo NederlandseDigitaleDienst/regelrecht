@@ -1783,6 +1783,17 @@ pub struct StageRequirement {
     pub from: Option<String>,
 }
 
+impl StageRequirement {
+    /// The value of `from` that takes the day the cell records the stage
+    /// (schema v0.10.0, RFC-062).
+    pub const FROM_CLOCK: &'static str = "clock";
+
+    /// Whether the value is the day the cell records the stage.
+    pub fn from_clock(&self) -> bool {
+        self.from.as_deref() == Some(Self::FROM_CLOCK)
+    }
+}
+
 /// A stage in an AWB-defined procedure lifecycle (RFC-008)
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Stage {

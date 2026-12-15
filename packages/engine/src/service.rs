@@ -281,6 +281,25 @@ fn act_of_stage<'a>(
     .unwrap_or_default()
 }
 
+/// What `stage` requires to be entered: its `requires`, and each field of its
+/// act it takes from the clock (`from_clock`, schema v0.10.0, RFC-062) as a
+/// date `from: clock`. In a run of the engine, which has no clock, the caller
+/// gives those as any other requirement; the cell fills them with the day it
+/// records the stage.
+fn stage_requirements(stage: &Stage) -> Vec<StageRequirement> {
+    let mut requirements = stage.requires.clone().unwrap_or_default();
+    for name in stage.from_clock.iter().flatten() {
+        if !requirements.iter().any(|r| r.name == *name) {
+            requirements.push(StageRequirement {
+                name: name.clone(),
+                req_type: crate::types::ParameterType::Date,
+                from: Some(StageRequirement::FROM_CLOCK.to_string()),
+            });
+        }
+    }
+    requirements
+}
+
 /// The inputs `stage` requires that neither the caller nor an earlier stage
 /// gave: not in this call's `parameters`, not in those the run started with,
 /// and not as an output of an earlier stage. A null output is no value: a
@@ -291,20 +310,17 @@ fn missing_stage_inputs(
     state: &StageState,
     parameters: &BTreeMap<String, Value>,
 ) -> Vec<String> {
-    stage
-        .requires
-        .iter()
-        .flatten()
-        .map(|req| &req.name)
+    stage_requirements(stage)
+        .into_iter()
+        .map(|req| req.name)
         .filter(|name| {
-            !parameters.contains_key(*name)
-                && !state.parameters.contains_key(*name)
+            !parameters.contains_key(name)
+                && !state.parameters.contains_key(name)
                 && state
                     .accumulated_outputs
-                    .get(*name)
+                    .get(name)
                     .is_none_or(|v| matches!(v, Value::Null))
         })
-        .cloned()
         .collect()
 }
 
@@ -3336,7 +3352,7 @@ impl LawExecutionService {
         Ok(ProcedureStage {
             procedure_id: procedure.id.clone(),
             stage: stage.name.clone(),
-            requires: stage.requires.clone().unwrap_or_default(),
+            requires: stage_requirements(stage),
             articles,
         })
     }
@@ -3546,12 +3562,10 @@ impl LawExecutionService {
         let (law, article) = self.article_in_force(law_id, article_number, calculation_date)?;
         let ref_date = Some(parse_calculation_date(calculation_date)?);
         let (procedure, stage) = self.stage_of(law_id, article, stage_name, ref_date)?;
-        let missing: Vec<&str> = stage
-            .requires
-            .iter()
-            .flatten()
-            .map(|req| req.name.as_str())
-            .filter(|name| !parameters.contains_key(*name))
+        let missing: Vec<String> = stage_requirements(stage)
+            .into_iter()
+            .map(|req| req.name)
+            .filter(|name| !parameters.contains_key(name))
             .collect();
         if !missing.is_empty() {
             return Err(EngineError::InvalidOperation(format!(
@@ -3807,7 +3821,7 @@ impl LawExecutionService {
         // A null an earlier stage gave under a name this stage requires
         // yields to what the caller passed under that name, also in the
         // outputs the run reports.
-        for req in stage.requires.iter().flatten() {
+        for req in stage_requirements(stage) {
             let given = parameters
                 .get(&req.name)
                 .or_else(|| stage_state.parameters.get(&req.name));
