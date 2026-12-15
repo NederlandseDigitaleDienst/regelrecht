@@ -1,0 +1,151 @@
+//! A procedure whose stages name the act they perform (schema v0.10.0,
+//! RFC-062): the cell finds the stages of a decision by their act, not by
+//! their name, fills a date a stage takes `from: clock` with the day it
+//! records the decision, and leaves any other requirement to the deciding
+//! authority.
+
+// Test helpers outside a `#[test]` fn may unwrap and panic too; that is how
+// a failing fixture reports itself.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+mod common;
+
+use common::{bare_cell, object_map, service_of};
+
+use chrono::NaiveDate;
+use regelrecht_cel::{Error, Source, decision};
+use serde_json::{Map, json};
+
+/// Stage names no hook or cell knows: only their acts say what they do.
+const GENERAL_LAW: &str = r#"
+$id: wet_algemeen_fictief
+regulatory_layer: WET
+publication_date: '2026-01-01'
+valid_from: '2026-01-01'
+procedure:
+  - id: beschikking
+    default: true
+    applies_to: {legal_character: BESCHIKKING}
+    stages:
+      - name: INDIENEN
+        act: AANVRAAG
+        from_clock: [aanvraag_datum]
+      - name: WACHTEN
+        requires: [{name: wachttijd_start, type: date}]
+      - name: BESLISSEN
+        act: BESCHIKKING
+        from_clock: [besluit_datum]
+      - name: VERZENDEN
+        act: BEKENDMAKING
+        from_clock: [bekendmaking_datum]
+        requires: [{name: verzonden_door, type: string}]
+      - name: BEZWAAR_MAKEN
+        act: BEZWAAR
+articles:
+  - number: '1'
+    text: Een besluit wordt gemotiveerd.
+    machine_readable:
+      hooks:
+        - hook_point: post_actions
+          applies_to: {act: BESCHIKKING}
+      execution:
+        output:
+          - {name: motivering_vereist, type: boolean}
+        actions:
+          - {output: motivering_vereist, value: true}
+"#;
+
+const SPECIAL_LAW: &str = r#"
+$id: wet_verlof_fictief
+regulatory_layer: WET
+publication_date: '2026-01-01'
+valid_from: '2026-01-01'
+articles:
+  - number: '1'
+    text: Het hoofd verleent op aanvraag verlof.
+    machine_readable:
+      execution:
+        produces:
+          - type: AANVRAAG
+            requests: wet_verlof_fictief#1
+            parameters: [dagen]
+          - type: BESCHIKKING
+            outputs: [verlof_verleend]
+        parameters:
+          - {name: dagen, type: number}
+        output:
+          - {name: verlof_verleend, type: boolean}
+        actions:
+          - output: verlof_verleend
+            value: {operation: LESS_THAN_OR_EQUAL, subject: $dagen, value: 3}
+"#;
+
+const LAW: &str = "wet_verlof_fictief";
+const ON: &str = "2026-10-13";
+
+fn day() -> NaiveDate {
+    common::day(ON)
+}
+
+#[test]
+fn the_stages_of_a_decision_are_found_by_their_act() {
+    let service = service_of(&[GENERAL_LAW, SPECIAL_LAW]);
+    let shape = decision::derive(&service, LAW, "1", day()).unwrap();
+    let names: Vec<&str> = shape.stages.iter().map(|s| s.stage.as_str()).collect();
+    // From the stage of the decision to the one before the next submission.
+    assert_eq!(names, ["BESLISSEN", "VERZENDEN"]);
+    let source = |name: &str| shape.input(name).map(|i| i.source.clone());
+    assert_eq!(source("besluit_datum"), Some(Source::Cell));
+    assert_eq!(source("bekendmaking_datum"), Some(Source::Cell));
+    assert_eq!(source("verzonden_door"), Some(Source::Supplied));
+    // A stage before the decision is no part of it.
+    assert_eq!(source("wachttijd_start"), None);
+}
+
+#[test]
+fn a_decision_takes_its_clock_dates_from_the_day_the_cell_records_it() {
+    let service = service_of(&[GENERAL_LAW, SPECIAL_LAW]);
+    let mut cell = bare_cell("fictieve_school");
+    let app = cell
+        .record_submission(
+            &service,
+            &[],
+            LAW,
+            "1",
+            None,
+            &object_map(json!({"dagen": 2})),
+            day(),
+        )
+        .unwrap();
+    let decided = cell
+        .decide(
+            &service,
+            &[],
+            LAW,
+            "1",
+            &app.id,
+            &object_map(json!({"verzonden_door": "de administratie"})),
+            &Map::new(),
+            day(),
+        )
+        .unwrap()
+        .remove(0);
+    assert_eq!(decided.fields["besluit_datum"], json!(ON));
+    assert_eq!(decided.fields["bekendmaking_datum"], json!(ON));
+    assert_eq!(decided.fields["verzonden_door"], json!("de administratie"));
+    assert_eq!(decided.outputs["verlof_verleend"], json!(true));
+}
+
+#[test]
+fn a_procedure_without_a_stage_for_the_decision_is_a_setup_error() {
+    let general = GENERAL_LAW.replace("act: BESCHIKKING", "act: ADVIES");
+    let service = service_of(&[&general, SPECIAL_LAW]);
+    let e = decision::derive(&service, LAW, "1", day()).unwrap_err();
+    let Error::Setup(message) = &e else {
+        panic!("not a setup error: {e}");
+    };
+    assert!(
+        message.contains("has no stage that performs an act of kind BESCHIKKING"),
+        "{message}"
+    );
+}

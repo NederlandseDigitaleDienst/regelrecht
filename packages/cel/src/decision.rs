@@ -2,8 +2,10 @@
 //! the law (RFC-045 §5).
 //!
 //! An article that establishes an application and decides on it follows a
-//! procedure (RFC-008). The decision runs at the stage BESLUIT and is made
-//! known at the stage BEKENDMAKING; at each, the engine names the articles
+//! procedure (RFC-008). The decision runs at the stage that performs it and
+//! is made known at the stage after it that performs the announcement, as
+//! the stages name their act (schema v0.10.0, RFC-062), or at BESLUIT and
+//! BEKENDMAKING in a procedure written earlier; at each, the engine names the articles
 //! that take part ([`LawExecutionService::procedure_stage`]). The cell runs
 //! them with, in this order of preference:
 //!
@@ -15,6 +17,12 @@
 //! 3. for a date a later stage requires, what an earlier stage gave by that
 //!    name, such as the day of announcement that a hook gives from the
 //!    executor's policy (Awb 3:41); otherwise the day of the decision.
+//!
+//! A date a stage takes `from: clock` is the day the cell records the
+//! decision. In a procedure whose stages name their act, a requirement that
+//! is neither from the clock nor given by an earlier stage is the deciding
+//! authority's to supply; the fallback to the day of the decision holds only
+//! for a procedure written before v0.10.0.
 //!
 //! The cell takes no day of announcement of its own where the law gives
 //! one: a decision whose earlier stage gives no such day is not taken.
@@ -31,8 +39,10 @@
 
 use chrono::NaiveDate;
 use regelrecht_engine::{
-    Authority, DecisionTerm, LawExecutionService, ParameterType, ProcedureStage,
+    Authority, DecisionTerm, LawExecutionService, ParameterType, ProcedureDefinition,
+    ProcedureStage,
 };
+use regelrecht_law_model::SUBMISSION_KINDS;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::collections::HashMap;
@@ -40,8 +50,10 @@ use std::collections::HashMap;
 use crate::error::{Result, refused, setup};
 use crate::shape::{self, Field, add_field, article_on};
 
-/// The stages a decision runs, in order: the first of these pairs that the
-/// procedure of its article holds. For a beschikking the decision itself
+/// The stages a decision runs in a procedure whose stages name no act
+/// (written before schema v0.10.0), in order: the first of these pairs that
+/// the procedure of its article holds. A procedure whose stages name their
+/// act says it itself ([`decision_stages`]). For a beschikking the decision itself
 /// (Awb 1:3) and the announcement without which it has no effect (Awb 3:40);
 /// for the judgment of an administrative court the judgment (Awb 8:70) and
 /// the copy that the clerk makes available to the parties (Awb 8:79, RFC-053).
@@ -57,6 +69,58 @@ use crate::shape::{self, Field, add_field, article_on};
 /// it, is a setup error: those are two dates, which the rulework must give
 /// two names.
 pub const STAGES: [[&str; 2]; 2] = [["BESLUIT", "BEKENDMAKING"], ["UITSPRAAK", "TOEZENDING"]];
+
+/// The names of the stages a decision of kind `kind` runs in `procedure`, in
+/// order. Where the stages name their act (schema v0.10.0, RFC-062): the
+/// stage that performs an act of `kind`, then every later stage that performs
+/// an act, such as its announcement, up to a stage that performs a
+/// submission, which starts a run of its own. A stage without an act, such
+/// as a waiting period, is passed over. The cell records them as one record
+/// of the decision. Otherwise the first pair of [`STAGES`] the procedure
+/// holds, or the first pair outside a procedure.
+fn decision_stages(
+    procedure: Option<&ProcedureDefinition>,
+    kind: &str,
+    reference: &str,
+) -> Result<Vec<String>> {
+    let Some(procedure) = procedure else {
+        return Ok(STAGES[0].iter().map(|s| (*s).to_string()).collect());
+    };
+    if !procedure.stages.iter().any(|s| s.act.is_some()) {
+        let held: Vec<&str> = procedure.stages.iter().map(|s| s.name.as_str()).collect();
+        let pair = STAGES
+            .iter()
+            .find(|pair| pair.iter().all(|stage| held.contains(stage)))
+            .unwrap_or(&STAGES[0]);
+        return Ok(pair.iter().map(|s| (*s).to_string()).collect());
+    }
+    let at = procedure
+        .stages
+        .iter()
+        .position(|s| s.act.as_deref() == Some(kind))
+        .ok_or_else(|| {
+            setup(format!(
+                "{reference} follows procedure '{}', which has no stage that performs \
+                 an act of kind {kind}",
+                procedure.id
+            ))
+        })?;
+    let mut names = vec![procedure.stages[at].name.clone()];
+    for stage in &procedure.stages[at + 1..] {
+        match stage.act.as_deref() {
+            Some(act) if SUBMISSION_KINDS.contains(&act) => break,
+            Some(_) => names.push(stage.name.clone()),
+            None => {}
+        }
+    }
+    Ok(names)
+}
+
+/// Whether the stages of `procedure` name the act they perform (schema
+/// v0.10.0, RFC-062).
+fn names_acts(procedure: Option<&ProcedureDefinition>) -> bool {
+    procedure.is_some_and(|p| p.stages.iter().any(|s| s.act.is_some()))
+}
 
 /// The names of the outputs the hooks of `stage` give, in the law in force
 /// on `day`.
@@ -82,7 +146,8 @@ pub enum Source {
     Application,
     /// What the deciding authority supplies when it takes the decision.
     Supplied,
-    /// The cell: the day of the decision.
+    /// The cell: the day it records the decision, which is the clock's for
+    /// a date a stage takes `from: clock` (schema v0.10.0, RFC-062).
     Cell,
     /// An earlier stage of the decision: the output of that name a hook of
     /// it gave, such as the day of announcement (Awb 3:41).
@@ -252,15 +317,9 @@ fn derive_shape(
     } else {
         None
     };
-    let held: Vec<&str> = service
-        .procedure_of(law_id, deciding, Some(day))?
-        .map(|procedure| procedure.stages.iter().map(|s| s.name.as_str()).collect())
-        .unwrap_or_default();
-    let pair = STAGES
-        .iter()
-        .find(|pair| pair.iter().all(|stage| held.contains(stage)))
-        .unwrap_or(&STAGES[0]);
-    let stages = pair
+    let procedure = service.procedure_of(law_id, deciding, Some(day))?;
+    let by_act = names_acts(procedure);
+    let stages = decision_stages(procedure, &kind, &reference)?
         .iter()
         .map(|stage| service.procedure_stage(law_id, article, stage, &date))
         .collect::<std::result::Result<Vec<_>, _>>()?;
@@ -322,7 +381,22 @@ fn derive_shape(
         }
         let required_by = format!("{} stage {}", stage.procedure_id, stage.stage);
         for req in &stage.requires {
-            if req.req_type != ParameterType::Date {
+            // Where the value comes from: the clock for a date `from: clock`
+            // (RFC-062); else what an earlier stage gave by that name, also
+            // where a hook asks it as a parameter (Awb 6:8); else, in a
+            // procedure whose stages name their act, the deciding authority.
+            // Only in a procedure written before v0.10.0 does the cell take
+            // the day of the decision for a date nothing gives.
+            let source = if req.from_clock() {
+                Source::Cell
+            } else if given_before.iter().any(|(name, _)| *name == req.name) {
+                Source::Stage
+            } else if by_act {
+                Source::Supplied
+            } else {
+                Source::Cell
+            };
+            if source != Source::Supplied && req.req_type != ParameterType::Date {
                 return Err(setup(format!(
                     "{required_by} requires '{}', a {:?}; the cell fills only a date \
                      (the day of the decision)",
@@ -331,7 +405,7 @@ fn derive_shape(
             }
             let field = Field {
                 name: req.name.clone(),
-                type_: ParameterType::Date,
+                type_: req.req_type,
                 nullable: false,
                 declared_by: vec![required_by.clone()],
                 columns: None,
@@ -355,14 +429,6 @@ fn derive_shape(
             required_at
                 .entry(req.name.clone())
                 .or_insert_with(|| (at, required_by.clone()));
-            // A date the stage requires is what an earlier stage gave by
-            // that name, else the day of the decision, also where a hook
-            // asks it as a parameter (Awb 6:8).
-            let source = if given_before.iter().any(|(name, _)| *name == req.name) {
-                Source::Stage
-            } else {
-                Source::Cell
-            };
             sources.insert(req.name.clone(), source);
         }
         given_before.extend(
