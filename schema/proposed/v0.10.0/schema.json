@@ -378,7 +378,7 @@
     },
     "procedure": {
       "type": "array",
-      "description": "Procedures for records that follow one, with their stages in order (RFC-008). Since v0.10.0 a stage says which kind of record it writes (`records`), and the engine assumes no stage names of its own (RFC-062).",
+      "description": "Procedures for records that follow one, with their stages in order (RFC-008). Since v0.10.0 a stage says which act it performs (`act`), and the engine assumes no stage names of its own (RFC-062).",
       "items": {
         "type": "object",
         "required": [
@@ -403,7 +403,7 @@
             "properties": {
               "legal_character": {
                 "type": "string",
-                "description": "The legal character this procedure governs, such as BESCHIKKING: since v0.10.0 a string, a kind a rulework declares under `record_kinds` (RFC-062). A check over the corpus reports an undeclared value (issue #2271); the loader does not, because which kinds are declared depends on which ruleworks are loaded."
+                "description": "The legal character this procedure governs, such as BESCHIKKING: since v0.10.0 a string, a kind a rulework declares under `act_kinds` (RFC-062). A check over the corpus reports an undeclared kind (issue #2271)."
               }
             },
             "description": "Which decisions this procedure governs, matched on the legal character an article declares in `produces`."
@@ -418,15 +418,15 @@
               "properties": {
                 "name": {
                   "type": "string",
-                  "description": "Stage name, chosen by the author of the rulework (e.g., AANVRAAG, BESLUIT, BEKENDMAKING). The engine gives no stage name a meaning of its own (RFC-062)."
+                  "description": "Stage name, chosen by the author of the rulework (e.g., AANVRAAG, BESLUIT, BEKENDMAKING). No hook names it, and the engine gives it no meaning of its own (RFC-062)."
                 },
                 "description": {
                   "type": "string",
                   "description": "Human-readable description."
                 },
-                "records": {
+                "act": {
                   "type": "string",
-                  "description": "Since v0.10.0 (RFC-062): the kind of record the cell writes at this stage, a kind a rulework declares under `record_kinds`. It sets the kind of that record; the record carries every field of the kind. A stage without it, such as a treatment period, writes nothing. A check over the corpus reports an undeclared kind (issue #2271); the loader does not, because which kinds are declared depends on which ruleworks are loaded."
+                  "description": "Since v0.10.0 (RFC-062): the kind of act this stage performs, a kind a rulework declares under `act_kinds`, such as AANVRAAG, BESCHIKKING or BEKENDMAKING. In an execution the cell records the act here; in a simulation it is computed and not recorded. Every hook on this kind of act fires at this stage. A stage without it, such as a treatment period, performs no act: nothing is recorded there and no hook fires. A check over the corpus reports an undeclared kind (issue #2271)."
                 },
                 "from_clock": {
                   "type": "array",
@@ -435,11 +435,11 @@
                   },
                   "minItems": 1,
                   "uniqueItems": true,
-                  "description": "Since v0.10.0 (RFC-062): fields of the kind this stage `records` whose value is the day the cell records the stage, such as `bekendmaking_datum` at BEKENDMAKING. A field not listed comes from a non-nullable output of the article or of a hook at this stage. Only with `records`; every name must be a date field of that kind, which a check over the corpus verifies (issue #2271)."
+                  "description": "Since v0.10.0 (RFC-062): fields of the kind of act this stage performs (`act`) whose value is the day the cell records the stage, such as `bekendmaking_datum` at BEKENDMAKING. A field not listed comes from a non-nullable output of the article or of a hook at this stage. Only with `act`; every name must be a date field of that kind, which a check over the corpus verifies (issue #2271)."
                 },
                 "requires": {
                   "type": "array",
-                  "description": "Input this stage needs before it runs that is not a field of the record it writes, such as `beslistermijn_start` at a treatment period. The fields of the record a stage writes follow from its kind and are not listed here (RFC-062).",
+                  "description": "Input this stage needs before it runs that is not a field of the record it writes, such as `beslistermijn_start` at a treatment period. The fields of the act a stage performs follow from its kind and are not listed here (RFC-062).",
                   "items": {
                     "type": "object",
                     "required": [
@@ -483,13 +483,13 @@
                   },
                   "then": {
                     "required": [
-                      "records"
+                      "act"
                     ]
                   }
                 }
               ]
             },
-            "description": "The stages in order. Each names itself, the kind of record it writes, if any, and the input it needs before it runs."
+            "description": "The stages in order. Each names itself, the act it performs, if any, and the input it needs before it runs."
           }
         }
       }
@@ -3311,7 +3311,7 @@
                   "properties": {
                     "legal_character": {
                       "type": "string",
-                      "description": "Legal character of the output. BESCHIKKING: a besluit not of general scope (Awb art. 1:3 lid 2). RECHTSPOSITIE: a legal position of a person that arises by operation of law, without a besluit and without an aanvraag (voting rights, majority, nationality). UITSPRAAK (since v0.8.10): the judgment of an administrative court on an appeal (Awb 8:70); no besluit, because a court is no bestuursorgaan (Awb 1:1 lid 2 onder c) (RFC-053). Since v0.10.0 a free string (RFC-062): a value that a loaded rulework declares under `record_kinds` is a kind the engine acts on, through hooks and procedures; any other value, such as TOETS, is a label the engine does not read."
+                      "description": "Legal character of the output. BESCHIKKING: a besluit not of general scope (Awb art. 1:3 lid 2). RECHTSPOSITIE: a legal position of a person that arises by operation of law, without a besluit and without an aanvraag (voting rights, majority, nationality). UITSPRAAK (since v0.8.10): the judgment of an administrative court on an appeal (Awb 8:70); no besluit, because a court is no bestuursorgaan (Awb 1:1 lid 2 onder c) (RFC-053). Since v0.10.0 a free string (RFC-062): a value that a loaded rulework declares under `act_kinds` is a kind the engine acts on, through hooks and procedures; any other value, such as TOETS, is a label the engine does not read."
                     },
                     "variant": {
                       "type": "string",
@@ -3788,32 +3788,27 @@
               "applies_to": {
                 "type": "object",
                 "properties": {
-                  "legal_character": {
+                  "act": {
                     "type": "string",
-                    "description": "Since v0.10.0 a string (RFC-062): the kind of record this hook fires on, a kind a rulework declares under `record_kinds`, such as BESCHIKKING, or AANVRAAG for a submission. It matches the kind of an item an article produces (`produces.legal_character` or `produces.submission.kind` in the object form, an item's `type` in the list form), not the kind a stage records. A check over the corpus reports an undeclared value (issue #2271); the loader does not, because which kinds are declared depends on which ruleworks are loaded. A hook on an undeclared kind never fires. The field keeps its old name, so for a submission it names a kind that is not a legal character in the strict sense."
-                  },
-                  "variant": {
-                    "type": "string",
-                    "description": "Optionally narrow to one variant of the kind. A check over the corpus reports a variant no rulework declares for that kind (issue #2271)."
-                  },
-                  "stage": {
-                    "type": "string",
-                    "description": "Required since v0.10.0 (RFC-062): the stage of the procedure at which this hook fires, for a decision and for a submission alike. There is no default stage, and a hook fires only in a run through a procedure."
-                  },
-                  "established_by": {
-                    "$ref": "#/definitions/articleReference",
-                    "description": "Only the record that this article (`<regulation>#<article>`) establishes, such as one application. Without it the hook applies to every record of the kind."
+                    "description": "Since v0.10.0, required (RFC-062): the kind of act this hook fires on, such as AANVRAAG, BESCHIKKING or BEKENDMAKING, a kind a rulework declares under `act_kinds`. The hook fires at every stage whose `act` is this kind, whatever the stage is called, for a decision and for a submission alike. A check over the corpus reports an undeclared kind (issue #2271). A hook on an undeclared kind never fires."
                   },
                   "basis": {
                     "$ref": "#/definitions/articleReference",
-                    "description": "Since v0.8.25: only the record that this article (`<regulation>#<article>`) takes, such as the decision on an objection. Without it the hook applies to every record of the kind."
+                    "description": "Only the act performed in the run of this article (`<regulation>#<article>`), such as the announcement of the decision on an objection (`algemene_wet_bestuursrecht#7:11`). Since v0.10.0 it also takes the place of `established_by`: both name the article whose run performs the act (RFC-062). Without it the hook fires on every act of the kind."
+                  },
+                  "legal_character": {
+                    "type": "string",
+                    "description": "Since v0.10.0 an optional narrowing (RFC-062): only an act in the run of an article that produces this legal character, such as an application for a BESCHIKKING (Awb 4:2, afdeling 4.1.1). It matches `produces.legal_character` in the object form, or the `type` of the decision item (the item without `requests`) in the list form."
+                  },
+                  "variant": {
+                    "type": "string",
+                    "description": "Optionally narrow to an act in the run of an article that produces this variant. A check over the corpus reports a variant no rulework declares for that kind (issue #2271)."
                   }
                 },
                 "additionalProperties": false,
-                "description": "Which records of other articles this hook fires on (`legal_character`, optionally `variant`, `established_by` or `basis`), and at which stage of their procedure (RFC-062).",
+                "description": "On which act this hook fires (`act`), and optionally in the run of which article (`basis`) and of what it produces (`legal_character`, `variant`). Whose act it is goes here; what holds legally, such as whether objection is open, goes in the hook's own logic (RFC-062).",
                 "required": [
-                  "legal_character",
-                  "stage"
+                  "act"
                 ]
               }
             },
@@ -3970,7 +3965,7 @@
             }
           }
         },
-        "record_kinds": {
+        "act_kinds": {
           "type": "array",
           "minItems": 1,
           "items": {
@@ -4013,11 +4008,11 @@
                     }
                   }
                 },
-                "description": "The fields every record of this kind carries. A declared field is required: a type of act has no optional properties (RFC-062). A check over the corpus (issue #2271) verifies that each stage that records the kind can fill every field, from the clock (`from_clock`) or from a non-nullable output of the article or of a hook at that stage. A field without a value at run time keeps the stage from completing."
+                "description": "The fields every record of this kind carries. A declared field is required: a type of act has no optional properties (RFC-062). A check over the corpus (issue #2271) verifies that each stage that performs an act of the kind can fill every field, from the clock (`from_clock`) or from a non-nullable output of the article or of a hook at that stage. A field without a value at run time keeps the stage from completing."
               }
             }
           },
-          "description": "Since v0.10.0 (RFC-062): the kinds of record this article's text defines, such as BESCHIKKING and AANVRAAG in Awb 1:3. A `legal_character` the engine acts on, in a hook or a procedure, and a stage's `records` name a declared kind, which a check over the corpus verifies (issue #2271); in `produces` an undeclared value is a label. The list is flat: a kind has no parent.",
+          "description": "Since v0.10.0 (RFC-062): the kinds of act this article's text defines, such as BESCHIKKING and AANVRAAG in Awb 1:3, or BEKENDMAKING in 3:41. A hook's `act`, a stage's `act` and the `legal_character` of a procedure name a declared kind, which a check over the corpus verifies (issue #2271); in `produces` an undeclared value is a label. The list is flat: a kind has no parent.",
           "examples": [
             [
               {
@@ -4032,7 +4027,7 @@
             ]
           ]
         },
-        "record_variants": {
+        "act_variants": {
           "type": "array",
           "minItems": 1,
           "items": {
@@ -4053,7 +4048,7 @@
               }
             }
           },
-          "description": "Since v0.10.0 (RFC-062): the variants of a kind this article's text defines. There is no central list: a variant no statute defines is declared by the rulework that uses it. Only a hook's `applies_to.variant` must name a declared variant; a check over the corpus reports one that does not (issue #2271)."
+          "description": "Since v0.10.0 (RFC-062): the variants of a kind of act this article's text defines. There is no central list: a variant no statute defines is declared by the rulework that uses it. Only a hook's `applies_to.variant` must name a declared variant; a check over the corpus reports one that does not (issue #2271)."
         }
       },
       "additionalProperties": false,
@@ -4158,7 +4153,7 @@
       "properties": {
         "type": {
           "type": "string",
-          "description": "Since v0.10.0 a free string (RFC-062): the kind of this item, such as AANVRAAG or BESCHIKKING. A value that a loaded rulework declares under `record_kinds` is a kind the engine acts on; any other value is a label. What the item is to the engine follows from what it holds: an item with `requests` asks for a decision, an item without `requests` is what the deciding body records. An article lists at most one item of each kind (RFC-047)."
+          "description": "Since v0.10.0 a free string (RFC-062): the kind of this item, such as AANVRAAG or BESCHIKKING. A value that a loaded rulework declares under `act_kinds` is a kind the engine acts on; any other value is a label. What the item is to the engine follows from what it holds: an item with `requests` asks for a decision, an item without `requests` is what the deciding body records. An article lists at most one item of each kind (RFC-047)."
         },
         "requests": {
           "$ref": "#/definitions/articleReference",
@@ -4180,7 +4175,7 @@
           },
           "minItems": 1,
           "uniqueItems": true,
-          "description": "The names of this article's outputs that this item yields, such as the outputs of the decision. A submission without it yields none; the decision without it yields every output that no other item lists and that it does not list under `derived`. Every name must be an output of the article; the loader checks it. Every output belongs to exactly one item, under `outputs` or, for data derived for the decision, under `derived` (RFC-047, RFC-050). In a staged execution, a stage computes the outputs of the item whose kind it `records`, and a stage that records no item of the article those of the decision with the data derived for it (RFC-062)."
+          "description": "The names of this article's outputs that this item yields, such as the outputs of the decision. A submission without it yields none; the decision without it yields every output that no other item lists and that it does not list under `derived`. Every name must be an output of the article; the loader checks it. Every output belongs to exactly one item, under `outputs` or, for data derived for the decision, under `derived` (RFC-047, RFC-050). In a staged execution, a stage computes the outputs of the item whose kind is the stage's `act`, and a stage whose act is no item of the article those of the decision with the data derived for it (RFC-062)."
         },
         "derived": {
           "type": "array",
