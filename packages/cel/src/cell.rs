@@ -1034,8 +1034,8 @@ impl Cell {
     ///
     /// The cell refuses an application that is not in its chronicle or not
     /// one of this article, one already decided on, a value it takes from
-    /// elsewhere, and a value of the wrong type. It runs the stages of
-    /// [`decision::STAGES`] its procedure holds on the day `on` and appends
+    /// elsewhere, and a value of the wrong type. It runs the stages of the
+    /// decision ([`decision::DecisionShape::stages`]) on the day `on` and appends
     /// one chronolexogram that refers to the application. The chronicle's
     /// clock keeps the decision on or after the application.
     ///
