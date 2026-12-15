@@ -403,7 +403,7 @@
             "properties": {
               "legal_character": {
                 "type": "string",
-                "description": "The legal character this procedure governs, such as BESCHIKKING: since v0.10.0 a string, a kind a loaded rulework declares under `record_kinds` (RFC-062). The loader refuses an undeclared value."
+                "description": "The legal character this procedure governs, such as BESCHIKKING: since v0.10.0 a string, a kind a rulework declares under `record_kinds` (RFC-062). A check over the corpus reports an undeclared value (issue #2271); the loader does not, because which kinds are declared depends on which ruleworks are loaded."
               }
             },
             "description": "Which decisions this procedure governs, matched on the legal character an article declares in `produces`."
@@ -426,7 +426,7 @@
                 },
                 "records": {
                   "type": "string",
-                  "description": "Since v0.10.0 (RFC-062): the kind of record the cell writes at this stage, a kind a loaded rulework declares under `record_kinds`. It sets the kind of that record; the record carries every field of the kind. A stage without it, such as a treatment period, writes nothing. The loader refuses an undeclared kind."
+                  "description": "Since v0.10.0 (RFC-062): the kind of record the cell writes at this stage, a kind a rulework declares under `record_kinds`. It sets the kind of that record; the record carries every field of the kind. A stage without it, such as a treatment period, writes nothing. A check over the corpus reports an undeclared kind (issue #2271); the loader does not, because which kinds are declared depends on which ruleworks are loaded."
                 },
                 "from_clock": {
                   "type": "array",
@@ -435,7 +435,7 @@
                   },
                   "minItems": 1,
                   "uniqueItems": true,
-                  "description": "Since v0.10.0 (RFC-062): fields of the kind this stage `records` whose value is the day the cell records the stage, such as `bekendmaking_datum` at BEKENDMAKING. A field not listed comes from a non-nullable output of the article or of a hook at this stage. Only with `records`; every name must be a date field of that kind, which the loader checks."
+                  "description": "Since v0.10.0 (RFC-062): fields of the kind this stage `records` whose value is the day the cell records the stage, such as `bekendmaking_datum` at BEKENDMAKING. A field not listed comes from a non-nullable output of the article or of a hook at this stage. Only with `records`; every name must be a date field of that kind, which a check over the corpus verifies (issue #2271)."
                 },
                 "requires": {
                   "type": "array",
@@ -3790,11 +3790,11 @@
                 "properties": {
                   "legal_character": {
                     "type": "string",
-                    "description": "Since v0.10.0 a string (RFC-062): the kind of record this hook fires on, a kind a loaded rulework declares under `record_kinds`, such as BESCHIKKING, or AANVRAAG for a submission. It matches the kind of an item an article produces (`produces.legal_character` or `produces.submission.kind` in the object form, an item's `type` in the list form), not the kind a stage records. The loader refuses an undeclared value: a hook on it would never fire. The field keeps its old name, so for a submission it names a kind that is not a legal character in the strict sense."
+                    "description": "Since v0.10.0 a string (RFC-062): the kind of record this hook fires on, a kind a rulework declares under `record_kinds`, such as BESCHIKKING, or AANVRAAG for a submission. It matches the kind of an item an article produces (`produces.legal_character` or `produces.submission.kind` in the object form, an item's `type` in the list form), not the kind a stage records. A check over the corpus reports an undeclared value (issue #2271); the loader does not, because which kinds are declared depends on which ruleworks are loaded. A hook on an undeclared kind never fires. The field keeps its old name, so for a submission it names a kind that is not a legal character in the strict sense."
                   },
                   "variant": {
                     "type": "string",
-                    "description": "Optionally narrow to one variant of the kind. The loader refuses a variant no loaded rulework declares for that kind."
+                    "description": "Optionally narrow to one variant of the kind. A check over the corpus reports a variant no rulework declares for that kind (issue #2271)."
                   },
                   "stage": {
                     "type": "string",
@@ -4013,11 +4013,11 @@
                     }
                   }
                 },
-                "description": "The fields every record of this kind carries. A declared field is required: a type of act has no optional properties (RFC-062). The loader checks that each stage that records the kind can fill every field, from the clock (`from_clock`) or from a non-nullable output of the article or of a hook at that stage."
+                "description": "The fields every record of this kind carries. A declared field is required: a type of act has no optional properties (RFC-062). A check over the corpus (issue #2271) verifies that each stage that records the kind can fill every field, from the clock (`from_clock`) or from a non-nullable output of the article or of a hook at that stage. A field without a value at run time keeps the stage from completing."
               }
             }
           },
-          "description": "Since v0.10.0 (RFC-062): the kinds of record this article's text defines, such as BESCHIKKING and AANVRAAG in Awb 1:3. A `legal_character` the engine acts on, in a hook or a procedure, and a stage's `records` must name a declared kind; in `produces` an undeclared value is a label. The list is flat: a kind has no parent.",
+          "description": "Since v0.10.0 (RFC-062): the kinds of record this article's text defines, such as BESCHIKKING and AANVRAAG in Awb 1:3. A `legal_character` the engine acts on, in a hook or a procedure, and a stage's `records` name a declared kind, which a check over the corpus verifies (issue #2271); in `produces` an undeclared value is a label. The list is flat: a kind has no parent.",
           "examples": [
             [
               {
@@ -4045,7 +4045,7 @@
             "properties": {
               "kind": {
                 "type": "string",
-                "description": "The kind this is a variant of, declared by a loaded rulework."
+                "description": "The kind this is a variant of, declared by a rulework."
               },
               "variant": {
                 "type": "string",
@@ -4053,7 +4053,7 @@
               }
             }
           },
-          "description": "Since v0.10.0 (RFC-062): the variants of a kind this article's text defines. There is no central list: a variant no statute defines is declared by the rulework that uses it. Only a hook's `applies_to.variant` must name a declared variant; the loader checks it."
+          "description": "Since v0.10.0 (RFC-062): the variants of a kind this article's text defines. There is no central list: a variant no statute defines is declared by the rulework that uses it. Only a hook's `applies_to.variant` must name a declared variant; a check over the corpus reports one that does not (issue #2271)."
         }
       },
       "additionalProperties": false,
