@@ -107,7 +107,9 @@ impl GithubClient {
 
     /// Create `branch` pointing at the tip of `base_branch`. The base must
     /// exist; the target must not (GitHub 422s otherwise). A 403 on the
-    /// ref-create (no push access) maps to [`GithubError::WriteDenied`].
+    /// ref-create (no push access) maps to [`GithubError::WriteDenied`], a
+    /// 404 from a repository the token cannot see or push to maps to
+    /// [`GithubError::RepoNotAccessible`].
     #[tracing::instrument(name = "gh_http", skip_all, fields(method = "POST", kind = "create_branch", repo = %repo))]
     pub async fn create_branch(
         &self,
@@ -130,6 +132,17 @@ impl GithubClient {
             .await
             .map_err(|e| GithubError::Transport(format!("GitHub API request failed: {e}")))?;
         self.track_rate_limit(&response);
+        if response.status() == reqwest::StatusCode::NOT_FOUND
+            && let Some(refusal) = self
+                .write_refusal_behind_404(
+                    repo,
+                    token,
+                    &format!("could not resolve base branch {repo}@{base_branch}"),
+                )
+                .await
+        {
+            return Err(refusal);
+        }
         if !response.status().is_success() {
             let status = response.status().as_u16();
             let body = response.text().await.unwrap_or_default();
@@ -166,6 +179,17 @@ impl GithubClient {
             return Err(GithubError::WriteDenied(format!(
                 "Refs API POST (create branch {repo}@{branch}) returned 403: {body}"
             )));
+        }
+        if status == reqwest::StatusCode::NOT_FOUND
+            && let Some(refusal) = self
+                .write_refusal_behind_404(
+                    repo,
+                    token,
+                    &format!("Refs API POST (create branch {repo}@{branch})"),
+                )
+                .await
+        {
+            return Err(refusal);
         }
         if !status.is_success() {
             let code = status.as_u16();
@@ -234,6 +258,63 @@ mod tests {
             .unwrap_err();
         assert!(
             matches!(err, GithubError::Api { status: 500, .. }),
+            "{err:?}"
+        );
+    }
+
+    /// Branch bootstrap on a repo the token cannot see: the base ref 404s,
+    /// and so does the repo. That is a refusal, not a missing base branch.
+    #[tokio::test]
+    async fn create_branch_on_an_invisible_repo_is_repo_not_accessible() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/repos/example-org/corpus/git/ref/heads/main"))
+            .respond_with(ResponseTemplate::new(404).set_body_string("{}"))
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/repos/example-org/corpus"))
+            .respond_with(ResponseTemplate::new(404).set_body_string("{}"))
+            .mount(&server)
+            .await;
+        let client = GithubClient::from_base(Some(&server.uri())).unwrap();
+
+        let err = client
+            .create_branch("example-org/corpus", "traject/x", "main", Some("tok"))
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(&err, GithubError::RepoNotAccessible { repo, .. } if repo == "example-org/corpus"),
+            "{err:?}"
+        );
+    }
+
+    /// The repo is visible and writable, so a 404 on the base ref is what it
+    /// says: the base branch is missing.
+    #[tokio::test]
+    async fn create_branch_from_a_missing_base_stays_a_plain_404() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/repos/example-org/corpus/git/ref/heads/main"))
+            .respond_with(ResponseTemplate::new(404).set_body_string("{}"))
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/repos/example-org/corpus"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "default_branch": "trunk",
+                "permissions": { "push": true }
+            })))
+            .mount(&server)
+            .await;
+        let client = GithubClient::from_base(Some(&server.uri())).unwrap();
+
+        let err = client
+            .create_branch("example-org/corpus", "traject/x", "main", Some("tok"))
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(err, GithubError::Api { status: 404, .. }),
             "{err:?}"
         );
     }

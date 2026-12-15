@@ -138,6 +138,26 @@ describe('useTrajectDocuments', () => {
     expect(docs.conflict.value).toMatch(/gewijzigd/i);
   });
 
+  it("reports a refused save in the server's own words", async () => {
+    // The body of a 403 `repo_access_denied` names the repository and the
+    // GitHub account; the document editor shows `saveError.message` as it is.
+    const refusal = 'Je GitHub-account example-member heeft geen schrijftoegang tot example-org/corpus-example.';
+    const trajectRef = ref('mig-1a2b3c4d');
+    stubFetch(async (url, opts) => {
+      if (url.endsWith('/documents')) return res({ json: { documents: [] } });
+      if (opts?.method === 'PUT') return res({ ok: false, status: 403, body: refusal });
+      return res({ body: '# Existing', etag: '"v1"' });
+    });
+
+    const docs = useTrajectDocuments(trajectRef);
+    await docs.openDocument('notes.md');
+    docs.currentBody.value = '# Edited';
+    const result = await docs.saveCurrent();
+
+    expect(result).toEqual({ ok: false });
+    expect(docs.saveError.value?.message).toBe(refusal);
+  });
+
   it('refuses to operate without a trajectRef', async () => {
     const trajectRef = ref<string | null>(null);
     const docs = useTrajectDocuments(trajectRef);

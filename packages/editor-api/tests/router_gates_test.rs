@@ -252,6 +252,11 @@ const ROUTES: &[Route] = &[
         "/api/trajects/{traject_ref}/integrity",
         RoleAndAccount(READER),
     ),
+    route(
+        Method::GET,
+        "/api/trajects/{traject_ref}/repo-access",
+        RoleAndAccount(READER),
+    ),
     // Traject writes.
     route(Method::POST, "/api/trajects", RoleAndAccount(WRITER)),
     route(Method::PATCH, "/api/trajects/{id}", RoleAndAccount(WRITER)),

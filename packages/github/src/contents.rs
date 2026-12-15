@@ -232,10 +232,12 @@ impl GithubClient {
     /// could not answer at all (rate limit, transport) settles nothing —
     /// the next in the queue tries it rather than inheriting a failure.
     ///
-    /// It is a snapshot: access changed mid-process stays as first
+    /// "Readable" is a snapshot: access lost mid-process stays as first
     /// observed until the client is rebuilt, which is the price of not
-    /// paying a lookup per miss. A token that gains access later comes
-    /// with a different token identity, so it gets its own answer.
+    /// paying a lookup per miss. "No such repo" is believed for
+    /// [`UNREADABLE_REPO_MEMORY`](crate::client::UNREADABLE_REPO_MEMORY)
+    /// only: a member who is added to a private repository keeps the same
+    /// token, so that answer has to be asked again.
     async fn confirm_absence(&self, repo: &str, path: &str, token: Option<&str>) -> Result<()> {
         let key = Self::cache_key(repo, None, token);
         let access = match self.known_repo_readable(&key) {
@@ -251,8 +253,9 @@ impl GithubClient {
                     (None, None) => {
                         let access = self.repo_access(repo, token).await?;
                         // Only a settled answer is worth remembering
-                        // beyond this gate. "Readable" and "no such repo"
-                        // don't change under us; a refusal can — an org
+                        // beyond this gate. "Readable" stays, "no such
+                        // repo" is kept for a minute; a refusal can change
+                        // at any moment — an org
                         // OAuth-App restriction or SAML sign-in is
                         // authorised in the GitHub UI in seconds, with the
                         // same token — and pinning that for the client's
@@ -267,16 +270,29 @@ impl GithubClient {
                 }
             }
         };
-        if access == RepoAccess::Readable {
-            return Ok(());
-        }
-        Err(GithubError::Api {
-            status: 404,
-            message: format!(
+        let message = || {
+            format!(
                 "Contents API for {path}: 404, and {repo} is not readable with this \
                  credential ({access:?}) — the answer is unknown, not absence"
-            ),
-        })
+            )
+        };
+        match access {
+            RepoAccess::Readable => Ok(()),
+            // The repo itself 404s for this credential: private and out of
+            // its reach, or gone. Typed, so the caller can say "ask for
+            // access" rather than "internal error".
+            RepoAccess::NoSuchRepo => Err(GithubError::RepoNotAccessible {
+                repo: repo.to_string(),
+                message: message(),
+            }),
+            // A 401/403 on the lookup has other remedies (a revoked token,
+            // an org that has not approved the OAuth app), so it stays on
+            // the generic path.
+            RepoAccess::Denied => Err(GithubError::Api {
+                status: 404,
+                message: message(),
+            }),
+        }
     }
 
     /// What `GET /repos/{repo}` says about this credential's access. A
@@ -561,7 +577,9 @@ impl GithubClient {
     ///
     /// Maps 409 → [`GithubError::Conflict`] (stale sha; caller can retry) and
     /// a genuine 403 → [`GithubError::WriteDenied`] — except rate-limit 403s,
-    /// which stay on the generic [`GithubError::Api`] path.
+    /// which stay on the generic [`GithubError::Api`] path. A 404 from a
+    /// repository the token cannot see or push to becomes
+    /// [`GithubError::RepoNotAccessible`].
     #[allow(clippy::too_many_arguments)]
     #[tracing::instrument(name = "gh_http", skip_all, fields(method = "PUT", kind = "contents", repo = %repo))]
     pub async fn put_file(
@@ -615,6 +633,13 @@ impl GithubClient {
                 "Contents API PUT {path} returned 403: {body}"
             )));
         }
+        if status == reqwest::StatusCode::NOT_FOUND
+            && let Some(refusal) = self
+                .write_refusal_behind_404(repo, token, &format!("Contents API PUT {path}"))
+                .await
+        {
+            return Err(refusal);
+        }
         if !status.is_success() {
             let code = status.as_u16();
             let body = response.text().await.unwrap_or_default();
@@ -631,8 +656,10 @@ impl GithubClient {
     }
 
     /// Delete a file via Contents API DELETE. Requires the current blob sha.
-    /// 404 is treated as "already gone" (idempotent). 409 → Conflict, genuine
-    /// 403 → WriteDenied, same as [`put_file`](Self::put_file).
+    /// 404 is treated as "already gone" (idempotent), unless the token
+    /// cannot see or push to the repository: that is
+    /// [`GithubError::RepoNotAccessible`]. 409 → Conflict, genuine 403 →
+    /// WriteDenied, same as [`put_file`](Self::put_file).
     #[allow(clippy::too_many_arguments)]
     #[tracing::instrument(name = "gh_http", skip_all, fields(method = "DELETE", kind = "contents", repo = %repo))]
     pub async fn delete_file(
@@ -671,7 +698,16 @@ impl GithubClient {
 
         let status = response.status();
         if status == reqwest::StatusCode::NOT_FOUND {
-            return Ok(());
+            // "Already gone" only when the credential could have deleted
+            // it: a repo it cannot see or push to answers 404 as well, and
+            // reporting that as a successful delete would lose the refusal.
+            return match self
+                .write_refusal_behind_404(repo, token, &format!("Contents API DELETE {path}"))
+                .await
+            {
+                Some(refusal) => Err(refusal),
+                None => Ok(()),
+            };
         }
         if status == reqwest::StatusCode::CONFLICT {
             return Err(GithubError::Conflict(format!(
@@ -1617,6 +1653,286 @@ mod tests {
                 .await
                 .unwrap(),
             None
+        );
+    }
+
+    /// A repo lookup answer for a visible repo, with or without push rights.
+    fn repo_body(push: bool) -> serde_json::Value {
+        serde_json::json!({
+            "default_branch": "main",
+            "private": true,
+            "permissions": { "push": push, "pull": true, "admin": false }
+        })
+    }
+
+    async fn mount_repo_lookup(server: &MockServer, response: ResponseTemplate) {
+        Mock::given(method("GET"))
+            .and(path_matcher("/repos/acme/corpus"))
+            .respond_with(response)
+            .mount(server)
+            .await;
+    }
+
+    /// A read on a repo this credential cannot see fails with the typed
+    /// error, so a caller can tell the user to ask for access.
+    #[tokio::test]
+    async fn a_read_on_an_invisible_repo_is_repo_not_accessible() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path_matcher("/repos/acme/corpus/contents/wet/a.yaml"))
+            .respond_with(ResponseTemplate::new(404).set_body_string(MISSING_PATH_BODY))
+            .mount(&server)
+            .await;
+        mount_repo_lookup(
+            &server,
+            ResponseTemplate::new(404).set_body_string(MISSING_PATH_BODY),
+        )
+        .await;
+
+        let err = client(&server)
+            .fetch_file_with_sha("acme/corpus", "main", "wet/a.yaml", Some("tok"))
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(&err, GithubError::RepoNotAccessible { repo, .. } if repo == "acme/corpus"),
+            "{err:?}"
+        );
+    }
+
+    /// "This repo 404s for this token" is not kept for the client's
+    /// lifetime: a member who is added to the repository keeps the same
+    /// token, and the next read after the memory lapses must see that.
+    #[tokio::test]
+    async fn an_unreadable_repo_is_asked_again_once_its_memory_lapses() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path_matcher("/repos/acme/corpus"))
+            .respond_with(ResponseTemplate::new(404).set_body_string(MISSING_PATH_BODY))
+            .up_to_n_times(1)
+            .expect(1)
+            .mount(&server)
+            .await;
+        // Second lookup: the member has been given access in the meantime.
+        mount_readable_repo(&server, 1).await;
+        Mock::given(method("GET"))
+            .and(path_matcher("/repos/acme/corpus/contents/wet/a.yaml"))
+            .respond_with(ResponseTemplate::new(404).set_body_string(MISSING_PATH_BODY))
+            .mount(&server)
+            .await;
+
+        let mut c = client(&server);
+        c.set_unreadable_repo_memory(std::time::Duration::ZERO);
+        c.fetch_file_with_sha("acme/corpus", "main", "wet/a.yaml", Some("tok"))
+            .await
+            .expect_err("while the repo is invisible the read cannot answer");
+        assert!(
+            c.fetch_file_with_sha("acme/corpus", "main", "wet/a.yaml", Some("tok"))
+                .await
+                .unwrap()
+                .is_none(),
+            "once access is granted the same read answers absence"
+        );
+    }
+
+    async fn put(server: &MockServer) -> Result<String> {
+        client(server)
+            .put_file(
+                "acme/corpus",
+                "traject/x",
+                "wet/a.yaml",
+                "body",
+                None,
+                None,
+                "msg",
+                Some("tok"),
+            )
+            .await
+    }
+
+    async fn mount_write_404(server: &MockServer, http_method: &str) {
+        Mock::given(method(http_method))
+            .and(path_matcher("/repos/acme/corpus/contents/wet/a.yaml"))
+            .respond_with(ResponseTemplate::new(404).set_body_string(MISSING_PATH_BODY))
+            .mount(server)
+            .await;
+    }
+
+    /// GitHub answers a PUT on a private repo the token cannot see with a
+    /// plain 404. The repo lookup behind it names the real cause.
+    #[tokio::test]
+    async fn a_put_404_on_an_invisible_repo_is_repo_not_accessible() {
+        let server = MockServer::start().await;
+        mount_write_404(&server, "PUT").await;
+        mount_repo_lookup(
+            &server,
+            ResponseTemplate::new(404).set_body_string(MISSING_PATH_BODY),
+        )
+        .await;
+
+        let err = put(&server).await.unwrap_err();
+        assert!(
+            matches!(&err, GithubError::RepoNotAccessible { repo, .. } if repo == "acme/corpus"),
+            "{err:?}"
+        );
+    }
+
+    /// Read access without push rights also surfaces as a 404 on the write.
+    #[tokio::test]
+    async fn a_put_404_without_push_rights_is_repo_not_accessible() {
+        let server = MockServer::start().await;
+        mount_write_404(&server, "PUT").await;
+        mount_repo_lookup(
+            &server,
+            ResponseTemplate::new(200).set_body_json(repo_body(false)),
+        )
+        .await;
+
+        let err = put(&server).await.unwrap_err();
+        assert!(
+            matches!(err, GithubError::RepoNotAccessible { .. }),
+            "{err:?}"
+        );
+    }
+
+    /// A lookup answer without a `permissions` block says nothing about the
+    /// token's push right, so it proves no refusal and the write keeps its
+    /// own error.
+    #[tokio::test]
+    async fn a_put_404_without_a_permissions_block_stays_a_plain_404() {
+        let server = MockServer::start().await;
+        mount_write_404(&server, "PUT").await;
+        mount_repo_lookup(
+            &server,
+            ResponseTemplate::new(200)
+                .set_body_json(serde_json::json!({ "default_branch": "main", "private": true })),
+        )
+        .await;
+
+        let err = put(&server).await.unwrap_err();
+        assert!(
+            matches!(err, GithubError::Api { status: 404, .. }),
+            "{err:?}"
+        );
+    }
+
+    /// A repo lookup that answers proves the token reads the repository, so
+    /// it ends the remembered "unreadable" at once: a member who was just
+    /// given access does not wait out the memory.
+    #[tokio::test]
+    async fn a_repo_lookup_that_answers_ends_the_memory_of_an_unreadable_repo() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path_matcher("/repos/acme/corpus"))
+            .respond_with(ResponseTemplate::new(404).set_body_string(MISSING_PATH_BODY))
+            .up_to_n_times(1)
+            .mount(&server)
+            .await;
+        mount_repo_lookup(
+            &server,
+            ResponseTemplate::new(200).set_body_json(repo_body(true)),
+        )
+        .await;
+        Mock::given(method("GET"))
+            .and(path_matcher("/repos/acme/corpus/contents/wet/a.yaml"))
+            .respond_with(ResponseTemplate::new(404).set_body_string(MISSING_PATH_BODY))
+            .mount(&server)
+            .await;
+
+        // The memory keeps its production length: nothing here waits it out.
+        let c = client(&server);
+        c.fetch_file_with_sha("acme/corpus", "main", "wet/a.yaml", Some("tok"))
+            .await
+            .expect_err("while the repo is invisible the read cannot answer");
+        c.check_push_access("acme", "corpus", "tok")
+            .await
+            .expect("the member has been given access");
+        assert!(
+            c.fetch_file_with_sha("acme/corpus", "main", "wet/a.yaml", Some("tok"))
+                .await
+                .unwrap()
+                .is_none(),
+            "the read answers absence without a second probe"
+        );
+    }
+
+    /// With push rights the 404 is about something else (a missing branch),
+    /// and stays the generic error it was.
+    #[tokio::test]
+    async fn a_put_404_with_push_rights_stays_a_plain_404() {
+        let server = MockServer::start().await;
+        mount_write_404(&server, "PUT").await;
+        mount_repo_lookup(
+            &server,
+            ResponseTemplate::new(200).set_body_json(repo_body(true)),
+        )
+        .await;
+
+        let err = put(&server).await.unwrap_err();
+        assert!(
+            matches!(err, GithubError::Api { status: 404, .. }),
+            "{err:?}"
+        );
+    }
+
+    /// A lookup that could not answer (here a rate limit) proves no refusal,
+    /// so the write keeps its own error.
+    #[tokio::test]
+    async fn a_put_404_with_an_unanswered_lookup_stays_a_plain_404() {
+        let server = MockServer::start().await;
+        mount_write_404(&server, "PUT").await;
+        mount_repo_lookup(
+            &server,
+            ResponseTemplate::new(403)
+                .insert_header("x-ratelimit-remaining", "0")
+                .set_body_string("API rate limit exceeded"),
+        )
+        .await;
+
+        let err = put(&server).await.unwrap_err();
+        assert!(
+            matches!(err, GithubError::Api { status: 404, .. }),
+            "{err:?}"
+        );
+    }
+
+    async fn delete(server: &MockServer) -> Result<()> {
+        client(server)
+            .delete_file(
+                "acme/corpus",
+                "traject/x",
+                "wet/a.yaml",
+                "sha",
+                None,
+                "msg",
+                Some("tok"),
+            )
+            .await
+    }
+
+    /// A DELETE that 404s is "already gone" only when the token could have
+    /// deleted the file.
+    #[tokio::test]
+    async fn a_delete_404_is_already_gone_only_with_push_rights() {
+        let pushable = MockServer::start().await;
+        mount_write_404(&pushable, "DELETE").await;
+        mount_repo_lookup(
+            &pushable,
+            ResponseTemplate::new(200).set_body_json(repo_body(true)),
+        )
+        .await;
+        delete(&pushable).await.unwrap();
+
+        let invisible = MockServer::start().await;
+        mount_write_404(&invisible, "DELETE").await;
+        mount_repo_lookup(
+            &invisible,
+            ResponseTemplate::new(404).set_body_string(MISSING_PATH_BODY),
+        )
+        .await;
+        let err = delete(&invisible).await.unwrap_err();
+        assert!(
+            matches!(err, GithubError::RepoNotAccessible { .. }),
+            "{err:?}"
         );
     }
 }

@@ -185,14 +185,23 @@ function saveSummaryForStatus(status: number): string {
 }
 
 /**
+ * Error codes (`X-Error-Code`) whose response body is a sentence the server
+ * wrote for the user. It names what the editor cannot know, such as the
+ * repository and the GitHub account that was refused, so it is the summary
+ * instead of the editor's own sentence for the status.
+ */
+const SAVE_CODES_WITH_USER_MESSAGE = new Set(['repo_access_denied']);
+
+/**
  * Saving the regelwerk failed. A plain `Error` is one the editor wrote itself
  * (the 412 conflict text), so its message is the summary.
  */
 export function describeSaveError(e: unknown): UserError {
   if (e instanceof ApiError) {
     const body = e.body || e.message;
+    const written = e.code && SAVE_CODES_WITH_USER_MESSAGE.has(e.code) ? e.body?.trim() : '';
     return {
-      summary: saveSummaryForStatus(e.status),
+      summary: written || saveSummaryForStatus(e.status),
       details: `HTTP ${e.status}\n${body}`,
     };
   }

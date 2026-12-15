@@ -41,6 +41,9 @@ pub enum ErrorCode {
     GithubUnreachable,
     /// The GitHub client could not be built.
     GithubClientFailed,
+    /// GitHub does not let the credential of this call into the traject's
+    /// repository: it cannot see the repository, or may not push to it.
+    RepoAccessDenied,
 }
 
 impl ErrorCode {
@@ -55,6 +58,7 @@ impl ErrorCode {
             Self::ServiceNotConfigured => "service_not_configured",
             Self::GithubUnreachable => "github_unreachable",
             Self::GithubClientFailed => "github_client_failed",
+            Self::RepoAccessDenied => "repo_access_denied",
         }
     }
 
@@ -91,6 +95,21 @@ pub struct HandlerError {
     /// Answered without a body, so without a content type either, like a bare
     /// `StatusCode`. An empty message from a tuple is an empty text.
     is_bare: bool,
+    /// Set when the refused credential is the acting member's own GitHub
+    /// account. It travels on the response as an extension, for
+    /// [`crate::credentials::name_refused_account`].
+    member_refusal: Option<MemberRepoRefusal>,
+}
+
+/// Marks a response as "the acting member's own GitHub account has no access
+/// to `repo`". The handler that answers does not always know which
+/// account that is; the middleware that reads this marker does.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct MemberRepoRefusal {
+    /// `owner/name` of the repository GitHub refused.
+    pub(crate) repo: String,
+    /// What the refused call was for; the message differs.
+    pub(crate) repo_use: crate::credentials::RepoUse,
 }
 
 impl HandlerError {
@@ -102,6 +121,23 @@ impl HandlerError {
             is_bare: message.is_empty(),
             message,
             code: Some(code),
+            member_refusal: None,
+        }
+    }
+
+    /// A 403 for a call GitHub refused because the credential has no access
+    /// to the repository. `member_refusal` is set when that credential is the
+    /// acting member's own GitHub account.
+    pub(crate) fn repo_access_denied(
+        message: impl Into<String>,
+        member_refusal: Option<MemberRepoRefusal>,
+    ) -> Self {
+        Self {
+            status: StatusCode::FORBIDDEN,
+            message: message.into(),
+            code: Some(ErrorCode::RepoAccessDenied),
+            is_bare: false,
+            member_refusal,
         }
     }
 
@@ -139,6 +175,7 @@ impl From<(StatusCode, String)> for HandlerError {
             message,
             code: None,
             is_bare: false,
+            member_refusal: None,
         }
     }
 }
@@ -155,7 +192,11 @@ impl IntoResponse for HandlerError {
         if self.is_bare {
             return (self.status, headers).into_response();
         }
-        (self.status, headers, self.message).into_response()
+        let mut response = (self.status, headers, self.message).into_response();
+        if let Some(refusal) = self.member_refusal {
+            response.extensions_mut().insert(refusal);
+        }
+        response
     }
 }
 

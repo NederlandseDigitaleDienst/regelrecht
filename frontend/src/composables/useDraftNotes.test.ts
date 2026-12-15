@@ -4,7 +4,7 @@ import * as yaml from 'js-yaml';
 import { useDraftNotes } from './useDraftNotes';
 import { lastSavedPr } from './useSavedPr';
 import type { Note } from './useNotes';
-import { stubFetch } from '../test-utils/fetchStubs';
+import { res, stubFetch } from '../test-utils/fetchStubs';
 
 interface TestBody {
   type: string;
@@ -247,6 +247,21 @@ describe('useDraftNotes.saveToRepo', () => {
     expect(fetchCalls()[0]![0]).toBe(
       `${TRAJECT_ROUTE}/corpus/laws/wet_op_de_zorgtoeslag/annotations`,
     );
+  });
+
+  it("rejects a refused save with the server's own words", async () => {
+    // The body of a 403 `repo_access_denied` names the repository and the
+    // GitHub account, and arrives as text/plain.
+    const refusal = 'Je GitHub-account example-member heeft geen schrijftoegang tot example-org/corpus-example.';
+    stubFetch(async () => res({ ok: false, status: 403, body: refusal }));
+    const { addDraft, saveToRepo, drafts } = useDraftNotes(
+      ref('wet_op_de_zorgtoeslag'),
+      ref(TRAJECT_REF),
+    );
+    addDraft({ ...NOTE, __draft: true });
+
+    await expect(saveToRepo()).rejects.toThrow(refusal);
+    expect(drafts.value).toHaveLength(1);
   });
 
   it('throws "no active traject" when called without a traject ref', async () => {

@@ -15,6 +15,7 @@ use reqwest::StatusCode;
 use serde::Deserialize;
 
 use crate::client::GithubClient;
+use crate::error::GithubError;
 
 /// Per-request cap for the two pre-flight calls, overriding the shared client's
 /// 60s default.
@@ -87,6 +88,14 @@ struct RepoPermissions {
     push: bool,
 }
 
+/// What one repository lookup answered.
+struct RepoLookup {
+    info: RepoInfo,
+    /// `permissions.push`; `None` when the answer carried no `permissions`
+    /// block.
+    push: Option<bool>,
+}
+
 impl GithubClient {
     /// Pre-flight check before letting a traject use this repo as its write
     /// target. Two API calls in sequence: repo lookup (also returns the
@@ -105,12 +114,90 @@ impl GithubClient {
         Ok(info)
     }
 
+    /// Whether `token` may push to `owner/repo`, from one repo lookup
+    /// (`permissions.push` on `GET /repos/{owner}/{repo}`). The first half of
+    /// [`validate_repo_access`](Self::validate_repo_access), for a caller
+    /// that asks about the repository only and not about a base branch.
+    ///
+    /// # Errors
+    ///
+    /// [`RepoAccessError::RepoNotFound`] when the repository is absent or
+    /// invisible to the token, [`RepoAccessError::NoPushAccess`] when it is
+    /// visible but not writable, [`RepoAccessError::Unauthorized`] on a 401
+    /// or 403, and [`RepoAccessError::Transport`] or
+    /// [`RepoAccessError::Other`] when GitHub gave no usable answer.
+    pub async fn check_push_access(
+        &self,
+        owner: &str,
+        repo: &str,
+        token: &str,
+    ) -> Result<RepoInfo, RepoAccessError> {
+        self.check_repo(owner, repo, token).await
+    }
+
+    /// Explain a 404 on a write call, when the explanation is a refusal.
+    ///
+    /// GitHub answers a write on a repository the token cannot see, and
+    /// often one it can see but not push to, with the same 404 as a missing
+    /// branch or path. One repo lookup separates them: `Some` with
+    /// [`GithubError::RepoNotAccessible`] when the repository is invisible
+    /// to `token` or the lookup says `push: false`, `None` when the 404 is
+    /// about something else (or the lookup gave no answer, or one that does
+    /// not mention push rights), so the caller keeps the error it already
+    /// has. `context` names the failed call for
+    /// the operator log.
+    ///
+    /// Only runs on a call that has already failed, so the extra request
+    /// costs nothing on the happy path.
+    pub(crate) async fn write_refusal_behind_404(
+        &self,
+        repo: &str,
+        token: Option<&str>,
+        context: &str,
+    ) -> Option<GithubError> {
+        let (owner, name) = repo.split_once('/')?;
+        let reason = match self.lookup_repo(owner, name, token?).await {
+            Err(RepoAccessError::RepoNotFound) => "the repository is not visible to it",
+            // Only an explicit `push: false` is a refusal. An answer without
+            // a `permissions` block says nothing about this token's rights,
+            // so the caller keeps its 404.
+            Ok(lookup) if lookup.push == Some(false) => "it has no push access",
+            Ok(_) | Err(_) => return None,
+        };
+        Some(GithubError::RepoNotAccessible {
+            repo: repo.to_string(),
+            message: format!("{context}: 404, and {reason}"),
+        })
+    }
+
     async fn check_repo(
         &self,
         owner: &str,
         repo: &str,
         token: &str,
     ) -> Result<RepoInfo, RepoAccessError> {
+        let lookup = self.lookup_repo(owner, repo, token).await?;
+        // No `permissions` block on the response usually means an
+        // unauthenticated request — we always send a token, so missing
+        // permissions here is a real "no access" signal.
+        if lookup.push != Some(true) {
+            return Err(RepoAccessError::NoPushAccess);
+        }
+        Ok(lookup.info)
+    }
+
+    /// One `GET /repos/{owner}/{repo}` as `token`: what the repository is,
+    /// and what the answer says about the token's push right.
+    ///
+    /// An answer proves the token can read the repository, so it also ends a
+    /// remembered "unreadable" for this token on this client (see
+    /// [`UNREADABLE_REPO_MEMORY`](crate::client::UNREADABLE_REPO_MEMORY)).
+    async fn lookup_repo(
+        &self,
+        owner: &str,
+        repo: &str,
+        token: &str,
+    ) -> Result<RepoLookup, RepoAccessError> {
         let url = format!("{}/repos/{}/{}", self.api_base, owner, repo);
         let headers = self
             .default_headers(Some(token))
@@ -147,17 +234,15 @@ impl GithubClient {
             .await
             .map_err(|e| RepoAccessError::Other(format!("parse repo response: {e}")))?;
 
-        // No `permissions` block on the response usually means an
-        // unauthenticated request — we always send a token, so missing
-        // permissions here is a real "no access" signal.
-        let pushable = parsed.permissions.as_ref().map(|p| p.push).unwrap_or(false);
-        if !pushable {
-            return Err(RepoAccessError::NoPushAccess);
-        }
+        let key = Self::cache_key(&format!("{owner}/{repo}"), None, Some(token));
+        self.remember_repo_readable(&key, true);
 
-        Ok(RepoInfo {
-            default_branch: parsed.default_branch,
-            is_private: parsed.private,
+        Ok(RepoLookup {
+            push: parsed.permissions.as_ref().map(|p| p.push),
+            info: RepoInfo {
+                default_branch: parsed.default_branch,
+                is_private: parsed.private,
+            },
         })
     }
 

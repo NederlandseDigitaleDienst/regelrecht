@@ -14,7 +14,7 @@ The editor writes to a traject repository with one of two kinds of token.
 - **Service token.** A fine-grained GitHub Personal Access Token (PAT) per repository, configured by the operator as an environment variable (or as an entry in the `corpus-auth.yaml` file that `CORPUS_AUTH_FILE` points to). Every participant writes through that one token. This is the default.
 - **Personal GitHub account.** Each user links their own GitHub account in the editor (Settings, under "Koppelingen", button "Koppelen") and writes with that. This needs a GitHub OAuth App on the deployment and is switched on for the whole environment, either with `GITHUB_USER_TOKEN_REQUIRED=true` or with the switch "Met eigen GitHub-account schrijven" in the editor settings (the feature flag `github.user_oauth`, off by default).
 
-A configured service token always wins. The personal token is only used for a repository that has no service token. In personal mode a traject on a repository without a service token therefore needs no operator at all: a user who has push rights on the repository and has linked their account can create the traject and save to it. Without a linked account, or with an expired link, a save returns HTTP 428 and the editor sends the user through the linking flow.
+A configured service token always wins. The personal token is only used for a repository that has no service token. In personal mode a traject on a repository without a service token therefore needs no operator at all: a user who has push rights on the repository and has linked their account can create the traject and save to it. Without a linked account, or with an expired link, a save returns HTTP 428 and the editor sends the user through the linking flow. A linked account without push rights on the repository is a different case, covered [below](#a-member-without-rights-on-the-repository).
 
 Neither token is stored in the database. The service token lives only in the editor's runtime environment. The personal token is sealed (encrypted and authenticated with `GITHUB_TOKEN_ENC_KEY`) into an HttpOnly cookie that lasts for the browser session and is bound to the editor account, so the browser holds it but page scripts cannot read it.
 
@@ -132,6 +132,24 @@ For the display on GitHub: if the email from your SSO session is a verified addr
 
 The editor refuses saves when Keycloak's `email_verified` claim is not `true`. This prevents a user with an unverified email claim from committing under that name. If you get a 403 for this, log in again (which refreshes the claim) or ask your administrator to check your account settings.
 
+## A member without rights on the repository
+
+In personal mode a traject has two lists that nothing keeps in step: its members in the editor, and the accounts with rights on the repository at GitHub. Inviting someone to the traject gives them no rights on GitHub. The editor cannot see whether an invited account has them, because only GitHub knows and it answers that question only to the account's own token. No GitHub login is stored per member.
+
+Such a member can still open and edit every rulework that comes from the central corpus. The save is where it goes wrong, and GitHub does not say why: for a private repository an account has no rights on, every call answers 404, the same answer as for a file that does not exist. An account that may read the repository but not push gets that 404 on the write.
+
+The editor therefore asks GitHub when the member opens the traject, with the member's own token, whether the account may push to the repository. If it may not, a warning above the page names the GitHub account and the repository, and says that saving will fail. Nothing is shown when the check could not be completed, for example because GitHub did not answer: that says nothing about the member's rights. The check runs again when the member links another GitHub account, and when the member returns to the browser tab while the warning is showing. A warning that is showing stays until a check answers that the account has access; a check that fails does not remove it.
+
+The remedy is on GitHub. Someone with admin rights on the repository adds the named account as a collaborator with write access, or adds it to a team that has it. The traject owner in the editor can do this only when they are also an admin of the repository.
+
+A save by a member without those rights returns HTTP 403 with a message that names the account and the repository:
+
+> Je GitHub-account `<login>` heeft geen schrijftoegang tot `<owner/repo>`. Vraag de eigenaar van het traject of een beheerder van de repository om dat account schrijftoegang te geven. Tot die tijd kun je in dit traject niet opslaan. Is de toegang net gegeven, probeer het dan over een minuut opnieuw.
+
+After the account has been added, saving works within a minute, and the last sentence of the message says so. That is how long the editor remembers that a repository was invisible to a token, so that a member without rights does not cost two GitHub calls for every file they open. The warning can disappear before that minute is over, because its check asks GitHub directly.
+
+A repository with a service token has none of this: every member writes through that token. If GitHub hides the repository from the service token itself, the 403 says so and sends the member to the operator. The same holds when a repository is read without any token and GitHub hides it. A refused read gets the same 403, worded for reading (*geen toegang*) instead of saving.
+
 ## Error messages and what they mean
 
 When creating a traject fails, the editor shows a specific message. The messages are in Dutch; the most important ones:
@@ -151,7 +169,7 @@ When creating a traject fails, the editor shows a specific message. The messages
 | 502 | "onverwacht antwoord van GitHub bij repo-validatie" | A temporary GitHub problem; try again |
 | 503 | "kon GitHub niet bereiken om de repo te valideren" | GitHub could not be reached; try again |
 
-Saves can fail while editing as well. Most messages are the same; for a 403 about a verified email address (*geverifieerd e-mailadres*), logging in again usually fixes it.
+Saves can fail while editing as well. Most messages are the same; for a 403 about a verified email address (*geverifieerd e-mailadres*), logging in again usually fixes it. A 403 that says your GitHub account has no write access (*geen schrijftoegang*) to the repository is described under [A member without rights on the repository](#a-member-without-rights-on-the-repository).
 
 ## Limitations
 

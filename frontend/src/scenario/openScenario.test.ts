@@ -116,6 +116,19 @@ describe('createOpenScenario', () => {
     expect(doc.dirty.value).toBe(true);
   });
 
+  it("reports a refused save in the server's own words", async () => {
+    // The body of a 403 `repo_access_denied` names the repository and the
+    // GitHub account; the screen shows `saveError.message` as it is.
+    const refusal = 'Je GitHub-account example-member heeft geen schrijftoegang tot example-org/corpus-example.';
+    serve({ onPut: () => res({ ok: false, status: 403, body: refusal }) });
+    const doc = createOpenScenario(FILE);
+    await doc.load();
+    doc.setValues(0, { ...doc.values.value[0]!, parameterValues: { inkomen: 1 } });
+    expect(await doc.save()).toBe(false);
+    expect(doc.saveError.value?.message).toBe(refusal);
+    expect(doc.dirty.value).toBe(true);
+  });
+
   it('does not read the file again over unsaved edits', async () => {
     const calls = serve();
     const doc = createOpenScenario(FILE);
