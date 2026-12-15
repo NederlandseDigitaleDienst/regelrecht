@@ -393,20 +393,20 @@
           },
           "default": {
             "type": "boolean",
-            "description": "Whether this is the default procedure for its kind of record."
+            "description": "Whether this is the default procedure for its legal_character."
           },
           "applies_to": {
             "type": "object",
             "required": [
-              "record"
+              "legal_character"
             ],
             "properties": {
-              "record": {
+              "legal_character": {
                 "type": "string",
-                "description": "The kind of record this procedure governs, such as BESCHIKKING: a kind a loaded rulework declares under `record_kinds` (RFC-062). The loader refuses an undeclared kind."
+                "description": "The legal character this procedure governs, such as BESCHIKKING: since v0.10.0 a string, a kind a loaded rulework declares under `record_kinds` (RFC-062). The loader refuses an undeclared value."
               }
             },
-            "description": "Which records this procedure governs, matched on the kind an article's decision item names in `produces`."
+            "description": "Which decisions this procedure governs, matched on the legal character an article declares in `produces`."
           },
           "stages": {
             "type": "array",
@@ -439,7 +439,7 @@
                 },
                 "requires": {
                   "type": "array",
-                  "description": "Input this stage needs before it runs that is no field of the record it writes, such as `beslistermijn_start` at a treatment period. The fields of the record a stage writes follow from its kind and are not listed here (RFC-062).",
+                  "description": "Input this stage needs before it runs that is not a field of the record it writes, such as `beslistermijn_start` at a treatment period. The fields of the record a stage writes follow from its kind and are not listed here (RFC-062).",
                   "items": {
                     "type": "object",
                     "required": [
@@ -3309,9 +3309,9 @@
                 {
                   "type": "object",
                   "properties": {
-                    "record": {
+                    "legal_character": {
                       "type": "string",
-                      "description": "Since v0.10.0 (RFC-062), in place of `legal_character`: the kind of record this article takes, such as BESCHIKKING, a kind a loaded rulework declares."
+                      "description": "Legal character of the output. BESCHIKKING: a besluit not of general scope (Awb art. 1:3 lid 2). RECHTSPOSITIE: a legal position of a person that arises by operation of law, without a besluit and without an aanvraag (voting rights, majority, nationality). UITSPRAAK (since v0.8.10): the judgment of an administrative court on an appeal (Awb 8:70); no besluit, because a court is no bestuursorgaan (Awb 1:1 lid 2 onder c) (RFC-053). Since v0.10.0 a free string (RFC-062): a value a kind a loaded rulework declares under `record_kinds` is a kind the engine acts on, through hooks and procedures; any other value, such as TOETS, is a label the engine does not read."
                     },
                     "variant": {
                       "type": "string",
@@ -3319,7 +3319,7 @@
                     },
                     "procedure_id": {
                       "type": "string",
-                      "description": "Selects a procedure. When absent, the default procedure for the kind is used."
+                      "description": "Selects a procedure. When absent, the default procedure for the legal_character is used."
                     },
                     "submission": {
                       "type": "object",
@@ -3330,7 +3330,7 @@
                       "properties": {
                         "kind": {
                           "type": "string",
-                          "description": "The kind of submission, such as AANVRAAG (Awb 1:3 lid 3), BEZWAAR (Awb 1:5) or BEROEP (Awb 8:1): a kind a loaded rulework declares (RFC-062)."
+                          "description": "The kind of submission, such as AANVRAAG (Awb 1:3 lid 3), BEZWAAR (Awb 1:5) or BEROEP (Awb 8:1). Since v0.10.0 a free string (RFC-062); a hook's `applies_to.legal_character` matches it."
                         }
                       },
                       "description": "The article establishes a submission, such as an application (RFC-045). An article that establishes the application and also decides on it may instead write produces as a list (RFC-047).",
@@ -3371,7 +3371,7 @@
                       ]
                     }
                   },
-                  "description": "What executing this article yields: the kind of record it takes, its variant and the procedure that governs it. `record` and `variant` select which hooks fire, and `record` with `procedure_id` selects the procedure."
+                  "description": "What executing this article yields in legal terms: its legal character, the variant and the procedure that governs it. `legal_character` and `variant` select which hooks fire, and `legal_character` with `procedure_id` selects the procedure."
                 },
                 {
                   "type": "array",
@@ -3385,7 +3385,7 @@
               "description": "What executing this article yields in legal terms. One object for an article that yields one thing, the form most laws use. A list when the article yields more than one thing, such as an application and the decision on it, each item with its own type, parameters and outputs (RFC-047).",
               "examples": [
                 {
-                  "record": "BESCHIKKING",
+                  "legal_character": "BESCHIKKING",
                   "variant": "TOEKENNING"
                 },
                 [
@@ -3788,9 +3788,9 @@
               "applies_to": {
                 "type": "object",
                 "properties": {
-                  "record": {
+                  "legal_character": {
                     "type": "string",
-                    "description": "The kind of record this hook fires on, such as BESCHIKKING or AANVRAAG: the kind of an item an article produces, not the kind a stage records (RFC-062). The loader refuses an undeclared kind."
+                    "description": "Since v0.10.0 a string (RFC-062): the kind of record this hook fires on, a kind a loaded rulework declares under `record_kinds`, such as BESCHIKKING, or AANVRAAG for a submission. It matches the kind of an item an article produces (`produces.legal_character` or `produces.submission.kind` in the object form, an item's `type` in the list form), not the kind a stage records. The loader refuses an undeclared value: a hook on it would never fire."
                   },
                   "variant": {
                     "type": "string",
@@ -3810,9 +3810,9 @@
                   }
                 },
                 "additionalProperties": false,
-                "description": "Which records of other articles this hook fires on (`record`, optionally `variant`, `established_by` or `basis`), and at which stage of their procedure (RFC-062).",
+                "description": "Which records of other articles this hook fires on (`legal_character`, optionally `variant`, `established_by` or `basis`), and at which stage of their procedure (RFC-062).",
                 "required": [
-                  "record",
+                  "legal_character",
                   "stage"
                 ]
               }
@@ -4017,7 +4017,7 @@
               }
             }
           },
-          "description": "Since v0.10.0 (RFC-062): the kinds of record this article's text defines, such as BESCHIKKING and AANVRAAG in Awb 1:3. A kind that `produces`, a hook, a procedure or a stage names must be declared by a loaded rulework. The list is flat: a kind has no parent.",
+          "description": "Since v0.10.0 (RFC-062): the kinds of record this article's text defines, such as BESCHIKKING and AANVRAAG in Awb 1:3. A `legal_character` the engine acts on, in a hook or a procedure, and a stage's `records` must name a declared kind; in `produces` an undeclared value is a label. The list is flat: a kind has no parent.",
           "examples": [
             [
               {
@@ -4158,11 +4158,11 @@
       "properties": {
         "type": {
           "type": "string",
-          "description": "Since v0.10.0 a string (RFC-062): the kind of this item, such as AANVRAAG or BESCHIKKING, a kind a loaded rulework declares. What the item is to the engine follows from what it holds: an item with `requests` asks for a decision, an item without `requests` is what the deciding body records. An article lists at most one item of each kind (RFC-047)."
+          "description": "Since v0.10.0 a free string (RFC-062): the kind of this item, such as AANVRAAG or BESCHIKKING. A value a kind a loaded rulework declares under `record_kinds` is a kind the engine acts on; any other value is a label. What the item is to the engine follows from what it holds: an item with `requests` asks for a decision, an item without `requests` is what the deciding body records. An article lists at most one item of each kind (RFC-047)."
         },
         "requests": {
           "$ref": "#/definitions/articleReference",
-          "description": "Only on a submission: the article whose decision it asks for, as `<regulation>#<article>`, also when that is this article (Awb 1:3 lid 3, Awb 4:2 lid 1 onder c). The target is that article's decision: the item without `requests` in the list form, or the article itself in the object form with a `record`. The loader checks a target in the same law; a target in another law is checked when it is used (RFC-047)."
+          "description": "Only on a submission: the article whose decision it asks for, as `<regulation>#<article>`, also when that is this article (Awb 1:3 lid 3, Awb 4:2 lid 1 onder c). The target is that article's decision: the item without `requests` in the list form, or the article itself in the object form with a legal_character. The loader checks a target in the same law; a target in another law is checked when it is used (RFC-047)."
         },
         "parameters": {
           "type": "array",
