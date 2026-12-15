@@ -197,6 +197,13 @@ describe('MachineReadable', () => {
       ]);
     });
 
+    it('shows a `variant` also without a law to read the version from', () => {
+      const article = createArticle();
+      article.machine_readable.execution.produces = { legal_character: 'BESCHIKKING', variant: 'AFWIJZING' };
+      const read = mount(MachineReadable, { props: { article, editable: false } });
+      expect(read.findAll('nldd-text-cell').some((c) => c.attributes('text') === 'afwijzing')).toBe(true);
+    });
+
     it('sets the variant as `decision_type` in a law on an earlier schema', async () => {
       const article = createArticle();
       article.machine_readable.execution.produces = { legal_character: 'BESCHIKKING' };

@@ -234,8 +234,12 @@ const variantKey = computed(() => {
     ? 'variant'
     : 'decision_type';
 });
+// Read-only, shown under either name, also where no law says which version
+// it is (the library view). Editable, shown from the field an edit writes,
+// so a change never lands beside a value that stays on screen.
 const variant = computed(() => {
-  const value = (produces.value as Record<string, unknown> | null)?.[variantKey.value];
+  const item = produces.value as Record<string, unknown> | null;
+  const value = props.editable ? item?.[variantKey.value] : (item?.variant ?? item?.decision_type);
   return typeof value === 'string' ? value : '';
 });
 

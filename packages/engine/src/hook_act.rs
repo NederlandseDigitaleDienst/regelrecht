@@ -33,6 +33,11 @@ pub(crate) fn named_stage_act<'a>(name: &'a str, decision: Option<&'a str>) -> O
     }
 }
 
+/// The stage of a run outside the procedure: no stage of any procedure is
+/// called this, so a run at it performs no act and fires no hook in a
+/// procedure whose stages name their act.
+pub(crate) const NO_STAGE: &str = "\u{0}outside the procedure";
+
 /// The act `stage` of `procedure` performs: its `act` in a procedure whose
 /// stages name their act (schema v0.10.0), none at a stage of such a
 /// procedure that names none, and in a procedure whose stages name no act
@@ -239,7 +244,7 @@ pub(crate) fn hook_admits(filter: &HookFilter, performed: &ActPerformed<'_>) -> 
                 && filter
                     .decision_type
                     .as_deref()
-                    .is_none_or(|dt| decision.decision_type() == Some(dt))
+                    .is_none_or(|dt| decision.variant() == Some(dt))
                 && names_or_absent(filter.basis.as_deref(), performed.law_id, number))
         }
         (None, None, Some(kind)) => Ok(*kind == performed.act

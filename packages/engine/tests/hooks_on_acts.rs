@@ -303,10 +303,18 @@ fn a_hook_on_an_act_reads_the_record_it_fires_on() {
         string(&aanvraag, "op_aanvraag_grondslag"),
         Value::String("wet_vergunning#7".into())
     );
+    // At the stage of the application in a run of an article that only
+    // decides, the act is still an application, not the decision.
+    let alleen_besluit = at_stage(&service, "6", "INDIENING", Call::default());
+    assert_eq!(
+        string(&alleen_besluit, "op_aanvraag_soort"),
+        Value::String("AANVRAAG".into())
+    );
+    assert_eq!(string(&alleen_besluit, "op_aanvraag_variant"), Value::Null);
 }
 
 /// The record of a decision names the submission it is taken on, when the
-/// caller says which; the record of a submission names none.
+/// caller says which.
 #[test]
 fn a_record_names_the_submission_a_decision_is_taken_on() {
     let reads_taken_on = |number: &str, act: &str, output: &str| {
@@ -488,4 +496,73 @@ articles:
             .outputs
             .contains_key("oud_op_bekendmaking")
     );
+}
+
+/// An article that calls a decision with `source.article` runs it outside
+/// the procedure, so no hook on the decision fires (RFC-062), also where a
+/// stage of the procedure is called BESLUIT.
+#[test]
+fn a_decision_called_from_another_article_fires_no_hook() {
+    // The hook asks a parameter nobody passes: were it to fire, the call
+    // would fail.
+    let mut service = service(&[r#"  - number: '1'
+    text: Een eis bij een besluit.
+    machine_readable:
+      hooks:
+        - hook_point: post_actions
+          applies_to: {act: BESCHIKKING}
+      execution:
+        parameters:
+          - {name: niet_gegeven, type: number, required: true}
+        output:
+          - {name: eis, type: number}
+        actions:
+          - {output: eis, value: $niet_gegeven}
+"#
+    .to_string()]);
+    service
+        .load_law(
+            r#"
+$id: wet_aanroeper
+regulatory_layer: WET
+publication_date: '2026-01-01'
+valid_from: '2026-01-01'
+articles:
+  - number: '1'
+    text: Wie een vergunning heeft, mag.
+    machine_readable:
+      execution:
+        input:
+          - name: vergunning
+            type: decision
+            source: {article: 'wet_vergunning#6'}
+        output:
+          - {name: besluit, type: object}
+        actions:
+          - {output: besluit, value: $vergunning}
+"#,
+        )
+        .unwrap();
+    let result = service
+        .evaluate_law_output("wet_aanroeper", "besluit", BTreeMap::new(), DATE)
+        .unwrap();
+    assert!(
+        result.outputs.contains_key("besluit"),
+        "{:?}",
+        result.outputs
+    );
+    // The same hook fires when the decision is taken in the procedure.
+    let error = service
+        .execute_stage_in(
+            "wet_vergunning",
+            "6",
+            "BESLUIT",
+            None,
+            BTreeMap::new(),
+            Call::default(),
+            DATE,
+        )
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("niet_gegeven"), "{error}");
 }
