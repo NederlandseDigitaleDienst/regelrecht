@@ -44,7 +44,8 @@ use crate::engine::{
 };
 use crate::error::{EngineError, Result};
 use crate::hook_act::{
-    ActPerformed, Concerns, DecisionKind, PerformedBy, named_stage_act, stage_act,
+    ActPerformed, Concerns, DEFAULT_STAGE, DecisionKind, NO_STAGE, PerformedBy, named_stage_act,
+    stage_act,
 };
 use crate::operations::ValueResolver;
 use crate::priority;
@@ -1012,9 +1013,15 @@ struct ActRecord {
 }
 
 impl ActRecord {
+    /// The record of the act `performed`: the decision of its article, for
+    /// the decision and an act on it such as its announcement; otherwise a
+    /// record of the act's own kind, as for a submission, also one performed
+    /// at a stage of an article that only decides.
     fn of(performed: &ActPerformed<'_>) -> Self {
+        let submission = performed.is_own_submission()
+            || regelrecht_law_model::SUBMISSION_KINDS.contains(&performed.act);
         match DecisionKind::of(performed.article) {
-            Some(decision) if !performed.is_own_submission() => Self {
+            Some(decision) if !submission => Self {
                 kind: decision.legal_character.to_string(),
                 variant: decision.variant.map(str::to_string),
                 decision: true,
@@ -7479,6 +7486,14 @@ impl LawExecutionService {
             res_ctx.trace_set_message(message.clone());
             return Err(EngineError::CircularReference(message));
         }
+        // Before entering the call, so an error leaves the context as it
+        // was. In a procedure whose stages name their act (schema v0.10.0) the
+        // call runs outside the procedure, so no hook fires (RFC-062); in an
+        // older one at BESLUIT, as before.
+        let stage = match self.procedure_of(&target_law.id, article, res_ctx.reference_date())? {
+            Some(procedure) if procedure.stages.iter().any(|s| s.act.is_some()) => NO_STAGE,
+            _ => DEFAULT_STAGE,
+        };
         res_ctx.enter(article_key.clone());
         for key in &output_keys {
             res_ctx.visited.insert(key.clone());
@@ -7508,7 +7523,7 @@ impl LawExecutionService {
                 target_law,
                 passed_on,
                 Wanted::Run(Some(&computed)),
-                "BESLUIT",
+                stage,
                 res_ctx,
             );
             // A finding the caller gave that an article of the call read

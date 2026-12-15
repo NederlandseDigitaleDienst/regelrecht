@@ -1490,8 +1490,7 @@ impl HookPoint {
 pub struct HookFilter {
     /// The kind of act this hook fires on, such as `AANVRAAG` or
     /// `BEKENDMAKING` (schema v0.10.0, RFC-062). Required from that version,
-    /// where it replaces `stage` and `submission`; the engine does not read it
-    /// yet.
+    /// where it replaces `stage` and `submission`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub act: Option<String>,
     /// Match articles that produce this legal character (e.g., "BESCHIKKING")

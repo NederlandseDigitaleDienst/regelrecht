@@ -32,7 +32,7 @@ When the Zorgtoeslagwet calculates a healthcare allowance and produces a *beschi
 
 ## Hooks on acts (schema v0.10.0)
 
-From schema v0.10.0 a hook names the kind of act it fires on, and no stage ([RFC-062](/rfcs/rfc-062)). A stage of a procedure says which act it performs with `act`, and every hook whose `applies_to.act` is that kind fires there, whatever the stage is called. A stage without `act` performs nothing and fires no hook.
+From schema v0.10.0 a hook names the kind of act it fires on, and no stage ([RFC-062](/rfcs/rfc-062)). A stage of a procedure says which act it performs with `act`, and every hook whose `applies_to.act` is that kind fires there, whatever the stage is called. In a procedure whose stages name their act, a stage without `act` performs nothing and fires no hook.
 
 ```yaml
 # Awb 7:12, on the announcement of the decision on an objection
@@ -45,7 +45,9 @@ hooks:
 
 Three narrowings are optional. `basis` limits the hook to the act in the run of one article. `legal_character` and `variant` limit it to acts that concern a decision of that kind and variant. For a decision that is the decision itself, for an announcement the decision announced, and for a submission the decision it requests with `requests`, also when that decision is taken in another article. A submission without `requests` in the article of its decision concerns that decision. When the requested article is not loaded, a hook narrowed this way cannot be matched and the run fails with that error.
 
-A hook on an act that declares a parameter of type `decision` the host does not pass gets the record of the act: `basis`, `kind`, `variant`, `fields`, `findings` and `outputs`, and `taken_on` when the record is a decision and the caller named its submission. The record of a submission has its kind and no `taken_on`. The engine records a decision and its announcement together, so a hook on the announcement reads the kind and variant of the decision.
+A hook on an act that declares a parameter of type `decision` the host does not pass gets the record of the act: `basis`, `kind`, `variant`, `fields`, `findings` and `outputs`, and `taken_on` when the record is the decision the run takes and the caller named its submission. The record of a submission has its kind and no `taken_on`. The engine records a decision and its announcement together, so a hook on the announcement reads the kind and variant of the decision.
+
+An article that reads a decision with `source.article` runs it outside the procedure, so no hook fires on it there; in a procedure whose stages name no act it still runs at BESLUIT, as before.
 
 A rulework that declares schema v0.10.0 or later must give every hook an `act`; the loader refuses one without it. A hook written for an earlier version keeps firing as it did, as described below. The engine reads its filter as the act its stage comes to: BESLUIT and UITSPRAAK perform the decision, any other stage the act it is named after. In a procedure whose stages name no act, the same rule tells which act a stage performs, so a hook on an act also fires in a procedure written before v0.10.0.
 

@@ -2194,26 +2194,34 @@ impl std::fmt::Display for HookCouplingWarning {
 /// it.
 fn hook_applies_to(decl: &HookDeclaration, law: &ArticleBasedLaw, article: &Article) -> bool {
     let f = &decl.applies_to;
-    if f.act.is_some() {
+    if let Some(act) = f.act.as_deref() {
         // A hook on an act (RFC-062) fires on an act in the run of an
-        // article that produces something: its submission, or its decision
-        // and the acts of its procedure. Whether that procedure performs the
-        // act, and what a submission requests, the corpus says.
+        // article: a submission of that kind it establishes, or the acts of
+        // the procedure of its decision, which may include a submission.
+        // Whether that procedure performs the act, and what a submission
+        // requests, the corpus says.
+        let own_submission = article
+            .get_submission()
+            .is_some_and(|s| s.submission_kind() == Some(act));
+        let decision = article.get_decision().is_some_and(|d| {
+            let submission = regelrecht_law_model::SUBMISSION_KINDS.contains(&act);
+            // For a submission the narrowing concerns the decision it
+            // requests, which may be in another article.
+            submission
+                || f.legal_character
+                    .as_deref()
+                    .is_none_or(|lc| d.legal_character() == Some(lc))
+                    && f.variant.as_deref().is_none_or(|v| d.variant() == Some(v))
+        });
         return crate::resolver::names_or_absent(f.basis.as_deref(), &law.id, &article.number)
-            && (article.get_submission().is_some()
-                || article.get_decision().is_some_and(|d| {
-                    f.legal_character
-                        .as_deref()
-                        .is_none_or(|lc| d.legal_character() == Some(lc))
-                        && f.variant.as_deref().is_none_or(|v| d.variant() == Some(v))
-                }));
+            && (own_submission || decision);
     }
     match (&f.legal_character, &f.submission) {
         (Some(lc), None) => article.get_decision().is_some_and(|d| {
             d.legal_character() == Some(lc.as_str())
                 && f.decision_type
                     .as_deref()
-                    .is_none_or(|dt| d.decision_type() == Some(dt))
+                    .is_none_or(|dt| d.variant() == Some(dt))
                 && crate::resolver::names_or_absent(f.basis.as_deref(), &law.id, &article.number)
         }),
         (None, Some(kind)) => {
@@ -4977,6 +4985,56 @@ articles:
         let hook = &law.articles[0].get_hooks().unwrap()[0];
         assert!(!hook_applies_to(hook, &law, &law.articles[1]));
         assert!(hook_applies_to(hook, &law, &law.articles[2]));
+    }
+
+    /// A hook on an act (RFC-062) applies to an article that establishes a
+    /// submission of that kind, or whose decision's procedure may perform
+    /// it; a hook on a decision act only to a decision it is narrowed to.
+    #[test]
+    fn a_hook_on_an_act_applies_to_the_articles_that_may_perform_it() {
+        let law = <ArticleBasedLaw as crate::article::LawLoad>::from_yaml_str(
+            r#"
+$id: fictieve_handelingenwet
+regulatory_layer: WET
+publication_date: '2025-01-01'
+articles:
+  - number: '1'
+    text: Artikel 1.
+    machine_readable:
+      hooks:
+        - hook_point: pre_actions
+          applies_to: {act: AANVRAAG}
+        - hook_point: pre_actions
+          applies_to: {act: BEKENDMAKING, variant: TOEKENNING}
+  - number: '2'
+    text: Artikel 2.
+    machine_readable:
+      execution:
+        produces:
+          - {type: AANVRAAG}
+  - number: '3'
+    text: Artikel 3.
+    machine_readable:
+      execution:
+        produces: {legal_character: BESCHIKKING, variant: TOEKENNING}
+  - number: '4'
+    text: Artikel 4.
+    machine_readable:
+      execution:
+        produces: {legal_character: BESCHIKKING, variant: AFWIJZING}
+"#,
+        )
+        .unwrap();
+        let hooks = law.articles[0].get_hooks().unwrap();
+        let (aanvraag, bekendmaking) = (&hooks[0], &hooks[1]);
+        let [_, alleen_aanvraag, toekenning, afwijzing] = &law.articles[..] else {
+            panic!("four articles");
+        };
+        assert!(hook_applies_to(aanvraag, &law, alleen_aanvraag));
+        assert!(hook_applies_to(aanvraag, &law, toekenning));
+        assert!(!hook_applies_to(bekendmaking, &law, alleen_aanvraag));
+        assert!(hook_applies_to(bekendmaking, &law, toekenning));
+        assert!(!hook_applies_to(bekendmaking, &law, afwijzing));
     }
 
     /// The helpers of the coupling check: which submission a hook on a

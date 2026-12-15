@@ -1790,49 +1790,6 @@ impl RuleResolver {
         Ok(hooks)
     }
 
-    /// Find the hooks at `hook_point` on a submission of `kind` that article
-    /// `article_number` of `law_id` establishes (RFC-045), such as Awb 4:2 on
-    /// every `AANVRAAG`. A hook with `established_by` only fires on the
-    /// submission of that one article. Public so that a runtime can ask which
-    /// articles take part in a submission by the same rule the engine fires
-    /// them. Each hook article comes back once.
-    ///
-    /// A hook on the act (schema v0.10.0) that narrows to the decision the
-    /// submission requests (`legal_character`, `variant`) needs that
-    /// decision, which only the corpus on a date can say; such a hook is left
-    /// out here. [`crate::LawExecutionService::submission`] includes it.
-    pub fn find_submission_hooks(
-        &self,
-        hook_point: HookPoint,
-        kind: &str,
-        law_id: &str,
-        article_number: &str,
-    ) -> Vec<&HookEntry> {
-        let key = (hook_point, HookTarget(kind.to_string()));
-        let Some(entries) = self.hooks_index.get(&key) else {
-            return Vec::new();
-        };
-        let mut hooks: Vec<&HookEntry> = Vec::new();
-        for e in entries
-            .iter()
-            .filter(|e| submission_filter_admits(&e.filter, law_id, article_number))
-            .filter(|e| {
-                e.filter.act.is_none()
-                    || (e.filter.legal_character.is_none() && e.filter.variant.is_none())
-            })
-        {
-            // An article with two matching hooks at this point (one on every
-            // application, one on this article's) fires once.
-            if !hooks
-                .iter()
-                .any(|h| h.law_id == e.law_id && h.article_number == e.article_number)
-            {
-                hooks.push(e);
-            }
-        }
-        hooks
-    }
-
     /// Find overrides for a specific article output, as any version of the
     /// overriding law declares them: the caller checks the version in force.
     ///
