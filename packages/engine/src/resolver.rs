@@ -5906,8 +5906,10 @@ articles:
 
     fn filter(decision_type: Option<&str>, basis: Option<&str>) -> HookFilter {
         HookFilter {
+            act: None,
             legal_character: Some("BESCHIKKING".to_string()),
             decision_type: decision_type.map(str::to_string),
+            variant: None,
             stage: None,
             submission: None,
             established_by: None,

@@ -159,9 +159,10 @@ GEMEENTELIJKE_VERORDENING, PROVINCIALE_VERORDENING, WATERSCHAPS_VERORDENING.
 
 ## Target YAML Schema
 
-**Schema URL:**
+**Schema URL:** `SCHEMA_URL` in `packages/shared/src/schema_version.rs`, the
+URL the harvester stamps on a new file. It has the form
 ```
-https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.9.0/schema/v0.9.0/schema.json
+https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-vX.Y.Z/schema/vX.Y.Z/schema.json
 ```
 
 **Required Fields (always):**

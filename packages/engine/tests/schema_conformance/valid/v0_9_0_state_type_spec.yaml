@@ -1,7 +1,7 @@
 ---
 # A property of the state of a projection may declare type_spec, with a unit
 # only on a number (schema v0.9.0, RFC-055).
-$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.9.0/schema/v0.9.0/schema.json
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: test_conformance_v0_9_0_state_type_spec
 regulatory_layer: REDUCTIE
 publication_date: '2026-12-09'

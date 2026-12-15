@@ -504,9 +504,13 @@ pub struct ProducedItem {
         deserialize_with = "optional_article_reference"
     )]
     pub requests: Option<String>,
-    /// For a decision: the kind of decision.
+    /// For a decision: the kind of decision, up to schema v0.9.0.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub decision_type: Option<String>,
+    /// For a decision: its variant, a free string such as `TOEKENNING`
+    /// (schema v0.10.0, RFC-062), in place of `decision_type`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub variant: Option<String>,
     /// For a decision: the Awb procedure variant (RFC-008).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub procedure_id: Option<String>,
@@ -668,9 +672,13 @@ pub struct Produces {
     /// Legal character of the output (e.g., "BESCHIKKING", "TOETS")
     #[serde(default)]
     pub legal_character: Option<String>,
-    /// Type of decision (e.g., "TOEKENNING", "GOEDKEURING")
+    /// Type of decision (e.g., "TOEKENNING", "GOEDKEURING"), up to schema v0.9.0
     #[serde(default)]
     pub decision_type: Option<String>,
+    /// The variant of what the article produces, a free string such as
+    /// `TOEKENNING` (schema v0.10.0, RFC-062), in place of `decision_type`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub variant: Option<String>,
     /// Selects a specific AWB procedure variant (RFC-008).
     /// When absent, the default procedure for the legal_character is used.
     #[serde(default)]
@@ -1470,12 +1478,22 @@ impl HookPoint {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct HookFilter {
+    /// The kind of act this hook fires on, such as `AANVRAAG` or
+    /// `BEKENDMAKING` (schema v0.10.0, RFC-062). Required from that version,
+    /// where it replaces `stage` and `submission`; the engine does not read it
+    /// yet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub act: Option<String>,
     /// Match articles that produce this legal character (e.g., "BESCHIKKING")
     #[serde(default)]
     pub legal_character: Option<String>,
     /// Optionally narrow to a specific decision type (e.g., "TOEKENNING")
     #[serde(default)]
     pub decision_type: Option<String>,
+    /// Optionally narrow to an act that concerns a decision of this variant
+    /// (schema v0.10.0, RFC-062), in place of `decision_type`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub variant: Option<String>,
     /// Lifecycle stage at which this hook fires (e.g., "BESLUIT", "BEKENDMAKING")
     /// When absent, defaults to BESLUIT for backward compatibility.
     #[serde(default)]
@@ -1748,6 +1766,11 @@ pub struct StageRequirement {
     /// Data type of the required input
     #[serde(rename = "type")]
     pub req_type: ParameterType,
+    /// Where the value comes from when no earlier stage, hook or caller
+    /// gives it: `clock`, the day the cell records the stage (schema
+    /// v0.10.0, RFC-062).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<String>,
 }
 
 /// A stage in an AWB-defined procedure lifecycle (RFC-008)
@@ -1761,6 +1784,14 @@ pub struct Stage {
     /// External inputs required to enter this stage
     #[serde(default)]
     pub requires: Option<Vec<StageRequirement>>,
+    /// The kind of act this stage performs (schema v0.10.0, RFC-062), such
+    /// as `BESCHIKKING` or `BEKENDMAKING`. A stage without it performs no act.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub act: Option<String>,
+    /// Fields of the act's kind whose value is the day the cell records the
+    /// stage (schema v0.10.0, RFC-062), such as `bekendmaking_datum`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from_clock: Option<Vec<String>>,
 }
 
 /// Filter for which legal character a procedure applies to
@@ -2006,6 +2037,47 @@ pub struct MachineReadable {
     /// forward, and what each record does with it (schema v0.8.14).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub projection: Option<Projection>,
+    /// The kinds of act this article's text defines, with the fields every
+    /// record of a kind carries (schema v0.10.0, RFC-062), such as
+    /// `BESCHIKKING` in Awb 1:3 or `BEKENDMAKING` in 3:41.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub act_kinds: Option<Vec<ActKind>>,
+    /// The variants of a kind of act this article's text defines (schema
+    /// v0.10.0, RFC-062), such as `BELEIDSREGEL` in Awb 1:3.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub act_variants: Option<Vec<ActVariant>>,
+}
+
+/// A kind of act a rulework declares (schema v0.10.0, RFC-062).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ActKind {
+    /// The name of the kind, such as `BESCHIKKING`.
+    pub kind: String,
+    /// The fields every record of this kind carries; each is required.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fields: Option<Vec<ActField>>,
+}
+
+/// A field every record of a kind of act carries (schema v0.10.0, RFC-062).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ActField {
+    /// Name of the field.
+    pub name: String,
+    /// Value type of the field.
+    #[serde(rename = "type")]
+    pub field_type: ParameterType,
+}
+
+/// A variant of a kind of act a rulework declares (schema v0.10.0, RFC-062).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ActVariant {
+    /// The kind this is a variant of.
+    pub kind: String,
+    /// The name of the variant, such as `AANSLAG` (AWR article 11).
+    pub variant: String,
 }
 
 /// A reduction that plays a cell's chronicle forward (schema v0.8.14): the
