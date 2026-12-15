@@ -1,0 +1,75 @@
+---
+# Tier C: kinds of act and their variants, declared by the rulework that
+# defines them, and a procedure whose stages say which act each performs
+# (schema v0.10.0, RFC-062). The announcement takes its date from the clock
+# (`from_clock`), and so does the input of the stage that decides
+# (`from: clock`). A hook fires on the announcement of a decision of one
+# variant.
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
+$id: test_conformance_acts
+regulatory_layer: WET
+publication_date: '2026-12-15'
+valid_from: '2026-12-15'
+bwb_id: BWBR0099990
+name: Testwet handelingen
+url: https://example.invalid/acts
+procedure:
+  - id: beschikking
+    default: true
+    applies_to:
+      legal_character: BESCHIKKING
+    stages:
+      - name: AANVRAAG
+        act: AANVRAAG
+      - name: BEHANDELING
+        requires:
+          - name: behandeling_start
+            type: date
+      - name: BESLUIT
+        act: BESCHIKKING
+        requires:
+          - name: besluit_datum
+            type: date
+            from: clock
+      - name: BEKENDMAKING
+        act: BEKENDMAKING
+        from_clock:
+          - bekendmaking_datum
+articles:
+  - number: '1'
+    url: https://example.invalid/acts/1
+    text: >-
+      In deze wet wordt verstaan onder beschikking een besluit dat niet van
+      algemene strekking is, en onder aanvraag een verzoek om een besluit te nemen.
+    machine_readable:
+      act_kinds:
+        - kind: BESCHIKKING
+        - kind: AANVRAAG
+      act_variants:
+        - kind: BESCHIKKING
+          variant: TOEKENNING
+  - number: '2'
+    url: https://example.invalid/acts/2
+    text: Een besluit wordt bekendgemaakt door toezending aan de aanvrager.
+    machine_readable:
+      act_kinds:
+        - kind: BEKENDMAKING
+          fields:
+            - name: bekendmaking_datum
+              type: date
+  - number: '3'
+    url: https://example.invalid/acts/3
+    text: De bekendmaking van een toekenning vermeldt de termijn voor bezwaar.
+    machine_readable:
+      hooks:
+        - hook_point: post_actions
+          applies_to:
+            act: BEKENDMAKING
+            variant: TOEKENNING
+      execution:
+        output:
+          - name: termijn_vermeld
+            type: boolean
+        actions:
+          - output: termijn_vermeld
+            value: true

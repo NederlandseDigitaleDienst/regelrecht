@@ -92,6 +92,22 @@ mod tests {
             .expect("schema/latest points somewhere")
             .to_string_lossy()
             .to_string();
+        // Schema v0.10.0 lands in a stack of pull requests (RFC-062): the
+        // release first, the engine that runs it next, the writers last. Until
+        // that last one, the writers keep stamping v0.9.0, the version the
+        // engine runs. The pull request that moves the writers removes this
+        // pair, and the assertion below is exact again.
+        const WRITERS_TRAIL: Option<(&str, &str)> = Some(("v0.10.0", "v0.9.0"));
+        if let Some((pending, stamped)) = WRITERS_TRAIL
+            && latest == pending
+        {
+            assert_eq!(
+                CURRENT_SCHEMA_VERSION, stamped,
+                "schema/latest is {pending}, whose writers have not moved yet; \
+                 new files should be stamped {stamped}"
+            );
+            return;
+        }
         assert_eq!(
             CURRENT_SCHEMA_VERSION, latest,
             "schema/latest is {latest} but new files would be stamped \
