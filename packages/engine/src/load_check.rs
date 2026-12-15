@@ -2194,6 +2194,20 @@ impl std::fmt::Display for HookCouplingWarning {
 /// it.
 fn hook_applies_to(decl: &HookDeclaration, law: &ArticleBasedLaw, article: &Article) -> bool {
     let f = &decl.applies_to;
+    if f.act.is_some() {
+        // A hook on an act (RFC-062) fires on an act in the run of an
+        // article that produces something: its submission, or its decision
+        // and the acts of its procedure. Whether that procedure performs the
+        // act, and what a submission requests, the corpus says.
+        return crate::resolver::names_or_absent(f.basis.as_deref(), &law.id, &article.number)
+            && (article.get_submission().is_some()
+                || article.get_decision().is_some_and(|d| {
+                    f.legal_character
+                        .as_deref()
+                        .is_none_or(|lc| d.legal_character() == Some(lc))
+                        && f.variant.as_deref().is_none_or(|v| d.variant() == Some(v))
+                }));
+    }
     match (&f.legal_character, &f.submission) {
         (Some(lc), None) => article.get_decision().is_some_and(|d| {
             d.legal_character() == Some(lc.as_str())
@@ -2242,8 +2256,9 @@ fn offered_by_host(article: &Article, with_outputs: bool) -> Vec<&str> {
 fn hook_target(decl: &HookDeclaration) -> String {
     let f = &decl.applies_to;
     let on = f
-        .legal_character
+        .act
         .as_deref()
+        .or(f.legal_character.as_deref())
         .or(f.submission.as_deref())
         .unwrap_or("?");
     format!("{} on {on}", decl.hook_point.as_str())
