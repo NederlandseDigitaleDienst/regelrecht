@@ -43,7 +43,9 @@ use crate::engine::{
     Unanswered,
 };
 use crate::error::{EngineError, Result};
-use crate::hook_act::{ActPerformed, Concerns, DecisionKind, PerformedBy, named_stage_act};
+use crate::hook_act::{
+    ActPerformed, Concerns, DecisionKind, PerformedBy, named_stage_act, stage_act,
+};
 use crate::operations::ValueResolver;
 use crate::priority;
 use crate::resolver::{
@@ -144,7 +146,7 @@ struct ResolutionContext<'a> {
     projection_state: Option<(String, Value)>,
     /// The article executed at one stage of its procedure (RFC-008), as
     /// `(law_id, article_number)`, set by [`LawExecutionService::execute_stage`]
-    /// and [`LawExecutionService::execute_stage_at`]. Only for that article do
+    /// and [`LawExecutionService::execute_stage_in`]. Only for that article do
     /// the hooks on its submission wait for their own stage (RFC-045); an
     /// article run outside a procedure fires them on every run (RFC-045).
     staged_article: Option<(String, String)>,
@@ -243,24 +245,40 @@ struct Bound {
     unanswered: Option<Unanswered>,
 }
 
-/// The outputs `article` computes at stage `stage` of its procedure
-/// (RFC-045). For an article that produces several things, such as an
-/// application and the decision on it: those of the submission whose kind
-/// names the stage, and at every other stage those of the decision with
-/// the data derived for it, the outputs it lists under `derived` (RFC-045 §1). `None`,
-/// every output, for an article that produces one thing.
-fn outputs_at_stage<'a>(article: &'a Article, stage: &str) -> Option<Vec<&'a str>> {
+/// The outputs `article` computes at a stage of its procedure that performs
+/// an act of kind `act` (RFC-045, RFC-062). For an article that produces
+/// several things, such as an application and the decision on it: those of
+/// the submission whose kind is the act, and at every other stage those of
+/// the decision with the data derived for it, the outputs it lists under
+/// `derived` (RFC-045 §1). `None`, every output, for an article that produces
+/// one thing.
+fn outputs_at_stage<'a>(article: &'a Article, act: &str) -> Option<Vec<&'a str>> {
     if !article.produces_list() {
         return None;
     }
     let produced = article.get_produced();
-    if let Some(submission) = produced.iter().find(|p| p.submission_kind() == Some(stage)) {
+    if let Some(submission) = produced.iter().find(|p| p.submission_kind() == Some(act)) {
         return Some(article.outputs_of(*submission));
     }
     let decision = article.get_decision()?;
     let mut outputs = article.outputs_of(decision);
     outputs.extend(article.derived_outputs());
     Some(outputs)
+}
+
+/// The act `stage` of `procedure` performs for `article` ([`stage_act`]),
+/// and an empty kind, which names no item, at a stage that performs none.
+fn act_of_stage<'a>(
+    procedure: &'a ProcedureDefinition,
+    stage: &'a Stage,
+    article: &'a Article,
+) -> &'a str {
+    stage_act(
+        procedure,
+        stage,
+        DecisionKind::of(article).map(|d| d.legal_character),
+    )
+    .unwrap_or_default()
 }
 
 /// The inputs `stage` requires that neither the caller nor an earlier stage
@@ -2308,13 +2326,13 @@ pub struct Submission {
     /// When the establishing article follows a procedure (RFC-008): the stage
     /// at which the hooks on the submission fire, named after its kind, such
     /// as the Awb stage AANVRAAG (RFC-045). Execute that stage with
-    /// [`LawExecutionService::execute_stage_at`] to run them. `None` outside a
+    /// [`LawExecutionService::execute_act`] to run them. `None` outside a
     /// procedure: every run of the article fires them.
     pub stage: Option<String>,
 }
 
 /// One stage of the procedure a decision article follows (RFC-008), as
-/// [`LawExecutionService::execute_stage_at`] runs it: what the stage requires
+/// [`LawExecutionService::execute_stage_in`] runs it: what the stage requires
 /// to be entered, and the articles that take part. A runtime that takes the
 /// decision reads here what it must supply (RFC-045).
 #[derive(Debug, Clone, PartialEq)]
@@ -3141,7 +3159,7 @@ impl LawExecutionService {
                     .stages
                     .iter()
                     .find(|s| s.name == stage)
-                    .and_then(|s| s.act.as_deref())
+                    .and_then(|s| stage_act(procedure, s, own))
                     .map(|act| (act, PerformedBy::Stage)),
             ),
             None => acts.extend(
@@ -3256,20 +3274,26 @@ impl LawExecutionService {
         else {
             return Ok(None);
         };
-        // In a procedure the hooks wait for the stage named after the kind;
-        // a procedure without that stage would never fire them.
+        // In a procedure the hooks wait for the stage that performs the
+        // submission (RFC-062); a procedure without one would never fire them.
+        let decision = DecisionKind::of(article).map(|d| d.legal_character);
         let stage = match self.procedure_of(law_id, article, ref_date)? {
             None => None,
-            Some(procedure) if procedure.stages.iter().any(|s| s.name == kind) => {
-                Some(kind.clone())
-            }
-            Some(procedure) => {
-                return Err(EngineError::InvalidOperation(format!(
-                    "{law_id} article {article_number} establishes an {kind} and follows \
-                     procedure '{}', which has no stage {kind} for the hooks on it to fire at",
-                    procedure.id
-                )));
-            }
+            Some(procedure) => match procedure
+                .stages
+                .iter()
+                .find(|s| stage_act(procedure, s, decision) == Some(kind.as_str()))
+            {
+                Some(stage) => Some(stage.name.clone()),
+                None => {
+                    return Err(EngineError::InvalidOperation(format!(
+                        "{law_id} article {article_number} establishes an {kind} and follows \
+                         procedure '{}', which has no stage that performs an {kind} for the \
+                         hooks on it to fire at",
+                        procedure.id
+                    )));
+                }
+            },
         };
         let performed = [ActPerformed {
             act: &kind,
@@ -3292,7 +3316,7 @@ impl LawExecutionService {
     /// `stage_name` of its procedure involves, in the version in force on
     /// `calculation_date`: what the stage requires, the article, and the
     /// hooks that fire on it at that stage. What
-    /// [`Self::execute_stage_at`] runs, before running it.
+    /// [`Self::execute_stage_in`] runs, before running it.
     ///
     /// Fails when the article follows no procedure or its procedure has no
     /// such stage.
@@ -3390,71 +3414,124 @@ impl LawExecutionService {
         Ok(terms)
     }
 
-    /// Execute one stage of the procedure that article `article_number` of
-    /// `law_id` follows, in the version in force on `calculation_date`, on a
-    /// fresh state (RFC-008, RFC-045): the article, with the hooks that fire
-    /// at that stage, and nothing carried over from an earlier stage.
+    /// Execute the stage of the procedure that article `article_number` of
+    /// `law_id` follows that performs an act of kind `act` (RFC-062), in the
+    /// version in force on `calculation_date`, on a fresh state: the article,
+    /// with the hooks that fire on that act, and nothing carried over from
+    /// an earlier stage. A caller names the act, never the stage: stage names
+    /// are private to the procedure.
     ///
     /// Where [`Self::execute_stage`] walks the procedure and carries what each
-    /// stage produced into the next, this runs exactly the stage named. It is
-    /// for a caller that keeps its own record of each step, such as a cell
-    /// that records an application at the stage AANVRAAG and later takes the
-    /// decision at the stage BESLUIT.
+    /// stage produced into the next, this runs exactly the stage that
+    /// performs the act. It is for a caller that keeps its own record of each
+    /// step, such as a cell that records an application and later takes the
+    /// decision on it.
     ///
     /// `outputs` are the outputs of the article to compute, as for
     /// [`Self::evaluate_law`], and an empty list none, so only the hooks run.
     /// `None` computes what the stage is about: every output, or for an
     /// article that produces several things the outputs of the submission
-    /// the stage is named after, and at any other stage those of the
-    /// decision (RFC-045). Fails when the article follows no
-    /// procedure, its procedure has no stage `stage_name`, or a value the
-    /// stage requires is not among `parameters`.
-    pub fn execute_stage_at(
+    /// the act is, and for any other act those of the decision (RFC-045).
+    ///
+    /// # Errors
+    ///
+    /// When the article follows no procedure, no stage of it performs the
+    /// act, a value the stage requires is not among `parameters`, or the
+    /// execution fails.
+    pub fn execute_act(
         &self,
         law_id: &str,
         article_number: &str,
-        stage_name: &str,
+        act: &str,
         outputs: Option<&[&str]>,
         parameters: BTreeMap<String, Value>,
         calculation_date: &str,
     ) -> Result<ArticleResult> {
-        self.execute_stage_at_with_findings(
+        self.execute_act_in(
             law_id,
             article_number,
-            stage_name,
+            act,
             outputs,
             parameters,
-            BTreeMap::new(),
+            Call::default(),
             calculation_date,
         )
     }
 
-    /// [`Self::execute_stage_at`] with `findings`, as for
-    /// [`Self::evaluate_law_with_findings`] (RFC-045 §5).
+    /// [`Self::execute_act`] with what `call` gives, as for
+    /// [`Self::evaluate_law_in`].
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::execute_act`].
     #[allow(clippy::too_many_arguments)]
-    pub fn execute_stage_at_with_findings(
+    pub fn execute_act_in<'a>(
         &self,
         law_id: &str,
         article_number: &str,
-        stage_name: &str,
+        act: &str,
         outputs: Option<&[&str]>,
         parameters: BTreeMap<String, Value>,
-        findings: BTreeMap<String, Value>,
-        calculation_date: &str,
+        call: Call<'a>,
+        calculation_date: &'a str,
     ) -> Result<ArticleResult> {
+        let stage = self.stage_performing(law_id, article_number, act, calculation_date)?;
         self.execute_stage_in(
             law_id,
             article_number,
-            stage_name,
+            &stage,
             outputs,
             parameters,
-            Call::with_findings(findings),
+            call,
             calculation_date,
         )
     }
 
-    /// [`Self::execute_stage_at`] with what `call` gives, as for
-    /// [`Self::evaluate_law_in`].
+    /// The name of the stage of the procedure article `article_number` of
+    /// `law_id` follows that performs an act of kind `act`, in the version in
+    /// force on `calculation_date`: the first, in the order of the stages.
+    ///
+    /// # Errors
+    ///
+    /// When the article follows no procedure, or no stage of it performs the
+    /// act.
+    pub fn stage_performing(
+        &self,
+        law_id: &str,
+        article_number: &str,
+        act: &str,
+        calculation_date: &str,
+    ) -> Result<String> {
+        let (_, article) = self.article_in_force(law_id, article_number, calculation_date)?;
+        let ref_date = Some(parse_calculation_date(calculation_date)?);
+        let procedure = self
+            .procedure_of(law_id, article, ref_date)?
+            .ok_or_else(|| {
+                EngineError::InvalidOperation(format!(
+                    "{law_id} article {article_number} follows no procedure, so no stage \
+                     performs an act of kind {act}"
+                ))
+            })?;
+        let decision = DecisionKind::of(article).map(|d| d.legal_character);
+        procedure
+            .stages
+            .iter()
+            .find(|stage| stage_act(procedure, stage, decision) == Some(act))
+            .map(|stage| stage.name.clone())
+            .ok_or_else(|| {
+                EngineError::InvalidOperation(format!(
+                    "no stage of procedure '{}' performs an act of kind {act}",
+                    procedure.id
+                ))
+            })
+    }
+
+    /// Execute stage `stage_name` of the procedure article `article_number`
+    /// of `law_id` follows, as [`Self::execute_act_in`] executes the stage
+    /// that performs an act. For a caller that steps through the stages of
+    /// the procedure, such as a cell that runs the stages of a decision: it
+    /// passes only names it read from the procedure
+    /// ([`Self::procedure_of`]). Anyone else names the act.
     #[allow(clippy::too_many_arguments)]
     pub fn execute_stage_in<'a>(
         &self,
@@ -3489,7 +3566,7 @@ impl LawExecutionService {
         res_ctx.take_call(call);
         let outputs = outputs
             .map(<[&str]>::to_vec)
-            .or_else(|| outputs_at_stage(article, &stage.name));
+            .or_else(|| outputs_at_stage(article, act_of_stage(procedure, stage, article)));
         let mut result = self.evaluate_article_with_service(
             article,
             law,
@@ -3761,7 +3838,7 @@ impl LawExecutionService {
         // A stage accumulates the outputs it computes for the stages after
         // it: every output, or for an article that produces several things
         // those of the thing this stage is about (RFC-045).
-        let stage_outputs = outputs_at_stage(article, &stage.name);
+        let stage_outputs = outputs_at_stage(article, act_of_stage(procedure, stage, article));
 
         // Execute the article with stage-aware hook firing.
         let result = self.evaluate_article_with_service(
@@ -7393,7 +7470,7 @@ impl LawExecutionService {
             res_ctx.visited.insert(key.clone());
         }
         // The article runs at one stage of its procedure, as when a cell
-        // takes the decision (`execute_stage_at`): the hooks on its
+        // takes the decision (`execute_act`): the hooks on its
         // submission wait for the stage named after it (RFC-045).
         let outer_staged = res_ctx
             .staged_article
@@ -16060,7 +16137,14 @@ articles:
 
         // The stage BESLUIT alone does not meet the hook.
         let besluit_only = service
-            .execute_stage_at("wet_beschikking", "1", "BESLUIT", None, ontvangen(), date)
+            .execute_act(
+                "wet_beschikking",
+                "1",
+                "TEST_BESCHIKKING",
+                None,
+                ontvangen(),
+                date,
+            )
             .unwrap();
         assert_eq!(hook_note(&besluit_only), 0);
 
@@ -16479,7 +16563,7 @@ articles:
         };
 
         let at_aanvraag = service
-            .execute_stage_at(
+            .execute_act(
                 "wet_aanvraag",
                 "1",
                 "AANVRAAG",
@@ -16495,10 +16579,10 @@ articles:
         );
 
         let at_besluit = service
-            .execute_stage_at(
+            .execute_act(
                 "wet_aanvraag",
                 "1",
-                "BESLUIT",
+                "TEST_BESCHIKKING",
                 Some(&["bedrag"]),
                 BTreeMap::new(),
                 "2025-06-01",
