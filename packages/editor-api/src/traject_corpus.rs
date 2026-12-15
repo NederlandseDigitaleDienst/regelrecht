@@ -247,8 +247,15 @@ pub struct TrajectCorpus {
     /// is worth rebuilding now that a request *does* carry a token: a
     /// failure scanned *without* one may succeed with it; a failure
     /// scanned *with* one waits for the TTL instead of re-scanning on
-    /// every request.
+    /// every request. A scan that *succeeded* without one shows the source
+    /// to be readable anonymously, which
+    /// [`TrajectCorpus::index_refresh_needs_user_token`] relies on.
     own_index_scanned_with_user_token: bool,
+    /// Whether the writable-own source can only be reached with a member's
+    /// GitHub token, as [`backend_needs_user_token`] answered when the
+    /// backends were built. Fixed for the life of those backends, which a
+    /// refresh carries over, so it is asked once and not per request.
+    own_source_needs_user_token: bool,
 }
 
 /// One scenario file in a law's cached listing: the filename plus the law
@@ -1475,7 +1482,7 @@ impl TrajectCorpus {
     ///
     /// `token` is the acting user's GitHub token, used when the writable-own
     /// source has no server-side credential of its own (the private-repo
-    /// traject route — see [`Self::changed_diff_needs_user_token`]). The
+    /// traject route — see [`backend_needs_user_token`]). The
     /// *diff* is not user-specific: every member sees the same branch-vs-base
     /// set, so the cache stays per traject. An **empty result caused by the
     /// absence of a usable token** is user-specific though, so that one is
@@ -1501,12 +1508,7 @@ impl TrajectCorpus {
             Some(cached) => Some(cached.law_ids.clone()),
         };
 
-        // Deliberately *after* the fresh-cache return: this takes the backend
-        // mutex (to probe `supports_token_override`), and that same lock is
-        // contended by the law-body reads. The sidebar asks for this diff on
-        // every library load, so the overwhelmingly common case is the hit
-        // above — which has no need for the answer.
-        let needs_user_token = self.changed_diff_needs_user_token().await;
+        let needs_user_token = self.own_source_needs_user_token;
 
         if let Some(stale_ids) = stale {
             self.start_changed_refresh(needs_user_token, token);
@@ -1605,34 +1607,38 @@ impl TrajectCorpus {
         });
     }
 
-    /// Whether computing the branch-vs-base diff depends on the *caller's*
-    /// GitHub token — i.e. the writable-own backend authenticates per call
-    /// and has no credential at rest.
+    /// Whether a refresh of the index snapshot needs a member's GitHub
+    /// token, so that a request without one must not start it: that scan
+    /// would be anonymous, fail on a private repository and spend the
+    /// anonymous rate limit the whole editor shares.
     ///
-    /// This deliberately stops at the *capability* probe and does NOT mirror
-    /// `TrajectCredentials::for_read` all the way down: that path additionally
-    /// consults `write_requires_user_token` (config + the `github.user_oauth`
-    /// flag) and hands back `None` when the user-token mode is off. Answering
-    /// that question here would mean a DB round-trip on a hot path, and it
-    /// would buy nothing: this predicate only ever guards *caching and
-    /// background-refresh* decisions, and a token-less backend
-    /// (`is_writable() == self.token.is_some()`) short-circuits the diff to an
-    /// empty list without touching GitHub anyway. With the user-token mode off
-    /// the effect is therefore a cheap empty recompute per request rather than
-    /// a shared cache entry — never a wrong answer.
+    /// `false` when the writable-own source does not depend on a member's
+    /// token at all ([`backend_needs_user_token`]). When it does,
+    /// what this snapshot's own scan showed decides:
     ///
-    /// `false` for everything else: a backend with a service token, a local
-    /// backend, or a missing backend all produce a token-independent result
-    /// that is safe to share across members and to recompute in the
-    /// background.
-    async fn changed_diff_needs_user_token(&self) -> bool {
-        let Some(entry) = self.corpus.backends.get(&self.writable_own_source_id) else {
-            return false;
-        };
-        if entry.writable {
+    /// - scanned with a member's token: `true`. That scan says nothing
+    ///   about anonymous access;
+    /// - scanned without one and listed: `false`, the repository is
+    ///   readable anonymously (a public one);
+    /// - scanned without one and refused for lack of access
+    ///   ([`is_access_refusal`]): `true`, the same scan would be refused
+    ///   again;
+    /// - scanned without one and failed some other way (a 5xx, a timeout,
+    ///   a rate limit): `false`, so requests without a token retry it once
+    ///   per TTL.
+    ///
+    /// The second and last case matter with the user-token mode off, where
+    /// no request ever carries a token and the index of such a traject
+    /// would otherwise never refresh, or never recover from one failed
+    /// scan. A refresh records how *it* scanned ([`next_snapshot`]), so an
+    /// anonymous refresh keeps the permission and a refresh with a member's
+    /// token withdraws it.
+    fn index_refresh_needs_user_token(&self) -> bool {
+        if !self.own_source_needs_user_token {
             return false;
         }
-        entry.backend.lock().await.supports_token_override()
+        self.own_index_scanned_with_user_token
+            || self.own_index_error().is_some_and(is_access_refusal)
     }
 
     /// The background leg of [`changed_law_ids`]'s stale-while-revalidate:
@@ -1817,6 +1823,16 @@ impl TrajectCorpusCache {
     /// instead of erroring reads (same degrade-to-stale stance as
     /// [`TrajectCorpus::changed_law_ids`]).
     ///
+    /// A request without a token starts no refresh when the writable-own
+    /// source can only be scanned with a member's token (see
+    /// [`TrajectCorpus::index_refresh_needs_user_token`], which exempts a
+    /// repository the last scan read anonymously). Such a request is served
+    /// the stale snapshot, which is left as it is and *not* re-armed, so a
+    /// request that carries a token refreshes at once. No such request is
+    /// promised: while only token-less requests arrive (every active member
+    /// unlinked, or only handlers that pass no token) the snapshot stays
+    /// stale without bound.
+    ///
     /// `own_scan_token` is the acting user's linked GitHub token, used
     /// **transiently** as a fallback for the index scan of the traject's
     /// writable-own source when the server has no token for it (the scan
@@ -1879,8 +1895,12 @@ impl TrajectCorpusCache {
                     // else — including the winner — serves stale rather than
                     // queueing up behind a network round-trip. The refresh
                     // borrows this request's scan token (owned copy for the
-                    // spawned task; dropped with it).
-                    if let Ok(guard) = slot.build_lock.clone().try_lock_owned() {
+                    // spawned task; dropped with it). Without a token there
+                    // is no refresh at all when the scan would need one.
+                    let may_refresh =
+                        own_scan_token.is_some() || !stale.index_refresh_needs_user_token();
+                    if may_refresh && let Ok(guard) = Arc::clone(&slot.build_lock).try_lock_owned()
+                    {
                         spawn_background_refresh(
                             guard,
                             slot.clone(),
@@ -2145,6 +2165,8 @@ async fn build_traject_corpus(
         ),
     );
     let backends = backends?;
+    let own_source_needs_user_token =
+        backend_needs_user_token(&backends, &writable_own_source_id).await;
     // The backend check creates a traject branch that is still missing (a
     // traject from before branches were cut when it was created). Listed at
     // the same time, the own repo may have been asked for before the branch
@@ -2194,7 +2216,72 @@ async fn build_traject_corpus(
         // Only the *fact* that a user token was available; the token
         // itself dies with this call.
         own_index_scanned_with_user_token: own_scan_token.is_some(),
+        own_source_needs_user_token,
     }))
+}
+
+/// Whether `scan_error`, the text of a failed index scan, says that GitHub
+/// refused access to the repository: a 404 (what it answers an anonymous
+/// request for a private repository) or a 401. Anything else (a 5xx, a
+/// transport failure, a truncated listing) may pass by itself.
+///
+/// A 403 counts as passing too. GitHub tells a rate limit from a refusal
+/// in response headers, which the text does not carry, and an anonymous
+/// request for a private repository gets a 404, so a 403 on that scan is
+/// in practice a rate limit. Taking a real refusal for one costs a failed
+/// scan per TTL; taking a rate limit for a refusal would stop the index
+/// from ever refreshing.
+///
+/// A failed scan reaches this crate as text only
+/// ([`regelrecht_corpus::SourceIndexFailure`]), so the status is read back
+/// out of it by the crate that wrote it
+/// ([`regelrecht_github::GithubError::api_status_in`]).
+fn is_access_refusal(scan_error: &str) -> bool {
+    matches!(
+        regelrecht_github::GithubError::api_status_in(scan_error),
+        Some(401 | 404)
+    )
+}
+
+/// Whether reaching the source `own_source_id` depends on the *caller's*
+/// GitHub token — i.e. its backend authenticates per call and has no
+/// credential at rest. Asked once per build and kept on the snapshot
+/// (`TrajectCorpus::own_source_needs_user_token`). Both background
+/// refreshes consult it before they start without a token: the
+/// branch-vs-base diff ([`TrajectCorpus::changed_law_ids`]) and the index
+/// snapshot ([`TrajectCorpusCache::get_or_build`]). The backend's token and
+/// the index scan's token come from the same resolver (see
+/// [`init_traject_backends`]), so a backend without a credential at rest is
+/// also a source the scan can only list anonymously.
+///
+/// This deliberately stops at the *capability* probe and does NOT mirror
+/// `TrajectCredentials::for_read` all the way down: that path additionally
+/// consults `write_requires_user_token` (config + the `github.user_oauth`
+/// flag) and hands back `None` when the user-token mode is off. Answering
+/// that question would mean a DB round-trip, and it would buy nothing: this
+/// predicate only ever guards *caching and background-refresh* decisions,
+/// and a token-less backend (`is_writable() == self.token.is_some()`)
+/// short-circuits the diff to an empty list without touching GitHub anyway.
+/// With the user-token mode off the effect is therefore a cheap empty
+/// recompute per request rather than a shared cache entry — never a wrong
+/// answer. For the index snapshot, see
+/// [`TrajectCorpus::index_refresh_needs_user_token`].
+///
+/// `false` for everything else: a backend with a service token, a local
+/// backend, or a missing backend all produce a token-independent result
+/// that is safe to share across members and to recompute in the
+/// background.
+async fn backend_needs_user_token(
+    backends: &HashMap<String, BackendEntry>,
+    own_source_id: &str,
+) -> bool {
+    let Some(entry) = backends.get(own_source_id) else {
+        return false;
+    };
+    if entry.writable {
+        return false;
+    }
+    entry.backend.lock().await.supports_token_override()
 }
 
 /// Build a backend per traject source, scoped to a traject-specific clone
@@ -2495,14 +2582,18 @@ async fn refresh_traject_corpus(
     // touch the overlay either.
     reconcile_overlay(old, &source_map).await;
 
-    Ok(next_snapshot(old, source_map).await)
+    Ok(next_snapshot(old, source_map, own_scan_token.is_some()).await)
 }
 
 /// Assemble the next-snapshot [`TrajectCorpus`] over `source_map`,
 /// carrying over everything [`refresh_traject_corpus`] documents.
 /// Factored out of the refresh so tests can drive the carry-over
 /// semantics with a hand-built source map (no registry enumeration).
-async fn next_snapshot(old: &Arc<TrajectCorpus>, source_map: SourceMap) -> Arc<TrajectCorpus> {
+async fn next_snapshot(
+    old: &Arc<TrajectCorpus>,
+    source_map: SourceMap,
+    scanned_with_user_token: bool,
+) -> Arc<TrajectCorpus> {
     // Carry the previous implements index (even one this snapshot itself
     // inherited and never rebuilt) so implementor lookups keep being
     // served during the post-refresh rebuild.
@@ -2539,11 +2630,14 @@ async fn next_snapshot(old: &Arc<TrajectCorpus>, source_map: SourceMap) -> Arc<T
         scenario_list_cache: RwLock::new(BoundedCache::default()),
         sidecar_write_gen: AtomicU64::new(0),
         scenario_list_write_gen: AtomicU64::new(0),
-        // A refresh only lands when every source enumerated, so this
-        // snapshot has no own-index failure the flag could qualify;
-        // carrying the old value keeps the field truthful about how the
-        // *last* failed scan (if the caller re-arms `old`) was attempted.
-        own_index_scanned_with_user_token: old.own_index_scanned_with_user_token,
+        // How the scan behind *this* snapshot was attempted. A refresh
+        // only lands when every source enumerated, so there is no own-index
+        // failure for the heal path to read the flag against; what it
+        // decides here is whether the next refresh may run without a token
+        // (`index_refresh_needs_user_token`).
+        own_index_scanned_with_user_token: scanned_with_user_token,
+        // The backends are carried over, and so is what they answered.
+        own_source_needs_user_token: old.own_source_needs_user_token,
     })
 }
 
@@ -2913,6 +3007,17 @@ mod tests {
         source_map: SourceMap,
         backends: HashMap<String, BackendEntry>,
     ) -> TrajectCorpus {
+        test_corpus_with_token_need(source_map, backends, false)
+    }
+
+    /// [`test_corpus`] with the answer to whether the own source can only
+    /// be reached with a member's token, which a build asks
+    /// [`backend_needs_user_token`].
+    fn test_corpus_with_token_need(
+        source_map: SourceMap,
+        backends: HashMap<String, BackendEntry>,
+        own_source_needs_user_token: bool,
+    ) -> TrajectCorpus {
         TrajectCorpus {
             corpus: CorpusState {
                 registry: CorpusRegistry::empty(),
@@ -2942,6 +3047,7 @@ mod tests {
             sidecar_write_gen: AtomicU64::new(0),
             scenario_list_write_gen: AtomicU64::new(0),
             own_index_scanned_with_user_token: false,
+            own_source_needs_user_token,
         }
     }
 
@@ -3716,7 +3822,7 @@ articles:
         assert!(!old.consumers_of("wet_bron").await.complete);
 
         stub.index_without_bindings.store(false, Ordering::SeqCst);
-        let refreshed = next_snapshot(&old, bulk_binding_map(n)).await;
+        let refreshed = next_snapshot(&old, bulk_binding_map(n), false).await;
         let consumers = refreshed.consumers_of("wet_bron").await;
         assert!(consumers.complete);
         assert_eq!(consumers.consumers.len(), 2 * n);
@@ -3831,6 +3937,7 @@ articles:
                 writable,
             },
         )]);
+        let own_source_needs_user_token = backend_needs_user_token(&backends, "own").await;
         Arc::new(TrajectCorpus {
             corpus: CorpusState {
                 registry,
@@ -3860,6 +3967,7 @@ articles:
             sidecar_write_gen: AtomicU64::new(0),
             scenario_list_write_gen: AtomicU64::new(0),
             own_index_scanned_with_user_token: false,
+            own_source_needs_user_token,
         })
     }
 
@@ -4002,7 +4110,7 @@ articles:
             Some(&git_blob_sha("$id: wet_a\n")),
         );
         metadata_entry_with_sha(&mut map, "wet_b", "seed", Some("sha-of-a-newer-wet-b"));
-        let refreshed = next_snapshot(&old, map).await;
+        let refreshed = next_snapshot(&old, map, false).await;
 
         refreshed.law_yaml("wet_a").await.unwrap();
         assert_eq!(
@@ -4025,7 +4133,7 @@ articles:
 
         let mut map = SourceMap::new("2026-06-01".to_string());
         metadata_entry_with_sha(&mut map, "wet_a", "seed", None);
-        let refreshed = next_snapshot(&old, map).await;
+        let refreshed = next_snapshot(&old, map, false).await;
 
         refreshed.law_yaml("wet_a").await.unwrap();
         assert_eq!(reads.load(Ordering::SeqCst), 2);
@@ -4051,7 +4159,7 @@ articles:
         // listing's sha would be carried as if it were that content.
         let mut map = SourceMap::new("2026-06-01".to_string());
         metadata_entry_with_sha(&mut map, "wet_a", "seed", Some(&stale_sha));
-        let refreshed = next_snapshot(&old, map).await;
+        let refreshed = next_snapshot(&old, map, false).await;
 
         refreshed.law_yaml("wet_a").await.unwrap();
         assert_eq!(reads.load(Ordering::SeqCst), 2);
@@ -4116,7 +4224,7 @@ articles:
             "seed",
             Some(&git_blob_sha("$id: wet_a\n")),
         );
-        let refreshed = next_snapshot(&old, map).await;
+        let refreshed = next_snapshot(&old, map, false).await;
         // The overlay entry goes (as when another replica's save
         // supersedes it); the read behind it must go to the branch.
         refreshed.overlay.write().await.remove("wet_a");
@@ -4247,7 +4355,7 @@ articles:
         let mut same_map = SourceMap::new("2026-06-01");
         metadata_entry(&mut same_map, "regeling_a", "seed");
         metadata_entry(&mut same_map, "wet_hoger", "seed");
-        let refreshed = next_snapshot(&old, same_map).await;
+        let refreshed = next_snapshot(&old, same_map, false).await;
         assert_eq!(
             refreshed.implementors_of("wet_hoger").await.implementors,
             vec!["regeling_a".to_string()]
@@ -4268,7 +4376,7 @@ articles:
             Some("sha-regeling_a-v2"),
         );
         metadata_entry(&mut changed_map, "wet_hoger", "seed");
-        let refreshed2 = next_snapshot(&refreshed, changed_map).await;
+        let refreshed2 = next_snapshot(&refreshed, changed_map, false).await;
         assert_eq!(
             refreshed2.implementors_of("wet_hoger").await.implementors,
             vec!["regeling_a".to_string()]
@@ -4427,6 +4535,423 @@ articles:
         assert_eq!(slot.refresh_failures.load(Ordering::SeqCst), 1);
     }
 
+    const OWN_REPO_OWNER: &str = "example-org";
+    const OWN_REPO_NAME: &str = "example-traject-repo";
+    const OWN_REPO_BRANCH: &str = "traject-voorbeeld";
+
+    /// A snapshot whose writable-own source is a GitHub repository played
+    /// by `server`, scanned with a member's token. With `server_token` the
+    /// server resolves that token for the source and the backend holds a
+    /// credential at rest; without it the source can only be reached with
+    /// a member's token. Either way the backend is one that accepts a
+    /// token per call, as the GitHub backend does.
+    async fn github_own_corpus(
+        server: &wiremock::MockServer,
+        server_token: Option<&str>,
+    ) -> TrajectCorpus {
+        let source = Source {
+            id: "own".to_string(),
+            name: "Own".to_string(),
+            source_type: SourceType::GitHub {
+                github: GitHubSource {
+                    owner: OWN_REPO_OWNER.to_string(),
+                    repo: OWN_REPO_NAME.to_string(),
+                    branch: OWN_REPO_BRANCH.to_string(),
+                    path: None,
+                    git_ref: None,
+                },
+            },
+            scopes: vec![],
+            priority: 0,
+            auth_ref: None,
+            strict_auth: true,
+            enriched: None,
+            load_all: false,
+            library_only: false,
+        };
+        let token_variable = regelrecht_corpus::auth::token_env_name(&source.id);
+        let server_token_value = server_token.map(str::to_string);
+        let github = GithubSettings::new(Some(&server.uri()), None, move |key| {
+            (key == token_variable)
+                .then(|| server_token_value.clone())
+                .flatten()
+        });
+        let own_backend = BackendEntry {
+            backend: Arc::new(Mutex::new(Box::new(TokenGatedBackend {
+                files: HashMap::new(),
+                required_token: server_token.is_none().then(|| "user-token".to_string()),
+                compare_fails: false,
+                compare_calls: Arc::new(AtomicUsize::new(0)),
+                compare_hold: None,
+            }) as Box<dyn RepoBackend>)),
+            // What `GitHubApiBackend::is_writable` reports: a token at rest.
+            writable: server_token.is_some(),
+        };
+
+        let mut map = SourceMap::new("2026-06-01");
+        metadata_entry(&mut map, "wet_oud", "own");
+        let backends = HashMap::from([("own".to_string(), own_backend)]);
+        let needs_user_token = backend_needs_user_token(&backends, "own").await;
+        let mut corpus = test_corpus_with_token_need(map, backends, needs_user_token);
+        corpus.corpus.registry = CorpusRegistry::from_sources(vec![source]);
+        corpus.corpus.github = github;
+        corpus.own_index_scanned_with_user_token = true;
+        corpus
+    }
+
+    /// The tree of the own repository, served only to a request that
+    /// carries `token`. Any other request gets wiremock's 404, which is
+    /// what GitHub answers for a private repository.
+    async fn mount_own_tree_for(server: &wiremock::MockServer, token: &str) {
+        wiremock::Mock::given(wiremock::matchers::method("GET"))
+            .and(wiremock::matchers::path(format!(
+                "/repos/{OWN_REPO_OWNER}/{OWN_REPO_NAME}/git/trees/{OWN_REPO_BRANCH}"
+            )))
+            .and(wiremock::matchers::header(
+                "authorization",
+                format!("Bearer {token}"),
+            ))
+            .respond_with(
+                wiremock::ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                    "sha": "tree-sha",
+                    "truncated": false,
+                    "tree": [
+                        {
+                            "path": "wet/wet_nieuw/2025-01-01.yaml",
+                            "type": "blob",
+                            "sha": "blob-nieuw",
+                        },
+                    ],
+                })),
+            )
+            .mount(server)
+            .await;
+    }
+
+    /// The tree of the own repository as a public repository serves it:
+    /// to anyone, token or not.
+    async fn mount_public_own_tree(server: &wiremock::MockServer) {
+        wiremock::Mock::given(wiremock::matchers::method("GET"))
+            .and(wiremock::matchers::path(format!(
+                "/repos/{OWN_REPO_OWNER}/{OWN_REPO_NAME}/git/trees/{OWN_REPO_BRANCH}"
+            )))
+            .respond_with(
+                wiremock::ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                    "sha": "tree-sha",
+                    "truncated": false,
+                    "tree": [
+                        {
+                            "path": "wet/wet_nieuw/2025-01-01.yaml",
+                            "type": "blob",
+                            "sha": "blob-nieuw",
+                        },
+                    ],
+                })),
+            )
+            .mount(server)
+            .await;
+    }
+
+    /// A cache holding `corpus` as an expired snapshot for a traject.
+    async fn cache_with_expired_snapshot(
+        corpus: Arc<TrajectCorpus>,
+    ) -> (TrajectCorpusCache, Arc<TrajectSlot>, Uuid, Instant) {
+        let traject_id = Uuid::new_v4();
+        let expired = Instant::now() - Duration::from_secs(3600);
+        let slot = Arc::new(TrajectSlot::default());
+        *slot.state.write().await = Some(CachedCorpus {
+            corpus,
+            built_at: expired,
+        });
+        let cache = TrajectCorpusCache::new();
+        cache
+            .cells
+            .write()
+            .await
+            .insert(traject_id, Arc::clone(&slot));
+        (cache, slot, traject_id, expired)
+    }
+
+    /// The snapshot the slot holds and when it was built.
+    async fn cached_snapshot(slot: &TrajectSlot) -> (Arc<TrajectCorpus>, Instant) {
+        slot.state
+            .read()
+            .await
+            .as_ref()
+            .map(|cached| (Arc::clone(&cached.corpus), cached.built_at))
+            .unwrap()
+    }
+
+    /// A pool that never connects: `get_or_build` touches the database
+    /// only on a cold build.
+    fn unused_pool() -> PgPool {
+        PgPool::connect_lazy("postgres://localhost/unused").unwrap()
+    }
+
+    /// Wait until the background task that `get_or_build` spawned has
+    /// released the slot's build lock, which it holds from the request
+    /// path until it is done.
+    async fn background_refresh_done(slot: &Arc<TrajectSlot>) {
+        wait_for(|| {
+            let build_lock = Arc::clone(&slot.build_lock);
+            async move { build_lock.try_lock_owned().ok().map(drop) }
+        })
+        .await;
+    }
+
+    #[tokio::test]
+    async fn stale_snapshot_is_not_refreshed_without_a_token_when_the_own_source_needs_one() {
+        let server = wiremock::MockServer::start().await;
+        mount_own_tree_for(&server, "user-token").await;
+        let old = Arc::new(github_own_corpus(&server, None).await);
+        let (cache, slot, traject_id, expired) =
+            cache_with_expired_snapshot(Arc::clone(&old)).await;
+
+        let served = cache
+            .get_or_build(&unused_pool(), traject_id, &GithubSettings::none(), None)
+            .await
+            .unwrap();
+        assert!(Arc::ptr_eq(&served, &old), "the stale snapshot is served");
+        background_refresh_done(&slot).await;
+
+        assert!(
+            server.received_requests().await.unwrap().is_empty(),
+            "no anonymous scan of the own repository"
+        );
+        let (cached, built_at) = cached_snapshot(&slot).await;
+        assert!(Arc::ptr_eq(&cached, &old));
+        // Not re-armed: the next request with a token refreshes at once.
+        assert_eq!(built_at, expired);
+        assert_eq!(slot.refresh_failures.load(Ordering::SeqCst), 0);
+    }
+
+    #[tokio::test]
+    async fn stale_snapshot_is_refreshed_with_the_token_of_the_request() {
+        let server = wiremock::MockServer::start().await;
+        mount_own_tree_for(&server, "user-token").await;
+        let old = Arc::new(github_own_corpus(&server, None).await);
+        let (cache, slot, traject_id, _) = cache_with_expired_snapshot(Arc::clone(&old)).await;
+
+        // A request without a token came first and left the snapshot alone.
+        cache
+            .get_or_build(&unused_pool(), traject_id, &GithubSettings::none(), None)
+            .await
+            .unwrap();
+        background_refresh_done(&slot).await;
+
+        let served = cache
+            .get_or_build(
+                &unused_pool(),
+                traject_id,
+                &GithubSettings::none(),
+                Some("user-token"),
+            )
+            .await
+            .unwrap();
+        assert!(Arc::ptr_eq(&served, &old), "stale while the refresh runs");
+        background_refresh_done(&slot).await;
+
+        let (refreshed, _) = cached_snapshot(&slot).await;
+        assert!(refreshed.corpus.source_map.get_law("wet_nieuw").is_some());
+        assert!(refreshed.corpus.source_map.get_law("wet_oud").is_none());
+    }
+
+    #[tokio::test]
+    async fn stale_snapshot_is_refreshed_without_a_token_when_the_server_has_one() {
+        let server = wiremock::MockServer::start().await;
+        mount_own_tree_for(&server, "server-token").await;
+        let old = Arc::new(github_own_corpus(&server, Some("server-token")).await);
+        let (cache, slot, traject_id, _) = cache_with_expired_snapshot(Arc::clone(&old)).await;
+
+        cache
+            .get_or_build(&unused_pool(), traject_id, &GithubSettings::none(), None)
+            .await
+            .unwrap();
+        background_refresh_done(&slot).await;
+
+        let (refreshed, _) = cached_snapshot(&slot).await;
+        assert!(refreshed.corpus.source_map.get_law("wet_nieuw").is_some());
+        assert!(
+            !refreshed.own_source_needs_user_token,
+            "the refreshed snapshot keeps the answer of its backends"
+        );
+    }
+
+    #[tokio::test]
+    async fn stale_snapshot_of_an_anonymously_readable_own_source_is_refreshed_without_a_token() {
+        // User-token mode off on a public repository: no request ever
+        // carries a token, and the anonymous scan works.
+        let server = wiremock::MockServer::start().await;
+        mount_public_own_tree(&server).await;
+        let mut old = github_own_corpus(&server, None).await;
+        old.own_index_scanned_with_user_token = false;
+        let old = Arc::new(old);
+        let (cache, slot, traject_id, _) = cache_with_expired_snapshot(Arc::clone(&old)).await;
+
+        cache
+            .get_or_build(&unused_pool(), traject_id, &GithubSettings::none(), None)
+            .await
+            .unwrap();
+        background_refresh_done(&slot).await;
+
+        let (refreshed, _) = cached_snapshot(&slot).await;
+        assert!(refreshed.corpus.source_map.get_law("wet_nieuw").is_some());
+        assert!(
+            !refreshed.index_refresh_needs_user_token(),
+            "an anonymous refresh keeps the next one anonymous"
+        );
+    }
+
+    #[tokio::test]
+    async fn refresh_with_a_user_token_withdraws_the_anonymous_refresh() {
+        let server = wiremock::MockServer::start().await;
+        mount_public_own_tree(&server).await;
+        let mut old = github_own_corpus(&server, None).await;
+        old.own_index_scanned_with_user_token = false;
+        let old = Arc::new(old);
+
+        let refreshed = refresh_traject_corpus(&old, Uuid::new_v4(), Some("user-token"))
+            .await
+            .unwrap();
+
+        assert!(!old.index_refresh_needs_user_token());
+        assert!(
+            refreshed.index_refresh_needs_user_token(),
+            "a scan with a member's token says nothing about anonymous access"
+        );
+    }
+
+    /// The text a failed scan of the own source leaves on the snapshot when
+    /// GitHub answered `status`, written the way the scan writes it.
+    fn own_scan_error(status: u16, body: &str) -> String {
+        CorpusError::from(regelrecht_github::GithubError::Api {
+            status,
+            message: format!(
+                "Trees API for {OWN_REPO_OWNER}/{OWN_REPO_NAME}@{OWN_REPO_BRANCH}: {body}"
+            ),
+        })
+        .to_string()
+    }
+
+    /// A snapshot of a token-less own source whose anonymous scan failed
+    /// with `scan_error`.
+    async fn failed_anonymous_corpus(
+        server: &wiremock::MockServer,
+        scan_error: String,
+    ) -> Arc<TrajectCorpus> {
+        let mut corpus = github_own_corpus(server, None).await;
+        corpus.own_index_scanned_with_user_token = false;
+        corpus
+            .corpus
+            .index_failures
+            .insert("own".to_string(), scan_error);
+        Arc::new(corpus)
+    }
+
+    #[tokio::test]
+    async fn stale_snapshot_with_a_failed_anonymous_own_scan_is_not_refreshed_without_a_token() {
+        // 404 is what GitHub answers for a private repository it will not
+        // show: the same anonymous scan would be refused again.
+        let server = wiremock::MockServer::start().await;
+        let old = failed_anonymous_corpus(&server, own_scan_error(404, "Not Found")).await;
+        let (cache, slot, traject_id, expired) =
+            cache_with_expired_snapshot(Arc::clone(&old)).await;
+
+        cache
+            .get_or_build(&unused_pool(), traject_id, &GithubSettings::none(), None)
+            .await
+            .unwrap();
+        background_refresh_done(&slot).await;
+
+        assert!(server.received_requests().await.unwrap().is_empty());
+        let (cached, built_at) = cached_snapshot(&slot).await;
+        assert!(Arc::ptr_eq(&cached, &old));
+        assert_eq!(built_at, expired);
+    }
+
+    #[tokio::test]
+    async fn stale_snapshot_with_a_transient_anonymous_scan_failure_is_refreshed_without_a_token() {
+        // A public repository whose first scan hit a 502: nothing says a
+        // token is needed, so the next request retries the scan.
+        let server = wiremock::MockServer::start().await;
+        mount_public_own_tree(&server).await;
+        let old = failed_anonymous_corpus(&server, own_scan_error(502, "Bad Gateway")).await;
+        let (cache, slot, traject_id, _) = cache_with_expired_snapshot(Arc::clone(&old)).await;
+
+        cache
+            .get_or_build(&unused_pool(), traject_id, &GithubSettings::none(), None)
+            .await
+            .unwrap();
+        background_refresh_done(&slot).await;
+
+        let (refreshed, _) = cached_snapshot(&slot).await;
+        assert!(refreshed.corpus.source_map.get_law("wet_nieuw").is_some());
+        assert_eq!(refreshed.own_index_error(), None);
+    }
+
+    #[test]
+    fn is_access_refusal_tells_a_refused_scan_from_one_that_may_pass_later() {
+        assert!(is_access_refusal(&own_scan_error(404, "Not Found")));
+        assert!(is_access_refusal(&own_scan_error(401, "Bad credentials")));
+
+        assert!(!is_access_refusal(&own_scan_error(
+            403,
+            "Repository access blocked"
+        )));
+        assert!(!is_access_refusal(&own_scan_error(
+            403,
+            "API rate limit exceeded for 192.0.2.1."
+        )));
+        assert!(!is_access_refusal(&own_scan_error(
+            403,
+            "You have exceeded a secondary rate limit."
+        )));
+        assert!(!is_access_refusal(&own_scan_error(502, "Bad Gateway")));
+        assert!(!is_access_refusal(
+            &CorpusError::from(regelrecht_github::GithubError::Transport(
+                "GitHub Trees API request failed: timed out".to_string()
+            ))
+            .to_string()
+        ));
+    }
+
+    #[tokio::test]
+    async fn backend_needs_user_token_only_for_a_backend_that_takes_a_token_per_call() {
+        // Not writable at rest, as a local source on a read-only file
+        // system, but with no use for a member's token either.
+        let read_only_local = HashMap::from([(
+            "own".to_string(),
+            BackendEntry {
+                backend: Arc::new(Mutex::new(
+                    Box::new(StubBackend::with_files(&[])) as Box<dyn RepoBackend>
+                )),
+                writable: false,
+            },
+        )]);
+
+        assert!(!backend_needs_user_token(&read_only_local, "own").await);
+        assert!(!backend_needs_user_token(&read_only_local, "absent").await);
+    }
+
+    #[tokio::test]
+    async fn stale_snapshot_of_a_local_own_source_is_refreshed_without_a_token() {
+        let dir = tempfile::tempdir().unwrap();
+        write_law_file(dir.path(), "wet_a", "$id: wet_a\nname: v1\n");
+        let old = local_corpus(dir.path()).await;
+        let (cache, slot, traject_id, _) = cache_with_expired_snapshot(Arc::clone(&old)).await;
+        write_law_file(dir.path(), "wet_b", "$id: wet_b\nname: nieuw\n");
+
+        cache
+            .get_or_build(&unused_pool(), traject_id, &GithubSettings::none(), None)
+            .await
+            .unwrap();
+        background_refresh_done(&slot).await;
+
+        let (refreshed, _) = cached_snapshot(&slot).await;
+        assert!(refreshed.corpus.source_map.get_law("wet_b").is_some());
+        assert!(!refreshed.own_source_needs_user_token);
+    }
+
     #[tokio::test]
     async fn expired_changed_cache_serves_stale_and_recomputes_in_background() {
         let mut map = SourceMap::new("2026-06-01");
@@ -4529,7 +5054,7 @@ articles:
     ) -> Arc<TrajectCorpus> {
         let mut map = SourceMap::new("2026-06-01");
         metadata_entry(&mut map, "wet_eigen", "own");
-        Arc::new(test_corpus(
+        Arc::new(test_corpus_with_token_need(
             map,
             HashMap::from([(
                 "own".to_string(),
@@ -4547,6 +5072,7 @@ articles:
                     writable: false,
                 },
             )]),
+            true,
         ))
     }
 
@@ -4869,7 +5395,7 @@ articles:
             .await;
         let mut next_map = SourceMap::new("2026-06-01");
         metadata_entry(&mut next_map, "wet_a", "own");
-        let next = next_snapshot(&corpus, next_map).await;
+        let next = next_snapshot(&corpus, next_map, false).await;
         assert!(next.cached_sidecar("scn:wet_a/y.feature").await.is_none());
     }
 
