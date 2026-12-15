@@ -734,10 +734,39 @@ fills.
 
 ## Hooks and produces
 
+Read the file's `$schema` first: the shape of a hook and of `produces` changed
+in v0.10.0 (RFC-062), and each version refuses the other's.
+
+On v0.10.0 or later a hook names the kind of act it fires on, never a stage,
+and the variant of a decision is `variant`:
+
 ```yaml
 machine_readable:
   hooks:
     - hook_point: pre_actions        # pre_actions | post_actions
+      applies_to:
+        act: BESCHIKKING             # required: AANVRAAG | BESCHIKKING |
+                                     # BEKENDMAKING | BEZWAAR | ...
+        legal_character: BESCHIKKING # optional: the decision the act concerns
+        variant: TOEKENNING          # optional
+        basis: 'algemene_wet_bestuursrecht#7:11'  # optional: one article's act
+  execution:
+    produces:
+      legal_character: BESCHIKKING
+      variant: TOEKENNING
+```
+
+A hook on an application that should fire only for applications for a
+beschikking writes `act: AANVRAAG` with `legal_character: BESCHIKKING`; the
+engine follows the application's `requests` to the decision it asks for.
+
+On an earlier version (the corpus is on v0.9.0) a hook names a legal character
+and a stage, and the variant is `decision_type`:
+
+```yaml
+machine_readable:
+  hooks:
+    - hook_point: pre_actions
       applies_to:
         legal_character: BESCHIKKING # required
         stage: BESLUIT               # AANVRAAG | BEHANDELING | BESLUIT |
@@ -748,6 +777,9 @@ machine_readable:
                                      # BESLUIT_VAN_ALGEMENE_STREKKING | INFORMATIEF
       decision_type: TOEKENNING
 ```
+
+Do not mix the two forms in one file, and do not move a file to v0.10.0 to
+write one hook: that is a migration of the whole file.
 
 Hooks let an article (typically from the AWB) fire on every matching lifecycle
 event, which is how cross-cutting duties such as the motivation requirement are

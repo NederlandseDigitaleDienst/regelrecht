@@ -59,10 +59,13 @@ machine_readable:
 
   hooks:                        # Reactive execution (optional, RFC-007)
     - hook_point: pre_actions   # pre_actions | post_actions
-      applies_to:
-        legal_character: BESCHIKKING  # required
-        decision_type: TOEKENNING     # optional
-        stage: BESLUIT                # optional (default: BESLUIT)
+      applies_to:               # $schema v0.10.0 or later (RFC-062):
+        act: BESCHIKKING              # required: the kind of act
+        legal_character: BESCHIKKING  # optional
+        variant: TOEKENNING           # optional
+        basis: 'wet#1'                # optional
+      # before v0.10.0 instead: legal_character (required),
+      # decision_type (optional), stage (optional, default BESLUIT)
 
   overrides:                    # Lex specialis declarations (optional, RFC-007)
     - law: algemene_wet_bestuursrecht   # omit for an article of this same law
@@ -75,7 +78,9 @@ machine_readable:
     produces:                   # Legal character (optional)
       legal_character: BESCHIKKING  # BESCHIKKING | TOETS | WAARDEBEPALING |
                                     # BESLUIT_VAN_ALGEMENE_STREKKING | INFORMATIEF
-      decision_type: TOEKENNING     # TOEKENNING | AFWIJZING | GOEDKEURING |
+      variant: TOEKENNING           # $schema v0.10.0 or later, a free string;
+                                    # before v0.10.0 `decision_type`, one of
+                                    # TOEKENNING | AFWIJZING | GOEDKEURING |
                                     # GEEN_BESLUIT | ALGEMEEN_VERBINDEND_VOORSCHRIFT |
                                     # BELEIDSREGEL | VOORBEREIDINGSBESLUIT |
                                     # ANDERE_HANDELING | AANSLAG
@@ -556,6 +561,23 @@ machine_readable:
         stage: BEKENDMAKING
   execution:
     # Normal execution section, output, actions, etc.
+```
+
+That is the form before schema v0.10.0. From v0.10.0 (RFC-062) a hook names
+the kind of act and no stage; a stage of the procedure says which act it
+performs with `act`, and takes date fields of it from the clock with
+`from_clock`:
+
+```yaml
+machine_readable:
+  hooks:
+    - hook_point: pre_actions
+      applies_to:
+        act: BESCHIKKING               # Required
+        variant: TOEKENNING            # Optional
+    - hook_point: post_actions
+      applies_to:
+        act: BEKENDMAKING
 ```
 
 Valid `hook_point` values: `pre_actions`, `post_actions`
