@@ -61,7 +61,7 @@ export interface AwbOutcomes {
  */
 export function canBeApplied(produces: Produces): boolean {
   const decision = decisionOf(produces);
-  return decision?.legal_character === 'BESCHIKKING' && decision?.decision_type !== 'AANSLAG';
+  return decision?.legal_character === 'BESCHIKKING' && decision?.variant !== 'AANSLAG';
 }
 
 /**

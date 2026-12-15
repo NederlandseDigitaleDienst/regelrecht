@@ -14,13 +14,16 @@ export const SUBMISSION_KINDS: readonly string[] = ['AANVRAAG', 'BEZWAAR', 'BERO
 /**
  * One produced item, in either form. The list form names what it is with
  * `type`; the object form with `legal_character` and `submission.kind`. The
- * other fields (`decision_type`, `procedure_id`, ...) are carried as written.
+ * other fields (`variant`, `decision_type`, `procedure_id`, ...) are carried
+ * as written. `variant` is schema v0.10.0's name for what `decision_type`
+ * says in an earlier version (RFC-062).
  * Read from YAML, so nothing here is validated beyond what the helpers check.
  */
 export interface ProducedItem {
   type?: string;
   legal_character?: string;
   submission?: { kind?: string };
+  variant?: string;
   decision_type?: string;
   procedure_id?: string;
   [field: string]: unknown;
@@ -32,6 +35,8 @@ export type Produces = ProducedItem | ProducedItem[] | null | undefined;
 /** The decision in the object form's terms, as `decisionOf` returns it. */
 export interface Decision {
   legal_character: string;
+  /** The variant, as `variant` (schema v0.10.0) or `decision_type` says it. */
+  variant: string | undefined;
   decision_type: string | undefined;
   procedure_id: string | undefined;
 }
@@ -79,7 +84,7 @@ export function producedSubmission(produces: Produces): ProducedItem | null {
 
 /**
  * The decision in the object form's terms, whatever form it was written in:
- * `{ legal_character, decision_type, procedure_id }`, or `null` when the
+ * `{ legal_character, variant, decision_type, procedure_id }`, or `null` when the
  * article takes no decision. For readers that show or test the decision.
  */
 export function decisionOf(produces: Produces): Decision | null {
@@ -88,6 +93,7 @@ export function decisionOf(produces: Produces): Decision | null {
   if (decision == null || legalCharacter == null) return null;
   return {
     legal_character: legalCharacter,
+    variant: decision.variant ?? decision.decision_type,
     decision_type: decision.decision_type,
     procedure_id: decision.procedure_id,
   };
