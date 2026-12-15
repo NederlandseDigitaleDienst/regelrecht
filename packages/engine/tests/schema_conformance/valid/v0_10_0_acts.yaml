@@ -40,7 +40,8 @@ articles:
     url: https://example.invalid/acts/1
     text: >-
       In deze wet wordt verstaan onder beschikking een besluit dat niet van
-      algemene strekking is, en onder aanvraag een verzoek om een besluit te nemen.
+      algemene strekking is, onder aanvraag een verzoek om een besluit te nemen,
+      en onder toekenning een beschikking die een aanvraag inwilligt.
     machine_readable:
       act_kinds:
         - kind: BESCHIKKING
