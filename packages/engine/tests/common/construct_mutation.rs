@@ -203,6 +203,14 @@ pub const NOT_MUTATED: &[(&str, &str)] = &[
     ),
     ("machineReadableSection.declares", "no mutation yet"),
     (
+        "machineReadableSection.act_kinds",
+        "declares kinds for the corpus check (#2271); the engine does not read it",
+    ),
+    (
+        "machineReadableSection.act_variants",
+        "declares variants for the corpus check (#2271); the engine does not read it",
+    ),
+    (
         "execution.produces",
         "no mutation yet: selects hooks and procedures",
     ),
@@ -226,7 +234,7 @@ pub const NOT_MUTATED: &[(&str, &str)] = &[
     ("producedItem.outputs", "no mutation yet"),
     ("producedItem.derived", "no mutation yet"),
     ("producedItem.effects", "no mutation yet"),
-    ("producedItem.decision_type", "no mutation yet"),
+    ("producedItem.variant", "no mutation yet"),
     ("producedItem.procedure_id", "no mutation yet"),
     ("producedItem.moment", "no mutation yet"),
 ];

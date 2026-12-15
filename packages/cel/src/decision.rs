@@ -395,12 +395,15 @@ fn derive_shape(
     })
 }
 
-/// Whether `article` is a hook on a decision: the engine hands such a hook's
-/// parameter of type `decision` the decision it fires on.
+/// Whether `article` is a hook that reads the record it fires on: the engine
+/// hands its parameter of type `decision` the decision it fires on, and a
+/// hook on an act (RFC-062) the record of that act.
 fn fires_on_a_decision(article: &regelrecht_law_model::Article) -> bool {
-    article
-        .get_hooks()
-        .is_some_and(|hooks| hooks.iter().any(|h| h.applies_to.legal_character.is_some()))
+    article.get_hooks().is_some_and(|hooks| {
+        hooks
+            .iter()
+            .any(|h| h.applies_to.legal_character.is_some() || h.applies_to.act.is_some())
+    })
 }
 
 #[cfg(test)]
@@ -459,13 +462,15 @@ articles:
         assert!(!names.contains(&"besluit"), "{names:?}");
     }
 
-    /// Only a hook on a decision gets the decision it fires on, so only its
-    /// parameter of type `decision` is no field of the decision.
+    /// Only a hook on a decision gets the decision it fires on, and a hook on
+    /// an act the record of that act (RFC-062), so only their parameter of
+    /// type `decision` is no field of the decision.
     #[test]
     fn only_a_hook_on_a_decision_fires_on_a_decision() {
         assert!(fires_on_a_decision(&article(
             "{legal_character: BESCHIKKING}"
         )));
         assert!(!fires_on_a_decision(&article("{submission: AANVRAAG}")));
+        assert!(fires_on_a_decision(&article("{act: AANVRAAG}")));
     }
 }

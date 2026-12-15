@@ -3793,7 +3793,7 @@
                 "properties": {
                   "act": {
                     "type": "string",
-                    "description": "Since v0.10.0, required (RFC-062): the kind of act this hook fires on, such as AANVRAAG, BESCHIKKING or BEKENDMAKING, a kind a rulework declares under `act_kinds`. The hook fires at every stage whose `act` is this kind, whatever the stage is called, for a decision and for a submission alike. A check over the corpus reports an undeclared kind (issue #2271). The hook fires only where a stage performs this kind, so a misspelled kind matches no stage and the hook never fires."
+                    "description": "Since v0.10.0, required (RFC-062): the kind of act this hook fires on, such as AANVRAAG, BESCHIKKING or BEKENDMAKING, a kind a rulework declares under `act_kinds`. The hook fires at every stage whose `act` is this kind, whatever the stage is called, for a decision and for a submission alike. A check over the corpus reports an undeclared kind (issue #2271). A misspelled kind matches no stage, so the hook never fires."
                   },
                   "basis": {
                     "$ref": "#/definitions/articleReference",
@@ -3805,7 +3805,7 @@
                   },
                   "variant": {
                     "type": "string",
-                    "description": "Since v0.10.0 an optional narrowing (RFC-062), in place of `decision_type`: only an act that concerns a decision of this variant, the same decision `legal_character` reads (following `requests` for a submission). A check over the corpus reports a variant no rulework declares for that kind (issue #2271)."
+                    "description": "Since v0.10.0 an optional narrowing (RFC-062), in place of `decision_type`: only an act that concerns a decision of this variant, the same decision `legal_character` reads (following `requests` for a submission). A check over the corpus reports a variant no rulework declares (issue #2271)."
                   }
                 },
                 "additionalProperties": false,

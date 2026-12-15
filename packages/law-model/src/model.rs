@@ -601,6 +601,16 @@ impl<'a> Produced<'a> {
         }
     }
 
+    /// The variant of a decision within its kind (schema v0.10.0, RFC-062),
+    /// such as `TOEKENNING`: `variant`, or for a regelwerk written before
+    /// that version its `decision_type`, which the variant replaces.
+    pub fn variant(self) -> Option<&'a str> {
+        match self {
+            Self::Object(p) => p.variant.as_deref().or(p.decision_type.as_deref()),
+            Self::Item(i) => i.variant.as_deref().or(i.decision_type.as_deref()),
+        }
+    }
+
     /// The Awb procedure variant asked for.
     pub fn procedure_id(self) -> Option<&'a str> {
         match self {
