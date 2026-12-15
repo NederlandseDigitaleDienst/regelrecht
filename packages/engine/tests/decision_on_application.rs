@@ -11,7 +11,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use regelrecht_engine::{
-    ExecutionOutcome, HookPoint, LawExecutionService, SubmissionArticle, Value,
+    Call, ExecutionOutcome, HookPoint, LawExecutionService, SubmissionArticle, Value,
 };
 use std::collections::BTreeMap;
 
@@ -168,7 +168,7 @@ fn names(result: &regelrecht_engine::ArticleResult) -> Vec<&str> {
 fn the_application_stage_fires_only_the_hooks_on_the_application() {
     let service = service(&[GENERAL_LAW, SPECIAL_LAW]);
     let result = service
-        .execute_stage_at(
+        .execute_act(
             "wet_verlof",
             "1",
             "AANVRAAG",
@@ -195,7 +195,7 @@ fn a_decision_without_outputs_leaves_the_application_stage_without_the_judgement
     assert_ne!(special, SPECIAL_LAW);
     let service = service(&[GENERAL_LAW, &special]);
     let result = service
-        .execute_stage_at(
+        .execute_act(
             "wet_verlof",
             "1",
             "AANVRAAG",
@@ -222,7 +222,7 @@ fn an_article_that_produces_one_thing_computes_every_output_at_every_stage() {
     assert_ne!(one_thing, SPECIAL_LAW, "the fixture names the list form");
     let service = service(&[GENERAL_LAW, &one_thing]);
     let result = service
-        .execute_stage_at(
+        .execute_act(
             "wet_verlof",
             "1",
             "AANVRAAG",
@@ -243,10 +243,10 @@ fn an_article_that_produces_one_thing_computes_every_output_at_every_stage() {
 fn the_decision_stage_fires_only_the_hooks_on_the_decision() {
     let service = service(&[GENERAL_LAW, SPECIAL_LAW]);
     let result = service
-        .execute_stage_at(
+        .execute_act(
             "wet_verlof",
             "1",
-            "BESLUIT",
+            "BESCHIKKING",
             None,
             params(&[
                 ("dagen", Value::Int(5)),
@@ -328,13 +328,16 @@ fn the_engine_names_the_stage_of_the_application_and_what_a_stage_involves() {
 fn a_stage_is_refused_without_what_it_requires_or_when_it_does_not_exist() {
     let service = service(&[GENERAL_LAW, SPECIAL_LAW]);
     let e = service
-        .execute_stage_at("wet_verlof", "1", "BESLUIT", None, params(&[]), DAY)
+        .execute_act("wet_verlof", "1", "BESCHIKKING", None, params(&[]), DAY)
         .unwrap_err();
     assert!(e.to_string().contains("requires besluit_datum"), "{e}");
     let e = service
-        .execute_stage_at("wet_verlof", "1", "ZITTING", None, params(&[]), DAY)
+        .execute_act("wet_verlof", "1", "ZITTING", None, params(&[]), DAY)
         .unwrap_err();
-    assert!(e.to_string().contains("'ZITTING' not found"), "{e}");
+    assert!(
+        e.to_string().contains("performs an act of kind ZITTING"),
+        "{e}"
+    );
     let e = service
         .procedure_stage("wet_algemeen", "2", "BESLUIT", DAY)
         .unwrap_err();
@@ -349,17 +352,21 @@ fn a_procedure_without_the_stage_of_the_application_is_refused() {
     );
     let service = service(&[&general, SPECIAL_LAW]);
     let e = service.submission("wet_verlof", "1", DAY).unwrap_err();
-    assert!(e.to_string().contains("has no stage AANVRAAG"), "{e}");
+    assert!(
+        e.to_string()
+            .contains("has no stage that performs an AANVRAAG"),
+        "{e}"
+    );
 }
 
 #[test]
 fn a_norm_decided_per_case_without_a_judgement_is_an_error_that_says_so() {
     let service = service(&[GENERAL_LAW, SPECIAL_LAW]);
     let e = service
-        .execute_stage_at(
+        .execute_act(
             "wet_verlof",
             "1",
-            "BESLUIT",
+            "BESCHIKKING",
             None,
             params(&[("dagen", Value::Int(5)), ("besluit_datum", date(DAY))]),
             DAY,
@@ -375,10 +382,10 @@ fn a_norm_decided_per_case_without_a_judgement_is_an_error_that_says_so() {
 fn a_regulation_that_fills_the_norm_takes_no_judgement() {
     let service = service(&[GENERAL_LAW, SPECIAL_LAW, POLICY]);
     let result = service
-        .execute_stage_at(
+        .execute_act(
             "wet_verlof",
             "1",
-            "BESLUIT",
+            "BESCHIKKING",
             Some(&["verlof_verleend"]),
             params(&[("dagen", Value::Int(5)), ("besluit_datum", date(DAY))]),
             DAY,
@@ -402,10 +409,10 @@ fn a_regulation_that_fills_the_norm_takes_no_judgement() {
     // A judgement of the head on the norm the regulation fills is asked by
     // none: the regulation's value is the norm's (RFC-048 §2).
     let e = service
-        .execute_stage_at(
+        .execute_act(
             "wet_verlof",
             "1",
-            "BESLUIT",
+            "BESCHIKKING",
             Some(&["verlof_verleend"]),
             params(&[
                 ("dagen", Value::Int(5)),
@@ -514,13 +521,13 @@ fn a_stage_takes_a_finding_apart_from_the_parameters() {
     let service = service(&[GENERAL_LAW, SPECIAL_LAW]);
     let run = |ids: &[&str]| {
         let findings: Vec<(&str, Value)> = ids.iter().map(|id| (*id, Value::Bool(true))).collect();
-        service.execute_stage_at_with_findings(
+        service.execute_act_in(
             "wet_verlof",
             "1",
-            "BESLUIT",
+            "BESCHIKKING",
             None,
             params(&[("dagen", Value::Int(5)), ("besluit_datum", date(DAY))]),
-            params(&findings),
+            Call::with_findings(params(&findings)),
             DAY,
         )
     };
@@ -615,13 +622,13 @@ fn a_term_is_answered_by_its_own_authority_else_the_executing_one() {
 fn a_finding_on_a_policys_own_term_is_checked_where_the_case_does_not_reach_it() {
     let service = service(&[GENERAL_LAW, SPECIAL_LAW, SHORT_LEAVE_POLICY]);
     let run = |dagen: i64, finding: Value| {
-        service.execute_stage_at_with_findings(
+        service.execute_act_in(
             "wet_verlof",
             "1",
-            "BESLUIT",
+            "BESCHIKKING",
             Some(&["verlof_verleend"]),
             params(&[("dagen", Value::Int(dagen)), ("besluit_datum", date(DAY))]),
-            params(&[("grond_aanwezig_volgens_hoofd", finding)]),
+            Call::with_findings(params(&[("grond_aanwezig_volgens_hoofd", finding)])),
             DAY,
         )
     };
@@ -707,13 +714,13 @@ articles:
 "#;
     let service = service(&[GENERAL_LAW, &law, silent]);
     let run = |dagen: i64, findings: BTreeMap<String, Value>| {
-        service.execute_stage_at_with_findings(
+        service.execute_act_in(
             "wet_verlof",
             "1",
-            "BESLUIT",
+            "BESCHIKKING",
             Some(&["verlof_verleend"]),
             params(&[("dagen", Value::Int(dagen)), ("besluit_datum", date(DAY))]),
-            findings,
+            Call::with_findings(findings),
             DAY,
         )
     };
@@ -741,13 +748,13 @@ fn a_finding_on_a_policys_own_term_counts_where_the_policy_does_not_run() {
     assert_ne!(law, SPECIAL_LAW);
     let service = service(&[GENERAL_LAW, &law, SHORT_LEAVE_POLICY]);
     let run = |finding: Value| {
-        service.execute_stage_at_with_findings(
+        service.execute_act_in(
             "wet_verlof",
             "1",
-            "BESLUIT",
+            "BESCHIKKING",
             Some(&["verlof_verleend"]),
             params(&[("dagen", Value::Int(20)), ("besluit_datum", date(DAY))]),
-            params(&[("grond_aanwezig_volgens_hoofd", finding)]),
+            Call::with_findings(params(&[("grond_aanwezig_volgens_hoofd", finding)])),
             DAY,
         )
     };
@@ -771,13 +778,13 @@ fn a_finding_on_a_filled_term_fails_where_the_case_does_not_read_it() {
     assert_ne!(law, SPECIAL_LAW);
     let service = service(&[GENERAL_LAW, &law, POLICY]);
     let e = service
-        .execute_stage_at_with_findings(
+        .execute_act_in(
             "wet_verlof",
             "1",
-            "BESLUIT",
+            "BESCHIKKING",
             Some(&["verlof_verleend"]),
             params(&[("dagen", Value::Int(20)), ("besluit_datum", date(DAY))]),
-            params(&[("grond_aanwezig", Value::Bool(true))]),
+            Call::with_findings(params(&[("grond_aanwezig", Value::Bool(true))])),
             DAY,
         )
         .unwrap_err();

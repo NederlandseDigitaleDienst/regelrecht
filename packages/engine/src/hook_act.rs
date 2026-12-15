@@ -12,7 +12,7 @@
 //! submission on the submission the running article establishes. The
 //! translation stays here, in hook matching; the regelwerk is not rewritten.
 
-use crate::article::{Article, HookFilter};
+use crate::article::{Article, HookFilter, ProcedureDefinition, Stage};
 use crate::error::{EngineError, Result};
 use crate::resolver::names_or_absent;
 
@@ -30,6 +30,23 @@ pub(crate) fn named_stage_act<'a>(name: &'a str, decision: Option<&'a str>) -> O
     match name {
         "BESLUIT" | "UITSPRAAK" => decision,
         other => Some(other),
+    }
+}
+
+/// The act `stage` of `procedure` performs: its `act` in a procedure whose
+/// stages name their act (schema v0.10.0), none at a stage of such a
+/// procedure that names none, and in a procedure whose stages name no act
+/// the act the stage's name comes to ([`named_stage_act`]), for a decision of
+/// kind `decision`.
+pub(crate) fn stage_act<'a>(
+    procedure: &'a ProcedureDefinition,
+    stage: &'a Stage,
+    decision: Option<&'a str>,
+) -> Option<&'a str> {
+    if procedure.stages.iter().any(|s| s.act.is_some()) {
+        stage.act.as_deref()
+    } else {
+        named_stage_act(&stage.name, decision)
     }
 }
 
