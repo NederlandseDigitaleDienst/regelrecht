@@ -41,8 +41,8 @@ pub enum ErrorCode {
     GithubUnreachable,
     /// The GitHub client could not be built.
     GithubClientFailed,
-    /// GitHub does not let the credential of this call into the traject's
-    /// repository: it cannot see the repository, or may not push to it.
+    /// The credential of this call cannot see the traject's repository, or
+    /// may not push to it.
     RepoAccessDenied,
 }
 
@@ -95,20 +95,17 @@ pub struct HandlerError {
     /// Answered without a body, so without a content type either, like a bare
     /// `StatusCode`. An empty message from a tuple is an empty text.
     is_bare: bool,
-    /// Set when the refused credential is the acting member's own GitHub
-    /// account. It travels on the response as an extension, for
+    /// Travels on the response as an extension, for
     /// [`crate::credentials::name_refused_account`].
     member_refusal: Option<MemberRepoRefusal>,
 }
 
 /// Marks a response as "the acting member's own GitHub account has no access
-/// to `repo`". The handler that answers does not always know which
-/// account that is; the middleware that reads this marker does.
+/// to `repo`".
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct MemberRepoRefusal {
-    /// `owner/name` of the repository GitHub refused.
+    /// `owner/name`.
     pub(crate) repo: String,
-    /// What the refused call was for; the message differs.
     pub(crate) repo_use: crate::credentials::RepoUse,
 }
 
@@ -125,9 +122,8 @@ impl HandlerError {
         }
     }
 
-    /// A 403 for a call GitHub refused because the credential has no access
-    /// to the repository. `member_refusal` is set when that credential is the
-    /// acting member's own GitHub account.
+    /// `member_refusal` is set when the refused credential is the acting
+    /// member's own GitHub account.
     pub(crate) fn repo_access_denied(
         message: impl Into<String>,
         member_refusal: Option<MemberRepoRefusal>,

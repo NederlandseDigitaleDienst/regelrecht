@@ -71,26 +71,16 @@ pub const RESPONSE_CACHE_BUDGET_BYTES: usize = 8 * 1024 * 1024;
 /// miss path is a plain request.
 pub const KEY_CACHE_MAX_ENTRIES: usize = 4096;
 
-/// How long "this repository 404s for this credential" is believed before the
-/// next 404 asks GitHub again.
-///
-/// The answer is remembered at all because an unreadable repository 404s
-/// every read, and re-probing each one would double that traffic. It is not
-/// remembered for the client's lifetime, because it changes under the same
-/// token: a member who is added to a private repository keeps the token that
-/// was refused a minute ago, and a client lives as long as the traject
-/// backend that owns it. A minute bounds both the extra lookups and the time
-/// a granted access goes unnoticed. A repo lookup on this client that answers
-/// for the same token ends the memory sooner.
+/// How long a repository that 404'd for a credential is remembered as
+/// unreadable. It expires because access can be granted under the same token,
+/// and a client lives as long as the traject backend that owns it.
 pub const UNREADABLE_REPO_MEMORY: Duration = Duration::from_secs(60);
 
-/// What a repo lookup settled about a `(repo, token identity)` pair.
 #[derive(Debug, Clone, Copy)]
 enum RepoReadability {
-    /// The repository answered. Believed for the client's lifetime.
+    /// Believed for the client's lifetime.
     Readable,
-    /// The repository 404'd at this moment. Believed for
-    /// [`UNREADABLE_REPO_MEMORY`].
+    /// Believed for [`UNREADABLE_REPO_MEMORY`].
     UnreadableSince(Instant),
 }
 
@@ -243,8 +233,7 @@ struct ClientState {
     /// repo it was asked of is known to be readable with that credential;
     /// see `GithubClient::confirm_absence`. Both answers are remembered:
     /// the negative one especially, because that is the case where every
-    /// single read 404s and would otherwise re-probe each time. The
-    /// negative one expires, see [`UNREADABLE_REPO_MEMORY`].
+    /// single read 404s and would otherwise re-probe each time.
     repo_readable: BoundedMap<RepoReadability>,
     /// One gate per `(repo, token identity)` for the readability probe, so
     /// callers that miss the answer at the same moment queue behind one
@@ -284,8 +273,7 @@ pub struct GithubClient {
     /// Byte budget for the conditional-GET response cache. A field rather
     /// than a constant so a test can shrink it and prove eviction.
     cache_budget: usize,
-    /// How long an unreadable repository is remembered as such. A field
-    /// rather than the constant so a test can shorten it.
+    /// A field rather than the constant so a test can shorten it.
     unreadable_repo_memory: Duration,
     state: Mutex<ClientState>,
 }
@@ -337,9 +325,6 @@ impl GithubClient {
         }
     }
 
-    /// Change how long an unreadable repository is remembered. Test seam:
-    /// nothing in production changes it away from
-    /// [`UNREADABLE_REPO_MEMORY`].
     #[cfg(test)]
     pub(crate) fn set_unreadable_repo_memory(&mut self, memory: Duration) {
         self.unreadable_repo_memory = memory;
@@ -456,9 +441,6 @@ impl GithubClient {
 
     /// What is known about this `(repo, token)` pair's readability, if it
     /// has been settled — see `confirm_absence` in the contents module.
-    ///
-    /// A remembered "unreadable" older than the client's memory for it
-    /// counts as not settled, so the caller asks GitHub again.
     pub(crate) fn known_repo_readable(&self, key: &str) -> Option<bool> {
         let remembered = self
             .state

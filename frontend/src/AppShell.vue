@@ -593,10 +593,7 @@ function restoreTabSelection() {
         </nldd-document-tab-bar>
       </nldd-container>
 
-      <!-- No write access to the traject's repository: below the bars and
-           before `main`, so a member sees it before editing anything. A
-           pane of its own, like the review notice below. The component
-           renders nothing unless access is refused. -->
+      <!-- A pane of its own, like the review notice below. -->
       <TrajectRepoAccessBanner slot="repo-access-notice" />
 
       <!-- Review-melding (editor only): direct onder de document-tab-bar, dus

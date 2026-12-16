@@ -44,8 +44,8 @@ fn gated(
     routes: Router<AppState>,
 ) -> Router<AppState> {
     let routes = match account {
-        // Innermost, so it finds the account the layer below puts on the
-        // request.
+        // `name_refused_account` reads the account `account_middleware`
+        // puts on the request, so it is the inner layer.
         Account::Load => routes
             .route_layer(from_fn_with_state(
                 state.clone(),

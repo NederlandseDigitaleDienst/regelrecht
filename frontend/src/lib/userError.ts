@@ -184,12 +184,7 @@ function saveSummaryForStatus(status: number): string {
   return 'Het regelwerk kon niet worden opgeslagen.';
 }
 
-/**
- * Error codes (`X-Error-Code`) whose response body is a sentence the server
- * wrote for the user. It names what the editor cannot know, such as the
- * repository and the GitHub account that was refused, so it is the summary
- * instead of the editor's own sentence for the status.
- */
+/** Error codes (`X-Error-Code`) whose response body is a sentence the server wrote for the user. */
 const SAVE_CODES_WITH_USER_MESSAGE = new Set(['repo_access_denied']);
 
 /**

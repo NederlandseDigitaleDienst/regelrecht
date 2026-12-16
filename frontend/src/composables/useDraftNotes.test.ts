@@ -250,8 +250,6 @@ describe('useDraftNotes.saveToRepo', () => {
   });
 
   it("rejects a refused save with the server's own words", async () => {
-    // The body of a 403 `repo_access_denied` names the repository and the
-    // GitHub account, and arrives as text/plain.
     const refusal = 'Je GitHub-account example-member heeft geen schrijftoegang tot example-org/corpus-example.';
     stubFetch(async () => res({ ok: false, status: 403, body: refusal }));
     const { addDraft, saveToRepo, drafts } = useDraftNotes(

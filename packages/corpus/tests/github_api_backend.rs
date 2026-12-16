@@ -770,8 +770,6 @@ async fn read_on_an_unreadable_repo_fails_instead_of_reporting_no_such_file() {
     );
 }
 
-/// A backend with no server token, like a traject repo a member chose: every
-/// call authenticates with the token the caller passes.
 fn tokenless_backend(server: &MockServer) -> GitHubApiBackend {
     let src = github_source("acme", "corpus", "traject/abc", None);
     GitHubApiBackend::new(
@@ -809,9 +807,6 @@ fn assert_refused(err: &CorpusError, expected: RefusedCredential) {
     );
 }
 
-/// The precondition read of a save: a private repo the member's own token
-/// cannot see 404s the file, and the error names the repo and whose token
-/// was refused instead of becoming a generic git error.
 #[tokio::test]
 async fn read_with_a_user_token_on_an_invisible_repo_is_repo_not_accessible() {
     let server = MockServer::start().await;
@@ -830,7 +825,6 @@ async fn read_with_a_user_token_on_an_invisible_repo_is_repo_not_accessible() {
     assert_refused(&err, RefusedCredential::ActingUser);
 }
 
-/// The same refusal on the backend's own token is the operator's to fix.
 #[tokio::test]
 async fn read_with_the_configured_token_on_an_invisible_repo_names_that_credential() {
     let server = MockServer::start().await;
@@ -848,13 +842,11 @@ async fn read_with_the_configured_token_on_an_invisible_repo_names_that_credenti
     assert_refused(&err, RefusedCredential::Configured);
 }
 
-/// A backend without a token, called without an override, was refused
-/// without any credential: neither the member nor a server token is at fault.
 #[tokio::test]
 async fn read_without_any_token_on_an_invisible_repo_names_no_credential() {
     let server = MockServer::start().await;
-    // No contents mock: an unmatched request answers 404, like GitHub does
-    // for every path under a private repo an anonymous caller asks for.
+    // No contents mock: wiremock answers an unmatched request with 404, as
+    // GitHub does for every path under an invisible repo.
     mount_invisible_repo(&server).await;
 
     let err = tokenless_backend(&server)
@@ -864,8 +856,6 @@ async fn read_without_any_token_on_an_invisible_repo_names_no_credential() {
     assert_refused(&err, RefusedCredential::NoToken);
 }
 
-/// A listing with the member's own token is refused for the member too, not
-/// for the server token the backend does not have.
 #[tokio::test]
 async fn list_files_with_a_user_token_on_an_invisible_repo_names_the_acting_user() {
     let server = MockServer::start().await;
@@ -892,14 +882,10 @@ async fn list_files_recursive_with_a_user_token_on_an_invisible_repo_names_the_a
     assert_refused(&err, RefusedCredential::ActingUser);
 }
 
-/// A blind save (no precondition read) on a traject whose branch does not
-/// exist yet: the branch bootstrap is the first call to hit the invisible
-/// repo. Neither the ref lookup nor the base ref answers anything but 404.
 #[tokio::test]
 async fn persist_bootstrapping_a_branch_on_an_invisible_repo_is_repo_not_accessible() {
     let server = MockServer::start().await;
-    // No ref mocks: wiremock answers every unmatched request with 404,
-    // which is what GitHub does for each path under an invisible repo.
+    // No ref mocks: the unmatched ref lookups answer 404.
     mount_invisible_repo(&server).await;
 
     let b = tokenless_backend(&server);
@@ -913,8 +899,6 @@ async fn persist_bootstrapping_a_branch_on_an_invisible_repo_is_repo_not_accessi
     assert_refused(&err, RefusedCredential::ActingUser);
 }
 
-/// Read access without push rights: the branch is there, the PUT 404s and
-/// the repo lookup reports `push: false`.
 #[tokio::test]
 async fn put_404_without_push_rights_is_repo_not_accessible() {
     let server = MockServer::start().await;

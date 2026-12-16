@@ -262,8 +262,6 @@ mod tests {
         );
     }
 
-    /// Branch bootstrap on a repo the token cannot see: the base ref 404s,
-    /// and so does the repo. That is a refusal, not a missing base branch.
     #[tokio::test]
     async fn create_branch_on_an_invisible_repo_is_repo_not_accessible() {
         let server = MockServer::start().await;
@@ -289,8 +287,6 @@ mod tests {
         );
     }
 
-    /// The repo is visible and writable, so a 404 on the base ref is what it
-    /// says: the base branch is missing.
     #[tokio::test]
     async fn create_branch_from_a_missing_base_stays_a_plain_404() {
         let server = MockServer::start().await;

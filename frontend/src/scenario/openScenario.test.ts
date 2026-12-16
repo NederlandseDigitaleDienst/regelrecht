@@ -117,8 +117,6 @@ describe('createOpenScenario', () => {
   });
 
   it("reports a refused save in the server's own words", async () => {
-    // The body of a 403 `repo_access_denied` names the repository and the
-    // GitHub account; the screen shows `saveError.message` as it is.
     const refusal = 'Je GitHub-account example-member heeft geen schrijftoegang tot example-org/corpus-example.';
     serve({ onPut: () => res({ ok: false, status: 403, body: refusal }) });
     const doc = createOpenScenario(FILE);

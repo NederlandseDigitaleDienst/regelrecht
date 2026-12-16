@@ -2147,9 +2147,7 @@ async fn resolve_backend_for_law(
 /// `WriteDenied` (GitHub itself answered 403 on the write call) also maps
 /// to `403 Forbidden`, with a fixed Dutch "geen schrijftoegang" message —
 /// the GitHub response text is logged, never echoed.
-/// `RepoNotAccessible` (GitHub answered 404, because the credential cannot
-/// see the repository or may not push to it) is a 403 as well, naming the
-/// repository and what to do about it: see
+/// `RepoNotAccessible` is a 403 as well, see
 /// [`crate::credentials::repo_refusal`].
 ///
 /// Every other variant (IO, git command failures, push failures, …) goes
@@ -2166,20 +2164,14 @@ fn corpus_write_error(kind: &'static str) -> impl FnOnce(CorpusError) -> Handler
     move |e| corpus_failure(kind, RepoUse::Write, &e)
 }
 
-/// [`corpus_write_error`] for a read that serves a GET. The mapping is the
-/// same; only a refused repository is worded for reading instead of saving.
+/// [`corpus_write_error`] for a read that serves a GET: a refused repository
+/// is worded for reading instead of saving.
 fn corpus_read_error(kind: &'static str) -> impl FnOnce(CorpusError) -> HandlerError {
     move |e| corpus_failure(kind, RepoUse::Read, &e)
 }
 
-/// The body of [`corpus_write_error`] and [`corpus_read_error`].
 fn corpus_failure(kind: &'static str, repo_use: RepoUse, e: &CorpusError) -> HandlerError {
     let (status, message) = match e {
-        // A private repo the credential has no rights on answers 404, not
-        // 403, and on any call of the save: the precondition read, the
-        // branch bootstrap or the PUT itself. Without this arm that is a
-        // 500 "Internal error", which tells a member whose GitHub account
-        // was never added to the repo nothing.
         CorpusError::RepoNotAccessible {
             repo, credential, ..
         } => {

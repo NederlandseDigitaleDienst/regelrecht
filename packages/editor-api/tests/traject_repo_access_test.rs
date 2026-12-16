@@ -1,18 +1,9 @@
-//! A member whose own GitHub account has no rights on the traject's repo.
-//!
-//! The traject writes to a repo its creator chose, without a server token:
-//! every write authenticates as the member who makes it. GitHub answers a
-//! private repo an account has no rights on with 404 on every call, so a save
-//! by such a member used to end in a 500 "Internal error while writing law".
-//!
-//! Two things are pinned here: the save answers 403 with a message that names
-//! the repo, wherever in the save the 404 surfaces, and
-//! `GET /api/trajects/{ref}/repo-access` reports each status the editor acts
-//! on before the member starts editing.
+//! A member whose own GitHub account has no rights on the traject's repo: the
+//! refused save, and `GET /api/trajects/{ref}/repo-access`.
 //!
 //! GitHub is played by wiremock, which answers every request without a stub
-//! with 404: exactly what GitHub does for each path under a repo the token
-//! cannot see.
+//! with 404: what GitHub does for each path under a repo the token cannot
+//! see.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -47,13 +38,11 @@ const OWN_REPO: &str = "example-org/example-traject-repo";
 const OWN_BRANCH: &str = "traject-voorbeeld";
 /// The login `seal_token_cookie_for_tests` seals into the link cookie.
 const LINKED_LOGIN: &str = "test-user";
-/// The server token variable for [`SERVICE_AUTH_REF`].
 const SERVICE_AUTH_REF: &str = "example-service-ref";
 const SERVICE_TOKEN_VAR: &str = "CORPUS_AUTH_EXAMPLE_SERVICE_REF_TOKEN";
 
 /// A traject with a GitHub writable-own source on [`OWN_REPO`] and a local
-/// seed that plays the central corpus. `auth_ref` decides whether the repo
-/// has a server token.
+/// seed that plays the central corpus.
 async fn seeded_traject(
     pool: &PgPool,
     owner_id: Uuid,
@@ -83,7 +72,6 @@ async fn seeded_traject(
     traject_id
 }
 
-/// One law in the central corpus: what a member opens and tries to save.
 fn write_central_law(central_dir: &std::path::Path) {
     let law_dir = central_dir.join("wet").join(LAW_ID);
     std::fs::create_dir_all(&law_dir).unwrap();
@@ -94,7 +82,6 @@ fn write_central_law(central_dir: &std::path::Path) {
     .unwrap();
 }
 
-/// A member, a traject and the state they meet in.
 struct Fixture {
     state: AppState,
     account: AccountRecord,
@@ -106,8 +93,6 @@ struct Fixture {
 }
 
 impl Fixture {
-    /// `user_token_mode` switches the deployment into writing with the
-    /// member's own token; `server_token` gives the repo a server token.
     async fn new(server: &MockServer, user_token_mode: bool, server_token: bool) -> Self {
         let db = TestDb::new().await;
         let central = tempfile::tempdir().unwrap();
@@ -148,7 +133,6 @@ impl Fixture {
         }
     }
 
-    /// Headers carrying a valid link to the GitHub account [`LINKED_LOGIN`].
     fn linked_headers(&self) -> HeaderMap {
         let mut headers = HeaderMap::new();
         headers.insert(
@@ -189,7 +173,6 @@ impl Fixture {
     }
 }
 
-/// The repo lookup GitHub answers the member's own token with.
 async fn mount_repo_lookup(server: &MockServer, response: ResponseTemplate) {
     Mock::given(method("GET"))
         .and(path(format!("/repos/{OWN_REPO}")))
@@ -199,7 +182,6 @@ async fn mount_repo_lookup(server: &MockServer, response: ResponseTemplate) {
         .await;
 }
 
-/// The traject branch is already there, so nothing has to create it.
 async fn mount_branch_exists(server: &MockServer) {
     Mock::given(method("GET"))
         .and(path(format!(
@@ -253,12 +235,8 @@ fn assert_names_the_repo(err: &HandlerError) {
     );
 }
 
-/// The save through the router the binary serves, as the member of
-/// `fixture` with a linked GitHub account: status, `X-Error-Code` and body.
-///
-/// The handler tests above call `save_law` directly and so never pass the
-/// layer that names the refused account. This goes through `router()`, behind
-/// a memory session store and a route that signs the member in.
+/// Status, `X-Error-Code` and body of a save through `router()`, which unlike
+/// a direct `save_law` call passes the layer that names the refused account.
 async fn save_through_the_router(fixture: &Fixture) -> (StatusCode, Option<String>, String) {
     use axum::body::Body;
     use axum::http::Request;
@@ -333,9 +311,6 @@ async fn save_through_the_router(fixture: &Fixture) -> (StatusCode, Option<Strin
     (status, code, String::from_utf8(body.to_vec()).unwrap())
 }
 
-/// Over HTTP the refusal names the GitHub login that was refused: the layer
-/// that adds it runs inside the one that loads the member's account, on the
-/// routes that save.
 #[tokio::test]
 async fn a_refused_save_through_the_router_names_the_linked_login() {
     let server = MockServer::start().await;
@@ -353,9 +328,7 @@ async fn a_refused_save_through_the_router_names_the_linked_login() {
     );
 }
 
-/// The editor's save carries an `If-Match`, so the first call to GitHub is
-/// the precondition read of the law on the traject branch. On a repo the
-/// member cannot see that read 404s, and so does the repo itself.
+/// With `If-Match` the first call to GitHub is the precondition read.
 #[tokio::test]
 async fn save_with_a_precondition_on_an_invisible_repo_names_the_repo() {
     let server = MockServer::start().await;
@@ -379,8 +352,7 @@ async fn save_with_a_precondition_on_an_invisible_repo_names_the_repo() {
     );
 }
 
-/// Without `If-Match` there is no read: the first call is the bootstrap of
-/// the traject branch, whose base ref 404s on an invisible repo.
+/// Without `If-Match` the first call is the bootstrap of the traject branch.
 #[tokio::test]
 async fn blind_save_on_an_invisible_repo_names_the_repo() {
     let server = MockServer::start().await;
@@ -394,8 +366,6 @@ async fn blind_save_on_an_invisible_repo_names_the_repo() {
     assert_names_the_repo(&err);
 }
 
-/// A member who may read the repo but not push: reads and the branch lookup
-/// succeed, the PUT 404s, and the repo lookup reports `push: false`.
 #[tokio::test]
 async fn save_without_push_rights_names_the_repo() {
     let server = MockServer::start().await;
@@ -418,8 +388,6 @@ async fn save_without_push_rights_names_the_repo() {
     );
 }
 
-/// The clear error must not swallow the connect flow: a member without a
-/// link still gets the 428, before anything is asked of GitHub.
 #[tokio::test]
 async fn save_without_a_link_still_asks_to_connect() {
     let server = MockServer::start().await;
@@ -469,7 +437,6 @@ async fn repo_access_is_no_access_without_push_rights() {
     assert_eq!(access.status, RepoAccessStatus::NoAccess);
 }
 
-/// GitHub failing to answer says nothing about the member's rights.
 #[tokio::test]
 async fn repo_access_is_unknown_when_github_does_not_answer() {
     let server = MockServer::start().await;
@@ -482,7 +449,6 @@ async fn repo_access_is_unknown_when_github_does_not_answer() {
     assert_eq!(access.github_login.as_deref(), Some(LINKED_LOGIN));
 }
 
-/// A rate limit is a 403 as well, and no more a refusal than a 502.
 #[tokio::test]
 async fn repo_access_is_unknown_on_a_rate_limit() {
     let server = MockServer::start().await;
@@ -512,7 +478,6 @@ async fn repo_access_is_not_linked_without_a_github_link() {
     assert_eq!(access.github_login, None);
 }
 
-/// A repo with a server token is written with that token, whoever saves.
 #[tokio::test]
 async fn repo_access_is_not_applicable_for_a_repo_with_a_server_token() {
     let server = MockServer::start().await;
@@ -527,7 +492,6 @@ async fn repo_access_is_not_applicable_for_a_repo_with_a_server_token() {
     assert_eq!(access.github_login, None);
 }
 
-/// With the user-token mode off no write goes through a member's account.
 #[tokio::test]
 async fn repo_access_is_not_applicable_outside_user_token_mode() {
     let server = MockServer::start().await;

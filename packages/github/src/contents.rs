@@ -234,10 +234,8 @@ impl GithubClient {
     ///
     /// "Readable" is a snapshot: access lost mid-process stays as first
     /// observed until the client is rebuilt, which is the price of not
-    /// paying a lookup per miss. "No such repo" is believed for
-    /// [`UNREADABLE_REPO_MEMORY`](crate::client::UNREADABLE_REPO_MEMORY)
-    /// only: a member who is added to a private repository keeps the same
-    /// token, so that answer has to be asked again.
+    /// paying a lookup per miss. "No such repo" expires after
+    /// [`UNREADABLE_REPO_MEMORY`](crate::client::UNREADABLE_REPO_MEMORY).
     async fn confirm_absence(&self, repo: &str, path: &str, token: Option<&str>) -> Result<()> {
         let key = Self::cache_key(repo, None, token);
         let access = match self.known_repo_readable(&key) {
@@ -253,9 +251,7 @@ impl GithubClient {
                     (None, None) => {
                         let access = self.repo_access(repo, token).await?;
                         // Only a settled answer is worth remembering
-                        // beyond this gate. "Readable" stays, "no such
-                        // repo" is kept for a minute; a refusal can change
-                        // at any moment — an org
+                        // beyond this gate. A refusal is not — an org
                         // OAuth-App restriction or SAML sign-in is
                         // authorised in the GitHub UI in seconds, with the
                         // same token — and pinning that for the client's
@@ -278,16 +274,12 @@ impl GithubClient {
         };
         match access {
             RepoAccess::Readable => Ok(()),
-            // The repo itself 404s for this credential: private and out of
-            // its reach, or gone. Typed, so the caller can say "ask for
-            // access" rather than "internal error".
             RepoAccess::NoSuchRepo => Err(GithubError::RepoNotAccessible {
                 repo: repo.to_string(),
                 message: message(),
             }),
             // A 401/403 on the lookup has other remedies (a revoked token,
-            // an org that has not approved the OAuth app), so it stays on
-            // the generic path.
+            // an unapproved OAuth app) than asking for access to the repo.
             RepoAccess::Denied => Err(GithubError::Api {
                 status: 404,
                 message: message(),
@@ -698,9 +690,7 @@ impl GithubClient {
 
         let status = response.status();
         if status == reqwest::StatusCode::NOT_FOUND {
-            // "Already gone" only when the credential could have deleted
-            // it: a repo it cannot see or push to answers 404 as well, and
-            // reporting that as a successful delete would lose the refusal.
+            // A repo the token cannot see or push to answers 404 as well.
             return match self
                 .write_refusal_behind_404(repo, token, &format!("Contents API DELETE {path}"))
                 .await
@@ -1656,7 +1646,6 @@ mod tests {
         );
     }
 
-    /// A repo lookup answer for a visible repo, with or without push rights.
     fn repo_body(push: bool) -> serde_json::Value {
         serde_json::json!({
             "default_branch": "main",
@@ -1673,8 +1662,6 @@ mod tests {
             .await;
     }
 
-    /// A read on a repo this credential cannot see fails with the typed
-    /// error, so a caller can tell the user to ask for access.
     #[tokio::test]
     async fn a_read_on_an_invisible_repo_is_repo_not_accessible() {
         let server = MockServer::start().await;
@@ -1699,9 +1686,6 @@ mod tests {
         );
     }
 
-    /// "This repo 404s for this token" is not kept for the client's
-    /// lifetime: a member who is added to the repository keeps the same
-    /// token, and the next read after the memory lapses must see that.
     #[tokio::test]
     async fn an_unreadable_repo_is_asked_again_once_its_memory_lapses() {
         let server = MockServer::start().await;
@@ -1712,7 +1696,6 @@ mod tests {
             .expect(1)
             .mount(&server)
             .await;
-        // Second lookup: the member has been given access in the meantime.
         mount_readable_repo(&server, 1).await;
         Mock::given(method("GET"))
             .and(path_matcher("/repos/acme/corpus/contents/wet/a.yaml"))
@@ -1757,8 +1740,6 @@ mod tests {
             .await;
     }
 
-    /// GitHub answers a PUT on a private repo the token cannot see with a
-    /// plain 404. The repo lookup behind it names the real cause.
     #[tokio::test]
     async fn a_put_404_on_an_invisible_repo_is_repo_not_accessible() {
         let server = MockServer::start().await;
@@ -1776,7 +1757,6 @@ mod tests {
         );
     }
 
-    /// Read access without push rights also surfaces as a 404 on the write.
     #[tokio::test]
     async fn a_put_404_without_push_rights_is_repo_not_accessible() {
         let server = MockServer::start().await;
@@ -1794,9 +1774,6 @@ mod tests {
         );
     }
 
-    /// A lookup answer without a `permissions` block says nothing about the
-    /// token's push right, so it proves no refusal and the write keeps its
-    /// own error.
     #[tokio::test]
     async fn a_put_404_without_a_permissions_block_stays_a_plain_404() {
         let server = MockServer::start().await;
@@ -1815,9 +1792,6 @@ mod tests {
         );
     }
 
-    /// A repo lookup that answers proves the token reads the repository, so
-    /// it ends the remembered "unreadable" at once: a member who was just
-    /// given access does not wait out the memory.
     #[tokio::test]
     async fn a_repo_lookup_that_answers_ends_the_memory_of_an_unreadable_repo() {
         let server = MockServer::start().await;
@@ -1838,7 +1812,6 @@ mod tests {
             .mount(&server)
             .await;
 
-        // The memory keeps its production length: nothing here waits it out.
         let c = client(&server);
         c.fetch_file_with_sha("acme/corpus", "main", "wet/a.yaml", Some("tok"))
             .await
@@ -1855,8 +1828,6 @@ mod tests {
         );
     }
 
-    /// With push rights the 404 is about something else (a missing branch),
-    /// and stays the generic error it was.
     #[tokio::test]
     async fn a_put_404_with_push_rights_stays_a_plain_404() {
         let server = MockServer::start().await;
@@ -1874,8 +1845,6 @@ mod tests {
         );
     }
 
-    /// A lookup that could not answer (here a rate limit) proves no refusal,
-    /// so the write keeps its own error.
     #[tokio::test]
     async fn a_put_404_with_an_unanswered_lookup_stays_a_plain_404() {
         let server = MockServer::start().await;
@@ -1909,8 +1878,6 @@ mod tests {
             .await
     }
 
-    /// A DELETE that 404s is "already gone" only when the token could have
-    /// deleted the file.
     #[tokio::test]
     async fn a_delete_404_is_already_gone_only_with_push_rights() {
         let pushable = MockServer::start().await;

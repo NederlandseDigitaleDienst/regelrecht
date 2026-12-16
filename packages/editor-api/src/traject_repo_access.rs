@@ -1,29 +1,10 @@
 //! Whether the calling member's own GitHub account may write to the repository
 //! of a traject: `GET /api/trajects/{traject_ref}/repo-access`.
 //!
-//! # Why a member asks this
-//!
-//! A traject on a repository its creator chose has no server token: every
-//! write authenticates as the member who makes it (see
-//! [`crate::credentials`]). Membership of the traject and rights on the
-//! repository are two separate lists, kept in two places, and nothing ties
-//! them together. A member who was invited to the traject but never added to
-//! the repository can open everything that comes from the central corpus,
-//! edit it, and only finds out at the first save.
-//!
-//! This endpoint lets the editor find out when the traject opens. It asks
-//! GitHub one question with the member's own token, `permissions.push` on the
-//! repository, and reports the outcome as a [`RepoAccessStatus`].
-//!
-//! # What it does not do
-//!
-//! It checks the caller only. There is no check at invite time and no stored
-//! GitHub login per member: whether an account may push is GitHub's to say,
-//! and it can only be asked with that account's own token.
-//!
-//! [`RepoAccessStatus::Unknown`] is not a refusal. A check that could not be
-//! completed (GitHub unreachable, a rate limit, a token GitHub rejects) says
-//! nothing about the member's rights, and the editor shows nothing for it.
+//! Membership of a traject and push rights on its repository are separate
+//! lists; without this check a member finds out at the first save. It covers
+//! the caller only, because push rights can only be asked with the account's
+//! own token.
 
 use axum::Json;
 use axum::extract::{Extension, Path as UrlPath, State};
@@ -39,7 +20,6 @@ use crate::state::AppState;
 use crate::traject_corpus::TrajectCorpus;
 use crate::traject_index_diagnosis::OwnSourceTarget;
 
-/// What the check established about the caller's write access.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RepoAccessStatus {
@@ -47,10 +27,8 @@ pub enum RepoAccessStatus {
     /// the repository has a server token, the source is not on GitHub, or
     /// this deployment does not write with user tokens.
     NotApplicable,
-    /// Writes need the member's own GitHub account, and none is linked (or
-    /// the link has expired).
+    /// No GitHub account is linked, or the link has expired.
     NotLinked,
-    /// The linked account may push to the repository.
     Ok,
     /// The linked account cannot see the repository, or sees it without push
     /// rights.
@@ -59,23 +37,16 @@ pub enum RepoAccessStatus {
     Unknown,
 }
 
-/// The response of `GET /api/trajects/{traject_ref}/repo-access`.
 #[derive(Debug, Serialize)]
 pub struct TrajectRepoAccess {
     pub status: RepoAccessStatus,
-    /// `owner/name` of the repository the traject writes to; `null` when
-    /// that source is not on GitHub.
+    /// `owner/name`; `null` when the traject's source is not on GitHub.
     pub repo: Option<String>,
-    /// The linked GitHub login the check ran as; `null` unless the status is
-    /// `ok`, `no_access` or `unknown`.
+    /// The login the check ran as; `null` when no check ran.
     pub github_login: Option<String>,
 }
 
 /// `GET /api/trajects/{traject_ref}/repo-access`
-///
-/// Behind the same membership guard as every other traject route. The
-/// credential decision is [`TrajectCredentials::member_write_credential`], so
-/// the check runs as exactly the account a save would authenticate as.
 ///
 /// # Errors
 ///
@@ -118,7 +89,6 @@ pub async fn get_traject_repo_access(
     }))
 }
 
-/// The credential decision for the traject's writable-own backend.
 async fn member_write_credential(
     state: &AppState,
     account: &AccountRecord,
@@ -128,8 +98,7 @@ async fn member_write_credential(
     let Some(entry) = traject.corpus.backends.get(&traject.writable_own_source_id) else {
         return Ok(MemberWriteCredential::NotMemberBound);
     };
-    // A backend with its own credential never asks for the member's, so there
-    // is no need to wait for its lock.
+    // Decided before the lock: no need to wait for it.
     if entry.writable {
         return Ok(MemberWriteCredential::NotMemberBound);
     }
@@ -140,14 +109,13 @@ async fn member_write_credential(
         .await
 }
 
-/// Ask GitHub whether `token` may push to the traject's repository.
 async fn push_access(
     traject: &TrajectCorpus,
     target: &OwnSourceTarget,
     token: &str,
 ) -> RepoAccessStatus {
-    // From the traject's own settings, like its backend's client, so the
-    // check reaches the host the save will write to.
+    // The traject's own settings, so the check reaches the host a save
+    // writes to.
     let client = match traject.corpus.github.client() {
         Ok(client) => client,
         Err(e) => {
@@ -172,7 +140,6 @@ async fn push_access(
     status
 }
 
-/// What a repository lookup says about the member's write access.
 fn status_of(outcome: &Result<(), RepoAccessError>) -> RepoAccessStatus {
     match outcome {
         Ok(()) => RepoAccessStatus::Ok,
@@ -182,8 +149,7 @@ fn status_of(outcome: &Result<(), RepoAccessError>) -> RepoAccessStatus {
             RepoAccessStatus::NoAccess
         }
         // A 401 or 403 on the lookup is a rejected token, a rate limit or an
-        // organisation that has not approved the OAuth app. None of those is
-        // "ask the owner to add your account".
+        // unapproved OAuth app, not missing access to the repository.
         Err(
             RepoAccessError::Unauthorized
             | RepoAccessError::BranchNotFound

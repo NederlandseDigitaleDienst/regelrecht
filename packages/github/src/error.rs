@@ -41,14 +41,9 @@ pub enum GithubError {
     #[error("write denied by GitHub (403): {0}")]
     WriteDenied(String),
 
-    /// GitHub answered 404, and a repository lookup showed why: the
-    /// repository is not visible to this credential, or (on a write) it is
-    /// visible but the credential may not push to it. GitHub answers a
-    /// private repository you have no rights on with the same 404 as a
-    /// missing file, so without the lookup the two cannot be told apart.
-    /// Kept distinct from [`GithubError::Api`] so a caller can tell the user
-    /// to ask for access instead of reporting an internal error. `repo` is
-    /// `owner/name`; `message` carries the call context for operator logs.
+    /// A 404 that a repository lookup traced to the credential: it cannot
+    /// see the repository or, on a write, cannot push to it. GitHub answers
+    /// both with the same 404 as a missing file. `repo` is `owner/name`.
     #[error("repository {repo} is not accessible with this credential: {message}")]
     RepoNotAccessible { repo: String, message: String },
 

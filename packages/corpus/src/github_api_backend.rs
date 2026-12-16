@@ -198,13 +198,8 @@ impl GitHubApiBackend {
         }
     }
 
-    /// The error conversion for a call that authenticated with
-    /// `token_override`, or with the configured token when there is none.
-    ///
-    /// A repository the token cannot reach answers with a 404, and what the
-    /// user can do about it depends on whose token that was. Every call that
-    /// accepts a token override converts its error here, so none of them
-    /// reports a refused member as a refused server token.
+    /// Error conversion that attributes a refusal to the credential the call
+    /// used. Every call that accepts a token override converts through it.
     fn attributed<E: Into<CorpusError>>(
         &self,
         token_override: Option<&str>,
@@ -507,8 +502,7 @@ impl GitHubApiBackend {
         Ok(true)
     }
 
-    /// Commit everything buffered since the last persist, one Contents API
-    /// call per file. The body of [`RepoBackend::persist`].
+    /// The body of [`RepoBackend::persist`].
     async fn persist_pending(&self, ctx: &WriteContext) -> Result<PersistOutcome> {
         let pending: Vec<(String, PendingWrite)> = {
             let mut inner = self.inner.lock().await;
@@ -1038,8 +1032,6 @@ impl RepoBackend for GitHubApiBackend {
 
     #[tracing::instrument(name = "gh_persist", skip_all)]
     async fn persist(&self, ctx: &WriteContext) -> Result<PersistOutcome> {
-        // A refusal on any call below (branch bootstrap, PUT, DELETE, sha
-        // lookup) is attributed to the token this persist wrote with.
         self.persist_pending(ctx)
             .await
             .map_err(self.attributed(ctx.token_override.as_deref()))

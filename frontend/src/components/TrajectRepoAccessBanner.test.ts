@@ -12,22 +12,19 @@ vi.mock('../lib/apiFetch', () => ({
   apiFetchJson: (...a: unknown[]) => apiFetchJson(...a),
 }));
 
-// The shared link status: a test changes it to play a connect or disconnect.
 const githubStatus = ref<GithubStatus | null>(null);
-// True until `/auth/github/status` has answered.
 const githubLoading = ref(false);
 vi.mock('../composables/useGithubAuth', () => ({
   useGithubAuth: () => ({ status: githubStatus, loading: githubLoading }),
 }));
 
-// The trajects store asks who is signed in; that is not what this test is about.
+// The trajects store asks who is signed in.
 vi.mock('../composables/useAuth', () => ({
   useAuth: () => ({ authenticated: ref(true), oidcConfigured: ref(true) }),
 }));
 
-// The store reads the active traject from the route. Reactive, so a test can
-// move to another traject; `reactive` hands out one proxy per object, so the
-// store and the tests share it.
+// `reactive` hands out one proxy per object, so the store and the tests share
+// the route.
 const plainRoute = vi.hoisted(() => ({ params: { trajectRef: 'voorbeeld-12345678' as string | undefined } }));
 vi.mock('vue-router', async () => {
   const vue = await import('vue');
@@ -35,7 +32,6 @@ vi.mock('vue-router', async () => {
 });
 const route = reactive(plainRoute);
 
-// Fictional names: this is a public repository.
 const TRAJECT_REF = 'voorbeeld-12345678';
 const REPO = 'example-org/corpus-example';
 const LOGIN = 'example-member';
@@ -158,7 +154,6 @@ describe('TrajectRepoAccessBanner', () => {
     await flush(w);
     expect(banner(w).exists()).toBe(true);
 
-    // Still refused as far as anyone knows, so the next return asks again.
     apiFetchJson.mockResolvedValueOnce(answer('ok'));
     document.dispatchEvent(new Event('visibilitychange'));
     await flush(w);
@@ -197,7 +192,7 @@ describe('TrajectRepoAccessBanner', () => {
     const w = await mountBanner();
     expect(apiFetchJson).not.toHaveBeenCalled();
 
-    // The status arrives: both refs change in the same tick.
+    // Both refs change in the same tick.
     githubStatus.value = { connected: true, configured: true, expired: false, required: true, github_login: LOGIN };
     githubLoading.value = false;
     await flush(w);
@@ -215,7 +210,6 @@ describe('TrajectRepoAccessBanner', () => {
     );
     const w = await mountBanner();
 
-    // The member moves on before the first traject has answered.
     apiFetchJson.mockResolvedValueOnce(answer('ok'));
     route.params.trajectRef = 'ander-87654321';
     await flush(w);
@@ -240,7 +234,6 @@ describe('TrajectRepoAccessBanner', () => {
     const w = await mountBanner();
     expect(banner(w).exists()).toBe(true);
 
-    // The member links the account that does have access.
     apiFetchJson.mockResolvedValueOnce(answer('ok', { github_login: 'example-other' }));
     githubStatus.value = { ...githubStatus.value!, github_login: 'example-other' }; // set in beforeEach
     await flush(w);
@@ -253,7 +246,6 @@ describe('TrajectRepoAccessBanner', () => {
     apiFetchJson.mockResolvedValueOnce(answer('no_access'));
     const w = await mountBanner();
 
-    // Back from asking the owner, who has added the account in the meantime.
     apiFetchJson.mockResolvedValueOnce(answer('ok'));
     document.dispatchEvent(new Event('visibilitychange'));
     await flush(w);

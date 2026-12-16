@@ -54,17 +54,9 @@
 //!
 //! ## When GitHub refuses the member's own account
 //!
-//! Writing with the member's own token means GitHub decides per member, and a
-//! member whose GitHub account has no rights on a private traject repo gets a
-//! 404 there, not a 403. Two things in this module deal with that:
-//!
-//! * [`TrajectCredentials::member_write_credential`] says whether writes on a
-//!   backend depend on the member's own account at all, and with which token.
-//!   The `repo-access` endpoint ([`crate::traject_repo_access`]) asks GitHub
-//!   with it before the member starts editing.
-//! * [`repo_refusal`] is the answer when a write is refused anyway, and
-//!   [`name_refused_account`] adds the GitHub login to it, so the member knows
-//!   which account to ask access for.
+//! GitHub answers a member whose account has no rights on a private traject
+//! repo with a 404, not a 403. [`repo_refusal`] is the response for that, and
+//! [`name_refused_account`] adds the GitHub login to it.
 
 use axum::extract::{Request, State};
 use axum::http::header::COOKIE;
@@ -170,14 +162,11 @@ pub(crate) async fn assert_writable(
     Err((StatusCode::FORBIDDEN, "Source is read-only".to_string()).into())
 }
 
-/// What a member whose own GitHub account was refused has to do about it.
-/// One sentence for every place that reports the refusal: this module, the
-/// banner in the editor (`TrajectRepoAccessBanner.vue`) and the docs.
+/// Keep in step with the banner in the editor (`TrajectRepoAccessBanner.vue`).
 const ASK_FOR_WRITE_ACCESS: &str = "Vraag de eigenaar van het traject of een beheerder van de \
      repository om dat account schrijftoegang te geven.";
 
-/// What the refused call was for. A read that fails says nothing about
-/// saving, so its message does not either.
+/// What the refused call was for; the message differs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum RepoUse {
     Read,
@@ -186,12 +175,6 @@ pub(crate) enum RepoUse {
 
 /// The 403 for a call GitHub refused because the credential cannot see the
 /// traject's repository or may not push to it. `repo` is `owner/name`.
-///
-/// The message names the remedy for whoever holds the refused credential: a
-/// member asks for access for their own GitHub account, a refused or missing
-/// server token goes to the operator. The response carries the error code
-/// `repo_access_denied`, which is what tells the editor to show this message
-/// itself instead of its general sentence for a 403.
 pub(crate) fn repo_refusal(
     repo: &str,
     credential: RefusedCredential,
@@ -218,8 +201,6 @@ pub(crate) fn repo_refusal(
     HandlerError::repo_access_denied(message, None)
 }
 
-/// [`repo_refusal`] for the member's own account, naming it when
-/// `github_login` is known.
 fn member_repo_refusal(repo: &str, repo_use: RepoUse, github_login: Option<&str>) -> HandlerError {
     let account = match github_login {
         Some(login) => format!("Je GitHub-account {login}"),
@@ -227,9 +208,7 @@ fn member_repo_refusal(repo: &str, repo_use: RepoUse, github_login: Option<&str>
     };
     let repo_name = clamp_identifier(repo);
     let message = match repo_use {
-        // The backend remembers a refused repository for a minute
-        // (`UNREADABLE_REPO_MEMORY`), so a save right after access was given
-        // can still be refused. The last sentence says so.
+        // "Over een minuut" is `UNREADABLE_REPO_MEMORY` in the GitHub client.
         RepoUse::Write => format!(
             "{account} heeft geen schrijftoegang tot {repo_name}. {ASK_FOR_WRITE_ACCESS} Tot die \
              tijd kun je in dit traject niet opslaan. Is de toegang net gegeven, probeer het dan \
@@ -248,14 +227,8 @@ fn member_repo_refusal(repo: &str, repo_use: RepoUse, github_login: Option<&str>
     )
 }
 
-/// Middleware: name the member's GitHub account in a [`repo_refusal`].
-///
-/// The error is made where a backend call fails, deep in a handler that knows
-/// the repository but not whose link the request carries. This layer knows the
-/// latter: when a response is marked with a [`MemberRepoRefusal`], it answers
-/// with the same refusal, now saying which GitHub login was refused. A member
-/// with more than one GitHub account otherwise cannot tell which one to ask
-/// access for. Every other response passes through untouched.
+/// Middleware: replace a response marked with a [`MemberRepoRefusal`] by the
+/// same refusal naming the member's GitHub login.
 ///
 /// Sits inside [`crate::accounts::account_middleware`], which puts the
 /// [`AccountRecord`] on the request.
@@ -265,8 +238,7 @@ pub async fn name_refused_account(
     next: Next,
 ) -> Response {
     let account_id = request.extensions().get::<AccountRecord>().map(|a| a.id);
-    // The link rides in a cookie on the request, which `next` consumes. A
-    // header value is reference-counted, so keeping the cookies costs no copy.
+    // The link rides in a cookie on the request, which `next` consumes.
     let mut cookies = HeaderMap::new();
     for cookie in request.headers().get_all(COOKIE) {
         cookies.append(COOKIE, cookie.clone());
@@ -290,35 +262,27 @@ pub async fn name_refused_account(
     }
 }
 
-/// Whether writes on a traject backend go through the member's own GitHub
-/// account, and if so with which token: the answer of
-/// [`TrajectCredentials::member_write_credential`].
+/// The answer of [`TrajectCredentials::member_write_credential`].
 pub enum MemberWriteCredential {
-    /// Writes do not depend on this member's GitHub account: the backend has
-    /// its own credential (a server token, a local directory), ignores a
-    /// per-user token, or this deployment does not write with user tokens.
+    /// The backend has its own credential, ignores a per-user token, or this
+    /// deployment does not write with user tokens.
     NotMemberBound,
-    /// Writes need the member's own account, and no valid link rides on this
-    /// request (none, or an expired one).
+    /// No link rides on this request, or an expired one.
     NotLinked,
-    /// Writes authenticate as this linked account.
     Linked(LinkedAccount),
 }
 
-/// The linked GitHub account a write authenticates as.
 pub struct LinkedAccount {
     access_token: String,
     github_login: String,
 }
 
 impl LinkedAccount {
-    /// The token GitHub knows the account by. A live credential: use it for
-    /// a call to GitHub and nothing else.
+    /// A live credential: use it for a call to GitHub and nothing else.
     pub fn access_token(&self) -> &str {
         &self.access_token
     }
 
-    /// The account's GitHub login (handle).
     pub fn github_login(&self) -> &str {
         &self.github_login
     }
@@ -334,15 +298,12 @@ impl std::fmt::Debug for LinkedAccount {
     }
 }
 
-/// The caller's GitHub link, as far as the user-token mode cares.
 enum UserLink {
     /// This deployment does not route traject access through user tokens.
     NotRequired,
-    /// A valid link rides on this request.
     Linked(OpenedLink),
-    /// A link rides on this request, past its expiry.
     Expired,
-    /// No link (or one that does not open for this account).
+    /// No link, or one that does not open for this account.
     Missing,
 }
 
@@ -469,12 +430,9 @@ impl<'a> TrajectCredentials<'a> {
     }
 
     /// Whether a write on `backend` depends on the member's own GitHub
-    /// account, by the same precedence as [`Self::for_write`]: a backend with
-    /// its own credential, or one that ignores a per-user token, never does.
-    ///
-    /// Unlike `for_write` this answers a question and gates nothing: a missing
-    /// link is [`MemberWriteCredential::NotLinked`], not the 428 that would
-    /// send the caller into the connect flow.
+    /// account, by the same precedence as [`Self::for_write`]. Unlike
+    /// `for_write` a missing link is [`MemberWriteCredential::NotLinked`], not
+    /// a 428.
     ///
     /// # Errors
     ///
@@ -631,8 +589,6 @@ impl<'a> TrajectCredentials<'a> {
         }
     }
 
-    /// The requiredness gate and the sealed-cookie resolution behind every
-    /// user-token decision in this service.
     async fn user_link(&self) -> Result<UserLink, HandlerError> {
         let Some(oauth) = self.state.config.github_oauth.as_ref() else {
             return Ok(UserLink::NotRequired);
@@ -1059,7 +1015,6 @@ mod tests {
         );
     }
 
-    /// A read that is refused does not talk about saving.
     #[test]
     fn a_refused_read_is_worded_for_reading() {
         let member = repo_refusal(REFUSED_REPO, RefusedCredential::ActingUser, RepoUse::Read);
@@ -1078,7 +1033,6 @@ mod tests {
         );
     }
 
-    /// Without any token there is no refused account or token to name.
     #[test]
     fn a_refusal_without_any_token_blames_no_credential() {
         let err = repo_refusal(REFUSED_REPO, RefusedCredential::NoToken, RepoUse::Read);
@@ -1090,8 +1044,8 @@ mod tests {
         );
     }
 
-    /// The response of a route that answers with `refusal`, through
-    /// [`name_refused_account`], for a request by `account` with `headers`.
+    /// Status, `x-error-code` and body of a route that answers with a
+    /// [`repo_refusal`] behind [`name_refused_account`].
     async fn through_the_layer(
         state: &AppState,
         account: Uuid,
@@ -1163,7 +1117,6 @@ mod tests {
         );
     }
 
-    /// The layer keeps the wording of the refusal it names the account in.
     #[tokio::test]
     async fn the_layer_names_the_linked_account_in_a_refused_read() {
         let state = state_with(true, true);
@@ -1206,7 +1159,6 @@ mod tests {
         );
     }
 
-    /// A refused server token is not the member's account, linked or not.
     #[tokio::test]
     async fn the_layer_does_not_name_the_member_for_a_refused_server_token() {
         let state = state_with(true, true);

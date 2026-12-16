@@ -88,11 +88,9 @@ struct RepoPermissions {
     push: bool,
 }
 
-/// What one repository lookup answered.
 struct RepoLookup {
     info: RepoInfo,
-    /// `permissions.push`; `None` when the answer carried no `permissions`
-    /// block.
+    /// `None` when the answer carried no `permissions` block.
     push: Option<bool>,
 }
 
@@ -114,18 +112,15 @@ impl GithubClient {
         Ok(info)
     }
 
-    /// Whether `token` may push to `owner/repo`, from one repo lookup
-    /// (`permissions.push` on `GET /repos/{owner}/{repo}`). The first half of
-    /// [`validate_repo_access`](Self::validate_repo_access), for a caller
-    /// that asks about the repository only and not about a base branch.
+    /// [`validate_repo_access`](Self::validate_repo_access) without the base
+    /// branch check.
     ///
     /// # Errors
     ///
     /// [`RepoAccessError::RepoNotFound`] when the repository is absent or
     /// invisible to the token, [`RepoAccessError::NoPushAccess`] when it is
-    /// visible but not writable, [`RepoAccessError::Unauthorized`] on a 401
-    /// or 403, and [`RepoAccessError::Transport`] or
-    /// [`RepoAccessError::Other`] when GitHub gave no usable answer.
+    /// visible but not writable, and the other variants when GitHub gave no
+    /// usable answer.
     pub async fn check_push_access(
         &self,
         owner: &str,
@@ -135,20 +130,11 @@ impl GithubClient {
         self.check_repo(owner, repo, token).await
     }
 
-    /// Explain a 404 on a write call, when the explanation is a refusal.
-    ///
-    /// GitHub answers a write on a repository the token cannot see, and
-    /// often one it can see but not push to, with the same 404 as a missing
-    /// branch or path. One repo lookup separates them: `Some` with
-    /// [`GithubError::RepoNotAccessible`] when the repository is invisible
-    /// to `token` or the lookup says `push: false`, `None` when the 404 is
-    /// about something else (or the lookup gave no answer, or one that does
-    /// not mention push rights), so the caller keeps the error it already
-    /// has. `context` names the failed call for
-    /// the operator log.
-    ///
-    /// Only runs on a call that has already failed, so the extra request
-    /// costs nothing on the happy path.
+    /// [`GithubError::RepoNotAccessible`] when a repo lookup shows that a
+    /// 404 on a write was a refusal, `None` when the caller should keep its
+    /// 404. GitHub answers a write on a repository the token cannot see, and
+    /// often one it cannot push to, with the same 404 as a missing branch or
+    /// path.
     pub(crate) async fn write_refusal_behind_404(
         &self,
         repo: &str,
@@ -158,9 +144,7 @@ impl GithubClient {
         let (owner, name) = repo.split_once('/')?;
         let reason = match self.lookup_repo(owner, name, token?).await {
             Err(RepoAccessError::RepoNotFound) => "the repository is not visible to it",
-            // Only an explicit `push: false` is a refusal. An answer without
-            // a `permissions` block says nothing about this token's rights,
-            // so the caller keeps its 404.
+            // An answer without a `permissions` block is not a refusal.
             Ok(lookup) if lookup.push == Some(false) => "it has no push access",
             Ok(_) | Err(_) => return None,
         };
@@ -186,12 +170,7 @@ impl GithubClient {
         Ok(lookup.info)
     }
 
-    /// One `GET /repos/{owner}/{repo}` as `token`: what the repository is,
-    /// and what the answer says about the token's push right.
-    ///
-    /// An answer proves the token can read the repository, so it also ends a
-    /// remembered "unreadable" for this token on this client (see
-    /// [`UNREADABLE_REPO_MEMORY`](crate::client::UNREADABLE_REPO_MEMORY)).
+    /// An answer also ends a remembered "unreadable" for this token.
     async fn lookup_repo(
         &self,
         owner: &str,
