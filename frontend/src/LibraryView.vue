@@ -2703,7 +2703,10 @@ watch(activeTrajectRef, () => {
                       :current="(law.law_id === selectedLawId && section.key === highlightSection) || undefined"
                       @click="selectLawFromSection(law.law_id, section.key)"
                     >
-                      <nldd-text-cell :text="displayName(law)" :supporting-text="law.source_name">
+                      <!-- In the public library the source sets the example
+                           rulework apart; in a traject it is nearly always
+                           the traject's own repository. -->
+                      <nldd-text-cell :text="displayName(law)" :supporting-text="activeTrajectRef ? undefined : law.source_name">
                       </nldd-text-cell>
                       <nldd-spacer-cell size="8"></nldd-spacer-cell>
                       <nldd-icon-cell size="20">

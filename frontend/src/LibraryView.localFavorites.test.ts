@@ -58,7 +58,7 @@ import LibraryView from './LibraryView.vue';
 function mountLibrary() {
   const content = {
     laws: { wet_a: '$id: wet_a\narticles: []\n' },
-    list: ['wet_a', 'wet_b'].map((law_id) => ({ law_id, name: law_id })),
+    list: ['wet_a', 'wet_b'].map((law_id) => ({ law_id, name: law_id, source_name: 'Voorbeeldregelwerken' })),
   };
   installTestCorpus({ '': content, 'traject-aaaa1111': content }, routeState.params.trajectRef ?? null);
   return shallowMount(LibraryView, { global: { stubs: { teleport: true }, plugins: [harness.pinia()] } }) as VueWrapper;
@@ -104,6 +104,14 @@ describe('LibraryView favorites without an account', () => {
     expect(notice.attributes('text')).toBe('Alleen in deze browser');
     expect(notice.get('nldd-button').attributes('text')).toBe('Account aanvragen');
     expect(wrapper.find('nldd-list-item[data-section="favorites"][data-law-id="wet_a"]').exists()).toBe(true);
+  });
+
+  it('names the source of a listed rulework in the public library', async () => {
+    localStorage.setItem(LOCAL_FAVORITES_KEY, JSON.stringify(['wet_a']));
+    const wrapper = mountLibrary();
+    await settle();
+    const cell = wrapper.get('nldd-list-item[data-section="favorites"][data-law-id="wet_a"] nldd-text-cell');
+    expect(cell.attributes('supporting-text')).toBe('Voorbeeldregelwerken');
   });
 
   it('offers no star inside a traject, where favorites need an account', async () => {

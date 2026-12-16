@@ -476,6 +476,15 @@ describe('LibraryView - gekozen en gewijzigde regelwerken samen', () => {
     expect(sectionLaws(wrapper, 'traject')).toEqual(['Kieswet', 'Wet langdurige zorg', 'Zorgverzekeringswet']);
   });
 
+  it('noemt de bron van een regelwerk niet in een traject', async () => {
+    server.picked = ['wet_f'];
+    const wrapper = await mountLibrary();
+
+    const cell = wrapper.find('nldd-list-item[data-section="traject"] nldd-text-cell');
+    expect(cell.exists()).toBe(true);
+    expect(cell.attributes('supporting-text')).toBeUndefined();
+  });
+
   it('houdt een gekozen regelwerk vast als zijn wijzigingen ongedaan zijn', async () => {
     server.picked = ['wet_f'];
     server.changed = [];
