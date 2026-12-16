@@ -240,17 +240,7 @@ A replacing override takes effect where the overridden article sets the output, 
 
 ## Administrative procedure stages
 
-A *beschikking* takes shape over time, moving through stages: application, review, decision, notification, objection. Hooks bind to specific stages via `applies_to.stage`.
-
-The Awb defines a procedure lifecycle:
-
-| Stage | Description | Example hook |
-|-------|-------------|-------------|
-| AANVRAAG | Application filed | |
-| BEHANDELING | Under review | |
-| BESLUIT | Decision taken | Awb 3:46 (reasoning), 6:7 (objection period) |
-| BEKENDMAKING | Decision communicated | Awb 3:45 (remedy and its last day, from 6:8), 3:47 and 10:10; on a decision on an objection also 6:23 and 7:12 |
-| BEZWAAR | Objection period | |
+A *beschikking* takes shape over time, moving through stages: application, review, decision, announcement, and the period for objection. A stage that performs an act names it with `act`, and a hook on that act fires there (see [Hooks on acts](#hooks-on-acts-schema-v0100)); a hook written before schema v0.10.0 binds to a stage name with `applies_to.stage`. The stages of the Awb procedures, with the act each performs and the hooks that fire on it, are in [Applications, Decisions and Objections](/concepts/administrative-procedures#stages).
 
 The engine yields between stages, returning accumulated outputs and indicating what inputs are needed for the next stage. The engine itself stays stateless; the procedure state is managed externally.
 

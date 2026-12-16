@@ -1580,8 +1580,11 @@ articles:
       # cel). Een vermelding van beroep zou bij welk orgaan "de
       # bestuursrechter" noemen; dat is generiek, en de bevoegde rechtbank
       # (8:6, 8:7) is niet gemodelleerd. Ook een besluit waartegen geen beroep
-      # en dus geen bezwaar openstaat (8:4, 8:5), is niet gemodelleerd: de
-      # hook vermeldt dan bezwaar zodra 7:1 zegt dat het voorgaat.
+      # en dus geen bezwaar openstaat (8:3, 8:4, 8:5), is niet gemodelleerd: de
+      # hook vermeldt dan bezwaar zodra 7:1 zegt dat het voorgaat. Zo vermeldt
+      # hij het ook bij een besluit van algemene strekking, waartegen 8:3 geen
+      # beroep openstelt wanneer het een algemeen verbindend voorschrift of
+      # een beleidsregel inhoudt.
       #
       # De hook vuurt op de bekendmaking (`act: BEKENDMAKING`), want daar
       # spreekt het artikel van, en op die van elk besluit: het artikel
@@ -1682,6 +1685,9 @@ articles:
     text: Een besluit dient te berusten op een deugdelijke motivering.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel346
     machine_readable:
+      # Eigen keuze: de hook vuurt alleen op de beschikking (RFC-062), al
+      # spreekt het artikel van een besluit. Voor een besluit van algemene
+      # strekking zou een tweede hook op die soort nodig zijn.
       hooks:
         - hook_point: pre_actions
           applies_to:
@@ -5080,6 +5086,8 @@ articles:
     text: De termijn voor het indienen van een bezwaar- of beroepschrift bedraagt zes weken.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel67
     machine_readable:
+      # Eigen keuze: de hook vuurt alleen op de beschikking (RFC-062), al
+      # geldt de termijn voor bezwaar of beroep tegen elk besluit.
       hooks:
         - hook_point: post_actions
           applies_to:
@@ -11648,8 +11656,10 @@ articles:
       # niet. Of in mandaat besloten wordt, zegt een mandaatbesluit van het
       # bestuursorgaan; dat vult het open begrip `mandaatgever`.
       # Zonder mandaatbesluit is de `output` `namens_bestuursorgaan` `null`.
-      # Als bij 3:45: de hook vuurt op de bekendmaking van elk besluit
-      # (RFC-062). Of het besluit in mandaat is genomen, zegt het open begrip.
+      # Eigen keuze: de hook vuurt op de bekendmaking van elk besluit
+      # (RFC-062). Het artikel zegt dat het besluit zelf de vermelding bevat,
+      # niet de bekendmaking; de bekendmaking is waar het besluit naar buiten
+      # komt. Of het besluit in mandaat is genomen, zegt het open begrip.
       hooks:
         - hook_point: pre_actions
           applies_to:
@@ -11784,8 +11794,8 @@ articles:
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel1025
     machine_readable:
       # De goedkeuring is een besluit (RFC-062). Eigen keuze: zij is een
-      # variant van beide soorten besluit, omdat het artikel de goedkeuring
-      # van "een besluit" omschrijft, zonder de soort te noemen.
+      # variant van beide soorten besluit, omdat het artikel niet zegt van
+      # welke soort het besluit is dat de goedkeuring geeft.
       act_variants:
         - kind: BESCHIKKING
           variant: GOEDKEURING

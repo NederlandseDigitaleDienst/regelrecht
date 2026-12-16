@@ -429,6 +429,9 @@ articles:
       Een besluit dient te berusten op een deugdelijke motivering.
     url: https://wetten.overheid.nl/BWBR0005537/2024-01-01#Artikel3:46
     machine_readable:
+      # Eigen keuze: de hook vuurt alleen op de beschikking (RFC-062), al
+      # spreekt het artikel van een besluit. Voor een besluit van algemene
+      # strekking zou een tweede hook op die soort nodig zijn.
       hooks:
         - hook_point: pre_actions
           applies_to:
@@ -447,6 +450,8 @@ articles:
       beroepschrift bedraagt zes weken.
     url: https://wetten.overheid.nl/BWBR0005537/2024-01-01#Artikel6:7
     machine_readable:
+      # Eigen keuze: de hook vuurt alleen op de beschikking (RFC-062), al
+      # geldt de termijn voor bezwaar of beroep tegen elk besluit.
       hooks:
         - hook_point: post_actions
           applies_to:

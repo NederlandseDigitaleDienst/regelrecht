@@ -20,7 +20,7 @@ use regelrecht_cel::{Cell, Error, Files, identity};
 use regelrecht_engine::{LawLoad, names_or_absent};
 use regelrecht_law_model::{
     ActionValue, Article, ArticleBasedLaw, AuthorityType, CompetentAuthority, HookFilter,
-    NamedAuthority, ProcedureDefinition, RegulatoryLayer, Value as LawValue,
+    NamedAuthority, ProcedureDefinition, Produced, RegulatoryLayer, Value as LawValue,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -1889,24 +1889,42 @@ fn handelt_op(ander: &Regelwerk, werk: &Regelwerk) -> bool {
 /// Whether the hook filter `filter` applies to what the article `a` of the
 /// law `id` produces. A hook on an act (schema v0.10.0, RFC-062) applies to
 /// an item whose kind is that act: a decision of that legal character and
-/// variant, or a submission of that kind, in the article `basis` names. On
-/// a submission it does not follow `requests` to narrow by
-/// `legal_character`: the requested decision may be in another regelwerk,
-/// so this may say a hook applies where the engine would not fire it, which
-/// only widens what a case reaches. An act no item names, such as the
-/// announcement, is performed by a stage of a procedure; that edge is the
-/// procedure's ([`handelt_op`]). A hook written before v0.10.0 matches on
-/// its own fields.
+/// variant, or a submission of that kind, in the article `basis` names. An
+/// act no item names, such as the announcement, is performed by a stage of
+/// the decision's procedure; a hook on it applies to the decision of the
+/// article its `basis` names, within its `legal_character` and `variant`.
+/// Without `basis` it fires on every decision of the procedure, and the
+/// edge to the deciding rulework runs through that procedure. On a
+/// submission it does not follow `requests` to narrow by `legal_character`:
+/// the requested decision may be in another regelwerk, so this may say a
+/// hook applies where the engine would not fire it, which only widens what
+/// a case reaches. A hook written before v0.10.0 matches on its own fields.
 fn past(filter: &HookFilter, id: &str, a: &Article) -> bool {
     if let Some(act) = filter.act.as_deref() {
-        return names_or_absent(filter.basis.as_deref(), id, &a.number)
-            && a.get_produced().into_iter().any(|p| {
-                let decision = p.legal_character() == Some(act)
-                    && filter
-                        .variant
-                        .as_deref()
-                        .is_none_or(|v| p.variant() == Some(v));
-                decision || p.submission_kind() == Some(act)
+        if !names_or_absent(filter.basis.as_deref(), id, &a.number) {
+            return false;
+        }
+        let variant = |p: &Produced<'_>| {
+            filter
+                .variant
+                .as_deref()
+                .is_none_or(|v| p.variant() == Some(v))
+        };
+        let produced = a.get_produced();
+        let named = produced
+            .iter()
+            .any(|p| p.legal_character() == Some(act) || p.submission_kind() == Some(act));
+        if named {
+            return produced.into_iter().any(|p| {
+                (p.legal_character() == Some(act) && variant(&p))
+                    || p.submission_kind() == Some(act)
+            });
+        }
+        return filter.basis.is_some()
+            && produced.into_iter().any(|p| {
+                p.legal_character()
+                    .is_some_and(|lc| filter.legal_character.as_deref().is_none_or(|f| f == lc))
+                    && variant(&p)
             });
     }
     a.get_produced().into_iter().any(|p| {
@@ -2044,6 +2062,31 @@ articles:
         ));
         assert!(!past(&filter("act: AANVRAAG\nbasis: wet_v#4"), "wet_v", a));
         assert!(!past(&filter("act: BEZWAAR"), "wet_v", a));
+    }
+
+    /// A hook on an act no item names, such as the announcement, applies to
+    /// the decision of the article its `basis` names; without `basis` the
+    /// edge runs through the procedure, not through the article.
+    #[test]
+    fn a_hook_on_the_announcement_applies_to_the_decision_its_basis_names() {
+        let law = verlening();
+        let a = &law.articles[0];
+        assert!(past(
+            &filter("act: BEKENDMAKING\nbasis: wet_v#3"),
+            "wet_v",
+            a
+        ));
+        assert!(past(
+            &filter("act: BEKENDMAKING\nbasis: wet_v#3\nlegal_character: BESCHIKKING"),
+            "wet_v",
+            a
+        ));
+        assert!(!past(&filter("act: BEKENDMAKING"), "wet_v", a));
+        assert!(!past(
+            &filter("act: BEKENDMAKING\nbasis: wet_v#3\nvariant: AFWIJZING"),
+            "wet_v",
+            a
+        ));
     }
 
     /// A law whose competent authority is a reference to an output that
