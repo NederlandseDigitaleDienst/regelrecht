@@ -51,16 +51,29 @@
 //! design* (fail-closed against shipping the central token to a user-picked
 //! repo) — falls through to the user's own token, or the 428 connect-flow when
 //! they haven't linked one.
+//!
+//! ## When GitHub refuses the member's own account
+//!
+//! GitHub answers a member whose account has no rights on a private traject
+//! repo with a 404, not a 403. [`repo_refusal`] is the response for that, and
+//! [`name_refused_account`] adds the GitHub login to it.
 
+use axum::extract::{Request, State};
+use axum::http::header::COOKIE;
 use axum::http::{HeaderMap, StatusCode};
+use axum::middleware::Next;
+use axum::response::{IntoResponse, Response};
 use uuid::Uuid;
 
 use regelrecht_corpus::auth::{TokenContext, TokenDecision, token_env_name};
 use regelrecht_corpus::backend::{EditorUser, RepoBackend, WriteContext};
+use regelrecht_corpus::error::RefusedCredential;
 
-use crate::error::{ErrorCode, HandlerError};
-use crate::github_oauth::{self, GithubOAuth};
+use crate::accounts::AccountRecord;
+use crate::error::{ErrorCode, HandlerError, MemberRepoRefusal};
+use crate::github_oauth::{self, GithubOAuth, OpenedLink};
 use crate::state::AppState;
+use crate::traject_index_diagnosis::clamp_identifier;
 
 /// Whether traject writes must carry the acting user's own GitHub token.
 ///
@@ -147,6 +160,151 @@ pub(crate) async fn assert_writable(
         return Ok(());
     }
     Err((StatusCode::FORBIDDEN, "Source is read-only".to_string()).into())
+}
+
+/// Keep in step with the banner in the editor (`TrajectRepoAccessBanner.vue`).
+const ASK_FOR_WRITE_ACCESS: &str = "Vraag de eigenaar van het traject of een beheerder van de \
+     repository om dat account schrijftoegang te geven.";
+
+/// What the refused call was for; the message differs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum RepoUse {
+    Read,
+    Write,
+}
+
+/// The 403 for a call GitHub refused because the credential cannot see the
+/// traject's repository or may not push to it. `repo` is `owner/name`.
+pub(crate) fn repo_refusal(
+    repo: &str,
+    credential: RefusedCredential,
+    repo_use: RepoUse,
+) -> HandlerError {
+    let repo_name = clamp_identifier(repo);
+    let message = match (credential, repo_use) {
+        (RefusedCredential::ActingUser, _) => return member_repo_refusal(repo, repo_use, None),
+        (RefusedCredential::Configured, RepoUse::Write) => format!(
+            "Het GitHub-token van de beheerder heeft geen schrijftoegang tot {repo_name}. Meld \
+             dit bij je beheerder; zelf een GitHub-account koppelen helpt hier niet."
+        ),
+        (RefusedCredential::Configured, RepoUse::Read) => format!(
+            "Het GitHub-token van de beheerder heeft geen toegang tot {repo_name}. Meld dit bij \
+             je beheerder; zelf een GitHub-account koppelen helpt hier niet."
+        ),
+        // A write without any token is refused before it reaches GitHub
+        // (`CorpusError::ReadOnly`), so this is a read in practice.
+        (RefusedCredential::NoToken, _) => format!(
+            "Voor {repo_name} is geen GitHub-token ingesteld, en zonder token is deze repository \
+             niet te bereiken. Meld dit bij je beheerder."
+        ),
+    };
+    HandlerError::repo_access_denied(message, None)
+}
+
+fn member_repo_refusal(repo: &str, repo_use: RepoUse, github_login: Option<&str>) -> HandlerError {
+    let account = match github_login {
+        Some(login) => format!("Je GitHub-account {login}"),
+        None => "Je gekoppelde GitHub-account".to_string(),
+    };
+    let repo_name = clamp_identifier(repo);
+    let message = match repo_use {
+        // "Over een minuut" is `UNREADABLE_REPO_MEMORY` in the GitHub client.
+        RepoUse::Write => format!(
+            "{account} heeft geen schrijftoegang tot {repo_name}. {ASK_FOR_WRITE_ACCESS} Tot die \
+             tijd kun je in dit traject niet opslaan. Is de toegang net gegeven, probeer het dan \
+             over een minuut opnieuw."
+        ),
+        RepoUse::Read => {
+            format!("{account} heeft geen toegang tot {repo_name}. {ASK_FOR_WRITE_ACCESS}")
+        }
+    };
+    HandlerError::repo_access_denied(
+        message,
+        Some(MemberRepoRefusal {
+            repo: repo.to_string(),
+            repo_use,
+        }),
+    )
+}
+
+/// Middleware: replace a response marked with a [`MemberRepoRefusal`] by the
+/// same refusal naming the member's GitHub login.
+///
+/// Sits inside [`crate::accounts::account_middleware`], which puts the
+/// [`AccountRecord`] on the request.
+pub async fn name_refused_account(
+    State(state): State<AppState>,
+    request: Request,
+    next: Next,
+) -> Response {
+    let account_id = request.extensions().get::<AccountRecord>().map(|a| a.id);
+    // The link rides in a cookie on the request, which `next` consumes.
+    let mut cookies = HeaderMap::new();
+    for cookie in request.headers().get_all(COOKIE) {
+        cookies.append(COOKIE, cookie.clone());
+    }
+
+    let response = next.run(request).await;
+
+    let Some(refusal) = response.extensions().get::<MemberRepoRefusal>() else {
+        return response;
+    };
+    let link = match (state.config.github_oauth.as_ref(), account_id) {
+        (Some(oauth), Some(account_id)) => github_oauth::open_link(oauth, &cookies, account_id),
+        _ => None,
+    };
+    match link {
+        Some(link) => {
+            member_repo_refusal(&refusal.repo, refusal.repo_use, Some(&link.github_login))
+                .into_response()
+        }
+        None => response,
+    }
+}
+
+/// The answer of [`TrajectCredentials::member_write_credential`].
+pub enum MemberWriteCredential {
+    /// The backend has its own credential, ignores a per-user token, or this
+    /// deployment does not write with user tokens.
+    NotMemberBound,
+    /// No link rides on this request, or an expired one.
+    NotLinked,
+    Linked(LinkedAccount),
+}
+
+pub struct LinkedAccount {
+    access_token: String,
+    github_login: String,
+}
+
+impl LinkedAccount {
+    /// A live credential: use it for a call to GitHub and nothing else.
+    pub fn access_token(&self) -> &str {
+        &self.access_token
+    }
+
+    pub fn github_login(&self) -> &str {
+        &self.github_login
+    }
+}
+
+/// Redacts the token, for the same reason as on [`WriteAuthorization`].
+impl std::fmt::Debug for LinkedAccount {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LinkedAccount")
+            .field("access_token", &"***")
+            .field("github_login", &self.github_login)
+            .finish()
+    }
+}
+
+enum UserLink {
+    /// This deployment does not route traject access through user tokens.
+    NotRequired,
+    Linked(OpenedLink),
+    Expired,
+    /// No link, or one that does not open for this account.
+    Missing,
 }
 
 /// A resolved write authorization for a single traject write.
@@ -271,6 +429,33 @@ impl<'a> TrajectCredentials<'a> {
         Ok(WriteAuthorization { token_override })
     }
 
+    /// Whether a write on `backend` depends on the member's own GitHub
+    /// account, by the same precedence as [`Self::for_write`]. Unlike
+    /// `for_write` a missing link is [`MemberWriteCredential::NotLinked`], not
+    /// a 428.
+    ///
+    /// # Errors
+    ///
+    /// A 500 when the feature flags that decide the user-token mode cannot be
+    /// read (see [`write_requires_user_token`]).
+    pub async fn member_write_credential(
+        &self,
+        backend: &dyn RepoBackend,
+        writable_at_rest: bool,
+    ) -> Result<MemberWriteCredential, HandlerError> {
+        if !backend.supports_token_override() || writable_at_rest {
+            return Ok(MemberWriteCredential::NotMemberBound);
+        }
+        Ok(match self.user_link().await? {
+            UserLink::NotRequired => MemberWriteCredential::NotMemberBound,
+            UserLink::Linked(link) => MemberWriteCredential::Linked(LinkedAccount {
+                access_token: link.access_token,
+                github_login: link.github_login,
+            }),
+            UserLink::Expired | UserLink::Missing => MemberWriteCredential::NotLinked,
+        })
+    }
+
     /// The read-path candidate token **without** a backend to scope it to.
     ///
     /// Exists for the traject **index scan**, which resolves a candidate token
@@ -386,8 +571,27 @@ impl<'a> TrajectCredentials<'a> {
         expired_msg: &str,
         missing_msg: &str,
     ) -> Result<Option<String>, HandlerError> {
+        match self.user_link().await? {
+            UserLink::NotRequired => Ok(None),
+            UserLink::Linked(link) => {
+                tracing::debug!(
+                    github_login = %link.github_login,
+                    "authorizing traject access as the linked GitHub user"
+                );
+                Ok(Some(link.access_token))
+            }
+            UserLink::Expired => {
+                Err((StatusCode::PRECONDITION_REQUIRED, expired_msg.to_string()).into())
+            }
+            UserLink::Missing => {
+                Err((StatusCode::PRECONDITION_REQUIRED, missing_msg.to_string()).into())
+            }
+        }
+    }
+
+    async fn user_link(&self) -> Result<UserLink, HandlerError> {
         let Some(oauth) = self.state.config.github_oauth.as_ref() else {
-            return Ok(None);
+            return Ok(UserLink::NotRequired);
         };
 
         // The override is gated *entirely* on the requiredness decision. With
@@ -400,28 +604,23 @@ impl<'a> TrajectCredentials<'a> {
         // So linking is inert until this deployment opts into the "editor is
         // not in the middle" mode via the feature flag or the env var.
         if !write_requires_user_token(self.state, oauth).await? {
-            return Ok(None);
+            return Ok(UserLink::NotRequired);
         }
 
         // From here the user-token mode is on AND the caller established that
         // no configured service token applies (`for_read`/`for_write` return
         // early on writable-at-rest backends): the only outcomes are the user's
-        // own token or a 428. `github_oauth::open_link` folds every cookie
-        // failure mode (absent, tampered, wrong key, foreign account) into
-        // `None` = not linked, which fails closed into the 428 below.
-        match github_oauth::open_link(oauth, self.headers, self.account_id) {
-            Some(link) if !link.expired => {
-                tracing::debug!(
-                    github_login = %link.github_login,
-                    "authorizing traject access as the linked GitHub user"
-                );
-                Ok(Some(link.access_token))
-            }
-            Some(_expired) => {
-                Err((StatusCode::PRECONDITION_REQUIRED, expired_msg.to_string()).into())
-            }
-            None => Err((StatusCode::PRECONDITION_REQUIRED, missing_msg.to_string()).into()),
-        }
+        // own link or the lack of one. `github_oauth::open_link` folds every
+        // cookie failure mode (absent, tampered, wrong key, foreign account)
+        // into `None` = not linked, which the token resolvers fail closed
+        // into a 428.
+        Ok(
+            match github_oauth::open_link(oauth, self.headers, self.account_id) {
+                Some(link) if link.expired => UserLink::Expired,
+                Some(link) => UserLink::Linked(link),
+                None => UserLink::Missing,
+            },
+        )
     }
 }
 
@@ -720,5 +919,265 @@ mod tests {
             err.message
                 .contains("CORPUS_AUTH_EXAMPLE_UNCONFIGURED_REF_TOKEN")
         );
+    }
+
+    // --- Does a write depend on the member's own account? -------------------
+
+    #[tokio::test]
+    async fn member_credential_is_not_member_bound_with_a_service_token() {
+        let state = state_with(true, true);
+        let account = Uuid::new_v4();
+        let headers = linked_headers(&state, account);
+        let creds = TrajectCredentials::new(&state, account, &headers);
+        let credential = creds
+            .member_write_credential(&overridable(), true)
+            .await
+            .unwrap();
+        assert!(matches!(credential, MemberWriteCredential::NotMemberBound));
+    }
+
+    #[tokio::test]
+    async fn member_credential_is_not_member_bound_on_a_backend_that_ignores_overrides() {
+        let state = state_with(true, true);
+        let account = Uuid::new_v4();
+        let headers = linked_headers(&state, account);
+        let creds = TrajectCredentials::new(&state, account, &headers);
+        let credential = creds
+            .member_write_credential(&non_overridable(), false)
+            .await
+            .unwrap();
+        assert!(matches!(credential, MemberWriteCredential::NotMemberBound));
+    }
+
+    #[tokio::test]
+    async fn member_credential_is_not_member_bound_outside_user_token_mode() {
+        let state = state_with(false, true);
+        let account = Uuid::new_v4();
+        let headers = linked_headers(&state, account);
+        let creds = TrajectCredentials::new(&state, account, &headers);
+        let credential = creds
+            .member_write_credential(&overridable(), false)
+            .await
+            .unwrap();
+        assert!(matches!(credential, MemberWriteCredential::NotMemberBound));
+    }
+
+    #[tokio::test]
+    async fn member_credential_without_a_link_is_not_linked_and_not_a_428() {
+        let state = state_with(true, true);
+        let account = Uuid::new_v4();
+        let headers = HeaderMap::new();
+        let creds = TrajectCredentials::new(&state, account, &headers);
+        let credential = creds
+            .member_write_credential(&overridable(), false)
+            .await
+            .unwrap();
+        assert!(matches!(credential, MemberWriteCredential::NotLinked));
+    }
+
+    #[tokio::test]
+    async fn member_credential_with_a_link_is_the_linked_account() {
+        let state = state_with(true, true);
+        let account = Uuid::new_v4();
+        let headers = linked_headers(&state, account);
+        let creds = TrajectCredentials::new(&state, account, &headers);
+        let credential = creds
+            .member_write_credential(&overridable(), false)
+            .await
+            .unwrap();
+        let linked = match credential {
+            MemberWriteCredential::Linked(linked) => Some(linked),
+            MemberWriteCredential::NotMemberBound | MemberWriteCredential::NotLinked => None,
+        }
+        .expect("a valid link on a token-less backend is the linked account");
+        assert_eq!(linked.access_token(), "gho_test_token");
+        assert_eq!(linked.github_login(), "test-user");
+        assert!(
+            !format!("{linked:?}").contains("gho_test_token"),
+            "Debug must not print the token"
+        );
+    }
+
+    // --- The refusal, and the layer that names the account -----------------
+
+    const REFUSED_REPO: &str = "example-org/corpus-example";
+
+    #[test]
+    fn a_refused_server_token_sends_the_member_to_the_operator() {
+        let err = repo_refusal(REFUSED_REPO, RefusedCredential::Configured, RepoUse::Write);
+        assert_eq!(err.status, StatusCode::FORBIDDEN);
+        assert_eq!(err.code, Some(ErrorCode::RepoAccessDenied));
+        assert_eq!(
+            err.message,
+            "Het GitHub-token van de beheerder heeft geen schrijftoegang tot \
+             example-org/corpus-example. Meld dit bij je beheerder; zelf een GitHub-account \
+             koppelen helpt hier niet."
+        );
+    }
+
+    #[test]
+    fn a_refused_read_is_worded_for_reading() {
+        let member = repo_refusal(REFUSED_REPO, RefusedCredential::ActingUser, RepoUse::Read);
+        assert_eq!(
+            member.message,
+            "Je gekoppelde GitHub-account heeft geen toegang tot example-org/corpus-example. \
+             Vraag de eigenaar van het traject of een beheerder van de repository om dat account \
+             schrijftoegang te geven."
+        );
+        let server = repo_refusal(REFUSED_REPO, RefusedCredential::Configured, RepoUse::Read);
+        assert_eq!(
+            server.message,
+            "Het GitHub-token van de beheerder heeft geen toegang tot \
+             example-org/corpus-example. Meld dit bij je beheerder; zelf een GitHub-account \
+             koppelen helpt hier niet."
+        );
+    }
+
+    #[test]
+    fn a_refusal_without_any_token_blames_no_credential() {
+        let err = repo_refusal(REFUSED_REPO, RefusedCredential::NoToken, RepoUse::Read);
+        assert_eq!(err.code, Some(ErrorCode::RepoAccessDenied));
+        assert_eq!(
+            err.message,
+            "Voor example-org/corpus-example is geen GitHub-token ingesteld, en zonder token is \
+             deze repository niet te bereiken. Meld dit bij je beheerder."
+        );
+    }
+
+    /// Status, `x-error-code` and body of a route that answers with a
+    /// [`repo_refusal`] behind [`name_refused_account`].
+    async fn through_the_layer(
+        state: &AppState,
+        account: Uuid,
+        headers: HeaderMap,
+        credential: RefusedCredential,
+        repo_use: RepoUse,
+    ) -> (StatusCode, Option<String>, String) {
+        use axum::routing::get;
+        use tower::ServiceExt;
+
+        let router = axum::Router::new()
+            .route(
+                "/",
+                get(move || async move { repo_refusal(REFUSED_REPO, credential, repo_use) }),
+            )
+            .route_layer(axum::middleware::from_fn_with_state(
+                state.clone(),
+                name_refused_account,
+            ))
+            .with_state(state.clone());
+        let mut request = axum::http::Request::builder()
+            .uri("/")
+            .body(axum::body::Body::empty())
+            .unwrap();
+        *request.headers_mut() = headers;
+        request.extensions_mut().insert(AccountRecord {
+            id: account,
+            person_sub: "sub".to_string(),
+            email: "member@test.local".to_string(),
+            name: "Member".to_string(),
+        });
+
+        let response = router.oneshot(request).await.unwrap();
+        let status = response.status();
+        let code = response
+            .headers()
+            .get("x-error-code")
+            .map(|v| v.to_str().unwrap().to_string());
+        let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        (status, code, String::from_utf8(body.to_vec()).unwrap())
+    }
+
+    #[tokio::test]
+    async fn the_layer_names_the_linked_account_in_a_member_refusal() {
+        let state = state_with(true, true);
+        let account = Uuid::new_v4();
+        let headers = linked_headers(&state, account);
+
+        let (status, code, body) = through_the_layer(
+            &state,
+            account,
+            headers,
+            RefusedCredential::ActingUser,
+            RepoUse::Write,
+        )
+        .await;
+
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        assert_eq!(code.as_deref(), Some("repo_access_denied"));
+        assert_eq!(
+            body,
+            "Je GitHub-account test-user heeft geen schrijftoegang tot \
+             example-org/corpus-example. Vraag de eigenaar van het traject of een beheerder van \
+             de repository om dat account schrijftoegang te geven. Tot die tijd kun je in dit \
+             traject niet opslaan. Is de toegang net gegeven, probeer het dan over een minuut \
+             opnieuw."
+        );
+    }
+
+    #[tokio::test]
+    async fn the_layer_names_the_linked_account_in_a_refused_read() {
+        let state = state_with(true, true);
+        let account = Uuid::new_v4();
+        let headers = linked_headers(&state, account);
+
+        let (_, _, body) = through_the_layer(
+            &state,
+            account,
+            headers,
+            RefusedCredential::ActingUser,
+            RepoUse::Read,
+        )
+        .await;
+
+        assert!(
+            body.starts_with("Je GitHub-account test-user heeft geen toegang tot"),
+            "{body}"
+        );
+    }
+
+    #[tokio::test]
+    async fn the_layer_leaves_a_member_refusal_alone_without_a_link() {
+        let state = state_with(true, true);
+        let account = Uuid::new_v4();
+
+        let (status, _, body) = through_the_layer(
+            &state,
+            account,
+            HeaderMap::new(),
+            RefusedCredential::ActingUser,
+            RepoUse::Write,
+        )
+        .await;
+
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        assert!(
+            body.starts_with("Je gekoppelde GitHub-account heeft geen schrijftoegang tot"),
+            "{body}"
+        );
+    }
+
+    #[tokio::test]
+    async fn the_layer_does_not_name_the_member_for_a_refused_server_token() {
+        let state = state_with(true, true);
+        let account = Uuid::new_v4();
+        let headers = linked_headers(&state, account);
+
+        let (_, _, body) = through_the_layer(
+            &state,
+            account,
+            headers,
+            RefusedCredential::Configured,
+            RepoUse::Write,
+        )
+        .await;
+
+        assert!(
+            body.starts_with("Het GitHub-token van de beheerder"),
+            "{body}"
+        );
+        assert!(!body.contains("test-user"), "{body}");
     }
 }

@@ -86,6 +86,8 @@ The status 503 has several causes, so every 503 that the editor API produces its
 | `github_unreachable` | GitHub could not be reached, or its rate limit is used up. |
 | `github_client_failed` | The GitHub client could not be built. |
 
+One code goes with a 403 instead: `repo_access_denied`. GitHub hides the traject's repository from the credential of the call, or lets it read but not push. The message is written for the user. It names the repository and whose credential was refused: the member's own GitHub account with its login, the service token, or no token at all. The editor shows it as it is. See [A member without rights on the repository](/operations/private-repo-trajects#a-member-without-rights-on-the-repository).
+
 ### Trajects
 
 Reader + account for reads, Writer + account for changes. Membership is checked in the handler.
@@ -101,6 +103,7 @@ Reader + account for reads, Writer + account for changes. Membership is checked 
 | PATCH, DELETE | `/api/trajects/{id}/members/{account_id}` | Owner only |
 | DELETE | `/api/trajects/{id}/invites/{email}` | Owner only |
 | GET | `/api/trajects/{traject_ref}/integrity` | Integrity report over the traject's corpus repo |
+| GET | `/api/trajects/{traject_ref}/repo-access` | Whether the caller's own GitHub account may push to the traject's repository. See below |
 | GET | `/api/trajects/{traject_ref}/sources` | |
 | GET | `/api/trajects/{traject_ref}/runs` | The traject's harvests, enrichments and conversions, running or finished, newest first (at most 200), from every member. `?law_id=` narrows them to one law, `&bwb_id=` adds the harvest that fetched it. See below |
 | DELETE | `/api/trajects/{traject_ref}/runs/{job_id}` | Writer; stop an enrichment or a document conversion of the traject, whoever requested it. Answers `{"state": "cancelled"}` for a run that had not started, `"stopping"` for one the worker ends within one heartbeat (30 seconds), and `"done"` when there was nothing to stop. See [Pipeline: Stopping a job](/components/pipeline#stopping-a-job) |
@@ -108,6 +111,18 @@ Reader + account for reads, Writer + account for changes. Membership is checked 
 | PUT, DELETE | `/api/trajects/{traject_ref}/favorites/{law_id}` | |
 
 Member roles are `owner` and `contributor`.
+
+`repo-access` answers `{status, repo, github_login}`, where `repo` is the full repository name: owner and name, separated by a slash. It asks GitHub once, with the caller's linked token, for `permissions.push` on the repository. The `status` is one of:
+
+| Status | Meaning |
+|--------|---------|
+| `not_applicable` | Writes do not depend on the member's GitHub account: the repository has a service token, the source is not on GitHub, or the deployment does not write with personal tokens. |
+| `not_linked` | Writes need the member's own account, and none is linked or the link has expired. |
+| `ok` | The linked account may push. |
+| `no_access` | The linked account cannot see the repository, or sees it without push rights. |
+| `unknown` | GitHub gave no usable answer (unreachable, a rate limit, a rejected token). This is not a refusal. |
+
+`github_login` is filled for the last three. The endpoint checks the caller only: there is no check when a member is invited, and no GitHub login is stored per member.
 
 A run belongs to a traject through the ref it was requested under, matched on the id part at its end, so the runs of a renamed traject stay with it. Each run carries its state, its timestamps, the name of the member who requested it, the last error, and for an enrichment the provider, the article counts from its result and how its review tasks were resolved, with a separate count of the open ones assigned to the member asking. While a run is processing it also carries `activity`: the step it is in and how many of the law's articles are executable. A run a member asked to stop carries `cancel_requested_at`; it stays `processing` until its worker ends it, and is `cancelled` after. That is all the editor gets of the worker's progress (see [Pipeline: Progress and stalls](/components/pipeline#progress-and-stalls)). The running jobs in `/api/tasks` carry the same `activity`, with `attempts` and `max_attempts`.
 

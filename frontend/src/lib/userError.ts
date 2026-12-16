@@ -184,6 +184,9 @@ function saveSummaryForStatus(status: number): string {
   return 'Het regelwerk kon niet worden opgeslagen.';
 }
 
+/** Error codes (`X-Error-Code`) whose response body is a sentence the server wrote for the user. */
+const SAVE_CODES_WITH_USER_MESSAGE = new Set(['repo_access_denied']);
+
 /**
  * Saving the regelwerk failed. A plain `Error` is one the editor wrote itself
  * (the 412 conflict text), so its message is the summary.
@@ -191,8 +194,9 @@ function saveSummaryForStatus(status: number): string {
 export function describeSaveError(e: unknown): UserError {
   if (e instanceof ApiError) {
     const body = e.body || e.message;
+    const written = e.code && SAVE_CODES_WITH_USER_MESSAGE.has(e.code) ? e.body?.trim() : '';
     return {
-      summary: saveSummaryForStatus(e.status),
+      summary: written || saveSummaryForStatus(e.status),
       details: `HTTP ${e.status}\n${body}`,
     };
   }

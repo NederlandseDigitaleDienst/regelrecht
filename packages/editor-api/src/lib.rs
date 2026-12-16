@@ -27,6 +27,7 @@ mod tasks_api;
 pub mod traject_corpus;
 pub mod traject_index_diagnosis;
 pub mod traject_integrity;
+pub mod traject_repo_access;
 pub mod traject_runs;
 pub mod trajects;
 pub mod user_notes;

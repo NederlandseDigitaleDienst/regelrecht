@@ -1,0 +1,206 @@
+//! Whether the calling member's own GitHub account may write to the repository
+//! of a traject: `GET /api/trajects/{traject_ref}/repo-access`.
+//!
+//! Membership of a traject and push rights on its repository are separate
+//! lists; without this check a member finds out at the first save. It covers
+//! the caller only, because push rights can only be asked with the account's
+//! own token.
+
+use axum::Json;
+use axum::extract::{Extension, Path as UrlPath, State};
+use regelrecht_github::RepoAccessError;
+use serde::Serialize;
+use tower_sessions::Session;
+
+use crate::accounts::AccountRecord;
+use crate::corpus_handlers::require_traject_corpus_with_scan_token;
+use crate::credentials::{MemberWriteCredential, TrajectCredentials};
+use crate::error::HandlerError;
+use crate::state::AppState;
+use crate::traject_corpus::TrajectCorpus;
+use crate::traject_index_diagnosis::OwnSourceTarget;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RepoAccessStatus {
+    /// Writes in this traject do not depend on the member's GitHub account:
+    /// the repository has a server token, the source is not on GitHub, or
+    /// this deployment does not write with user tokens.
+    NotApplicable,
+    /// No GitHub account is linked, or the link has expired.
+    NotLinked,
+    Ok,
+    /// The linked account cannot see the repository, or sees it without push
+    /// rights.
+    NoAccess,
+    /// GitHub gave no usable answer. Not a refusal.
+    Unknown,
+}
+
+#[derive(Debug, Serialize)]
+pub struct TrajectRepoAccess {
+    pub status: RepoAccessStatus,
+    /// `owner/name`; `null` when the traject's source is not on GitHub.
+    pub repo: Option<String>,
+    /// The login the check ran as; `null` when no check ran.
+    pub github_login: Option<String>,
+}
+
+/// `GET /api/trajects/{traject_ref}/repo-access`
+///
+/// # Errors
+///
+/// The errors of the membership guard (400, 403, 404), and a 500 when the
+/// feature flags that decide the user-token mode cannot be read. A failed
+/// GitHub call is not an error but [`RepoAccessStatus::Unknown`].
+pub async fn get_traject_repo_access(
+    State(state): State<AppState>,
+    session: Session,
+    Extension(account): Extension<AccountRecord>,
+    UrlPath(traject_ref): UrlPath<String>,
+    headers: axum::http::HeaderMap,
+) -> Result<Json<TrajectRepoAccess>, HandlerError> {
+    let traject =
+        require_traject_corpus_with_scan_token(&state, &session, &account, &headers, &traject_ref)
+            .await?;
+
+    let Some(target) = traject.own_source_target() else {
+        return Ok(Json(TrajectRepoAccess {
+            status: RepoAccessStatus::NotApplicable,
+            repo: None,
+            github_login: None,
+        }));
+    };
+    let repo = Some(target.full_repo());
+
+    let credential = member_write_credential(&state, &account, &headers, &traject).await?;
+    let (status, github_login) = match credential {
+        MemberWriteCredential::NotMemberBound => (RepoAccessStatus::NotApplicable, None),
+        MemberWriteCredential::NotLinked => (RepoAccessStatus::NotLinked, None),
+        MemberWriteCredential::Linked(linked) => (
+            push_access(&traject, &target, linked.access_token()).await,
+            Some(linked.github_login().to_string()),
+        ),
+    };
+    Ok(Json(TrajectRepoAccess {
+        status,
+        repo,
+        github_login,
+    }))
+}
+
+async fn member_write_credential(
+    state: &AppState,
+    account: &AccountRecord,
+    headers: &axum::http::HeaderMap,
+    traject: &TrajectCorpus,
+) -> Result<MemberWriteCredential, HandlerError> {
+    let Some(entry) = traject.corpus.backends.get(&traject.writable_own_source_id) else {
+        return Ok(MemberWriteCredential::NotMemberBound);
+    };
+    // Decided before the lock: no need to wait for it.
+    if entry.writable {
+        return Ok(MemberWriteCredential::NotMemberBound);
+    }
+    // Held for the synchronous capability probe only; no I/O under the guard.
+    let backend = entry.backend.lock().await;
+    TrajectCredentials::new(state, account.id, headers)
+        .member_write_credential(&**backend, entry.writable)
+        .await
+}
+
+async fn push_access(
+    traject: &TrajectCorpus,
+    target: &OwnSourceTarget,
+    token: &str,
+) -> RepoAccessStatus {
+    // The traject's own settings, so the check reaches the host a save
+    // writes to.
+    let client = match traject.corpus.github.client() {
+        Ok(client) => client,
+        Err(e) => {
+            tracing::error!(
+                traject = %target.traject_id,
+                error = %e,
+                "failed to build GitHub client for the repo access check"
+            );
+            return RepoAccessStatus::Unknown;
+        }
+    };
+    let outcome = client
+        .check_push_access(&target.owner, &target.repo, token)
+        .await;
+    let status = status_of(&outcome.map(|_| ()));
+    tracing::debug!(
+        traject = %target.traject_id,
+        source_id = %target.source_id,
+        status = ?status,
+        "repo access check for the calling member"
+    );
+    status
+}
+
+fn status_of(outcome: &Result<(), RepoAccessError>) -> RepoAccessStatus {
+    match outcome {
+        Ok(()) => RepoAccessStatus::Ok,
+        // GitHub answers a private repository the account has no rights on
+        // with a 404, and one it may only read with `push: false`.
+        Err(RepoAccessError::RepoNotFound | RepoAccessError::NoPushAccess) => {
+            RepoAccessStatus::NoAccess
+        }
+        // A 401 or 403 on the lookup is a rejected token, a rate limit or an
+        // unapproved OAuth app, not missing access to the repository.
+        Err(
+            RepoAccessError::Unauthorized
+            | RepoAccessError::BranchNotFound
+            | RepoAccessError::Transport(_)
+            | RepoAccessError::Other(_),
+        ) => RepoAccessStatus::Unknown,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_invisible_or_read_only_repo_is_no_access() {
+        for refusal in [RepoAccessError::RepoNotFound, RepoAccessError::NoPushAccess] {
+            assert_eq!(status_of(&Err(refusal)), RepoAccessStatus::NoAccess);
+        }
+    }
+
+    #[test]
+    fn a_check_that_could_not_answer_is_unknown_not_a_refusal() {
+        for failure in [
+            RepoAccessError::Unauthorized,
+            RepoAccessError::Transport("timeout".to_string()),
+            RepoAccessError::Other("502".to_string()),
+        ] {
+            assert_eq!(status_of(&Err(failure)), RepoAccessStatus::Unknown);
+        }
+    }
+
+    #[test]
+    fn push_rights_are_ok() {
+        assert_eq!(status_of(&Ok(())), RepoAccessStatus::Ok);
+    }
+
+    #[test]
+    fn the_status_serializes_in_snake_case() {
+        let body = serde_json::to_value(TrajectRepoAccess {
+            status: RepoAccessStatus::NoAccess,
+            repo: Some("example-org/corpus-example".to_string()),
+            github_login: Some("example-member".to_string()),
+        })
+        .unwrap_or_default();
+        assert_eq!(
+            body,
+            serde_json::json!({
+                "status": "no_access",
+                "repo": "example-org/corpus-example",
+                "github_login": "example-member",
+            })
+        );
+    }
+}

@@ -41,6 +41,12 @@ pub enum GithubError {
     #[error("write denied by GitHub (403): {0}")]
     WriteDenied(String),
 
+    /// A 404 that a repository lookup traced to the credential: it cannot
+    /// see the repository or, on a write, cannot push to it. GitHub answers
+    /// both with the same 404 as a missing file. `repo` is `owner/name`.
+    #[error("repository {repo} is not accessible with this credential: {message}")]
+    RepoNotAccessible { repo: String, message: String },
+
     /// The supplied token contains bytes that aren't valid in an HTTP header
     /// value (BOM, CR/LF, non-ASCII). We refuse up-front rather than drop the
     /// `Authorization` header silently — an unauthenticated request would

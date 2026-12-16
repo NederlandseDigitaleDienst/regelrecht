@@ -57,7 +57,7 @@ use crate::backend::{
     FileEntry, PersistOutcome, RecursiveFileEntry, RepoBackend, WriteContext, normalized_subpath,
     validate_relative_path,
 };
-use crate::error::{CorpusError, Result};
+use crate::error::{CorpusError, RefusedCredential, Result};
 use crate::implements_index::IndexedLaw;
 use crate::models::GitHubSource;
 use crate::timing;
@@ -198,6 +198,22 @@ impl GitHubApiBackend {
         }
     }
 
+    /// Error conversion that attributes a refusal to the credential the call
+    /// used. Every call that accepts a token override converts through it.
+    fn attributed<E: Into<CorpusError>>(
+        &self,
+        token_override: Option<&str>,
+    ) -> impl Fn(E) -> CorpusError + use<E> {
+        let credential = if token_override.is_some() {
+            RefusedCredential::ActingUser
+        } else if self.token.is_some() {
+            RefusedCredential::Configured
+        } else {
+            RefusedCredential::NoToken
+        };
+        move |e| e.into().refused_for(credential)
+    }
+
     /// One Contents API GET of an in-repo path, recording the blob SHA (or
     /// the absence) for a later write of the same path.
     async fn read_in_repo(
@@ -217,7 +233,8 @@ impl GitHubApiBackend {
                 token_override.or(self.token.as_deref()),
             ),
         )
-        .await?;
+        .await
+        .map_err(self.attributed(token_override))?;
         match outcome {
             Some((content, sha)) => {
                 inner.absent_reads.remove(&api_path);
@@ -484,331 +501,9 @@ impl GitHubApiBackend {
         }
         Ok(true)
     }
-}
 
-/// Validate a relative path (no absolute paths, no `..`) and render it the
-/// way the Contents API wants it: UTF-8, forward slashes.
-fn repo_path_str(path: &Path) -> Result<String> {
-    validate_relative_path(path)?;
-    Ok(path
-        .to_str()
-        .ok_or_else(|| CorpusError::Config(format!("path is not valid UTF-8: {}", path.display())))?
-        .replace('\\', "/"))
-}
-
-#[async_trait]
-impl RepoBackend for GitHubApiBackend {
-    #[tracing::instrument(name = "gh_read_file", skip_all, fields(path = %relative_path.display()))]
-    async fn read_file(&self, relative_path: &Path) -> Result<Option<String>> {
-        self.read_file_with_token(relative_path, None).await
-    }
-
-    // The read-side counterpart of `persist`'s `ctx.token_override`: a
-    // per-call user token supersedes the backend's baked-in token for this
-    // one Contents API GET, so a request-bound read on a private repo
-    // without a configured service token can authenticate as the acting
-    // editor user. Absent an override the configured token (or none) is
-    // used — byte-identical to `read_file`.
-    async fn read_file_with_token(
-        &self,
-        relative_path: &Path,
-        token_override: Option<&str>,
-    ) -> Result<Option<String>> {
-        self.read_in_repo(self.api_path(relative_path)?, token_override)
-            .await
-    }
-
-    fn repo_subpath(&self) -> Option<&str> {
-        normalized_subpath(self.sub_path.as_deref())
-    }
-
-    // Same Contents API GET, addressed from the repository root: the path
-    // is not prefixed with `sub_path`.
-    async fn read_repo_file_with_token(
-        &self,
-        repo_path: &Path,
-        token_override: Option<&str>,
-    ) -> Result<Option<String>> {
-        self.read_in_repo(repo_path_str(repo_path)?, token_override)
-            .await
-    }
-
-    // Buffered in the same pending list as source-relative writes, so the
-    // next `persist` commits it to the same branch.
-    async fn write_repo_file(&self, repo_path: &Path, content: &str) -> Result<()> {
-        self.stage(
-            repo_path_str(repo_path)?,
-            PendingOp::Upsert(content.to_string()),
-        )
-        .await;
-        Ok(())
-    }
-
-    async fn expect_still_absent(&self, relative_path: &Path) -> Result<()> {
-        self.stage(self.api_path(relative_path)?, PendingOp::AssertAbsent)
-            .await;
-        Ok(())
-    }
-
-    /// The corpus-wide implements map, from the precomputed index at the
-    /// repo root when this branch has a verifiably matching one, and from
-    /// the repo archive otherwise.
-    ///
-    /// The index is what makes this backend usable for a whole central
-    /// corpus: it is two small requests, against a tarball of hundreds of
-    /// megabytes that has to be held in memory to be extracted. The archive
-    /// remains the fallback because being slow beats being wrong — a
-    /// missing or stale index must not turn into a map that reads as
-    /// authoritative.
-    ///
-    /// Archive path: one tarball download for the whole source instead of a
-    /// Contents call per file. Bodies are parsed for `implements` and
-    /// discarded during extraction (see [`fetch_archive_implements`]), so
-    /// the *parsed* result never holds the corpus. Archive paths are
-    /// repo-relative; map them back through [`to_source_relative`] (drops
-    /// files outside `sub_path`) so they match the `SourceMap`.
-    ///
-    /// Holds the `inner` lock for the whole archive download + extraction
-    /// (seconds for a large corpus), same as [`read_file`] holds it for its
-    /// Contents call. A concurrent read on the same backend stalls for the
-    /// duration, but in practice this only fires on the cold implements-index
-    /// build, which is single-flighted anyway.
-    ///
-    /// [`fetch_archive_implements`]: crate::github::fetch_archive_implements
-    /// [`to_source_relative`]: GitHubApiBackend::to_source_relative
-    /// [`read_file`]: GitHubApiBackend::read_file
-    async fn read_all_implements(&self) -> Result<Vec<(String, Vec<String>)>> {
-        match self.implements_from_index().await {
-            Ok(Some(entries)) => return Ok(entries),
-            // Every "no usable index" case is already logged with its
-            // reason inside `implements_from_index`.
-            Ok(None) => {}
-            Err(e) => tracing::warn!(
-                repo = %self.full_repo(),
-                branch = %self.branch,
-                error = %e,
-                "implements index could not be read; falling back to the archive scan"
-            ),
-        }
-
-        let files = {
-            let inner = self.inner.lock().await;
-            crate::github::fetch_archive_implements(
-                &inner.client,
-                &self.full_repo(),
-                &self.branch,
-                self.token.as_deref(),
-            )
-            .await?
-        };
-        Ok(files
-            .into_iter()
-            .filter_map(|(repo_path, implements)| {
-                let rel = self.to_source_relative(&repo_path)?;
-                Some((rel, implements))
-            })
-            .collect())
-    }
-
-    /// [`read_all_implements`](Self::read_all_implements) with the
-    /// per-article bindings, by the same route: the verified index when
-    /// there is one, the archive otherwise. One call, so the bindings
-    /// cost no request of their own.
-    async fn read_index_law_links(&self) -> Result<Option<Vec<IndexedLaw>>> {
-        self.law_links_from_index().await
-    }
-
-    async fn read_all_law_links(&self) -> Result<Vec<IndexedLaw>> {
-        match self.law_links_from_index().await {
-            Ok(Some(laws)) => return Ok(laws),
-            Ok(None) => {}
-            Err(e) => tracing::warn!(
-                repo = %self.full_repo(),
-                branch = %self.branch,
-                error = %e,
-                "implements index could not be read; falling back to the archive scan"
-            ),
-        }
-
-        let laws = {
-            let inner = self.inner.lock().await;
-            crate::github::fetch_archive_law_links(
-                &inner.client,
-                &self.full_repo(),
-                &self.branch,
-                self.token.as_deref(),
-            )
-            .await?
-        };
-        Ok(laws
-            .into_iter()
-            .filter_map(|law| {
-                let path = self.to_source_relative(&law.path)?;
-                Some(IndexedLaw { path, ..law })
-            })
-            .collect())
-    }
-
-    // No token guard here: a backend without a rest-token can still
-    // commit via `WriteContext::token_override` (per-user GitHub OAuth),
-    // and the override only becomes visible at `persist`. Buffer now;
-    // `persist` refuses with `ReadOnly` when neither token is present.
-    async fn write_file(&self, relative_path: &Path, content: &str) -> Result<()> {
-        self.stage(
-            self.api_path(relative_path)?,
-            PendingOp::Upsert(content.to_string()),
-        )
-        .await;
-        Ok(())
-    }
-
-    // Same stance as `write_file`: token enforcement lives in `persist`.
-    async fn delete_file(&self, relative_path: &Path) -> Result<()> {
-        self.stage(self.api_path(relative_path)?, PendingOp::Delete)
-            .await;
-        Ok(())
-    }
-
-    #[tracing::instrument(name = "gh_list_files", skip_all, fields(dir = %dir.display()))]
-    async fn list_files(&self, dir: &Path, extension: Option<&str>) -> Result<Vec<FileEntry>> {
-        self.list_files_with_token(dir, extension, None).await
-    }
-
-    // Same per-call token override stance as `read_file_with_token`.
-    async fn list_files_with_token(
-        &self,
-        dir: &Path,
-        extension: Option<&str>,
-        token_override: Option<&str>,
-    ) -> Result<Vec<FileEntry>> {
-        let api_dir = self.api_path(dir)?;
-        let inner = self.inner.lock().await;
-        // One Contents API directory GET — feeds the `gh_list` Server-
-        // Timing phase so listing round-trips (scenario listings) are
-        // visible next to `gh_get` instead of vanishing into `total`.
-        let entries = timing::measure(
-            "gh_list",
-            inner.client.list_directory(
-                &self.full_repo(),
-                &self.branch,
-                &api_dir,
-                token_override.or(self.token.as_deref()),
-            ),
-        )
-        .await?;
-        let mut out: Vec<FileEntry> = entries
-            .into_iter()
-            .filter(|e| e.entry_type == "file")
-            .filter(|e| match extension {
-                None => true,
-                Some(ext) => Path::new(&e.name)
-                    .extension()
-                    .and_then(|s| s.to_str())
-                    .is_some_and(|s| s == ext),
-            })
-            .map(|e| FileEntry { name: e.name })
-            .collect();
-        out.sort_by(|a, b| a.name.cmp(&b.name));
-        Ok(out)
-    }
-
-    async fn list_files_recursive(
-        &self,
-        dir: &Path,
-        extension: Option<&str>,
-    ) -> Result<Vec<RecursiveFileEntry>> {
-        self.list_files_recursive_with_token(dir, extension, None)
-            .await
-    }
-
-    // Same per-call token override stance as `read_file_with_token`.
-    async fn list_files_recursive_with_token(
-        &self,
-        dir: &Path,
-        extension: Option<&str>,
-        token_override: Option<&str>,
-    ) -> Result<Vec<RecursiveFileEntry>> {
-        let api_root = self.api_path(dir)?;
-        let inner = self.inner.lock().await;
-
-        // Iterative DFS (LIFO `Vec` used as a stack) over Contents-API
-        // directory pages. Traversal order doesn't matter — the result is
-        // sorted afterwards. Each tuple is
-        // (`relative path under the listing root`, `full API path`); the
-        // empty prefix on the seed means the seed directory's direct
-        // children appear with bare filenames in the output.
-        //
-        // **GitHub limit**: the Contents API caps each directory listing
-        // at 1000 entries with no pagination. A `documents/<traject>/`
-        // folder is extremely unlikely to hit that, but if it ever does
-        // the listing truncates silently. Switching to the Git Trees API
-        // (`/git/trees/{sha}?recursive=1`) is the proper fix when the
-        // need arises — it returns the entire subtree in one call.
-        let mut queue: Vec<(String, String)> = vec![(String::new(), api_root)];
-        let mut out: Vec<RecursiveFileEntry> = Vec::new();
-
-        while let Some((rel_prefix, api_dir)) = queue.pop() {
-            let entries = inner
-                .client
-                .list_directory(
-                    &self.full_repo(),
-                    &self.branch,
-                    &api_dir,
-                    token_override.or(self.token.as_deref()),
-                )
-                .await?;
-            // The Contents API caps a single directory listing at 1000
-            // entries with no pagination (see the note above). Hitting the
-            // cap means the listing was almost certainly truncated and some
-            // documents are silently missing — surface it in logs so it is
-            // diagnosable before it becomes a support incident.
-            if entries.len() >= 1000 {
-                tracing::warn!(
-                    api_dir = %api_dir,
-                    count = entries.len(),
-                    "GitHub Contents API directory listing hit the 1000-entry cap; results may be truncated"
-                );
-            }
-            for e in entries {
-                let child_rel = if rel_prefix.is_empty() {
-                    e.name.clone()
-                } else {
-                    format!("{}/{}", rel_prefix, e.name)
-                };
-                match e.entry_type.as_str() {
-                    "file" => {
-                        if let Some(ext) = extension {
-                            let matches = Path::new(&e.name)
-                                .extension()
-                                .and_then(|s| s.to_str())
-                                .is_some_and(|s| s == ext);
-                            if !matches {
-                                continue;
-                            }
-                        }
-                        out.push(RecursiveFileEntry {
-                            relative_path: child_rel,
-                        });
-                    }
-                    "dir" => {
-                        let child_api = if api_dir.is_empty() {
-                            e.name
-                        } else {
-                            format!("{}/{}", api_dir.trim_end_matches('/'), e.name)
-                        };
-                        queue.push((child_rel, child_api));
-                    }
-                    _ => continue,
-                }
-            }
-        }
-
-        out.sort_by(|a, b| a.relative_path.cmp(&b.relative_path));
-        Ok(out)
-    }
-
-    #[tracing::instrument(name = "gh_persist", skip_all)]
-    async fn persist(&self, ctx: &WriteContext) -> Result<PersistOutcome> {
+    /// The body of [`RepoBackend::persist`].
+    async fn persist_pending(&self, ctx: &WriteContext) -> Result<PersistOutcome> {
         let pending: Vec<(String, PendingWrite)> = {
             let mut inner = self.inner.lock().await;
             std::mem::take(&mut inner.pending)
@@ -1008,6 +703,339 @@ impl RepoBackend for GitHubApiBackend {
         // compatible with the existing save handlers.
         Ok(PersistOutcome::default())
     }
+}
+
+/// Validate a relative path (no absolute paths, no `..`) and render it the
+/// way the Contents API wants it: UTF-8, forward slashes.
+fn repo_path_str(path: &Path) -> Result<String> {
+    validate_relative_path(path)?;
+    Ok(path
+        .to_str()
+        .ok_or_else(|| CorpusError::Config(format!("path is not valid UTF-8: {}", path.display())))?
+        .replace('\\', "/"))
+}
+
+#[async_trait]
+impl RepoBackend for GitHubApiBackend {
+    #[tracing::instrument(name = "gh_read_file", skip_all, fields(path = %relative_path.display()))]
+    async fn read_file(&self, relative_path: &Path) -> Result<Option<String>> {
+        self.read_file_with_token(relative_path, None).await
+    }
+
+    // The read-side counterpart of `persist`'s `ctx.token_override`: a
+    // per-call user token supersedes the backend's baked-in token for this
+    // one Contents API GET, so a request-bound read on a private repo
+    // without a configured service token can authenticate as the acting
+    // editor user. Absent an override the configured token (or none) is
+    // used — byte-identical to `read_file`.
+    async fn read_file_with_token(
+        &self,
+        relative_path: &Path,
+        token_override: Option<&str>,
+    ) -> Result<Option<String>> {
+        self.read_in_repo(self.api_path(relative_path)?, token_override)
+            .await
+    }
+
+    fn repo_subpath(&self) -> Option<&str> {
+        normalized_subpath(self.sub_path.as_deref())
+    }
+
+    // Same Contents API GET, addressed from the repository root: the path
+    // is not prefixed with `sub_path`.
+    async fn read_repo_file_with_token(
+        &self,
+        repo_path: &Path,
+        token_override: Option<&str>,
+    ) -> Result<Option<String>> {
+        self.read_in_repo(repo_path_str(repo_path)?, token_override)
+            .await
+    }
+
+    // Buffered in the same pending list as source-relative writes, so the
+    // next `persist` commits it to the same branch.
+    async fn write_repo_file(&self, repo_path: &Path, content: &str) -> Result<()> {
+        self.stage(
+            repo_path_str(repo_path)?,
+            PendingOp::Upsert(content.to_string()),
+        )
+        .await;
+        Ok(())
+    }
+
+    async fn expect_still_absent(&self, relative_path: &Path) -> Result<()> {
+        self.stage(self.api_path(relative_path)?, PendingOp::AssertAbsent)
+            .await;
+        Ok(())
+    }
+
+    /// The corpus-wide implements map, from the precomputed index at the
+    /// repo root when this branch has a verifiably matching one, and from
+    /// the repo archive otherwise.
+    ///
+    /// The index is what makes this backend usable for a whole central
+    /// corpus: it is two small requests, against a tarball of hundreds of
+    /// megabytes that has to be held in memory to be extracted. The archive
+    /// remains the fallback because being slow beats being wrong — a
+    /// missing or stale index must not turn into a map that reads as
+    /// authoritative.
+    ///
+    /// Archive path: one tarball download for the whole source instead of a
+    /// Contents call per file. Bodies are parsed for `implements` and
+    /// discarded during extraction (see [`fetch_archive_implements`]), so
+    /// the *parsed* result never holds the corpus. Archive paths are
+    /// repo-relative; map them back through [`to_source_relative`] (drops
+    /// files outside `sub_path`) so they match the `SourceMap`.
+    ///
+    /// Holds the `inner` lock for the whole archive download + extraction
+    /// (seconds for a large corpus), same as [`read_file`] holds it for its
+    /// Contents call. A concurrent read on the same backend stalls for the
+    /// duration, but in practice this only fires on the cold implements-index
+    /// build, which is single-flighted anyway.
+    ///
+    /// [`fetch_archive_implements`]: crate::github::fetch_archive_implements
+    /// [`to_source_relative`]: GitHubApiBackend::to_source_relative
+    /// [`read_file`]: GitHubApiBackend::read_file
+    async fn read_all_implements(&self) -> Result<Vec<(String, Vec<String>)>> {
+        match self.implements_from_index().await {
+            Ok(Some(entries)) => return Ok(entries),
+            // Every "no usable index" case is already logged with its
+            // reason inside `implements_from_index`.
+            Ok(None) => {}
+            Err(e) => tracing::warn!(
+                repo = %self.full_repo(),
+                branch = %self.branch,
+                error = %e,
+                "implements index could not be read; falling back to the archive scan"
+            ),
+        }
+
+        let files = {
+            let inner = self.inner.lock().await;
+            crate::github::fetch_archive_implements(
+                &inner.client,
+                &self.full_repo(),
+                &self.branch,
+                self.token.as_deref(),
+            )
+            .await?
+        };
+        Ok(files
+            .into_iter()
+            .filter_map(|(repo_path, implements)| {
+                let rel = self.to_source_relative(&repo_path)?;
+                Some((rel, implements))
+            })
+            .collect())
+    }
+
+    /// [`read_all_implements`](Self::read_all_implements) with the
+    /// per-article bindings, by the same route: the verified index when
+    /// there is one, the archive otherwise. One call, so the bindings
+    /// cost no request of their own.
+    async fn read_index_law_links(&self) -> Result<Option<Vec<IndexedLaw>>> {
+        self.law_links_from_index().await
+    }
+
+    async fn read_all_law_links(&self) -> Result<Vec<IndexedLaw>> {
+        match self.law_links_from_index().await {
+            Ok(Some(laws)) => return Ok(laws),
+            Ok(None) => {}
+            Err(e) => tracing::warn!(
+                repo = %self.full_repo(),
+                branch = %self.branch,
+                error = %e,
+                "implements index could not be read; falling back to the archive scan"
+            ),
+        }
+
+        let laws = {
+            let inner = self.inner.lock().await;
+            crate::github::fetch_archive_law_links(
+                &inner.client,
+                &self.full_repo(),
+                &self.branch,
+                self.token.as_deref(),
+            )
+            .await?
+        };
+        Ok(laws
+            .into_iter()
+            .filter_map(|law| {
+                let path = self.to_source_relative(&law.path)?;
+                Some(IndexedLaw { path, ..law })
+            })
+            .collect())
+    }
+
+    // No token guard here: a backend without a rest-token can still
+    // commit via `WriteContext::token_override` (per-user GitHub OAuth),
+    // and the override only becomes visible at `persist`. Buffer now;
+    // `persist` refuses with `ReadOnly` when neither token is present.
+    async fn write_file(&self, relative_path: &Path, content: &str) -> Result<()> {
+        self.stage(
+            self.api_path(relative_path)?,
+            PendingOp::Upsert(content.to_string()),
+        )
+        .await;
+        Ok(())
+    }
+
+    // Same stance as `write_file`: token enforcement lives in `persist`.
+    async fn delete_file(&self, relative_path: &Path) -> Result<()> {
+        self.stage(self.api_path(relative_path)?, PendingOp::Delete)
+            .await;
+        Ok(())
+    }
+
+    #[tracing::instrument(name = "gh_list_files", skip_all, fields(dir = %dir.display()))]
+    async fn list_files(&self, dir: &Path, extension: Option<&str>) -> Result<Vec<FileEntry>> {
+        self.list_files_with_token(dir, extension, None).await
+    }
+
+    // Same per-call token override stance as `read_file_with_token`.
+    async fn list_files_with_token(
+        &self,
+        dir: &Path,
+        extension: Option<&str>,
+        token_override: Option<&str>,
+    ) -> Result<Vec<FileEntry>> {
+        let api_dir = self.api_path(dir)?;
+        // One Contents API directory GET — feeds the `gh_list` Server-
+        // Timing phase so listing round-trips (scenario listings) are
+        // visible next to `gh_get` instead of vanishing into `total`.
+        let entries = {
+            let inner = self.inner.lock().await;
+            timing::measure(
+                "gh_list",
+                inner.client.list_directory(
+                    &self.full_repo(),
+                    &self.branch,
+                    &api_dir,
+                    token_override.or(self.token.as_deref()),
+                ),
+            )
+            .await
+            .map_err(self.attributed(token_override))?
+        };
+        let mut out: Vec<FileEntry> = entries
+            .into_iter()
+            .filter(|e| e.entry_type == "file")
+            .filter(|e| match extension {
+                None => true,
+                Some(ext) => Path::new(&e.name)
+                    .extension()
+                    .and_then(|s| s.to_str())
+                    .is_some_and(|s| s == ext),
+            })
+            .map(|e| FileEntry { name: e.name })
+            .collect();
+        out.sort_by(|a, b| a.name.cmp(&b.name));
+        Ok(out)
+    }
+
+    async fn list_files_recursive(
+        &self,
+        dir: &Path,
+        extension: Option<&str>,
+    ) -> Result<Vec<RecursiveFileEntry>> {
+        self.list_files_recursive_with_token(dir, extension, None)
+            .await
+    }
+
+    // Same per-call token override stance as `read_file_with_token`.
+    async fn list_files_recursive_with_token(
+        &self,
+        dir: &Path,
+        extension: Option<&str>,
+        token_override: Option<&str>,
+    ) -> Result<Vec<RecursiveFileEntry>> {
+        let api_root = self.api_path(dir)?;
+        let inner = self.inner.lock().await;
+
+        // Iterative DFS (LIFO `Vec` used as a stack) over Contents-API
+        // directory pages. Traversal order doesn't matter — the result is
+        // sorted afterwards. Each tuple is
+        // (`relative path under the listing root`, `full API path`); the
+        // empty prefix on the seed means the seed directory's direct
+        // children appear with bare filenames in the output.
+        //
+        // **GitHub limit**: the Contents API caps each directory listing
+        // at 1000 entries with no pagination. A `documents/<traject>/`
+        // folder is extremely unlikely to hit that, but if it ever does
+        // the listing truncates silently. Switching to the Git Trees API
+        // (`/git/trees/{sha}?recursive=1`) is the proper fix when the
+        // need arises — it returns the entire subtree in one call.
+        let mut queue: Vec<(String, String)> = vec![(String::new(), api_root)];
+        let mut out: Vec<RecursiveFileEntry> = Vec::new();
+
+        while let Some((rel_prefix, api_dir)) = queue.pop() {
+            let entries = inner
+                .client
+                .list_directory(
+                    &self.full_repo(),
+                    &self.branch,
+                    &api_dir,
+                    token_override.or(self.token.as_deref()),
+                )
+                .await
+                .map_err(self.attributed(token_override))?;
+            // The Contents API caps a single directory listing at 1000
+            // entries with no pagination (see the note above). Hitting the
+            // cap means the listing was almost certainly truncated and some
+            // documents are silently missing — surface it in logs so it is
+            // diagnosable before it becomes a support incident.
+            if entries.len() >= 1000 {
+                tracing::warn!(
+                    api_dir = %api_dir,
+                    count = entries.len(),
+                    "GitHub Contents API directory listing hit the 1000-entry cap; results may be truncated"
+                );
+            }
+            for e in entries {
+                let child_rel = if rel_prefix.is_empty() {
+                    e.name.clone()
+                } else {
+                    format!("{}/{}", rel_prefix, e.name)
+                };
+                match e.entry_type.as_str() {
+                    "file" => {
+                        if let Some(ext) = extension {
+                            let matches = Path::new(&e.name)
+                                .extension()
+                                .and_then(|s| s.to_str())
+                                .is_some_and(|s| s == ext);
+                            if !matches {
+                                continue;
+                            }
+                        }
+                        out.push(RecursiveFileEntry {
+                            relative_path: child_rel,
+                        });
+                    }
+                    "dir" => {
+                        let child_api = if api_dir.is_empty() {
+                            e.name
+                        } else {
+                            format!("{}/{}", api_dir.trim_end_matches('/'), e.name)
+                        };
+                        queue.push((child_rel, child_api));
+                    }
+                    _ => continue,
+                }
+            }
+        }
+
+        out.sort_by(|a, b| a.relative_path.cmp(&b.relative_path));
+        Ok(out)
+    }
+
+    #[tracing::instrument(name = "gh_persist", skip_all)]
+    async fn persist(&self, ctx: &WriteContext) -> Result<PersistOutcome> {
+        self.persist_pending(ctx)
+            .await
+            .map_err(self.attributed(ctx.token_override.as_deref()))
+    }
 
     // `persist` above authenticates every Contents-API call with
     // `ctx.token_override` when present — this is the one backend where a
@@ -1076,7 +1104,8 @@ impl RepoBackend for GitHubApiBackend {
             inner
                 .client
                 .compare_files(&self.full_repo(), base, &self.branch, token)
-                .await?
+                .await
+                .map_err(self.attributed(token_override))?
         };
         // Map in-repo paths back to source-relative paths, dropping any
         // that fall outside this source's `sub_path` subtree.

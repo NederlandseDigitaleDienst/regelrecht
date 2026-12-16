@@ -125,6 +125,20 @@ describe('describeSaveError', () => {
     expect(described.summary).toBe('Je hebt geen rechten om dit regelwerk op te slaan.');
   });
 
+  it("shows the server's own sentence when GitHub refuses the member's account", () => {
+    const body =
+      'Je GitHub-account example-member heeft geen schrijftoegang tot example-org/corpus-example. ' +
+      'Vraag de eigenaar van het traject of een beheerder van de repository om dat account schrijftoegang te geven.';
+    const described = describeSaveError(new ApiError(body, { status: 403, body, code: 'repo_access_denied' }));
+    expect(described.summary).toBe(body);
+    expect(described.details).toBe(`HTTP 403\n${body}`);
+  });
+
+  it('keeps its own sentence for a refusal code that arrives without a body', () => {
+    const described = describeSaveError(new ApiError('Save failed: 403', { status: 403, code: 'repo_access_denied' }));
+    expect(described.summary).toBe('Je hebt geen rechten om dit regelwerk op te slaan.');
+  });
+
   it('explains a server failure', () => {
     const described = describeSaveError(new ApiError('Save failed: 502', { status: 502 }));
     expect(described.summary).toBe('De server kon het regelwerk niet opslaan. Probeer het later opnieuw.');

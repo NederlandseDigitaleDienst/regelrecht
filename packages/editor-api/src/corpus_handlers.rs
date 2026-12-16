@@ -30,7 +30,7 @@ use regelrecht_corpus::timing;
 
 use crate::accounts::AccountRecord;
 use crate::corpus_load;
-use crate::credentials::{self, TrajectCredentials, WriteAuthorization};
+use crate::credentials::{self, RepoUse, TrajectCredentials, WriteAuthorization};
 use crate::error::{ErrorCode, HandlerError};
 use crate::state::{AppState, CorpusState};
 use crate::traject_corpus::{LawConsumer, ScenarioListEntry, TrajectCorpus, TrajectCorpusError};
@@ -2147,6 +2147,8 @@ async fn resolve_backend_for_law(
 /// `WriteDenied` (GitHub itself answered 403 on the write call) also maps
 /// to `403 Forbidden`, with a fixed Dutch "geen schrijftoegang" message —
 /// the GitHub response text is logged, never echoed.
+/// `RepoNotAccessible` is a 403 as well, see
+/// [`crate::credentials::repo_refusal`].
 ///
 /// Every other variant (IO, git command failures, push failures, …) goes
 /// out as `500 Internal Server Error` with a **generic** message. The full
@@ -2158,8 +2160,28 @@ async fn resolve_backend_for_law(
 /// "law", …) so logs and the user-facing 500 body name the right thing
 /// regardless of which handler is on the stack. The `FnOnce` wrapper is a
 /// convenience for `.map_err(corpus_write_error("law"))` at call sites.
-fn corpus_write_error(kind: &'static str) -> impl FnOnce(CorpusError) -> (StatusCode, String) {
-    move |e| match e {
+fn corpus_write_error(kind: &'static str) -> impl FnOnce(CorpusError) -> HandlerError {
+    move |e| corpus_failure(kind, RepoUse::Write, &e)
+}
+
+/// [`corpus_write_error`] for a read that serves a GET: a refused repository
+/// is worded for reading instead of saving.
+fn corpus_read_error(kind: &'static str) -> impl FnOnce(CorpusError) -> HandlerError {
+    move |e| corpus_failure(kind, RepoUse::Read, &e)
+}
+
+fn corpus_failure(kind: &'static str, repo_use: RepoUse, e: &CorpusError) -> HandlerError {
+    let (status, message) = match e {
+        CorpusError::RepoNotAccessible {
+            repo, credential, ..
+        } => {
+            tracing::warn!(
+                error = %e,
+                kind = %kind,
+                "GitHub hides the repository from the credential of this call (404)"
+            );
+            return crate::credentials::repo_refusal(repo, *credential, repo_use);
+        }
         CorpusError::ReadOnly(_) => (StatusCode::FORBIDDEN, e.to_string()),
         // Optimistic-concurrency race (remote SHA moved between read and
         // write). The frontend needs to discriminate this from a generic
@@ -2194,7 +2216,8 @@ fn corpus_write_error(kind: &'static str) -> impl FnOnce(CorpusError) -> (Status
                 format!("Internal error while writing {}", kind),
             )
         }
-    }
+    };
+    (status, message).into()
 }
 
 // ---------------------------------------------------------------------------
@@ -2537,7 +2560,7 @@ async fn read_seed_fallback(
     backend
         .read_file(relative_path)
         .await
-        .map_err(|e| corpus_write_error(kind)(e).into())
+        .map_err(corpus_read_error(kind))
 }
 
 /// Read a law-scoped file for a traject GET through the **same routing
@@ -2583,7 +2606,7 @@ async fn read_traject_file_via_write_target(
         if let Some(text) = backend
             .read_file_with_token(relative_path, own_read_token)
             .await
-            .map_err(corpus_write_error(kind))?
+            .map_err(corpus_read_error(kind))?
         {
             return Ok(Some(text));
         }
@@ -4785,7 +4808,7 @@ pub async fn get_traject_document(
         .backend
         .read_file_with_token(&relative_path, read_token.as_deref())
         .await
-        .map_err(corpus_write_error("document"))?
+        .map_err(corpus_read_error("document"))?
         .ok_or((StatusCode::NOT_FOUND, "Document niet gevonden".to_string()))?;
     let etag = document_etag(&content);
     let content_type = match std::path::Path::new(&doc_path)

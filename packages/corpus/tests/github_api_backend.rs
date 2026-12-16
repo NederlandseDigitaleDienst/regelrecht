@@ -11,6 +11,7 @@ use std::path::Path;
 use base64::Engine;
 use regelrecht_corpus::annotation_sidecar::{LegacyFallback, read_sidecar, write_sidecar};
 use regelrecht_corpus::backend::{RepoBackend, WriteContext};
+use regelrecht_corpus::error::{CorpusError, RefusedCredential};
 use regelrecht_corpus::github_api_backend::GitHubApiBackend;
 use regelrecht_corpus::models::GitHubSource;
 use serde_json::json;
@@ -767,6 +768,166 @@ async fn read_on_an_unreadable_repo_fails_instead_of_reporting_no_such_file() {
         err.to_string().contains("not readable"),
         "the cause must survive: {err}"
     );
+}
+
+fn tokenless_backend(server: &MockServer) -> GitHubApiBackend {
+    let src = github_source("acme", "corpus", "traject/abc", None);
+    GitHubApiBackend::new(
+        &src,
+        Some("main".to_string()),
+        None,
+        regelrecht_github::GithubClient::from_base(Some(&server.uri())).unwrap(),
+    )
+}
+
+async fn mount_invisible_repo(server: &MockServer) {
+    Mock::given(method("GET"))
+        .and(path("/repos/acme/corpus"))
+        .respond_with(ResponseTemplate::new(404).set_body_string(r#"{"message":"Not Found"}"#))
+        .mount(server)
+        .await;
+}
+
+fn user_ctx() -> WriteContext {
+    WriteContext {
+        message: "test commit".to_string(),
+        author: None,
+        token_override: Some("user-token".to_string()),
+    }
+}
+
+fn assert_refused(err: &CorpusError, expected: RefusedCredential) {
+    assert!(
+        matches!(
+            err,
+            CorpusError::RepoNotAccessible { repo, credential, .. }
+                if repo == "acme/corpus" && *credential == expected
+        ),
+        "expected acme/corpus to be refused {expected}, got: {err:?}"
+    );
+}
+
+#[tokio::test]
+async fn read_with_a_user_token_on_an_invisible_repo_is_repo_not_accessible() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/repos/acme/corpus/contents/wet/x.yaml"))
+        .and(header("Authorization", "Bearer user-token"))
+        .respond_with(ResponseTemplate::new(404).set_body_string(r#"{"message":"Not Found"}"#))
+        .mount(&server)
+        .await;
+    mount_invisible_repo(&server).await;
+
+    let err = tokenless_backend(&server)
+        .read_file_with_token(Path::new("wet/x.yaml"), Some("user-token"))
+        .await
+        .expect_err("an invisible repo must not read as a missing file");
+    assert_refused(&err, RefusedCredential::ActingUser);
+}
+
+#[tokio::test]
+async fn read_with_the_configured_token_on_an_invisible_repo_names_that_credential() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/repos/acme/corpus/contents/wet/x.yaml"))
+        .respond_with(ResponseTemplate::new(404).set_body_string(r#"{"message":"Not Found"}"#))
+        .mount(&server)
+        .await;
+    mount_invisible_repo(&server).await;
+
+    let err = backend(&server)
+        .read_file(Path::new("wet/x.yaml"))
+        .await
+        .expect_err("an invisible repo must not read as a missing file");
+    assert_refused(&err, RefusedCredential::Configured);
+}
+
+#[tokio::test]
+async fn read_without_any_token_on_an_invisible_repo_names_no_credential() {
+    let server = MockServer::start().await;
+    // No contents mock: wiremock answers an unmatched request with 404, as
+    // GitHub does for every path under an invisible repo.
+    mount_invisible_repo(&server).await;
+
+    let err = tokenless_backend(&server)
+        .read_file(Path::new("wet/x.yaml"))
+        .await
+        .expect_err("an invisible repo must not read as a missing file");
+    assert_refused(&err, RefusedCredential::NoToken);
+}
+
+#[tokio::test]
+async fn list_files_with_a_user_token_on_an_invisible_repo_names_the_acting_user() {
+    let server = MockServer::start().await;
+    mount_invisible_repo(&server).await;
+
+    let err = tokenless_backend(&server)
+        .list_files_with_token(Path::new("wet"), Some("yaml"), Some("user-token"))
+        .await
+        .map(|_| ())
+        .expect_err("an invisible repo must not list as an empty directory");
+    assert_refused(&err, RefusedCredential::ActingUser);
+}
+
+#[tokio::test]
+async fn list_files_recursive_with_a_user_token_on_an_invisible_repo_names_the_acting_user() {
+    let server = MockServer::start().await;
+    mount_invisible_repo(&server).await;
+
+    let err = tokenless_backend(&server)
+        .list_files_recursive_with_token(Path::new("documents"), None, Some("user-token"))
+        .await
+        .map(|_| ())
+        .expect_err("an invisible repo must not list as an empty directory");
+    assert_refused(&err, RefusedCredential::ActingUser);
+}
+
+#[tokio::test]
+async fn persist_bootstrapping_a_branch_on_an_invisible_repo_is_repo_not_accessible() {
+    let server = MockServer::start().await;
+    // No ref mocks: the unmatched ref lookups answer 404.
+    mount_invisible_repo(&server).await;
+
+    let b = tokenless_backend(&server);
+    b.write_file(Path::new("wet/x.yaml"), "inhoud\n")
+        .await
+        .unwrap();
+    let err = b
+        .persist(&user_ctx())
+        .await
+        .expect_err("a persist on an invisible repo must fail");
+    assert_refused(&err, RefusedCredential::ActingUser);
+}
+
+#[tokio::test]
+async fn put_404_without_push_rights_is_repo_not_accessible() {
+    let server = MockServer::start().await;
+    mount_branch_exists(&server).await;
+    Mock::given(method("GET"))
+        .and(path("/repos/acme/corpus"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "default_branch": "main",
+            "private": true,
+            "permissions": { "push": false, "pull": true },
+        })))
+        .mount(&server)
+        .await;
+    Mock::given(method("PUT"))
+        .and(path("/repos/acme/corpus/contents/wet/x.yaml"))
+        .respond_with(ResponseTemplate::new(404).set_body_string(r#"{"message":"Not Found"}"#))
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    let b = tokenless_backend(&server);
+    b.write_file(Path::new("wet/x.yaml"), "inhoud\n")
+        .await
+        .unwrap();
+    let err = b
+        .persist(&user_ctx())
+        .await
+        .expect_err("a PUT without push rights must fail");
+    assert_refused(&err, RefusedCredential::ActingUser);
 }
 
 /// The counterpart: a traject branch that has not been created yet is not

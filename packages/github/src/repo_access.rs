@@ -15,6 +15,7 @@ use reqwest::StatusCode;
 use serde::Deserialize;
 
 use crate::client::GithubClient;
+use crate::error::GithubError;
 
 /// Per-request cap for the two pre-flight calls, overriding the shared client's
 /// 60s default.
@@ -87,6 +88,12 @@ struct RepoPermissions {
     push: bool,
 }
 
+struct RepoLookup {
+    info: RepoInfo,
+    /// `None` when the answer carried no `permissions` block.
+    push: Option<bool>,
+}
+
 impl GithubClient {
     /// Pre-flight check before letting a traject use this repo as its write
     /// target. Two API calls in sequence: repo lookup (also returns the
@@ -105,12 +112,71 @@ impl GithubClient {
         Ok(info)
     }
 
+    /// [`validate_repo_access`](Self::validate_repo_access) without the base
+    /// branch check.
+    ///
+    /// # Errors
+    ///
+    /// [`RepoAccessError::RepoNotFound`] when the repository is absent or
+    /// invisible to the token, [`RepoAccessError::NoPushAccess`] when it is
+    /// visible but not writable, and the other variants when GitHub gave no
+    /// usable answer.
+    pub async fn check_push_access(
+        &self,
+        owner: &str,
+        repo: &str,
+        token: &str,
+    ) -> Result<RepoInfo, RepoAccessError> {
+        self.check_repo(owner, repo, token).await
+    }
+
+    /// [`GithubError::RepoNotAccessible`] when a repo lookup shows that a
+    /// 404 on a write was a refusal, `None` when the caller should keep its
+    /// 404. GitHub answers a write on a repository the token cannot see, and
+    /// often one it cannot push to, with the same 404 as a missing branch or
+    /// path.
+    pub(crate) async fn write_refusal_behind_404(
+        &self,
+        repo: &str,
+        token: Option<&str>,
+        context: &str,
+    ) -> Option<GithubError> {
+        let (owner, name) = repo.split_once('/')?;
+        let reason = match self.lookup_repo(owner, name, token?).await {
+            Err(RepoAccessError::RepoNotFound) => "the repository is not visible to it",
+            // An answer without a `permissions` block is not a refusal.
+            Ok(lookup) if lookup.push == Some(false) => "it has no push access",
+            Ok(_) | Err(_) => return None,
+        };
+        Some(GithubError::RepoNotAccessible {
+            repo: repo.to_string(),
+            message: format!("{context}: 404, and {reason}"),
+        })
+    }
+
     async fn check_repo(
         &self,
         owner: &str,
         repo: &str,
         token: &str,
     ) -> Result<RepoInfo, RepoAccessError> {
+        let lookup = self.lookup_repo(owner, repo, token).await?;
+        // No `permissions` block on the response usually means an
+        // unauthenticated request — we always send a token, so missing
+        // permissions here is a real "no access" signal.
+        if lookup.push != Some(true) {
+            return Err(RepoAccessError::NoPushAccess);
+        }
+        Ok(lookup.info)
+    }
+
+    /// An answer also ends a remembered "unreadable" for this token.
+    async fn lookup_repo(
+        &self,
+        owner: &str,
+        repo: &str,
+        token: &str,
+    ) -> Result<RepoLookup, RepoAccessError> {
         let url = format!("{}/repos/{}/{}", self.api_base, owner, repo);
         let headers = self
             .default_headers(Some(token))
@@ -147,17 +213,15 @@ impl GithubClient {
             .await
             .map_err(|e| RepoAccessError::Other(format!("parse repo response: {e}")))?;
 
-        // No `permissions` block on the response usually means an
-        // unauthenticated request — we always send a token, so missing
-        // permissions here is a real "no access" signal.
-        let pushable = parsed.permissions.as_ref().map(|p| p.push).unwrap_or(false);
-        if !pushable {
-            return Err(RepoAccessError::NoPushAccess);
-        }
+        let key = Self::cache_key(&format!("{owner}/{repo}"), None, Some(token));
+        self.remember_repo_readable(&key, true);
 
-        Ok(RepoInfo {
-            default_branch: parsed.default_branch,
-            is_private: parsed.private,
+        Ok(RepoLookup {
+            push: parsed.permissions.as_ref().map(|p| p.push),
+            info: RepoInfo {
+                default_branch: parsed.default_branch,
+                is_private: parsed.private,
+            },
         })
     }
 

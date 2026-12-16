@@ -17,9 +17,9 @@ use axum::routing::get;
 
 use crate::state::AppState;
 use crate::{
-    accounts, corpus_handlers, enrich_review, favorites, feature_flags, github_oauth,
-    harvest_proxy, health, middleware, task_requests, tasks_api, traject_integrity, traject_runs,
-    trajects, user_notes, user_settings,
+    accounts, corpus_handlers, credentials, enrich_review, favorites, feature_flags, github_oauth,
+    harvest_proxy, health, middleware, task_requests, tasks_api, traject_integrity,
+    traject_repo_access, traject_runs, trajects, user_notes, user_settings,
 };
 
 /// Whether a route group's handlers need the caller's account row.
@@ -44,10 +44,17 @@ fn gated(
     routes: Router<AppState>,
 ) -> Router<AppState> {
     let routes = match account {
-        Account::Load => routes.route_layer(from_fn_with_state(
-            state.clone(),
-            accounts::account_middleware,
-        )),
+        // `name_refused_account` reads the account `account_middleware`
+        // puts on the request, so it is the inner layer.
+        Account::Load => routes
+            .route_layer(from_fn_with_state(
+                state.clone(),
+                credentials::name_refused_account,
+            ))
+            .route_layer(from_fn_with_state(
+                state.clone(),
+                accounts::account_middleware,
+            )),
         Account::Skip => routes,
     };
     routes.route_layer(from_fn_with_state(
@@ -441,6 +448,10 @@ fn traject_reader_routes() -> Router<AppState> {
         .route(
             "/api/trajects/{traject_ref}/integrity",
             get(traject_integrity::get_traject_integrity),
+        )
+        .route(
+            "/api/trajects/{traject_ref}/repo-access",
+            get(traject_repo_access::get_traject_repo_access),
         )
 }
 

@@ -465,7 +465,7 @@ const ID_BUDGET: usize = 64;
 /// Shorten `id` to [`ID_BUDGET`] characters, eliding the middle so the parts
 /// that identify it best — the owner at the front, the distinguishing tail at
 /// the back — both survive.
-fn clamp_identifier(id: &str) -> String {
+pub(crate) fn clamp_identifier(id: &str) -> String {
     if id.chars().count() <= ID_BUDGET {
         return id.to_string();
     }

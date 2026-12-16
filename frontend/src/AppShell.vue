@@ -13,6 +13,7 @@ import { useErrorsStore } from './stores/errors';
 import ErrorIndicator from './components/ErrorIndicator.vue';
 import ErrorNotification from './components/ErrorNotification.vue';
 import SettingsSheet from './components/SettingsSheet.vue';
+import TrajectRepoAccessBanner from './components/TrajectRepoAccessBanner.vue';
 import NewMenuItems from './components/NewMenuItems.vue';
 import AccountMenuItems from './components/AccountMenuItems.vue';
 import { useAuth } from './composables/useAuth';
@@ -591,6 +592,9 @@ function restoreTabSelection() {
           </nldd-document-tab-bar-item>
         </nldd-document-tab-bar>
       </nldd-container>
+
+      <!-- A pane of its own, like the review notice below. -->
+      <TrajectRepoAccessBanner slot="repo-access-notice" />
 
       <!-- Review-melding (editor only): direct onder de document-tab-bar, dus
            vóór `main` in de DOM. Eigen pane in de bar-split-view zodat hij niet

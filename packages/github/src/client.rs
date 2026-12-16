@@ -40,7 +40,7 @@ use std::collections::hash_map::DefaultHasher;
 use std::collections::{HashMap, VecDeque};
 use std::hash::{Hash, Hasher};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use reqwest::header::{ACCEPT, AUTHORIZATION, HeaderMap, HeaderValue, USER_AGENT};
 
@@ -70,6 +70,19 @@ pub const RESPONSE_CACHE_BUDGET_BYTES: usize = 8 * 1024 * 1024;
 /// Oldest-inserted entries are dropped first; both maps are caches whose
 /// miss path is a plain request.
 pub const KEY_CACHE_MAX_ENTRIES: usize = 4096;
+
+/// How long a repository that 404'd for a credential is remembered as
+/// unreadable. It expires because access can be granted under the same token,
+/// and a client lives as long as the traject backend that owns it.
+pub const UNREADABLE_REPO_MEMORY: Duration = Duration::from_secs(60);
+
+#[derive(Debug, Clone, Copy)]
+enum RepoReadability {
+    /// Believed for the client's lifetime.
+    Readable,
+    /// Believed for [`UNREADABLE_REPO_MEMORY`].
+    UnreadableSince(Instant),
+}
 
 /// A `String`-keyed map with a hard entry cap, oldest insertion evicted
 /// first. Re-inserting a key updates its value and leaves its place in the
@@ -220,8 +233,8 @@ struct ClientState {
     /// repo it was asked of is known to be readable with that credential;
     /// see `GithubClient::confirm_absence`. Both answers are remembered:
     /// the negative one especially, because that is the case where every
-    /// single read 404s and would otherwise re-probe forever.
-    repo_readable: BoundedMap<bool>,
+    /// single read 404s and would otherwise re-probe each time.
+    repo_readable: BoundedMap<RepoReadability>,
     /// One gate per `(repo, token identity)` for the readability probe, so
     /// callers that miss the answer at the same moment queue behind one
     /// lookup instead of each issuing their own, and read its answer
@@ -260,6 +273,8 @@ pub struct GithubClient {
     /// Byte budget for the conditional-GET response cache. A field rather
     /// than a constant so a test can shrink it and prove eviction.
     cache_budget: usize,
+    /// A field rather than the constant so a test can shorten it.
+    unreadable_repo_memory: Duration,
     state: Mutex<ClientState>,
 }
 
@@ -295,6 +310,7 @@ impl GithubClient {
             client,
             api_base: api_base_from(api_base),
             cache_budget: RESPONSE_CACHE_BUDGET_BYTES,
+            unreadable_repo_memory: UNREADABLE_REPO_MEMORY,
             state: Mutex::new(ClientState::default()),
         })
     }
@@ -307,6 +323,11 @@ impl GithubClient {
         if let Ok(mut state) = self.state.lock() {
             state.evict_to(budget);
         }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn set_unreadable_repo_memory(&mut self, memory: Duration) {
+        self.unreadable_repo_memory = memory;
     }
 
     /// Override the API base URL, consuming self — for callers that build a
@@ -421,10 +442,17 @@ impl GithubClient {
     /// What is known about this `(repo, token)` pair's readability, if it
     /// has been settled — see `confirm_absence` in the contents module.
     pub(crate) fn known_repo_readable(&self, key: &str) -> Option<bool> {
-        self.state
+        let remembered = self
+            .state
             .lock()
             .ok()
-            .and_then(|s| s.repo_readable.get(key).copied())
+            .and_then(|s| s.repo_readable.get(key).copied())?;
+        match remembered {
+            RepoReadability::Readable => Some(true),
+            RepoReadability::UnreadableSince(at) => {
+                (at.elapsed() < self.unreadable_repo_memory).then_some(false)
+            }
+        }
     }
 
     /// The gate that serialises readability probes for one `(repo, token)`
@@ -447,8 +475,13 @@ impl GithubClient {
 
     /// Record what a repo lookup said about a `(repo, token)` pair.
     pub(crate) fn remember_repo_readable(&self, key: &str, readable: bool) {
+        let remembered = if readable {
+            RepoReadability::Readable
+        } else {
+            RepoReadability::UnreadableSince(Instant::now())
+        };
         if let Ok(mut state) = self.state.lock() {
-            state.repo_readable.insert(key, readable);
+            state.repo_readable.insert(key, remembered);
         }
     }
 
