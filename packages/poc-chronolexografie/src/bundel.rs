@@ -1637,9 +1637,10 @@ articles:
     /// (RFC-062: the stage BEKENDMAKING takes it from the clock), and the
     /// period to object runs from the day after it (Awb 6:8). The cell
     /// records the decision and its announcement together, so it is the day
-    /// of the decision.
+    /// of the decision; a test that tells the two days apart waits for the
+    /// split into two records (#2278).
     #[test]
-    fn the_period_runs_from_the_day_the_announcement_is_recorded() {
+    fn the_period_runs_from_the_day_the_decision_and_its_announcement_are_recorded() {
         let (alle, standen) = met_bronnen(gebundeld(), vec![voorbeeld()]).unwrap();
         let mut spel = crate::spel::Spel::met_bronnen(alle, standen);
         let besluit = speel_besluit(&mut spel, "voorbeeld_subsidie");

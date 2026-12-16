@@ -3,7 +3,7 @@ title: "Applications, Decisions and Objections"
 description: "How the law format models an Awb procedure: what an article establishes, the hooks on an application, the stages of a decision, an objection that takes a decision again, and the appeal to the court."
 ---
 
-A specific law says that someone may apply for something. The procedure around that application comes from the Algemene wet bestuursrecht (Awb), from what the application must contain up to the objection against the decision. The rulework of the specific law does not have to name the Awb. The Awb articles attach themselves to every application through hooks.
+A specific law says that someone may apply for something. The procedure around that application comes from the Algemene wet bestuursrecht (Awb), from what the application must contain up to the objection against the decision. The rulework of the specific law does not have to name the Awb. The Awb articles attach themselves to the application and the decision through hooks.
 
 [RFC-045](/rfcs/rfc-045) gives the design and its reasons. [Chronolexography](/concepts/chronolexography) shows how a cell, the organization that keeps a chronicle of its legal facts, records the procedure.
 
@@ -25,7 +25,7 @@ produces:
 - The decision lists its `outputs`. `derived` holds values that follow from the decision but are not part of it, such as the end date of a permit.
 - [Law Format](/concepts/law-format#what-the-article-produces) gives the rules for the list. An article that produces only one thing keeps the single-object form.
 
-## The Awb hooks onto every application
+## The Awb hooks onto the application
 
 ```yaml
 # Awb 4:2
@@ -58,7 +58,7 @@ The Awb has three procedures. `beschikking` is the default for a decision of tha
 
 `bezwaar`, which the decision on an objection follows (see [Objection](#objection)), has the stages BEZWAAR, BESLUIT and BEKENDMAKING. The hooks of 6:5, 6:9 and 7:10 fire on the objection, and at its announcement 6:23 and 7:12 add to 3:45 and 3:47. `beroep` has the stages BEROEP, UITSPRAAK and TOEZENDING: the appeal, the judgment, and making a copy of it available to the parties (Awb 8:79).
 
-The Awb declares these kinds where its text defines them, under `act_kinds`: AANVRAAG and BESCHIKKING in 1:3, BEZWAAR in 1:5, BEROEP in 8:1, BEKENDMAKING in 3:41, UITSPRAAK in 8:70 and TOEZENDING in 8:79. A rulework on schema v0.9.0 or earlier that follows these procedures keeps its old hooks; [Hooks and Reactive Execution](/concepts/hooks-and-reactive-execution#hooks-on-acts-schema-v0100) says how they match.
+The Awb declares these kinds under `act_kinds`: BESLUIT_VAN_ALGEMENE_STREKKING, BESCHIKKING and AANVRAAG in 1:3, BEZWAAR in 1:5, BEROEP in 8:1, BEKENDMAKING in 3:41, UITSPRAAK in 8:70 and TOEZENDING in 8:79. Where an article does not define its kind, as 8:1 and 8:70 do not, a comment says where the term comes from. The variants are under `act_variants`: BELEIDSREGEL and AFWIJZING in 1:3, GOEDKEURING in 10:25. A rulework on schema v0.9.0 or earlier that follows these procedures keeps its old hooks; [Hooks and Reactive Execution](/concepts/hooks-and-reactive-execution#hooks-on-acts-schema-v0100) says how they match.
 
 Without a procedure, as in a scenario or the editor, the hooks on the decision and on the article's own submission fire at once.
 
@@ -70,7 +70,7 @@ Awb 3:41 says how a decision is made known (by sending or handing it to those co
 
 ### What the announcement states
 
-Every output of a hook on the act BEKENDMAKING is something the announcement of a decision states. Awb 3:45 gives the remedy that is open (`rechtsmiddel`), by whom (`rechtsmiddel_door`), with which body (`rechtsmiddel_bij`), and the last day of the period (`termijn_einddatum`), which it takes from 6:8 with `source`. The hook reads the decision it fires on and asks Awb 7:1 whether objection comes first. If it does not, the remedy, by whom and with which body are `null`. Whether appeal is open follows from 8:1 with the exceptions in 8:4 and 8:5, which are not modeled.
+Every output of a hook on the act BEKENDMAKING is something the announcement of a decision states. Awb 3:45 gives the remedy that is open (`rechtsmiddel`), by whom (`rechtsmiddel_door`), with which body (`rechtsmiddel_bij`), and the last day of the period (`termijn_einddatum`), which it takes from 6:8 with `source`. The hook reads the decision it fires on and asks Awb 7:1 whether objection comes first. If it does not, the remedy, by whom and with which body are `null`. Whether appeal is open follows from 8:1 with the exceptions in 8:3, 8:4 and 8:5, which are not modeled. Against a besluit van algemene strekking that holds a generally binding rule or a policy rule, 8:3 opens no appeal, and the hook still states objection.
 
 3:47 gives the article the decision was taken on (`wettelijk_voorschrift`). 10:10 gives on whose behalf a decision under mandate is taken (`namens_bestuursorgaan`), an open term a mandate decision fills.
 
@@ -178,6 +178,7 @@ A question is listed only when a choice is still to be made, when it needs inves
 
 | Question | Why open |
 |---|---|
+| `variant` is fixed per item of `produces`, while one article can both grant and refuse. The value says nothing about the outcome, yet a hook can now narrow on it (`applies_to.variant`). [RFC-022](/rfcs/rfc-022) proposes an open vocabulary. Should the variant be derived from the outcome? | Choice; breaking schema change |
 | Awb 8:72 lid 4 says the court "kan" (may) order a new decision. The model always orders one when the court annuls, does not keep the legal effects and does not decide the case itself. It does not model the court's instructions. Should the order be a finding of the court instead? | Choice |
 | The court can decide the case itself and grant a parking card. The municipality's reduction then counts that card as an earlier card. But the reduction is silent on whether the card is still valid, so the college judges that. The row of the decision the court set in place holds `kaart_geldig_tot` as null, because only the college derives that date when it decides. Should the court's decision value carry the derived data too? | Choice |
 | An appeal against the judgment (*hoger beroep*, Awb 8:104 and 8:105) is recorded as text only. How the judgment of a higher court would reach the cells of the lower court and the administrative body is not designed yet. | Investigation |

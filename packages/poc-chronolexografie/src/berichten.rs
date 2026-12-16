@@ -804,13 +804,15 @@ fn eigen_namen(
         let artikel = artikel_op(service, a, on)?;
         // Only an article that establishes a submission has such a record.
         artikel.get_submission()?.submission_kind()?;
+        // Why the engine cannot name the hooks, [`indiening`] reports.
+        let hooks = hook_outputs_on_submission(service, on, a).ok()?;
         let mut namen: BTreeSet<String> = artikel
             .get_outputs()
             .iter()
             .map(|o| o.name.clone())
             .chain(artikel.get_parameters().iter().map(|p| p.name.clone()))
             .collect();
-        namen.extend(hook_outputs_on_submission(service, on, a));
+        namen.extend(hooks);
         return Some(namen);
     }
     let (artikel, naam) = t.feit.as_deref()?.rsplit_once('#')?;
@@ -822,19 +824,27 @@ fn eigen_namen(
 /// (`<regulation>#<article>`) establishes, in the law on `on`: the hooks the
 /// engine fires on it ([`LawExecutionService::submission`]), so a hook on
 /// the act (schema v0.10.0, RFC-062) counts as one on the kind of
-/// submission. Empty when `a` establishes none or the engine cannot say.
+/// submission. Empty when `a` establishes none.
+///
+/// # Errors
+///
+/// Why the engine cannot say which hooks fire, such as a procedure without
+/// a stage for the submission or a requested decision it cannot find.
 fn hook_outputs_on_submission(
     service: &LawExecutionService,
     on: NaiveDate,
     a: &str,
-) -> BTreeSet<String> {
+) -> Result<BTreeSet<String>, String> {
     let Some((wet, nummer)) = a.split_once('#') else {
-        return BTreeSet::new();
+        return Ok(BTreeSet::new());
     };
-    let Ok(Some(indiening)) = service.submission(wet, nummer, &on.to_string()) else {
-        return BTreeSet::new();
+    let Some(indiening) = service
+        .submission(wet, nummer, &on.to_string())
+        .map_err(|e| e.to_string())?
+    else {
+        return Ok(BTreeSet::new());
     };
-    indiening
+    Ok(indiening
         .articles
         .iter()
         .filter(|deel| deel.hook_point.is_some())
@@ -846,7 +856,7 @@ fn hook_outputs_on_submission(
             )
         })
         .flat_map(|h| h.get_outputs().iter().map(|o| o.name.clone()))
-        .collect()
+        .collect())
 }
 
 /// The article `<regulation>#<article>` in its version on `on`.
@@ -863,8 +873,8 @@ pub(crate) fn artikel_op<'s>(
 }
 
 /// What does not hold for the template `t` about the submission of `a`:
-/// the article establishes none, or no hook on it gives the output that
-/// says the message goes.
+/// the article establishes none, the engine cannot say which hooks fire on
+/// it, or no hook on it gives the output that says the message goes.
 fn indiening(t: &Template, a: &str, service: &LawExecutionService, on: NaiveDate) -> Vec<String> {
     if artikel_op(service, a, on)
         .and_then(Article::get_submission)
@@ -876,7 +886,10 @@ fn indiening(t: &Template, a: &str, service: &LawExecutionService, on: NaiveDate
             t.record()
         )];
     }
-    let gegeven = hook_outputs_on_submission(service, on, a);
+    let gegeven = match hook_outputs_on_submission(service, on, a) {
+        Ok(g) => g,
+        Err(e) => return vec![format!("{}: the hooks on {a}: {e}", t.record())],
+    };
     t.volgt_uit
         .iter()
         .filter(|v| !gegeven.contains(*v))
