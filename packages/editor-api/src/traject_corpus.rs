@@ -247,14 +247,9 @@ pub struct TrajectCorpus {
     /// is worth rebuilding now that a request *does* carry a token: a
     /// failure scanned *without* one may succeed with it; a failure
     /// scanned *with* one waits for the TTL instead of re-scanning on
-    /// every request. A scan that *succeeded* without one shows the source
-    /// to be readable anonymously, which
-    /// [`TrajectCorpus::index_refresh_needs_user_token`] relies on.
+    /// every request.
     own_index_scanned_with_user_token: bool,
-    /// Whether the writable-own source can only be reached with a member's
-    /// GitHub token, as [`backend_needs_user_token`] answered when the
-    /// backends were built. Fixed for the life of those backends, which a
-    /// refresh carries over, so it is asked once and not per request.
+    /// What [`backend_needs_user_token`] answered when the backends were built.
     own_source_needs_user_token: bool,
 }
 
@@ -1607,32 +1602,12 @@ impl TrajectCorpus {
         });
     }
 
-    /// Whether a refresh of the index snapshot needs a member's GitHub
-    /// token, so that a request without one must not start it: that scan
-    /// would be anonymous, fail on a private repository and spend the
-    /// anonymous rate limit the whole editor shares.
+    /// Whether a refresh of the index snapshot must wait for a request that
+    /// carries a member's GitHub token.
     ///
-    /// `false` when the writable-own source does not depend on a member's
-    /// token at all ([`backend_needs_user_token`]). When it does,
-    /// what this snapshot's own scan showed decides:
-    ///
-    /// - scanned with a member's token: `true`. That scan says nothing
-    ///   about anonymous access;
-    /// - scanned without one and listed: `false`, the repository is
-    ///   readable anonymously (a public one);
-    /// - scanned without one and refused for lack of access
-    ///   ([`is_access_refusal`]): `true`, the same scan would be refused
-    ///   again;
-    /// - scanned without one and failed some other way (a 5xx, a timeout,
-    ///   a rate limit): `false`, so requests without a token retry it once
-    ///   per TTL.
-    ///
-    /// The second and last case matter with the user-token mode off, where
-    /// no request ever carries a token and the index of such a traject
-    /// would otherwise never refresh, or never recover from one failed
-    /// scan. A refresh records how *it* scanned ([`next_snapshot`]), so an
-    /// anonymous refresh keeps the permission and a refresh with a member's
-    /// token withdraws it.
+    /// An own source that an anonymous scan listed, or failed on for a
+    /// reason other than refused access, is refreshed without one: with the
+    /// user-token mode off no request ever carries a token.
     fn index_refresh_needs_user_token(&self) -> bool {
         if !self.own_source_needs_user_token {
             return false;
@@ -1823,15 +1798,10 @@ impl TrajectCorpusCache {
     /// instead of erroring reads (same degrade-to-stale stance as
     /// [`TrajectCorpus::changed_law_ids`]).
     ///
-    /// A request without a token starts no refresh when the writable-own
-    /// source can only be scanned with a member's token (see
-    /// [`TrajectCorpus::index_refresh_needs_user_token`], which exempts a
-    /// repository the last scan read anonymously). Such a request is served
-    /// the stale snapshot, which is left as it is and *not* re-armed, so a
-    /// request that carries a token refreshes at once. No such request is
-    /// promised: while only token-less requests arrive (every active member
-    /// unlinked, or only handlers that pass no token) the snapshot stays
-    /// stale without bound.
+    /// A request without a token starts no refresh when the scan needs one
+    /// ([`TrajectCorpus::index_refresh_needs_user_token`]). The stale
+    /// snapshot is then not re-armed, so the next request with a token
+    /// refreshes at once; until one arrives it stays stale.
     ///
     /// `own_scan_token` is the acting user's linked GitHub token, used
     /// **transiently** as a fallback for the index scan of the traject's
@@ -1895,8 +1865,7 @@ impl TrajectCorpusCache {
                     // else — including the winner — serves stale rather than
                     // queueing up behind a network round-trip. The refresh
                     // borrows this request's scan token (owned copy for the
-                    // spawned task; dropped with it). Without a token there
-                    // is no refresh at all when the scan would need one.
+                    // spawned task; dropped with it).
                     let may_refresh =
                         own_scan_token.is_some() || !stale.index_refresh_needs_user_token();
                     if may_refresh && let Ok(guard) = Arc::clone(&slot.build_lock).try_lock_owned()
@@ -2220,22 +2189,12 @@ async fn build_traject_corpus(
     }))
 }
 
-/// Whether `scan_error`, the text of a failed index scan, says that GitHub
-/// refused access to the repository: a 404 (what it answers an anonymous
-/// request for a private repository) or a 401. Anything else (a 5xx, a
-/// transport failure, a truncated listing) may pass by itself.
+/// Whether a failed index scan was refused for lack of access. GitHub
+/// answers an anonymous request for a private repository with 404.
 ///
-/// A 403 counts as passing too. GitHub tells a rate limit from a refusal
-/// in response headers, which the text does not carry, and an anonymous
-/// request for a private repository gets a 404, so a 403 on that scan is
-/// in practice a rate limit. Taking a real refusal for one costs a failed
-/// scan per TTL; taking a rate limit for a refusal would stop the index
-/// from ever refreshing.
-///
-/// A failed scan reaches this crate as text only
-/// ([`regelrecht_corpus::SourceIndexFailure`]), so the status is read back
-/// out of it by the crate that wrote it
-/// ([`regelrecht_github::GithubError::api_status_in`]).
+/// A 403 counts as transient: a rate limit differs from a refusal only in
+/// response headers, which the error text does not carry, and taking a
+/// rate limit for a refusal would stop the index from ever refreshing.
 fn is_access_refusal(scan_error: &str) -> bool {
     matches!(
         regelrecht_github::GithubError::api_status_in(scan_error),
@@ -2243,34 +2202,15 @@ fn is_access_refusal(scan_error: &str) -> bool {
     )
 }
 
-/// Whether reaching the source `own_source_id` depends on the *caller's*
-/// GitHub token — i.e. its backend authenticates per call and has no
-/// credential at rest. Asked once per build and kept on the snapshot
-/// (`TrajectCorpus::own_source_needs_user_token`). Both background
-/// refreshes consult it before they start without a token: the
-/// branch-vs-base diff ([`TrajectCorpus::changed_law_ids`]) and the index
-/// snapshot ([`TrajectCorpusCache::get_or_build`]). The backend's token and
-/// the index scan's token come from the same resolver (see
-/// [`init_traject_backends`]), so a backend without a credential at rest is
-/// also a source the scan can only list anonymously.
+/// Whether the source's backend authenticates per call with the caller's
+/// GitHub token and holds no credential at rest.
 ///
-/// This deliberately stops at the *capability* probe and does NOT mirror
-/// `TrajectCredentials::for_read` all the way down: that path additionally
-/// consults `write_requires_user_token` (config + the `github.user_oauth`
-/// flag) and hands back `None` when the user-token mode is off. Answering
-/// that question would mean a DB round-trip, and it would buy nothing: this
-/// predicate only ever guards *caching and background-refresh* decisions,
-/// and a token-less backend (`is_writable() == self.token.is_some()`)
-/// short-circuits the diff to an empty list without touching GitHub anyway.
-/// With the user-token mode off the effect is therefore a cheap empty
-/// recompute per request rather than a shared cache entry — never a wrong
-/// answer. For the index snapshot, see
-/// [`TrajectCorpus::index_refresh_needs_user_token`].
-///
-/// `false` for everything else: a backend with a service token, a local
-/// backend, or a missing backend all produce a token-independent result
-/// that is safe to share across members and to recompute in the
-/// background.
+/// Deliberately a capability probe only: unlike
+/// `TrajectCredentials::for_read` it does not consult
+/// `write_requires_user_token`, which would cost a DB round-trip. With the
+/// user-token mode off a token-less backend returns an empty diff without
+/// touching GitHub, so the answer costs a recompute per request, never a
+/// wrong result.
 async fn backend_needs_user_token(
     backends: &HashMap<String, BackendEntry>,
     own_source_id: &str,
@@ -2630,13 +2570,7 @@ async fn next_snapshot(
         scenario_list_cache: RwLock::new(BoundedCache::default()),
         sidecar_write_gen: AtomicU64::new(0),
         scenario_list_write_gen: AtomicU64::new(0),
-        // How the scan behind *this* snapshot was attempted. A refresh
-        // only lands when every source enumerated, so there is no own-index
-        // failure for the heal path to read the flag against; what it
-        // decides here is whether the next refresh may run without a token
-        // (`index_refresh_needs_user_token`).
         own_index_scanned_with_user_token: scanned_with_user_token,
-        // The backends are carried over, and so is what they answered.
         own_source_needs_user_token: old.own_source_needs_user_token,
     })
 }
@@ -3010,9 +2944,6 @@ mod tests {
         test_corpus_with_token_need(source_map, backends, false)
     }
 
-    /// [`test_corpus`] with the answer to whether the own source can only
-    /// be reached with a member's token, which a build asks
-    /// [`backend_needs_user_token`].
     fn test_corpus_with_token_need(
         source_map: SourceMap,
         backends: HashMap<String, BackendEntry>,
@@ -4539,12 +4470,9 @@ articles:
     const OWN_REPO_NAME: &str = "example-traject-repo";
     const OWN_REPO_BRANCH: &str = "traject-voorbeeld";
 
-    /// A snapshot whose writable-own source is a GitHub repository played
-    /// by `server`, scanned with a member's token. With `server_token` the
-    /// server resolves that token for the source and the backend holds a
-    /// credential at rest; without it the source can only be reached with
-    /// a member's token. Either way the backend is one that accepts a
-    /// token per call, as the GitHub backend does.
+    /// A snapshot whose own source is a GitHub repository on `server`,
+    /// scanned with a member's token. Without `server_token` the source is
+    /// reachable only with a member's token.
     async fn github_own_corpus(
         server: &wiremock::MockServer,
         server_token: Option<&str>,
@@ -4599,9 +4527,8 @@ articles:
         corpus
     }
 
-    /// The tree of the own repository, served only to a request that
-    /// carries `token`. Any other request gets wiremock's 404, which is
-    /// what GitHub answers for a private repository.
+    /// Any request without `token` gets wiremock's 404, which is what
+    /// GitHub answers for a private repository.
     async fn mount_own_tree_for(server: &wiremock::MockServer, token: &str) {
         wiremock::Mock::given(wiremock::matchers::method("GET"))
             .and(wiremock::matchers::path(format!(
@@ -4628,8 +4555,6 @@ articles:
             .await;
     }
 
-    /// The tree of the own repository as a public repository serves it:
-    /// to anyone, token or not.
     async fn mount_public_own_tree(server: &wiremock::MockServer) {
         wiremock::Mock::given(wiremock::matchers::method("GET"))
             .and(wiremock::matchers::path(format!(
@@ -4652,7 +4577,6 @@ articles:
             .await;
     }
 
-    /// A cache holding `corpus` as an expired snapshot for a traject.
     async fn cache_with_expired_snapshot(
         corpus: Arc<TrajectCorpus>,
     ) -> (TrajectCorpusCache, Arc<TrajectSlot>, Uuid, Instant) {
@@ -4672,7 +4596,6 @@ articles:
         (cache, slot, traject_id, expired)
     }
 
-    /// The snapshot the slot holds and when it was built.
     async fn cached_snapshot(slot: &TrajectSlot) -> (Arc<TrajectCorpus>, Instant) {
         slot.state
             .read()
@@ -4682,15 +4605,12 @@ articles:
             .unwrap()
     }
 
-    /// A pool that never connects: `get_or_build` touches the database
-    /// only on a cold build.
+    /// Never connects: `get_or_build` uses the database only on a cold build.
     fn unused_pool() -> PgPool {
         PgPool::connect_lazy("postgres://localhost/unused").unwrap()
     }
 
-    /// Wait until the background task that `get_or_build` spawned has
-    /// released the slot's build lock, which it holds from the request
-    /// path until it is done.
+    /// The background refresh holds the slot's build lock until it is done.
     async fn background_refresh_done(slot: &Arc<TrajectSlot>) {
         wait_for(|| {
             let build_lock = Arc::clone(&slot.build_lock);
@@ -4732,7 +4652,6 @@ articles:
         let old = Arc::new(github_own_corpus(&server, None).await);
         let (cache, slot, traject_id, _) = cache_with_expired_snapshot(Arc::clone(&old)).await;
 
-        // A request without a token came first and left the snapshot alone.
         cache
             .get_or_build(&unused_pool(), traject_id, &GithubSettings::none(), None)
             .await
@@ -4779,8 +4698,6 @@ articles:
 
     #[tokio::test]
     async fn stale_snapshot_of_an_anonymously_readable_own_source_is_refreshed_without_a_token() {
-        // User-token mode off on a public repository: no request ever
-        // carries a token, and the anonymous scan works.
         let server = wiremock::MockServer::start().await;
         mount_public_own_tree(&server).await;
         let mut old = github_own_corpus(&server, None).await;
@@ -4821,8 +4738,7 @@ articles:
         );
     }
 
-    /// The text a failed scan of the own source leaves on the snapshot when
-    /// GitHub answered `status`, written the way the scan writes it.
+    /// Formatted through `CorpusError`, as the scan stores it.
     fn own_scan_error(status: u16, body: &str) -> String {
         CorpusError::from(regelrecht_github::GithubError::Api {
             status,
@@ -4833,8 +4749,6 @@ articles:
         .to_string()
     }
 
-    /// A snapshot of a token-less own source whose anonymous scan failed
-    /// with `scan_error`.
     async fn failed_anonymous_corpus(
         server: &wiremock::MockServer,
         scan_error: String,
@@ -4850,8 +4764,6 @@ articles:
 
     #[tokio::test]
     async fn stale_snapshot_with_a_failed_anonymous_own_scan_is_not_refreshed_without_a_token() {
-        // 404 is what GitHub answers for a private repository it will not
-        // show: the same anonymous scan would be refused again.
         let server = wiremock::MockServer::start().await;
         let old = failed_anonymous_corpus(&server, own_scan_error(404, "Not Found")).await;
         let (cache, slot, traject_id, expired) =
@@ -4871,8 +4783,6 @@ articles:
 
     #[tokio::test]
     async fn stale_snapshot_with_a_transient_anonymous_scan_failure_is_refreshed_without_a_token() {
-        // A public repository whose first scan hit a 502: nothing says a
-        // token is needed, so the next request retries the scan.
         let server = wiremock::MockServer::start().await;
         mount_public_own_tree(&server).await;
         let old = failed_anonymous_corpus(&server, own_scan_error(502, "Bad Gateway")).await;
@@ -4917,8 +4827,7 @@ articles:
 
     #[tokio::test]
     async fn backend_needs_user_token_only_for_a_backend_that_takes_a_token_per_call() {
-        // Not writable at rest, as a local source on a read-only file
-        // system, but with no use for a member's token either.
+        // A read-only local source: not writable, yet no use for a token.
         let read_only_local = HashMap::from([(
             "own".to_string(),
             BackendEntry {

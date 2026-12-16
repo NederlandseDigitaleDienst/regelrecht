@@ -404,8 +404,7 @@ async fn traject_index_scans_with_user_token_and_fails_loud_without_any_token() 
     );
 }
 
-/// How many listings of the own repository's tree the mock has served or
-/// refused, split by whether the request carried the user token.
+/// Tree listings of the own repository: (with the user token, without).
 async fn tree_requests(server: &MockServer, own_repo: &str) -> (usize, usize) {
     let tree_path = format!("/repos/{own_repo}/git/trees/{OWN_BRANCH}");
     let user_token = format!("Bearer {USER_TOKEN}");
@@ -422,7 +421,6 @@ async fn tree_requests(server: &MockServer, own_repo: &str) -> (usize, usize) {
     (with_token, trees.count() - with_token)
 }
 
-/// A seeded account as the handlers receive it.
 async fn member(pool: &PgPool, email: &str) -> AccountRecord {
     let (id, person_sub) = seed_account(pool, email).await;
     AccountRecord {
@@ -433,8 +431,6 @@ async fn member(pool: &PgPool, email: &str) -> AccountRecord {
     }
 }
 
-/// The traject library as `account` asks for it, with `headers` carrying
-/// the linked GitHub token or nothing.
 async fn library(
     state: &regelrecht_editor_api::state::AppState,
     account: &AccountRecord,
@@ -485,7 +481,6 @@ async fn expired_traject_index_is_refreshed_only_by_a_request_with_a_token() {
     let tref = traject_ref(traject_id);
     mount_tree_requiring_user_token(&server, repo).await;
 
-    // Alice's token builds the index.
     library(&state, &alice, &tref, alice_headers.clone())
         .await
         .expect("the build with a user token lists the own repository");
@@ -497,13 +492,12 @@ async fn expired_traject_index_is_refreshed_only_by_a_request_with_a_token() {
     let (with_token_after_build, anonymous_after_build) = tree_requests(&server, repo).await;
     assert_eq!(anonymous_after_build, 0);
 
-    // Bob carries no token: he is served the expired snapshot and starts
-    // no refresh. A refresh would run in the background, so give one the
-    // time to reach the mock before concluding there was none.
     let laws = library(&state, &bob, &tref, HeaderMap::new())
         .await
         .expect("the expired snapshot still serves a member without a link");
     assert_eq!(laws.0.len(), 2);
+    // A refresh would run in the background: give one time to reach the
+    // mock before asserting there was none.
     tokio::time::sleep(std::time::Duration::from_millis(300)).await;
     assert_eq!(
         tree_requests(&server, repo).await,
@@ -520,7 +514,6 @@ async fn expired_traject_index_is_refreshed_only_by_a_request_with_a_token() {
         "the snapshot is the one Alice's token built"
     );
 
-    // Alice's next request lends its token to a refresh.
     library(&state, &alice, &tref, alice_headers.clone())
         .await
         .expect("a request with a token is served while it refreshes");

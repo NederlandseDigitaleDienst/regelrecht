@@ -62,18 +62,12 @@ pub enum GithubError {
     Config(String),
 }
 
-/// What the `Display` of [`GithubError::Api`] writes before the status.
+/// Must match the `#[error]` format of [`GithubError::Api`].
 const API_ERROR_PREFIX: &str = "GitHub API error ";
 
 impl GithubError {
     /// The HTTP status of the [`GithubError::Api`] whose `Display` message
-    /// `text` is or contains, for a caller that is handed the message and
-    /// no longer the error (the corpus crate keeps a failed source listing
-    /// as text). `None` when `text` holds no such message.
-    ///
-    /// It reads the format that the `#[error]` attribute of
-    /// [`GithubError::Api`] writes; the tests below fail when the two stop
-    /// matching.
+    /// `text` contains, for callers that only keep the message.
     pub fn api_status_in(text: &str) -> Option<u16> {
         let (_, after_prefix) = text.split_once(API_ERROR_PREFIX)?;
         let (status, _) = after_prefix.split_once(':')?;
