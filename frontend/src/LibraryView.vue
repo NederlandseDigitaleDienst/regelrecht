@@ -486,17 +486,16 @@ const canAddOpenLawToTraject = computed(() => {
   return !!activeTrajectRef.value && !!lawId && lawEntry.value?.source_priority != null
     && !!pickedLawIds.value && !trajectLawIds.value.has(lawId);
 });
-// Offered for every rulework under "In dit traject": one with changes stays
-// there through the diff, and clicking says so instead of hiding the action.
+// Not offered for a rulework with changes, which the diff keeps in the section,
+// nor while the diff is unknown.
 const canRemoveOpenLawFromTraject = computed(() => {
   const lawId = selectedLawId.value;
-  return !!activeTrajectRef.value && !!lawId && !!pickedLawIds.value && trajectLawIds.value.has(lawId);
+  return !!activeTrajectRef.value && !!lawId && !!pickedLawIds.value?.has(lawId)
+    && !!changedLawIds.value && !changedLawIds.value.has(lawId);
 });
 const openLawBusyInTraject = computed(
   () => !!selectedLawId.value && promoteState.value[selectedLawId.value] === 'busy',
 );
-// Why the open rulework cannot leave the traject, after an attempt.
-const removeRefusal = ref<{ lawId: string; text: string } | null>(null);
 async function addOpenLawToTraject() {
   const lawId = selectedLawId.value;
   const trajectRef = activeTrajectRef.value;
@@ -519,15 +518,6 @@ async function removeOpenLawFromTraject() {
   const lawId = selectedLawId.value;
   const trajectRef = activeTrajectRef.value;
   if (!lawId || !trajectRef) return;
-  const changed = changedLawIds.value;
-  if (!changed) {
-    removeRefusal.value = { lawId, text: 'Niet bekend of dit regelwerk gewijzigd is. Probeer het later opnieuw.' };
-    return;
-  }
-  if (changed.has(lawId)) {
-    removeRefusal.value = { lawId, text: 'Dit regelwerk is gewijzigd in dit traject en blijft daarom in de lijst.' };
-    return;
-  }
   const outcome = await removeFromTraject(lawId);
   const stillHere = selectedLawId.value === lawId && activeTrajectRef.value === trajectRef;
   if (outcome === 'error' && !stillHere) clearPromoteError();
@@ -1276,10 +1266,7 @@ async function refreshLawEntry() {
 // The traject is a trigger only: the corpus reader reads the active one.
 watch([selectedLawId, activeTrajectRef], refreshLawEntry, { immediate: true });
 // A failed "Toevoegen aan traject" is about the rulework it was tried on.
-watch([selectedLawId, activeTrajectRef], () => {
-  clearPromoteError();
-  removeRefusal.value = null;
-});
+watch([selectedLawId, activeTrajectRef], () => clearPromoteError());
 const showMachineViews = computed(() => !!activeTrajectRef.value || !!lawEntry.value?.enriched);
 // The view to render: a deep link to #machine on a text-only law shows the text.
 const shownDetailView = computed(() => (showMachineViews.value ? detailView.value : 'tekst'));
@@ -2719,12 +2706,6 @@ watch(activeTrajectRef, () => {
                       <nldd-text-cell :text="displayName(law)" :supporting-text="law.source_name">
                       </nldd-text-cell>
                       <nldd-spacer-cell size="8"></nldd-spacer-cell>
-                      <template v-if="section.key === 'traject' && changedLawIds?.has(law.law_id)">
-                        <nldd-cell width="fit-content">
-                          <nldd-tag data-testid="traject-law-changed" size="sm" text="Gewijzigd"></nldd-tag>
-                        </nldd-cell>
-                        <nldd-spacer-cell size="8"></nldd-spacer-cell>
-                      </template>
                       <nldd-icon-cell size="20">
                         <nldd-icon icon="chevron-right"></nldd-icon>
                       </nldd-icon-cell>
@@ -2964,10 +2945,6 @@ watch(activeTrajectRef, () => {
               <nldd-spacer v-if="paneChromeVisible(selectedLawLoading)" size="16"></nldd-spacer>
               <template v-if="paneChromeVisible(selectedLawLoading) && promoteError">
                 <nldd-banner data-testid="add-open-law-error" size="sm" variant="critical" :text="promoteError"></nldd-banner>
-                <nldd-spacer size="16"></nldd-spacer>
-              </template>
-              <template v-if="paneChromeVisible(selectedLawLoading) && removeRefusal && removeRefusal.lawId === selectedLawId">
-                <nldd-banner data-testid="remove-open-law-refused" size="sm" variant="neutral" :text="removeRefusal.text"></nldd-banner>
                 <nldd-spacer size="16"></nldd-spacer>
               </template>
               <template v-if="paneChromeVisible(selectedLawLoading) && articleFilterOpen">

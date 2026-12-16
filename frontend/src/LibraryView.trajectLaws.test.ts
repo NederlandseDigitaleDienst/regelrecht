@@ -1,10 +1,9 @@
 // De sectie "In dit traject" in het linkermenu.
 //
 // Die toont de lijst die de leden samen bijhouden plus de diff van de
-// trajectbranch tegen zijn base. Een gewijzigd regelwerk draagt het label
-// "Gewijzigd". Wat de branch van zijn base erfde staat er bewust niet in: een
-// traject op de centrale corpus zou anders duizenden wetten tonen die niemand
-// hier heeft gekozen of aangeraakt.
+// trajectbranch tegen zijn base. Wat de branch van zijn base erfde staat er
+// bewust niet in: een traject op de centrale corpus zou anders duizenden
+// wetten tonen die niemand hier heeft gekozen of aangeraakt.
 //
 // Harness: test-utils/libraryViewHarness.ts, shallow-mount with every
 // composable stubbed, deliberately narrow to this one surface.
@@ -469,14 +468,6 @@ describe('LibraryView - wat dit traject heeft aangeraakt, in het linkermenu', ()
 });
 
 describe('LibraryView - gekozen en gewijzigde regelwerken samen', () => {
-  // The "Gewijzigd" tags in the section, by display name.
-  function changedMarks(wrapper: VueWrapper) {
-    return wrapper
-      .findAll('nldd-list-item[data-section="traject"]')
-      .filter((item) => item.find('nldd-tag[data-testid="traject-law-changed"]').exists())
-      .map((item) => item.find('nldd-text-cell').attributes('text'));
-  }
-
   it('toont gekozen en gewijzigde regelwerken in één lijst', async () => {
     server.picked = ['wet_f', 'wet_c'];
     server.changed = ['wet_c', 'wet_a'];
@@ -485,22 +476,12 @@ describe('LibraryView - gekozen en gewijzigde regelwerken samen', () => {
     expect(sectionLaws(wrapper, 'traject')).toEqual(['Kieswet', 'Wet langdurige zorg', 'Zorgverzekeringswet']);
   });
 
-  it('markeert alleen wat gewijzigd is', async () => {
-    server.picked = ['wet_f', 'wet_c'];
-    server.changed = ['wet_c', 'wet_a'];
-    const wrapper = await mountLibrary();
-
-    expect(changedMarks(wrapper)).toEqual(['Wet langdurige zorg', 'Zorgverzekeringswet']);
-    expect(wrapper.find('nldd-tag[data-testid="traject-law-changed"]').attributes('text')).toBe('Gewijzigd');
-  });
-
   it('houdt een gekozen regelwerk vast als zijn wijzigingen ongedaan zijn', async () => {
     server.picked = ['wet_f'];
     server.changed = [];
     const wrapper = await mountLibrary();
 
     expect(sectionLaws(wrapper, 'traject')).toEqual(['Kieswet']);
-    expect(changedMarks(wrapper)).toEqual([]);
     expect(noLawsText(wrapper).exists()).toBe(false);
   });
 

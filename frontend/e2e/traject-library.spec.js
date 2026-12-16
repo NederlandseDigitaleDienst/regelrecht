@@ -182,9 +182,6 @@ test('a rulework of the traject\'s own repository goes on the list without a cop
   expect(promoted).toEqual([]);
   expect(picked).toEqual(['wet_002']);
   await expect(sectionRows(page, 'traject')).toHaveCount(2);
-  // Picked, not changed: no mark.
-  await expect(sectionRows(page, 'traject').filter({ hasText: 'Wet 002' }).getByText('Gewijzigd')).toHaveCount(0);
-  await expect(sectionRows(page, 'traject').filter({ hasText: 'Wet 001' }).getByText('Gewijzigd')).toHaveCount(1);
 });
 
 test('a picked rulework without changes can be taken off the list', async ({ page }) => {
@@ -200,14 +197,12 @@ test('a picked rulework without changes can be taken off the list', async ({ pag
   await expect(addButton(page)).toBeVisible();
 });
 
-test('a changed rulework cannot be taken off the list, and the view says why', async ({ page }) => {
+test('a changed rulework cannot be taken off the list', async ({ page }) => {
   await mockTrajectLibrary(page, ownLaws(3), { picked: ['wet_001'] });
   await page.goto(`/trajecten/${TEST_TRAJECT_REF}/corpus/wet_001`);
 
   await expect(page.locator('nldd-toolbar[accessible-label="Regelwerkacties"]')).toBeVisible();
-  await expect(addButton(page)).toHaveCount(0);
-  await removeButton(page).click();
-
-  await expect(page.getByText('Dit regelwerk is gewijzigd in dit traject en blijft daarom in de lijst.')).toBeVisible();
   await expect(sectionRows(page, 'traject')).toHaveCount(3);
+  await expect(addButton(page)).toHaveCount(0);
+  await expect(removeButton(page)).toHaveCount(0);
 });

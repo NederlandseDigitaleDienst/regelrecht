@@ -118,7 +118,7 @@ async function settle() {
 const addButton = (wrapper: VueWrapper) => wrapper.find('nldd-icon-button[data-testid="add-open-law-to-traject"]');
 const addError = (wrapper: VueWrapper) => wrapper.find('nldd-banner[data-testid="add-open-law-error"]');
 const removeButton = (wrapper: VueWrapper) => wrapper.find('nldd-icon-button[data-testid="remove-open-law-from-traject"]');
-const removeRefused = (wrapper: VueWrapper) => wrapper.find('nldd-banner[data-testid="remove-open-law-refused"]');
+
 const promoteCalls = () => apiFetchJson.mock.calls.filter(([url]) => String(url).endsWith('/promote'));
 const listWrites = () =>
   apiFetch.mock.calls
@@ -289,35 +289,22 @@ describe('LibraryView - uit het traject halen vanaf het open regelwerk', () => {
     expect(addButton(wrapper).exists()).toBe(true);
   });
 
-  it('keeps a rulework with changes and says why, without a request', async () => {
+  it('does not offer to take off a rulework with changes', async () => {
     backend.picked = ['wet_a'];
     backend.changed = ['wet_a'];
     const wrapper = mountLibrary();
     await settle();
-    expect(removeRefused(wrapper).exists()).toBe(false);
-
-    await removeButton(wrapper).trigger('click');
-    await settle();
-
-    expect(listWrites()).toEqual([]);
-    expect(removeButton(wrapper).exists()).toBe(true);
-    expect(removeRefused(wrapper).attributes('text')).toBe(
-      'Dit regelwerk is gewijzigd in dit traject en blijft daarom in de lijst.',
-    );
+    expect(addButton(wrapper).exists()).toBe(false);
+    expect(removeButton(wrapper).exists()).toBe(false);
   });
 
-  it('does not take a rulework off while its changes are unknown', async () => {
+  it('does not offer to take off a rulework while its changes are unknown', async () => {
     backend.picked = ['wet_a'];
     backend.changedFails = true;
     const wrapper = mountLibrary();
     await settle();
-    await removeButton(wrapper).trigger('click');
-    await settle();
-
-    expect(listWrites()).toEqual([]);
-    expect(removeRefused(wrapper).attributes('text')).toBe(
-      'Niet bekend of dit regelwerk gewijzigd is. Probeer het later opnieuw.',
-    );
+    expect(addButton(wrapper).exists()).toBe(false);
+    expect(removeButton(wrapper).exists()).toBe(false);
   });
 
   it('offers neither button while the picked list is unknown', async () => {
