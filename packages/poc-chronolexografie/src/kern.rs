@@ -7099,7 +7099,6 @@ mod tests {
             ids,
             [
                 "algemene_wet_bestuursrecht",
-                "fictief_beleid_bekendmaking_obs_de_klimop",
                 "fictief_beleid_schooljaar_obs_de_klimop",
                 "fictief_beleid_schooljaargrenzen_obs_de_klimop",
                 ROOSTER,

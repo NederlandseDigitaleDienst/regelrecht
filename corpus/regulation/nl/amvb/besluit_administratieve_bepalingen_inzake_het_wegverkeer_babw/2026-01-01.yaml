@@ -1,5 +1,5 @@
 ---
-$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.8/schema/v0.8.8/schema.json
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw
 regulatory_layer: AMVB
 publication_date: '2025-10-10'
@@ -956,6 +956,12 @@ articles:
       competent_authority:
         name: college van burgemeester en wethouders
         type: CATEGORY
+      # De variant van de beschikking hieronder (RFC-062). Eigen keuze: het
+      # artikel spreekt van verstrekken; de variant heet TOEKENNING, zoals in
+      # de andere regelwerken die een beschikking op aanvraag toekennen.
+      act_variants:
+        - kind: BESCHIKKING
+          variant: TOEKENNING
       # Lid 1: het college verstrekt de kaart aan een gehandicapte "overeenkomstig
       # de bij ministeriële regeling gestelde criteria". Die criteria staan in
       # artikel 1 van de Regeling gehandicaptenparkeerkaart. Lid 2 (de
@@ -1097,7 +1103,7 @@ articles:
           # (Awb 7:11) valt op een andere dag; die geeft geen aanleiding
           # alleen omdat de kaart dan later zou aflopen.
           - type: BESCHIKKING
-            decision_type: TOEKENNING
+            variant: TOEKENNING
             outputs:
               - gehandicaptenparkeerkaart_verstrekt
               - kaart_vermeldt_bestuurder

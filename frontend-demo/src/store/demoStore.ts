@@ -820,7 +820,7 @@ function advanceLifecycle(c: DemoCase, supplied: Record<string, unknown> = {}): 
     // die eruit kwam zichtbaar blijft.
     c.stageState = {
       ...(c.stageState ?? {}),
-      current_stage: 'BEZWAAR',
+      current_stage: 'BEZWAARTERMIJN',
       accumulated_outputs: { ...(c.stageState?.accumulated_outputs ?? {}), ...step.outputs },
     };
     c.pendingInputs = [];

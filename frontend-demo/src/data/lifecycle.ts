@@ -81,7 +81,7 @@ export function reviewedByCaseworker(
 }
 
 /** De fasen van de beschikkingsprocedure, in de volgorde van de Awb. */
-export const STAGES: readonly string[] = ['AANVRAAG', 'BEHANDELING', 'BESLUIT', 'BEKENDMAKING', 'BEZWAAR'];
+export const STAGES: readonly string[] = ['AANVRAAG', 'BEHANDELING', 'BESLUIT', 'BEKENDMAKING', 'BEZWAARTERMIJN'];
 
 /**
  * Welke fase eerder komt dan welke. Alleen voor "is deze zaak al voorbij X",
@@ -135,7 +135,7 @@ export function statusOf(caseRecord: LifecycleCase | null | undefined): string {
  * niet eens meegedeeld.
  */
 export function objectionOpen(caseRecord: LifecycleCase | null | undefined): boolean {
-  return reachedStage(caseRecord, 'BEZWAAR') && !caseRecord?.objection;
+  return reachedStage(caseRecord, 'BEZWAARTERMIJN') && !caseRecord?.objection;
 }
 
 /**

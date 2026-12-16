@@ -6,10 +6,11 @@ name: Voorbeeldbeleid bekendmaking (de voorbeeldautoriteit)
 publication_date: '2025-12-01'
 valid_from: '2026-01-01'
 url: https://example.com/voorbeeld_bekendmaking_subsidie
-# FICTIEF. Testbron. De voorbeeldautoriteit maakt een besluit bekend op de dag dat zij het
-# neemt: de vulling van het open begrip van Awb 3:41 voor het besluit van
-# voorbeeld_bron_subsidie artikel 1 en de beslissing op
-# bezwaar (`host`, RFC-058). Artikel 2 kiest papier als weg van toezending.
+# FICTIEF. Testbron. De voorbeeldautoriteit maakt een besluit bekend op de dag dat
+# zij het neemt (artikel 1). Dat is de dag waarop de cel de
+# bekendmaking vastlegt: de stage BEKENDMAKING neemt hem van de klok
+# (RFC-062), dus artikel 1 heeft geen machine_readable. Artikel 2 kiest
+# papier als weg van toezending.
 legal_basis:
   - law_id: algemene_wet_bestuursrecht
     article: '3:41'
@@ -21,31 +22,6 @@ articles:
       voorbeeldautoriteit bekend op de dag dat
       zij het besluit neemt.
     url: https://example.com/voorbeeld_bekendmaking_subsidie/1
-    machine_readable:
-      implements:
-        - law: algemene_wet_bestuursrecht
-          article: '3:41'
-          open_term: dag_van_bekendmaking
-          host:
-            law: voorbeeld_bron_subsidie
-            article: '1'
-        - law: algemene_wet_bestuursrecht
-          article: '3:41'
-          open_term: dag_van_bekendmaking
-          host:
-            law: algemene_wet_bestuursrecht
-            article: '7:11'
-      execution:
-        parameters:
-          - name: besluit_datum
-            type: date
-            required: false
-        output:
-          - name: dag_van_bekendmaking
-            type: date
-        actions:
-          - output: dag_van_bekendmaking
-            value: $besluit_datum
 
   - number: '2'
     text: >-
