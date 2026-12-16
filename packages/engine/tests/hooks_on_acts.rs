@@ -21,7 +21,8 @@ const V0_10_0: &str = "$schema: https://raw.githubusercontent.com/NederlandseDig
 
 /// A procedure whose stages name their act, as the general law declares it:
 /// the application, a period without an act, the decision, and its
-/// announcement.
+/// announcement. Beside it a procedure for a decision nobody applied for,
+/// which starts at the decision.
 fn general_law(hooks: &str) -> String {
     format!(
         r#"{V0_10_0}
@@ -36,6 +37,11 @@ procedure:
     stages:
       - {{name: INDIENING, act: AANVRAAG}}
       - {{name: BEHANDELING}}
+      - {{name: BESLUIT, act: BESCHIKKING}}
+      - {{name: BEKENDMAKING, act: BEKENDMAKING}}
+  - id: ambtshalve
+    applies_to: {{legal_character: BESCHIKKING}}
+    stages:
       - {{name: BESLUIT, act: BESCHIKKING}}
       - {{name: BEKENDMAKING, act: BEKENDMAKING}}
 articles:{articles}"#,
@@ -76,7 +82,8 @@ fn hook(number: &str, applies_to: &str, output: &str) -> String {
 }
 
 /// Article 4 establishes an application for the decision of article 6, a
-/// TOEKENNING; article 7 takes an AFWIJZING on an application of its own.
+/// TOEKENNING; article 7 takes an AFWIJZING on an application of its own;
+/// article 8 decides without an application, in the procedure `ambtshalve`.
 const SPECIAL_LAW: &str = r#"
 $id: wet_vergunning
 regulatory_layer: WET
@@ -113,6 +120,15 @@ articles:
           - {name: geweigerd, type: boolean}
         actions:
           - {output: geweigerd, value: false}
+  - number: '8'
+    text: Een heffing wordt ambtshalve opgelegd.
+    machine_readable:
+      execution:
+        produces: {legal_character: BESCHIKKING, procedure_id: ambtshalve}
+        output:
+          - {name: opgelegd, type: boolean}
+        actions:
+          - {output: opgelegd, value: true}
 "#;
 
 fn service(hooks: &[String]) -> LawExecutionService {
@@ -172,6 +188,45 @@ fn a_hook_on_an_act_fires_at_the_stage_that_performs_it() {
     let behandeling = at_stage(&service, "6", "BEHANDELING", Call::default());
     assert!(!behandeling.outputs.contains_key("op_besluit"));
     assert!(!behandeling.outputs.contains_key("op_bekendmaking"));
+}
+
+/// A decision nobody applied for follows a procedure without an application
+/// stage (`procedure_id`), so no hook on an application fires in its run.
+/// The default procedure has that stage, and a decision that follows it
+/// fires the hook there.
+#[test]
+fn a_decision_in_a_procedure_without_an_application_fires_no_hook_on_one() {
+    let service = service(&[
+        hook("1", "{act: AANVRAAG}", "op_aanvraag"),
+        hook("2", "{act: BESCHIKKING}", "op_besluit"),
+    ]);
+    for stage in ["BESLUIT", "BEKENDMAKING"] {
+        let result = at_stage(&service, "8", stage, Call::default());
+        assert!(
+            !result.outputs.contains_key("op_aanvraag"),
+            "{stage}: {:?}",
+            result.outputs
+        );
+    }
+    assert!(fired(
+        &at_stage(&service, "8", "BESLUIT", Call::default()),
+        "op_besluit"
+    ));
+    let no_stage = service.execute_stage_in(
+        "wet_vergunning",
+        "8",
+        "INDIENING",
+        None,
+        BTreeMap::new(),
+        Call::default(),
+        DATE,
+    );
+    assert!(no_stage.is_err(), "{no_stage:?}");
+
+    assert!(fired(
+        &at_stage(&service, "6", "INDIENING", Call::default()),
+        "op_aanvraag"
+    ));
 }
 
 /// `basis` narrows a hook to the act in the run of one article.

@@ -36,7 +36,7 @@ hooks:
       legal_character: BESCHIKKING
 ```
 
-- A hook names the act it fires on (`act`, [RFC-062](/rfcs/rfc-062)). Awb 4:2 narrows it to an application for a *beschikking*, which is what afdeling 4.1.1 covers: the engine follows `requests` to the decision the application asks for. Such an application gets the requirements of 4:2 (name, address, date, signature). Every application gets the decision period of Awb 4:13.
+- A hook names the act it fires on (`act`, [RFC-062](/rfcs/rfc-062)). Awb 4:2 and 4:13 narrow it to an application for a *beschikking*, which is what titel 4.1 covers: the engine follows `requests` to the decision the application asks for. Such an application gets the requirements of 4:2 (name, address, date, signature) and the decision period of 4:13.
 - `basis` limits a hook to the act of one article.
 - Awb 4:13 marks the day of receipt as the moment the period counts from (`produces.moment`).
 
@@ -46,7 +46,7 @@ hooks:
 
 A procedure has stages ([RFC-008](/rfcs/rfc-008)). A stage that performs an act names its kind with `act`, and every hook on that kind fires there ([RFC-062](/rfcs/rfc-062)). A stage without `act` is a period: no act is performed and no hook fires. The stage names are private to the procedure. When the engine runs an article at one stage, it computes only that stage.
 
-The Awb has three procedures. `beschikking` is the default for a decision of that kind:
+The Awb has four procedures. `beschikking` is the default for a decision of that kind:
 
 | Stage | Act | What runs |
 |---|---|---|
@@ -55,6 +55,8 @@ The Awb has three procedures. `beschikking` is the default for a decision of tha
 | BESLUIT | BESCHIKKING | The decision, with Awb 3:46 and 6:7 |
 | BEKENDMAKING | BEKENDMAKING | The decision is made known and the period for objection or appeal starts: 3:45, 3:47 and 10:10 say what the announcement states |
 | BEZWAARTERMIJN | none | The period for objection (Awb 6:7, 6:8) |
+
+A *beschikking* nobody applied for, such as a subsidy the authority sets of its own accord (Awb 4:44 lid 4, 4:47), names the procedure `ambtshalve` with `procedure_id`. It starts at BESLUIT and has the last three stages of `beschikking`, so no hook on an application fires in its run.
 
 `bezwaar`, which the decision on an objection follows (see [Objection](#objection)), has the stages BEZWAAR, BESLUIT and BEKENDMAKING. The hooks of 6:5, 6:9 and 7:10 fire on the objection, and at its announcement 6:23 and 7:12 add to 3:45 and 3:47. `beroep` has the stages BEROEP, UITSPRAAK and TOEZENDING: the appeal, the judgment, and making a copy of it available to the parties (Awb 8:79).
 
