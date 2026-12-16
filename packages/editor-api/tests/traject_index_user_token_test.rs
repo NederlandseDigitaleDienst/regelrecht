@@ -26,6 +26,10 @@
 //!    noemt. Geen 428 (opnieuw koppelen lost dit niet op) en geen stille
 //!    fallback; `index_error` blijft zichtbaar op `/sources`.
 //!
+//! 5. **Verversen zonder token.** Een verlopen snapshot van zo'n traject
+//!    wordt door een request zonder token niet ververst (geen anonieme
+//!    Trees-call), en door het eerstvolgende request mét token wel.
+//!
 //! GitHub wordt gespeeld door wiremock; de `GithubSettings` die de test in de
 //! app-state zet, wijzen de clients daarheen.
 
@@ -48,8 +52,12 @@ use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use regelrecht_corpus::dto::PaginationParams;
 use regelrecht_editor_api::accounts::AccountRecord;
-use regelrecht_editor_api::corpus_handlers::{list_traject_corpus_laws, list_traject_sources};
+use regelrecht_editor_api::corpus_handlers::{
+    CorpusLawsResponse, list_traject_corpus_laws, list_traject_sources,
+};
+use regelrecht_editor_api::error::HandlerError;
 use regelrecht_editor_api::github_oauth::{self, GithubOAuth};
+use regelrecht_editor_api::traject_corpus::TrajectCorpusCache;
 
 use regelrecht_pipeline::test_utils::TestDb;
 
@@ -394,4 +402,136 @@ async fn traject_index_scans_with_user_token_and_fails_loud_without_any_token() 
         "geen enkele situatie mag terugvallen op de generieke melding, got: {}",
         err.message
     );
+}
+
+/// Tree listings of the own repository: (with the user token, without).
+async fn tree_requests(server: &MockServer, own_repo: &str) -> (usize, usize) {
+    let tree_path = format!("/repos/{own_repo}/git/trees/{OWN_BRANCH}");
+    let user_token = format!("Bearer {USER_TOKEN}");
+    let requests = server.received_requests().await.unwrap();
+    let trees = requests.iter().filter(|r| r.url.path() == tree_path);
+    let with_token = trees
+        .clone()
+        .filter(|r| {
+            r.headers
+                .get("authorization")
+                .is_some_and(|v| v.as_bytes() == user_token.as_bytes())
+        })
+        .count();
+    (with_token, trees.count() - with_token)
+}
+
+async fn member(pool: &PgPool, email: &str) -> AccountRecord {
+    let (id, person_sub) = seed_account(pool, email).await;
+    AccountRecord {
+        id,
+        person_sub,
+        email: email.to_string(),
+        name: "Test User".to_string(),
+    }
+}
+
+async fn library(
+    state: &regelrecht_editor_api::state::AppState,
+    account: &AccountRecord,
+    tref: &str,
+    headers: HeaderMap,
+) -> Result<CorpusLawsResponse, HandlerError> {
+    list_traject_corpus_laws(
+        State(state.clone()),
+        Extension(account.clone()),
+        verified_session(&account.person_sub, &account.email).await,
+        Path(tref.to_string()),
+        ids_query(),
+        headers,
+    )
+    .await
+}
+
+#[tokio::test]
+async fn expired_traject_index_is_refreshed_only_by_a_request_with_a_token() {
+    let server = MockServer::start().await;
+    let db = TestDb::new().await;
+    let central = tempfile::tempdir().unwrap();
+    write_central_law(central.path(), SEED_ONLY_LAW);
+
+    let oauth = GithubOAuth::for_tests(true);
+    let github = github_settings(&server.uri(), &[]);
+    let mut state =
+        app_state_with_github(Some(db.pool.clone()), Some(oauth.clone()), github.clone());
+    // Zero TTL: every snapshot is expired by the next request.
+    state.trajects = std::sync::Arc::new(TrajectCorpusCache::with_index_ttl(
+        std::time::Duration::ZERO,
+    ));
+
+    let alice = member(&db.pool, "alice@test.local").await;
+    let bob = member(&db.pool, "bob@test.local").await;
+    let alice_headers = cookie_headers(&oauth, alice.id);
+
+    let repo = "example-org/example-private-repo";
+    let traject_id = seeded_traject(
+        &db.pool,
+        alice.id,
+        "example-org",
+        "example-private-repo",
+        central.path(),
+    )
+    .await;
+    add_member(&db.pool, traject_id, bob.id).await;
+    let tref = traject_ref(traject_id);
+    mount_tree_requiring_user_token(&server, repo).await;
+
+    library(&state, &alice, &tref, alice_headers.clone())
+        .await
+        .expect("the build with a user token lists the own repository");
+    let built = state
+        .trajects
+        .get_or_build(&db.pool, traject_id, &github, None)
+        .await
+        .unwrap();
+    let (with_token_after_build, anonymous_after_build) = tree_requests(&server, repo).await;
+    assert_eq!(anonymous_after_build, 0);
+
+    let laws = library(&state, &bob, &tref, HeaderMap::new())
+        .await
+        .expect("the expired snapshot still serves a member without a link");
+    assert_eq!(laws.0.len(), 2);
+    // A refresh would run in the background: give one time to reach the
+    // mock before asserting there was none.
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    assert_eq!(
+        tree_requests(&server, repo).await,
+        (with_token_after_build, 0),
+        "no listing of the own repository, with or without a token"
+    );
+    let after_bob = state
+        .trajects
+        .get_or_build(&db.pool, traject_id, &github, None)
+        .await
+        .unwrap();
+    assert!(
+        std::sync::Arc::ptr_eq(&built, &after_bob),
+        "the snapshot is the one Alice's token built"
+    );
+
+    library(&state, &alice, &tref, alice_headers.clone())
+        .await
+        .expect("a request with a token is served while it refreshes");
+    let mut refreshed = false;
+    for _ in 0..200 {
+        let current = state
+            .trajects
+            .get_or_build(&db.pool, traject_id, &github, None)
+            .await
+            .unwrap();
+        if !std::sync::Arc::ptr_eq(&built, &current) {
+            refreshed = true;
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    assert!(refreshed, "the refresh swapped in a new snapshot");
+    let (with_token, anonymous) = tree_requests(&server, repo).await;
+    assert!(with_token > with_token_after_build);
+    assert_eq!(anonymous, 0);
 }

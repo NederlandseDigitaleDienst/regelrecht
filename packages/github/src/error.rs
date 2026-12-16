@@ -62,5 +62,47 @@ pub enum GithubError {
     Config(String),
 }
 
+/// Must match the `#[error]` format of [`GithubError::Api`].
+const API_ERROR_PREFIX: &str = "GitHub API error ";
+
+impl GithubError {
+    /// The HTTP status of the [`GithubError::Api`] whose `Display` message
+    /// `text` contains, for callers that only keep the message.
+    pub fn api_status_in(text: &str) -> Option<u16> {
+        let (_, after_prefix) = text.split_once(API_ERROR_PREFIX)?;
+        let (status, _) = after_prefix.split_once(':')?;
+        status.parse().ok()
+    }
+}
+
 /// Convenience alias for fallible client operations.
 pub type Result<T> = std::result::Result<T, GithubError>;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn api_status_in_reads_the_status_the_display_of_an_api_error_writes() {
+        let message = GithubError::Api {
+            status: 404,
+            message: "Trees API for example-org/example-repo@main: Not Found".to_string(),
+        }
+        .to_string();
+
+        assert_eq!(GithubError::api_status_in(&message), Some(404));
+        assert_eq!(
+            GithubError::api_status_in(&format!("git command failed: {message}")),
+            Some(404),
+            "also when another error wraps the message"
+        );
+    }
+
+    #[test]
+    fn api_status_in_finds_no_status_in_another_error() {
+        let transport = GithubError::Transport("connection reset after 404 ms".to_string());
+
+        assert_eq!(GithubError::api_status_in(&transport.to_string()), None);
+        assert_eq!(GithubError::api_status_in("GitHub API error soon: x"), None);
+    }
+}
