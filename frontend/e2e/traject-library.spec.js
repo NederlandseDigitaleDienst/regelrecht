@@ -2,8 +2,8 @@ import { test, expect } from '@playwright/test';
 import { mockAuthedEditor, TEST_TRAJECT_REF } from './helpers.js';
 
 // The traject library (Home inside a traject): "In dit traject" with its quick
-// search, "Recent bekeken" next to it, and "Toevoegen aan traject" on an open
-// rulework that comes from a source the traject only reads along with.
+// search, "Recent bekeken" next to it, and "Toevoegen aan traject" and "Haal
+// uit dit traject" on an open rulework.
 
 const OWN = { source_id: 'traject-eigen', source_name: 'Eigen traject-repo', source_priority: 0 };
 const CENTRAL = { source_id: 'central', source_name: 'Centraal corpus', source_priority: 2 };
@@ -23,12 +23,13 @@ function lawYaml(law) {
 
 /**
  * Serve a traject whose own repository holds `own`, next to one rulework from
- * the central corpus. Returns the ids a promote call was made for.
+ * the central corpus. `changed` are the ids changed on the branch (all of `own`
+ * by default), `picked` the ids on the traject's list. Returns the ids a
+ * promote call was made for, and the list as it stands.
  */
-async function mockTrajectLibrary(page, own) {
+async function mockTrajectLibrary(page, own, { changed = own.map((law) => law.law_id), picked = [] } = {}) {
   await mockAuthedEditor(page);
   const catalog = [...own, CENTRAL_LAW];
-  const changed = own.map((law) => law.law_id);
   const promoted = [];
   const json = (body, headers = {}) => ({
     status: 200,
@@ -41,6 +42,16 @@ async function mockTrajectLibrary(page, own) {
     const url = new URL(request.url());
     const path = url.pathname.slice(base.length);
     if (path === '/corpus/changed-laws') return route.fulfill(json(changed));
+    if (path === '/laws') return route.fulfill(json(picked));
+    const pick = path.match(/^\/laws\/([^/]+)$/);
+    if (pick && request.method() === 'PUT') {
+      if (!picked.includes(pick[1])) picked.push(pick[1]);
+      return route.fulfill({ status: 201, body: '' });
+    }
+    if (pick && request.method() === 'DELETE') {
+      picked.splice(0, picked.length, ...picked.filter((id) => id !== pick[1]));
+      return route.fulfill({ status: 204, body: '' });
+    }
     if (path === '/corpus/laws') {
       const ids = url.searchParams.get('ids');
       const laws = ids ? catalog.filter((law) => ids.split(',').includes(law.law_id)) : [];
@@ -53,6 +64,7 @@ async function mockTrajectLibrary(page, own) {
       // From here on the rulework sits in the traject's own repository.
       Object.assign(law, OWN);
       changed.push(law.law_id);
+      picked.push(law.law_id);
       return route.fulfill(json({}));
     }
     const body = path.match(/^\/corpus\/laws\/([^/]+)$/);
@@ -63,7 +75,7 @@ async function mockTrajectLibrary(page, own) {
     }
     return route.fulfill(json([]));
   });
-  return { promoted };
+  return { promoted, picked };
 }
 
 /** What "Recent bekeken" holds for the traject, most recent first. */
@@ -80,6 +92,7 @@ async function seedRecent(page, laws) {
 const sectionRows = (page, key) => page.locator(`nldd-list-item[data-section="${key}"]`);
 const filterField = (page) => page.locator('nldd-search-field[data-testid="traject-laws-filter"]');
 const addButton = (page) => page.locator('nldd-icon-button[data-testid="add-open-law-to-traject"]');
+const removeButton = (page) => page.locator('nldd-icon-button[data-testid="remove-open-law-from-traject"]');
 
 test('the quick search finds a rulework folded away under "Toon alle"', async ({ page }) => {
   await mockTrajectLibrary(page, ownLaws(25));
@@ -157,10 +170,44 @@ test('an open rulework from the central corpus can be added to the traject', asy
   await expect(sectionRows(page, 'traject').filter({ hasText: 'Centrale wet' })).toHaveCount(1);
 });
 
-test('a rulework of the traject itself has no "Toevoegen aan traject"', async ({ page }) => {
-  await mockTrajectLibrary(page, ownLaws(3));
+test('a rulework of the traject\'s own repository goes on the list without a copy', async ({ page }) => {
+  const own = ownLaws(3);
+  const { promoted, picked } = await mockTrajectLibrary(page, own, { changed: ['wet_001'] });
+  await page.goto(`/trajecten/${TEST_TRAJECT_REF}/corpus/wet_002`);
+
+  await expect(sectionRows(page, 'traject')).toHaveCount(1);
+  await addButton(page).click();
+
+  await expect(addButton(page)).toHaveCount(0);
+  expect(promoted).toEqual([]);
+  expect(picked).toEqual(['wet_002']);
+  await expect(sectionRows(page, 'traject')).toHaveCount(2);
+  // Picked, not changed: no mark.
+  await expect(sectionRows(page, 'traject').filter({ hasText: 'Wet 002' }).getByText('Gewijzigd')).toHaveCount(0);
+  await expect(sectionRows(page, 'traject').filter({ hasText: 'Wet 001' }).getByText('Gewijzigd')).toHaveCount(1);
+});
+
+test('a picked rulework without changes can be taken off the list', async ({ page }) => {
+  const { picked } = await mockTrajectLibrary(page, ownLaws(3), { changed: [], picked: ['wet_002'] });
+  await page.goto(`/trajecten/${TEST_TRAJECT_REF}/corpus/wet_002`);
+
+  await expect(sectionRows(page, 'traject')).toHaveCount(1);
+  await removeButton(page).click();
+
+  await expect(sectionRows(page, 'traject')).toHaveCount(0);
+  await expect(page.getByText('Nog geen regelwerken in dit traject.')).toBeVisible();
+  expect(picked).toEqual([]);
+  await expect(addButton(page)).toBeVisible();
+});
+
+test('a changed rulework cannot be taken off the list, and the view says why', async ({ page }) => {
+  await mockTrajectLibrary(page, ownLaws(3), { picked: ['wet_001'] });
   await page.goto(`/trajecten/${TEST_TRAJECT_REF}/corpus/wet_001`);
 
   await expect(page.locator('nldd-toolbar[accessible-label="Regelwerkacties"]')).toBeVisible();
   await expect(addButton(page)).toHaveCount(0);
+  await removeButton(page).click();
+
+  await expect(page.getByText('Dit regelwerk is gewijzigd in dit traject en blijft daarom in de lijst.')).toBeVisible();
+  await expect(sectionRows(page, 'traject')).toHaveCount(3);
 });

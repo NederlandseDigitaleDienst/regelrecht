@@ -1,75 +1,98 @@
-// Gedeelde "Toevoegen aan traject"-logica (promote): één implementatie van de
-// POST /promote-aanroep met per-wet busy-state, de al-in-traject-administratie
-// en de 409-afhandeling. Gebruikt door zowel de AddLawSheet ("Regelwerk
-// toevoegen"-flow) als de gewone zoekresultaten (SearchPopover) — geen tweede
-// promote-implementatie.
+// Gedeelde "Toevoegen aan traject"-logica: één implementatie met per-wet
+// busy-state en foutafhandeling, gebruikt door de AddLawSheet en de knop op het
+// open regelwerk in LibraryView.
 //
-// De al-in-traject-set wordt gevoed vanuit de traject-gefedereerde zoeklijst:
-// source_priority 0 = de eigen schrijfbare traject-repo, dus niet (nogmaals)
-// promoteerbaar. De backend blijft de autoriteit: een 409 op de promote
-// markeert de wet alsnog als al-in-traject.
+// Toevoegen zet een regelwerk op de lijst van het traject (PUT
+// /api/trajects/{ref}/laws/{id}). Staat het nog niet in de eigen repository van
+// het traject (source_priority != 0), dan kopieert de promote-endpoint het
+// eerst; die zet het zelf op de lijst. Een 409 van de promote betekent dat het
+// er al staat, en dan is de lijst het enige wat nog ontbreekt.
+//
+// Of een regelwerk al "in dit traject" staat (lijst plus diff) weet de
+// aanroeper: LibraryView houdt die set bij.
 import { ref, type Ref } from 'vue';
-import { lawPromoteUrl } from './corpusUrls';
-import { apiFetchJson, ApiError } from '../lib/apiFetch';
+import { lawPromoteUrl, trajectLawUrl } from './corpusUrls';
+import { apiFetch, apiFetchJson, ApiError } from '../lib/apiFetch';
 
 export const PROMOTE_ERROR_TEXT =
   'Toevoegen aan het traject is mislukt. Probeer het opnieuw of neem contact op.';
+export const REMOVE_ERROR_TEXT =
+  'Uit het traject halen is mislukt. Probeer het opnieuw of neem contact op.';
 
 type PromoteState = 'busy' | 'done' | null;
-export type PromoteOutcome = 'done' | 'conflict' | 'error' | null;
+export type PromoteOutcome = 'done' | 'error' | null;
 
-/** The fields read from a traject-federated search entry. */
-interface SearchLaw {
+/** The fields read from a traject-federated law entry. */
+export interface AddableLaw {
   law_id: string;
   source_priority?: number | null;
 }
 
 export function useLawPromote(activeTrajectRef: Readonly<Ref<string | null | undefined>>) {
-  // Per law_id: 'busy' tijdens de promote-POST, 'done' na succes.
+  // Per law_id: 'busy' while adding or removing, 'done' after adding.
   const promoteState = ref<Record<string, PromoteState>>({});
-  // Eén foutmelding voor de laatste mislukte promote (niet-409).
+  // One message for the last failed add or remove.
   const promoteError = ref<string | null>(null);
-  // Law-ids die al in de traject-repo staan (source_priority 0, of 409 van de
-  // backend): promoten is dan niet mogelijk.
-  const inTrajectIds = ref(new Set<string>());
 
-  /** Ververs de al-in-traject-set vanuit een traject-gefedereerde zoeklijst. */
-  function setLawsFromSearch(laws: readonly SearchLaw[]): void {
-    inTrajectIds.value = new Set(
-      laws.filter((l) => l.source_priority === 0).map((l) => l.law_id),
-    );
-  }
-
-  function isInTraject(lawId: string): boolean {
-    return inTrajectIds.value.has(lawId);
+  function setState(lawId: string, state: PromoteState) {
+    promoteState.value = { ...promoteState.value, [lawId]: state };
   }
 
   function clearPromoteError() {
     promoteError.value = null;
   }
 
+  async function pick(trajectRef: string, lawId: string) {
+    await apiFetch(trajectLawUrl(trajectRef, lawId), { method: 'PUT' });
+  }
+
+  async function copyAndPick(trajectRef: string, lawId: string) {
+    try {
+      await apiFetchJson(lawPromoteUrl(trajectRef, lawId), { method: 'POST' });
+    } catch (e) {
+      if (!(e instanceof ApiError && e.status === 409)) throw e;
+      await pick(trajectRef, lawId);
+    }
+  }
+
   /**
-   * Kopieer de wet naar de traject-repo via de promote-endpoint.
-   * Retourneert 'done' | 'conflict' | 'error', of null als de aanroep een
-   * no-op was (geen traject, al bezig, of al in het traject).
+   * Add the regelwerk to the traject. Returns 'done' | 'error', or null when
+   * the call was a no-op (no traject, or already busy).
    */
-  async function promote(lawId: string): Promise<PromoteOutcome> {
-    if (!activeTrajectRef.value) return null;
-    if (promoteState.value[lawId] === 'busy' || isInTraject(lawId)) return null;
-    promoteState.value = { ...promoteState.value, [lawId]: 'busy' };
+  async function addToTraject(law: AddableLaw): Promise<PromoteOutcome> {
+    const trajectRef = activeTrajectRef.value;
+    const lawId = law.law_id;
+    if (!trajectRef || promoteState.value[lawId] === 'busy') return null;
+    setState(lawId, 'busy');
     promoteError.value = null;
     try {
-      await apiFetchJson(lawPromoteUrl(activeTrajectRef.value, lawId), { method: 'POST' });
-      promoteState.value = { ...promoteState.value, [lawId]: 'done' };
+      if (law.source_priority === 0) await pick(trajectRef, lawId);
+      else await copyAndPick(trajectRef, lawId);
+      setState(lawId, 'done');
       return 'done';
-    } catch (e) {
-      promoteState.value = { ...promoteState.value, [lawId]: null };
-      if (e instanceof ApiError && e.status === 409) {
-        // Backend is de autoriteit: markeer als al-in-traject.
-        inTrajectIds.value = new Set([...inTrajectIds.value, lawId]);
-        return 'conflict';
-      }
+    } catch {
+      setState(lawId, null);
       promoteError.value = PROMOTE_ERROR_TEXT;
+      return 'error';
+    }
+  }
+
+  /**
+   * Take the regelwerk off the traject's list. Its files stay as they are.
+   * Returns 'done' | 'error', or null when the call was a no-op.
+   */
+  async function removeFromTraject(lawId: string): Promise<PromoteOutcome> {
+    const trajectRef = activeTrajectRef.value;
+    if (!trajectRef || promoteState.value[lawId] === 'busy') return null;
+    setState(lawId, 'busy');
+    promoteError.value = null;
+    try {
+      await apiFetch(trajectLawUrl(trajectRef, lawId), { method: 'DELETE' });
+      setState(lawId, null);
+      return 'done';
+    } catch {
+      setState(lawId, null);
+      promoteError.value = REMOVE_ERROR_TEXT;
       return 'error';
     }
   }
@@ -77,10 +100,8 @@ export function useLawPromote(activeTrajectRef: Readonly<Ref<string | null | und
   return {
     promoteState,
     promoteError,
-    inTrajectIds,
-    setLawsFromSearch,
-    isInTraject,
     clearPromoteError,
-    promote,
+    addToTraject,
+    removeFromTraject,
   };
 }

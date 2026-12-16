@@ -8,11 +8,12 @@
  * 1. Zoek in het centrale corpus (op naam en law-id) via dezelfde
  *    traject-scoped zoek-API die de bibliotheekzoeker voedt - het traject
  *    federeert de centrale corpus-seed, dus die zoekt door het volledige
- *    centrale corpus en markeert wat al in de eigen repo staat
- *    (source_priority 0). Geen tweede zoekpad.
- * 2. Gevonden? "Toevoegen aan traject" kopieert de volledige wet-map naar de
- *    traject-repo via de promote-endpoint. Staat de wet al in het traject,
- *    dan is de knop uitgeschakeld ("Al in dit traject").
+ *    centrale corpus en de eigen repo. Geen tweede zoekpad.
+ * 2. Gevonden? "Toevoegen aan traject" zet het regelwerk op de lijst van het
+ *    traject, en kopieert het eerst naar de traject-repo als het daar nog niet
+ *    staat (useLawPromote). Staat het al onder "In dit traject" (de lijst of
+ *    de diff, `trajectLawIds`), dan is de knop uitgeschakeld ("Al in dit
+ *    traject").
  * 3. Niet gevonden? Met een BWB-id (direct getypt, of via de
  *    wetten.overheid.nl-zoeker) start "Ophalen naar traject" een
  *    traject-scoped harvest via het taken-mechanisme; de aanvraag is direct
@@ -34,6 +35,11 @@ import { useLawPromote } from '../composables/useLawPromote';
 import { trajectHarvestUrl } from '../composables/corpusUrls';
 import { apiFetch, ApiError } from '../lib/apiFetch';
 import { useLatest } from '../lib/useLatest';
+
+const props = defineProps<{
+  /** What "In dit traject" lists: picked and changed ids. Null while unknown. */
+  trajectLawIds?: ReadonlySet<string> | null;
+}>();
 
 const emit = defineEmits<{
   promoted: [lawId: string];
@@ -92,16 +98,8 @@ const searchFailedText = computed(() => {
   return `De bibliotheek ${scope} kon niet worden doorzocht. Probeer het opnieuw.`;
 });
 
-// Gedeelde promote-logica (ook gebruikt door de gewone zoekresultaten in
-// SearchPopover): per-wet busy-state, al-in-traject-set, 409-afhandeling.
-const {
-  promoteState,
-  promoteError,
-  setLawsFromSearch,
-  isInTraject: isLawIdInTraject,
-  clearPromoteError,
-  promote: promoteLaw,
-} = useLawPromote(activeTrajectRef);
+// Shared add logic, also behind the button on the open rulework in LibraryView.
+const { promoteState, promoteError, clearPromoteError, addToTraject } = useLawPromote(activeTrajectRef);
 
 // Per bwb_id: 'busy' | 'requested' | 'conflict' | 'error'.
 const harvestState = ref<Record<string, HarvestRequestState>>({});
@@ -166,12 +164,10 @@ async function runSearch(term: string) {
   const isCurrent = claimSearch();
   try {
     // Traject-scoped zoekopdracht: dekt de volledige centrale seed (het
-    // traject federeert die) en de eigen repo. source_priority 0 = de eigen
-    // schrijfbare repo -> al in het traject, niet promoteerbaar.
+    // traject federeert die) en de eigen repo.
     const { laws } = await corpus.searchLaws({ q: term, limit: 60 });
     if (!isCurrent()) return;
     centralLaws.value = laws;
-    setLawsFromSearch(laws);
     searchFailed.value = false;
     // Niets in het centrale corpus: val terug op wetten.overheid.nl zodat de
     // gebruiker met een BWB-id een traject-harvest kan starten.
@@ -187,11 +183,11 @@ async function runSearch(term: string) {
 }
 
 function isInTraject(law: CorpusLaw) {
-  return isLawIdInTraject(law.law_id);
+  return !!props.trajectLawIds?.has(law.law_id);
 }
 
 async function promote(law: CorpusLaw) {
-  const outcome = await promoteLaw(law.law_id);
+  const outcome = await addToTraject(law);
   if (outcome === 'done') {
     emit('promoted', law.law_id);
     close();

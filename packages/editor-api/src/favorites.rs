@@ -29,14 +29,14 @@ async fn get_person_sub(session: &Session) -> Result<String, StatusCode> {
         .ok_or(StatusCode::UNAUTHORIZED)
 }
 
-fn get_pool(state: &AppState) -> Result<&sqlx::PgPool, HandlerError> {
+pub(crate) fn get_pool(state: &AppState) -> Result<&sqlx::PgPool, HandlerError> {
     state
         .pool
         .as_ref()
         .ok_or_else(|| HandlerError::unavailable(ErrorCode::DatabaseUnavailable, ""))
 }
 
-fn validate_law_id(law_id: &str) -> Result<(), StatusCode> {
+pub(crate) fn validate_law_id(law_id: &str) -> Result<(), StatusCode> {
     // .len() returns bytes, which equals character count for ASCII-only law IDs.
     if law_id.is_empty() || law_id.len() > 256 {
         return Err(StatusCode::BAD_REQUEST);
@@ -50,7 +50,7 @@ fn validate_law_id(law_id: &str) -> Result<(), StatusCode> {
 /// may star is decided by the route's tier (read on editor-reader, write on
 /// editor-writer). The Corpus juris set is different: any account may write
 /// it, since it touches nothing but the account itself.
-async fn scope_traject(
+pub(crate) async fn scope_traject(
     state: &AppState,
     account: &AccountRecord,
     traject_ref: &str,

@@ -1,10 +1,10 @@
 // De sectie "In dit traject" in het linkermenu.
 //
-// Die toont wat dit traject zelf heeft aangeraakt: de diff van de trajectbranch
-// tegen zijn base. Bewerken en een wet hierheen halen gaan allebei via het
-// writable-own schrijfpad, dus allebei staan ze erin. Wat de branch van zijn
-// base erfde staat er bewust niet in: een traject op de centrale corpus zou
-// anders duizenden wetten tonen die niemand hier heeft aangeraakt.
+// Die toont de lijst die de leden samen bijhouden plus de diff van de
+// trajectbranch tegen zijn base. Een gewijzigd regelwerk draagt het label
+// "Gewijzigd". Wat de branch van zijn base erfde staat er bewust niet in: een
+// traject op de centrale corpus zou anders duizenden wetten tonen die niemand
+// hier heeft gekozen of aangeraakt.
 //
 // Harness: test-utils/libraryViewHarness.ts, shallow-mount with every
 // composable stubbed, deliberately narrow to this one surface.
@@ -37,6 +37,8 @@ interface FakeServer {
   favorites: string[];
   changed: string[];
   changedFails: boolean;
+  picked: string[];
+  pickedFails: boolean;
   favoritesFails: boolean;
   holdFavoritesFor: { ref: string; promise: Promise<unknown>; value: string[] } | null;
   holdChanged: Promise<unknown> | null;
@@ -72,6 +74,8 @@ const { server, ApiErrorStub, apiFetch, apiFetchJson } = vi.hoisted(() => {
     favorites: [],
     changed: [],
     changedFails: false,
+    picked: [],
+    pickedFails: false,
     favoritesFails: false,
     // Een belofte die de favorieten-aanroep per traject laat hangen, zodat een
     // test een traag antwoord van het vórige traject kan laten aankomen nadat
@@ -190,6 +194,12 @@ function installCorpus() {
     }
     return server.changed;
   };
+  corpus.transport.pickedLaws = async () => {
+    if (server.pickedFails) {
+      throw new ApiErrorStub('Failed to load traject laws: 502', { status: 502 });
+    }
+    return server.picked;
+  };
 }
 
 // A traject switch as the traject chooser makes it: the route, which the
@@ -252,6 +262,8 @@ beforeEach(() => {
   server.favorites = [];
   server.changed = SEVEN_LAWS.map((l) => l.law_id);
   server.changedFails = false;
+  server.picked = [];
+  server.pickedFails = false;
   server.favoritesFails = false;
   server.holdFavoritesFor = null;
   server.holdChanged = null;
@@ -305,7 +317,7 @@ describe('LibraryView - wat dit traject heeft aangeraakt, in het linkermenu', ()
 
     expect(sectionLaws(wrapper, 'traject')).toEqual([]);
     expect(sectionTitles(wrapper)).toContain(TRAJECT_SECTION_TITLE);
-    expect(noLawsText(wrapper).exists()).toBe(true);
+    expect(noLawsText(wrapper).text()).toBe('Nog geen regelwerken in dit traject.');
   });
 
   it('houdt het trajectmenu overeind als er nog niets is aangeraakt', async () => {
@@ -320,7 +332,7 @@ describe('LibraryView - wat dit traject heeft aangeraakt, in het linkermenu', ()
     expect(noLawsText(wrapper).exists()).toBe(true);
   });
 
-  it('zegt niet "nog niets bewerkt" als de diff niet opgehaald kon worden', async () => {
+  it('zegt niet dat de lijst leeg is als de diff niet opgehaald kon worden', async () => {
     // `fetchChangedLawIds` slikt elke fout en geeft `null`. Dat is iets anders
     // dan een lege set: bij een 500 weet de app juist niet of er iets bewerkt
     // is, en dan mag de sectie dat ook niet beweren. Hij valt dan weg.
@@ -453,6 +465,73 @@ describe('LibraryView - wat dit traject heeft aangeraakt, in het linkermenu', ()
 
     expect(sectionLaws(wrapper, 'traject')).toEqual([]);
     expect(noLawsText(wrapper).exists()).toBe(true);
+  });
+});
+
+describe('LibraryView - gekozen en gewijzigde regelwerken samen', () => {
+  // The "Gewijzigd" tags in the section, by display name.
+  function changedMarks(wrapper: VueWrapper) {
+    return wrapper
+      .findAll('nldd-list-item[data-section="traject"]')
+      .filter((item) => item.find('nldd-tag[data-testid="traject-law-changed"]').exists())
+      .map((item) => item.find('nldd-text-cell').attributes('text'));
+  }
+
+  it('toont gekozen en gewijzigde regelwerken in één lijst', async () => {
+    server.picked = ['wet_f', 'wet_c'];
+    server.changed = ['wet_c', 'wet_a'];
+    const wrapper = await mountLibrary();
+
+    expect(sectionLaws(wrapper, 'traject')).toEqual(['Kieswet', 'Wet langdurige zorg', 'Zorgverzekeringswet']);
+  });
+
+  it('markeert alleen wat gewijzigd is', async () => {
+    server.picked = ['wet_f', 'wet_c'];
+    server.changed = ['wet_c', 'wet_a'];
+    const wrapper = await mountLibrary();
+
+    expect(changedMarks(wrapper)).toEqual(['Wet langdurige zorg', 'Zorgverzekeringswet']);
+    expect(wrapper.find('nldd-tag[data-testid="traject-law-changed"]').attributes('text')).toBe('Gewijzigd');
+  });
+
+  it('houdt een gekozen regelwerk vast als zijn wijzigingen ongedaan zijn', async () => {
+    server.picked = ['wet_f'];
+    server.changed = [];
+    const wrapper = await mountLibrary();
+
+    expect(sectionLaws(wrapper, 'traject')).toEqual(['Kieswet']);
+    expect(changedMarks(wrapper)).toEqual([]);
+    expect(noLawsText(wrapper).exists()).toBe(false);
+  });
+
+  it('zegt niet dat de lijst leeg is als die niet opgehaald kon worden', async () => {
+    server.pickedFails = true;
+    server.changed = [];
+    server.favorites = ['wet_f'];
+    const wrapper = await mountLibrary();
+
+    expect(noLawsText(wrapper).exists()).toBe(false);
+    expect(sectionLaws(wrapper, 'favorites')).toEqual(['Kieswet']);
+  });
+
+  it('toont de gewijzigde regelwerken nog als de lijst niet opgehaald kon worden', async () => {
+    server.pickedFails = true;
+    server.changed = ['wet_c'];
+    const wrapper = await mountLibrary();
+
+    expect(sectionLaws(wrapper, 'traject')).toEqual(['Wet langdurige zorg']);
+  });
+
+  it('laat een gekozen regelwerk weg uit Recent bekeken', async () => {
+    localStorage.setItem(
+      'regelrecht-recent-laws:traject-abcd1234',
+      JSON.stringify([{ law_id: 'wet_f', name: 'Kieswet' }, { law_id: 'wet_b', name: 'Algemene wet bestuursrecht' }]),
+    );
+    server.picked = ['wet_f'];
+    server.changed = [];
+    const wrapper = await mountLibrary();
+
+    expect(sectionLaws(wrapper, 'recent')).toEqual(['Algemene wet bestuursrecht']);
   });
 });
 

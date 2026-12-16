@@ -1,5 +1,5 @@
 import { apiFetch, apiFetchJson } from '../lib/apiFetch';
-import { corpusBase, lawUrl } from '../composables/corpusUrls';
+import { corpusBase, lawUrl, trajectLawsUrl } from '../composables/corpusUrls';
 import type { CorpusTransport } from './transport';
 import type { CorpusLaw, LawListQuery, LawOutput, TrajectRef } from './types';
 
@@ -52,6 +52,11 @@ export function createHttpTransport(): CorpusTransport {
 
     async changedLaws(trajectRef: string) {
       const ids = await apiFetchJson<unknown>(`${corpusBase(trajectRef)}/changed-laws`);
+      return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string') : [];
+    },
+
+    async pickedLaws(trajectRef: string) {
+      const ids = await apiFetchJson<unknown>(trajectLawsUrl(trajectRef));
       return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string') : [];
     },
   };

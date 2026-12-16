@@ -54,7 +54,7 @@ beforeEach(() => {
   requested = [];
   corpusReads = [];
   const { transport } = installTestCorpus({ [TRAJECT]: { laws: { wet_a: LAW_YAML } } }, TRAJECT);
-  for (const name of ['law', 'versions', 'outputs', 'implementors', 'list', 'changedLaws'] as const) {
+  for (const name of ['law', 'versions', 'outputs', 'implementors', 'list', 'changedLaws', 'pickedLaws'] as const) {
     const original = transport[name].bind(transport) as (...a: unknown[]) => unknown;
     vi.spyOn(transport, name).mockImplementation(((...a: unknown[]) => {
       corpusReads.push(name);

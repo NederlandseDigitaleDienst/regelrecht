@@ -4595,6 +4595,16 @@ pub async fn promote_corpus_law(
     traject.record_changed_law(&law_id).await;
     state.trajects.invalidate(traject_id).await;
 
+    // The copy is committed by now. A failure here must not answer an error:
+    // a retry would then hit the 409 above, and the copy already puts the
+    // regelwerk in the section through the diff.
+    if let Some(pool) = state.pool.as_ref()
+        && let Err(e) =
+            crate::traject_laws::record_pick(pool, traject_id, &law_id, account.id).await
+    {
+        tracing::warn!(error = %e, law_id = %law_id, "promote: recording the pick failed");
+    }
+
     Ok(Json(PromoteResponse {
         law_id,
         copied_files: to_write.len(),

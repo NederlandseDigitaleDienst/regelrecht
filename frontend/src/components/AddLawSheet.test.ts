@@ -19,8 +19,9 @@ vi.mock('vue-router', () => ({
 }));
 
 // Traject-scoped zoekrespons: het traject federeert de centrale seed, dus de
-// lijst mengt eigen-repo-treffers (source_priority 0, al in het traject) met
-// centrale-seed-treffers (hogere priority, promoteerbaar). Fictieve namen.
+// lijst mengt eigen-repo-treffers (source_priority 0, alleen op de lijst te
+// zetten) met centrale-seed-treffers (hogere priority, eerst te kopiëren).
+// Fictieve namen.
 const SEARCH_LAWS: CorpusLaw[] = [
   {
     law_id: 'wet_voorbeeld',
@@ -123,20 +124,33 @@ describe('AddLawSheet', () => {
     ]);
   });
 
-  it('markeert een wet die al in de traject-repo staat (priority 0) als niet-promoteerbaar', async () => {
-    const wrapper = mount(AddLawSheet);
+  it('markeert wat onder "In dit traject" staat als al toegevoegd, ook uit een andere bron', async () => {
+    const wrapper = mount(AddLawSheet, { props: { trajectLawIds: new Set(['wet_voorbeeld']) } });
     await searchFor(wrapper, 'wet');
 
     const rows = wrapper.findAll('nldd-list-item[data-law-id]');
-    const binnen = rows.find((r) => r.attributes('data-law-id') === 'wet_al_binnen');
+    const binnen = rows.find((r) => r.attributes('data-law-id') === 'wet_voorbeeld');
     expect(binnen).toBeDefined();
-    // Defined: asserted on the line above (and below for buiten).
+    // Defined: asserted on the line above (and below for the other row).
     expect(binnen!.get('nldd-text-cell').attributes('supporting-text')).toBe('Al in dit traject');
     expect(binnen!.get('nldd-button').attributes('disabled')).toBeDefined();
 
-    const buiten = rows.find((r) => r.attributes('data-law-id') === 'wet_voorbeeld');
-    expect(buiten).toBeDefined();
-    expect(buiten!.get('nldd-button').attributes('disabled')).toBeUndefined();
+    // In the traject's own repository but not in the section: still offered.
+    const eigen = rows.find((r) => r.attributes('data-law-id') === 'wet_al_binnen');
+    expect(eigen).toBeDefined();
+    expect(eigen!.get('nldd-button').attributes('disabled')).toBeUndefined();
+  });
+
+  it('zet een wet uit de eigen repo alleen op de lijst, zonder kopie', async () => {
+    const wrapper = mount(AddLawSheet, { props: { trajectLawIds: new Set<string>() } });
+    await searchFor(wrapper, 'wet');
+
+    await internals(wrapper).promote(SEARCH_LAWS[1]!);
+
+    const calls = fetchMock().mock.calls.map((c) => [String(c[0]), c[1]?.method]);
+    expect(calls).toContainEqual([`/api/trajects/${TRAJECT_REF}/laws/wet_al_binnen`, 'PUT']);
+    expect(calls.some(([u]) => String(u).includes('/promote'))).toBe(false);
+    expect(wrapper.emitted('promoted')).toEqual([['wet_al_binnen']]);
   });
 
   it('promoot via POST /promote en emit "promoted"', async () => {
@@ -155,7 +169,7 @@ describe('AddLawSheet', () => {
     expect(wrapper.emitted('promoted')).toEqual([['wet_voorbeeld']]);
   });
 
-  it('een 409 op promote markeert de wet alsnog als al-in-traject', async () => {
+  it('zet de wet na een 409 op promote (staat al in de repo) alsnog op de lijst', async () => {
     stubFetch({ searchLaws: [] });
     fetchMock().mockImplementation(async (url, init = {}) => {
       const u = String(url);
@@ -171,8 +185,9 @@ describe('AddLawSheet', () => {
     await internals(wrapper).promote(PROMOTABLE);
     await nextTick();
 
-    expect(wrapper.emitted('promoted')).toBeUndefined();
-    expect(internals(wrapper).isInTraject(PROMOTABLE)).toBe(true);
+    const calls = fetchMock().mock.calls.map((c) => [String(c[0]), c[1]?.method]);
+    expect(calls).toContainEqual([`/api/trajects/${TRAJECT_REF}/laws/wet_voorbeeld`, 'PUT']);
+    expect(wrapper.emitted('promoted')).toEqual([['wet_voorbeeld']]);
   });
 
   it('valt bij nul corpus-treffers terug op de wetten.overheid.nl-zoeker', async () => {

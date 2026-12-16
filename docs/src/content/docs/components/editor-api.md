@@ -109,8 +109,12 @@ Reader + account for reads, Writer + account for changes. Membership is checked 
 | DELETE | `/api/trajects/{traject_ref}/runs/{job_id}` | Writer; stop an enrichment or a document conversion of the traject, whoever requested it. Answers `{"state": "cancelled"}` for a run that had not started, `"stopping"` for one the worker ends within one heartbeat (30 seconds), and `"done"` when there was nothing to stop. See [Pipeline: Stopping a job](/components/pipeline#stopping-a-job) |
 | GET | `/api/trajects/{traject_ref}/favorites` | |
 | PUT, DELETE | `/api/trajects/{traject_ref}/favorites/{law_id}` | |
+| GET | `/api/trajects/{traject_ref}/laws` | The ruleworks the members picked to work on, oldest first. See below |
+| PUT, DELETE | `/api/trajects/{traject_ref}/laws/{law_id}` | Writer; put a rulework on that list or take it off. See below |
 
 Member roles are `owner` and `contributor`.
+
+The `laws` list is one per traject, shared by its members, and holds at most 1000 ids. The editor's section *In dit traject* shows it together with `corpus/changed-laws`. A PUT answers 201 when it adds the id, 204 when the id was already there and 409 when the list is full. A DELETE answers 204 and never touches the rulework's files. A successful promote and an enrichment request also put the rulework on the list: the promote after its commit, without failing when the list cannot be written, because the copy already shows up in the diff; the enrichment in the same transaction as its job, because its proposal is no change on the branch yet. Deleting a traject deletes its list.
 
 `repo-access` answers `{status, repo, github_login}`, where `repo` is the full repository name: owner and name, separated by a slash. It asks GitHub once, with the caller's linked token, for `permissions.push` on the repository. The `status` is one of:
 

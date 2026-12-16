@@ -1,6 +1,9 @@
-// "Toevoegen aan traject" on the open rulework: inside a traject, a rulework
-// that comes from a source the traject only reads along with can be brought
-// into the traject from the law view itself.
+// "Toevoegen aan traject" and "Haal uit dit traject" on the open rulework.
+// Inside a traject, a rulework not yet under "In dit traject" can be added
+// from the law view itself: one from the traject's own repository only goes on
+// the list, one from another source is copied first. A rulework on the list
+// without changes can be taken off it; one with changes stays, and the view
+// says why.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { shallowMount, type VueWrapper } from '@vue/test-utils';
 import { nextTick, reactive } from 'vue';
@@ -20,8 +23,9 @@ const routeState: { name: string; params: Record<string, string>; query: Record<
 vi.mock('vue-router', () => harness.vueRouter(() => routeState));
 vi.mock('./composables/useAuth', () => harness.auth());
 
-// The promote call goes through apiFetchJson; everything else answers empty.
-const { ApiErrorStub, apiFetchJson, promote } = vi.hoisted(() => {
+// The traject's list and diff as the backend keeps them; the promote goes
+// through apiFetchJson, the list writes through apiFetch.
+const { ApiErrorStub, apiFetch, apiFetchJson, backend } = vi.hoisted(() => {
   class ApiErrorStub extends Error {
     status: number | undefined;
     constructor(message: string, { status }: { status?: number } = {}) {
@@ -30,20 +34,41 @@ const { ApiErrorStub, apiFetchJson, promote } = vi.hoisted(() => {
       this.status = status;
     }
   }
-  const promote = { status: 200, onSuccess: () => {} };
+  const backend = {
+    promoteStatus: 200,
+    listStatus: 200,
+    picked: [] as string[],
+    changed: [] as string[],
+    pickedFails: false,
+    changedFails: false,
+    onPromote: () => {},
+  };
   const apiFetchJson = vi.fn(async (url: unknown, _init?: unknown): Promise<unknown> => {
     if (String(url).endsWith('/promote')) {
-      if (promote.status !== 200) {
-        throw new ApiErrorStub(`promote failed: ${promote.status}`, { status: promote.status });
+      if (backend.promoteStatus !== 200) {
+        throw new ApiErrorStub(`promote failed: ${backend.promoteStatus}`, { status: backend.promoteStatus });
       }
-      promote.onSuccess();
+      backend.onPromote();
     }
     return [];
   });
-  return { ApiErrorStub, apiFetchJson, promote };
+  const apiFetch = vi.fn(async (url: unknown, init?: { method?: string }) => {
+    const match = String(url).match(/\/laws\/([^/]+)$/);
+    if (match && !String(url).includes('/corpus/')) {
+      if (backend.listStatus !== 200) {
+        throw new ApiErrorStub(`list write failed: ${backend.listStatus}`, { status: backend.listStatus });
+      }
+      const id = decodeURIComponent(match[1]!);
+      if (init?.method === 'PUT' && !backend.picked.includes(id)) backend.picked.push(id);
+      if (init?.method === 'DELETE') backend.picked = backend.picked.filter((p) => p !== id);
+    }
+    return { ok: true, status: 200, json: async () => [] };
+  });
+  return { ApiErrorStub, apiFetch, apiFetchJson, backend };
 });
 vi.mock('./lib/apiFetch', () =>
   harness.apiFetchModule({
+    apiFetch: (...a: Parameters<typeof apiFetch>) => apiFetch(...a),
     apiFetchJson: (...a: Parameters<typeof apiFetchJson>) => apiFetchJson(...a),
     ApiError: ApiErrorStub,
   }),
@@ -65,6 +90,14 @@ function mountLibrary() {
   const content = { laws: { wet_a: '$id: wet_a\narticles: []\n' }, list: entries.list };
   const { transport } = installTestCorpus({ '': content, [TRAJECT]: content }, routeState.params.trajectRef ?? null);
   const { law, list } = transport;
+  transport.pickedLaws = async () => {
+    if (backend.pickedFails) throw new ApiErrorStub('traject laws failed', { status: 502 });
+    return [...backend.picked];
+  };
+  transport.changedLaws = async () => {
+    if (backend.changedFails) throw new ApiErrorStub('changed-laws failed', { status: 502 });
+    return [...backend.changed];
+  };
   transport.law = (...args) => {
     reads.body++;
     return law(...args);
@@ -83,15 +116,31 @@ async function settle() {
   for (let i = 0; i < 8; i++) await nextTick();
 }
 const addButton = (wrapper: VueWrapper) => wrapper.find('nldd-icon-button[data-testid="add-open-law-to-traject"]');
-const addError = (wrapper: VueWrapper) => wrapper.find('nldd-inline-dialog[data-testid="add-open-law-error"]');
+const addError = (wrapper: VueWrapper) => wrapper.find('nldd-banner[data-testid="add-open-law-error"]');
+const removeButton = (wrapper: VueWrapper) => wrapper.find('nldd-icon-button[data-testid="remove-open-law-from-traject"]');
+const removeRefused = (wrapper: VueWrapper) => wrapper.find('nldd-banner[data-testid="remove-open-law-refused"]');
 const promoteCalls = () => apiFetchJson.mock.calls.filter(([url]) => String(url).endsWith('/promote'));
+const listWrites = () =>
+  apiFetch.mock.calls
+    .filter(([url]) => String(url).startsWith(`/api/trajects/${TRAJECT}/laws/`))
+    .map(([url, init]) => [String(url), init?.method]);
+const OWN_ENTRY: CorpusLaw = { law_id: 'wet_a', source_name: 'Eigen traject-repo', source_priority: 0 };
 
 beforeEach(() => {
+  apiFetch.mockClear();
   apiFetchJson.mockClear();
-  promote.status = 200;
-  // What the backend does on a promote: the law now sits in the own repository.
-  promote.onSuccess = () => {
-    entries.list = [{ law_id: 'wet_a', source_name: 'Eigen traject-repo', source_priority: 0 }];
+  backend.promoteStatus = 200;
+  backend.listStatus = 200;
+  backend.picked = [];
+  backend.changed = [];
+  backend.pickedFails = false;
+  backend.changedFails = false;
+  // What the backend does on a promote: the law sits in the own repository,
+  // it is new on the branch, and it is on the list.
+  backend.onPromote = () => {
+    entries.list = [OWN_ENTRY];
+    backend.changed.push('wet_a');
+    backend.picked.push('wet_a');
   };
   reads.body = 0;
   reads.entry = 0;
@@ -107,9 +156,24 @@ describe('LibraryView - toevoegen aan traject vanaf het open regelwerk', () => {
     expect(addButton(wrapper).attributes('text')).toBe('Toevoegen aan traject');
   });
 
-  it('does not offer it for a rulework in the traject\'s own repository', async () => {
-    entries.list = [{ law_id: 'wet_a', source_name: 'Eigen traject-repo', source_priority: 0 }];
+  it('offers it for a rulework in the traject\'s own repository that is not in the section', async () => {
+    entries.list = [OWN_ENTRY];
     const wrapper = mountLibrary();
+    await settle();
+    expect(addButton(wrapper).exists()).toBe(true);
+  });
+
+  it('does not offer it for a rulework that is picked or changed', async () => {
+    entries.list = [OWN_ENTRY];
+    backend.picked = ['wet_a'];
+    let wrapper = mountLibrary();
+    await settle();
+    expect(addButton(wrapper).exists()).toBe(false);
+    wrapper.unmount();
+
+    backend.picked = [];
+    backend.changed = ['wet_a'];
+    wrapper = mountLibrary();
     await settle();
     expect(addButton(wrapper).exists()).toBe(false);
   });
@@ -127,9 +191,23 @@ describe('LibraryView - toevoegen aan traject vanaf het open regelwerk', () => {
     const wrapper = mountLibrary();
     await settle();
     expect(addButton(wrapper).exists()).toBe(false);
+    expect(removeButton(wrapper).exists()).toBe(false);
   });
 
-  it('promotes the open rulework and then stops offering the button', async () => {
+  it('only lists a rulework from the own repository, without copying it', async () => {
+    entries.list = [OWN_ENTRY];
+    const wrapper = mountLibrary();
+    await settle();
+    await addButton(wrapper).trigger('click');
+    await settle();
+
+    expect(promoteCalls()).toHaveLength(0);
+    expect(listWrites()).toEqual([[`/api/trajects/${TRAJECT}/laws/wet_a`, 'PUT']]);
+    expect(addButton(wrapper).exists()).toBe(false);
+    expect(removeButton(wrapper).exists()).toBe(true);
+  });
+
+  it('copies a rulework from another source and then stops offering the button', async () => {
     const wrapper = mountLibrary();
     await settle();
     await addButton(wrapper).trigger('click');
@@ -143,7 +221,7 @@ describe('LibraryView - toevoegen aan traject vanaf het open regelwerk', () => {
     expect(addError(wrapper).exists()).toBe(false);
   });
 
-  it('loads the traject\'s copy and its entry again after adding', async () => {
+  it('loads the traject\'s copy and its entry again after copying', async () => {
     const wrapper = mountLibrary();
     await settle();
     const before = { ...reads };
@@ -163,27 +241,27 @@ describe('LibraryView - toevoegen aan traject vanaf het open regelwerk', () => {
 
     // The other traject reads the law from the central corpus still.
     entries.list = [{ law_id: 'wet_a', source_name: 'Centraal corpus', source_priority: 1 }];
+    backend.picked = [];
+    backend.changed = [];
     routeState.params = { trajectRef: 'traject-bbbb2222', lawId: 'wet_a' };
     await settle();
     expect(addButton(wrapper).exists()).toBe(true);
   });
 
-  it('stops offering the button when the backend says the rulework is there already', async () => {
-    promote.status = 409;
-    // The entry was stale: the law is in the own repository already.
+  it('lists the rulework when the backend says it is in the repository already', async () => {
+    backend.promoteStatus = 409;
     const wrapper = mountLibrary();
-    await settle();
-    entries.list = [{ law_id: 'wet_a', source_name: 'Eigen traject-repo', source_priority: 0 }];
     await settle();
     await addButton(wrapper).trigger('click');
     await settle();
 
+    expect(listWrites()).toEqual([[`/api/trajects/${TRAJECT}/laws/wet_a`, 'PUT']]);
     expect(addButton(wrapper).exists()).toBe(false);
     expect(addError(wrapper).exists()).toBe(false);
   });
 
   it('keeps the button and says so when adding fails', async () => {
-    promote.status = 502;
+    backend.promoteStatus = 502;
     const wrapper = mountLibrary();
     await settle();
     await addButton(wrapper).trigger('click');
@@ -191,5 +269,74 @@ describe('LibraryView - toevoegen aan traject vanaf het open regelwerk', () => {
 
     expect(addButton(wrapper).exists()).toBe(true);
     expect(addError(wrapper).attributes('text')).toContain('Toevoegen aan het traject is mislukt');
+  });
+});
+
+describe('LibraryView - uit het traject halen vanaf het open regelwerk', () => {
+  beforeEach(() => {
+    entries.list = [OWN_ENTRY];
+  });
+
+  it('takes a picked rulework without changes off the list', async () => {
+    backend.picked = ['wet_a'];
+    const wrapper = mountLibrary();
+    await settle();
+    await removeButton(wrapper).trigger('click');
+    await settle();
+
+    expect(listWrites()).toEqual([[`/api/trajects/${TRAJECT}/laws/wet_a`, 'DELETE']]);
+    expect(removeButton(wrapper).exists()).toBe(false);
+    expect(addButton(wrapper).exists()).toBe(true);
+  });
+
+  it('keeps a rulework with changes and says why, without a request', async () => {
+    backend.picked = ['wet_a'];
+    backend.changed = ['wet_a'];
+    const wrapper = mountLibrary();
+    await settle();
+    expect(removeRefused(wrapper).exists()).toBe(false);
+
+    await removeButton(wrapper).trigger('click');
+    await settle();
+
+    expect(listWrites()).toEqual([]);
+    expect(removeButton(wrapper).exists()).toBe(true);
+    expect(removeRefused(wrapper).attributes('text')).toBe(
+      'Dit regelwerk is gewijzigd in dit traject en blijft daarom in de lijst.',
+    );
+  });
+
+  it('does not take a rulework off while its changes are unknown', async () => {
+    backend.picked = ['wet_a'];
+    backend.changedFails = true;
+    const wrapper = mountLibrary();
+    await settle();
+    await removeButton(wrapper).trigger('click');
+    await settle();
+
+    expect(listWrites()).toEqual([]);
+    expect(removeRefused(wrapper).attributes('text')).toBe(
+      'Niet bekend of dit regelwerk gewijzigd is. Probeer het later opnieuw.',
+    );
+  });
+
+  it('offers neither button while the picked list is unknown', async () => {
+    backend.pickedFails = true;
+    const wrapper = mountLibrary();
+    await settle();
+    expect(addButton(wrapper).exists()).toBe(false);
+    expect(removeButton(wrapper).exists()).toBe(false);
+  });
+
+  it('keeps the rulework and says so when taking it off fails', async () => {
+    backend.picked = ['wet_a'];
+    backend.listStatus = 502;
+    const wrapper = mountLibrary();
+    await settle();
+    await removeButton(wrapper).trigger('click');
+    await settle();
+
+    expect(removeButton(wrapper).exists()).toBe(true);
+    expect(addError(wrapper).attributes('text')).toContain('Uit het traject halen is mislukt');
   });
 });
