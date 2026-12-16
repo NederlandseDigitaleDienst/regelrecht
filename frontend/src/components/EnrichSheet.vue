@@ -249,7 +249,7 @@ defineExpose({ show });
                     :checked="reach === 'law' || undefined"
                   ></nldd-radio-button-field>
                 </nldd-radio-button-group>
-                <nldd-form-field-help-text>{{ reachHelp }}</nldd-form-field-help-text>
+                <nldd-text slot="help-text"><p>{{ reachHelp }}</p></nldd-text>
               </nldd-form-field>
 
               <nldd-form-field v-if="canVerify" label="Wat moet er gebeuren?">
@@ -265,15 +265,14 @@ defineExpose({ show });
                     :checked="recipe === 'verify' || undefined"
                   ></nldd-radio-button-field>
                 </nldd-radio-button-group>
-                <nldd-form-field-help-text>{{ recipeHelp }}</nldd-form-field-help-text>
+                <nldd-text slot="help-text"><p>{{ recipeHelp }}</p></nldd-text>
               </nldd-form-field>
 
               <nldd-form-section
                 v-if="readers && (readersInReach.length > 0 || readersNote)"
                 data-testid="enrich-sheet-readers-section"
-                :text="readersTitle"
-                :supporting-text="readersNote || undefined"
               >
+                <nldd-title slot="header" heading-level="3" :text="readersTitle" :supporting-text="readersNote || undefined"></nldd-title>
                 <nldd-list v-if="readersShown.length > 0" appearance="box-tinted" data-testid="enrich-sheet-readers">
                   <nldd-list-item
                     v-for="reader in readersShown"
@@ -306,7 +305,7 @@ defineExpose({ show });
                     :checked="provider === option.id || undefined"
                   ></nldd-radio-button-field>
                 </nldd-radio-button-group>
-                <nldd-form-field-help-text data-testid="enrich-sheet-provider-help">{{ defaultProviderHelp }}</nldd-form-field-help-text>
+                <nldd-text slot="help-text" data-testid="enrich-sheet-provider-help"><p>{{ defaultProviderHelp }}</p></nldd-text>
               </nldd-form-field>
 
               <nldd-inline-dialog

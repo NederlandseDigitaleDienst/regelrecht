@@ -24,8 +24,10 @@ const props = withDefaults(
     herkomst?: string;
     alleenLezen?: boolean;
     label?: string;
+    /** The level of the table's heading, one below the heading the field stands under. */
+    headingLevel?: number;
   }>(),
-  { modelValue: undefined, herkomst: '', alleenLezen: false, label: '' },
+  { modelValue: undefined, herkomst: '', alleenLezen: false, label: '', headingLevel: 3 },
 );
 const emit = defineEmits<{ 'update:modelValue': [rijen: Rij[] | undefined] }>();
 
@@ -95,7 +97,8 @@ function verwijder(index: number) {
 }
 </script>
 <template>
-  <nldd-form-section :text="naam" :supporting-text="veld.basis">
+  <nldd-form-section>
+    <nldd-title slot="header" :heading-level="headingLevel" :text="naam" :supporting-text="veld.basis"></nldd-title>
     <nldd-container gap="12">
       <nldd-table :accessible-label="naam" :columns="sporen">
         <nldd-table-row slot="header">

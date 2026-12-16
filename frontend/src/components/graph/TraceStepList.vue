@@ -129,7 +129,6 @@ watch(
 .step-row__chip {
   font-size: 10px;
   padding: 1px 4px;
-  border-radius: 3px;
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
