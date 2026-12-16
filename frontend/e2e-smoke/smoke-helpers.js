@@ -66,8 +66,8 @@ export async function expectAuthenticated(page) {
 /**
  * Create a traject through the API with an ephemeral, timestamped name so a
  * re-run never collides with a leftover. Returns the created summary
- * (`{ id, ref, name, ... }`). The default (no custom repo) branch pushes to the
- * central corpus, which is what the smoke flow exercises.
+ * (`{ id, ref, name, ... }`). It chooses the central corpus explicitly, which
+ * is what the smoke flow exercises.
  *
  * @param {import('@playwright/test').APIRequestContext} request
  * @param {object} [opts]
@@ -77,7 +77,11 @@ export async function createTraject(request, { prefix = 'smoke' } = {}) {
   const name = `${prefix}-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
   const res = await request.post('/api/trajects', {
     headers: { 'content-type': 'application/json' },
-    data: { name, description: 'Ephemeral traject aangemaakt door de smoke-suite.' },
+    data: {
+      name,
+      description: 'Ephemeral traject aangemaakt door de smoke-suite.',
+      central: true,
+    },
   });
   if (!res.ok()) {
     throw new Error(`POST /api/trajects failed: ${res.status()} ${await res.text()}`);

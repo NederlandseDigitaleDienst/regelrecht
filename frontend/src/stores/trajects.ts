@@ -11,6 +11,7 @@ import { computed, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import { defineStore } from 'pinia';
 import { apiFetch, apiFetchJson } from '../lib/apiFetch';
+import { clearDraft } from '../lib/corpusChoice';
 import { useAuth } from '../composables/useAuth';
 
 /** One traject as `GET /api/trajects` lists it (TrajectSummary in trajects.rs). */
@@ -33,6 +34,9 @@ export interface CreateTrajectRequest {
   name: string;
   description?: string;
   scope?: string;
+  /** Write to the central corpus; excludes the repo fields. A body with
+   *  neither is refused. */
+  central?: boolean;
   repo_owner?: string | null;
   repo_name?: string | null;
   base_branch?: string | null;
@@ -153,6 +157,9 @@ export const useTrajectsStore = defineStore('trajects', () => {
       body: JSON.stringify(payload),
       errorMessage: (status, body) => body || `Create failed: ${status}`,
     });
+    // The create form kept what was typed in case the create went to GitHub
+    // for a link (428); it is done now.
+    clearDraft();
     await refreshTrajects();
     return created;
   }

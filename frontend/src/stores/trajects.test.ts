@@ -95,4 +95,36 @@ describe('useTrajectsStore', () => {
     await store.refreshTrajects();
     expect(fetch).toHaveBeenCalledTimes(2);
   });
+
+  describe('the create-form draft', () => {
+    const DRAFT_KEY = 'regelrecht.traject-create-draft';
+
+    function stubCreate(status: number) {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (_url: string, init?: RequestInit) =>
+          init?.method === 'POST'
+            ? status === 201
+              ? jsonResponse(TRAJECT, 201)
+              : new Response('Koppel je GitHub-account', { status })
+            : jsonResponse([TRAJECT]),
+        ),
+      );
+    }
+
+    beforeEach(() => sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ name: 'Bewaard' })));
+    afterEach(() => sessionStorage.clear());
+
+    it('is cleared once a create succeeds', async () => {
+      stubCreate(201);
+      await useTrajectsStore().createTraject({ name: 'Bewaard', central: true });
+      expect(sessionStorage.getItem(DRAFT_KEY)).toBeNull();
+    });
+
+    it('stays when a create fails, so the form can be filled again', async () => {
+      stubCreate(400);
+      await expect(useTrajectsStore().createTraject({ name: 'Bewaard', central: true })).rejects.toThrow();
+      expect(sessionStorage.getItem(DRAFT_KEY)).not.toBeNull();
+    });
+  });
 });

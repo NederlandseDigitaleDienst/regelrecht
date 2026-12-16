@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watchEffect } from 'vue';
+import { onMounted, ref, watchEffect } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { singleQuery } from './lib/routeParams';
 import TrajectCreateForm from './components/TrajectCreateForm.vue';
@@ -24,6 +24,8 @@ const createError = ref<string | null>(null);
 watchEffect(() => {
   document.title = 'Nieuw traject · RegelRecht';
 });
+
+onMounted(() => formEl.value?.focus());
 
 // Terug naar de chooser, met behoud van sectie + meegekregen wet.
 function goBack() {
