@@ -13,6 +13,7 @@ const emit = defineEmits(['zet']);
 
 <template>
   <VeldInvoer
+    :heading-level="4"
     v-for="v in velden"
     :key="v.naam"
     :model-value="waarden[v.naam]"

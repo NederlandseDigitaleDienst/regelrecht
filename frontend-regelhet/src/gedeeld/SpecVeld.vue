@@ -15,8 +15,8 @@ import VeldInvoer from '@regelrecht/frontend-shared/components/chronolex/VeldInv
 import type { Formulierveld } from './formulier';
 
 const props = withDefaults(
-  defineProps<{ veld: Formulierveld; modelValue?: unknown; oordeel?: boolean; kaal?: boolean; artikel?: boolean; fout?: string }>(),
-  { modelValue: undefined, oordeel: false, kaal: false, artikel: true, fout: '' },
+  defineProps<{ veld: Formulierveld; modelValue?: unknown; oordeel?: boolean; kaal?: boolean; artikel?: boolean; fout?: string; headingLevel?: number }>(),
+  { modelValue: undefined, oordeel: false, kaal: false, artikel: true, fout: '', headingLevel: 3 },
 );
 const emit = defineEmits<{ 'update:modelValue': [waarde: unknown] }>();
 
@@ -59,6 +59,7 @@ const alsKeuze = (v: unknown): boolean | undefined => (typeof v === 'boolean' ? 
     :veld="veld.veld"
     :label="veld.label"
     :help="veld.help"
+    :heading-level="headingLevel"
     :model-value="modelValue"
     @update:model-value="emit('update:modelValue', $event)"
   />

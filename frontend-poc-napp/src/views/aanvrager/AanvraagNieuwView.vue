@@ -350,10 +350,12 @@ watch(() => session.aanvrager, laadRegistratie);
                     name="tenaamstelling"
                     @input="rekeningTenaamstelling = $event.detail?.value ?? $event.target?.value ?? ''"
                   ></nldd-text-field>
-                  <nldd-form-field-help-text>
-                    De rekening moet op naam van de rechtspersoon staan; de
-                    Napp voert een IBAN-naam-controle uit.
-                  </nldd-form-field-help-text>
+                  <nldd-text slot="help-text">
+                    <p>
+                      De rekening moet op naam van de rechtspersoon staan; de
+                      Napp voert een IBAN-naam-controle uit.
+                    </p>
+                  </nldd-text>
                 </nldd-form-field>
                 <template v-if="rekeningFout">
                   <NBanner variant="critical" :text="rekeningFout" />
@@ -443,14 +445,16 @@ watch(() => session.aanvrager, laadRegistratie);
               @input="leden = num($event) ?? leden"
               @change="leden = num($event) ?? leden"
             ></nldd-number-field>
-            <nldd-form-field-help-text>
-              Eigen opgave, alleen vereist voor de landelijke subsidie: leden
-              met vergader- en stemrecht die jaarlijks ten minste € 12
-              contributie betalen (minimaal 1.000). Voor decentrale
-              onderdelen geldt geen ledeneis. Het ledenbudget wordt naar rato
-              van de opgegeven ledentallen verdeeld over alle ontvangende
-              partijen (artikel 14).
-            </nldd-form-field-help-text>
+            <nldd-text slot="help-text">
+              <p>
+                Eigen opgave, alleen vereist voor de landelijke subsidie: leden
+                met vergader- en stemrecht die jaarlijks ten minste € 12
+                contributie betalen (minimaal 1.000). Voor decentrale
+                onderdelen geldt geen ledeneis. Het ledenbudget wordt naar rato
+                van de opgegeven ledentallen verdeeld over alle ontvangende
+                partijen (artikel 14).
+              </p>
+            </nldd-text>
           </nldd-form-field>
           <nldd-spacer size="24"></nldd-spacer>
 
@@ -485,10 +489,12 @@ watch(() => session.aanvrager, laadRegistratie);
                   @input="pjoLeden = num($event) ?? pjoLeden"
                   @change="pjoLeden = num($event) ?? pjoLeden"
                 ></nldd-number-field>
-                <nldd-form-field-help-text>
-                  Eigen opgave; voor de jongerenorganisatie geldt een vast
-                  bedrag per lid.
-                </nldd-form-field-help-text>
+                <nldd-text slot="help-text">
+                  <p>
+                    Eigen opgave; voor de jongerenorganisatie geldt een vast
+                    bedrag per lid.
+                  </p>
+                </nldd-text>
               </nldd-form-field>
             </template>
             <nldd-checkbox-field

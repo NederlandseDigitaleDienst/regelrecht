@@ -1040,6 +1040,7 @@ async function beslissen() {
                   :waarden="bevindingen"
                   :volgorde="verschenen"
                   :artikelen="false"
+                  :heading-level="4"
                   :fouten="fouten"
                   oordeel
                   @zet="(n, v) => (bevindingen[n] = v)"

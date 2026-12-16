@@ -32,14 +32,14 @@ const id = `uitklap-${Math.random().toString(36).slice(2, 10)}`;
 <style scoped>
 .uitklap {
   border: 1px solid color-mix(in srgb, var(--primitives-color-neutral-400, #999) 40%, transparent);
-  border-radius: 8px;
+  border-radius: var(--semantics-surfaces-corner-radius);
 }
 .uitklap.sectie { border-width: 1px; background: color-mix(in srgb, var(--semantics-surfaces-base-background-color, Canvas) 60%, transparent); }
 .uitklap.groep { border-color: color-mix(in srgb, var(--primitives-color-neutral-400, #999) 30%, transparent); }
 .kop {
   all: unset; box-sizing: border-box; cursor: pointer; width: 100%;
   display: flex; align-items: center; gap: 8px;
-  padding: 10px 12px; border-radius: 8px;
+  padding: 10px 12px; border-radius: var(--semantics-controls-md-corner-radius);
 }
 .groep .kop { padding: 6px 10px; }
 .kop:hover { background: color-mix(in srgb, var(--primitives-color-neutral-400, #999) 12%, transparent); }

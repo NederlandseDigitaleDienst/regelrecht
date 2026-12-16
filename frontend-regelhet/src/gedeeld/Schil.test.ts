@@ -112,13 +112,14 @@ describe('the shell', () => {
     const actie = { tekst: 'Nieuwe aanvraag', hash: '#nieuw', icoon: 'add' };
     const w = await toon({ tabs: [], titel: 'Vergunningen', actie });
     // From md up the bar as it was, with the action as a button with its text.
-    expect(w.find('[slot="primary-bar-md"]').attributes('only')).toBe('md');
+    const midden = w.find('[slot="primary-bar-md"]');
+    expect([midden.attributes('hide-below'), midden.attributes('hide-above')]).toEqual(['md', 'md']);
     const breed = w.find('[slot="primary-bar"]');
-    expect(breed.attributes('above')).toBe('lg');
+    expect([breed.attributes('hide-below'), breed.attributes('hide-above')]).toEqual(['lg', undefined]);
     expect(breed.find('nldd-button').attributes('text')).toBe('Nieuwe aanvraag');
     // On sm a toolbar of its own, also on top and of the same size.
     const smal = w.find('[slot="primary-bar-sm"]');
-    expect(smal.attributes('only')).toBe('sm');
+    expect(smal.attributes('hide-above')).toBe('sm');
     expect(smal.find('nldd-toolbar').attributes('size')).toBe('md');
     expect(smal.find('nldd-toolbar-title').attributes('text')).toBe('Vergunningen');
     const knop = smal.find('nldd-icon-button[appearance="primary"]');

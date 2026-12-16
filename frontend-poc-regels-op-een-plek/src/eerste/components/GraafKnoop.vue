@@ -58,7 +58,7 @@ const TOON_TEKST = { ok: 'ja', nee: 'nee', onbekend: 'open', af: 'valt af', neut
   height: 100%;
   box-sizing: border-box;
   border: 1.5px solid var(--gk-rand);
-  border-radius: 12px;
+  border-radius: var(--semantics-surfaces-corner-radius);
   background: var(--semantics-surfaces-base-background-color, Canvas);
   color: var(--semantics-content-color, CanvasText);
   font-family: var(--primitives-font-family-body, system-ui, sans-serif);
@@ -97,7 +97,7 @@ const TOON_TEKST = { ok: 'ja', nee: 'nee', onbekend: 'open', af: 'valt af', neut
   height: 26px;
   border: 1px solid var(--semantics-dividers-color, #ddd);
   border-left: 3px solid var(--gk-rand-rij, var(--semantics-dividers-color, #ddd));
-  border-radius: 6px;
+  border-radius: var(--semantics-surfaces-corner-radius);
   background: color-mix(in srgb, var(--semantics-content-color, #000) 4%, var(--semantics-surfaces-base-background-color, #fff));
 }
 .gk-tak { height: 22px; padding-left: 22px; font-size: 0.75rem; color: var(--semantics-content-secondary-color, #555); }

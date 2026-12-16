@@ -54,7 +54,7 @@ describe('VeldInvoer alleen-lezen', () => {
 });
 
 describe('VeldInvoer, the article under a field', () => {
-  const regel = () => el.querySelector('nldd-form-field-help-text')?.textContent.trim();
+  const regel = () => el.querySelector('[slot="help-text"]')?.textContent.trim();
 
   it('names the article in words', async () => {
     await mount({ naam: 'naam', type: 'string', basis: 'algemene_wet_bestuursrecht#4:2' }, undefined, false);

@@ -64,6 +64,7 @@ const tekst = (a) => (a.fout ? `geen antwoord (${a.fout})` : toonWaarde(a.kreeg,
         :supporting-text="v.fout"
       ></nldd-inline-dialog>
       <VeldInvoer
+        :heading-level="5"
         v-else
         :veld="v"
         :model-value="waarden(w.naam)[v.naam]"

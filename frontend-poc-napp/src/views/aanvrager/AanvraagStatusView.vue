@@ -290,11 +290,13 @@ watch(item, (i) => {
                     label="Ik onderteken dit bezwaarschrift"
                     @change="bezwaarForm.ondertekend = $event.detail?.checked ?? !bezwaarForm.ondertekend"
                   ></nldd-checkbox-field>
-                  <nldd-form-field-help-text>
-                    Een bezwaarschrift moet ondertekend zijn (artikel 6:5
-                    Awb); in dit portaal ondertekent u digitaal met deze
-                    verklaring.
-                  </nldd-form-field-help-text>
+                  <nldd-text slot="help-text">
+                    <p>
+                      Een bezwaarschrift moet ondertekend zijn (artikel 6:5
+                      Awb); in dit portaal ondertekent u digitaal met deze
+                      verklaring.
+                    </p>
+                  </nldd-text>
                 </nldd-form-field>
                 <template v-if="bezwaarFout">
                   <nldd-spacer size="8"></nldd-spacer>
@@ -355,11 +357,13 @@ watch(item, (i) => {
                       placeholder="Waarom bent u het niet eens met het besluit?"
                       @input="bezwaarForm.gronden = veld($event)"
                     ></nldd-multi-line-text-field>
-                    <nldd-form-field-help-text>
-                      Het bezwaarschrift moet de gronden bevatten (artikel 6:5
-                      Awb). Ontbreekt er iets, dan krijgt u gelegenheid tot
-                      herstel (artikel 6:6).
-                    </nldd-form-field-help-text>
+                    <nldd-text slot="help-text">
+                      <p>
+                        Het bezwaarschrift moet de gronden bevatten (artikel 6:5
+                        Awb). Ontbreekt er iets, dan krijgt u gelegenheid tot
+                        herstel (artikel 6:6).
+                      </p>
+                    </nldd-text>
                   </nldd-form-field>
                   <nldd-form-field label="Ondertekening">
                     <nldd-checkbox-field
@@ -367,11 +371,13 @@ watch(item, (i) => {
                       label="Ik onderteken dit bezwaarschrift"
                       @change="bezwaarForm.ondertekend = $event.detail?.checked ?? !bezwaarForm.ondertekend"
                     ></nldd-checkbox-field>
-                    <nldd-form-field-help-text>
-                      Een bezwaarschrift moet ondertekend zijn (artikel 6:5
-                      Awb); in dit portaal ondertekent u digitaal met deze
-                      verklaring.
-                    </nldd-form-field-help-text>
+                    <nldd-text slot="help-text">
+                      <p>
+                        Een bezwaarschrift moet ondertekend zijn (artikel 6:5
+                        Awb); in dit portaal ondertekent u digitaal met deze
+                        verklaring.
+                      </p>
+                    </nldd-text>
                   </nldd-form-field>
                   <template v-if="bezwaarFout">
                     <nldd-spacer size="8"></nldd-spacer>

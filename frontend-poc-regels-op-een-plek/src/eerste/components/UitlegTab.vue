@@ -137,7 +137,7 @@ const SOORTEN = [
 .sluit { position: sticky; top: 0; z-index: 2; display: flex; justify-content: flex-end; height: 0; overflow: visible; }
 .blok { display: flex; flex-direction: column; gap: 8px; scroll-margin-top: 8px; }
 .nadruk {
-  padding: 12px 14px; border-radius: 8px;
+  padding: 12px 14px; border-radius: var(--semantics-surfaces-corner-radius);
   border-left: 4px solid #fab219;
   background: color-mix(in srgb, #fab219 10%, transparent);
 }

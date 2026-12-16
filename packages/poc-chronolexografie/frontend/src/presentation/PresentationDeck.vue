@@ -336,7 +336,6 @@ pre {
   overflow-wrap: anywhere;
   background: var(--ink-08);
   padding: 0.05em 0.3em;
-  border-radius: 4px;
 }
 .figure {
   min-width: 0;
@@ -354,7 +353,6 @@ pre {
   line-height: 1.45;
   background: color-mix(in srgb, var(--primitives-color-lintblauw-750) 70%, black);
   border: 1px solid var(--ink-18);
-  border-radius: 8px;
   overflow: auto;
   max-height: 64vh;
   color: var(--ink-96);

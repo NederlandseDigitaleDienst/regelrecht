@@ -1006,8 +1006,10 @@ describe('the decision on one screen (decision_flow: direct)', () => {
     expect(scherm(w).findAll('[data-deel]').map((d) => d.attributes('data-deel'))).toEqual(['uitkomst', 'bevindingen', 'systeem', 'knop']);
     expect(scherm(w).find('[data-deel="bevindingen"] nldd-title').attributes('text')).toBe('Nog te beantwoorden');
     expect(scherm(w).findAll('nldd-banner').map((b) => b.attributes('text'))).not.toContain('Er is nog geen besluit te berekenen');
-    // The heading is no form section of its own: the groups of SpecFormulier are, and a section in a section reads two legends.
+    // The heading is no form section of its own: the groups of SpecFormulier are, and a section in a section would put a heading over a heading of the same rank.
     expect(scherm(w).findAll('nldd-form-section nldd-form-section')).toHaveLength(0);
+    // Its groups head one level below that h3.
+    expect(scherm(w).findComponent({ name: 'SpecFormulier' }).props('headingLevel')).toBe(4);
     // Nothing is judged before the button: the form is judged on submit.
     expect(scherm(w).find('nldd-radio-button-group').attributes('invalid')).toBeUndefined();
     // The button is on and says what it does; pressed, it decides nothing and the field says what it lacks.

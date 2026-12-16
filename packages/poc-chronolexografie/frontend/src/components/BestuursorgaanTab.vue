@@ -194,6 +194,7 @@ const uitkomstOpBezwaar = (uit) =>
         <nldd-container layout="grid" gap="16">
           <FormShell submit-text="Besluit nemen" @submit="besluit(a)">
             <VeldInvoer
+              :heading-level="4"
               v-for="o in oordelen()"
               :key="o.naam"
               :model-value="besluitVorm.waarden(a.id)[o.naam]"
