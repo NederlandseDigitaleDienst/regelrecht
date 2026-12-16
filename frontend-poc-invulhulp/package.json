@@ -14,7 +14,7 @@
     "typecheck": "vue-tsc --build"
   },
   "dependencies": {
-    "@nldd/design-system": "^0.29.1",
+    "@nldd/design-system": "^0.33.0",
     "@regelrecht/frontend-shared": "*",
     "regelrecht-frontend-regelhet": "*",
     "vue": "^3.5.46"
