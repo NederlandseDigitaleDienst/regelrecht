@@ -1710,12 +1710,11 @@ fn gevraagd_besluit(
 }
 
 /// The inputs the stages of the procedures of `law` require for the legal
-/// character of the decision of `artikelen`, such as `uitspraak_datum` for a
-/// judgment: the decision records them among its fields. It takes the union
-/// over every version and procedure of the law, not only the procedure in
-/// force as the cell does: the names only widen the set a receipt fact may
-/// match, and the Awb of the PoC has one version with one procedure per
-/// legal character.
+/// character of the decision of `artikelen`, and the fields they take from
+/// the clock, such as `uitspraak_datum` for a judgment: the decision records
+/// them among its fields. It takes the union over every version and
+/// procedure of the law, not only the procedure the decision follows as the
+/// cell does: the names only widen the set a receipt fact may match.
 fn fasen<'r>(regelwerken: &'r Regelwerken, law: &str, artikelen: &[&Article]) -> Vec<&'r str> {
     let karakters: BTreeSet<&str> = artikelen
         .iter()
@@ -1728,8 +1727,14 @@ fn fasen<'r>(regelwerken: &'r Regelwerken, law: &str, artikelen: &[&Article]) ->
         .flat_map(|(_, versie)| versie.procedure.iter().flatten())
         .filter(|p| karakters.contains(p.applies_to.legal_character.as_str()))
         .flat_map(|p| &p.stages)
-        .flat_map(|stage| stage.requires.iter().flatten())
-        .map(|r| r.name.as_str())
+        .flat_map(|stage| {
+            // What a stage requires, and from schema v0.10.0 the fields of
+            // its act it takes from the clock (RFC-062), such as the day of
+            // a judgment.
+            let required = stage.requires.iter().flatten().map(|r| r.name.as_str());
+            let from_clock = stage.from_clock.iter().flatten().map(String::as_str);
+            required.chain(from_clock)
+        })
         .collect()
 }
 
@@ -1882,8 +1887,28 @@ fn handelt_op(ander: &Regelwerk, werk: &Regelwerk) -> bool {
 }
 
 /// Whether the hook filter `filter` applies to what the article `a` of the
-/// law `id` produces.
+/// law `id` produces. A hook on an act (schema v0.10.0, RFC-062) applies to
+/// an item whose kind is that act: a decision of that legal character and
+/// variant, or a submission of that kind, in the article `basis` names. On
+/// a submission it does not follow `requests` to narrow by
+/// `legal_character`: the requested decision may be in another regelwerk,
+/// so this may say a hook applies where the engine would not fire it, which
+/// only widens what a case reaches. An act no item names, such as the
+/// announcement, is performed by a stage of a procedure; that edge is the
+/// procedure's ([`handelt_op`]). A hook written before v0.10.0 matches on
+/// its own fields.
 fn past(filter: &HookFilter, id: &str, a: &Article) -> bool {
+    if let Some(act) = filter.act.as_deref() {
+        return names_or_absent(filter.basis.as_deref(), id, &a.number)
+            && a.get_produced().into_iter().any(|p| {
+                let decision = p.legal_character() == Some(act)
+                    && filter
+                        .variant
+                        .as_deref()
+                        .is_none_or(|v| p.variant() == Some(v));
+                decision || p.submission_kind() == Some(act)
+            });
+    }
     a.get_produced().into_iter().any(|p| {
         let besluit = filter.legal_character.as_deref().is_some_and(|lc| {
             p.legal_character() == Some(lc)
@@ -1965,6 +1990,61 @@ fn rol(law: &ArticleBasedLaw, article: &str) -> Option<String> {
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
+
+    /// An article of a fictional law that establishes an application and
+    /// grants on it.
+    fn verlening() -> ArticleBasedLaw {
+        ArticleBasedLaw::from_yaml_str(
+            r"$id: wet_v
+regulatory_layer: WET
+publication_date: '2025-01-01'
+articles:
+  - number: '3'
+    text: Verlening
+    machine_readable:
+      execution:
+        produces:
+          - type: AANVRAAG
+            requests: wet_v#3
+          - type: BESCHIKKING
+            variant: TOEKENNING
+            outputs: [verleend]
+        output:
+          - name: verleend
+            type: boolean
+        actions:
+          - output: verleend
+            value: true
+",
+        )
+        .unwrap()
+    }
+
+    fn filter(yaml: &str) -> HookFilter {
+        serde_yaml_ng::from_str(yaml).unwrap()
+    }
+
+    /// A hook on an act (schema v0.10.0) applies to an article that produces
+    /// an item of that kind, within its `basis` and `variant`.
+    #[test]
+    fn a_hook_on_an_act_applies_to_the_item_of_that_kind() {
+        let law = verlening();
+        let a = &law.articles[0];
+        assert!(past(&filter("act: AANVRAAG"), "wet_v", a));
+        assert!(past(
+            &filter("act: BESCHIKKING\nvariant: TOEKENNING"),
+            "wet_v",
+            a
+        ));
+        assert!(past(&filter("act: AANVRAAG\nbasis: wet_v#3"), "wet_v", a));
+        assert!(!past(
+            &filter("act: BESCHIKKING\nvariant: AFWIJZING"),
+            "wet_v",
+            a
+        ));
+        assert!(!past(&filter("act: AANVRAAG\nbasis: wet_v#4"), "wet_v", a));
+        assert!(!past(&filter("act: BEZWAAR"), "wet_v", a));
+    }
 
     /// A law whose competent authority is a reference to an output that
     /// article 5 gives a fixed text, as the Wet op de zorgtoeslag does.

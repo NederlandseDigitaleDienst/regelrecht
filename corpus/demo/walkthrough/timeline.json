@@ -365,7 +365,7 @@
        "stageState": {
         "procedure_id": "beschikking",
         "contextual_law": "wet_op_de_huurtoeslag",
-        "current_stage": "BEZWAAR",
+        "current_stage": "BEZWAARTERMIJN",
         "accumulated_outputs": {
          "basishuur": 23801,
          "termijn_weken": 6,
@@ -632,7 +632,7 @@
        "stageState": {
         "procedure_id": "beschikking",
         "contextual_law": "wet_op_de_huurtoeslag",
-        "current_stage": "BEZWAAR",
+        "current_stage": "BEZWAARTERMIJN",
         "accumulated_outputs": {
          "basishuur": 23801,
          "termijn_weken": 6,
@@ -899,7 +899,7 @@
        "stageState": {
         "procedure_id": "beschikking",
         "contextual_law": "wet_op_de_huurtoeslag",
-        "current_stage": "BEZWAAR",
+        "current_stage": "BEZWAARTERMIJN",
         "accumulated_outputs": {
          "basishuur": 23801,
          "termijn_weken": 6,
@@ -1166,7 +1166,7 @@
        "stageState": {
         "procedure_id": "beschikking",
         "contextual_law": "wet_op_de_huurtoeslag",
-        "current_stage": "BEZWAAR",
+        "current_stage": "BEZWAARTERMIJN",
         "accumulated_outputs": {
          "basishuur": 23801,
          "termijn_weken": 6,
@@ -1432,7 +1432,7 @@
        "stageState": {
         "procedure_id": "beschikking",
         "contextual_law": "wet_op_de_huurtoeslag",
-        "current_stage": "BEZWAAR",
+        "current_stage": "BEZWAARTERMIJN",
         "accumulated_outputs": {
          "basishuur": 23801,
          "termijn_weken": 6,
@@ -1703,7 +1703,7 @@
        "stageState": {
         "procedure_id": "beschikking",
         "contextual_law": "wet_op_de_huurtoeslag",
-        "current_stage": "BEZWAAR",
+        "current_stage": "BEZWAARTERMIJN",
         "accumulated_outputs": {
          "basishuur": 23801,
          "termijn_weken": 6,
@@ -1976,7 +1976,7 @@
        "stageState": {
         "procedure_id": "beschikking",
         "contextual_law": "wet_op_de_huurtoeslag",
-        "current_stage": "BEZWAAR",
+        "current_stage": "BEZWAARTERMIJN",
         "accumulated_outputs": {
          "basishuur": 23801,
          "termijn_weken": 6,
@@ -2249,7 +2249,7 @@
        "stageState": {
         "procedure_id": "beschikking",
         "contextual_law": "wet_op_de_huurtoeslag",
-        "current_stage": "BEZWAAR",
+        "current_stage": "BEZWAARTERMIJN",
         "accumulated_outputs": {
          "basishuur": 23801,
          "termijn_weken": 6,
@@ -2519,7 +2519,7 @@
        "stageState": {
         "procedure_id": "beschikking",
         "contextual_law": "wet_op_de_huurtoeslag",
-        "current_stage": "BEZWAAR",
+        "current_stage": "BEZWAARTERMIJN",
         "accumulated_outputs": {
          "basishuur": 23801,
          "termijn_weken": 6,
@@ -2790,7 +2790,7 @@
        "stageState": {
         "procedure_id": "beschikking",
         "contextual_law": "wet_op_de_huurtoeslag",
-        "current_stage": "BEZWAAR",
+        "current_stage": "BEZWAARTERMIJN",
         "accumulated_outputs": {
          "basishuur": 23801,
          "termijn_weken": 6,
@@ -3049,7 +3049,7 @@
        "stageState": {
         "procedure_id": "beschikking",
         "contextual_law": "zorgtoeslagwet",
-        "current_stage": "BEZWAAR",
+        "current_stage": "BEZWAARTERMIJN",
         "accumulated_outputs": {
          "termijn_weken": 6,
          "hoogte_toeslag": 165412,
@@ -3670,7 +3670,7 @@
        "stageState": {
         "procedure_id": "beschikking",
         "contextual_law": "wet_op_de_huurtoeslag",
-        "current_stage": "BEZWAAR",
+        "current_stage": "BEZWAARTERMIJN",
         "accumulated_outputs": {
          "basishuur": 23801,
          "termijn_weken": 6,
@@ -3948,7 +3948,7 @@
        "stageState": {
         "procedure_id": "beschikking",
         "contextual_law": "wet_op_de_huurtoeslag",
-        "current_stage": "BEZWAAR",
+        "current_stage": "BEZWAARTERMIJN",
         "accumulated_outputs": {
          "basishuur": 23801,
          "termijn_weken": 6,
@@ -4212,7 +4212,7 @@
        "stageState": {
         "procedure_id": "beschikking",
         "contextual_law": "wet_op_de_huurtoeslag",
-        "current_stage": "BEZWAAR",
+        "current_stage": "BEZWAARTERMIJN",
         "accumulated_outputs": {
          "basishuur": 23801,
          "termijn_weken": 6,
@@ -17455,7 +17455,7 @@
         "stageState": {
          "procedure_id": "beschikking",
          "contextual_law": "wet_op_de_huurtoeslag",
-         "current_stage": "BEZWAAR",
+         "current_stage": "BEZWAARTERMIJN",
          "accumulated_outputs": {
           "basishuur": 23801,
           "termijn_weken": 6,
@@ -17714,7 +17714,7 @@
         "stageState": {
          "procedure_id": "beschikking",
          "contextual_law": "wet_op_de_huurtoeslag",
-         "current_stage": "BEZWAAR",
+         "current_stage": "BEZWAARTERMIJN",
          "accumulated_outputs": {
           "basishuur": 23801,
           "termijn_weken": 6,
@@ -18604,7 +18604,7 @@
         "stageState": {
          "procedure_id": "beschikking",
          "contextual_law": "wet_op_de_huurtoeslag",
-         "current_stage": "BEZWAAR",
+         "current_stage": "BEZWAARTERMIJN",
          "accumulated_outputs": {
           "basishuur": 23801,
           "termijn_weken": 6,
@@ -18863,7 +18863,7 @@
         "stageState": {
          "procedure_id": "beschikking",
          "contextual_law": "wet_op_de_huurtoeslag",
-         "current_stage": "BEZWAAR",
+         "current_stage": "BEZWAARTERMIJN",
          "accumulated_outputs": {
           "basishuur": 23801,
           "termijn_weken": 6,
@@ -19757,7 +19757,7 @@
         "stageState": {
          "procedure_id": "beschikking",
          "contextual_law": "wet_op_de_huurtoeslag",
-         "current_stage": "BEZWAAR",
+         "current_stage": "BEZWAARTERMIJN",
          "accumulated_outputs": {
           "basishuur": 23801,
           "termijn_weken": 6,
@@ -20016,7 +20016,7 @@
         "stageState": {
          "procedure_id": "beschikking",
          "contextual_law": "wet_op_de_huurtoeslag",
-         "current_stage": "BEZWAAR",
+         "current_stage": "BEZWAARTERMIJN",
          "accumulated_outputs": {
           "basishuur": 23801,
           "termijn_weken": 6,
@@ -21386,7 +21386,7 @@
         "stageState": {
          "procedure_id": "beschikking",
          "contextual_law": "wet_op_de_huurtoeslag",
-         "current_stage": "BEZWAAR",
+         "current_stage": "BEZWAARTERMIJN",
          "accumulated_outputs": {
           "basishuur": 23801,
           "termijn_weken": 6,
@@ -21645,7 +21645,7 @@
         "stageState": {
          "procedure_id": "beschikking",
          "contextual_law": "wet_op_de_huurtoeslag",
-         "current_stage": "BEZWAAR",
+         "current_stage": "BEZWAARTERMIJN",
          "accumulated_outputs": {
           "basishuur": 23801,
           "termijn_weken": 6,

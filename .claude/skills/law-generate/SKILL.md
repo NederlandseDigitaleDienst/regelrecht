@@ -760,8 +760,9 @@ A hook on an application that should fire only for applications for a
 beschikking writes `act: AANVRAAG` with `legal_character: BESCHIKKING`; the
 engine follows the application's `requests` to the decision it asks for.
 
-On an earlier version (the corpus is on v0.9.0) a hook names a legal character
-and a stage, and the variant is `decision_type`:
+On an earlier version (most of the corpus; the Awb, the BABW and the Regeling
+gehandicaptenparkeerkaart are on v0.10.0) a hook names a legal character and
+a stage, and the variant is `decision_type`:
 
 ```yaml
 machine_readable:
@@ -769,8 +770,9 @@ machine_readable:
     - hook_point: pre_actions
       applies_to:
         legal_character: BESCHIKKING # required
-        stage: BESLUIT               # AANVRAAG | BEHANDELING | BESLUIT |
-                                     # BEKENDMAKING | BEZWAAR
+        stage: BESLUIT               # a stage name of the procedure the
+                                     # decision follows, such as BESLUIT or
+                                     # BEKENDMAKING
   execution:
     produces:
       legal_character: BESCHIKKING   # BESCHIKKING | TOETS | WAARDEBEPALING |

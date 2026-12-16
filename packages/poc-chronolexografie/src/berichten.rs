@@ -802,14 +802,15 @@ fn eigen_namen(
     }
     if let Some(a) = &t.indiening {
         let artikel = artikel_op(service, a, on)?;
-        let kind = artikel.get_submission()?.submission_kind()?;
+        // Only an article that establishes a submission has such a record.
+        artikel.get_submission()?.submission_kind()?;
         let mut namen: BTreeSet<String> = artikel
             .get_outputs()
             .iter()
             .map(|o| o.name.clone())
             .chain(artikel.get_parameters().iter().map(|p| p.name.clone()))
             .collect();
-        namen.extend(hook_outputs_on_submission(service, on, kind, a));
+        namen.extend(hook_outputs_on_submission(service, on, a));
         return Some(namen);
     }
     let (artikel, naam) = t.feit.as_deref()?.rsplit_once('#')?;
@@ -817,25 +818,32 @@ fn eigen_namen(
     Some(feit.parameters.iter().flatten().cloned().collect())
 }
 
-/// The outputs of every hook on the submission of `kind` that article `a`
-/// establishes, in the law on `on`.
+/// The outputs of every hook on the submission that article `a`
+/// (`<regulation>#<article>`) establishes, in the law on `on`: the hooks the
+/// engine fires on it ([`LawExecutionService::submission`]), so a hook on
+/// the act (schema v0.10.0, RFC-062) counts as one on the kind of
+/// submission. Empty when `a` establishes none or the engine cannot say.
 fn hook_outputs_on_submission(
     service: &LawExecutionService,
     on: NaiveDate,
-    kind: &str,
     a: &str,
 ) -> BTreeSet<String> {
-    versies(service, on)
-        .into_iter()
-        .flat_map(|w| &w.articles)
-        .filter(|h| {
-            h.get_hooks().into_iter().flatten().any(|h| {
-                h.applies_to.submission.as_deref() == Some(kind)
-                    && h.applies_to
-                        .established_by
-                        .as_deref()
-                        .is_none_or(|e| e == a)
-            })
+    let Some((wet, nummer)) = a.split_once('#') else {
+        return BTreeSet::new();
+    };
+    let Ok(Some(indiening)) = service.submission(wet, nummer, &on.to_string()) else {
+        return BTreeSet::new();
+    };
+    indiening
+        .articles
+        .iter()
+        .filter(|deel| deel.hook_point.is_some())
+        .filter_map(|deel| {
+            artikel_op(
+                service,
+                &format!("{}#{}", deel.law_id, deel.article_number),
+                on,
+            )
         })
         .flat_map(|h| h.get_outputs().iter().map(|o| o.name.clone()))
         .collect()
@@ -858,16 +866,17 @@ pub(crate) fn artikel_op<'s>(
 /// the article establishes none, or no hook on it gives the output that
 /// says the message goes.
 fn indiening(t: &Template, a: &str, service: &LawExecutionService, on: NaiveDate) -> Vec<String> {
-    let Some(kind) = artikel_op(service, a, on)
+    if artikel_op(service, a, on)
         .and_then(Article::get_submission)
         .and_then(|s| s.submission_kind())
-    else {
+        .is_none()
+    {
         return vec![format!(
             "{}: {a} establishes no submission on {on}",
             t.record()
         )];
-    };
-    let gegeven = hook_outputs_on_submission(service, on, kind, a);
+    }
+    let gegeven = hook_outputs_on_submission(service, on, a);
     t.volgt_uit
         .iter()
         .filter(|v| !gegeven.contains(*v))
