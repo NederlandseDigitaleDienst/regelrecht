@@ -597,7 +597,7 @@ html:has(#bw-regelrecht[selected]) .rr-stroom .bw-rr-nummer { display: inline-gr
   pointer-events: auto;
   margin-top: var(--bw-zak);
   box-shadow: 0 2px 8px color-mix(in oklab, currentColor 14%, transparent);
-  border-radius: var(--semantics-controls-corner-radius, 6px);
+  border-radius: var(--semantics-controls-sm-corner-radius);
 }
 
 /* Ruimte rechts op de deel-regel, zodat de knop daar niets afdekt. */
