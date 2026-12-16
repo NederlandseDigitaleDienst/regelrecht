@@ -19,6 +19,7 @@ use crate::job_queue::{self, CreateJobRequest};
 use crate::law_convert::{self, LawConvertPayload, LlmLawStructurer};
 use crate::law_status;
 use crate::models::{JobType, LawStatusValue, Priority};
+use crate::provider_pause::{Pause, PauseRecorder, no_budget_expiry};
 use crate::traject_harvest::{self, TrajectHarvestPayload};
 
 /// Local night window (Europe/Amsterdam) as a half-open hour-of-day range
@@ -39,6 +40,100 @@ fn hourly_cap(base: u32, night_multiplier: u32, local_hour: i32) -> u32 {
         base.saturating_mul(night_multiplier)
     } else {
         base
+    }
+}
+
+/// The worker's `ENRICH_HOURLY_LIMIT` and `ENRICH_NIGHT_MULTIPLIER`.
+#[derive(Debug, Clone, Copy)]
+pub struct HourlyLimit<'a> {
+    /// Runs per clock hour during the day; 0 means the provider does not run.
+    pub base: u32,
+    pub night_multiplier: u32,
+    /// The worker's `LLM_PROVIDER`: a job that names no provider counts for it.
+    pub default_provider: &'a str,
+    /// See [`no_budget_expiry`].
+    pub no_budget_expiry: Duration,
+}
+
+/// The capped provider is held back this poll.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HeldBack {
+    /// 0 without a budget.
+    pub cap: u32,
+    /// -1 without a budget, where no hour is read.
+    pub local_hour: i32,
+}
+
+enum CapDecision {
+    Paused {
+        pause: Pause,
+        held_back: HeldBack,
+    },
+    Clear,
+    /// The count could not be read: the worker proceeds as if clear, and the
+    /// recorded pause stays as it is.
+    Unknown,
+}
+
+/// Fail-closed: a base limit of 0 (the default when `ENRICH_HOURLY_LIMIT` is
+/// unset) holds the provider back.
+async fn decide_hourly_cap(pool: &PgPool, provider: &str, limit: HourlyLimit<'_>) -> CapDecision {
+    if limit.base == 0 {
+        return CapDecision::Paused {
+            pause: Pause::NoBudget {
+                expires_in: limit.no_budget_expiry,
+            },
+            held_back: HeldBack {
+                cap: 0,
+                local_hour: -1,
+            },
+        };
+    }
+    let counted =
+        job_queue::count_enrich_jobs_started_this_hour(pool, provider, limit.default_provider)
+            .await;
+    match counted {
+        Ok(runs) => {
+            let cap = hourly_cap(limit.base, limit.night_multiplier, runs.local_hour);
+            if runs.ran_this_hour < i64::from(cap) {
+                return CapDecision::Clear;
+            }
+            CapDecision::Paused {
+                pause: Pause::HourlyCap {
+                    cap,
+                    until: runs.hour_ends_at,
+                },
+                held_back: HeldBack {
+                    cap,
+                    local_hour: runs.local_hour,
+                },
+            }
+        }
+        Err(e) => {
+            tracing::warn!(error = %e, "failed to check hourly enrich limit, proceeding");
+            CapDecision::Unknown
+        }
+    }
+}
+
+/// Decide whether the recorder's provider is held back this poll and record
+/// the decision. `Some` when the worker must skip the provider's jobs.
+pub async fn hold_back_on_hourly_limit(
+    pool: &PgPool,
+    limit: HourlyLimit<'_>,
+    recorder: &mut PauseRecorder,
+) -> Option<HeldBack> {
+    let now = chrono::Utc::now();
+    match decide_hourly_cap(pool, recorder.provider(), limit).await {
+        CapDecision::Paused { pause, held_back } => {
+            recorder.sync(pool, Some(pause), now).await;
+            Some(held_back)
+        }
+        CapDecision::Clear => {
+            recorder.sync(pool, None, now).await;
+            None
+        }
+        CapDecision::Unknown => None,
     }
 }
 
@@ -197,6 +292,9 @@ fn spawn_reaper(
                 Err(e) => {
                     tracing::warn!(error = %e, "failed to clean up orphaned document uploads")
                 }
+            }
+            if let Err(e) = job_queue::prune_enrich_run_starts(&pool).await {
+                tracing::warn!(error = %e, "failed to prune enrich run starts");
             }
             // GC taak-flow blobs orphaned when their job never got an open
             // review task (crashed worker, dismissed/expired task path).
@@ -933,6 +1031,7 @@ pub async fn run_enrich_worker(config: WorkerConfig) -> Result<()> {
     // unset) emits an info line every poll interval indefinitely. Reset once a job
     // actually runs so a later pause is surfaced again.
     let mut hourly_limit_pause_logged = false;
+    let mut pause_recorder = PauseRecorder::new(CAPPED_PROVIDER);
 
     loop {
         tokio::select! {
@@ -1011,7 +1110,7 @@ pub async fn run_enrich_worker(config: WorkerConfig) -> Result<()> {
         // Enforce the hourly run cap before claiming a job. The cap is
         // multiplied during the local night window (00:00–08:00 Europe/
         // Amsterdam) by ENRICH_NIGHT_MULTIPLIER, so bulk enrichment runs mostly
-        // overnight. Counted from the durable `jobs` table (not an in-memory
+        // overnight. Counted from the durable `enrich_run_starts` table (not an in-memory
         // counter) so the cap holds across restarts/redeploys.
         //
         // Task-flow enrich jobs (deliver=task, e.g. "Verrijk deze wet") fall
@@ -1034,29 +1133,16 @@ pub async fn run_enrich_worker(config: WorkerConfig) -> Result<()> {
         //
         // Fail-closed: a base limit of 0 (the default when ENRICH_HOURLY_LIMIT is
         // unset) holds back every claude job without even querying.
-        let base = config.enrich_hourly_limit;
         let provider = CAPPED_PROVIDER;
-        // `Some((cap, local_hour))` when claude must wait; `None` when clear.
-        // A base of 0 pauses with a sentinel hour of -1 (renders as window=day).
-        let pause: Option<(u32, i32)> = if base == 0 {
-            Some((0, -1))
-        } else {
-            match job_queue::count_enrich_jobs_started_this_hour(&pool, provider).await {
-                Ok((ran_this_hour, local_hour)) => {
-                    let cap = hourly_cap(base, config.enrich_night_multiplier, local_hour);
-                    if ran_this_hour >= i64::from(cap) {
-                        Some((cap, local_hour))
-                    } else {
-                        None
-                    }
-                }
-                Err(e) => {
-                    tracing::warn!(error = %e, "failed to check hourly enrich limit, proceeding");
-                    None
-                }
-            }
+        let limit = HourlyLimit {
+            base: config.enrich_hourly_limit,
+            night_multiplier: config.enrich_night_multiplier,
+            default_provider: enrich_config.provider.name(),
+            // This loop runs a job inline and only then polls again.
+            no_budget_expiry: no_budget_expiry(config.job_timeout, config.max_poll_interval),
         };
-        if let Some((cap, local_hour)) = pause {
+        let pause = hold_back_on_hourly_limit(&pool, limit, &mut pause_recorder).await;
+        if let Some(HeldBack { cap, local_hour }) = pause {
             let window = if is_night_hour(local_hour) {
                 "night"
             } else {
@@ -3945,6 +4031,25 @@ mod tests {
         stop.cancel();
         let never = std::future::pending::<u8>();
         assert_eq!(super::unless_stopped(never, &stop).await, None);
+    }
+
+    #[test]
+    fn no_enrich_job_is_claimed_without_its_run_start() {
+        let source = include_str!("worker.rs");
+        let production = &source[..source
+            .find("#[cfg(test)]\nmod tests {")
+            .expect("test module marker")];
+        let generic_claims: Vec<&str> = production
+            .lines()
+            .filter(|l| l.contains("job_queue::claim_job("))
+            .collect();
+        assert!(!generic_claims.is_empty(), "the other job types use it");
+        for claim in generic_claims {
+            assert!(
+                claim.contains("Some(JobType::") && !claim.contains("JobType::Enrich"),
+                "claims an enrich job, or any job, without a run start: {claim}"
+            );
+        }
     }
 
     /// Every claim starts a heartbeat that lives as long as the job. A claim

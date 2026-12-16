@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use chrono::{DateTime, Utc};
 use sqlx::postgres::types::PgInterval;
 use uuid::Uuid;
 
@@ -137,53 +138,122 @@ where
     Ok(job)
 }
 
-/// Count enrich jobs for `provider` started within the current local clock-hour
-/// bucket (Europe/Amsterdam), and return that bucket's local hour-of-day
-/// (`0..=23`) so the caller can pick the day vs night cap.
+/// The enrichment runs of one provider in one clock hour.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, sqlx::FromRow)]
+pub struct HourlyRuns {
+    pub ran_this_hour: i64,
+    /// Hour of day in Europe/Amsterdam (`0..=23`).
+    pub local_hour: i32,
+    pub hour_ends_at: DateTime<Utc>,
+}
+
+/// [`count_enrich_runs_in_hour`] for the current clock hour.
+///
+/// # Errors
+///
+/// Returns an error when the query fails.
+pub async fn count_enrich_jobs_started_this_hour<'e, E>(
+    executor: E,
+    provider: &str,
+    default_provider: &str,
+) -> Result<HourlyRuns>
+where
+    E: sqlx::PgExecutor<'e>,
+{
+    count_enrich_runs_in_hour(executor, provider, default_provider, None).await
+}
+
+/// Count the jobs that started an enrichment run on `provider` in the clock
+/// hour of `at`, or of the database's `now()` when `at` is `None`.
 ///
 /// Used to enforce a per-provider hourly run cap (see `ENRICH_HOURLY_LIMIT` +
 /// `ENRICH_NIGHT_MULTIPLIER`), which protects a personal Claude subscription
-/// token from running the whole corpus in one go. Reads the durable `jobs` table
-/// so the cap holds across worker restarts/redeploys.
+/// token from running the whole corpus in one go.
 ///
-/// Timezone is resolved by Postgres (`AT TIME ZONE 'Europe/Amsterdam'`), which is
-/// DST-correct; no chrono-tz needed. Served by the existing partial index
-/// `0022_enrich_daily_count_index` on `((payload->>'provider'), started_at)`:
-/// the hour bound lives in the `WHERE` clause, so the scan is bounded to the
-/// current hour bucket (a `COUNT(*) FILTER (...)` would not push into the index).
+/// The count is the union of `enrich_run_starts` and the jobs whose last
+/// start is in this hour, so during a rolling deploy, with workers that claim
+/// without writing a run start, it is never lower than it was. The `jobs`
+/// half can count a job for the provider its payload names now while it ran
+/// on another; that errs on the side of the cap. It can go, with the index of
+/// migration 0022, once every worker writes run starts. A payload without a
+/// provider counts for `default_provider`, the worker's `LLM_PROVIDER`.
 ///
-/// Counts every job that actually ran this hour, in ANY status; only never-run
-/// `pending` jobs (`started_at IS NULL`) are excluded. Relies on every enqueue
-/// path setting `payload.provider`.
+/// The hour bounds are truncated in UTC: Europe/Amsterdam is a whole number
+/// of hours from UTC, and UTC stays exact in the night the clock goes back.
 ///
 /// Not transactional with the caller's claim: with N concurrent workers the cap
 /// may be exceeded by up to N near the hour boundary. That's acceptable for a
 /// spend guard.
-pub async fn count_enrich_jobs_started_this_hour<'e, E>(
+///
+/// # Errors
+///
+/// Returns an error when the query fails.
+pub async fn count_enrich_runs_in_hour<'e, E>(
     executor: E,
     provider: &str,
-) -> Result<(i64, i32)>
+    default_provider: &str,
+    at: Option<DateTime<Utc>>,
+) -> Result<HourlyRuns>
 where
     E: sqlx::PgExecutor<'e>,
 {
-    let row = sqlx::query_as::<_, (i64, i32)>(
+    // Two branches on `jobs`, because one COALESCE over both would not use
+    // the index of 0022 on ((payload->>'provider'), started_at).
+    let runs = sqlx::query_as::<_, HourlyRuns>(
         r#"
+        WITH hour AS (
+            SELECT date_trunc('hour', COALESCE($2, now()) AT TIME ZONE 'UTC')
+                       AT TIME ZONE 'UTC' AS starts_at,
+                   COALESCE($2, now()) AS at
+        )
         SELECT
-            COUNT(*) AS ran_this_hour,
-            EXTRACT(HOUR FROM now() AT TIME ZONE 'Europe/Amsterdam')::int AS local_hour
-        FROM jobs
-        WHERE job_type = 'enrich'
-          AND started_at IS NOT NULL
-          AND payload->>'provider' = $1
-          AND started_at >= date_trunc('hour', now() AT TIME ZONE 'Europe/Amsterdam')
-                            AT TIME ZONE 'Europe/Amsterdam'
+            (SELECT COUNT(*) FROM (
+                SELECT job_id FROM enrich_run_starts
+                 WHERE provider = $1
+                   AND started_at >= hour.starts_at
+                   AND started_at < hour.starts_at + interval '1 hour'
+                UNION
+                SELECT id FROM jobs
+                 WHERE job_type = 'enrich' AND started_at IS NOT NULL
+                   AND payload->>'provider' = $1
+                   AND started_at >= hour.starts_at
+                   AND started_at < hour.starts_at + interval '1 hour'
+                UNION
+                SELECT id FROM jobs
+                 WHERE job_type = 'enrich' AND started_at IS NOT NULL
+                   AND payload->>'provider' IS NULL AND $1 = $3
+                   AND started_at >= hour.starts_at
+                   AND started_at < hour.starts_at + interval '1 hour'
+            ) ran) AS ran_this_hour,
+            EXTRACT(HOUR FROM hour.at AT TIME ZONE 'Europe/Amsterdam')::int AS local_hour,
+            hour.starts_at + interval '1 hour' AS hour_ends_at
+        FROM hour
         "#,
     )
     .bind(provider)
+    .bind(at)
+    .bind(default_provider)
     .fetch_one(executor)
     .await?;
 
-    Ok(row)
+    Ok(runs)
+}
+
+const RUN_START_RETENTION_DAYS: i32 = 2;
+
+/// Delete the run starts no count reads anymore. Returns how many went.
+///
+/// # Errors
+///
+/// Returns an error when the statement fails.
+pub async fn prune_enrich_run_starts(pool: &sqlx::PgPool) -> Result<u64> {
+    let pruned = sqlx::query(
+        "DELETE FROM enrich_run_starts WHERE started_at < now() - make_interval(days => $1)",
+    )
+    .bind(RUN_START_RETENTION_DAYS)
+    .execute(pool)
+    .await?;
+    Ok(pruned.rows_affected())
 }
 
 /// Claim the highest-priority pending job using FOR UPDATE SKIP LOCKED.
@@ -193,6 +263,9 @@ where
 ///
 /// Clears the progress of an earlier attempt, which describes work this
 /// attempt has yet to do.
+///
+/// Not for enrich jobs outside tests: [`claim_enrich_job`] also writes the
+/// run start the hourly cap counts.
 #[tracing::instrument(skip(executor))]
 pub async fn claim_job<'e, E>(executor: E, job_type: Option<JobType>) -> Result<Option<Job>>
 where
@@ -236,6 +309,9 @@ where
 /// worker: once the claude runs of this hour are used up, jobs for another
 /// provider still get claimed. With `skip_provider` `None` it claims any enrich
 /// job.
+///
+/// The same statement writes the start to `enrich_run_starts`, which the
+/// hourly cap counts: the provider in the payload can change afterwards.
 #[tracing::instrument(skip(executor))]
 pub async fn claim_enrich_job<'e, E>(
     executor: E,
@@ -247,20 +323,26 @@ where
 {
     let job = sqlx::query_as::<_, Job>(
         r#"
-        UPDATE jobs
-        SET status = 'processing', started_at = now(), heartbeat_at = now(), attempts = attempts + 1,
-            progress = NULL
-        WHERE id = (
-            SELECT id FROM jobs
-            WHERE status = 'pending'
-              AND job_type = 'enrich'
-              AND (scheduled_at IS NULL OR scheduled_at <= now())
-              AND ($1::text IS NULL OR COALESCE(payload->>'provider', $2) <> $1)
-            ORDER BY priority DESC, created_at ASC
-            LIMIT 1
-            FOR UPDATE SKIP LOCKED
+        WITH claimed AS (
+            UPDATE jobs
+            SET status = 'processing', started_at = now(), heartbeat_at = now(),
+                attempts = attempts + 1, progress = NULL
+            WHERE id = (
+                SELECT id FROM jobs
+                WHERE status = 'pending'
+                  AND job_type = 'enrich'
+                  AND (scheduled_at IS NULL OR scheduled_at <= now())
+                  AND ($1::text IS NULL OR COALESCE(payload->>'provider', $2) <> $1)
+                ORDER BY priority DESC, created_at ASC
+                LIMIT 1
+                FOR UPDATE SKIP LOCKED
+            )
+            RETURNING *
+        ), started AS (
+            INSERT INTO enrich_run_starts (job_id, provider, started_at)
+            SELECT id, COALESCE(payload->>'provider', $2), started_at FROM claimed
         )
-        RETURNING *
+        SELECT * FROM claimed
         "#,
     )
     .bind(skip_provider)

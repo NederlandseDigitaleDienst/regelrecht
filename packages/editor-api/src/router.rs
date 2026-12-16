@@ -526,6 +526,11 @@ fn traject_writer_routes() -> Router<AppState> {
             axum::routing::delete(traject_runs::stop),
         )
         .route(
+            // Move a pending enrichment to another provider.
+            "/api/trajects/{traject_ref}/runs/{job_id}/provider",
+            axum::routing::post(traject_runs::switch_provider),
+        )
+        .route(
             // Promote: copy a law from the central corpus into the traject's
             // repository (the same write path and authorization as save_law).
             "/api/trajects/{traject_ref}/corpus/laws/{law_id}/promote",

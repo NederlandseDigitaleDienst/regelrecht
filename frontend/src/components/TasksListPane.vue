@@ -50,7 +50,14 @@ import {
 import { groupTasks, listByAge } from '../lib/taskGroups';
 import { taskDetailRows } from '../lib/taskDetails';
 import { putBackNotice, togetherLabel, togetherRequest } from '../lib/putBack';
-import { canStop, runningStateText } from '../lib/trajectRuns';
+import {
+  canStop,
+  runningStateText,
+  switchActionText,
+  switchChoices,
+  SWITCH_FAILED_TEXT,
+  SWITCH_TOO_LATE_TEXT,
+} from '../lib/trajectRuns';
 import StopRunDialog from './StopRunDialog.vue';
 import { useTrajectRunsStore } from '../stores/trajectRuns';
 import type { TaskGroup } from '../lib/taskGroups';
@@ -91,7 +98,7 @@ interface TaskWithError extends TaskRecord {
 }
 
 const router = useRouter();
-const { tasks, running, resolveTask, requestEnrich, refresh } = useTrajectTasks(() => props.trajectRef);
+const { tasks, running, resolveTask, requestEnrich, switchRunProvider, refresh } = useTrajectTasks(() => props.trajectRef);
 const { displayName } = useCorpus();
 
 // runningTitle may pass a job without a law_id; displayName (via humanizeLawId)
@@ -344,6 +351,33 @@ function askStop(job: RunningTaskJob): void {
   stopDialog.value?.ask(props.trajectRef, job);
 }
 
+// No question first, unlike stopping: the run has not started, nothing is lost.
+const switchNotice = ref<string | null>(null);
+const switching = ref(false);
+async function switchProvider(job: RunningTaskJob, provider: string): Promise<void> {
+  if (!props.trajectRef || switching.value) return;
+  switching.value = true;
+  stopError.value = null;
+  switchNotice.value = null;
+  try {
+    // The list is refreshed by the request itself, also when it was refused.
+    const outcome = await switchRunProvider(props.trajectRef, job.job_id, provider);
+    if (!outcome.switched) {
+      // After the watcher below has seen that refresh, so it does not clear
+      // the notice it was the reason for.
+      await nextTick();
+      switchNotice.value = outcome.refusal || SWITCH_TOO_LATE_TEXT;
+    }
+  } catch {
+    stopError.value = SWITCH_FAILED_TEXT;
+  } finally {
+    switching.value = false;
+  }
+}
+watch(running, () => {
+  switchNotice.value = null;
+});
+
 function openJob(job: RunningTaskJob): void {
   if (!jobDestination(job)) return;
   if (jobContext(job) === WERKDOCUMENTEN) viewDocument(job);
@@ -354,6 +388,10 @@ function openJob(job: RunningTaskJob): void {
 <template>
   <template v-if="stopError">
     <nldd-inline-dialog variant="alert" :text="stopError"></nldd-inline-dialog>
+    <nldd-spacer size="16"></nldd-spacer>
+  </template>
+  <template v-if="switchNotice">
+    <nldd-inline-dialog data-testid="switch-notice" :text="switchNotice"></nldd-inline-dialog>
     <nldd-spacer size="16"></nldd-spacer>
   </template>
   <template v-if="!isEmpty">
@@ -487,6 +525,16 @@ function openJob(job: RunningTaskJob): void {
           ></nldd-menu-item>
         </nldd-menu>
         <nldd-menu v-else-if="stoppable(job)" :id="jobMenuId(job)">
+          <template v-if="switchChoices(job).length > 0">
+            <nldd-menu-item
+              v-for="option in switchChoices(job)"
+              :key="option.id"
+              :text="switchActionText(option)"
+              :disabled="switching || undefined"
+              @select="switchProvider(job, option.id)"
+            ></nldd-menu-item>
+            <nldd-menu-divider></nldd-menu-divider>
+          </template>
           <!-- Stopping ends the run without a proposal; a run that is already
                winding down has nothing left to stop. -->
           <nldd-menu-item

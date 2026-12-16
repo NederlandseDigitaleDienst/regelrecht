@@ -11,6 +11,7 @@ use regelrecht_pipeline::document_convert::{
 use regelrecht_pipeline::enrich_v2::request::{Overlap, Scope};
 use regelrecht_pipeline::job_queue::{self, CreateJobRequest};
 use regelrecht_pipeline::models::JobType;
+use regelrecht_pipeline::provider_pause::{Pause, WaitReason, record_pause};
 use regelrecht_pipeline::run_activity::{RunActivity, RunStep};
 use regelrecht_pipeline::tasks::{self, BlobKind, NewTask, TaskStatus, TaskType};
 use regelrecht_pipeline::test_utils::TestDb;
@@ -2399,4 +2400,53 @@ async fn a_kept_proposal_goes_to_the_next_window_and_ends_when_its_entry_is_deli
         .await
         .unwrap();
     assert!(kept.is_empty(), "{kept:?}");
+}
+
+#[tokio::test]
+async fn a_running_task_job_on_a_paused_provider_says_what_it_waits_for() {
+    let db = TestDb::new().await;
+    let (account_id, traject_id) = seed_account_and_traject(&db).await;
+    job_queue::create_job(
+        &db.pool,
+        CreateJobRequest::new(JobType::Enrich, "test_wet")
+            .with_traject_ref("testtraject-abcd1234")
+            .with_payload(json!({
+                "law_id": "test_wet",
+                "yaml_path": "laws/test_wet/law.yaml",
+                "provider": "claude",
+                "requested_by": account_id,
+                "deliver": "task",
+                "traject_id": traject_id,
+                "traject_ref": "testtraject-abcd1234"
+            })),
+    )
+    .await
+    .unwrap();
+
+    let running = tasks::list_running_task_jobs_for_account(&db.pool, account_id)
+        .await
+        .unwrap();
+    assert_eq!(running[0].provider.as_deref(), Some("claude"));
+    assert_eq!(running[0].waiting, None);
+
+    let until = chrono::Utc::now() + chrono::Duration::minutes(30);
+    record_pause(&db.pool, "claude", Pause::HourlyCap { cap: 1, until })
+        .await
+        .unwrap();
+    let running = tasks::list_running_task_jobs_for_account(&db.pool, account_id)
+        .await
+        .unwrap();
+    let wait = running[0].waiting.as_ref().expect("claude is paused");
+    assert_eq!(wait.reason, WaitReason::HourlyLimit);
+    assert_eq!(wait.alternatives, ["opencode"]);
+
+    // Claimed all the same (a worker with room): it no longer waits.
+    job_queue::claim_enrich_job(&db.pool, None, "claude")
+        .await
+        .unwrap()
+        .expect("the pending enrichment");
+    let running = tasks::list_running_task_jobs_for_account(&db.pool, account_id)
+        .await
+        .unwrap();
+    assert_eq!(running[0].waiting, None);
 }

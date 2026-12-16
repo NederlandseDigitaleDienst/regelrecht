@@ -13,6 +13,7 @@ use uuid::Uuid;
 
 use crate::error::Result;
 use crate::models::{JobStatus, JobType};
+use crate::provider_pause::{CurrentPauses, RunWait};
 use crate::run_activity::RunActivity;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, sqlx::Type)]
@@ -152,6 +153,11 @@ pub struct RunningTaskJob {
     /// tell which articles are busy, since runs on different articles of one
     /// law go side by side.
     pub articles: Option<Vec<String>>,
+    /// The LLM provider an enrichment was requested with.
+    pub provider: Option<String>,
+    /// Set for a pending enrichment whose provider is held back.
+    #[sqlx(skip)]
+    pub waiting: Option<RunWait>,
 }
 
 /// Lopende (pending/processing) taak-flow-jobs van een account, nieuwste
@@ -162,7 +168,7 @@ pub async fn list_running_task_jobs_for_account(
     pool: &PgPool,
     account_id: Uuid,
 ) -> Result<Vec<RunningTaskJob>> {
-    let jobs = sqlx::query_as::<_, RunningTaskJob>(
+    let mut jobs = sqlx::query_as::<_, RunningTaskJob>(
         "SELECT id AS job_id, job_type, law_id, traject_ref, \
                 COALESCE(payload->>'target_path', payload->>'filename') AS target_path, \
                 status, created_at, attempts, max_attempts, \
@@ -172,7 +178,8 @@ pub async fn list_running_task_jobs_for_account(
                       AND payload->'request'->'scope'->>'kind' = 'articles' \
                      THEN ARRAY(SELECT jsonb_array_elements_text( \
                               payload->'request'->'scope'->'articles')) \
-                END AS articles \
+                END AS articles, \
+                CASE WHEN job_type = 'enrich' THEN payload->>'provider' END AS provider \
          FROM jobs \
          WHERE job_type IN ('enrich', 'document_convert', 'law_convert', 'traject_harvest') \
            AND status IN ('pending', 'processing') \
@@ -183,6 +190,12 @@ pub async fn list_running_task_jobs_for_account(
     .bind(account_id.to_string())
     .fetch_all(pool)
     .await?;
+    if jobs.iter().any(|job| job.status == JobStatus::Pending) {
+        let pauses = CurrentPauses::load_or_none(pool).await;
+        for job in &mut jobs {
+            job.waiting = pauses.wait_of(job.job_type, job.status, job.provider.as_deref());
+        }
+    }
     Ok(jobs)
 }
 

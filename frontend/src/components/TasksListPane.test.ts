@@ -864,6 +864,128 @@ describe('TasksListPane', () => {
     expect(wrapper.get('nldd-inline-dialog').attributes('text')).toBe('Stoppen is mislukt. Probeer het opnieuw.');
   });
 
+  // --- An enrichment that waits for a held-back provider ---
+
+  const waitingJob = {
+    job_id: 'j1',
+    job_type: 'enrich',
+    law_id: 'test_wet',
+    status: 'pending',
+    waiting: { reason: 'hourly_limit', provider: 'claude', until: '2026-12-15T14:00:00Z', alternatives: ['opencode'] },
+  };
+
+  it('says what a waiting enrichment waits for, and offers the provider that is free', async () => {
+    const wrapper = await mountPane([], [waitingJob], { categorie: 'wachten' });
+    expect(wrapper.get('nldd-list-item nldd-text-cell').attributes('supporting-text')).toMatch(
+      /^Wacht op de uurlimiet van Claude, kan om \d{2}:00 starten$/,
+    );
+    expect(itemLabels(wrapper)).toEqual(['Nu verrijken met VLAM', 'Stop verrijking']);
+  });
+
+  it('offers no other provider on an enrichment that just waits its turn', async () => {
+    const wrapper = await mountPane([], [{ ...waitingJob, waiting: null }], { categorie: 'wachten' });
+    expect(itemLabels(wrapper)).toEqual(['Stop verrijking']);
+  });
+
+  it('offers no other provider when none is free', async () => {
+    const job = { ...waitingJob, waiting: { ...waitingJob.waiting, alternatives: [] } };
+    const wrapper = await mountPane([], [job], { categorie: 'wachten' });
+    expect(itemLabels(wrapper)).toEqual(['Stop verrijking']);
+  });
+
+  it('moves a waiting enrichment to the free provider, and shows the list as it is then', async () => {
+    const wrapper = await mountPane([], [waitingJob], { categorie: 'wachten' });
+    apiFetch.mockResolvedValue({
+      status: 200,
+      json: async () => ({ provider: 'opencode', tasks: [], running: [{ ...waitingJob, waiting: null }] }),
+    });
+    await selectItem(wrapper, 'Nu verrijken met VLAM');
+    await flushPromises();
+    expect(apiFetch).toHaveBeenCalledWith('/api/trajects/traject-abcd1234/runs/j1/provider', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ provider: 'opencode' }),
+      allowStatuses: [409],
+    });
+    expect(wrapper.get('nldd-list-item nldd-text-cell').attributes('supporting-text')).toBe('In de wachtrij');
+    expect(itemLabels(wrapper)).toEqual(['Stop verrijking']);
+    expect(wrapper.find('nldd-inline-dialog').exists()).toBe(false);
+  });
+
+  it('says so when the enrichment already started or stopped, and refreshes', async () => {
+    const wrapper = await mountPane([], [waitingJob], { categorie: 'wachten' });
+    const started = { ...waitingJob, status: 'processing', waiting: null };
+    apiFetch.mockImplementation(async (url: string) =>
+      url.endsWith('/provider')
+        ? { status: 409, ok: false, json: async () => ({}) }
+        : { status: 200, json: async () => ({ tasks: [], running: [started] }) },
+    );
+    await selectItem(wrapper, 'Nu verrijken met VLAM');
+    await flushPromises();
+    expect(wrapper.get('[data-testid="switch-notice"]').attributes('text')).toBe(
+      'Deze verrijking is al gestart of gestopt.',
+    );
+    expect(itemLabels(wrapper)).toEqual(['Stop verrijking']);
+  });
+
+  function refusal(text: string) {
+    return {
+      status: 409,
+      ok: false,
+      headers: { get: () => 'text/plain; charset=utf-8' },
+      text: async () => text,
+    };
+  }
+
+  it('gives the reason the server gives for a refusal, until the next refresh', async () => {
+    const wrapper = await mountPane([], [waitingJob], { categorie: 'wachten' });
+    const list = { status: 200, json: async () => ({ tasks: [], running: [waitingJob] }) };
+    apiFetch.mockImplementation(async (url: string) =>
+      url.endsWith('/provider') ? refusal('Dit taalmodel wacht nu zelf op zijn uurlimiet.') : list,
+    );
+    await selectItem(wrapper, 'Nu verrijken met VLAM');
+    await flushPromises();
+    expect(wrapper.get('[data-testid="switch-notice"]').attributes('text')).toBe(
+      'Dit taalmodel wacht nu zelf op zijn uurlimiet.',
+    );
+
+    await (await import('../composables/useTasks')).useTaskActions().refresh();
+    await flushPromises();
+    expect(wrapper.find('[data-testid="switch-notice"]').exists()).toBe(false);
+  });
+
+  it('sends one request when the action is selected twice in a row', async () => {
+    const wrapper = await mountPane([], [waitingJob], { categorie: 'wachten' });
+    apiFetch.mockClear();
+    let answer: (res: unknown) => void = () => {};
+    apiFetch.mockImplementation((url: string) =>
+      url.endsWith('/provider')
+        ? new Promise((resolve) => { answer = resolve; })
+        : Promise.resolve({ status: 200, json: async () => ({ tasks: [], running: [waitingJob] }) }),
+    );
+    await selectItem(wrapper, 'Nu verrijken met VLAM');
+    await selectItem(wrapper, 'Nu verrijken met VLAM');
+    const sent = () => apiFetch.mock.calls.filter(([url]) => String(url).endsWith('/provider')).length;
+    expect(sent()).toBe(1);
+    const item = () => menuOf(wrapper).findAll('nldd-menu-item').find((i) => i.attributes('text') === 'Nu verrijken met VLAM');
+    expect(item()?.attributes('disabled')).toBeDefined();
+
+    answer({ status: 200, json: async () => ({ provider: 'opencode' }) });
+    await flushPromises();
+    expect(item()?.attributes('disabled')).toBeUndefined();
+    expect(sent()).toBe(1);
+  });
+
+  it('says so when moving to another provider fails', async () => {
+    const wrapper = await mountPane([], [waitingJob], { categorie: 'wachten' });
+    apiFetch.mockRejectedValue(new Error('403'));
+    await selectItem(wrapper, 'Nu verrijken met VLAM');
+    await flushPromises();
+    expect(wrapper.get('nldd-inline-dialog').attributes('text')).toBe(
+      'Wisselen van taalmodel is mislukt. Probeer het opnieuw.',
+    );
+  });
+
   // A run asked to stop says so, and has nothing left to stop.
   it('shows a run that is winding down, without a second stop', async () => {
     const job = {

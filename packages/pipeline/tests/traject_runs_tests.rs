@@ -9,11 +9,13 @@ use uuid::Uuid;
 use regelrecht_pipeline::enrich_v2::request::{Overlap, Scope};
 use regelrecht_pipeline::job_queue::{self, CreateJobRequest};
 use regelrecht_pipeline::models::{JobStatus, JobType};
+use regelrecht_pipeline::provider_pause::{Pause, WaitReason, record_pause};
 use regelrecht_pipeline::run_activity::{RunActivity, RunStep};
 use regelrecht_pipeline::tasks::{self, NewTask, TaskType};
 use regelrecht_pipeline::test_utils::TestDb;
 use regelrecht_pipeline::traject_runs::{
-    LawFilter, StopOutcome, StopScope, list_traject_runs, stop_traject_run,
+    LawFilter, StopOutcome, StopScope, SwitchOutcome, list_traject_runs, stop_traject_run,
+    switch_run_provider,
 };
 
 const TRAJECT_REF: &str = "zorgtoeslag-abcd1234";
@@ -779,4 +781,295 @@ async fn ending_a_stopped_run_the_reaper_ended_first_still_drops_its_input() {
         .await
         .unwrap();
     assert_eq!(blob_count(&db, job_id).await, 0);
+}
+
+// --- Waiting on a held-back provider, and moving to another ---
+
+async fn provider_of(db: &TestDb, job_id: Uuid) -> Option<String> {
+    let job = job_queue::get_job(&db.pool, job_id).await.unwrap();
+    job.payload?.get("provider")?.as_str().map(str::to_owned)
+}
+
+#[tokio::test]
+async fn a_pending_enrichment_on_a_paused_provider_says_what_it_waits_for() {
+    let db = TestDb::new().await;
+    let viewer = seed_account(&db, "sub-alice", "Alice").await;
+    let job = create_task_enrich(&db).await;
+
+    let runs = list_traject_runs(&db.pool, traject_id(), viewer, None)
+        .await
+        .unwrap();
+    assert_eq!(runs[0].waiting, None);
+
+    // On a whole second, so it reads back from the database as written.
+    let until = chrono::DateTime::from_timestamp(chrono::Utc::now().timestamp() + 1800, 0).unwrap();
+    record_pause(&db.pool, "claude", Pause::HourlyCap { cap: 2, until })
+        .await
+        .unwrap();
+    let runs = list_traject_runs(&db.pool, traject_id(), viewer, None)
+        .await
+        .unwrap();
+    let wait = runs[0].waiting.as_ref().expect("claude is paused");
+    assert_eq!(wait.reason, WaitReason::HourlyLimit);
+    assert_eq!(wait.provider, "claude");
+    assert_eq!(wait.until, Some(until));
+    assert_eq!(wait.alternatives, ["opencode"]);
+
+    switch_run_provider(&db.pool, traject_id(), job, "opencode")
+        .await
+        .unwrap();
+    let runs = list_traject_runs(&db.pool, traject_id(), viewer, None)
+        .await
+        .unwrap();
+    assert_eq!(runs[0].provider.as_deref(), Some("opencode"));
+    assert_eq!(runs[0].waiting, None);
+}
+
+#[tokio::test]
+async fn switching_a_pending_enrichment_keeps_the_job_and_lets_it_be_claimed() {
+    let db = TestDb::new().await;
+    let job = create_task_enrich(&db).await;
+    let before = job_queue::get_job(&db.pool, job).await.unwrap();
+    assert!(
+        job_queue::claim_enrich_job(&db.pool, Some("claude"), "claude")
+            .await
+            .unwrap()
+            .is_none()
+    );
+
+    let outcome = switch_run_provider(&db.pool, traject_id(), job, "opencode")
+        .await
+        .unwrap();
+
+    assert_eq!(outcome, SwitchOutcome::Switched);
+    let after = job_queue::get_job(&db.pool, job).await.unwrap();
+    assert_eq!(after.status, JobStatus::Pending);
+    assert_eq!(after.priority, before.priority);
+    assert_eq!(after.created_at, before.created_at);
+    let mut expected = task_enrich_payload();
+    expected["provider"] = json!("opencode");
+    assert_eq!(after.payload, Some(expected));
+    let claimed = job_queue::claim_enrich_job(&db.pool, Some("claude"), "claude")
+        .await
+        .unwrap()
+        .expect("the switched job");
+    assert_eq!(claimed.id, job);
+}
+
+#[tokio::test]
+async fn switching_an_enrichment_that_is_no_longer_pending_changes_nothing() {
+    let db = TestDb::new().await;
+    let job = create_task_enrich(&db).await;
+
+    for status in ["processing", "completed", "failed", "cancelled"] {
+        set_state(&db, job, status, None, None).await;
+        let outcome = switch_run_provider(&db.pool, traject_id(), job, "opencode")
+            .await
+            .unwrap();
+        assert_eq!(outcome, SwitchOutcome::NotPending, "{status}");
+        assert_eq!(provider_of(&db, job).await.as_deref(), Some("claude"));
+    }
+}
+
+#[tokio::test]
+async fn a_switch_does_not_reach_another_trajects_or_a_corpus_run() {
+    let db = TestDb::new().await;
+    let other_traject = Uuid::parse_str("ffff0000-0000-4000-8000-000000000000").unwrap();
+    let in_traject = create_task_enrich(&db).await;
+    // A corpus-wide enrichment: no traject, not delivered as a task.
+    let corpus = create_run(
+        &db,
+        JobType::Enrich,
+        "wet_op_de_huurtoeslag",
+        None,
+        json!({ "provider": "claude" }),
+    )
+    .await;
+
+    let outcome = switch_run_provider(&db.pool, other_traject, in_traject, "opencode")
+        .await
+        .unwrap();
+    assert_eq!(outcome, SwitchOutcome::NotPending);
+    let outcome = switch_run_provider(&db.pool, traject_id(), corpus, "opencode")
+        .await
+        .unwrap();
+    assert_eq!(outcome, SwitchOutcome::NotPending);
+
+    for job in [in_traject, corpus] {
+        assert_eq!(provider_of(&db, job).await.as_deref(), Some("claude"));
+    }
+}
+
+#[tokio::test]
+async fn a_switch_onto_a_provider_that_already_enriches_the_law_changes_nothing() {
+    let db = TestDb::new().await;
+    let job = create_task_enrich(&db).await;
+    // The queue's own guard: idx_unique_active_enrich_job.
+    let mut payload = task_enrich_payload();
+    payload["provider"] = json!("opencode");
+    create_run(
+        &db,
+        JobType::Enrich,
+        "wet_op_de_zorgtoeslag",
+        Some(TRAJECT_REF),
+        payload,
+    )
+    .await;
+
+    let outcome = switch_run_provider(&db.pool, traject_id(), job, "opencode")
+        .await
+        .unwrap();
+
+    assert_eq!(outcome, SwitchOutcome::ProviderTaken);
+    assert_eq!(provider_of(&db, job).await.as_deref(), Some("claude"));
+}
+
+#[tokio::test]
+async fn a_switch_onto_a_provider_that_is_held_back_itself_changes_nothing() {
+    let db = TestDb::new().await;
+    let job = create_task_enrich(&db).await;
+    let without_budget = Pause::NoBudget {
+        expires_in: std::time::Duration::from_secs(600),
+    };
+    record_pause(&db.pool, "opencode", without_budget)
+        .await
+        .unwrap();
+
+    let outcome = switch_run_provider(&db.pool, traject_id(), job, "opencode")
+        .await
+        .unwrap();
+
+    assert_eq!(outcome, SwitchOutcome::ProviderPaused(WaitReason::NoBudget));
+    assert_eq!(provider_of(&db, job).await.as_deref(), Some("claude"));
+}
+
+#[tokio::test]
+async fn switching_a_run_that_waits_for_a_retry_frees_no_run_on_its_old_provider() {
+    let db = TestDb::new().await;
+    let job = create_task_enrich(&db).await;
+    job_queue::claim_enrich_job(&db.pool, None, "claude")
+        .await
+        .unwrap()
+        .expect("the pending enrichment");
+    let failed = job_queue::fail_job(&db.pool, job, None).await.unwrap();
+    assert_eq!((failed.status, failed.attempts), (JobStatus::Pending, 1));
+    let claude_runs = || async {
+        job_queue::count_enrich_jobs_started_this_hour(&db.pool, "claude", "claude")
+            .await
+            .unwrap()
+            .ran_this_hour
+    };
+    assert_eq!(claude_runs().await, 1);
+
+    let outcome = switch_run_provider(&db.pool, traject_id(), job, "opencode")
+        .await
+        .unwrap();
+
+    assert_eq!(outcome, SwitchOutcome::Switched);
+    assert_eq!(claude_runs().await, 1);
+}
+
+#[tokio::test]
+async fn the_runs_are_listed_when_the_pauses_cannot_be_read() {
+    let db = TestDb::new().await;
+    let viewer = seed_account(&db, "sub-alice", "Alice").await;
+    create_task_enrich(&db).await;
+    sqlx::query("ALTER TABLE enrich_provider_pauses RENAME TO moved_away")
+        .execute(&db.pool)
+        .await
+        .unwrap();
+
+    let runs = list_traject_runs(&db.pool, traject_id(), viewer, None)
+        .await
+        .unwrap();
+
+    assert_eq!(runs.len(), 1);
+    assert_eq!(runs[0].waiting, None);
+}
+
+#[tokio::test]
+async fn a_switch_does_not_reach_an_enrichment_of_the_traject_that_is_not_a_task() {
+    let db = TestDb::new().await;
+    let mut payload = task_enrich_payload();
+    payload.as_object_mut().unwrap().remove("deliver");
+    let job = create_run(
+        &db,
+        JobType::Enrich,
+        "wet_op_de_zorgtoeslag",
+        Some(TRAJECT_REF),
+        payload,
+    )
+    .await;
+
+    let outcome = switch_run_provider(&db.pool, traject_id(), job, "opencode")
+        .await
+        .unwrap();
+
+    assert_eq!(outcome, SwitchOutcome::NotPending);
+    assert_eq!(provider_of(&db, job).await.as_deref(), Some("claude"));
+}
+
+#[tokio::test]
+async fn a_pending_run_names_the_provider_of_its_next_attempt_over_its_last_result() {
+    let db = TestDb::new().await;
+    let viewer = seed_account(&db, "sub-alice", "Alice").await;
+    let job = create_task_enrich(&db).await;
+    // An attempt on opencode failed; the request has since been moved to claude.
+    set_state(
+        &db,
+        job,
+        "pending",
+        Some(json!({ "error": "no valid YAML", "provider": "opencode" })),
+        None,
+    )
+    .await;
+    let until = chrono::Utc::now() + chrono::Duration::minutes(30);
+    record_pause(&db.pool, "claude", Pause::HourlyCap { cap: 2, until })
+        .await
+        .unwrap();
+
+    let runs = list_traject_runs(&db.pool, traject_id(), viewer, None)
+        .await
+        .unwrap();
+
+    assert_eq!(runs[0].provider.as_deref(), Some("claude"));
+    let wait = runs[0].waiting.as_ref().expect("claude is paused");
+    assert_eq!(wait.provider, "claude");
+
+    set_state(
+        &db,
+        job,
+        "completed",
+        Some(json!({ "provider": "opencode" })),
+        None,
+    )
+    .await;
+    let runs = list_traject_runs(&db.pool, traject_id(), viewer, None)
+        .await
+        .unwrap();
+    assert_eq!(runs[0].provider.as_deref(), Some("opencode"));
+}
+
+#[tokio::test]
+async fn a_database_error_other_than_a_unique_violation_is_not_read_as_a_taken_provider() {
+    let db = TestDb::new().await;
+    let job = create_task_enrich(&db).await;
+    sqlx::query(
+        "CREATE FUNCTION refuse_job_update() RETURNS trigger LANGUAGE plpgsql AS \
+         $$ BEGIN RAISE EXCEPTION 'refused by test'; END $$",
+    )
+    .execute(&db.pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "CREATE TRIGGER refuse_job_update BEFORE UPDATE ON jobs \
+         FOR EACH ROW EXECUTE FUNCTION refuse_job_update()",
+    )
+    .execute(&db.pool)
+    .await
+    .unwrap();
+
+    let outcome = switch_run_provider(&db.pool, traject_id(), job, "opencode").await;
+
+    assert!(outcome.is_err(), "expected an error, got {outcome:?}");
 }

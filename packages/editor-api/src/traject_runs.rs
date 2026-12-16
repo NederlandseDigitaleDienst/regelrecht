@@ -8,11 +8,15 @@ use axum::http::StatusCode;
 use axum::{Extension, Json};
 use serde::{Deserialize, Serialize};
 
-use regelrecht_pipeline::traject_runs::{self, LawFilter, StopOutcome, StopScope, TrajectRun};
+use regelrecht_pipeline::provider_pause::WaitReason;
+use regelrecht_pipeline::traject_runs::{
+    self, LawFilter, StopOutcome, StopScope, SwitchOutcome, TrajectRun,
+};
 
 use crate::accounts::AccountRecord;
 use crate::error::{ErrorCode, HandlerError};
 use crate::state::AppState;
+use crate::task_requests::known_provider;
 use crate::trajects::{require_membership, resolve_traject_ref};
 
 #[derive(Serialize)]
@@ -135,6 +139,76 @@ pub(crate) async fn stop_run(
         "run stop requested"
     );
     Ok(outcome)
+}
+
+#[derive(Deserialize)]
+pub struct SwitchProviderRequest {
+    pub provider: String,
+}
+
+#[derive(Serialize)]
+pub struct SwitchProviderResponse {
+    pub provider: String,
+}
+
+const NO_LONGER_PENDING: &str = "Deze verrijking is al gestart of gestopt.";
+const PROVIDER_AT_ITS_LIMIT: &str = "Dit taalmodel wacht nu zelf op zijn uurlimiet.";
+const PROVIDER_WITHOUT_BUDGET: &str = "Dit taalmodel verrijkt hier nu niet.";
+const PROVIDER_TAKEN: &str = "Er loopt al een verrijking van dit regelwerk met dit taalmodel.";
+
+/// POST /api/trajects/{traject_ref}/runs/{job_id}/provider
+///
+/// Move a pending enrichment of the traject to another provider. Any member
+/// may move any member's run, as with [`stop`].
+///
+/// # Errors
+///
+/// 503 without a database, 400 for an unknown provider or a malformed traject
+/// ref, 404 for an unknown traject, 403 for a non-member, 500 when a
+/// statement fails, and 409 with a text for the member when the run cannot be
+/// moved.
+pub async fn switch_provider(
+    State(state): State<AppState>,
+    Extension(account): Extension<AccountRecord>,
+    Path((traject_ref, job_id)): Path<(String, uuid::Uuid)>,
+    Json(request): Json<SwitchProviderRequest>,
+) -> Result<Json<SwitchProviderResponse>, HandlerError> {
+    let pool = state.pool.as_ref().ok_or_else(|| {
+        HandlerError::unavailable(ErrorCode::DatabaseUnavailable, "database not configured")
+    })?;
+    let provider = known_provider(&request.provider)?;
+    let traject_id = resolve_traject_ref(pool, &traject_ref).await?;
+    require_membership(pool, traject_id, account.id)
+        .await
+        .map_err(|status| (status, "not a member of this traject".to_string()))?;
+    let outcome = traject_runs::switch_run_provider(pool, traject_id, job_id, provider)
+        .await
+        .map_err(|e| {
+            tracing::error!(error = %e, traject_ref = %traject_ref, job_id = %job_id, "moving run to another provider failed");
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "moving the run failed".to_string(),
+            )
+        })?;
+    let refusal = match outcome {
+        SwitchOutcome::Switched => {
+            tracing::info!(
+                account_id = %account.id,
+                traject_ref = %traject_ref,
+                job_id = %job_id,
+                provider,
+                "run moved to another provider"
+            );
+            return Ok(Json(SwitchProviderResponse {
+                provider: provider.to_string(),
+            }));
+        }
+        SwitchOutcome::NotPending => NO_LONGER_PENDING,
+        SwitchOutcome::ProviderPaused(WaitReason::HourlyLimit) => PROVIDER_AT_ITS_LIMIT,
+        SwitchOutcome::ProviderPaused(WaitReason::NoBudget) => PROVIDER_WITHOUT_BUDGET,
+        SwitchOutcome::ProviderTaken => PROVIDER_TAKEN,
+    };
+    Err((StatusCode::CONFLICT, refusal.to_string()).into())
 }
 
 #[cfg(test)]

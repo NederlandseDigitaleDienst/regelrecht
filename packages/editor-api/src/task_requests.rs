@@ -317,16 +317,28 @@ pub(crate) fn default_provider<'a>(
 fn resolve_provider(requested: Option<&str>, default: &str) -> Result<String, HandlerError> {
     match requested.map(str::trim).filter(|p| !p.is_empty()) {
         None => Ok(default.to_string()),
-        Some(p) if regelrecht_pipeline::enrich::ENRICH_PROVIDERS.contains(&p) => Ok(p.to_string()),
-        Some(p) => Err((
-            StatusCode::BAD_REQUEST,
-            format!(
-                "Onbekende provider '{p}'; kies uit: {}.",
-                regelrecht_pipeline::enrich::ENRICH_PROVIDERS.join(", ")
-            ),
-        )
-            .into()),
+        Some(p) => known_provider(p).map(str::to_string),
     }
+}
+
+/// `name`, trimmed, when the pipeline knows it as a provider.
+///
+/// # Errors
+///
+/// 400 for any other name, the empty one included.
+pub(crate) fn known_provider(name: &str) -> Result<&str, HandlerError> {
+    let name = name.trim();
+    if regelrecht_pipeline::enrich::ENRICH_PROVIDERS.contains(&name) {
+        return Ok(name);
+    }
+    Err((
+        StatusCode::BAD_REQUEST,
+        format!(
+            "Onbekende provider '{name}'; kies uit: {}.",
+            regelrecht_pipeline::enrich::ENRICH_PROVIDERS.join(", ")
+        ),
+    )
+        .into())
 }
 
 /// POST /api/trajects/{traject_ref}/corpus/laws/{law_id}/enrich
@@ -895,6 +907,15 @@ mod tests {
         let default = default_provider(Some("opencode"), "claude");
         assert_eq!(resolve_provider(Some("claude"), default).unwrap(), "claude");
         assert_eq!(resolve_provider(None, default).unwrap(), "opencode");
+    }
+
+    #[test]
+    fn known_provider_takes_only_a_name_the_pipeline_knows() {
+        assert_eq!(known_provider(" opencode ").unwrap(), "opencode");
+        for name in ["", "vlam"] {
+            let status = known_provider(name).unwrap_err().status;
+            assert_eq!(status, StatusCode::BAD_REQUEST);
+        }
     }
 
     #[test]

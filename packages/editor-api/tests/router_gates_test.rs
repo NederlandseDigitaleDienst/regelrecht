@@ -343,6 +343,11 @@ const ROUTES: &[Route] = &[
     ),
     route(
         Method::POST,
+        "/api/trajects/{traject_ref}/runs/{job_id}/provider",
+        RoleAndAccount(WRITER),
+    ),
+    route(
+        Method::POST,
         "/api/trajects/{traject_ref}/corpus/laws/{law_id}/promote",
         RoleAndAccount(WRITER),
     ),
