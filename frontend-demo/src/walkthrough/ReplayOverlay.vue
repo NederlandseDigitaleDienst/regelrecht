@@ -346,7 +346,6 @@ onUnmounted(() => {
   width: fit-content;
   max-width: 60ch;
   padding: 0.4rem 0.8rem;
-  border-radius: 6px;
   background: rgb(0 0 0 / 0.78);
   /* Fixed white on the fixed black box: the primitive tokens are light-dark()
      pairs and gave black on black in dark mode. */

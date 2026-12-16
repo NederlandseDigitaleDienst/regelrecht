@@ -597,7 +597,7 @@ function exportJson() {
           <template v-if="open.populatie">
             <nldd-form-field :label="t('sim.seed')">
               <nldd-number-field size="sm" :value="params.seed" min="1" step="1" width="full" spin-buttons="none" @input="params.seed = numberFrom($event) ?? params.seed" @change="params.seed = numberFrom($event) ?? params.seed"></nldd-number-field>
-              <nldd-form-field-help-text>{{ t('sim.seed.help') }}</nldd-form-field-help-text>
+              <nldd-text slot="help-text"><p>{{ t('sim.seed.help') }}</p></nldd-text>
             </nldd-form-field>
             <nldd-container v-for="group in knobs" :key="group.key" gap="8">
               <nldd-text-cell size="sm" color="secondary" :text="group.group"></nldd-text-cell>
@@ -879,7 +879,7 @@ function exportJson() {
             <nldd-card :accessible-label="t('sim.harmonise.settings_label')">
               <nldd-container slot="header" padding="12" layout="row" gap="12" vertical-alignment="center"><nldd-title-cell size="display-5" :text="t('sim.harmonise.title')" :supporting-text="t('sim.harmonise.lead')"></nldd-title-cell></nldd-container>
               <nldd-container padding-inline="12" padding-bottom="12" gap="12">
-                <nldd-form-field :label="t('sim.harmonise.laws')">
+                <nldd-form-field group :label="t('sim.harmonise.laws')">
                   <nldd-container layout="wrap" gap="8">
                     <!-- checkbox-field, niet checkbox: die laatste is alleen
                          het vinkje en toont zijn label niet. -->
@@ -891,7 +891,7 @@ function exportJson() {
                       @change="toggleHarmonizeLaw(law.id)"
                     ></nldd-checkbox-field>
                   </nldd-container>
-                  <nldd-form-field-help-text v-if="!harmonizableLaws.length">{{ t('sim.harmonise.no_laws') }}</nldd-form-field-help-text>
+                  <nldd-text slot="help-text" v-if="!harmonizableLaws.length"><p>{{ t('sim.harmonise.no_laws') }}</p></nldd-text>
                 </nldd-form-field>
                 <nldd-container layout="wrap" gap="12">
                   <nldd-form-field :label="t('sim.harmonise.primary')">
@@ -1030,7 +1030,7 @@ function exportJson() {
                  blur), waardoor een getypt bedrag bij het starten van de run
                  terugsprong naar de standaardwaarde. -->
             <nldd-number-field :value="overrides[inspectorLaw.id]?.[def.key] ?? def.value" :step="Number.isInteger(def.value) ? '1' : '0.001'" width="full" spin-buttons="none" @input="setOverride(inspectorLaw.id, def.key, numberFrom($event))" @change="setOverride(inspectorLaw.id, def.key, numberFrom($event))"></nldd-number-field>
-            <nldd-form-field-help-text>{{ t('sim.inspector.definition_help', { article: def.article, value: def.value, hint: definitionHint(def) }) }}</nldd-form-field-help-text>
+            <nldd-text slot="help-text"><p>{{ t('sim.inspector.definition_help', { article: def.article, value: def.value, hint: definitionHint(def) }) }}</p></nldd-text>
           </nldd-form-field>
           <nldd-button v-if="overrideCount(inspectorLaw.id)" appearance="secondary" start-icon="arrow-2-counter-clockwise" :text="t('sim.inspector.reset')" @click="resetOverrides(inspectorLaw.id)"></nldd-button>
         </nldd-container>

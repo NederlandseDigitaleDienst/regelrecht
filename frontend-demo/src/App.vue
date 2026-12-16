@@ -598,7 +598,7 @@ const openCases = computed(() => state.cases.filter((c) => c.status === 'IN_REVI
           }"
           @input="onWhyInput"
         ></nldd-password-field>
-        <nldd-form-field-help-text v-if="whyStatus">{{ t(`app.why.dialog.${whyStatus}`) }}</nldd-form-field-help-text>
+        <nldd-text slot="help-text" v-if="whyStatus"><p>{{ t(`app.why.dialog.${whyStatus}`) }}</p></nldd-text>
       </nldd-form-field>
       <nldd-button slot="actions" appearance="primary" :text="t('app.why.dialog.confirm')" :disabled="!whyInput || whyBusy || undefined" @click="confirmWhyPassword"></nldd-button>
       <nldd-button slot="actions" appearance="secondary" :text="t('app.why.dialog.cancel')" @click="whyDialog?.hide?.()"></nldd-button>
