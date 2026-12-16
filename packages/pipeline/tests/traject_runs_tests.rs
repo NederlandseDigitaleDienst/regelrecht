@@ -1063,3 +1063,27 @@ async fn a_pending_run_names_the_provider_of_its_next_attempt_over_its_last_resu
         .unwrap();
     assert_eq!(runs[0].provider.as_deref(), Some("opencode"));
 }
+
+#[tokio::test]
+async fn a_database_error_other_than_a_unique_violation_is_not_read_as_a_taken_provider() {
+    let db = TestDb::new().await;
+    let job = create_task_enrich(&db).await;
+    sqlx::query(
+        "CREATE FUNCTION refuse_job_update() RETURNS trigger LANGUAGE plpgsql AS \
+         $$ BEGIN RAISE EXCEPTION 'refused by test'; END $$",
+    )
+    .execute(&db.pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "CREATE TRIGGER refuse_job_update BEFORE UPDATE ON jobs \
+         FOR EACH ROW EXECUTE FUNCTION refuse_job_update()",
+    )
+    .execute(&db.pool)
+    .await
+    .unwrap();
+
+    let outcome = switch_run_provider(&db.pool, traject_id(), job, "opencode").await;
+
+    assert!(outcome.is_err(), "expected an error, got {outcome:?}");
+}

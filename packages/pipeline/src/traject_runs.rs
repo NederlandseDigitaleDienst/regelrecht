@@ -364,7 +364,10 @@ pub async fn switch_run_provider(
     .execute(pool)
     .await;
     let outcome = match switched {
-        Ok(done) if done.rows_affected() > 0 => SwitchOutcome::Switched,
+        Ok(done) if done.rows_affected() > 0 => {
+            tracing::info!(job_id = %job_id, provider, "traject run moved to another provider");
+            SwitchOutcome::Switched
+        }
         Ok(_) => SwitchOutcome::NotPending,
         // idx_unique_active_enrich_job: the law already has an active
         // enrichment on that provider in this traject.
@@ -373,9 +376,6 @@ pub async fn switch_run_provider(
         }
         Err(e) => return Err(e.into()),
     };
-    if outcome == SwitchOutcome::Switched {
-        tracing::info!(job_id = %job_id, provider, "traject run moved to another provider");
-    }
     Ok(outcome)
 }
 
