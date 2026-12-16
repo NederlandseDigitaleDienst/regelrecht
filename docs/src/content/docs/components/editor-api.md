@@ -112,7 +112,7 @@ Reader + account for reads, Writer + account for changes. Membership is checked 
 
 Member roles are `owner` and `contributor`.
 
-`repo-access` answers `{status, repo, github_login}`, where `repo` is `owner/name`. It asks GitHub once, with the caller's linked token, for `permissions.push` on the repository. The `status` is one of:
+`repo-access` answers `{status, repo, github_login}`, where `repo` is the full repository name: owner and name, separated by a slash. It asks GitHub once, with the caller's linked token, for `permissions.push` on the repository. The `status` is one of:
 
 | Status | Meaning |
 |--------|---------|
