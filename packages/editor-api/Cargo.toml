@@ -21,6 +21,7 @@ regelrecht-auth = { path = "../auth" }
 regelrecht-shared = { path = "../shared", features = ["telemetry", "dates"] }
 regelrecht-corpus = { path = "../corpus", features = ["github", "annotation-validation"] }
 regelrecht-github = { path = "../github" }
+regelrecht-engine = { path = "../engine" }
 regelrecht-law-model = { path = "../law-model" }
 regelrecht-pipeline = { path = "../pipeline" }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "signal", "time"] }
@@ -56,6 +57,11 @@ tempfile.workspace = true
 # Paused time for the drain tests in src/health.rs.
 tokio = { workspace = true, features = ["test-util"] }
 wiremock.workspace = true
+# A repository archive, as GitHub's tarball endpoint serves it, for the corpus check.
+flate2 = "1"
+tar = "0.4"
+# Captures log lines, to show the corpus check logs no repository names.
+tracing-subscriber.workspace = true
 
 [lints]
 workspace = true

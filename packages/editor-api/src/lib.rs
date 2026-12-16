@@ -6,6 +6,7 @@
 
 pub mod accounts;
 pub mod config;
+pub mod corpus_choice;
 pub mod corpus_handlers;
 pub mod corpus_load;
 pub mod credentials;

@@ -11,6 +11,7 @@
 //! never learns about corpus types).
 
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use regelrecht_github::GithubClient;
@@ -380,6 +381,44 @@ fn yaml_files(entries: Vec<regelrecht_github::TreeEntryFile>) -> Vec<TreeFile> {
     yaml_files
 }
 
+/// `path` relative to the source root `base_path`, or `None` when it lies
+/// outside it.
+fn source_relative<'a>(path: &'a str, base_path: &str) -> Option<&'a str> {
+    if base_path.is_empty() {
+        return Some(path);
+    }
+    path.strip_prefix(base_path)?.strip_prefix('/')
+}
+
+/// The law id (the directory name) a repo-relative YAML file is indexed under
+/// for a source rooted at `base_path`, or `None` when the index does not count
+/// the file as a version of a law: it lies outside the source root, is not
+/// `.yaml`, sits less than `{layer}/{law_id}/{file}` deep, or belongs to the
+/// notes subtree.
+pub fn law_id_of_path<'a>(path: &'a str, base_path: &str) -> Option<&'a str> {
+    if !path.ends_with(".yaml") {
+        return None;
+    }
+    let rel = source_relative(path, base_path)?;
+    let parts: Vec<&str> = rel.split('/').collect();
+    if parts.len() < 3 {
+        return None;
+    }
+    // Annotations are persisted at the reserved
+    // `annotations/{law_id}/annotations.yaml` path at the repository root
+    // (RFC-018), which falls inside this source only when it has no
+    // subpath; a source with a subpath may still hold the legacy copy
+    // under it. That shape collides with the law-file convention
+    // `{layer}/{law_id}/{date}.yaml`, so without this guard the annotation
+    // file is indexed as a phantom law whose body is the annotation YAML —
+    // the law then opens to an empty editor ("Geen items"). Skip the
+    // annotations subtree entirely.
+    if parts[0] == "annotations" {
+        return None;
+    }
+    Some(parts[parts.len() - 2])
+}
+
 /// Group repo-relative YAML files by `law_id` (the directory name), keeping the
 /// best version per law (closest valid date ≤ today, else latest). `filter`,
 /// when set, restricts to those law_ids. Path format:
@@ -390,43 +429,14 @@ fn group_best_versions(
     filter: Option<&HashSet<String>>,
     today: &str,
 ) -> HashMap<String, TreeFile> {
-    let prefix = if base_path.is_empty() {
-        String::new()
-    } else {
-        format!("{}/", base_path)
-    };
     let mut best_per_law: HashMap<String, TreeFile> = HashMap::new();
 
     for file in all_paths {
         let path = &file.path;
-        let rel = if prefix.is_empty() {
-            path.as_str()
-        } else {
-            match path.strip_prefix(&prefix) {
-                Some(r) => r,
-                None => continue,
-            }
+        let Some(law_id) = law_id_of_path(path, base_path) else {
+            continue;
         };
-
-        let parts: Vec<&str> = rel.split('/').collect();
-        if parts.len() < 3 {
-            continue;
-        }
-
-        // Annotations are persisted at the reserved
-        // `annotations/{law_id}/annotations.yaml` path at the repository root
-        // (RFC-018), which falls inside this source only when it has no
-        // subpath; a source with a subpath may still hold the legacy copy
-        // under it. That shape collides with the law-file convention
-        // `{layer}/{law_id}/{date}.yaml`, so without this guard the annotation
-        // file is indexed as a phantom law whose body is the annotation YAML —
-        // the law then opens to an empty editor ("Geen items"). Skip the
-        // annotations subtree entirely.
-        if parts[0] == "annotations" {
-            continue;
-        }
-
-        let law_id = parts[parts.len() - 2];
+        let rel = source_relative(path, base_path).unwrap_or(path);
         if let Some(f) = filter
             && !f.contains(law_id)
         {
@@ -484,12 +494,50 @@ fn extract_law_links_from_tar_gz(bytes: &[u8]) -> Result<Vec<crate::implements_i
 /// Directories, non-YAML files, and non-UTF-8 bodies are skipped rather
 /// than failing the whole walk. Returns that top-level directory's name,
 /// which ends in the short sha of the commit, if the archive had an entry.
-pub fn each_yaml_in_tar_gz(
+///
+/// # Errors
+///
+/// When the archive cannot be read.
+pub fn each_yaml_in_tar_gz(bytes: &[u8], each: impl FnMut(&str, String)) -> Result<Option<String>> {
+    let limits = WalkLimits {
+        max_entry_bytes: u64::MAX,
+        max_unpacked_bytes: u64::MAX,
+        stop: None,
+    };
+    walk_yaml_in_tar_gz(bytes, &limits, |_| true, each)
+}
+
+/// Bounds on [`walk_yaml_in_tar_gz`].
+#[derive(Debug, Clone, Copy)]
+pub struct WalkLimits<'a> {
+    /// Larger files are skipped unread.
+    pub max_entry_bytes: u64,
+    /// The walk fails once it has unpacked this much, skipped files included.
+    pub max_unpacked_bytes: u64,
+    /// The walk fails at the next read once this is set.
+    pub stop: Option<&'a AtomicBool>,
+}
+
+/// [`each_yaml_in_tar_gz`] for a caller that bounds the work: only files for
+/// which `wanted` holds are read, within `limits`.
+///
+/// # Errors
+///
+/// When the archive cannot be read, it unpacks past
+/// [`WalkLimits::max_unpacked_bytes`], or [`WalkLimits::stop`] was set.
+/// Whatever `each` received before that stays received.
+pub fn walk_yaml_in_tar_gz(
     bytes: &[u8],
+    limits: &WalkLimits<'_>,
+    wanted: impl Fn(&str) -> bool,
     mut each: impl FnMut(&str, String),
 ) -> Result<Option<String>> {
     use std::io::Read;
-    let gz = flate2::read::GzDecoder::new(bytes);
+    let gz = BoundedReader {
+        inner: flate2::read::GzDecoder::new(bytes),
+        remaining: limits.max_unpacked_bytes,
+        stop: limits.stop,
+    };
     let mut archive = tar::Archive::new(gz);
     let entries = archive
         .entries()
@@ -519,10 +567,15 @@ pub fn each_yaml_in_tar_gz(
         let Some((_, rel)) = path.split_once('/') else {
             continue;
         };
-        if !(rel.ends_with(".yaml") || rel.ends_with(".yml")) {
+        if !(rel.ends_with(".yaml") || rel.ends_with(".yml"))
+            || entry.size() > limits.max_entry_bytes
+            || !wanted(rel)
+        {
             continue;
         }
         let mut content = String::new();
+        // A body that is not UTF-8 is skipped. A limit that is hit stays hit,
+        // so the next entry fails the walk.
         if entry.read_to_string(&mut content).is_err() {
             tracing::debug!(path = %rel, "archive entry is not valid UTF-8; skipping");
             continue;
@@ -530,6 +583,31 @@ pub fn each_yaml_in_tar_gz(
         each(rel, content);
     }
     Ok(top)
+}
+
+/// A reader that fails once it has read `remaining` bytes or `stop` is set,
+/// so a walk over an archive cannot unpack without end.
+struct BoundedReader<'a, R> {
+    inner: R,
+    remaining: u64,
+    stop: Option<&'a AtomicBool>,
+}
+
+impl<R: std::io::Read> std::io::Read for BoundedReader<'_, R> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        if self.stop.is_some_and(|s| s.load(Ordering::Relaxed)) {
+            return Err(std::io::Error::other("archive walk stopped"));
+        }
+        if self.remaining == 0 {
+            return Err(std::io::Error::other("archive unpacks past its limit"));
+        }
+        let cap = usize::try_from(self.remaining)
+            .unwrap_or(usize::MAX)
+            .min(buf.len());
+        let n = self.inner.read(&mut buf[..cap])?;
+        self.remaining -= n as u64;
+        Ok(n)
+    }
 }
 
 #[cfg(test)]
@@ -660,5 +738,82 @@ mod tests {
             tree_pick.ends_with("2025-01-01.yaml"),
             "tree scan picked {tree_pick}"
         );
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod walk_tests {
+    use super::{WalkLimits, walk_yaml_in_tar_gz};
+    use std::sync::atomic::AtomicBool;
+
+    fn tarball(files: &[(&str, &str)]) -> Vec<u8> {
+        let gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+        let mut tar = tar::Builder::new(gz);
+        for (path, text) in files {
+            let mut header = tar::Header::new_gnu();
+            header.set_size(text.len() as u64);
+            header.set_mode(0o644);
+            tar.append_data(&mut header, format!("top/{path}"), text.as_bytes())
+                .unwrap();
+        }
+        tar.into_inner().unwrap().finish().unwrap()
+    }
+
+    fn unlimited() -> WalkLimits<'static> {
+        WalkLimits {
+            max_entry_bytes: u64::MAX,
+            max_unpacked_bytes: u64::MAX,
+            stop: None,
+        }
+    }
+
+    fn walk(bytes: &[u8], limits: &WalkLimits<'_>) -> (Vec<String>, bool) {
+        let mut seen = Vec::new();
+        let result = walk_yaml_in_tar_gz(
+            bytes,
+            limits,
+            |p| p != "b.yaml",
+            |p, _| {
+                seen.push(p.to_string());
+            },
+        );
+        (seen, result.is_ok())
+    }
+
+    #[test]
+    fn reads_only_the_wanted_files_within_the_entry_limit() {
+        let bytes = tarball(&[("a.yaml", "a"), ("b.yaml", "b"), ("c.yaml", "ccccc")]);
+        assert_eq!(
+            walk(&bytes, &unlimited()),
+            (vec!["a.yaml".into(), "c.yaml".into()], true)
+        );
+        let limits = WalkLimits {
+            max_entry_bytes: 4,
+            ..unlimited()
+        };
+        assert_eq!(walk(&bytes, &limits), (vec!["a.yaml".into()], true));
+    }
+
+    #[test]
+    fn fails_past_the_unpacked_limit() {
+        let big = "x".repeat(10_000);
+        let bytes = tarball(&[("a.yaml", "a"), ("big.txt", &big), ("c.yaml", "c")]);
+        let limits = WalkLimits {
+            max_unpacked_bytes: 4_000,
+            ..unlimited()
+        };
+        assert_eq!(walk(&bytes, &limits), (vec!["a.yaml".into()], false));
+    }
+
+    #[test]
+    fn fails_once_stopped() {
+        let bytes = tarball(&[("a.yaml", "a")]);
+        let stop = AtomicBool::new(true);
+        let limits = WalkLimits {
+            stop: Some(&stop),
+            ..unlimited()
+        };
+        assert_eq!(walk(&bytes, &limits), (vec![], false));
     }
 }

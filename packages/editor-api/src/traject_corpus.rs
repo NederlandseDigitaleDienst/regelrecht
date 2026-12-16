@@ -2111,7 +2111,11 @@ async fn build_traject_corpus(
         }
     }
 
-    let sources: Vec<Source> = rows.iter().map(|r| r.to_source()).collect();
+    let sources: Vec<Source> = rows
+        .iter()
+        .zip(effective_priorities(&rows))
+        .map(|(r, priority)| r.to_source(priority))
+        .collect();
     let registry = CorpusRegistry::from_sources(sources.clone());
 
     // The backends and the index do not depend on each other: check the
@@ -2756,8 +2760,47 @@ struct TrajectSourceRow {
     is_writable_own: bool,
 }
 
+/// The priority each source row takes part in law resolution with (lower
+/// wins).
+///
+/// The traject's own source must win every `$id` it shares with a seed: that
+/// is where the traject's edits live, and an equal priority is a hard
+/// `SourceMap` conflict that stops the whole index from building. The rows
+/// store the priorities they were created with (own 0, seeds as the registry
+/// had them), so a seed can sit at or above the own source. Every seed is
+/// then shifted by the same amount until it sits strictly below, which keeps
+/// the seeds' order among themselves. Computed on each build, so existing
+/// trajects need no migration.
+fn effective_priorities(rows: &[TrajectSourceRow]) -> Vec<u32> {
+    let clamp = |p: i32| u32::try_from(p).unwrap_or(0);
+    let own = rows
+        .iter()
+        .filter(|r| r.is_writable_own)
+        .map(|r| clamp(r.priority))
+        .max();
+    let min_seed = rows
+        .iter()
+        .filter(|r| !r.is_writable_own)
+        .map(|r| clamp(r.priority))
+        .min();
+    let shift = match (own, min_seed) {
+        (Some(own), Some(min_seed)) if min_seed <= own => own - min_seed + 1,
+        _ => 0,
+    };
+    rows.iter()
+        .map(|r| {
+            let p = clamp(r.priority);
+            if r.is_writable_own {
+                p
+            } else {
+                p.saturating_add(shift)
+            }
+        })
+        .collect()
+}
+
 impl TrajectSourceRow {
-    fn to_source(&self) -> Source {
+    fn to_source(&self, priority: u32) -> Source {
         let source_type = match self.source_type.as_str() {
             "github" => SourceType::GitHub {
                 github: GitHubSource {
@@ -2789,7 +2832,7 @@ impl TrajectSourceRow {
             name: self.name.clone(),
             source_type,
             scopes,
-            priority: self.priority.max(0) as u32,
+            priority,
             auth_ref: self.auth_ref.clone(),
             // The writable-own's `auth_ref` derives from user-supplied repo
             // coords (create-traject request), so EVERY token lookup for it
@@ -2801,6 +2844,88 @@ impl TrajectSourceRow {
             load_all: false,
             library_only: false,
         }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod priority_tests {
+    use super::*;
+
+    fn row(id: &str, priority: i32, own: bool) -> TrajectSourceRow {
+        TrajectSourceRow {
+            source_id: id.to_string(),
+            name: id.to_string(),
+            source_type: "local".to_string(),
+            gh_owner: None,
+            gh_repo: None,
+            gh_branch: None,
+            gh_base_branch: None,
+            gh_path: None,
+            gh_ref: None,
+            local_path: None,
+            priority,
+            auth_ref: None,
+            scopes: serde_json::json!([]),
+            is_writable_own: own,
+        }
+    }
+
+    #[test]
+    fn a_seed_at_the_own_priority_is_pushed_below_it() {
+        let rows = [
+            row("own", 0, true),
+            row("mirror", 0, false),
+            row("central", 10, false),
+        ];
+        assert_eq!(effective_priorities(&rows), vec![0, 1, 11]);
+    }
+
+    #[test]
+    fn seeds_already_below_the_own_source_keep_their_priority() {
+        let rows = [row("own", 0, true), row("a", 1, false), row("b", 5, false)];
+        assert_eq!(effective_priorities(&rows), vec![0, 1, 5]);
+    }
+
+    #[test]
+    fn a_seed_ranked_above_the_own_source_is_shifted_and_the_seed_order_kept() {
+        let rows = [row("a", 0, false), row("own", 3, true), row("b", 2, false)];
+        let p = effective_priorities(&rows);
+        assert_eq!(p[1], 3);
+        assert!(p[0] > 3 && p[2] > 3, "{p:?}");
+        assert!(p[0] < p[2], "seed order must be kept: {p:?}");
+    }
+
+    #[test]
+    fn seeds_sharing_a_priority_keep_sharing_it() {
+        let rows = [row("own", 0, true), row("a", 0, false), row("b", 0, false)];
+        assert_eq!(effective_priorities(&rows), vec![0, 1, 1]);
+    }
+
+    #[test]
+    fn negative_priorities_count_as_zero() {
+        let rows = [row("own", -5, true), row("seed", -1, false)];
+        assert_eq!(effective_priorities(&rows), vec![0, 1]);
+    }
+
+    #[test]
+    fn the_own_law_wins_a_shared_id_in_the_source_map() {
+        let rows = [row("own", 0, true), row("seed", 0, false)];
+        let p = effective_priorities(&rows);
+        let mut map = SourceMap::new("2026-01-01");
+        for (r, prio) in rows.iter().zip(p) {
+            map.load_metadata_entry(
+                "wet_a",
+                "wet/wet_a/2025-01-01.yaml",
+                None,
+                &r.source_id,
+                &r.name,
+                prio,
+                None,
+            )
+            .unwrap();
+        }
+        assert_eq!(map.get_law("wet_a").unwrap().source_id, "own");
     }
 }
 

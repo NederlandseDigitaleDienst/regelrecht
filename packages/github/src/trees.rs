@@ -15,6 +15,8 @@ pub struct TreeEntryFile {
     /// GitHub always sends the blob sha; kept optional so a missing field
     /// degrades to "no content identity" rather than failing the whole parse.
     pub sha: Option<String>,
+    /// Size of the blob in bytes, as the listing reported it.
+    pub size: Option<u64>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -33,6 +35,8 @@ pub(crate) struct TreeEntry {
     entry_type: String,
     #[serde(default)]
     sha: Option<String>,
+    #[serde(default)]
+    size: Option<u64>,
 }
 
 impl GithubClient {
@@ -157,6 +161,7 @@ impl GithubClient {
             .map(|e| TreeEntryFile {
                 path: e.path,
                 sha: e.sha,
+                size: e.size,
             })
             .collect();
         Ok(Some(files))

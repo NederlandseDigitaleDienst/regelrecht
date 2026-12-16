@@ -403,6 +403,7 @@ async fn a_traject_created_while_the_corpus_loads_gets_its_sources() {
             name: "Tijdens het laden".to_string(),
             description: String::new(),
             scope: String::new(),
+            central: true,
             repo_owner: None,
             repo_name: None,
             base_branch: None,

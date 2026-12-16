@@ -298,6 +298,38 @@ impl std::fmt::Debug for LinkedAccount {
     }
 }
 
+const WRITE_LINK_EXPIRED_MSG: &str =
+    "Je GitHub-koppeling is verlopen. Koppel je account opnieuw om op te slaan.";
+const WRITE_LINK_MISSING_MSG: &str = "Koppel je GitHub-account om in dit traject op te slaan. \
+     De wijziging wordt met jouw eigen GitHub-toegang weggeschreven.";
+
+/// The refusal for a user-supplied repo that has no service token, in a
+/// deployment that does not write with the user's own token.
+pub(crate) fn not_configured_message(env_name: &str) -> String {
+    format!("deze repo is nog niet door je beheerder geconfigureerd (verwacht env var {env_name})")
+}
+
+/// The answer of [`TrajectCredentials::new_repo_token`].
+pub enum NewRepoToken {
+    /// A configured service token for this repository.
+    Service(String),
+    /// The acting user's own token, in a deployment that writes with it.
+    User(String),
+    /// The deployment writes with the user's own token and there is none.
+    NotLinked { expired: bool },
+    /// No service token, and the deployment does not write with user tokens.
+    NotConfigured { env_name: String },
+}
+
+/// The answer of [`TrajectCredentials::own_link`].
+pub enum OwnLink {
+    /// This deployment has no GitHub OAuth integration.
+    Unconfigured,
+    Missing,
+    Expired,
+    Linked(LinkedAccount),
+}
+
 enum UserLink {
     /// This deployment does not route traject access through user tokens.
     NotRequired,
@@ -484,12 +516,8 @@ impl<'a> TrajectCredentials<'a> {
     /// resolves the configured token first — see
     /// [`Self::for_new_repo_preflight`]).
     pub async fn user_write_token(&self) -> Result<Option<String>, HandlerError> {
-        self.user_token_when_required(
-            "Je GitHub-koppeling is verlopen. Koppel je account opnieuw om op te slaan.",
-            "Koppel je GitHub-account om in dit traject op te slaan. \
-             De wijziging wordt met jouw eigen GitHub-toegang weggeschreven.",
-        )
-        .await
+        self.user_token_when_required(WRITE_LINK_EXPIRED_MSG, WRITE_LINK_MISSING_MSG)
+            .await
     }
 
     /// The read-path analogue of [`Self::user_write_token`] (same requiredness
@@ -524,6 +552,40 @@ impl<'a> TrajectCredentials<'a> {
     /// * no service token, not required → 503 with the `token_env_name` hint so
     ///   the operator knows which env var to set.
     pub async fn for_new_repo_preflight(&self, auth_ref: &str) -> Result<String, HandlerError> {
+        match self.new_repo_token(auth_ref).await? {
+            NewRepoToken::Service(token) | NewRepoToken::User(token) => Ok(token),
+            NewRepoToken::NotLinked { expired: true } => Err((
+                StatusCode::PRECONDITION_REQUIRED,
+                WRITE_LINK_EXPIRED_MSG.to_string(),
+            )
+                .into()),
+            NewRepoToken::NotLinked { expired: false } => Err((
+                StatusCode::PRECONDITION_REQUIRED,
+                WRITE_LINK_MISSING_MSG.to_string(),
+            )
+                .into()),
+            NewRepoToken::NotConfigured { env_name } => {
+                tracing::warn!(
+                    auth_ref = %auth_ref,
+                    env_name = %env_name,
+                    "no token configured for user-supplied repo"
+                );
+                Err(HandlerError::unavailable(
+                    ErrorCode::ServiceNotConfigured,
+                    not_configured_message(&env_name),
+                ))
+            }
+        }
+    }
+
+    /// [`Self::for_new_repo_preflight`] with every outcome as a value, for a
+    /// caller that runs unprompted and so must never answer 428 (the corpus
+    /// check in the create form).
+    ///
+    /// # Errors
+    ///
+    /// A 500 when the token lookup or the feature flags cannot be read.
+    pub async fn new_repo_token(&self, auth_ref: &str) -> Result<NewRepoToken, HandlerError> {
         let github = self.state.corpus.snapshot().github.clone();
         let service_token = github
             .credentials()
@@ -536,23 +598,33 @@ impl<'a> TrajectCredentials<'a> {
                     "auth lookup failed".to_string(),
                 )
             })?;
-        match service_token {
-            Some(service_token) => Ok(service_token),
-            None => self.user_write_token().await?.ok_or_else(|| {
-                let env_name = token_env_name(auth_ref);
-                tracing::warn!(
-                    auth_ref = %auth_ref,
-                    env_name = %env_name,
-                    "no token configured for user-supplied repo"
-                );
-                HandlerError::unavailable(
-                    ErrorCode::ServiceNotConfigured,
-                    format!(
-                        "deze repo is nog niet door je beheerder geconfigureerd \
-                             (verwacht env var {env_name})"
-                    ),
-                )
+        if let Some(service_token) = service_token {
+            return Ok(NewRepoToken::Service(service_token));
+        }
+        Ok(match self.user_link().await? {
+            UserLink::NotRequired => NewRepoToken::NotConfigured {
+                env_name: token_env_name(auth_ref),
+            },
+            UserLink::Linked(link) => NewRepoToken::User(link.access_token),
+            UserLink::Expired => NewRepoToken::NotLinked { expired: true },
+            UserLink::Missing => NewRepoToken::NotLinked { expired: false },
+        })
+    }
+
+    /// The acting user's own GitHub link, whether or not this deployment
+    /// requires one for writes. For what only the user's own account may do:
+    /// list the repositories they can push to, and set up an empty one.
+    pub fn own_link(&self) -> OwnLink {
+        let Some(oauth) = self.state.config.github_oauth.as_ref() else {
+            return OwnLink::Unconfigured;
+        };
+        match github_oauth::open_link(oauth, self.headers, self.account_id) {
+            Some(link) if link.expired => OwnLink::Expired,
+            Some(link) => OwnLink::Linked(LinkedAccount {
+                access_token: link.access_token,
+                github_login: link.github_login,
             }),
+            None => OwnLink::Missing,
         }
     }
 

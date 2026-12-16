@@ -46,6 +46,7 @@ fn create_req(name: &str) -> CreateTrajectRequest {
         name: name.to_string(),
         description: String::new(),
         scope: String::new(),
+        central: true,
         repo_owner: None,
         repo_name: None,
         base_branch: None,
@@ -229,6 +230,7 @@ fn custom_repo_req(name: &str) -> CreateTrajectRequest {
         name: name.to_string(),
         description: String::new(),
         scope: String::new(),
+        central: false,
         repo_owner: Some("example-org".to_string()),
         repo_name: Some("regelrecht-corpus-example".to_string()),
         base_branch: Some("main".to_string()),
@@ -337,15 +339,21 @@ async fn create_custom_repo_preflights_with_the_linked_user_token() {
 /// carries a per-create random 8-hex suffix, so the branch paths are matched
 /// by regex rather than a literal.
 async fn mount_branch_bootstrap_mocks(server: &wiremock::MockServer) {
+    mount_branch_bootstrap_mocks_for(server, "user-token").await;
+}
+
+/// [`mount_branch_bootstrap_mocks`] for the requests made with `token`.
+async fn mount_branch_bootstrap_mocks_for(server: &wiremock::MockServer, token: &str) {
     use wiremock::matchers::{header, method, path, path_regex};
     use wiremock::{Mock, ResponseTemplate};
+    let bearer = format!("Bearer {token}");
 
     // 1) branch_exists on the traject branch → 404 (does not exist yet).
     Mock::given(method("GET"))
         .and(path_regex(
             r"^/repos/example-org/regelrecht-corpus-example/git/ref/heads/traject/.+$",
         ))
-        .and(header("authorization", "Bearer user-token"))
+        .and(header("authorization", bearer.as_str()))
         .respond_with(ResponseTemplate::new(404).set_body_json(serde_json::json!({
             "message": "Not Found",
         })))
@@ -356,7 +364,7 @@ async fn mount_branch_bootstrap_mocks(server: &wiremock::MockServer) {
         .and(path(
             "/repos/example-org/regelrecht-corpus-example/git/ref/heads/main",
         ))
-        .and(header("authorization", "Bearer user-token"))
+        .and(header("authorization", bearer.as_str()))
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
             "ref": "refs/heads/main",
             "object": { "sha": "abc123def456", "type": "commit" },
@@ -368,7 +376,7 @@ async fn mount_branch_bootstrap_mocks(server: &wiremock::MockServer) {
         .and(path(
             "/repos/example-org/regelrecht-corpus-example/git/refs",
         ))
-        .and(header("authorization", "Bearer user-token"))
+        .and(header("authorization", bearer.as_str()))
         .respond_with(ResponseTemplate::new(201).set_body_json(serde_json::json!({
             "ref": "refs/heads/traject/repo-traject",
             "object": { "sha": "abc123def456", "type": "commit" },
@@ -1092,9 +1100,8 @@ async fn update_refuses_to_move_the_central_corpus_root() {
     let db = TestDb::new().await;
     let state = empty_state(db.pool.clone());
     let alice = seed_account_record(&db.pool, "alice@test.local", "Alice").await;
-    // `create_traject` takes the default writable source: the central
-    // corpus, shared by every traject that skips the repo fields. Its
-    // layout is not one traject's to move.
+    // `create_traject` chooses the central corpus, shared by every traject
+    // on it. Its layout is not one traject's to move.
     let traject_id = create_traject(&state, &alice, "Tarief").await;
 
     let err = trajects::update(
@@ -2241,4 +2248,317 @@ async fn add_member_rejects_malformed_emails() {
             "expected 400 for {bad:?}",
         );
     }
+}
+
+// ---------------------------------------------------------------------------
+// The corpus choice on create
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+async fn create_without_a_corpus_choice_is_refused() {
+    let db = TestDb::new().await;
+    let state = empty_state(db.pool.clone());
+    let alice = seed_account_record(&db.pool, "nochoice@example.com", "Alice").await;
+    let mut req = create_req("Zonder corpus");
+    req.central = false;
+
+    let err = trajects::create(
+        State(state.clone()),
+        Extension(alice),
+        axum::http::HeaderMap::new(),
+        Json(req),
+    )
+    .await
+    .expect_err("no corpus choice must not fall back to the central corpus");
+    assert_eq!(err.status, StatusCode::BAD_REQUEST);
+    assert!(err.message.contains("kies een corpus"), "{}", err.message);
+
+    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM trajects")
+        .fetch_one(&db.pool)
+        .await
+        .unwrap();
+    assert_eq!(count, 0);
+}
+
+#[tokio::test]
+async fn create_with_central_and_a_repo_is_refused() {
+    let db = TestDb::new().await;
+    let state = empty_state(db.pool.clone());
+    let alice = seed_account_record(&db.pool, "both@example.com", "Alice").await;
+    let mut req = custom_repo_req("Allebei");
+    req.central = true;
+
+    let err = trajects::create(
+        State(state.clone()),
+        Extension(alice),
+        axum::http::HeaderMap::new(),
+        Json(req),
+    )
+    .await
+    .expect_err("central and a repo together are ambiguous");
+    assert_eq!(err.status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn create_with_central_writes_to_the_central_corpus() {
+    let db = TestDb::new().await;
+    let state = empty_state(db.pool.clone());
+    let alice = seed_account_record(&db.pool, "central@example.com", "Alice").await;
+
+    let id = create_traject(&state, &alice, "Centraal").await;
+
+    let (owner, repo, base): (String, String, String) = sqlx::query_as(
+        "SELECT gh_owner, gh_repo, gh_base_branch FROM traject_corpus_sources
+         WHERE traject_id = $1 AND is_writable_own",
+    )
+    .bind(id)
+    .fetch_one(&db.pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        (owner.as_str(), repo.as_str(), base.as_str()),
+        ("MinBZK", "regelrecht-corpus", "development")
+    );
+}
+
+const EXAMPLE_REPO: &str = "/repos/example-org/regelrecht-corpus-example";
+const EXAMPLE_SERVICE_TOKEN_VAR: &str = "CORPUS_AUTH_EXAMPLE_ORG_REGELRECHT_CORPUS_EXAMPLE_TOKEN";
+
+/// The example repo as `token` sees it: default branch `main`, push allowed,
+/// and a branch list of `branches`.
+async fn mount_example_repo(server: &wiremock::MockServer, token: &str, branches: &[&str]) {
+    use wiremock::matchers::{header, method, path};
+    use wiremock::{Mock, ResponseTemplate};
+    let bearer = format!("Bearer {token}");
+    Mock::given(method("GET"))
+        .and(path(EXAMPLE_REPO))
+        .and(header("authorization", bearer.as_str()))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "default_branch": "main",
+            "private": true,
+            "permissions": { "push": true, "pull": true },
+        })))
+        .mount(server)
+        .await;
+    let list: Vec<serde_json::Value> = branches
+        .iter()
+        .map(|b| serde_json::json!({ "name": b }))
+        .collect();
+    Mock::given(method("GET"))
+        .and(path(format!("{EXAMPLE_REPO}/branches")))
+        .and(header("authorization", bearer.as_str()))
+        .respond_with(ResponseTemplate::new(200).set_body_json(list))
+        .mount(server)
+        .await;
+}
+
+/// A state that has a service token for the example repo and requires user
+/// tokens, so a setup that used the service token would be visible.
+fn service_token_state(pool: PgPool, server: &wiremock::MockServer) -> (AppState, GithubOAuth) {
+    let mut oauth = GithubOAuth::for_tests(true);
+    oauth.api_base = server.uri();
+    let state = common::app_state_with_github(
+        Some(pool),
+        Some(oauth.clone()),
+        common::github_settings(
+            &server.uri(),
+            &[(EXAMPLE_SERVICE_TOKEN_VAR, "service-token")],
+        ),
+    );
+    (state, oauth)
+}
+
+fn linked_headers(oauth: &GithubOAuth, account_id: Uuid) -> axum::http::HeaderMap {
+    let mut headers = axum::http::HeaderMap::new();
+    headers.insert(
+        axum::http::header::COOKIE,
+        axum::http::HeaderValue::from_str(&github_oauth::seal_token_cookie_for_tests(
+            oauth,
+            account_id,
+            "user-token",
+        ))
+        .unwrap(),
+    );
+    headers
+}
+
+fn empty_repo_req() -> CreateTrajectRequest {
+    let mut req = custom_repo_req("Leeg corpus");
+    req.base_branch = None;
+    req.repo_path = Some("regulation/nl".to_string());
+    req
+}
+
+#[tokio::test]
+async fn create_sets_up_an_empty_repo_with_the_users_own_token() {
+    use wiremock::matchers::{body_partial_json, header, method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    let db = TestDb::new().await;
+    let server = MockServer::start().await;
+    let (state, oauth) = service_token_state(db.pool.clone(), &server);
+    let owner = seed_account_record(&db.pool, "empty-setup@example.com", "Owner").await;
+
+    mount_example_repo(&server, "service-token", &[]).await;
+    mount_example_repo(&server, "user-token", &[]).await;
+    // The base branch does not exist until the setup made the first commit.
+    Mock::given(method("GET"))
+        .and(path(format!("{EXAMPLE_REPO}/branches/main")))
+        .respond_with(ResponseTemplate::new(404))
+        .up_to_n_times(1)
+        .with_priority(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path(format!("{EXAMPLE_REPO}/branches/main")))
+        .and(header("authorization", "Bearer service-token"))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_json(serde_json::json!({ "name": "main" })),
+        )
+        .with_priority(2)
+        .mount(&server)
+        .await;
+    Mock::given(method("PUT"))
+        .and(path(format!("{EXAMPLE_REPO}/contents/README.md")))
+        .and(header("authorization", "Bearer user-token"))
+        .respond_with(
+            ResponseTemplate::new(201)
+                .set_body_json(serde_json::json!({ "content": { "sha": "r" } })),
+        )
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("PUT"))
+        .and(path(format!(
+            "{EXAMPLE_REPO}/contents/regulation/nl/.gitkeep"
+        )))
+        .and(header("authorization", "Bearer user-token"))
+        .and(body_partial_json(serde_json::json!({ "branch": "main" })))
+        .respond_with(
+            ResponseTemplate::new(201)
+                .set_body_json(serde_json::json!({ "content": { "sha": "k" } })),
+        )
+        .expect(1)
+        .mount(&server)
+        .await;
+    mount_branch_bootstrap_mocks_for(&server, "service-token").await;
+
+    let (status, Json(summary)) = trajects::create(
+        State(state.clone()),
+        Extension(owner.clone()),
+        linked_headers(&oauth, owner.id),
+        Json(empty_repo_req()),
+    )
+    .await
+    .expect("an empty repo is set up and the traject created");
+    assert_eq!(status, StatusCode::CREATED);
+
+    let (base, gh_path): (String, Option<String>) = sqlx::query_as(
+        "SELECT gh_base_branch, gh_path FROM traject_corpus_sources
+         WHERE traject_id = $1 AND is_writable_own",
+    )
+    .bind(summary.id)
+    .fetch_one(&db.pool)
+    .await
+    .unwrap();
+    assert_eq!(base, "main");
+    assert_eq!(gh_path.as_deref(), Some("regulation/nl"));
+
+    // The setup wrote with the user's own token and nothing else did.
+    let puts: Vec<_> = server
+        .received_requests()
+        .await
+        .unwrap()
+        .into_iter()
+        .filter(|r| r.method == wiremock::http::Method::PUT)
+        .collect();
+    assert_eq!(puts.len(), 2);
+    let readme: serde_json::Value = serde_json::from_slice(&puts[0].body).unwrap();
+    assert!(
+        readme.get("sha").is_none(),
+        "a setup never overwrites a file"
+    );
+    assert!(
+        readme.get("branch").is_none(),
+        "the first commit goes to the default branch"
+    );
+}
+
+#[tokio::test]
+async fn create_refuses_to_set_up_an_empty_repo_without_the_users_own_link() {
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    let db = TestDb::new().await;
+    let server = MockServer::start().await;
+    let (state, _oauth) = service_token_state(db.pool.clone(), &server);
+    let owner = seed_account_record(&db.pool, "empty-nolink@example.com", "Owner").await;
+
+    mount_example_repo(&server, "service-token", &[]).await;
+    Mock::given(method("GET"))
+        .and(path(format!("{EXAMPLE_REPO}/branches/main")))
+        .respond_with(ResponseTemplate::new(404))
+        .mount(&server)
+        .await;
+    Mock::given(method("PUT"))
+        .respond_with(ResponseTemplate::new(201))
+        .expect(0)
+        .mount(&server)
+        .await;
+
+    let err = trajects::create(
+        State(state.clone()),
+        Extension(owner.clone()),
+        axum::http::HeaderMap::new(),
+        Json(empty_repo_req()),
+    )
+    .await
+    .expect_err("the service token never sets up a repository");
+    assert_eq!(err.status, StatusCode::FORBIDDEN);
+    assert!(
+        err.message.contains("Koppel je GitHub-account"),
+        "{}",
+        err.message
+    );
+
+    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM trajects")
+        .fetch_one(&db.pool)
+        .await
+        .unwrap();
+    assert_eq!(count, 0);
+}
+
+#[tokio::test]
+async fn create_does_not_set_up_a_repo_that_has_commits() {
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    let db = TestDb::new().await;
+    let server = MockServer::start().await;
+    let (state, oauth) = service_token_state(db.pool.clone(), &server);
+    let owner = seed_account_record(&db.pool, "nonempty@example.com", "Owner").await;
+
+    // The repo has a branch, just not the one asked for.
+    mount_example_repo(&server, "service-token", &["develop"]).await;
+    mount_example_repo(&server, "user-token", &["develop"]).await;
+    Mock::given(method("GET"))
+        .and(path(format!("{EXAMPLE_REPO}/branches/main")))
+        .respond_with(ResponseTemplate::new(404))
+        .mount(&server)
+        .await;
+    Mock::given(method("PUT"))
+        .respond_with(ResponseTemplate::new(201))
+        .expect(0)
+        .mount(&server)
+        .await;
+
+    let err = trajects::create(
+        State(state.clone()),
+        Extension(owner.clone()),
+        linked_headers(&oauth, owner.id),
+        Json(empty_repo_req()),
+    )
+    .await
+    .expect_err("a missing base branch on a repo with commits stays an error");
+    assert_eq!(err.status, StatusCode::NOT_FOUND);
 }

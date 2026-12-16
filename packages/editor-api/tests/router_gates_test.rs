@@ -259,6 +259,16 @@ const ROUTES: &[Route] = &[
     ),
     // Traject writes.
     route(Method::POST, "/api/trajects", RoleAndAccount(WRITER)),
+    route(
+        Method::GET,
+        "/api/trajects/corpus-options",
+        RoleAndAccount(WRITER),
+    ),
+    route(
+        Method::POST,
+        "/api/trajects/corpus-check",
+        RoleAndAccount(WRITER),
+    ),
     route(Method::PATCH, "/api/trajects/{id}", RoleAndAccount(WRITER)),
     route(Method::DELETE, "/api/trajects/{id}", RoleAndAccount(WRITER)),
     route(

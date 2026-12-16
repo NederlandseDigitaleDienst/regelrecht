@@ -17,8 +17,8 @@ use axum::routing::get;
 
 use crate::state::AppState;
 use crate::{
-    accounts, corpus_handlers, credentials, enrich_review, favorites, feature_flags, github_oauth,
-    harvest_proxy, health, middleware, task_requests, tasks_api, traject_integrity,
+    accounts, corpus_choice, corpus_handlers, credentials, enrich_review, favorites, feature_flags,
+    github_oauth, harvest_proxy, health, middleware, task_requests, tasks_api, traject_integrity,
     traject_repo_access, traject_runs, trajects, user_notes, user_settings,
 };
 
@@ -465,6 +465,16 @@ fn traject_reader_routes() -> Router<AppState> {
 fn traject_writer_routes() -> Router<AppState> {
     Router::new()
         .route("/api/trajects", axum::routing::post(trajects::create))
+        // The corpus choice in the create form. Static segments, so they win
+        // over `/api/trajects/{id}`.
+        .route(
+            "/api/trajects/corpus-options",
+            get(corpus_choice::repo_options),
+        )
+        .route(
+            "/api/trajects/corpus-check",
+            axum::routing::post(corpus_choice::check),
+        )
         .route(
             "/api/trajects/{id}",
             axum::routing::patch(trajects::update).delete(trajects::delete),
