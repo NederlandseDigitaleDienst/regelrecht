@@ -32,16 +32,11 @@ const STEP_TEXT: Record<RunStep, string> = {
   references: 'Verwijzingen worden gecontroleerd',
 };
 
-/**
- * What a pending enrichment waits for when the worker holds its provider back
- * (RunWait in packages/pipeline/src/provider_pause.rs). Which provider that is,
- * and which ones the run could move to, is the server's to say.
- */
+/** RunWait in packages/pipeline/src/provider_pause.rs. */
 export interface RunWaiting {
-  /** `hourly_limit`: this hour's runs are used up. `no_budget`: the provider does not run here. */
+  /** A newer server may send a reason this editor does not know. */
   reason: 'hourly_limit' | 'no_budget' | string;
   provider: string;
-  /** When the provider's runs start again; null when no end is known. */
   until: string | null;
   /** The providers that are not held back. */
   alternatives: string[];
@@ -88,7 +83,6 @@ export interface TrajectRun {
   tasks_open_mine: number;
   /** When a member asked to stop the run; set while it winds down and after. */
   cancel_requested_at: string | null;
-  /** What a pending enrichment waits for; null when its provider is not held back. */
   waiting?: RunWaiting | null;
 }
 
@@ -155,11 +149,7 @@ export function runStepText(run: RunState): string | null {
   return (step && STEP_TEXT[step]) || null;
 }
 
-/**
- * Why a pending enrichment does not start, when its provider is held back:
- * "Wacht op de uurlimiet van Claude, kan om 15:00 starten". Null for a run
- * that waits for nothing but its turn, and for a reason from a newer server.
- */
+/** Null for a run that waits for nothing but its turn, and for a reason this editor does not know. */
 export function runWaitingText(run: RunState): string | null {
   const waiting = run.status === 'pending' ? run.waiting : null;
   if (!waiting) return null;
@@ -172,10 +162,7 @@ export function runWaitingText(run: RunState): string | null {
     : `Wacht op de uurlimiet van ${name}`;
 }
 
-/**
- * The providers a waiting enrichment can be moved to: those the server says
- * are not held back, as far as the menu of this editor offers them.
- */
+/** The providers a waiting enrichment can move to, as far as this editor's menu offers them. */
 export function switchChoices(run: RunState): EnrichProviderOption[] {
   if (!runWaitingText(run)) return [];
   return (run.waiting?.alternatives ?? [])
@@ -183,17 +170,12 @@ export function switchChoices(run: RunState): EnrichProviderOption[] {
     .filter((option): option is EnrichProviderOption => option !== null);
 }
 
-/** The action that moves a waiting enrichment to `option`: "Nu verrijken met VLAM". */
 export function switchActionText(option: EnrichProviderOption): string {
   return `Nu verrijken met ${option.label}`;
 }
 
-/**
- * What a member reads when the run could not be moved and the server did not
- * say why. Its usual reason: the run is no longer waiting.
- */
+/** For a refusal the server gave no text for. */
 export const SWITCH_TOO_LATE_TEXT = 'Deze verrijking is al gestart of gestopt.';
-/** What a member reads when moving the run failed. */
 export const SWITCH_FAILED_TEXT = 'Wisselen van taalmodel is mislukt. Probeer het opnieuw.';
 
 /**
@@ -208,7 +190,6 @@ export function runStatusText(run: RunState): string {
       if (run.cancel_requested_at) return 'Wordt gestopt';
       return runStepText(run) ?? 'Bezig';
     case 'pending':
-      // A held-back provider explains the wait better than the queue does.
       return runWaitingText(run) ?? (run.attempts
         ? `Nieuwe poging (${run.attempts + 1} van ${run.max_attempts})`
         : 'In de wachtrij');
@@ -302,7 +283,7 @@ export function formatMoment(iso: string | null | undefined): string | null {
   return new Intl.DateTimeFormat('nl-NL', { dateStyle: 'medium', timeStyle: 'short' }).format(date);
 }
 
-/** `15:00`, in Dutch, in the viewer's time zone. */
+/** `15:00`, in the viewer's time zone. */
 export function formatTime(iso: string | null | undefined): string | null {
   if (!iso) return null;
   const date = new Date(iso);

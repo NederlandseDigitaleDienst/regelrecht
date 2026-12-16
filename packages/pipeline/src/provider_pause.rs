@@ -1,24 +1,12 @@
-//! The provider an enrich worker holds back, on record for the people waiting.
-//!
-//! The worker decides each poll whether a provider's hourly runs are used up
-//! (see the hourly cap in [`crate::worker`]) and then skips that provider's
-//! jobs. That decision lives in the worker's environment; this module writes
-//! it to `enrich_provider_pauses`, so the editor-api can say why a pending
-//! enrichment does not start and which providers it could run on instead.
-//!
-//! Two halves: [`PauseRecorder`] is the worker's, [`CurrentPauses`] the
-//! reader's. Neither knows a provider by name: which provider is capped is the
-//! worker's to say, and the names a run can move to are
-//! [`crate::enrich::ENRICH_PROVIDERS`].
+//! The provider an enrich worker holds back on its hourly cap, recorded in
+//! `enrich_provider_pauses` for the editor-api, which cannot read the worker's
+//! settings. [`PauseRecorder`] is the worker's half, [`CurrentPauses`] the
+//! reader's.
 //!
 //! Workers that share a database write the same row, so they must share the
-//! cap settings (`ENRICH_HOURLY_LIMIT`, `ENRICH_NIGHT_MULTIPLIER`). A second
-//! deployment with other settings on the same database is not supported: the
-//! row would follow whoever wrote last and go back and forth. The one case
-//! that is handled is a worker on its way out, during a rolling deploy or a
-//! restart with new settings: every worker writes its decision again every
-//! five minutes, and every row expires, so what the departing one wrote last
-//! does not stay.
+//! cap settings (`ENRICH_HOURLY_LIMIT`, `ENRICH_NIGHT_MULTIPLIER`). Only a
+//! worker on its way out may differ: every worker rewrites its decision every
+//! five minutes and every row expires.
 
 use std::time::Duration;
 
@@ -30,21 +18,15 @@ use crate::enrich::ENRICH_PROVIDERS;
 use crate::error::Result;
 use crate::models::{JobStatus, JobType};
 
-/// How long a worker trusts what it last wrote before it writes it again.
-/// Workers share the row: one that still holds the provider back can write
-/// after another cleared, and the other way around. Writing again bounds how
-/// long the row says something this worker does not.
+/// Workers share the row and can overwrite each other; writing again bounds
+/// how long the row disagrees with this worker.
 const REASSERT_AFTER: TimeDelta = TimeDelta::minutes(5);
 
-/// How long a worker can go without writing its pause again, beyond the
-/// time it is busy: one reassert, as the margin on [`no_budget_expiry`].
 const NO_BUDGET_MARGIN: Duration = Duration::from_secs(5 * 60);
 
-/// How long a pause without a budget stays valid after its last write, for a
-/// worker that runs a job for at most `job_timeout` and then waits at most
-/// `max_poll_interval` for its next poll. The worker only writes at a poll,
-/// and runs its jobs inline; an expiry shorter than that would let the pause
-/// lapse in the middle of a job.
+/// How long a pause without a budget stays valid after its last write. The
+/// worker runs its jobs inline and only writes at a poll, so a shorter expiry
+/// would let the pause lapse in the middle of a job.
 #[must_use]
 pub fn no_budget_expiry(job_timeout: Duration, max_poll_interval: Duration) -> Duration {
     job_timeout
@@ -55,27 +37,20 @@ pub fn no_budget_expiry(job_timeout: Duration, max_poll_interval: Duration) -> D
 /// Why a worker holds a provider back.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Pause {
-    /// The provider reached `cap` runs in this clock hour, which ends at
-    /// `until` (see [`crate::job_queue::HourlyRuns::hour_ends_at`]).
+    /// `cap` runs were reached in the clock hour that ends at `until`.
     HourlyCap { cap: u32, until: DateTime<Utc> },
-    /// The provider has no hourly budget: it does not run in this deployment.
-    /// The pause has no end of its own; the record of it lapses `expires_in`
+    /// The provider has no hourly budget. The record lapses `expires_in`
     /// after its last write (see [`no_budget_expiry`]).
     NoBudget { expires_in: Duration },
 }
 
-/// Record that `provider` is held back. The row expires at the end of the
-/// clock hour for a cap that was reached, and for a provider without a budget
-/// as long after this write as the pause says.
-///
-/// Idempotent: every worker that holds the provider back writes the same row.
+/// Record that `provider` is held back.
 ///
 /// # Errors
 ///
 /// Returns an error when the statement fails.
 pub async fn record_pause(pool: &PgPool, provider: &str, pause: Pause) -> Result<()> {
     let (cap, until) = match pause {
-        // A cap beyond i32 is recorded as the largest one the column holds.
         Pause::HourlyCap { cap, until } => (i32::try_from(cap).unwrap_or(i32::MAX), Some(until)),
         Pause::NoBudget { .. } => (0, None),
     };
@@ -102,7 +77,7 @@ pub async fn record_pause(pool: &PgPool, provider: &str, pause: Pause) -> Result
     Ok(())
 }
 
-/// Remove the pause of `provider`: the worker claims its jobs again.
+/// Remove the pause of `provider`.
 ///
 /// # Errors
 ///
@@ -115,10 +90,9 @@ pub async fn clear_pause(pool: &PgPool, provider: &str) -> Result<()> {
     Ok(())
 }
 
-/// What a worker last wrote about its capped provider, and when.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Recorded {
-    /// Nothing yet since this worker started: the table may hold anything.
+    /// Nothing written since this worker started.
     Unknown,
     Clear {
         at: DateTime<Utc>,
@@ -130,9 +104,6 @@ enum Recorded {
 }
 
 impl Recorded {
-    /// Whether `decision` has to be written at `now`: it differs from the
-    /// last write, or that write is [`REASSERT_AFTER`] old. A cap reached in
-    /// a new hour differs through its `until`.
     fn needs_write(self, decision: Option<Pause>, now: DateTime<Utc>) -> bool {
         let (same, at) = match (self, decision) {
             (Recorded::Clear { at }, None) => (true, at),
@@ -143,8 +114,8 @@ impl Recorded {
     }
 }
 
-/// Keeps the recorded pause of one provider in step with what the worker
-/// decides each poll, without a write per poll.
+/// Records the worker's pause decision for one provider, without a write per
+/// poll.
 #[derive(Debug)]
 pub struct PauseRecorder {
     provider: &'static str,
@@ -152,9 +123,8 @@ pub struct PauseRecorder {
 }
 
 impl PauseRecorder {
-    /// A recorder for `provider` that has written nothing yet, so the first
-    /// [`sync`](Self::sync) always writes: a pause left by an earlier worker
-    /// with other settings does not outlive the restart.
+    /// The first [`sync`](Self::sync) always writes, so a pause left by an
+    /// earlier worker with other settings does not outlive the restart.
     #[must_use]
     pub fn new(provider: &'static str) -> Self {
         Self {
@@ -163,22 +133,14 @@ impl PauseRecorder {
         }
     }
 
-    /// The provider this recorder writes about.
     #[must_use]
     pub fn provider(&self) -> &'static str {
         self.provider
     }
 
-    /// Bring the record in step with this poll's decision at `now`: `Some`
-    /// when the provider is held back, `None` when its jobs are claimed. The
-    /// clock is a parameter so that a test can let time pass.
-    ///
-    /// Both outcomes are written again every five minutes, the delete
-    /// included: another worker on the same queue may have written the
-    /// opposite in between.
-    ///
-    /// A failure is logged and tried again at the next poll; the record is
-    /// for display and must not stop the worker.
+    /// Write this poll's decision: `Some` when the provider is held back,
+    /// `None` when its jobs are claimed. A failure is only logged: the record
+    /// is for display and must not stop the worker.
     pub async fn sync(&mut self, pool: &PgPool, decision: Option<Pause>, now: DateTime<Utc>) {
         if !self.recorded.needs_write(decision, now) {
             return;
@@ -204,9 +166,8 @@ impl PauseRecorder {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum WaitReason {
-    /// The provider's runs of this hour are used up.
     HourlyLimit,
-    /// The provider has no hourly budget in this deployment: it does not run.
+    /// The provider does not run in this deployment.
     NoBudget,
 }
 
@@ -214,10 +175,8 @@ pub enum WaitReason {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct RunWait {
     pub reason: WaitReason,
-    /// The provider that is held back: the one the run was requested with.
     pub provider: String,
-    /// When the provider's jobs are claimed again: the end of the clock
-    /// hour. `None` for [`WaitReason::NoBudget`], which has no end.
+    /// The end of the clock hour; `None` for [`WaitReason::NoBudget`].
     pub until: Option<DateTime<Utc>>,
     /// The providers that are not held back, which the run could move to.
     pub alternatives: Vec<String>,
@@ -240,13 +199,11 @@ impl ProviderPause {
     }
 }
 
-/// The pauses that hold now: those that have not expired.
+/// The pauses that have not expired.
 #[derive(Debug, Clone, Default)]
 pub struct CurrentPauses(Vec<ProviderPause>);
 
 impl CurrentPauses {
-    /// Read the current pauses.
-    ///
     /// # Errors
     ///
     /// Returns an error when the query fails.
@@ -262,7 +219,7 @@ impl CurrentPauses {
     }
 
     /// The pauses, or none when they cannot be read: a list of runs is worth
-    /// showing without them, so the failure is logged and not passed on.
+    /// showing without them.
     pub async fn load_or_none(pool: &PgPool) -> Self {
         Self::load(pool).await.unwrap_or_else(|e| {
             tracing::warn!(error = %e, "failed to read the provider pauses; runs are listed without them");
@@ -270,22 +227,20 @@ impl CurrentPauses {
         })
     }
 
-    /// Whether `provider` is held back now.
     #[must_use]
     pub fn is_paused(&self, provider: &str) -> bool {
         self.pause_of(provider).is_some()
     }
 
-    /// Why `provider` is held back now; `None` when it is not.
     #[must_use]
     pub fn pause_of(&self, provider: &str) -> Option<WaitReason> {
         let pause = self.0.iter().find(|pause| pause.provider == provider)?;
         Some(pause.reason())
     }
 
-    /// What a job waits for: `Some` only for a pending enrichment that names
-    /// a provider held back now. A job that names no provider runs on the
-    /// default of whichever worker claims it, which is not known here.
+    /// `Some` only for a pending enrichment that names a provider held back
+    /// now. A job that names none runs on the default of whichever worker
+    /// claims it, which is not known here.
     #[must_use]
     pub fn wait_of(
         &self,
@@ -360,7 +315,6 @@ mod tests {
             at: at(0),
         };
         assert!(paused.needs_write(Some(reached(60)), at(5)));
-        // The delete too: another worker may have written a pause since.
         let clear = Recorded::Clear { at: at(0) };
         assert!(clear.needs_write(None, at(5)));
     }

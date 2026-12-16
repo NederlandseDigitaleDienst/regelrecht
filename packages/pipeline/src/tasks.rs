@@ -153,11 +153,9 @@ pub struct RunningTaskJob {
     /// tell which articles are busy, since runs on different articles of one
     /// law go side by side.
     pub articles: Option<Vec<String>>,
-    /// The LLM provider an enrichment was requested with; `None` for every
-    /// other kind of job.
+    /// The LLM provider an enrichment was requested with.
     pub provider: Option<String>,
-    /// What a pending enrichment waits for when its provider is held back;
-    /// filled after the query (see [`crate::provider_pause`]).
+    /// Set for a pending enrichment whose provider is held back.
     #[sqlx(skip)]
     pub waiting: Option<RunWait>,
 }

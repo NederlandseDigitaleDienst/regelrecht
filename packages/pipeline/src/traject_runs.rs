@@ -90,9 +90,7 @@ pub struct TrajectRun {
     /// still winding down ("Wordt gestopt") and kept on the cancelled run
     /// after.
     pub cancel_requested_at: Option<DateTime<Utc>>,
-    /// What a pending enrichment waits for when its provider is held back;
-    /// `None` for every other run. Filled after the query, from the pauses
-    /// the worker recorded.
+    /// Set for a pending enrichment whose provider is held back.
     #[sqlx(skip)]
     pub waiting: Option<RunWait>,
 }
@@ -299,41 +297,23 @@ pub async fn stop_traject_run(
 /// What a request to move a run to another provider did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SwitchOutcome {
-    /// The run is still pending and now names the new provider.
     Switched,
-    /// Nothing changed: the run is no longer pending (a worker claimed it, or
-    /// it was stopped), or it is not an enrichment of this traject.
+    /// The run is no longer pending, or is not an enrichment of this traject.
     NotPending,
-    /// Nothing changed: the provider asked for is held back itself right now,
-    /// for this reason, so the run would only wait there.
+    /// The provider asked for is held back itself.
     ProviderPaused(WaitReason),
-    /// Nothing changed: another active enrichment of the same law in this
-    /// traject already names that provider.
+    /// Another active enrichment of the same law in this traject already
+    /// names that provider.
     ProviderTaken,
 }
 
 /// Move the pending enrichment `job_id` of the traject `traject_id` to
-/// `provider`, on behalf of a member (the caller checks membership, the role
-/// and that the pipeline knows `provider`).
+/// `provider`. The caller checks membership, the role and that the pipeline
+/// knows `provider`.
 ///
-/// Only the provider in the payload changes: the job keeps its id, priority
-/// and place in the queue, and a payload carries nothing else that depends on
-/// the provider. For a run that waits on a provider the worker holds back
-/// (see [`crate::provider_pause`]), this is what lets it start now.
-///
-/// Any provider the pipeline knows may be asked for, also for a run that is
-/// not waiting, except one that is held back at this moment. That check is a
-/// read before the UPDATE: a pause recorded in between is not seen, and the
-/// run then waits on the new provider as it did on the old.
-///
-/// A run that waits for a retry keeps the starts it already had on its old
-/// provider in that provider's hourly count
-/// ([`crate::job_queue::count_enrich_runs_in_hour`]), so moving it frees no
-/// run there.
-///
-/// One UPDATE decides, as in [`stop_traject_run`]: a worker claiming the run
-/// at that moment either claimed it first (this changes nothing) or claims it
-/// with the new provider.
+/// The pause check is a read before the UPDATE, so a pause recorded in
+/// between is not seen and the run then waits on the new provider. Starts the
+/// run already had stay in the old provider's hourly count.
 ///
 /// # Errors
 ///
@@ -369,8 +349,7 @@ pub async fn switch_run_provider(
             SwitchOutcome::Switched
         }
         Ok(_) => SwitchOutcome::NotPending,
-        // idx_unique_active_enrich_job: the law already has an active
-        // enrichment on that provider in this traject.
+        // idx_unique_active_enrich_job
         Err(sqlx::Error::Database(ref db_err)) if db_err.code().as_deref() == Some("23505") => {
             SwitchOutcome::ProviderTaken
         }

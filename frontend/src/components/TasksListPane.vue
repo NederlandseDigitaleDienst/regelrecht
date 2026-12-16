@@ -351,12 +351,8 @@ function askStop(job: RunningTaskJob): void {
   stopDialog.value?.ask(props.trajectRef, job);
 }
 
-// An enrichment that waits because its provider is held back can move to one
-// that is not, from the same menu. No question first: nothing is lost, the run
-// has not started.
+// No question first, unlike stopping: the run has not started, nothing is lost.
 const switchNotice = ref<string | null>(null);
-// One request at a time: a second select while the first is on its way would
-// ask for the same move again.
 const switching = ref(false);
 async function switchProvider(job: RunningTaskJob, provider: string): Promise<void> {
   if (!props.trajectRef || switching.value) return;
@@ -378,7 +374,6 @@ async function switchProvider(job: RunningTaskJob, provider: string): Promise<vo
     switching.value = false;
   }
 }
-// The refusal is about the list as it was; the next refresh shows what is.
 watch(running, () => {
   switchNotice.value = null;
 });
@@ -530,7 +525,6 @@ function openJob(job: RunningTaskJob): void {
           ></nldd-menu-item>
         </nldd-menu>
         <nldd-menu v-else-if="stoppable(job)" :id="jobMenuId(job)">
-          <!-- Only on a run that waits for a held-back provider. -->
           <template v-if="switchChoices(job).length > 0">
             <nldd-menu-item
               v-for="option in switchChoices(job)"

@@ -9,8 +9,7 @@
  * with open review tasks links to those tasks. The error of a failed run is
  * shown in full here; the list only says it failed. An enrichment or a
  * conversion that is still going can be stopped from here, after a question
- * (StopRunDialog). An enrichment that waits because its provider is held back
- * says so in its status, and can be moved to a provider that is not.
+ * (StopRunDialog).
  *
  * The rows look like the table on the law's Algemeen page: label left, value
  * right, in a tinted box.
@@ -115,8 +114,7 @@ async function onStopped(): Promise<void> {
   await store.refresh();
 }
 
-// A run that waits for a held-back provider can move to one that is not. No
-// question first: nothing is lost, the run has not started.
+// No question first, unlike stopping: the run has not started, nothing is lost.
 const { switchRunProvider } = useTaskActions();
 const choices = computed(() => (props.trajectRef && run.value ? switchChoices(run.value) : []));
 const switching = ref(false);
@@ -133,9 +131,8 @@ async function switchProvider(provider: string): Promise<void> {
   } catch {
     stopError.value = SWITCH_FAILED_TEXT;
   }
-  // Also when it was refused: the status then shows what the run does now.
-  // Still in flight until this is back, or the button would take a second
-  // click on a run that has already moved.
+  // `switching` stays set until the refresh is back, or the button would take
+  // a second click on a run that has already moved.
   try {
     await store.refresh();
   } finally {
@@ -148,8 +145,6 @@ async function switchProvider(provider: string): Promise<void> {
     switchNotice.value = refused;
   }
 }
-// A refusal is about one run as it was: another run, or the next refresh of
-// this one, takes it away.
 watch(
   () => [props.jobId, store.runs] as const,
   () => {

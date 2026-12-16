@@ -796,7 +796,6 @@ async fn a_pending_enrichment_on_a_paused_provider_says_what_it_waits_for() {
     let viewer = seed_account(&db, "sub-alice", "Alice").await;
     let job = create_task_enrich(&db).await;
 
-    // Nothing recorded: the run is just in the queue.
     let runs = list_traject_runs(&db.pool, traject_id(), viewer, None)
         .await
         .unwrap();
@@ -816,7 +815,6 @@ async fn a_pending_enrichment_on_a_paused_provider_says_what_it_waits_for() {
     assert_eq!(wait.until, Some(until));
     assert_eq!(wait.alternatives, ["opencode"]);
 
-    // Moved to the provider that is not paused, it waits for nothing.
     switch_run_provider(&db.pool, traject_id(), job, "opencode")
         .await
         .unwrap();
@@ -832,7 +830,6 @@ async fn switching_a_pending_enrichment_keeps_the_job_and_lets_it_be_claimed() {
     let db = TestDb::new().await;
     let job = create_task_enrich(&db).await;
     let before = job_queue::get_job(&db.pool, job).await.unwrap();
-    // Held back with claude, the job is not claimable.
     assert!(
         job_queue::claim_enrich_job(&db.pool, Some("claude"), "claude")
             .await
@@ -849,7 +846,6 @@ async fn switching_a_pending_enrichment_keeps_the_job_and_lets_it_be_claimed() {
     assert_eq!(after.status, JobStatus::Pending);
     assert_eq!(after.priority, before.priority);
     assert_eq!(after.created_at, before.created_at);
-    // Only the provider changed in the payload.
     let mut expected = task_enrich_payload();
     expected["provider"] = json!("opencode");
     assert_eq!(after.payload, Some(expected));
@@ -908,8 +904,7 @@ async fn a_switch_does_not_reach_another_trajects_or_a_corpus_run() {
 async fn a_switch_onto_a_provider_that_already_enriches_the_law_changes_nothing() {
     let db = TestDb::new().await;
     let job = create_task_enrich(&db).await;
-    // The queue's own guard (idx_unique_active_enrich_job); the editor-api
-    // keeps a second request for the whole law out before it gets this far.
+    // The queue's own guard: idx_unique_active_enrich_job.
     let mut payload = task_enrich_payload();
     payload["provider"] = json!("opencode");
     create_run(
@@ -948,8 +943,6 @@ async fn a_switch_onto_a_provider_that_is_held_back_itself_changes_nothing() {
     assert_eq!(provider_of(&db, job).await.as_deref(), Some("claude"));
 }
 
-/// The cap on the provider a run leaves is not loosened by the move: the
-/// attempt it already had there this hour stays counted.
 #[tokio::test]
 async fn switching_a_run_that_waits_for_a_retry_frees_no_run_on_its_old_provider() {
     let db = TestDb::new().await;
@@ -994,9 +987,6 @@ async fn the_runs_are_listed_when_the_pauses_cannot_be_read() {
     assert_eq!(runs[0].waiting, None);
 }
 
-/// Only an enrichment delivered as review tasks can be moved. Another enrich
-/// job that carries the traject (the continuation of a walk, say) has a life
-/// cycle of its own.
 #[tokio::test]
 async fn a_switch_does_not_reach_an_enrichment_of_the_traject_that_is_not_a_task() {
     let db = TestDb::new().await;
@@ -1019,9 +1009,6 @@ async fn a_switch_does_not_reach_an_enrichment_of_the_traject_that_is_not_a_task
     assert_eq!(provider_of(&db, job).await.as_deref(), Some("claude"));
 }
 
-/// A run that waits for a retry still carries the result of the attempt that
-/// failed. The provider it is listed with, and waits on, is the one its next
-/// attempt runs on.
 #[tokio::test]
 async fn a_pending_run_names_the_provider_of_its_next_attempt_over_its_last_result() {
     let db = TestDb::new().await;
@@ -1049,7 +1036,6 @@ async fn a_pending_run_names_the_provider_of_its_next_attempt_over_its_last_resu
     let wait = runs[0].waiting.as_ref().expect("claude is paused");
     assert_eq!(wait.provider, "claude");
 
-    // Once it runs, the provider is the one the result names.
     set_state(
         &db,
         job,

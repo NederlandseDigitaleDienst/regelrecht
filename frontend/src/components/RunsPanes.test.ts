@@ -114,7 +114,6 @@ describe('RunsListPane', () => {
   });
 });
 
-// An enrichment whose provider is held back, with one provider that is free.
 const WAITING_RUN = makeRun({
   job_id: 'waiting',
   status: 'pending',
@@ -236,7 +235,6 @@ describe('RunDetailPane', () => {
     const wrapper = mount(RunDetailPane, { props: { jobId: 'waiting', trajectRef: 't-abcd1234' } });
     expect(rows(wrapper).Status).toMatch(/^Wacht op de uurlimiet van Claude, kan om \d{2}:00 starten$/);
     expect(wrapper.get('[data-testid="switch-provider-btn"]').attributes('text')).toBe('Nu verrijken met VLAM');
-    // It can still be stopped as well.
     expect(wrapper.find('[data-testid="stop-run-btn"]').exists()).toBe(true);
   });
 
@@ -349,7 +347,6 @@ describe('RunDetailPane', () => {
     expect(sent()).toBe(1);
   });
 
-  // The proposed action stands out; stopping stays the lesser one.
   it('makes the other provider the primary action, beside a secondary stop', () => {
     const wrapper = mount(RunDetailPane, { props: { jobId: 'waiting', trajectRef: 't-abcd1234' } });
     expect(wrapper.get('[data-testid="switch-provider-btn"]').attributes('appearance')).toBe('primary');

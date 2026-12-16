@@ -937,11 +937,9 @@ async fn ran_this_hour(db: &TestDb, provider: &str) -> i64 {
         .ran_this_hour
 }
 
-/// The `LLM_PROVIDER` of the worker in these tests.
 const WORKER_DEFAULT: &str = "claude";
 
-/// Claim the oldest pending enrich job the way a worker from before the run
-/// starts did: `jobs` is updated, `enrich_run_starts` is not.
+/// Updates `jobs` without writing a run start.
 async fn claim_like_an_older_worker(db: &TestDb) -> uuid::Uuid {
     let (id,): (uuid::Uuid,) = sqlx::query_as(
         "UPDATE jobs SET status = 'processing', started_at = now(), heartbeat_at = now(), \
@@ -977,11 +975,11 @@ async fn test_count_enrich_jobs_started_this_hour() {
     job_queue::create_job(&db.pool, CreateJobRequest::new(JobType::Harvest, "h1"))
         .await
         .unwrap();
-    // A pending (never claimed) claude job: it has no start, so it must not count.
+    // A pending (never claimed) claude job: started_at is NULL, so it must not count.
     create_enrich(&db, "c3", json!({"provider": "claude"})).await;
 
-    // Claim the three oldest enrich jobs (c1, c2, o1 by creation order) and
-    // the harvest job; c3 stays pending.
+    // Claiming sets started_at = now(). Claim the three oldest enrich jobs
+    // (c1, c2, o1 by creation order) and the harvest job; c3 stays pending.
     for _ in 0..3 {
         job_queue::claim_enrich_job(&db.pool, None, "claude")
             .await
@@ -1031,9 +1029,6 @@ async fn test_count_enrich_jobs_started_this_hour() {
     );
 }
 
-/// A job that names no provider runs on the default of the worker that
-/// claims it, and counts against that provider: the count and the skip in
-/// `claim_enrich_job` read the same provider.
 #[tokio::test]
 async fn an_enrich_job_without_a_provider_counts_for_the_claiming_workers_default() {
     let db = TestDb::new().await;
@@ -1048,8 +1043,6 @@ async fn an_enrich_job_without_a_provider_counts_for_the_claiming_workers_defaul
     assert_eq!(ran_this_hour(&db, "opencode").await, 0);
 }
 
-/// A job that fails and is claimed again in the same hour is one run of the
-/// hour, as it was when the count read `jobs`.
 #[tokio::test]
 async fn an_enrich_job_retried_within_the_hour_counts_once() {
     let db = TestDb::new().await;
@@ -1072,9 +1065,6 @@ async fn an_enrich_job_retried_within_the_hour_counts_once() {
     assert_eq!(ran_this_hour(&db, "claude").await, 1);
 }
 
-/// The run a job had on a provider stays in that provider's count when the
-/// job moves on: its payload names the provider of the next attempt, and a
-/// member can change that while the job waits for a retry.
 #[tokio::test]
 async fn a_run_stays_counted_after_its_job_moves_to_another_provider() {
     let db = TestDb::new().await;
@@ -1083,8 +1073,6 @@ async fn a_run_stays_counted_after_its_job_moves_to_another_provider() {
         .await
         .unwrap()
         .expect("the claude job");
-    // The attempt fails; the job waits for its retry with attempts = 1 and
-    // the start of this hour.
     let failed = job_queue::fail_job(&db.pool, job, None).await.unwrap();
     assert_eq!(failed.status, JobStatus::Pending);
     assert_eq!(failed.attempts, 1);
@@ -1104,7 +1092,6 @@ async fn a_run_stays_counted_after_its_job_moves_to_another_provider() {
         "the claude run of this hour happened, whatever the payload says now"
     );
 
-    // Claimed again on the other provider: one run there, and still one here.
     let again = job_queue::claim_enrich_job(&db.pool, Some("claude"), "claude")
         .await
         .unwrap()
@@ -1114,9 +1101,6 @@ async fn a_run_stays_counted_after_its_job_moves_to_another_provider() {
     assert_eq!(ran_this_hour(&db, "opencode").await, 1);
 }
 
-/// During a rolling deploy a worker from before the run starts still claims.
-/// Its runs are counted from `jobs`, as they were, next to the run starts of
-/// the new workers, and a job both know counts once.
 #[tokio::test]
 async fn a_run_claimed_without_a_run_start_is_counted_from_the_job() {
     let db = TestDb::new().await;
@@ -1124,7 +1108,6 @@ async fn a_run_claimed_without_a_run_start_is_counted_from_the_job() {
     create_enrich(&db, "d1", json!({})).await;
     create_enrich(&db, "c2", json!({"provider": "claude"})).await;
 
-    // The old worker takes the claude job and the one without a provider.
     claim_like_an_older_worker(&db).await;
     claim_like_an_older_worker(&db).await;
     assert_eq!(run_starts(&db).await, 0);
@@ -1135,7 +1118,6 @@ async fn a_run_claimed_without_a_run_start_is_counted_from_the_job() {
         "the job without a provider counts for the worker's default only"
     );
 
-    // The new worker takes the third: a run start and a job row, one run.
     job_queue::claim_enrich_job(&db.pool, None, WORKER_DEFAULT)
         .await
         .unwrap()
@@ -1144,7 +1126,6 @@ async fn a_run_claimed_without_a_run_start_is_counted_from_the_job() {
     assert_eq!(ran_this_hour(&db, "claude").await, 3);
 }
 
-/// A run stays counted when its job is deleted, as the admin can do.
 #[tokio::test]
 async fn a_run_stays_counted_after_its_job_is_deleted() {
     let db = TestDb::new().await;
@@ -1194,16 +1175,12 @@ async fn pruning_removes_only_the_run_starts_older_than_two_days() {
     .unwrap();
     let left: Vec<&str> = left.iter().map(|(law,)| law.as_str()).collect();
     assert_eq!(left, ["now", "recent"]);
-    // Nothing left to prune.
     assert_eq!(
         job_queue::prune_enrich_run_starts(&db.pool).await.unwrap(),
         0
     );
 }
 
-/// In the night the clock goes back, the local hour from 02:00 to 03:00
-/// happens twice. Each of the two is a clock hour of its own, with its own
-/// count and its own end.
 #[tokio::test]
 async fn the_hour_bounds_hold_in_the_night_the_clock_goes_back() {
     let db = TestDb::new().await;

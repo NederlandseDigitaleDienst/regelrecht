@@ -526,9 +526,7 @@ fn traject_writer_routes() -> Router<AppState> {
             axum::routing::delete(traject_runs::stop),
         )
         .route(
-            // Move an enrichment that has not started yet to another
-            // provider, for one that waits on a provider the worker holds
-            // back. The same tier and membership as stopping it.
+            // Move a pending enrichment to another provider.
             "/api/trajects/{traject_ref}/runs/{job_id}/provider",
             axum::routing::post(traject_runs::switch_provider),
         )

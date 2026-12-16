@@ -59,7 +59,6 @@ describe('runTitle', () => {
   });
 });
 
-// The pause of a provider, as the server reports it on a pending enrichment.
 const HOURLY_LIMIT: RunWaiting = {
   reason: 'hourly_limit',
   provider: 'claude',

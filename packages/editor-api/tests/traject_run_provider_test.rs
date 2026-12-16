@@ -1,7 +1,5 @@
 //! The route that moves a pending enrichment of a traject to another
-//! provider, against a real database: what it changes, when it answers 409,
-//! and whom it refuses. Handlers are invoked directly, as in
-//! `trajects_test.rs`; the role gate of the route is in `router_gates_test.rs`.
+//! provider. The role gate of the route is in `router_gates_test.rs`.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -27,7 +25,6 @@ use regelrecht_pipeline::test_utils::TestDb;
 
 const LAW_ID: &str = "voorbeeldwet";
 
-/// A traject with its owner and one pending enrichment requested in it.
 struct Fixture {
     db: TestDb,
     state: AppState,

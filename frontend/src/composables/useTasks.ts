@@ -268,22 +268,13 @@ async function stopRun(trajectRef: string, jobId: string): Promise<StopState> {
   return json?.state ?? 'done';
 }
 
-/** What a request to move a run to another provider did. */
 export interface SwitchOutcome {
   switched: boolean;
-  /**
-   * The editor-api's own words for a refusal (409): the run already started
-   * or was stopped, or the provider asked for cannot take it now. '' when
-   * switched, and when it gave none.
-   */
+  /** The editor-api's text for a refusal (409); '' when switched or when it gave none. */
   refusal: string;
 }
 
-/**
- * Move an enrichment that has not started yet to another provider, in place.
- * Refreshes the shared task list whether or not it went through, so its row
- * shows what the run does now.
- */
+/** Refreshes the shared task list whether or not the switch went through. */
 async function switchRunProvider(trajectRef: string, jobId: string, provider: string): Promise<SwitchOutcome> {
   const res = await apiFetch(
     `/api/trajects/${encodeURIComponent(trajectRef)}/runs/${encodeURIComponent(jobId)}/provider`,

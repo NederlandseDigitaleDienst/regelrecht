@@ -43,47 +43,40 @@ fn hourly_cap(base: u32, night_multiplier: u32, local_hour: i32) -> u32 {
     }
 }
 
-/// The hourly cap on the capped provider, as the worker is configured:
-/// `ENRICH_HOURLY_LIMIT` and `ENRICH_NIGHT_MULTIPLIER`.
+/// The worker's `ENRICH_HOURLY_LIMIT` and `ENRICH_NIGHT_MULTIPLIER`.
 #[derive(Debug, Clone, Copy)]
 pub struct HourlyLimit<'a> {
     /// Runs per clock hour during the day; 0 means the provider does not run.
     pub base: u32,
-    /// Multiplier on `base` in the night window.
     pub night_multiplier: u32,
-    /// The provider a job runs on when it names none: the worker's
-    /// `LLM_PROVIDER`. Such a job counts for that provider.
+    /// The worker's `LLM_PROVIDER`: a job that names no provider counts for it.
     pub default_provider: &'a str,
-    /// How long the record of a pause without a budget stays valid after it
-    /// is written (see [`no_budget_expiry`]).
+    /// See [`no_budget_expiry`].
     pub no_budget_expiry: Duration,
 }
 
 /// The capped provider is held back this poll.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct HeldBack {
-    /// The cap that was reached; 0 without a budget.
+    /// 0 without a budget.
     pub cap: u32,
-    /// The local hour of day the cap was read for; -1 without a budget,
-    /// where no hour is read.
+    /// -1 without a budget, where no hour is read.
     pub local_hour: i32,
 }
 
-/// What the cap says about the capped provider at one poll.
 enum CapDecision {
     Paused {
         pause: Pause,
         held_back: HeldBack,
     },
     Clear,
-    /// The count could not be read. The worker proceeds as if clear, but
-    /// knows nothing that should replace the recorded pause.
+    /// The count could not be read: the worker proceeds as if clear, and the
+    /// recorded pause stays as it is.
     Unknown,
 }
 
-/// Read the cap for `provider`. Fail-closed: a base limit of 0 (the default
-/// when `ENRICH_HOURLY_LIMIT` is unset) holds the provider back without a
-/// query.
+/// Fail-closed: a base limit of 0 (the default when `ENRICH_HOURLY_LIMIT` is
+/// unset) holds the provider back.
 async fn decide_hourly_cap(pool: &PgPool, provider: &str, limit: HourlyLimit<'_>) -> CapDecision {
     if limit.base == 0 {
         return CapDecision::Paused {
@@ -123,12 +116,8 @@ async fn decide_hourly_cap(pool: &PgPool, provider: &str, limit: HourlyLimit<'_>
     }
 }
 
-/// Decide whether the recorder's provider is held back on `limit` this poll,
-/// and put the decision on record for the editor, which cannot read this
-/// worker's settings. `Some` when the worker must skip the provider's jobs.
-///
-/// When the count cannot be read the worker proceeds without a pause, as it
-/// did before there was a record, and the record is left as it is.
+/// Decide whether the recorder's provider is held back this poll and record
+/// the decision. `Some` when the worker must skip the provider's jobs.
 pub async fn hold_back_on_hourly_limit(
     pool: &PgPool,
     limit: HourlyLimit<'_>,
@@ -304,7 +293,6 @@ fn spawn_reaper(
                     tracing::warn!(error = %e, "failed to clean up orphaned document uploads")
                 }
             }
-            // Run starts the hourly cap no longer reads.
             if let Err(e) = job_queue::prune_enrich_run_starts(&pool).await {
                 tracing::warn!(error = %e, "failed to prune enrich run starts");
             }
@@ -1043,8 +1031,6 @@ pub async fn run_enrich_worker(config: WorkerConfig) -> Result<()> {
     // unset) emits an info line every poll interval indefinitely. Reset once a job
     // actually runs so a later pause is surfaced again.
     let mut hourly_limit_pause_logged = false;
-    // Puts the pause on record for the editor, which cannot read this
-    // worker's cap settings.
     let mut pause_recorder = PauseRecorder::new(CAPPED_PROVIDER);
 
     loop {
@@ -4047,8 +4033,6 @@ mod tests {
         assert_eq!(super::unless_stopped(never, &stop).await, None);
     }
 
-    /// An enrich job is claimed with `claim_enrich_job`, which writes the run
-    /// start the hourly cap counts. The generic `claim_job` does not.
     #[test]
     fn no_enrich_job_is_claimed_without_its_run_start() {
         let source = include_str!("worker.rs");

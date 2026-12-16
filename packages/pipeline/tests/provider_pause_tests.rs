@@ -19,7 +19,6 @@ const NO_BUDGET: Pause = Pause::NoBudget {
     expires_in: std::time::Duration::from_secs(600),
 };
 
-/// One row of `enrich_provider_pauses`.
 #[derive(Debug, Clone, PartialEq, sqlx::FromRow)]
 struct Row {
     hourly_cap: i32,
@@ -38,7 +37,6 @@ async fn row(db: &TestDb, provider: &str) -> Option<Row> {
     .unwrap()
 }
 
-/// A cap of `cap` that was reached, in an hour that ends a while from now.
 fn reached(cap: u32) -> Pause {
     Pause::HourlyCap {
         cap,
@@ -46,7 +44,7 @@ fn reached(cap: u32) -> Pause {
     }
 }
 
-/// A fixed moment well ahead, on a whole second so it survives the database.
+/// On a whole second, so it reads back from the database as written.
 fn hour_end() -> DateTime<Utc> {
     DateTime::from_timestamp(Utc::now().timestamp() + 1800, 0).unwrap()
 }
@@ -86,7 +84,6 @@ async fn recording_a_pause_twice_leaves_one_row() {
     let db = TestDb::new().await;
 
     record_pause(&db.pool, CAPPED, reached(3)).await.unwrap();
-    // A second worker, or the same one after a restart.
     record_pause(&db.pool, CAPPED, reached(3)).await.unwrap();
 
     let (rows,): (i64,) = sqlx::query_as("SELECT count(*) FROM enrich_provider_pauses")
@@ -99,8 +96,6 @@ async fn recording_a_pause_twice_leaves_one_row() {
 #[tokio::test]
 async fn a_pause_without_a_budget_expires_as_long_after_its_last_write_as_it_says() {
     let db = TestDb::new().await;
-    // What a worker with a job timeout of 20 minutes and a poll every minute
-    // at most asks for: it writes at a poll only, and runs its jobs inline.
     let expires_in = no_budget_expiry(
         std::time::Duration::from_secs(20 * 60),
         std::time::Duration::from_secs(60),
@@ -122,8 +117,7 @@ async fn a_pause_without_a_budget_expires_as_long_after_its_last_write_as_it_say
     // Still on record when the job the worker started right after is done.
     assert!(recorded.paused_until > after + Duration::minutes(21));
 
-    // The editor is told there is no budget, and no end: the expiry is the
-    // row's, not the pause's.
+    // The expiry is the row's, not the pause's.
     let pauses = CurrentPauses::load(&db.pool).await.unwrap();
     assert_eq!(pauses.pause_of(CAPPED), Some(WaitReason::NoBudget));
     let wait = pauses
@@ -136,8 +130,6 @@ async fn a_pause_without_a_budget_expires_as_long_after_its_last_write_as_it_say
 #[tokio::test]
 async fn a_pause_that_has_expired_no_longer_counts() {
     let db = TestDb::new().await;
-    // The worker is gone and never cleared its rows: one for a reached cap,
-    // one for a provider without a budget.
     record_pause(&db.pool, CAPPED, reached(3)).await.unwrap();
     record_pause(&db.pool, "budgetless", NO_BUDGET)
         .await
@@ -166,13 +158,11 @@ async fn the_recorder_writes_a_decision_once_until_it_changes() {
     recorder.sync(&db.pool, Some(pause), start).await;
     let first = row(&db, CAPPED).await.expect("the pause");
 
-    // The next poll decides the same: nothing is written, `recorded_at` included.
     recorder
         .sync(&db.pool, Some(pause), start + Duration::seconds(30))
         .await;
     assert_eq!(row(&db, CAPPED).await, Some(first.clone()));
 
-    // The night window opens and the cap grows: still paused, on another cap.
     recorder
         .sync(&db.pool, Some(reached(9)), start + Duration::seconds(60))
         .await;
@@ -201,7 +191,6 @@ async fn the_recorder_writes_an_unchanged_pause_again_after_five_minutes() {
         .sync(&db.pool, Some(NO_BUDGET), start + Duration::minutes(5))
         .await;
 
-    // Written again, which also moves the expiry of a pause without a budget.
     let again = row(&db, CAPPED).await.expect("the pause");
     assert!(again.recorded_at > first.recorded_at);
     assert!(again.paused_until > first.paused_until);
@@ -211,7 +200,6 @@ async fn the_recorder_writes_an_unchanged_pause_again_after_five_minutes() {
 async fn a_new_recorder_clears_the_pause_an_earlier_worker_left() {
     let db = TestDb::new().await;
     let now = Utc::now();
-    // A worker that ran without a budget, then was restarted with one.
     PauseRecorder::new(CAPPED)
         .sync(&db.pool, Some(NO_BUDGET), now)
         .await;
@@ -222,8 +210,6 @@ async fn a_new_recorder_clears_the_pause_an_earlier_worker_left() {
     assert_eq!(row(&db, CAPPED).await, None);
 }
 
-/// A rolling deploy, or a second deployment without a budget: the worker that
-/// holds the provider back writes after the one that claims its jobs cleared.
 #[tokio::test]
 async fn a_pause_written_after_another_worker_cleared_is_cleared_again() {
     let db = TestDb::new().await;
@@ -235,12 +221,10 @@ async fn a_pause_written_after_another_worker_cleared_is_cleared_again() {
     new.sync(&db.pool, None, minutes(1)).await;
     assert_eq!(row(&db, CAPPED).await, None);
 
-    // The old worker writes its pause once more before it goes away.
     old.sync(&db.pool, Some(NO_BUDGET), minutes(5)).await;
     assert!(row(&db, CAPPED).await.is_some());
 
-    // The new worker has not changed its mind. Within five minutes of its
-    // last delete it trusts that one; after that it deletes again.
+    // Within five minutes of its last delete the new worker does not write.
     new.sync(&db.pool, None, minutes(5)).await;
     assert!(row(&db, CAPPED).await.is_some());
     new.sync(&db.pool, None, minutes(6)).await;
@@ -291,7 +275,6 @@ async fn a_wait_names_the_providers_that_are_not_paused() {
         })
     );
 
-    // With every provider paused there is nothing to move to.
     record_pause(&db.pool, "opencode", reached(3))
         .await
         .unwrap();
@@ -306,7 +289,7 @@ async fn a_wait_names_the_providers_that_are_not_paused() {
 async fn pauses_that_cannot_be_read_are_none() {
     let db = TestDb::new().await;
     record_pause(&db.pool, CAPPED, reached(3)).await.unwrap();
-    // The read fails, as it would on a database that is behind on migrations.
+    // As on a database that is behind on migrations.
     sqlx::query("ALTER TABLE enrich_provider_pauses RENAME TO moved_away")
         .execute(&db.pool)
         .await

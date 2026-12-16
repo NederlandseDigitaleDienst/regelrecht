@@ -141,21 +141,16 @@ pub(crate) async fn stop_run(
     Ok(outcome)
 }
 
-/// The body of a request to move a run to another provider.
 #[derive(Deserialize)]
 pub struct SwitchProviderRequest {
-    /// The provider to run on, by the pipeline's name for it.
     pub provider: String,
 }
 
-/// The answer to a provider switch that went through.
 #[derive(Serialize)]
 pub struct SwitchProviderResponse {
-    /// The provider the run names now.
     pub provider: String,
 }
 
-/// What a member reads when the run could not be moved, by why.
 const NO_LONGER_PENDING: &str = "Deze verrijking is al gestart of gestopt.";
 const PROVIDER_AT_ITS_LIMIT: &str = "Dit taalmodel wacht nu zelf op zijn uurlimiet.";
 const PROVIDER_WITHOUT_BUDGET: &str = "Dit taalmodel verrijkt hier nu niet.";
@@ -163,21 +158,15 @@ const PROVIDER_TAKEN: &str = "Er loopt al een verrijking van dit regelwerk met d
 
 /// POST /api/trajects/{traject_ref}/runs/{job_id}/provider
 ///
-/// Move an enrichment of the traject that has not started yet to another
-/// provider, in place: same job, same priority, same place in the queue. For
-/// a run that waits because its provider is held back (`waiting` in the runs
-/// list). Writer tier (the router), and the caller must be a member; any
-/// member may move any member's run, as with [`stop`]. Any provider the
-/// pipeline knows is accepted, except one that is held back right now.
+/// Move a pending enrichment of the traject to another provider. Any member
+/// may move any member's run, as with [`stop`].
 ///
 /// # Errors
 ///
 /// 503 without a database, 400 for an unknown provider or a malformed traject
 /// ref, 404 for an unknown traject, 403 for a non-member, 500 when a
-/// statement fails, and 409 with a text for the member when the run is no
-/// longer pending (or is not a pending enrichment of this traject), when the
-/// provider asked for is held back itself, or when another active enrichment
-/// of the law already runs on it.
+/// statement fails, and 409 with a text for the member when the run cannot be
+/// moved.
 pub async fn switch_provider(
     State(state): State<AppState>,
     Extension(account): Extension<AccountRecord>,

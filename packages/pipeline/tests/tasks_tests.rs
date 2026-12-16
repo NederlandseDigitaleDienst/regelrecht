@@ -2402,8 +2402,6 @@ async fn a_kept_proposal_goes_to_the_next_window_and_ends_when_its_entry_is_deli
     assert!(kept.is_empty(), "{kept:?}");
 }
 
-/// The "Bezig" list says what a pending enrichment waits for when the worker
-/// holds its provider back, and stops saying so once the job is claimed.
 #[tokio::test]
 async fn a_running_task_job_on_a_paused_provider_says_what_it_waits_for() {
     let db = TestDb::new().await;

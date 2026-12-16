@@ -895,7 +895,6 @@ describe('TasksListPane', () => {
 
   it('moves a waiting enrichment to the free provider, and shows the list as it is then', async () => {
     const wrapper = await mountPane([], [waitingJob], { categorie: 'wachten' });
-    // The switch went through; the refreshed list has the run without its wait.
     apiFetch.mockResolvedValue({
       status: 200,
       json: async () => ({ provider: 'opencode', tasks: [], running: [{ ...waitingJob, waiting: null }] }),
@@ -929,7 +928,6 @@ describe('TasksListPane', () => {
     expect(itemLabels(wrapper)).toEqual(['Stop verrijking']);
   });
 
-  // A refusal the editor-api explains in plain text is shown in its words.
   function refusal(text: string) {
     return {
       status: 409,
@@ -951,7 +949,6 @@ describe('TasksListPane', () => {
       'Dit taalmodel wacht nu zelf op zijn uurlimiet.',
     );
 
-    // The next poll shows the list as it is; the notice was about the old one.
     await (await import('../composables/useTasks')).useTaskActions().refresh();
     await flushPromises();
     expect(wrapper.find('[data-testid="switch-notice"]').exists()).toBe(false);
@@ -970,7 +967,6 @@ describe('TasksListPane', () => {
     await selectItem(wrapper, 'Nu verrijken met VLAM');
     const sent = () => apiFetch.mock.calls.filter(([url]) => String(url).endsWith('/provider')).length;
     expect(sent()).toBe(1);
-    // While it is on its way the action is not on offer.
     const item = () => menuOf(wrapper).findAll('nldd-menu-item').find((i) => i.attributes('text') === 'Nu verrijken met VLAM');
     expect(item()?.attributes('disabled')).toBeDefined();
 
