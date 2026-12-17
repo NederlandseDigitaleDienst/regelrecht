@@ -81,7 +81,7 @@ RUN node frontend-demo/scripts/fetch-walkthrough-media.mjs
 RUN npm run build -w frontend-demo
 
 # Stage 2: Production (unprivileged nginx for Kubernetes/OpenShift)
-FROM nginx/nginx-unprivileged:1.30.7-alpine@sha256:0c53a1f2890c3526bfd201440f0fd3970e5b78f80630f58284aad0d34b5ec7bd
+FROM nginx/nginx-unprivileged:1.30.8-alpine@sha256:6d0c064fead7c19190cfaefb10a39281936be40cf2420da36596c74b4ebd82fd
 # The "why" button's backend (server/why.mjs) runs the Claude Code CLI under
 # Node. Root only for the install; the image runs as the nginx user again below.
 USER root
