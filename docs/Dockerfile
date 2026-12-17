@@ -56,7 +56,7 @@ RUN cargo build --target wasm32-unknown-unknown --release --features wasm -p reg
 # --with-deps chromium` only resolves its system dependencies on a
 # Debian/glibc base. Digest-pinned like the runtime stage. The runtime
 # stage is unchanged (unprivileged nginx).
-FROM node:24-bookworm-slim@sha256:24dc26ef1e3c3690f27ebc4136c9c186c3133b25563ae4d7f0692e4d1fe5db0e AS builder
+FROM node:26-bookworm-slim@sha256:4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f AS builder
 WORKDIR /app
 COPY docs/package.json docs/package-lock.json* docs/.npmrc ./
 # --ignore-scripts: een gekaapte release mag zijn install-hooks hier niet
