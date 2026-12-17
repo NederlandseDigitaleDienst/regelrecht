@@ -1,8 +1,8 @@
 ---
 # Tier C: kinds of act and their variants, declared by the rulework that
 # defines them, and a procedure whose stages say which act each performs
-# (schema v0.10.0, RFC-062), kept under `procedure_templates`. The stages
-# that decide and announce give a field the date of the act (`act_date`). A
+# (schema v0.10.0, RFC-062), kept under `procedure_templates`. The
+# announcement marks its field that holds the date of the act (`act_date`). A
 # hook fires on the announcement of a decision of one variant. Articles 4
 # and 5 share a procedure through a label (`procedure`): the application in
 # article 4, the decision in article 5, which names its template.
@@ -28,12 +28,8 @@ procedure_templates:
             type: date
       - name: BESLUIT
         act: BESCHIKKING
-        act_date:
-          - besluit_datum
       - name: BEKENDMAKING
         act: BEKENDMAKING
-        act_date:
-          - bekendmaking_datum
 articles:
   - number: '1'
     url: https://example.invalid/acts/1
@@ -57,6 +53,7 @@ articles:
           fields:
             - name: bekendmaking_datum
               type: date
+              act_date: true
   - number: '3'
     url: https://example.invalid/acts/3
     text: De bekendmaking van een toekenning vermeldt de termijn voor bezwaar.

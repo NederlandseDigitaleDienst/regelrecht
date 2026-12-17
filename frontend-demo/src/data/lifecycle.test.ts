@@ -180,12 +180,13 @@ describe('de volgorde waarin de demo een zaak door de fasen brengt', () => {
   });
 
   // De andere weg: een aanvraag die naar een behandelaar gaat. De levensloop
-  // stopt dan vóór BESLUIT en wacht op de besluitdatum, die er pas is als er
-  // besloten wordt. Dit is de stand waarin verreweg de meeste zaken staan
-  // zodra "alles handmatig beoordelen" aanstaat.
+  // begint dan pas als er besloten wordt; tot dan houdt de zaak haar status.
+  // Dit is de stand waarin verreweg de meeste zaken staan zodra "alles
+  // handmatig beoordelen" aanstaat.
   const wachtOpBehandelaar = {
-    stageState: { current_stage: 'BESLUIT', accumulated_outputs: {} },
-    pendingInputs: ['besluit_datum'],
+    status: 'IN_REVIEW',
+    stageState: null,
+    pendingInputs: [],
     approved: null,
     decidedAt: null,
   };

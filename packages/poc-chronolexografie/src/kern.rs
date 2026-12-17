@@ -2053,17 +2053,23 @@ pub fn opzoekingen_zonder_veld(corpus: &Corpus, on: NaiveDate) -> Result<Vec<Str
 }
 
 /// The field of the submission `vorm` that holds the last day to make it
-/// in time: the date the article that names its moment declares beside it,
-/// as Awb 6:9 names the receipt of an objection and reads it against the end
-/// of the period. A submission against a decision takes that field from the
-/// decision, so a screen reads the deadline of a decision from it. `None`
-/// when the law names no moment, or not exactly one such date.
+/// in time: the date the article that reads the date of the act declares
+/// beside it, as Awb 6:9 reads the receipt of an objection
+/// (`datum_ontvangst`, `act_date`) against the end of the period. Below
+/// schema v0.10.0 that article names the moment instead
+/// (`produces.moment`). A submission against a decision takes that field
+/// from the decision, so a screen reads the deadline of a decision from it.
+/// `None` when no article reads such a date, or not exactly one such date.
 pub(crate) fn termijnveld(vorm: &shape::Shape) -> Option<&str> {
-    let moment = vorm.moment.as_ref()?;
+    let lezers: Vec<&str> = match vorm.moment.as_ref() {
+        Some(moment) => vec![moment.declared_by.as_str()],
+        None => vorm.dated_by.iter().map(String::as_str).collect(),
+    };
+    let moment = vorm.moment.as_ref().and_then(|m| m.parameter.as_ref());
     let mut velden = vorm.fields.iter().filter(|f| {
         f.type_ == ParameterType::Date
-            && f.declared_by.contains(&moment.declared_by)
-            && Some(&f.name) != moment.parameter.as_ref()
+            && f.declared_by.iter().any(|d| lezers.contains(&d.as_str()))
+            && Some(&f.name) != moment
     });
     match (velden.next(), velden.next()) {
         (Some(veld), None) => Some(veld.name.as_str()),
@@ -5484,6 +5490,8 @@ mod tests {
             }),
             requests: None,
             given: Vec::new(),
+            dated: Vec::new(),
+            dated_by: Vec::new(),
         }
     }
 

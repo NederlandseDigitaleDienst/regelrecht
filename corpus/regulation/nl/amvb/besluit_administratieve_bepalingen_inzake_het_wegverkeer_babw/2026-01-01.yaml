@@ -1278,6 +1278,16 @@ articles:
       tot de termijn van verblijf van de aanvrager in Nederland.
     url: https://wetten.overheid.nl/BWBR0004826/2026-01-01#Artikel51
     machine_readable:
+      # De afgifte van de kaart, een soort handeling (RFC-062). Zij volgt op
+      # de beschikking die de kaart verstrekt (artikel 49) en hoort niet tot
+      # de procedure van de Awb. Lid 1 telt de geldigheidsduur "vanaf de dag
+      # van afgifte"; dat veld is de datum van de handeling (`act_date`).
+      act_kinds:
+        - kind: AFGIFTE
+          fields:
+            - name: dag_van_afgifte
+              type: date
+              act_date: true
       # Lid 1. Lid 2 (een kortere termijn als redelijke grond bestaat voor de
       # verwachting dat de gehandicapte korter in aanmerking komt) en lid 3
       # (tijdelijk verblijf in Nederland) zijn niet gemodelleerd.

@@ -48,17 +48,9 @@ articles:
               - adres
             outputs:
               - aanvraag_ingediend
-            moment:
-              parameter: datum_ontvangst
-              legal_basis:
-                law: Testwet besluit op aanvraag
-                bwb_id: BWBR0099994
-                article: '2'
         parameters:
           - name: adres
             type: string
-          - name: datum_ontvangst
-            type: date
         output:
           - name: aanvraag_ingediend
             type: boolean

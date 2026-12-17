@@ -22,9 +22,10 @@ const DAY: &str = "2026-06-01";
 const V0_10_0: &str = "$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json";
 
 /// The templates, as a general law declares them: an application, a
-/// decision and its announcement, each with the date of its act, and a
-/// second template for a decision nobody applied for. `hooks` are articles
-/// beside them.
+/// decision and its announcement, and a second template for a decision
+/// nobody applied for. An article declares the kinds of act, the
+/// application and the announcement with the date of the act. `hooks` are
+/// articles beside it.
 fn templates(hooks: &str) -> String {
     format!(
         r#"{V0_10_0}
@@ -37,19 +38,26 @@ procedure_templates:
     default: true
     applies_to: {{legal_character: BESCHIKKING}}
     stages:
-      - {{name: AANVRAAG, act: AANVRAAG, act_date: [aanvraag_datum]}}
-      - {{name: BESLUIT, act: BESCHIKKING, act_date: [besluit_datum]}}
-      - {{name: BEKENDMAKING, act: BEKENDMAKING, act_date: [bekendmaking_datum]}}
+      - {{name: AANVRAAG, act: AANVRAAG}}
+      - {{name: BESLUIT, act: BESCHIKKING}}
+      - {{name: BEKENDMAKING, act: BEKENDMAKING}}
   - id: ambtshalve
     applies_to: {{legal_character: BESCHIKKING}}
     stages:
-      - {{name: BESLUIT, act: BESCHIKKING, act_date: [besluit_datum]}}
-articles:{articles}"#,
-        articles = if hooks.is_empty() {
-            " []\n".to_string()
-        } else {
-            format!("\n{hooks}")
-        }
+      - {{name: BESLUIT, act: BESCHIKKING}}
+articles:
+  - number: soorten
+    text: De soorten handeling.
+    machine_readable:
+      act_kinds:
+        - kind: BESCHIKKING
+        - kind: AANVRAAG
+          fields:
+            - {{name: datum_ontvangst, type: date, act_date: true}}
+        - kind: BEKENDMAKING
+          fields:
+            - {{name: bekendmaking_datum, type: date, act_date: true}}
+{hooks}"#
     )
 }
 
@@ -194,7 +202,7 @@ fn a_narrowing_on_an_application_follows_its_label() {
             "4",
             "AANVRAAG",
             None,
-            BTreeMap::from([("aanvraag_datum".to_string(), Value::String(DAY.into()))]),
+            BTreeMap::from([("datum_ontvangst".to_string(), Value::String(DAY.into()))]),
             DAY,
         )
         .unwrap();
@@ -215,9 +223,9 @@ fn an_article_with_only_an_application_runs_its_stage_of_the_procedure() {
         .procedure_stage("wet_vergunning", "4", "AANVRAAG", DAY)
         .unwrap();
     assert_eq!(stage.procedure_id, "beschikking");
-    assert_eq!(stage.act_date, ["aanvraag_datum"]);
+    assert_eq!(stage.act_date, ["datum_ontvangst"]);
     assert!(
-        stage.requires.iter().any(|r| r.name == "aanvraag_datum"),
+        stage.requires.iter().any(|r| r.name == "datum_ontvangst"),
         "{:?}",
         stage.requires
     );

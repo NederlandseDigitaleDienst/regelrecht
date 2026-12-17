@@ -40,7 +40,7 @@ Feature: Het beroep bij de bestuursrechter en de uitspraak erop
       | dagtekening_bezwaar_of_beroepschrift | 2026-12-20 |
       | omschrijving_bestreden_besluit | beslissing op bezwaar tegen de weigering van vakantieverlof |
       | gronden_bezwaar_of_beroep | de weigering is niet deugdelijk gemotiveerd |
-      | datum_ontvangst_bezwaar_of_beroepschrift | 2026-12-27 |
+      | datum_ontvangst                          | 2026-12-27 |
       | termijn_einddatum | 2026-12-27 |
       | bezwaar_of_beroepschrift_tijdig_ingediend | true |
       | bestreden_besluit | {"basis": "algemene_wet_bestuursrecht#7:11", "taken_on": "algemene_wet_bestuursrecht#7:11", "fields": {"bezwaar_of_beroepschrift_tijdig_ingediend": true}, "findings": {}, "outputs": {"bezwaar_ontvankelijk": true, "heroverweging_geeft_aanleiding": false, "bestreden_besluit_herroepen": false, "nieuw_besluit": null}} |
@@ -60,7 +60,7 @@ Feature: Het beroep bij de bestuursrechter en de uitspraak erop
     # niet-ontvankelijk beroep oordeelt de bestuursrechter niet over de
     # gronden, dus hij stelt verder niets vast.
     Given the following parameters:
-      | datum_ontvangst_bezwaar_of_beroepschrift | 2026-12-28 |
+      | datum_ontvangst                          | 2026-12-28 |
       | termijn_einddatum | 2026-12-27 |
       | bezwaar_of_beroepschrift_tijdig_ingediend | false |
       | bestreden_besluit | {"basis": "algemene_wet_bestuursrecht#7:11", "taken_on": "algemene_wet_bestuursrecht#7:11", "fields": {"bezwaar_of_beroepschrift_tijdig_ingediend": true}, "findings": {}, "outputs": {"bezwaar_ontvankelijk": true, "heroverweging_geeft_aanleiding": false, "bestreden_besluit_herroepen": false, "nieuw_besluit": null}} |

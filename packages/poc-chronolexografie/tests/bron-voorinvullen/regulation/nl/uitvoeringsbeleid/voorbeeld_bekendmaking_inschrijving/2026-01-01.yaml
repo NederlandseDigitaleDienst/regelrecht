@@ -8,7 +8,7 @@ valid_from: '2026-01-01'
 url: https://example.com/voorbeeld_bekendmaking_inschrijving
 # FICTIEF. Testbron. Het loket maakt een besluit bekend op de dag dat
 # het het neemt (artikel 1). Dat is de dag waarop de cel de
-# bekendmaking vastlegt: de stage BEKENDMAKING geeft hem als datum van de
+# bekendmaking vastlegt: artikel 3:41 van de Awb markeert dat veld als datum van de
 # handeling (`act_date`, RFC-062), dus artikel 1 heeft geen machine_readable. Artikel 2 kiest
 # papier als weg van toezending.
 legal_basis:

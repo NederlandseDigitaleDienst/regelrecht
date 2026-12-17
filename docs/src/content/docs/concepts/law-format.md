@@ -252,7 +252,7 @@ Whether an item is the decision depends on a template another rulework may hold,
 
 - At most one outcome per procedure.
 - At most one item on its own in a list without an outcome.
-- No `derived` and no `effects` on an item that fills a stage.
+- No `derived` on an item that fills a stage.
 - No output that belongs to no item, unless a decision beside it lists its own outputs. A forgotten or misspelled output then fails instead of quietly becoming derived data.
 
 ## Type Specifications

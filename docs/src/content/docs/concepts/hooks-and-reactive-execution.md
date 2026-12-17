@@ -91,7 +91,7 @@ machine_readable:
         established_by: 'besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49'
   requires:
     - fact: verzoek_om_onderzoek_verstuurd
-      parameters: [bsn_aanvrager, aanvraag_datum]
+      parameters: [bsn_aanvrager, datum_ontvangst]
       when: $onderzoek_nodig
 ```
 
@@ -104,14 +104,14 @@ requires:
   - fact: 'regeling_onderzoek_fictief#3#onderzoek_verricht'
     when: $onderzoek_vragen
   - fact: kaart_uitgereikt
-    parameters: [aanvraag_datum]
+    parameters: [datum_ontvangst]
     when: $onderzoek_vragen
     after: 'regeling_onderzoek_fictief#3#onderzoek_verricht'
 ```
 
 With `after`, a fact is required for a record only once the other fact it names, which the same article requires, is recorded for that record (schema v0.8.27).
 
-A hook on an application can declare a parameter named after the date its procedure stage requires, such as `aanvraag_datum` under the Awb stage AANVRAAG. The cell fills it with the day it records the application. The applicant does not supply it.
+A hook on an act can declare a parameter named after the field its kind of act marks with `act_date`, such as `datum_ontvangst` of the AANVRAAG (Awb 1:3). The cell fills it with the day it records the act, and the applicant does not supply it. Awb 4:13 and 6:9 read the day of receipt this way.
 
 ## When two hooks give one output
 

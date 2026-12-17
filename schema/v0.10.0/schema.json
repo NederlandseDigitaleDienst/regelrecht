@@ -428,18 +428,9 @@
                   "type": "string",
                   "description": "Since v0.10.0 (RFC-062): the kind of act this stage performs, a kind a rulework declares under `act_kinds`, such as AANVRAAG, BESCHIKKING or BEKENDMAKING. In an execution the cell records the act here; in a simulation it is computed and not recorded. Every hook on this kind of act fires at this stage. A stage without it, such as a treatment period, performs no act: nothing is recorded there and no hook fires. A check over the corpus reports an undeclared kind (issue #2271)."
                 },
-                "act_date": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  },
-                  "minItems": 1,
-                  "uniqueItems": true,
-                  "description": "Since v0.10.0 (RFC-062): fields of the kind of act this stage performs (`act`) that get the date of the act: the day the cell records the stage, such as `aanvraag_datum` at AANVRAAG or `bekendmaking_datum` at BEKENDMAKING. The one way to say that a date comes from the day of recording. A field not listed comes from a non-nullable output of the article or of a hook at this stage. Only with `act`; every name must be a date field of that kind, which a check over the corpus verifies (issue #2271)."
-                },
                 "requires": {
                   "type": "array",
-                  "description": "Input this stage needs before it runs that is not a field of the record it writes and does not come from the day of recording. The fields of the act a stage performs follow from its kind and are not listed here; a date the cell takes from the day it records the stage is listed under `act_date` (RFC-062).",
+                  "description": "Input this stage needs before it runs that is not a field of the record it writes and does not come from the day of recording. The fields of the act a stage performs follow from its kind and are not listed here, also the field that gets the date of the act (`act_date` under `act_kinds`, RFC-062).",
                   "items": {
                     "type": "object",
                     "required": [
@@ -468,20 +459,6 @@
                   }
                 }
               },
-              "allOf": [
-                {
-                  "if": {
-                    "required": [
-                      "act_date"
-                    ]
-                  },
-                  "then": {
-                    "required": [
-                      "act"
-                    ]
-                  }
-                }
-              ],
               "additionalProperties": false
             },
             "description": "The stages in order. Each names itself, the act it performs, if any, and the input it needs before it runs."
@@ -2684,7 +2661,7 @@
               "effects": {
                 "type": "array",
                 "minItems": 1,
-                "description": "Since v0.8.15, only with `fact`: what an instance of this fact does with the record it refers to, as a decision does with `produces[].effects`. A fact is no decision, but the law can give a recorded fact a legal effect on a decision, such as the receipt of a copy of a ruling that annuls the decision (Awb 8:72 lid 1, 8:79). A fact revokes the record it refers to (`refers_to`, RFC-053), so which record the fact is about has one source: the receipt of a copy refers to the decision it concerns, and since v0.8.17 any fact may refer to the earlier record it is about; with effects, that is the record it revokes. `refers_to` names, on every record, the record this record is about. The record does not count, from the start (ex tunc). With `when` a boolean parameter the fact holds must be true for the effect to hold. The effect reads nothing but the fact, so whether a record counts never depends on the state or on the day asked about. The loader checks that `revokes` is `refers_to` and that `when` names a boolean parameter the fact holds that is not nullable.",
+                "description": "Since v0.8.15, only with `fact`: what an instance of this fact does with the record it refers to, as an item does with `produces[].effects`. A fact is no decision, but the law can give a recorded fact a legal effect on a decision, such as the receipt of a copy of a ruling that annuls the decision (Awb 8:72 lid 1, 8:79). A fact revokes the record it refers to (`refers_to`, RFC-053), so which record the fact is about has one source: the receipt of a copy refers to the decision it concerns, and since v0.8.17 any fact may refer to the earlier record it is about; with effects, that is the record it revokes. `refers_to` names, on every record, the record this record is about. The record does not count, from the start (ex tunc). With `when` a boolean parameter the fact holds must be true for the effect to hold. The effect reads nothing but the fact, so whether a record counts never depends on the state or on the day asked about. The loader checks that `revokes` is `refers_to` and that `when` names a boolean parameter the fact holds that is not nullable.",
                 "items": {
                   "type": "object",
                   "description": "Since v0.8.15: the fact revokes the record it refers to, optionally only `when` a boolean it holds is true.",
@@ -3334,36 +3311,6 @@
                           "kind": "AANVRAAG"
                         }
                       ]
-                    },
-                    "moment": {
-                      "type": "object",
-                      "required": [
-                        "legal_basis"
-                      ],
-                      "additionalProperties": false,
-                      "properties": {
-                        "parameter": {
-                          "type": "string",
-                          "description": "The parameter of this article whose value is the moment, such as the date of receipt. Absent when the moment is the one at which a runtime records the fact."
-                        },
-                        "legal_basis": {
-                          "$ref": "#/definitions/legalBasis",
-                          "description": "The provision that says why this moment counts."
-                        }
-                      },
-                      "description": "The moment that counts in law for what this article produces (RFC-045), such as the receipt of an application (Awb 4:13 lid 1). Metadata for a process runtime; the engine does not read it.",
-                      "examples": [
-                        {
-                          "parameter": "datum_ontvangst",
-                          "legal_basis": {
-                            "law": "Algemene wet bestuursrecht",
-                            "bwb_id": "BWBR0005537",
-                            "article": "4:13",
-                            "paragraph": "1",
-                            "url": "https://wetten.overheid.nl/BWBR0005537/2024-01-01#Artikel4:13"
-                          }
-                        }
-                      ]
                     }
                   },
                   "description": "What executing this article yields in legal terms: its legal character, the variant and the procedure that governs it. `legal_character` with `template` selects the template of its procedure, and a hook's `legal_character` and `variant` narrow on them; which hooks fire follows from the act a stage performs (RFC-062).",
@@ -3793,11 +3740,11 @@
                   },
                   "legal_character": {
                     "type": "string",
-                    "description": "Since v0.10.0 an optional narrowing (RFC-062): only an act that concerns a decision of this kind, such as an application for a BESCHIKKING (Awb 4:2, afdeling 4.1.1). For a decision, that is the decision itself; for a submission, the decision it asks for with `requests`, also when that is in another article; for an announcement, the decision announced, which is the decision of the article whose procedure performs the announcement. The kind of a decision is its `produces.legal_character` in the object form, or the `type` of its decision item in the list form."
+                    "description": "Since v0.10.0 an optional narrowing (RFC-062): only an act that concerns a decision of this kind, such as an application for a BESCHIKKING (Awb 4:2, afdeling 4.1.1). For a decision, that is the decision itself; for a submission, the outcome of its procedure, also when another article that shares its `procedure` label takes it; for an announcement, the decision announced, which is the decision of the article whose procedure performs the announcement. The kind of a decision is its `produces.legal_character` in the object form, or the `type` of its decision item in the list form."
                   },
                   "variant": {
                     "type": "string",
-                    "description": "Since v0.10.0 an optional narrowing (RFC-062), in place of `decision_type`: only an act that concerns a decision of this variant, the same decision `legal_character` reads (following `requests` for a submission). A check over the corpus reports a variant no rulework declares (issue #2271)."
+                    "description": "Since v0.10.0 an optional narrowing (RFC-062), in place of `decision_type`: only an act that concerns a decision of this variant, the same decision `legal_character` reads (for a submission, the outcome of its procedure). A check over the corpus reports a variant no rulework declares (issue #2271)."
                   }
                 },
                 "additionalProperties": false,
@@ -4001,6 +3948,27 @@
                         "object"
                       ],
                       "description": "Value type of the field."
+                    },
+                    "act_date": {
+                      "type": "boolean",
+                      "description": "Whether this field holds the date of the act: the day the cell records an act of this kind, such as `datum_ontvangst` of an application (Awb 4:13) or `bekendmaking_datum` of an announcement. The cell fills it whenever it records an act of the kind, at whichever stage performs it. The one way to say that a date comes from the day of recording; it takes the place of `produces.moment`. Mark only a field an article of the law names. Only on a field of type `date`; at most one field of a kind, which a check over the corpus verifies (issue #2271)."
+                    }
+                  },
+                  "if": {
+                    "required": [
+                      "act_date"
+                    ],
+                    "properties": {
+                      "act_date": {
+                        "const": true
+                      }
+                    }
+                  },
+                  "then": {
+                    "properties": {
+                      "type": {
+                        "const": "date"
+                      }
                     }
                   }
                 },
@@ -4175,7 +4143,7 @@
           },
           "minItems": 1,
           "uniqueItems": true,
-          "description": "The names of this article's parameters that this item contains, such as the fields of an application. A submission without it contains none of the article's parameters: the fields of an application are the parameters it lists and those of the hooks on it (RFC-046, RFC-047). Every name must be a parameter of the article; the loader checks it."
+          "description": "The names of this article's parameters that this item contains, such as the fields of an application. An item without it contains none of the article's parameters: the fields of an application are the parameters it lists and those of the hooks on it (RFC-046, RFC-047). Every name must be a parameter of the article; the loader checks it."
         },
         "outputs": {
           "type": "array",
@@ -4184,7 +4152,7 @@
           },
           "minItems": 1,
           "uniqueItems": true,
-          "description": "The names of this article's outputs that this item yields, such as the outputs of the decision. A submission without it yields none; the decision without it yields every output that no other item lists and that it does not list under `derived`. Every name must be an output of the article; the loader checks it. Every output belongs to exactly one item, under `outputs` or, for data derived for the decision, under `derived` (RFC-047, RFC-050). In a staged execution, a stage computes the outputs of the item whose kind is the stage's `act`, and a stage whose act is no item of the article, or that performs no act, those of the decision with the data derived for it (RFC-062)."
+          "description": "The names of this article's outputs that this item yields, such as the outputs of the decision. The outcome of the procedure without it yields every output that no other item lists and that it does not list under `derived`; any other item without it yields none. Which item is the outcome follows from the template its procedure follows (RFC-062). Every name must be an output of the article; the loader checks it. Every output belongs to exactly one item, under `outputs` or, for data derived for the outcome, under `derived` (RFC-047, RFC-050). In a staged execution, a stage computes the outputs of the item whose kind is the stage's `act`, and a stage whose act is no item of the article, or that performs no act, those of the outcome with the data derived for it (RFC-062)."
         },
         "derived": {
           "type": "array",
@@ -4193,7 +4161,7 @@
           },
           "minItems": 1,
           "uniqueItems": true,
-          "description": "Only on a decision: the names of this article's outputs that are data derived for the decision (RFC-050), such as an intermediate result the decision is recorded with. They are computed at the decision's stages and recorded with it, but are none of its outputs, so a call to the article (`source.article`) leaves them out of the decision value. Derived data is listed, never inferred: an output that no item lists under `outputs` or `derived` is refused, so a forgotten or misspelt output fails instead of turning into derived data. Every name must be an output of the article and belongs to no other item; the loader checks both."
+          "description": "Not on an item that fills a stage of its procedure, such as an application: the names of this article's outputs that are data derived for the item (RFC-050), such as an intermediate result the decision is recorded with. The engine refuses it on such an item when the article runs (RFC-062). They are computed at the item's stages and recorded with it, but are none of its outputs, so a call to the article (`source.article`) leaves them out of the decision value. Derived data is listed, never inferred: an output that no item lists under `outputs` or `derived` is refused, so a forgotten or misspelt output fails instead of turning into derived data. Every name must be an output of the article and belongs to no other item; the loader checks both."
         },
         "effects": {
           "type": "array",
@@ -4204,11 +4172,11 @@
             "properties": {
               "revokes": {
                 "type": "string",
-                "description": "A string or decision parameter (a decision counts by its id) that names the earlier record this item revokes: it does not count, from the start (ex tunc), such as the contested decision revoked on objection (`revokes: bestreden_besluit`, Awb 7:11 lid 2). A decision in the place of another revokes it, and counts as a decision of its own. From v0.8.15 the loader refuses a parameter of another type or one that may be null. From v0.8.17 that record is one this item is about, through its `refers_to`."
+                "description": "A string or decision parameter (a decision counts by its id) that names the earlier record this item revokes: it does not count, from the start (ex tunc), such as the contested decision revoked on objection (`revokes: bestreden_besluit`, Awb 7:11 lid 2) or the application a withdrawal revokes. A decision in the place of another revokes it, and counts as a decision of its own. From v0.8.15 the loader refuses a parameter of another type or one that may be null. From v0.8.17 that record is one this item is about, through its `refers_to`."
               },
               "when": {
                 "type": "string",
-                "description": "A boolean output of this decision (one its `outputs` lists, or without that list, one no other item lists); the effect holds only when the decision has it as true, such as a revocation that follows only from a well-founded objection (Awb 7:11 lid 2). Without it the effect always holds. It reads only an output of this same decision, never the state, a parameter or another record, so whether a decision counts never depends on the state. The loader checks that it names a boolean output of this decision."
+                "description": "A boolean the item holds: one of its outputs (one its `outputs` lists, or without that list, one no other item lists), as a decision does, or since v0.10.0 a parameter the item lists that is not nullable, as a withdrawal of an application does. The effect holds only when the record holds it as true, such as a revocation that follows only from a well-founded objection (Awb 7:11 lid 2). Without it the effect always holds. It reads only what this same record holds, never the state or another record, so whether a record counts never depends on the state. The loader checks that it names such a boolean."
               }
             },
             "required": [
@@ -4216,41 +4184,11 @@
             ]
           },
           "minItems": 1,
-          "description": "Since v0.8.14: the earlier records this item revokes, such as the decision on an objection that revokes the contested decision (Awb 7:11 lid 2), or a new decision in the place of the contested one, which revokes it and counts itself. Since v0.10.0 any item may carry effects, not only a decision, such as a withdrawal of an application, which revokes the application (RFC-062). What follows says \"decision\" for the item that carries the effects; it holds for any such item. Each effect names a parameter of this article that names the other record: a string that holds its id, or a decision, which counts by its id, and with `when` a boolean output of this decision that must be true for the effect to hold. From the effects a runtime that records decisions and facts derives which records count: a record counts unless a later record that itself counts revokes it. A revoked record has no consequences and revokes nothing, so a record it alone revoked counts again; a new decision that should keep a revocation in force declares that effect itself. A revocation takes a record out of the whole history (ex tunc). A change from a later day on (ex nunc), such as a suspension or a withdrawal with effect from a date, is no effect: it is a step of the reduction with a date property, and whether the record counts never depends on the day asked about. From v0.8.17 a decision revokes only a record it is about: its `refers_to` names that record, or names a record that refers to it in turn, as a decision on an objection refers to the objection and the objection to the decision it contests. A decision taken on no submission, such as a withdrawal ex officio, refers to the decision it affects. The cell and the engine refuse a decision that revokes another record; they count no fixed number of steps, so a decision on an objection (Awb 7:11) and one the court puts in place (Awb 8:72) follow the same rule. `refers_to` names, on every record, the record this record is about. A fact the article requires may have effects as well (`requires[].effects`, since v0.8.15). The engine carries the effects out when it plays a chronicle through a reduction with a `projection`; the loader checks that every named parameter is a parameter of the article (from v0.8.15 a string or decision parameter that is not nullable), and that every `when` names a boolean output of the decision."
+          "description": "Since v0.8.14: the earlier records this item revokes, such as the decision on an objection that revokes the contested decision (Awb 7:11 lid 2), or a new decision in the place of the contested one, which revokes it and counts itself. Since v0.10.0 any item may carry effects, not only a decision, such as a withdrawal of an application, which revokes the application (RFC-062). Each effect names a parameter of this article that names the other record: a string that holds its id, or a decision, which counts by its id, and with `when` a boolean the item holds that must be true for the effect to hold: an output of the item, or a parameter it lists that is not nullable. From the effects a runtime that records acts and facts derives which records count: a record counts unless a later record that itself counts revokes it. A revoked record has no consequences and revokes nothing, so a record it alone revoked counts again; a new item that should keep a revocation in force declares that effect itself. A revocation takes a record out of the whole history (ex tunc). A change from a later day on (ex nunc), such as a suspension or a withdrawal with effect from a date, is no effect: it is a step of the reduction with a date property, and whether the record counts never depends on the day asked about. From v0.8.17 an item revokes only a record it is about: its `refers_to` names that record, or names a record that refers to it in turn, as a decision on an objection refers to the objection and the objection to the decision it contests. A decision taken on no submission, such as a withdrawal ex officio, refers to the decision it affects. The cell and the engine refuse an item that revokes a record it is not about; they count no fixed number of steps, so a decision on an objection (Awb 7:11) and one the court puts in place (Awb 8:72) follow the same rule. `refers_to` names, on every record, the record this record is about. A fact the article requires may have effects as well (`requires[].effects`, since v0.8.15). The engine carries the effects out when it plays a chronicle through a reduction with a `projection`; the loader checks that every named parameter is a parameter of the article (from v0.8.15 a string or decision parameter that is not nullable), and that every `when` names a boolean the item holds: one of its outputs, or a parameter it lists that is not nullable."
         },
         "variant": {
           "type": "string",
           "description": "Since v0.10.0 (RFC-062), in place of `decision_type`: the variant of the kind, a free string, such as TOEKENNING or AANSLAG. Not checked against declared variants."
-        },
-        "moment": {
-          "type": "object",
-          "required": [
-            "legal_basis"
-          ],
-          "additionalProperties": false,
-          "properties": {
-            "parameter": {
-              "type": "string",
-              "description": "The parameter of this article whose value is the moment, such as the date of receipt. Absent when the moment is the one at which a runtime records the fact."
-            },
-            "legal_basis": {
-              "$ref": "#/definitions/legalBasis",
-              "description": "The provision that says why this moment counts."
-            }
-          },
-          "description": "The moment that counts in law for what this article produces (RFC-045), such as the receipt of an application (Awb 4:13 lid 1). Metadata for a process runtime; the engine does not read it.",
-          "examples": [
-            {
-              "parameter": "datum_ontvangst",
-              "legal_basis": {
-                "law": "Algemene wet bestuursrecht",
-                "bwb_id": "BWBR0005537",
-                "article": "4:13",
-                "paragraph": "1",
-                "url": "https://wetten.overheid.nl/BWBR0005537/2024-01-01#Artikel4:13"
-              }
-            }
-          ]
         }
       },
       "description": "One thing that executing this article yields, when produces is a list (RFC-047): an application with what it contains, a decision with the outputs that belong to it, or an item on its own such as a withdrawal. Items join a procedure by `procedure`, or belong to the procedure of their article; the template of that procedure says what each item is to it. Which hooks fire follows from the act a stage performs (`stages[].act`), not from `type` (RFC-062).",

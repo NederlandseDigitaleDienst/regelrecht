@@ -101,6 +101,16 @@ pub struct Shape {
     /// A parameter of that name is no field; a decision takes it from the
     /// chronolexogram's `outputs` (RFC-046).
     pub given: Vec<String>,
+    /// The fields of the act at [`Shape::stage`] that hold the date of the
+    /// act (`act_date: true` under `act_kinds`, schema v0.10.0, RFC-062),
+    /// such as `datum_ontvangst` of an application (Awb 4:13). The cell
+    /// records them with the day it records the submission; the applicant
+    /// gives none of them.
+    pub dated: Vec<String>,
+    /// The articles that read one of [`Shape::dated`] as a parameter, such
+    /// as Awb 6:9 the receipt of an objection: what counts from the date of
+    /// the act.
+    pub dated_by: Vec<String>,
 }
 
 impl Shape {
@@ -148,6 +158,8 @@ pub fn derive(
         moment: None,
         requests: service.requested_decision(law_id, article, &day.to_string())?,
         given: Vec::new(),
+        dated: Vec::new(),
+        dated_by: Vec::new(),
     };
     for part in &submission.articles {
         let declared_by = format!("{}#{}", part.law_id, part.article_number);
@@ -232,6 +244,20 @@ pub fn derive(
     // fires on by declaring a parameter of that name (RFC-060).
     if let Some(stage) = &shape.stage {
         let dated = stage_dates(service, law_id, article, stage, day)?;
+        shape.dated = service
+            .procedure_stage(law_id, article, stage, &day.to_string())?
+            .act_date;
+        for f in shape
+            .fields
+            .iter()
+            .filter(|f| shape.dated.contains(&f.name))
+        {
+            for by in &f.declared_by {
+                if !shape.dated_by.contains(by) {
+                    shape.dated_by.push(by.clone());
+                }
+            }
+        }
         shape.fields.retain(|f| !dated.contains(&f.name));
     }
     let given = std::mem::take(&mut shape.given);

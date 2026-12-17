@@ -236,7 +236,6 @@ pub const NOT_MUTATED: &[(&str, &str)] = &[
     ("producedItem.derived", "no mutation yet"),
     ("producedItem.effects", "no mutation yet"),
     ("producedItem.variant", "no mutation yet"),
-    ("producedItem.moment", "no mutation yet"),
 ];
 
 const fn op(from: &'static str, to: &'static str) -> Construct {

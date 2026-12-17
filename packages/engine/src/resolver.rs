@@ -409,6 +409,9 @@ pub struct RuleResolver {
     /// legal_character -> the laws of which a version declares the default
     /// procedure for that character.
     procedure_defaults: HashMap<String, Vec<String>>,
+    /// Kind of act -> the laws of which a version declares it under
+    /// `act_kinds` (schema v0.10.0, RFC-062).
+    act_kind_index: HashMap<String, Vec<String>>,
     /// Procedure -> the laws of which a version has an item that belongs to
     /// it while it is not in the article's own procedure: a labelled item,
     /// and below schema v0.10.0 a submission that names another article
@@ -454,6 +457,7 @@ impl RuleResolver {
             overrides_index: HashMap::new(),
             procedure_index: HashMap::new(),
             procedure_defaults: HashMap::new(),
+            act_kind_index: HashMap::new(),
             group_index: HashMap::new(),
         }
     }
@@ -1661,6 +1665,17 @@ impl RuleResolver {
                     push_once(declarers, law_id.to_string());
                 }
             }
+            for kind in law
+                .articles
+                .iter()
+                .filter_map(|a| a.machine_readable.as_ref()?.act_kinds.as_ref())
+                .flatten()
+            {
+                push_once(
+                    self.act_kind_index.entry(kind.kind.clone()).or_default(),
+                    law_id.to_string(),
+                );
+            }
             for article in &law.articles {
                 for decl in article.get_overrides().into_iter().flatten() {
                     let key = (decl.law.clone(), decl.article.clone(), decl.output.clone());
@@ -1764,11 +1779,13 @@ impl RuleResolver {
             .procedure_index
             .values_mut()
             .chain(self.procedure_defaults.values_mut())
+            .chain(self.act_kind_index.values_mut())
         {
             declarers.retain(|declarer| declarer != law_id);
         }
         self.procedure_index.retain(|_, v| !v.is_empty());
         self.procedure_defaults.retain(|_, v| !v.is_empty());
+        self.act_kind_index.retain(|_, v| !v.is_empty());
 
         // Remove this law's items from the procedures they belong to
         for laws in self.group_index.values_mut() {
@@ -1882,6 +1899,34 @@ impl RuleResolver {
     /// # Errors
     ///
     /// A [`ProcedureMiss`] saying why no definition applies on the date.
+    /// The fields of the kind of act `kind` that get the date of the act
+    /// (`act_date: true`, schema v0.10.0, RFC-062), as the laws in force on
+    /// `reference_date` that declare the kind give them, such as
+    /// `bekendmaking_datum` for BEKENDMAKING. Empty for a kind no loaded law
+    /// in force declares.
+    pub fn act_date_fields(&self, kind: &str, reference_date: Option<NaiveDate>) -> Vec<String> {
+        let mut fields = Vec::new();
+        for law_id in self.act_kind_index.get(kind).into_iter().flatten() {
+            let Some(law) = self.get_law_for_date(law_id, reference_date) else {
+                continue;
+            };
+            let declared = law
+                .articles
+                .iter()
+                .filter_map(|a| a.machine_readable.as_ref()?.act_kinds.as_ref())
+                .flatten()
+                .filter(|k| k.kind == kind)
+                .flat_map(|k| k.fields.iter().flatten())
+                .filter(|f| f.act_date);
+            for field in declared {
+                if !fields.contains(&field.name) {
+                    fields.push(field.name.clone());
+                }
+            }
+        }
+        fields
+    }
+
     pub fn find_procedure_reported(
         &self,
         legal_character: &str,

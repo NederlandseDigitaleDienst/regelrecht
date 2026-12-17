@@ -299,14 +299,15 @@ fn precedes_outcome(procedure: &ProcedureDefinition, stage: &str) -> bool {
     matches!((at, decided), (Some(at), Some(decided)) if at < decided)
 }
 
-/// What `stage` requires to be entered: its `requires`, and each field of its
-/// act that gets the date of the act (`act_date`, schema v0.10.0, RFC-062),
-/// as a date. In a run of the engine, which has no clock, the caller gives those
-/// as any other requirement; the cell fills them with the day it records the
-/// stage ([`ProcedureStage::act_date`]).
-fn stage_requirements(stage: &Stage) -> Vec<StageRequirement> {
+/// What `stage` requires to be entered: its `requires`, and each field in
+/// `act_date`, the fields of its act's kind that get the date of the act
+/// (`act_date: true` under `act_kinds`, schema v0.10.0, RFC-062), as a date.
+/// In a run of the engine, which has no clock, the caller gives those as any
+/// other requirement; the cell fills them with the day it records the stage
+/// ([`ProcedureStage::act_date`]).
+fn stage_requirements(stage: &Stage, act_date: &[String]) -> Vec<StageRequirement> {
     let mut requirements = stage.requires.clone().unwrap_or_default();
-    for name in stage.act_date.iter().flatten() {
+    for name in act_date {
         if !requirements.iter().any(|r| r.name == *name) {
             requirements.push(StageRequirement {
                 name: name.clone(),
@@ -323,11 +324,11 @@ fn stage_requirements(stage: &Stage) -> Vec<StageRequirement> {
 /// stage that requires the name still waits for it, as a cell does not take
 /// a decision on a null date either.
 fn missing_stage_inputs(
-    stage: &Stage,
+    requirements: Vec<StageRequirement>,
     state: &StageState,
     parameters: &BTreeMap<String, Value>,
 ) -> Vec<String> {
-    stage_requirements(stage)
+    requirements
         .into_iter()
         .map(|req| req.name)
         .filter(|name| {
@@ -2383,7 +2384,8 @@ pub struct ProcedureStage {
     /// decision.
     pub requires: Vec<StageRequirement>,
     /// The names in `requires` whose value is the day the cell records the
-    /// stage (`act_date`, schema v0.10.0, RFC-062).
+    /// stage: the fields of the stage's kind of act marked `act_date: true`
+    /// under `act_kinds` (schema v0.10.0, RFC-062).
     pub act_date: Vec<String>,
     /// The article first, then every hook that fires on it at this stage, in
     /// the order the engine fires them (`pre_actions`, then `post_actions`).
@@ -3435,6 +3437,33 @@ impl LawExecutionService {
         }))
     }
 
+    /// The fields of the act `stage` of `procedure` performs that get the
+    /// date of the act, as the kinds of act loaded and in force on
+    /// `reference_date` declare them (`act_date: true`, schema v0.10.0,
+    /// RFC-062). Empty for a stage that performs no act.
+    fn act_date_of(
+        &self,
+        procedure: &ProcedureDefinition,
+        stage: &Stage,
+        reference_date: Option<NaiveDate>,
+    ) -> Vec<String> {
+        match act_of_stage(procedure, stage) {
+            "" => Vec::new(),
+            kind => self.resolver.act_date_fields(kind, reference_date),
+        }
+    }
+
+    /// What `stage` of `procedure` requires to be entered on
+    /// `reference_date`; see [`stage_requirements`].
+    fn stage_requirements(
+        &self,
+        procedure: &ProcedureDefinition,
+        stage: &Stage,
+        reference_date: Option<NaiveDate>,
+    ) -> Vec<StageRequirement> {
+        stage_requirements(stage, &self.act_date_of(procedure, stage, reference_date))
+    }
+
     /// What executing article `article_number` of `law_id` at stage
     /// `stage_name` of its procedure involves, in the version in force on
     /// `calculation_date`: what the stage requires, the article, and the
@@ -3459,8 +3488,8 @@ impl LawExecutionService {
         Ok(ProcedureStage {
             procedure_id: procedure.id.clone(),
             stage: stage.name.clone(),
-            requires: stage_requirements(stage),
-            act_date: stage.act_date.clone().unwrap_or_default(),
+            requires: self.stage_requirements(procedure, stage, ref_date),
+            act_date: self.act_date_of(procedure, stage, ref_date),
             articles,
         })
     }
@@ -3669,7 +3698,8 @@ impl LawExecutionService {
         let (law, article) = self.article_in_force(law_id, article_number, calculation_date)?;
         let ref_date = Some(parse_calculation_date(calculation_date)?);
         let (procedure, stage) = self.stage_of(law_id, article, stage_name, ref_date)?;
-        let missing: Vec<String> = stage_requirements(stage)
+        let missing: Vec<String> = self
+            .stage_requirements(procedure, stage, ref_date)
             .into_iter()
             .map(|req| req.name)
             .filter(|name| !parameters.contains_key(name))
@@ -3966,7 +3996,8 @@ impl LawExecutionService {
 
         // Check if required inputs for this stage are present
         {
-            let missing = missing_stage_inputs(stage, &stage_state, &parameters);
+            let requirements = self.stage_requirements(procedure, stage, ref_date);
+            let missing = missing_stage_inputs(requirements, &stage_state, &parameters);
             if !missing.is_empty() {
                 let outputs = stage_state.accumulated_outputs.clone();
                 return Ok(ExecutionOutcome::Yielded {
@@ -3981,7 +4012,7 @@ impl LawExecutionService {
         // A null an earlier stage gave under a name this stage requires
         // yields to what the caller passed under that name, also in the
         // outputs the run reports.
-        for req in stage_requirements(stage) {
+        for req in self.stage_requirements(procedure, stage, ref_date) {
             let given = parameters
                 .get(&req.name)
                 .or_else(|| stage_state.parameters.get(&req.name));
@@ -4038,7 +4069,8 @@ impl LawExecutionService {
 
             // Check if next stage needs external inputs
             {
-                let missing = missing_stage_inputs(next_stage, &stage_state, &parameters);
+                let requirements = self.stage_requirements(procedure, next_stage, ref_date);
+                let missing = missing_stage_inputs(requirements, &stage_state, &parameters);
                 if !missing.is_empty() {
                     return Ok(ExecutionOutcome::Yielded {
                         outputs: stage_state.accumulated_outputs.clone(),

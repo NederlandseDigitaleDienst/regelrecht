@@ -755,15 +755,13 @@ function submitCase(lawEntry: LawEntry, evaluation: CaseEvaluation, params: Subj
   };
   for (const claim of pendingClaims) claim.caseId = c.id;
   state.cases.unshift(c);
-  // De levensloop begint. De aanvraag is er, dus AANVRAAG heeft zijn datum en
-  // BEHANDELING vraagt niets; daarna wacht de engine op de besluitdatum, die er pas
-  // is als er besloten wordt. Bij een aanvraag die meteen wordt toegekend,
-  // volgt die in dezelfde adem.
-  const vandaag = isoDate(c.submittedAt);
-  advanceLifecycle(c, { aanvraag_datum: vandaag });
-  if (!needsReview) {
-    advanceLifecycle(c, { besluit_datum: vandaag });
-  }
+  // De aanvraag is ontvangen: dat is de datum van de handeling AANVRAAG (Awb
+  // 4:13). Het besluit heeft geen eigen datumveld, dus de engine wacht niet bij
+  // BESLUIT; de demo laat de levensloop pas lopen als er besloten is. Bij een
+  // aanvraag die meteen wordt toegekend is dat in dezelfde adem, anders
+  // wanneer de behandelaar beslist (`decideCase`).
+  c.lifecycleInputs = { datum_ontvangst: isoDate(c.submittedAt) };
+  if (!needsReview) advanceLifecycle(c);
   c.status = statusOf(c);
   announceIfAutomatic(c);
   reregister();
@@ -890,12 +888,10 @@ function resubmitCase(
   // opnieuw gedaan. De bezwaartermijn die bij het vorige besluit hoorde geldt
   // niet meer voor dit besluit, en hoort dus niet te blijven staan.
   c.stageState = null;
-  c.lifecycleInputs = {};
   c.publishedAt = null;
-  const opnieuw = isoDate(nowIso());
-  advanceLifecycle(c, { aanvraag_datum: opnieuw });
-  if (!needsReview) advanceLifecycle(c, { besluit_datum: opnieuw });
-  c.status = statusOf(c);
+  c.lifecycleInputs = { datum_ontvangst: isoDate(nowIso()) };
+  if (!needsReview) advanceLifecycle(c);
+  c.status = needsReview ? 'IN_REVIEW' : statusOf(c);
   announceIfAutomatic(c);
   reregister();
   return c;
@@ -915,8 +911,8 @@ function decideCase(caseId: string, approved: boolean, reason: string, verifiedR
     key: approved ? 'case.event.granted_by_officer' : 'case.event.refused_by_officer',
     vars: { reason },
   });
-  // Het besluit is genomen: dat is de datum waar de fase BESLUIT op wachtte.
-  advanceLifecycle(c, { besluit_datum: isoDate(c.decidedAt) });
+  // Het besluit is genomen: nu loopt de levensloop door tot de bekendmaking.
+  advanceLifecycle(c);
   c.status = statusOf(c);
   announceIfAutomatic(c);
   reregister();
