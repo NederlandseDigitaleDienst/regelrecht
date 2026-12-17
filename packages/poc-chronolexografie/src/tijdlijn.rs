@@ -24,7 +24,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use regelrecht_cel::{EXECUTOGRAM, Gram};
+use regelrecht_cel::Gram;
 use serde_json::Value;
 
 /// The ids `gram` links to, in the order an upward walk prefers them: what
@@ -43,7 +43,7 @@ fn links<'a>(gram: &'a Gram, onder: &'a BTreeMap<String, String>) -> impl Iterat
         .chain(
             gram.fields
                 .values()
-                .filter(|_| gram.kind == EXECUTOGRAM)
+                .filter(|_| gram.is_fact())
                 .filter_map(Value::as_str),
         )
         .filter(move |id| *id != gram.id)

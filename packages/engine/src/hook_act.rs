@@ -39,6 +39,22 @@ pub(crate) fn named_stage_act<'a>(name: &'a str, decision: Option<&'a str>) -> O
 /// procedure whose stages name their act.
 pub(crate) const NO_STAGE: &str = "\u{0}outside the procedure";
 
+/// The prefix of the stage of a run that records a required fact as an act
+/// of a kind (`requires[].kind`, schema v0.10.0): no stage of any procedure
+/// is called this, and the rest of the name is the kind.
+const FACT_ACT_STAGE: &str = "\u{0}fact act ";
+
+/// The stage of a run that records a required fact as an act of `kind`.
+pub(crate) fn fact_act_stage(kind: &str) -> String {
+    format!("{FACT_ACT_STAGE}{kind}")
+}
+
+/// The kind of act a run at `stage` records a required fact as, if `stage`
+/// is such a run ([`fact_act_stage`]).
+pub(crate) fn fact_act_of(stage: &str) -> Option<&str> {
+    stage.strip_prefix(FACT_ACT_STAGE)
+}
+
 /// The act `stage` of `procedure` performs: its `act` in a procedure whose
 /// stages name their act (schema v0.10.0), none at a stage of such a
 /// procedure that names none, and in a procedure whose stages name no act
@@ -133,6 +149,9 @@ pub(crate) enum PerformedBy<'a> {
     /// The submission the article establishes, in a run outside a procedure,
     /// where the hooks on a submission fire on every run (RFC-045).
     Submission,
+    /// A fact an article requires, recorded as an act of a kind
+    /// (`requires[].kind`, schema v0.10.0), outside any procedure.
+    Fact,
 }
 
 /// The kind and variant of a decision.
@@ -237,7 +256,7 @@ pub(crate) fn hook_admits(filter: &HookFilter, performed: &ActPerformed<'_>) -> 
                 PerformedBy::NamedStage(name) => {
                     filter.stage.as_deref().unwrap_or(DEFAULT_STAGE) == name
                 }
-                PerformedBy::Submission => false,
+                PerformedBy::Submission | PerformedBy::Fact => false,
             };
             let Some(decision) = performed.roles.decision() else {
                 return Ok(false);

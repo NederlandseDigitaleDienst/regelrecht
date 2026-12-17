@@ -86,6 +86,8 @@ The Awb declares these kinds under `act_kinds`: BESLUIT_VAN_ALGEMENE_STREKKING, 
 
 Without a procedure, as in a scenario or the editor, the hooks on the decision and on the article's own submission fire at once.
 
+An act need not be a stage of a procedure. A fact an article requires may name the kind of act it is, with `kind` on its `requires` entry: issuing a disabled parking card is an act of the kind AFGIFTE, which BABW 51 declares. The cell then records the fact as an act of that kind and not as an executogram. It fills the field of the kind marked `act_date` with the day it records the fact, so the form does not ask it, and the hooks on that kind fire. BABW 51 hooks on AFGIFTE and computes the end of the card's validity from the day of issue, so that date is on the record of the issue and not on the decision that grants the card. A fact without `kind`, and any fact in a rulework on schema v0.9.0 or earlier, stays an executogram. Whether the kind is declared somewhere is checked over the corpus, not when a rulework loads ([#2271](https://github.com/NederlandseDigitaleDienst/regelrecht/issues/2271)).
+
 ### The day a decision is made known
 
 Awb 3:41 says how a decision is made known (by sending or handing it to those concerned), not on which day. It declares the kind BEKENDMAKING with the field `bekendmaking_datum`, marked as the date of the act (`act_date: true`). In a cell the day of announcement is the day the cell records the announcement. The cell records a decision and its announcement as one record for now, so that is the day of the decision ([#2278](https://github.com/NederlandseDigitaleDienst/regelrecht/issues/2278)). In a run without a cell, the caller gives the date, as for any input a stage requires.

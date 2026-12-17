@@ -59,7 +59,6 @@ use regelrecht_engine::{
 use serde::Serialize;
 use serde_json::Map;
 
-use crate::chronicle::EXECUTOGRAM;
 use crate::chronicle::Gram;
 use crate::error::{Result, refused, setup};
 use crate::shape::{self, article_on};
@@ -163,7 +162,7 @@ pub fn executogram_rows(
     let (basis, name) = crate::shape::split_fact(fact)?;
     let grams: Vec<Gram> = grams
         .iter()
-        .filter(|g| g.kind == EXECUTOGRAM && g.basis == basis && g.fact.as_deref() == Some(name))
+        .filter(|g| g.is_fact() && g.basis == basis && g.fact.as_deref() == Some(name))
         .map(|g| {
             let mut row = g.clone();
             row.fields.insert(
@@ -736,6 +735,7 @@ fn last_sequence(grams: &[Gram]) -> Option<u64> {
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod tests {
     use super::*;
+    use crate::chronicle::EXECUTOGRAM;
     use regelrecht_engine::{PathNode, PathNodeType};
     use serde_json::json;
 

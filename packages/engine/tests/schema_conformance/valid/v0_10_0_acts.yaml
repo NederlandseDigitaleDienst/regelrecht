@@ -5,7 +5,8 @@
 # announcement marks its field that holds the date of the act (`act_date`). A
 # hook fires on the announcement of a decision of one variant. Articles 4
 # and 5 share a procedure through a label (`procedure`): the application in
-# article 4, the decision in article 5, which names its template.
+# article 4, the decision in article 5, which names its template. Article 6
+# requires a fact that is an act of a declared kind (`requires[].kind`).
 $schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: test_conformance_acts
 regulatory_layer: WET
@@ -106,3 +107,22 @@ articles:
         actions:
           - output: vergunning_verleend
             value: true
+  - number: '6'
+    url: https://example.invalid/acts/6
+    text: Het college reikt de vergunning uit.
+    machine_readable:
+      act_kinds:
+        - kind: UITREIKING
+          fields:
+            - name: dag_van_uitreiking
+              type: date
+              act_date: true
+      requires:
+        - fact: vergunning_uitgereikt
+          kind: UITREIKING
+          parameters:
+            - dag_van_uitreiking
+      execution:
+        parameters:
+          - name: dag_van_uitreiking
+            type: date

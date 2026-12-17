@@ -1,0 +1,156 @@
+//! A required fact that names a kind of act (`requires[].kind`, schema
+//! v0.10.0, RFC-062) is recorded as an act of that kind: the cell fills the
+//! field of the kind that holds the date of the act with the day it records
+//! the fact, and stores what the hooks on that kind give. A fact that names
+//! no kind stays an executogram, and so does any fact below v0.10.0.
+
+// Test helpers outside a `#[test]` fn may unwrap and panic too; that is how
+// a failing fixture reports itself.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use regelrecht_cel::{Cell, EXECUTOGRAM, shape};
+use regelrecht_engine::LawExecutionService;
+use serde_json::{Map, Value, json};
+
+mod common;
+use common::{cell_tempdir, day};
+
+const ACTOR: &str = "gemeente_fictief";
+
+/// A fictional pass, handed out by the municipality. Article 1 declares the
+/// kind UITREIKING with its date field, article 2 requires the hand-out as a
+/// fact of that kind and the order as a plain fact, and article 3 hooks on
+/// UITREIKING to say how long the pass holds.
+const LAW: &str = r#"
+$id: wet_pas_fictief
+regulatory_layer: WET
+publication_date: '2026-01-01'
+valid_from: '2026-01-01'
+articles:
+  - number: '1'
+    text: De pas wordt uitgereikt.
+    machine_readable:
+      act_kinds:
+        - kind: UITREIKING
+          fields:
+            - {name: dag_van_uitreiking, type: date, act_date: true}
+  - number: '2'
+    text: Het college reikt de pas uit.
+    machine_readable:
+      requires:
+        - fact: pas_uitgereikt
+          kind: UITREIKING
+          parameters: [pasnummer, dag_van_uitreiking]
+        - fact: pas_besteld
+          parameters: [pasnummer]
+      execution:
+        parameters:
+          - {name: pasnummer, type: string}
+          - {name: dag_van_uitreiking, type: date}
+  - number: '3'
+    text: De pas is geldig tot een jaar na de uitreiking.
+    machine_readable:
+      hooks:
+        - hook_point: post_actions
+          applies_to: {act: UITREIKING}
+      execution:
+        parameters:
+          - {name: dag_van_uitreiking, type: date}
+        output:
+          - {name: geldig_tot, type: date}
+        actions:
+          - output: geldig_tot
+            value:
+              operation: DATE_ADD
+              date: $dag_van_uitreiking
+              years: 1
+"#;
+
+const HANDED_OUT: &str = "wet_pas_fictief#2#pas_uitgereikt";
+const ORDERED: &str = "wet_pas_fictief#2#pas_besteld";
+
+fn service(law: &str) -> LawExecutionService {
+    let mut service = LawExecutionService::new();
+    service.load_law(law).unwrap();
+    service
+}
+
+fn pass() -> Map<String, Value> {
+    json!({ "pasnummer": "P-1" }).as_object().unwrap().clone()
+}
+
+#[test]
+fn a_required_fact_with_a_kind_fills_its_act_date_field() {
+    let service = service(LAW);
+    let dir = cell_tempdir();
+    let mut cell = Cell::in_memory(ACTOR, dir.path()).unwrap();
+    // The form does not ask the date of the act: the cell fills it.
+    let asked: Vec<String> = shape::fact_fields(&service, HANDED_OUT, day("2026-03-02"), None)
+        .unwrap()
+        .into_iter()
+        .map(|f| f.name)
+        .collect();
+    assert_eq!(asked, ["pasnummer"]);
+    let gram = cell
+        .record_executogram(&service, HANDED_OUT, &pass(), day("2026-03-02"))
+        .unwrap();
+    assert_eq!(gram.kind, "UITREIKING");
+    assert_eq!(gram.fact.as_deref(), Some("pas_uitgereikt"));
+    assert_eq!(gram.fields["dag_van_uitreiking"], json!("2026-03-02"));
+}
+
+#[test]
+fn a_hook_fires_on_a_required_fact_with_a_kind() {
+    let service = service(LAW);
+    let dir = cell_tempdir();
+    let mut cell = Cell::in_memory(ACTOR, dir.path()).unwrap();
+    let gram = cell
+        .record_executogram(&service, HANDED_OUT, &pass(), day("2026-03-02"))
+        .unwrap();
+    assert_eq!(gram.outputs["geldig_tot"], json!("2027-03-02"));
+}
+
+#[test]
+fn a_required_fact_with_a_kind_refuses_a_supplied_act_date() {
+    let service = service(LAW);
+    let dir = cell_tempdir();
+    let mut cell = Cell::in_memory(ACTOR, dir.path()).unwrap();
+    let mut supplied = pass();
+    supplied.insert("dag_van_uitreiking".into(), json!("2026-01-01"));
+    let e = cell
+        .record_executogram(&service, HANDED_OUT, &supplied, day("2026-03-02"))
+        .unwrap_err();
+    assert!(e.to_string().contains("dag_van_uitreiking"), "{e}");
+}
+
+#[test]
+fn a_required_fact_without_a_kind_stays_an_executogram() {
+    let service = service(LAW);
+    let dir = cell_tempdir();
+    let mut cell = Cell::in_memory(ACTOR, dir.path()).unwrap();
+    let gram = cell
+        .record_executogram(&service, ORDERED, &pass(), day("2026-03-02"))
+        .unwrap();
+    assert_eq!(gram.kind, EXECUTOGRAM);
+    assert!(gram.outputs.is_empty());
+}
+
+#[test]
+fn a_fact_with_a_kind_below_v0_10_0_stays_an_executogram() {
+    // Below v0.10.0 a requirement names no kind of act; a `kind` the
+    // regelwerk carries anyway does not make the fact an act.
+    let older = LAW.replacen(
+        "$id: wet_pas_fictief",
+        "$schema: https://regelrecht.rijks.app/schema/v0.9.0/schema.json\n$id: wet_pas_fictief",
+        1,
+    );
+    let service = service(&older);
+    let dir = cell_tempdir();
+    let mut cell = Cell::in_memory(ACTOR, dir.path()).unwrap();
+    let mut supplied = pass();
+    supplied.insert("dag_van_uitreiking".into(), json!("2026-03-02"));
+    let gram = cell
+        .record_executogram(&service, HANDED_OUT, &supplied, day("2026-03-02"))
+        .unwrap();
+    assert_eq!(gram.kind, EXECUTOGRAM);
+}

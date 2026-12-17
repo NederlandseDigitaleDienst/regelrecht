@@ -192,8 +192,8 @@ impl Cell {
             refuse_request_answered_twice(gram, before, &recording_actor)?;
             // A fact that refers to a record without having received a copy
             // (schema v0.8.15) refers to one before it.
-            if let (EXECUTOGRAM, None, Some(on)) = (
-                gram.kind.as_str(),
+            if let (true, None, Some(on)) = (
+                gram.is_fact(),
                 gram.received.as_ref(),
                 gram.refers_to.as_deref(),
             ) && !before.iter().any(|g| g.id == on)
@@ -228,7 +228,7 @@ impl Cell {
             // is no executogram. Whether that is a decision needs the law,
             // which `Cell::record_receipt` has and opening does not.
             if let (Some(_), Some(on)) = (gram.received.as_ref(), gram.refers_to.as_deref())
-                && !before.iter().any(|g| g.id == on && g.kind != EXECUTOGRAM)
+                && !before.iter().any(|g| g.id == on && !g.is_fact())
             {
                 return Err(setup(format!(
                     "the receipt '{}' in the chronicle of '{recording_actor}' refers to \
@@ -754,12 +754,34 @@ impl Cell {
     /// of the record it is about. This widens RFC-053, under which only the
     /// receipt of a copy referred to anything.
     ///
+    /// # Errors
+    ///
     /// Refused, besides what [`Cell::record_executogram`] refuses: a
     /// `refers_to` that names no chronolexogram of this chronicle, and, for a
     /// fact of a law on v0.8.16 or earlier, one on a fact without effects.
     pub fn record_executogram_referring(
         &mut self,
         service: &LawExecutionService,
+        fact: &str,
+        supplied: &Map<String, serde_json::Value>,
+        refers_to: Option<&str>,
+        on: NaiveDate,
+    ) -> Result<Gram> {
+        self.record_fact_referring(service, &[], fact, supplied, refers_to, on)
+    }
+
+    /// [`Cell::record_executogram_referring`], with the cells of `sphere`
+    /// answering the hooks on a fact recorded as an act of a kind
+    /// (`requires[].kind`, schema v0.10.0), as they knew it on `on`.
+    ///
+    /// # Errors
+    ///
+    /// As [`Cell::record_executogram_referring`], and when a hook on the act
+    /// fails.
+    pub fn record_fact_referring(
+        &mut self,
+        service: &LawExecutionService,
+        sphere: &[&dyn SphereCell],
         fact: &str,
         supplied: &Map<String, serde_json::Value>,
         refers_to: Option<&str>,
@@ -790,16 +812,25 @@ impl Cell {
         }
         let what = format!("executogram of {fact}");
         let fields = whole(&declared, supplied, &what)?;
-        self.append_executogram(fact, fields, refers_to.map(str::to_string), None, on)
+        self.append_fact(
+            service,
+            sphere,
+            fact,
+            fields,
+            refers_to.map(str::to_string),
+            None,
+            on,
+        )
     }
 
     /// [`Cell::record_executogram`], for a fact this cell establishes because
     /// a record of another cell requires it (RFC-061): the executogram holds
     /// that record as `received` and refers to nothing in this chronicle.
     /// [`Cell::record_requested_fact`] checks that the record requests it.
-    pub(crate) fn record_received_executogram(
+    pub(crate) fn record_received_fact(
         &mut self,
         service: &LawExecutionService,
+        sphere: &[&dyn SphereCell],
         fact: &str,
         supplied: &Map<String, serde_json::Value>,
         received: Received,
@@ -807,7 +838,73 @@ impl Cell {
     ) -> Result<Gram> {
         let declared = shape::fact_fields(service, fact, on, Some(&self.authority))?;
         let fields = whole(&declared, supplied, &format!("executogram of {fact}"))?;
-        self.append_executogram(fact, fields, None, Some(received), on)
+        self.append_fact(service, sphere, fact, fields, None, Some(received), on)
+    }
+
+    /// Append the fact `fact` with `fields`, already whole. A fact whose
+    /// requirement names a kind of act (`requires[].kind`, schema v0.10.0,
+    /// RFC-062) is recorded as an act of that kind: the field of the kind
+    /// that holds the date of the act gets `on`, the hooks on that kind of
+    /// act run, with the cells of `sphere` answering as they knew it on
+    /// `on`, and the record holds what they gave. Any other fact is an
+    /// executogram.
+    #[allow(clippy::too_many_arguments)]
+    fn append_fact(
+        &mut self,
+        service: &LawExecutionService,
+        sphere: &[&dyn SphereCell],
+        fact: &str,
+        mut fields: Values,
+        refers_to: Option<String>,
+        received: Option<Received>,
+        on: NaiveDate,
+    ) -> Result<Gram> {
+        let Some((_, dated)) = shape::fact_act(service, fact, on)? else {
+            return self.append_executogram(fact, fields, refers_to, received, on);
+        };
+        let (basis, name) = shape::split_fact(fact)?;
+        let Some((law_id, article)) = basis.split_once('#') else {
+            return Err(setup(format!(
+                "the fact {fact} has no basis '<regulation>#<article>'"
+            )));
+        };
+        let date = on.to_string();
+        for field in dated {
+            fields.insert(field, serde_json::Value::String(date.clone()));
+        }
+        let parameters: BTreeMap<String, Value> = fields
+            .iter()
+            .map(|(k, v)| Ok((k.clone(), stored::from_stored(v)?)))
+            .collect::<Result<_>>()?;
+        let reader = self.reader(self.grams().to_vec(), None);
+        let others = known_on(sphere, on);
+        let call = Answerers::new(&reader, &others).call(BTreeMap::new());
+        let (kind, result) =
+            service.execute_fact_act_in(law_id, article, name, parameters, call, &date)?;
+        let mut law_versions = Vec::new();
+        note_versions(service, &result, &mut law_versions)?;
+        let mut outputs = BTreeMap::new();
+        collect_outputs(&result, &mut outputs)?;
+        let gram = Gram {
+            id: uuid::Uuid::now_v7().to_string(),
+            kind,
+            basis: basis.to_string(),
+            fact: Some(name.to_string()),
+            refers_to,
+            received,
+            after: None,
+            recording_actor: self.recording_actor.clone(),
+            sequence: 0,
+            recorded_at: None,
+            sources: Vec::new(),
+            recorded_on: on,
+            moment: None,
+            fields,
+            missing: Vec::new(),
+            outputs,
+            law_versions,
+        };
+        Ok(self.chronicle.append(gram)?.clone())
     }
 
     /// Append an executogram of `fact` with `fields`, already whole.
@@ -2413,7 +2510,7 @@ fn refuse_decision_recorded_in_turn(
 fn decisions_on<'g>(grams: &'g [Gram], id: &str) -> Vec<&'g Gram> {
     grams
         .iter()
-        .filter(|g| g.kind != EXECUTOGRAM && g.refers_to.as_deref() == Some(id))
+        .filter(|g| !g.is_fact() && g.refers_to.as_deref() == Some(id))
         .collect()
 }
 
@@ -3005,14 +3102,11 @@ fn check_decision_supplied(
 /// is recorded; the cell opens without the law, so it does not check them
 /// again here.
 fn check_executogram(gram: &Gram, recording_actor: &str) -> Result<()> {
+    // A fact recorded as an act of a kind (`requires[].kind`, schema
+    // v0.10.0) holds what the hooks on that act gave; whether its article
+    // requires the fact under that kind needs the law, which opening does
+    // not have.
     if gram.kind != EXECUTOGRAM {
-        if gram.fact.is_some() {
-            return Err(setup(format!(
-                "chronolexogram '{}' in the chronicle of '{recording_actor}' names a fact but is \
-                 a {}",
-                gram.id, gram.kind
-            )));
-        }
         return Ok(());
     }
     // The receipt of a copy refers to the decision of the cell it concerns
@@ -3057,8 +3151,8 @@ fn refuse_request_answered_twice(
     before: &[Gram],
     recording_actor: &str,
 ) -> Result<()> {
-    let (EXECUTOGRAM, Some(received), None) = (
-        gram.kind.as_str(),
+    let (true, Some(received), None) = (
+        gram.is_fact(),
         gram.received.as_ref(),
         gram.refers_to.as_deref(),
     ) else {
@@ -3072,7 +3166,7 @@ fn refuse_request_answered_twice(
         )));
     }
     let twice = before.iter().find(|g| {
-        g.kind == EXECUTOGRAM
+        g.is_fact()
             && g.basis == gram.basis
             && g.fact == gram.fact
             && g.refers_to.is_none()

@@ -2159,7 +2159,7 @@ fn inloggen(
         .chain(&cellen.andere)
         .flat_map(|cel| cel.grams().iter().map(move |g| (cel, g)))
         .filter(|(_, g)| {
-            g.kind == EXECUTOGRAM
+            g.is_fact()
                 && g.basis == basis
                 && g.fact.as_deref() == Some(feit)
                 && g.recorded_on <= on
@@ -4007,7 +4007,7 @@ pub fn logboek(corpus: &Corpus, cell: &Cellen) -> Result<Vec<Handeling>> {
     // shows it, puts the case's own step of that day above the fact.
     let mut alle: Vec<&Gram> = Vec::new();
     for andere in &cell.andere {
-        alle.extend(andere.grams().iter().filter(|g| g.kind == EXECUTOGRAM));
+        alle.extend(andere.grams().iter().filter(|g| g.is_fact()));
     }
     alle.extend(grams.iter());
     alle.sort_by_key(|g| g.recorded_on);

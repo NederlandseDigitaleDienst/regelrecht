@@ -44,8 +44,8 @@ use crate::engine::{
 };
 use crate::error::{EngineError, Result};
 use crate::hook_act::{
-    ActPerformed, Concerns, DEFAULT_STAGE, DecisionKind, NO_STAGE, PerformedBy, named_stage_act,
-    stage_act,
+    ActPerformed, Concerns, DEFAULT_STAGE, DecisionKind, NO_STAGE, PerformedBy, fact_act_of,
+    fact_act_stage, named_stage_act, stage_act,
 };
 use crate::operations::ValueResolver;
 use crate::priority;
@@ -3259,6 +3259,20 @@ impl LawExecutionService {
         ref_date: Option<NaiveDate>,
     ) -> Result<Vec<ActPerformed<'a>>> {
         let roles = self.resolver.article_roles(law, article, ref_date)?;
+        // A required fact recorded as an act of a kind is that act alone: it
+        // belongs to no procedure and concerns no decision the engine knows.
+        // Its record is one of its own kind.
+        if let Some(act) = fact_act_of(stage) {
+            return Ok(vec![ActPerformed {
+                act,
+                by: PerformedBy::Fact,
+                law_id: &law.id,
+                article,
+                concerns: Concerns::Nothing,
+                roles,
+                precedes_outcome: true,
+            }]);
+        }
         let own = roles.decision_kind();
         let mut acts: Vec<(&str, PerformedBy<'_>, bool)> = Vec::new();
         // The run reached this stage through the procedure, so it is found
@@ -3638,6 +3652,87 @@ impl LawExecutionService {
             call,
             calculation_date,
         )
+    }
+
+    /// Record the fact `fact` that article `article_number` of `law_id`
+    /// requires as an act of the kind it names (`requires[].kind`, schema
+    /// v0.10.0), such as the issue of a parking card as AFGIFTE: run the
+    /// hooks on that kind of act with `parameters`, the fields of the
+    /// record, which include the field of the kind that holds the date of
+    /// the act ([`Self::act_date_of_kind`]). The article itself computes
+    /// nothing. Gives the kind and what the hooks give.
+    ///
+    /// # Errors
+    ///
+    /// When the article requires no such fact, the fact names no kind, a
+    /// field that holds the date of the act is not among `parameters`, or a
+    /// hook fails.
+    pub fn execute_fact_act_in<'a>(
+        &self,
+        law_id: &str,
+        article_number: &str,
+        fact: &str,
+        parameters: BTreeMap<String, Value>,
+        call: Call<'a>,
+        calculation_date: &'a str,
+    ) -> Result<(String, ArticleResult)> {
+        let (law, article) = self.article_in_force(law_id, article_number, calculation_date)?;
+        let ref_date = Some(parse_calculation_date(calculation_date)?);
+        let kind = article
+            .get_requires()
+            .iter()
+            .find(|r| r.fact.as_deref() == Some(fact))
+            .ok_or_else(|| {
+                EngineError::InvalidOperation(format!(
+                    "{law_id}#{article_number} requires no fact '{fact}'"
+                ))
+            })?
+            .kind
+            .clone()
+            .ok_or_else(|| {
+                EngineError::InvalidOperation(format!(
+                    "the fact '{fact}' of {law_id}#{article_number} names no kind of act"
+                ))
+            })?;
+        let missing: Vec<String> = self
+            .resolver
+            .act_date_fields(&kind, ref_date)
+            .into_iter()
+            .filter(|name| !parameters.contains_key(name))
+            .collect();
+        if !missing.is_empty() {
+            return Err(EngineError::InvalidOperation(format!(
+                "an act of kind {kind} requires {}",
+                missing.join(", ")
+            )));
+        }
+        let mut res_ctx = ResolutionContext::new(calculation_date)?;
+        res_ctx.contextual_law_id = Some(law_id.to_string());
+        res_ctx.staged_article = Some((law.id.clone(), article.number.clone()));
+        res_ctx.take_call(call);
+        let mut result = self.evaluate_article_with_service(
+            article,
+            law,
+            parameters,
+            Wanted::Run(Some(&[])),
+            &fact_act_stage(&kind),
+            &mut res_ctx,
+        )?;
+        res_ctx.check_findings_asked()?;
+        res_ctx.report_into(&mut result);
+        Ok((kind, result))
+    }
+
+    /// The fields of the kind of act `kind` that hold the date of the act
+    /// (`act_date: true`), as the laws in force on `calculation_date`
+    /// declare them.
+    ///
+    /// # Errors
+    ///
+    /// When `calculation_date` is no date.
+    pub fn act_date_of_kind(&self, kind: &str, calculation_date: &str) -> Result<Vec<String>> {
+        let ref_date = Some(parse_calculation_date(calculation_date)?);
+        Ok(self.resolver.act_date_fields(kind, ref_date))
     }
 
     /// The name of the stage of the procedure article `article_number` of
@@ -4430,17 +4525,20 @@ impl LawExecutionService {
         // What the hooks fire on, as the trace names it ("BESCHIKKING stage
         // BESLUIT") and as the record of a hook not in force names it
         // ("... at stage BESLUIT").
-        let (trace_label, on) = match (legal_character, kind) {
-            (Some(lc), Some(k)) => (
+        let (trace_label, on) = match (fact_act_of(stage), legal_character, kind) {
+            // A required fact recorded as an act of a kind fires the hooks
+            // on that kind, whatever the article produces.
+            (Some(act), _, _) => (format!("fact {act}"), format!("fact {act}")),
+            (None, Some(lc), Some(k)) => (
                 format!("{lc} stage {stage}, submission {k}"),
                 format!("{lc} at stage {stage}, submission {k}"),
             ),
-            (Some(lc), None) => (
+            (None, Some(lc), None) => (
                 format!("{lc} stage {stage}"),
                 format!("{lc} at stage {stage}"),
             ),
-            (None, Some(k)) => (format!("submission {k}"), format!("submission {k}")),
-            (None, None) => return Ok(None),
+            (None, None, Some(k)) => (format!("submission {k}"), format!("submission {k}")),
+            (None, None, None) => return Ok(None),
         };
         let staged = res_ctx
             .staged_article
