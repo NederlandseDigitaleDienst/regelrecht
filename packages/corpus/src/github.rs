@@ -380,6 +380,44 @@ fn yaml_files(entries: Vec<regelrecht_github::TreeEntryFile>) -> Vec<TreeFile> {
     yaml_files
 }
 
+/// `path` relative to the source root `base_path`, or `None` when it lies
+/// outside it.
+fn source_relative<'a>(path: &'a str, base_path: &str) -> Option<&'a str> {
+    if base_path.is_empty() {
+        return Some(path);
+    }
+    path.strip_prefix(base_path)?.strip_prefix('/')
+}
+
+/// The law id (the directory name) a repo-relative YAML file is indexed under
+/// for a source rooted at `base_path`, or `None` when the index does not count
+/// the file as a version of a law: it lies outside the source root, is not
+/// `.yaml`, sits less than `{layer}/{law_id}/{file}` deep, or belongs to the
+/// notes subtree.
+pub fn law_id_of_path<'a>(path: &'a str, base_path: &str) -> Option<&'a str> {
+    if !path.ends_with(".yaml") {
+        return None;
+    }
+    let rel = source_relative(path, base_path)?;
+    let parts: Vec<&str> = rel.split('/').collect();
+    if parts.len() < 3 {
+        return None;
+    }
+    // Annotations are persisted at the reserved
+    // `annotations/{law_id}/annotations.yaml` path at the repository root
+    // (RFC-018), which falls inside this source only when it has no
+    // subpath; a source with a subpath may still hold the legacy copy
+    // under it. That shape collides with the law-file convention
+    // `{layer}/{law_id}/{date}.yaml`, so without this guard the annotation
+    // file is indexed as a phantom law whose body is the annotation YAML —
+    // the law then opens to an empty editor ("Geen items"). Skip the
+    // annotations subtree entirely.
+    if parts[0] == "annotations" {
+        return None;
+    }
+    Some(parts[parts.len() - 2])
+}
+
 /// Group repo-relative YAML files by `law_id` (the directory name), keeping the
 /// best version per law (closest valid date ≤ today, else latest). `filter`,
 /// when set, restricts to those law_ids. Path format:
@@ -390,43 +428,14 @@ fn group_best_versions(
     filter: Option<&HashSet<String>>,
     today: &str,
 ) -> HashMap<String, TreeFile> {
-    let prefix = if base_path.is_empty() {
-        String::new()
-    } else {
-        format!("{}/", base_path)
-    };
     let mut best_per_law: HashMap<String, TreeFile> = HashMap::new();
 
     for file in all_paths {
         let path = &file.path;
-        let rel = if prefix.is_empty() {
-            path.as_str()
-        } else {
-            match path.strip_prefix(&prefix) {
-                Some(r) => r,
-                None => continue,
-            }
+        let Some(law_id) = law_id_of_path(path, base_path) else {
+            continue;
         };
-
-        let parts: Vec<&str> = rel.split('/').collect();
-        if parts.len() < 3 {
-            continue;
-        }
-
-        // Annotations are persisted at the reserved
-        // `annotations/{law_id}/annotations.yaml` path at the repository root
-        // (RFC-018), which falls inside this source only when it has no
-        // subpath; a source with a subpath may still hold the legacy copy
-        // under it. That shape collides with the law-file convention
-        // `{layer}/{law_id}/{date}.yaml`, so without this guard the annotation
-        // file is indexed as a phantom law whose body is the annotation YAML —
-        // the law then opens to an empty editor ("Geen items"). Skip the
-        // annotations subtree entirely.
-        if parts[0] == "annotations" {
-            continue;
-        }
-
-        let law_id = parts[parts.len() - 2];
+        let rel = source_relative(path, base_path).unwrap_or(path);
         if let Some(f) = filter
             && !f.contains(law_id)
         {

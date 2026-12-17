@@ -35,7 +35,7 @@ In personal mode the first two rows fall away for repositories without a service
 
 The target repository must meet two conditions before it can be linked:
 
-1. **The base branch already exists**, with at least one commit. When the traject is created, the editor creates its own branch (`traject/<slug>-<id>`) from that base on GitHub. If the base does not exist yet (for example an empty `main`), validation fails. If needed, push an empty README commit to `main` to initialize it.
+1. **The base branch exists**, or the repository has no commits at all. When the traject is created, the editor creates its own branch (`traject/<slug>-<id>`) from that base on GitHub. A repository without commits is set up when the traject is created, as described [below](#an-empty-repository). A repository that has commits but not the chosen base branch is refused.
 2. **The token has push rights** on the repository: the PAT account for a service token, or the user's own account in personal mode.
 
 The repository can be public or private. Creating a traject always requires a token with push rights, also for a public repository. Afterwards, without a service token and outside personal mode, reads of a public repository go out unauthenticated, with GitHub's lower rate limits. Writes always need a token.
@@ -91,9 +91,23 @@ In the editor:
 
 1. Choose **"Nieuw traject…"** in the traject menu.
 2. Fill in **Naam** (name) and, optionally, **Beschrijving** (description).
-3. Turn on the switch **"Eigen GitHub-repo (i.p.v. standaard MinBZK-repo)"**.
-4. Fill in **Repo owner**, **Repo** and **Base branch** (prefilled with `main`). Set **Subpath** if the YAML files live in a subdirectory; leave it empty for the repository root. The subpath applies to rulework versions and scenarios. Notes do not follow it: RFC-018 keeps them at the repository root, in `annotations/{law_id}/annotations.yaml` outside the subpath, and that is where the editor reads and saves them.
+3. Choose a **Corpus**. Nothing is chosen in advance, and the form refuses to create a traject without a choice. The list shows the repositories your linked GitHub account can push to, the likely corpora first, and the central corpus `MinBZK/regelrecht-corpus` as the last option. You can also type `owner/repo`, or paste the repository's GitHub address. The central corpus needs no linked account. Without a linked account the list is empty and the form offers the button **"GitHub-account koppelen"**; the name and description you typed are kept across that detour.
+4. Optionally, choose the **Basisbranch** from the repository's branches (empty means the repository's default branch) and change the **Map met regelwerken**, the subpath, which starts as `regulation/nl`. Empty means the repository root. The subpath applies to rulework versions and scenarios. Notes do not follow it: RFC-018 keeps them at the repository root, in `annotations/{law_id}/annotations.yaml` outside the subpath, and that is where the editor reads and saves them.
 5. Click **"Maak traject aan"**.
+
+When the central corpus or a public repository is chosen, the form warns that what you edit in the traject is visible to everyone.
+
+### The check before creating
+
+As soon as a repository is chosen, the form checks it, without changing anything on GitHub. It shows how many regelwerken and versions it found under the subpath on the base branch. It counts them from the list of files and does not open them, so it does not say whether a regelwerk can be executed; the editor says that when you open one. When nothing is found under the subpath but there are regelwerken elsewhere in the repository, the form offers that path.
+
+When it could not check at all, for example because GitHub did not answer, it says so and offers to try again; that says nothing about the repository, and you can still create the traject.
+
+What stops the creation: no push rights, a repository or base branch that does not exist, and, in personal mode, no linked account. The server runs every check again when you click **"Maak traject aan"**, so a stale result in the form cannot create a traject the server would refuse.
+
+### An empty repository
+
+A repository without any commits can be used. The form says it is still empty and that creating the traject sets it up. Only then, never during the check, does the editor write two files to the default branch: a `README.md`, and a `.gitkeep` in the subpath folder. It always writes them with your own linked GitHub account, also when the repository has a service token, so setting up an empty repository needs a linked account in every write mode. It never overwrites an existing file, and it skips the setup when the repository has gained commits in the meantime. The base branch has to be the default branch for this; the check already says so when another branch is chosen.
 
 Older editor versions saved notes under the subpath instead, in `{subpath}/annotations/{law_id}/annotations.yaml`. When a traject repository has no notes file at the root for a law but does have one at that old location, the editor shows the old file. The next save of a note on that law appends to it and writes the result to the repository root. The old file stays where it is; remove it by hand once the root file exists.
 
@@ -104,6 +118,16 @@ Before anything is stored, the editor runs a **preflight check** against the Git
 - Does the base branch exist?
 
 It then creates the traject branch on GitHub. If any of these steps fails you get a specific error (see [error messages](#error-messages-and-what-they-mean) below), no row is written to the database, and you can retry straight after fixing the cause. If the database write fails after the branch was created, the branch stays behind on GitHub; the editor logs it but does not remove it.
+
+## Importing an existing traject
+
+A traject can also open a branch that already exists in the repository, for example one an earlier traject left behind or one someone works on in their own clone. Choose **Bestaand importeren** at the top of the form. The form then asks for the **Corpus**, then the **Branch**, and only then for the name and description. Until you type a name yourself, the form makes one from the branch: it drops `traject/` and the `-<8 hex>` ending of a branch the editor created, and turns dashes into spaces. The branch list puts earlier traject branches first, and you can also type a branch name. The central corpus cannot be imported. There is no **Basisbranch** field: an imported branch has no base branch to choose.
+
+Choosing a branch runs the same check on that branch. On **Importeer traject** the server checks that your own linked GitHub account has push rights, also when the repository has a service token, and that the branch exists, and stores the branch as it is: it creates no branch and sets up no empty repository, because an empty repository has no branch to import. The repository's default branch serves as the base branch, so *In dit traject* lists the rulework that differs from it.
+
+Saves go straight to the branch. Someone who also works on it in a clone has to pull before pushing again. The editor writes a rulework back as a whole file on save, so comments starting with `#` in that file are lost.
+
+A branch belongs to one traject. Importing a branch that another traject already writes to is refused, and so is moving a traject to a repository where another traject already writes to a branch of the same name.
 
 ## Changing the subpath later
 
@@ -161,11 +185,18 @@ When creating a traject fails, the editor shows a specific message. The messages
 | 502 | "het token van je beheerder wordt door GitHub geweigerd" | The token is expired or invalid; ask the operator to replace it |
 | 403 | "het geconfigureerde token heeft geen schrijftoegang tot deze repo" | The PAT lacks `Contents: write`, or its account is not a collaborator on the repository |
 | 404 | "repo X bestaat niet of het token kan 'm niet zien" | A typo in owner or repo, or the fine-grained PAT is not linked to this repository |
-| 404 | "branch 'X' bestaat niet op owner/repo" | The base branch does not exist yet; initialize it with at least one commit |
+| 404 | "branch 'X' bestaat niet op owner/repo" | The repository has commits but not this base branch; choose an existing branch |
 | 400 | "repo_owner / repo_name mogen alleen letters, cijfers, en de tekens '-', '_' en '.' bevatten" | Owner or repository name contains invalid characters (the subpath has a similar rule, and may not contain `..`) |
 | 400 | "base_branch bevat tekens die niet zijn toegestaan in een git branch-naam" | The base branch is not a valid git branch name |
-| 400 | "… moeten alle drie worden meegegeven …" | The own-repository switch is on but owner, repository or base branch is empty |
+| 400 | "kies een corpus: …" | Neither the central corpus nor a repository was chosen |
+| 400 | "kies het centrale corpus óf een eigen repo, niet allebei" | The request named both the central corpus and a repository |
+| 400 | "repo_owner en repo_name moeten allebei worden meegegeven" | Only the owner or only the repository name was given |
+| 403 | "Deze repository is nog leeg. Koppel je GitHub-account …" | The repository has no commits and you have no linked account; link it and try again |
 | 502 | "kon de traject-branch 'X' niet aanmaken op owner/repo …" | The traject branch could not be created; nothing was stored |
+| 403 | "Koppel je GitHub-account om een bestaand traject te importeren. …" or "Je GitHub-account mag niet schrijven in deze repository. …" | An import without a linked GitHub account, or with one that has no push rights; a service token does not replace them |
+| 404 | "Deze repository is nog leeg. Er is dus geen branch om te importeren." | An import from a repository without commits; there is nothing to import |
+| 409 | "Op deze branch werkt al een ander traject. …" | Another traject already writes to this branch; choose another branch |
+| 400 | "een geïmporteerde branch heeft geen basisbranch: …" or "een bestaande branch importeren kan alleen uit een eigen repo …" | An import was combined with a base branch or with the central corpus |
 | 502 | "onverwacht antwoord van GitHub bij repo-validatie" | A temporary GitHub problem; try again |
 | 503 | "kon GitHub niet bereiken om de repo te valideren" | GitHub could not be reached; try again |
 

@@ -25,7 +25,10 @@ const REF = 'mijn-traject-1a2b3c4d';
 const FormStub = defineComponent({
   name: 'TrajectCreateForm',
   setup(_, { expose }) {
-    expose({ buildPayload: () => ({ payload: { name: 'Mijn traject' }, error: null }) });
+    expose({
+      buildPayload: () => ({ payload: { name: 'Mijn traject', central: true }, error: null }),
+      focus: () => {},
+    });
     return () => null;
   },
 });

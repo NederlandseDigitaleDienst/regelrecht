@@ -37,18 +37,24 @@
 
 mod activity;
 mod archive;
+mod branches;
 mod client;
 mod compare;
 mod contents;
+mod create_file;
 pub mod error;
 mod pulls;
 mod refs;
 mod repo_access;
 mod trees;
+mod user_repos;
 
+pub use branches::BranchList;
 pub use client::GithubClient;
 pub use contents::{Committer, DirectoryEntry};
+pub use create_file::FileCreation;
 pub use error::{GithubError, Result};
 pub use pulls::PrInfo;
 pub use repo_access::{RepoAccessError, RepoInfo};
 pub use trees::TreeEntryFile;
+pub use user_repos::{UserRepo, UserRepoList};

@@ -95,7 +95,9 @@ Reader + account for reads, Writer + account for changes. Membership is checked 
 | Method | Path | Notes |
 |--------|------|-------|
 | GET | `/api/trajects` | Trajects you are a member of, each with its `enrich_provider` (see below) |
-| POST | `/api/trajects` | Creator becomes owner |
+| POST | `/api/trajects` | Creator becomes owner. See [Choosing the corpus](#choosing-the-corpus) |
+| GET | `/api/trajects/corpus-options` | Writer; the repositories the caller's linked GitHub account can push to. See below |
+| POST | `/api/trajects/corpus-check` | Writer; checks a repository for a new traject, without writing. See below |
 | GET | `/api/trajects/{id}` | |
 | PATCH, DELETE | `/api/trajects/{id}` | Owner only. A PATCH may set `enrich_provider`, the traject's default model for enrichment: one of the pipeline's providers (`opencode`, `claude`), or `""` to follow `TASK_ENRICH_PROVIDER` again. An unknown name returns 400; a PATCH without the field leaves it as it is |
 | POST | `/api/trajects/{id}/leave` | |
@@ -128,13 +130,33 @@ The `laws` list is one per traject, shared by its members, and holds at most 100
 
 `github_login` is filled for the last three. The endpoint checks the caller only: there is no check when a member is invited, and no GitHub login is stored per member.
 
+#### Choosing the corpus
+
+`POST /api/trajects` takes `name` and `description`, and a corpus: either `"central": true` for the central corpus, or `repo_owner` and `repo_name` with an optional `base_branch` and `repo_path`. Neither, both, or only one of the two repository fields returns 400. A missing `base_branch` means the repository's default branch, and an empty or missing `repo_path` the repository root. The server checks push rights and the base branch again, whatever the form showed. A repository without any commits is set up first: a `README.md` on the default branch and a `.gitkeep` in the subpath folder, written with the caller's own linked GitHub token, never with a service token. Without a usable link that returns 403. The setup never overwrites a file and does nothing to a repository that has commits. See [An empty repository](/operations/private-repo-trajects#an-empty-repository).
+
+With `existing_branch` instead of `base_branch`, the request imports a branch that already exists: the traject's own source is that branch, the server creates no branch and sets up no repository, and saves go straight to it. Its base branch is the repository's default branch, which is what the list of changed rulework compares against; importing the default branch itself is allowed and leaves that list empty. The acting user's own linked GitHub account must have push rights, also when the repository has a service token; without them the request returns 403. `existing_branch` needs `repo_owner` and `repo_name`, and together with `central` or `base_branch` it returns 400. A branch that does not exist returns 404, and so does an empty repository, which has nothing to import. One branch belongs to one traject: when the own source of another traject already writes to the same owner and repository (compared case-insensitively) and the same branch (compared exactly), the request returns 409, without naming that traject. A transaction-scoped advisory lock on the branch makes two simultaneous requests for it wait for each other. `PUT /api/trajects/{id}/repo` applies the same refusal on the new repository. The server does not store whether a branch was imported: a branch it created ends in `-` and the first eight hex characters of the traject id.
+
+`corpus-options` answers `{link, github_login?, repos, complete, error?}`. `link` is `linked`, `missing`, `expired` or `unconfigured` (no GitHub OAuth App on the deployment). Each repository carries `owner`, `name`, `private`, `default_branch` and `likely_corpus`: a name or topic that suggests regulation, which puts it at the front of the list. The central corpus is not in the list. The list stops after 5 pages of 100 repositories, and `complete` is then false. When GitHub fails, `repos` is empty, `complete` false, and `error` says so. It uses only the caller's own link, never a service token.
+
+`corpus-check` takes `{repo_owner, repo_name, base_branch?, repo_path?}` in the body, so a repository name stays out of URLs and access logs, and answers with those four fields echoed, so the form can drop an answer to an older choice, plus a `status`:
+
+| Status | Fields | Meaning |
+|--------|--------|---------|
+| `ready` | `private`, `default_branch`, `checked_branch`, `branches`, `branches_complete`, `regelwerken`, `versions`, `suggested_path?` | The repository can be used. The counts come from the file listing of the branch; the check opens no rulework and does not say whether one can be executed. `suggested_path` is set when nothing was found under the subpath but there are versions elsewhere; empty means the root |
+| `empty` | `private`, `default_branch`, `setup_link` | The repository has no commits; creating the traject sets it up. `setup_link` is the caller's link state |
+| `needs_link` | `expired` | Writes need the caller's own account and there is none |
+| `blocked` | `message` | The traject cannot be created on this choice: no push rights, no repository, no base branch, an empty repository with a base other than its default branch, or no token configured. To import a branch, the form sends that branch as `base_branch` and reads a missing one here |
+| `unavailable` | `message` | The check could not be completed. This says nothing about the repository |
+
+Malformed input and the central corpus as a repository return 400. Neither endpoint answers 428, so the editor does not start the GitHub link flow on its own. Both answers carry `Cache-Control: no-store`.
+
 A run belongs to a traject through the ref it was requested under, matched on the id part at its end, so the runs of a renamed traject stay with it. Each run carries its state, its timestamps, the name of the member who requested it, the last error, and for an enrichment the provider, the article counts from its result and how its review tasks were resolved, with a separate count of the open ones assigned to the member asking. While a run is processing it also carries `activity`: the step it is in and how many of the law's articles are executable. A run a member asked to stop carries `cancel_requested_at`; it stays `processing` until its worker ends it, and is `cancelled` after. That is all the editor gets of the worker's progress (see [Pipeline: Progress and stalls](/components/pipeline#progress-and-stalls)). The running jobs in `/api/tasks` carry the same `activity`, with `attempts` and `max_attempts`.
 
 With `law_id`, the list holds the runs whose `law_id` is that law's `$id` (its enrichments), plus, with `bwb_id`, the traject harvest that carries that BWB id: a harvest is requested before the law has an `$id`. The filter is applied in the query, so the cap of 200 counts that law's runs only.
 
 ### Traject corpus
 
-The traject-scoped view of the corpus: the global corpus with the traject's own changes on top. Reads are Reader + account, writes Writer + account, and all of them check membership.
+The traject-scoped view of the corpus: the global corpus with the traject's own changes on top. The traject's own repository always wins a law that a source it reads along with also supplies: when the stored priorities would put a read-along source at or above it, those sources move below it and keep their order among themselves. Reads are Reader + account, writes Writer + account, and all of them check membership.
 
 | Method | Path | Gate |
 |--------|------|------|

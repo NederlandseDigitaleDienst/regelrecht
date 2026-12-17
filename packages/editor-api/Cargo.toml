@@ -56,6 +56,8 @@ tempfile.workspace = true
 # Paused time for the drain tests in src/health.rs.
 tokio = { workspace = true, features = ["test-util"] }
 wiremock.workspace = true
+# Captures log lines, to show the corpus check logs no repository names.
+tracing-subscriber.workspace = true
 
 [lints]
 workspace = true
