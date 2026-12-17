@@ -47,7 +47,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use regelrecht_cel::chronicle::{EXECUTOGRAM, Gram};
+use regelrecht_cel::chronicle::Gram;
 use regelrecht_poc_chronolexografie::ui_spec::{Tabel, TableLookup};
 use serde::Serialize;
 use serde_json::{Map, Value};
@@ -141,12 +141,10 @@ pub struct Table {
     pub empty: Option<String>,
 }
 
-/// The fact a record records, `<regelwerk>#<article>#<fact>`, if it is an
-/// executogram.
+/// The fact a record records, `<regelwerk>#<article>#<fact>`, if it records
+/// one: an executogram, or an act of a kind a required fact names (RFC-062).
 fn fact_of(gram: &Gram) -> Option<String> {
-    (gram.kind == EXECUTOGRAM)
-        .then(|| gram.fact.as_ref().map(|f| format!("{}#{}", gram.basis, f)))
-        .flatten()
+    gram.fact.as_ref().map(|f| format!("{}#{}", gram.basis, f))
 }
 
 fn source(gram: &Gram, what: String) -> Source {
@@ -573,6 +571,7 @@ pub fn table(
 mod tests {
     use super::*;
     use chrono::NaiveDate;
+    use regelrecht_cel::chronicle::EXECUTOGRAM;
     use regelrecht_cel::chronicle::Received;
     use regelrecht_poc_chronolexografie::ui_spec::{TableColumn, TableProvenance};
     use serde_json::json;

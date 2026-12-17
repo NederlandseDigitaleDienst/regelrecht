@@ -394,8 +394,12 @@ fn derive_shape(
                 };
                 // What a hook leaves to a required fact of a declared kind,
                 // whoever records that act supplies (RFC-062); the deciding
-                // authority is not asked it.
-                if source == Source::Supplied && of_an_act.contains(&p.name.as_str()) {
+                // authority is not asked it. Only a nullable parameter: the
+                // hook runs at the decision without it.
+                if source == Source::Supplied
+                    && p.nullable == Some(true)
+                    && of_an_act.contains(&p.name.as_str())
+                {
                     continue;
                 }
                 add_field(&mut fields, Field::of(p, declared_by.clone()), &reference)?;
@@ -499,13 +503,12 @@ fn act_fields<'a>(
     day: NaiveDate,
 ) -> Result<Vec<&'a str>> {
     let mut names = Vec::new();
+    let (law_id, number) = declared_by.split_once('#').unwrap_or((declared_by, ""));
     for required in article.get_requires() {
-        let Some(fact) = &required.fact else {
+        let Some(fact) = required.fact_reference(law_id, number) else {
             continue;
         };
-        if required.kind.is_none()
-            || shape::fact_act(service, &format!("{declared_by}#{fact}"), day)?.is_none()
-        {
+        if required.kind.is_none() || shape::fact_act(service, &fact, day)?.is_none() {
             continue;
         }
         names.extend(required.parameters.iter().flatten().map(String::as_str));
