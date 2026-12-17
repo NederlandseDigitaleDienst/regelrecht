@@ -66,11 +66,6 @@ export interface CorpusCheckRequest {
   repo_path: string;
 }
 
-export interface VersionFailure {
-  path: string;
-  reason: string;
-}
-
 export interface ReadyCheck {
   status: 'ready';
   private: boolean;
@@ -81,9 +76,6 @@ export interface ReadyCheck {
   branches_complete: boolean;
   regelwerken: number;
   versions: number;
-  checked: number;
-  failures: VersionFailure[];
-  complete: boolean;
   /** Empty means the repository root. */
   suggested_path?: string;
 }
@@ -179,7 +171,6 @@ export interface CreateDraft {
   name: string;
   description: string;
   corpusText: string;
-  advanced: boolean;
   baseBranch: string;
   /** The existing branch to import. */
   branch: string;
@@ -208,7 +199,6 @@ export function readDraft(): CreateDraft | null {
       name: typeof d.name === 'string' ? d.name : '',
       description: typeof d.description === 'string' ? d.description : '',
       corpusText: typeof d.corpusText === 'string' ? d.corpusText : '',
-      advanced: d.advanced === true,
       baseBranch: typeof d.baseBranch === 'string' ? d.baseBranch : '',
       branch: typeof d.branch === 'string' ? d.branch : '',
       repoPath: typeof d.repoPath === 'string' ? d.repoPath : DEFAULT_REPO_PATH,

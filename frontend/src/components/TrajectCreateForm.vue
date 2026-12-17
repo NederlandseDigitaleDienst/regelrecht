@@ -43,8 +43,6 @@ type BuildPayloadResult =
 
 /** Wait after the last keystroke in the branch or path field before checking. */
 const CHECK_DEBOUNCE_MS = 800;
-/** Refused versions listed by name; the rest are counted. */
-const MAX_LISTED_FAILURES = 5;
 const CENTRAL_LABEL = `Centraal corpus (${CENTRAL_CORPUS})`;
 const EMPTY_IMPORT_TEXT = 'Deze repository is nog leeg. Er is dus geen branch om te importeren.';
 const CENTRAL_IMPORT_TEXT = 'Het centrale corpus kun je niet importeren. Kies een eigen repository.';
@@ -56,7 +54,6 @@ function emptyForm(): CreateDraft {
     name: '',
     description: '',
     corpusText: '',
-    advanced: false,
     baseBranch: '',
     branch: '',
     repoPath: DEFAULT_REPO_PATH,
@@ -270,23 +267,6 @@ const readySummary = computed(() => {
   return `${plural(r.regelwerken, 'regelwerk', 'regelwerken')} met ${plural(r.versions, 'versie', 'versies')} gevonden in ${pathLabel.value}, op branch ${r.checked_branch}.`;
 });
 
-const readyDetails = computed(() => {
-  const r = readyCheck.value;
-  if (!r) return '';
-  const parts: string[] = [];
-  if (r.failures.length > 0) {
-    parts.push(
-      `${plural(r.failures.length, 'versie kan', 'versies kunnen')} niet worden uitgevoerd. Je kunt het traject toch aanmaken.`,
-    );
-  }
-  if (!r.complete) {
-    parts.push(
-      `Niet alles is gecontroleerd: ${r.checked} van de ${r.versions} versies. Er kunnen dus meer versies zijn die niet kunnen worden uitgevoerd.`,
-    );
-  }
-  return parts.join(' ');
-});
-
 const suggestedPathLabel = computed(() => {
   const p = readyCheck.value?.suggested_path;
   if (p === undefined) return null;
@@ -297,11 +277,6 @@ const suggestedPathButton = computed(() => {
   if (p === undefined) return null;
   return p === '' ? 'Gebruik de hoofdmap' : `Gebruik map ${p}`;
 });
-
-const listedFailures = computed(() => readyCheck.value?.failures.slice(0, MAX_LISTED_FAILURES) ?? []);
-const unlistedFailures = computed(
-  () => (readyCheck.value?.failures.length ?? 0) - listedFailures.value.length,
-);
 
 const emptySetupText = computed(() => {
   const e = emptyCheck.value;
@@ -314,7 +289,6 @@ function useSuggestedPath(): void {
   const p = readyCheck.value?.suggested_path;
   if (p === undefined) return;
   form.value.repoPath = p;
-  form.value.advanced = true;
 }
 
 /**
@@ -344,6 +318,12 @@ const typeOrCentral = computed(() =>
 const branchPlaceholder = computed(() =>
   choice.value.kind === 'repo' ? 'Kies of typ een branch' : 'Kies eerst een repository',
 );
+const baseBranchPlaceholder = computed(() => {
+  if (choice.value.kind !== 'repo') return 'Kies eerst een repository';
+  return readyCheck.value
+    ? `Standaard: ${readyCheck.value.default_branch}`
+    : 'Standaardbranch van de repository';
+});
 
 // --- Draft across the GitHub connect flow ------------------------------------
 
@@ -466,7 +446,10 @@ function onCorpusChange(event: Event): void {
     (event.target as HTMLInputElement | null)?.value ??
     '';
   // Another repository has other branches.
-  if (next !== form.value.corpusText) form.value.branch = '';
+  if (next !== form.value.corpusText) {
+    form.value.branch = '';
+    form.value.baseBranch = '';
+  }
   form.value.corpusText = next;
 }
 </script>
@@ -485,8 +468,8 @@ function onCorpusChange(event: Event): void {
           :value="form.mode"
           @change="onModeChange"
         >
-          <nldd-segmented-control-item value="new" text="Nieuw traject"></nldd-segmented-control-item>
-          <nldd-segmented-control-item value="import" text="Bestaand traject importeren"></nldd-segmented-control-item>
+          <nldd-segmented-control-item value="new" text="Nieuw"></nldd-segmented-control-item>
+          <nldd-segmented-control-item value="import" text="Bestaand importeren"></nldd-segmented-control-item>
         </nldd-segmented-control>
       </nldd-form-field>
 
@@ -555,6 +538,86 @@ function onCorpusChange(event: Event): void {
         <nldd-form-field-help-text>{{ corpusHelp }}</nldd-form-field-help-text>
       </nldd-form-field>
 
+      <nldd-form-field v-if="importing" label="Branch">
+        <nldd-combo-box
+          data-testid="branch-choice"
+          allow-custom
+          no-spellcheck
+          required
+          :placeholder="branchPlaceholder"
+          :value="form.branch"
+          :text="form.branch"
+          @change="bind('branch')($event)"
+        >
+          <nldd-menu>
+            <nldd-menu-item
+              v-for="b in branchOptions"
+              :key="b"
+              :text="b"
+              :value="b"
+            ></nldd-menu-item>
+          </nldd-menu>
+        </nldd-combo-box>
+        <nldd-form-field-help-text data-testid="branch-help">De editor slaat je wijzigingen direct op deze branch op; er komt geen nieuwe branch bij. Werk je ook in een eigen kloon van de repository, haal dan eerst de wijzigingen op (git pull). Bij het opslaan schrijft de editor het bestand opnieuw weg, waardoor commentaar met # verdwijnt.</nldd-form-field-help-text>
+      </nldd-form-field>
+
+      <!-- Het centrale corpus heeft een vaste basis en map. -->
+      <template v-if="choice.kind !== 'central'">
+        <nldd-form-field v-if="!importing" label="Basisbranch" optional>
+          <nldd-combo-box
+            allow-custom
+            no-spellcheck
+            :placeholder="baseBranchPlaceholder"
+            :value="form.baseBranch"
+            :text="form.baseBranch"
+            @change="bind('baseBranch')($event)"
+          >
+            <nldd-menu>
+              <nldd-menu-item
+                v-for="b in currentRepoBranches?.names ?? []"
+                :key="b"
+                :text="b"
+                :value="b"
+              ></nldd-menu-item>
+            </nldd-menu>
+          </nldd-combo-box>
+          <nldd-form-field-help-text>De branch waar de traject-branch van afsplitst. Laat leeg voor de standaardbranch.</nldd-form-field-help-text>
+        </nldd-form-field>
+        <nldd-form-field label="Map met regelwerken" optional>
+          <nldd-text-field
+            size="md"
+            no-spellcheck
+            :value="form.repoPath"
+            @input="bind('repoPath')($event)"
+          ></nldd-text-field>
+          <nldd-form-field-help-text>Standaard {{ DEFAULT_REPO_PATH }}. Laat leeg voor de hoofdmap van de repository.</nldd-form-field-help-text>
+        </nldd-form-field>
+      </template>
+
+      <template v-if="importing">
+        <nldd-form-field label="Naam">
+          <nldd-text-field
+            ref="nameFieldEl"
+            size="md"
+            required
+            :value="form.name"
+            @input="bind('name')($event)"
+          ></nldd-text-field>
+          <nldd-form-field-help-text>Korte herkenbare titel, bijv. 'Tariefswijziging 2026'.</nldd-form-field-help-text>
+        </nldd-form-field>
+        <nldd-form-field label="Beschrijving" optional>
+          <nldd-multi-line-text-field
+            size="md"
+            resize="auto"
+            :value="form.description"
+            @input="bind('description')($event)"
+          ></nldd-multi-line-text-field>
+          <nldd-form-field-help-text>Bijvoorbeeld de reden van dit traject of welke wetten of onderwerpen onder dit traject vallen.</nldd-form-field-help-text>
+        </nldd-form-field>
+      </template>
+
+      <!-- Meldingen staan onder de velden, zodat een veld niet verspringt
+           terwijl je het invult. -->
       <nldd-form-field v-if="choice.kind !== 'central' && (linkMissing || options?.error)">
         <nldd-banner
           v-if="linkMissing"
@@ -601,29 +664,6 @@ function onCorpusChange(event: Event): void {
             Commits verschijnen onder je eigen naam.
           </p>
         </nldd-rich-text>
-      </nldd-form-field>
-
-      <nldd-form-field v-if="importing" label="Branch">
-        <nldd-combo-box
-          data-testid="branch-choice"
-          allow-custom
-          no-spellcheck
-          required
-          :placeholder="branchPlaceholder"
-          :value="form.branch"
-          :text="form.branch"
-          @change="bind('branch')($event)"
-        >
-          <nldd-menu>
-            <nldd-menu-item
-              v-for="b in branchOptions"
-              :key="b"
-              :text="b"
-              :value="b"
-            ></nldd-menu-item>
-          </nldd-menu>
-        </nldd-combo-box>
-        <nldd-form-field-help-text data-testid="branch-help">De editor slaat je wijzigingen direct op deze branch op; er komt geen nieuwe branch bij. Werk je ook in een eigen kloon van de repository, haal dan eerst de wijzigingen op (git pull). Bij het opslaan schrijft de editor het bestand opnieuw weg, waardoor commentaar met # verdwijnt.</nldd-form-field-help-text>
       </nldd-form-field>
 
       <template v-if="choice.kind === 'repo'">
@@ -681,83 +721,10 @@ function onCorpusChange(event: Event): void {
           <nldd-banner
             v-else
             data-testid="corpus-ready"
-            :variant="readyCheck.failures.length || !readyCheck.complete ? 'warning' : 'success'"
+            variant="success"
             size="sm"
             :text="readySummary"
-            :supporting-text="readyDetails || undefined"
-          >
-            <nldd-rich-text v-if="readyCheck.failures.length">
-              <ul>
-                <li v-for="f in listedFailures" :key="f.path">
-                  <code>{{ f.path }}</code>: {{ f.reason }}
-                </li>
-              </ul>
-              <p v-if="unlistedFailures > 0" data-testid="corpus-more-failures">
-                en nog {{ unlistedFailures }} andere
-              </p>
-            </nldd-rich-text>
-          </nldd-banner>
-        </nldd-form-field>
-
-        <nldd-form-field>
-          <nldd-switch-field
-            label="Geavanceerd"
-            :checked="form.advanced ? true : undefined"
-            @change="form.advanced = Boolean($event.detail?.checked)"
-          ></nldd-switch-field>
-        </nldd-form-field>
-        <template v-if="form.advanced">
-          <nldd-form-field v-if="!importing" label="Basisbranch" optional>
-            <nldd-combo-box
-              allow-custom
-              no-spellcheck
-              :placeholder="readyCheck ? `Standaard: ${readyCheck.default_branch}` : 'Standaardbranch van de repository'"
-              :value="form.baseBranch"
-              :text="form.baseBranch"
-              @change="bind('baseBranch')($event)"
-            >
-              <nldd-menu>
-                <nldd-menu-item
-                  v-for="b in readyCheck?.branches ?? []"
-                  :key="b"
-                  :text="b"
-                  :value="b"
-                ></nldd-menu-item>
-              </nldd-menu>
-            </nldd-combo-box>
-            <nldd-form-field-help-text>De branch waar de traject-branch van afsplitst. Laat leeg voor de standaardbranch.</nldd-form-field-help-text>
-          </nldd-form-field>
-          <nldd-form-field label="Map met regelwerken" optional>
-            <nldd-text-field
-              size="md"
-              no-spellcheck
-              :value="form.repoPath"
-              @input="bind('repoPath')($event)"
-            ></nldd-text-field>
-            <nldd-form-field-help-text>Standaard {{ DEFAULT_REPO_PATH }}. Laat leeg voor de hoofdmap van de repository.</nldd-form-field-help-text>
-          </nldd-form-field>
-        </template>
-      </template>
-
-      <template v-if="importing">
-        <nldd-form-field label="Naam">
-          <nldd-text-field
-            ref="nameFieldEl"
-            size="md"
-            required
-            :value="form.name"
-            @input="bind('name')($event)"
-          ></nldd-text-field>
-          <nldd-form-field-help-text>Korte herkenbare titel, bijv. 'Tariefswijziging 2026'.</nldd-form-field-help-text>
-        </nldd-form-field>
-        <nldd-form-field label="Beschrijving" optional>
-          <nldd-multi-line-text-field
-            size="md"
-            resize="auto"
-            :value="form.description"
-            @input="bind('description')($event)"
-          ></nldd-multi-line-text-field>
-          <nldd-form-field-help-text>Bijvoorbeeld de reden van dit traject of welke wetten of onderwerpen onder dit traject vallen.</nldd-form-field-help-text>
+          ></nldd-banner>
         </nldd-form-field>
       </template>
 

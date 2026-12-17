@@ -26,15 +26,6 @@ const REPO: &str = "regelrecht-corpus-example";
 const REPO_PATH: &str = "/repos/example-org/regelrecht-corpus-example";
 const SERVICE_TOKEN_VAR: &str = "CORPUS_AUTH_EXAMPLE_ORG_REGELRECHT_CORPUS_EXAMPLE_TOKEN";
 
-const VALID_LAW: &str = "$id: wet_een
-regulatory_layer: WET
-publication_date: '2025-01-01'
-valid_from: '2025-01-01'
-articles:
-  - number: '1'
-    text: Een artikel.
-";
-
 fn account() -> AccountRecord {
     AccountRecord {
         id: Uuid::from_u128(7),
@@ -125,13 +116,9 @@ async fn mount_branches(server: &MockServer, names: &[&str]) {
 }
 
 async fn mount_tree(server: &MockServer, files: &[&str]) {
-    mount_tree_sized(server, files, 100).await;
-}
-
-async fn mount_tree_sized(server: &MockServer, files: &[&str], size: u64) {
     let tree: Vec<Value> = files
         .iter()
-        .map(|p| json!({ "path": p, "type": "blob", "sha": format!("sha-{p}"), "size": size }))
+        .map(|p| json!({ "path": p, "type": "blob", "sha": format!("sha-{p}") }))
         .collect();
     Mock::given(method("GET"))
         .and(path(format!("{REPO_PATH}/git/trees/main")))
@@ -143,35 +130,10 @@ async fn mount_tree_sized(server: &MockServer, files: &[&str], size: u64) {
         .await;
 }
 
-/// The repository at `main` as GitHub's tarball endpoint serves it, asked
-/// for exactly `times` times.
-async fn mount_archive(server: &MockServer, files: &[(&str, &str)], times: u64) {
-    let gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
-    let mut tar = tar::Builder::new(gz);
-    for (file, text) in files {
-        let mut header = tar::Header::new_gnu();
-        header.set_size(text.len() as u64);
-        header.set_mode(0o644);
-        tar.append_data(
-            &mut header,
-            format!("example-org-regelrecht-corpus-example-abc1234/{file}"),
-            text.as_bytes(),
-        )
-        .unwrap();
-    }
-    let bytes = tar.into_inner().unwrap().finish().unwrap();
+/// The check reads the tree only: no file and no archive is downloaded.
+async fn forbid_downloads(server: &MockServer) {
     Mock::given(method("GET"))
-        .and(path(format!("{REPO_PATH}/tarball/main")))
-        .respond_with(ResponseTemplate::new(200).set_body_bytes(bytes))
-        .expect(times)
-        .mount(server)
-        .await;
-}
-
-/// The check reads no file one by one.
-async fn forbid_contents(server: &MockServer) {
-    Mock::given(method("GET"))
-        .and(path_regex(format!("^{REPO_PATH}/contents/.*")))
+        .and(path_regex(format!("^{REPO_PATH}/(contents|tarball)/.*")))
         .respond_with(ResponseTemplate::new(500))
         .expect(0)
         .mount(server)
@@ -312,7 +274,7 @@ async fn without_a_service_token_or_user_tokens_the_check_blocks() {
 }
 
 #[tokio::test]
-async fn the_check_counts_regelwerken_and_lists_what_cannot_be_executed() {
+async fn the_check_counts_regelwerken_and_versions_from_the_tree() {
     let server = MockServer::start().await;
     let oauth = oauth_for(&server, true);
     let state = app_state(None, Some(oauth.clone()));
@@ -328,18 +290,7 @@ async fn the_check_counts_regelwerken_and_lists_what_cannot_be_executed() {
         ],
     )
     .await;
-    mount_archive(
-        &server,
-        &[
-            ("README.md", "# Voorbeeld"),
-            ("regulation/nl/wet/wet_een/2025-01-01.yaml", VALID_LAW),
-            ("regulation/nl/wet/wet_een/2026-01-01.yaml", VALID_LAW),
-            ("regulation/nl/wet/wet_twee/2025-01-01.yaml", "geen: [yaml"),
-        ],
-        1,
-    )
-    .await;
-    forbid_contents(&server).await;
+    forbid_downloads(&server).await;
 
     let body = check(
         &state,
@@ -358,74 +309,7 @@ async fn the_check_counts_regelwerken_and_lists_what_cannot_be_executed() {
     assert_eq!(body["branches"], json!(["develop", "main"]));
     assert_eq!(body["regelwerken"], 2);
     assert_eq!(body["versions"], 3);
-    assert_eq!(body["checked"], 3);
-    assert_eq!(body["complete"], true);
-    let failures = body["failures"].as_array().unwrap();
-    assert_eq!(failures.len(), 1);
-    assert_eq!(
-        failures[0]["path"],
-        "regulation/nl/wet/wet_twee/2025-01-01.yaml"
-    );
     assert!(body.get("suggested_path").is_none());
-}
-
-#[tokio::test]
-async fn an_archive_that_cannot_be_downloaded_leaves_the_check_incomplete() {
-    let server = MockServer::start().await;
-    let oauth = oauth_for(&server, true);
-    let state = app_state(None, Some(oauth.clone()));
-    mount_repo(&server, "user-token", true).await;
-    mount_branches(&server, &["main"]).await;
-    mount_tree(
-        &server,
-        &[
-            "wet/wet_een/2025-01-01.yaml",
-            "wet/wet_twee/2025-01-01.yaml",
-        ],
-    )
-    .await;
-    Mock::given(method("GET"))
-        .and(path(format!("{REPO_PATH}/tarball/main")))
-        .respond_with(ResponseTemplate::new(500))
-        .expect(1)
-        .mount(&server)
-        .await;
-
-    let body = check(&state, linked(&oauth, "user-token"), check_req(None, None)).await;
-
-    assert_eq!(body["status"], "ready");
-    assert_eq!(body["versions"], 2);
-    assert_eq!(body["checked"], 0);
-    assert_eq!(body["complete"], false);
-    assert_eq!(body["failures"], json!([]));
-}
-
-#[tokio::test]
-async fn a_repository_over_the_cap_is_counted_from_the_tree_without_a_download() {
-    let server = MockServer::start().await;
-    let oauth = oauth_for(&server, true);
-    let state = app_state(None, Some(oauth.clone()));
-    mount_repo(&server, "user-token", true).await;
-    mount_branches(&server, &["main"]).await;
-    mount_tree_sized(
-        &server,
-        &[
-            "wet/wet_een/2025-01-01.yaml",
-            "wet/wet_twee/2025-01-01.yaml",
-        ],
-        40 * 1024 * 1024,
-    )
-    .await;
-    mount_archive(&server, &[], 0).await;
-    forbid_contents(&server).await;
-
-    let body = check(&state, linked(&oauth, "user-token"), check_req(None, None)).await;
-
-    assert_eq!(body["status"], "ready");
-    assert_eq!(body["regelwerken"], 2);
-    assert_eq!(body["versions"], 2);
-    assert_eq!(body["checked"], 0);
-    assert_eq!(body["complete"], false);
 }
 
 #[tokio::test]
@@ -656,9 +540,8 @@ async fn failures_are_logged_without_the_repository_name() {
     let state = app_state(None, Some(oauth.clone()));
     mount_repo(&server, "user-token", true).await;
     mount_branches(&server, &["main"]).await;
-    mount_tree(&server, &["wet/wet_een/2025-01-01.yaml"]).await;
     Mock::given(method("GET"))
-        .and(path(format!("{REPO_PATH}/tarball/main")))
+        .and(path(format!("{REPO_PATH}/git/trees/main")))
         .respond_with(ResponseTemplate::new(500).set_body_string(format!("{OWNER}/{REPO} failed")))
         .mount(&server)
         .await;
@@ -669,7 +552,7 @@ async fn failures_are_logged_without_the_repository_name() {
         .await;
 
     let body = check(&state, linked(&oauth, "user-token"), check_req(None, None)).await;
-    assert_eq!(body["complete"], false);
+    assert_eq!(body["status"], "unavailable");
     let (_, _, list) = options(&state, linked(&oauth, "user-token")).await;
     assert_eq!(list["complete"], false);
 

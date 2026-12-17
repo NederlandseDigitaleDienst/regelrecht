@@ -14,9 +14,7 @@
 //! request builds its own GitHub client, so nothing one user's token learned
 //! answers another user.
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
 use axum::extract::State;
@@ -39,24 +37,8 @@ use crate::trajects::{
 const MAX_REPO_PAGES: u32 = 5;
 /// Pages of 100 branches read for the base-branch picker.
 const MAX_BRANCH_PAGES: u32 = 5;
-/// Versions the check loads in the engine.
-const MAX_CHECKED_VERSIONS: usize = 500;
-/// Above this many bytes of files in the tree, the archive is not downloaded
-/// and only the counts from the tree are reported. The archive holds the whole
-/// repository, not just the subpath.
-const MAX_REPO_BYTES: u64 = 64 * 1024 * 1024;
-/// The most archive bytes read; past this the download stops.
-const MAX_ARCHIVE_BYTES: u64 = 24 * 1024 * 1024;
-/// Larger versions are not loaded.
-const MAX_VERSION_BYTES: u64 = 2 * 1024 * 1024;
 /// Budget for listing the tree.
 const TREE_TIMEOUT: Duration = Duration::from_secs(20);
-/// Budget for downloading the archive.
-const ARCHIVE_TIMEOUT: Duration = Duration::from_secs(20);
-/// Budget for unpacking the archive and loading the versions.
-const LOAD_BUDGET: Duration = Duration::from_secs(15);
-/// Longest refusal reason passed on per version.
-const MAX_REASON_CHARS: usize = 300;
 /// The folder file of a freshly set-up subpath: Git keeps no empty folders.
 const FOLDER_KEEP_FILE: &str = ".gitkeep";
 
@@ -237,14 +219,6 @@ pub struct CorpusCheckRequest {
     pub repo_path: Option<String>,
 }
 
-/// A version the engine refuses, and why: the editor opens it, but it cannot
-/// be executed.
-#[derive(Debug, Serialize, PartialEq, Eq)]
-pub struct VersionFailure {
-    pub path: String,
-    pub reason: String,
-}
-
 /// What the check found in a repository that has commits.
 #[derive(Debug, Serialize)]
 pub struct RepoReport {
@@ -260,15 +234,6 @@ pub struct RepoReport {
     pub regelwerken: usize,
     /// Versions (law files) under the subpath.
     pub versions: usize,
-    /// Versions loaded in the engine. Fewer than `versions` when the archive
-    /// was too large or could not be read, or time ran out.
-    pub checked: usize,
-    /// Checked versions the engine refuses; they cannot be executed.
-    /// They do not stop a traject from being created.
-    pub failures: Vec<VersionFailure>,
-    /// Every version was checked. When false, the counts of failures cover
-    /// only the checked ones.
-    pub complete: bool,
     /// Set when nothing was found under the subpath but regelwerken sit
     /// elsewhere in the repository: the subpath that holds them. Empty means
     /// the repository root.
@@ -499,7 +464,7 @@ async fn inspect(
         }
     }
 
-    let (paths, repo_bytes) = match list_files(client, token, &target.full, &base_branch).await {
+    let paths = match list_files(client, token, &target.full, &base_branch).await {
         Ok(listed) => listed,
         Err(outcome) => return outcome,
     };
@@ -515,16 +480,6 @@ async fn inspect(
     } else {
         None
     };
-    let to_check: HashSet<String> = versions
-        .iter()
-        .take(MAX_CHECKED_VERSIONS)
-        .map(|v| v.path.clone())
-        .collect();
-    let loaded = if to_check.is_empty() || repo_bytes > MAX_REPO_BYTES {
-        Loaded::default()
-    } else {
-        load_from_archive(client, token, &target.full, &base_branch, to_check).await
-    };
     RepoReport {
         private: info.is_private,
         default_branch: info.default_branch,
@@ -533,31 +488,25 @@ async fn inspect(
         branches_complete: branches.complete,
         regelwerken,
         versions: versions.len(),
-        checked: loaded.checked,
-        complete: loaded.checked == versions.len(),
-        failures: loaded.failures,
         suggested_path,
     }
     .into()
 }
 
-/// The paths in the tree at `git_ref`, and the bytes they add up to.
+/// The paths in the tree at `git_ref`.
 async fn list_files(
     client: &GithubClient,
     token: &str,
     repo: &str,
     git_ref: &str,
-) -> Result<(Vec<String>, u64), CheckOutcome> {
+) -> Result<Vec<String>, CheckOutcome> {
     let tree = tokio::time::timeout(
         TREE_TIMEOUT,
         client.list_tree_files(repo, git_ref, Some(token)),
     )
     .await;
     match tree {
-        Ok(Ok(Some(entries))) => {
-            let bytes = entries.iter().filter_map(|e| e.size).sum();
-            Ok((entries.into_iter().map(|e| e.path).collect(), bytes))
-        }
+        Ok(Ok(Some(entries))) => Ok(entries.into_iter().map(|e| e.path).collect()),
         Ok(Err(e)) => {
             tracing::warn!(kind = %failure_kind(&e), "listing the tree for the corpus check failed");
             Err(unavailable(
@@ -626,108 +575,6 @@ fn suggest_path(paths: &[String], current: &str) -> Option<String> {
         .rev()
         .max_by_key(|(_, count)| *count)
         .map(|(prefix, _)| prefix)
-}
-
-/// Why the engine refuses `content`, or `None` when it loads. The editor
-/// loads a version through the same engine call (`loadLaw` in WASM) and
-/// shows a refused one as a regelwerk that cannot be executed. Each version
-/// is loaded on its own here, so a refusal that needs other regelwerken to
-/// show is not seen.
-fn engine_refusal(content: &str) -> Option<String> {
-    let mut engine = regelrecht_engine::LawExecutionService::new();
-    engine.load_law(content).err().map(|e| {
-        let reason = e.to_string();
-        if reason.chars().count() > MAX_REASON_CHARS {
-            let cut: String = reason.chars().take(MAX_REASON_CHARS).collect();
-            format!("{cut}…")
-        } else {
-            reason
-        }
-    })
-}
-
-#[derive(Debug, Default)]
-struct Loaded {
-    checked: usize,
-    failures: Vec<VersionFailure>,
-}
-
-/// Download the repository at `git_ref` as one archive and load the versions
-/// in `wanted` in the engine. The download is bounded in bytes and time, and
-/// the unpacking and loading run on a blocking thread that stops when the
-/// budget runs out. A version not reached is not counted as checked.
-async fn load_from_archive(
-    client: &GithubClient,
-    token: &str,
-    repo: &str,
-    git_ref: &str,
-    wanted: HashSet<String>,
-) -> Loaded {
-    let download = tokio::time::timeout(
-        ARCHIVE_TIMEOUT,
-        client.fetch_tarball_limited(repo, git_ref, Some(token), MAX_ARCHIVE_BYTES),
-    )
-    .await;
-    let bytes = match download {
-        Ok(Ok(Some(bytes))) => bytes,
-        Ok(Ok(None)) => {
-            tracing::info!("the archive for the corpus check is over its limit");
-            return Loaded::default();
-        }
-        Ok(Err(e)) => {
-            tracing::warn!(kind = %failure_kind(&e), "downloading the archive for the corpus check failed");
-            return Loaded::default();
-        }
-        Err(_) => {
-            tracing::warn!("downloading the archive for the corpus check timed out");
-            return Loaded::default();
-        }
-    };
-
-    let stop = Arc::new(AtomicBool::new(false));
-    let shared = Arc::new(Mutex::new(Loaded::default()));
-    let task = {
-        let stop = Arc::clone(&stop);
-        let shared = Arc::clone(&shared);
-        tokio::task::spawn_blocking(move || {
-            let limits = regelrecht_corpus::github::WalkLimits {
-                max_entry_bytes: MAX_VERSION_BYTES,
-                max_unpacked_bytes: MAX_REPO_BYTES,
-                stop: Some(&stop),
-            };
-            regelrecht_corpus::github::walk_yaml_in_tar_gz(
-                &bytes,
-                &limits,
-                |path| wanted.contains(path),
-                |path, content| {
-                    if stop.load(Ordering::Relaxed) {
-                        return;
-                    }
-                    let refusal = engine_refusal(&content);
-                    let mut loaded = shared.lock().unwrap_or_else(|p| p.into_inner());
-                    loaded.checked += 1;
-                    if let Some(reason) = refusal {
-                        loaded.failures.push(VersionFailure {
-                            path: path.to_string(),
-                            reason,
-                        });
-                    }
-                },
-            )
-        })
-    };
-    match tokio::time::timeout(LOAD_BUDGET, task).await {
-        Ok(Ok(Ok(_))) => {}
-        Ok(Ok(Err(_))) => tracing::warn!("the archive for the corpus check could not be read"),
-        Ok(Err(_)) => tracing::warn!("loading the versions for the corpus check panicked"),
-        Err(_) => {
-            stop.store(true, Ordering::Relaxed);
-            tracing::info!("loading the versions for the corpus check ran out of time");
-        }
-    }
-    let mut loaded = std::mem::take(&mut *shared.lock().unwrap_or_else(|p| p.into_inner()));
-    loaded.failures.sort_by(|a, b| a.path.cmp(&b.path));
-    loaded
 }
 
 // ---------------------------------------------------------------------------
@@ -951,20 +798,6 @@ mod tests {
     fn nothing_to_suggest_without_dated_law_files() {
         let tree = paths(&["docs/readme/notes/x.yaml", "README.md"]);
         assert_eq!(suggest_path(&tree, "regulation/nl"), None);
-    }
-
-    #[test]
-    fn engine_refuses_what_is_not_a_regelwerk_and_says_why() {
-        assert!(engine_refusal("not: [valid").is_some());
-        assert!(engine_refusal("foo: bar\n").is_some());
-    }
-
-    #[test]
-    fn a_long_refusal_is_cut() {
-        let long = format!("$id: x\n{}", "a: b\n".repeat(400));
-        if let Some(reason) = engine_refusal(&long) {
-            assert!(reason.chars().count() <= MAX_REASON_CHARS + 1);
-        }
     }
 
     #[test]

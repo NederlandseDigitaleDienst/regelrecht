@@ -48,9 +48,6 @@ function readyOutcome(over: Partial<ReadyCheck> = {}): Record<string, unknown> {
     branches_complete: true,
     regelwerken: 2,
     versions: 3,
-    checked: 3,
-    failures: [],
-    complete: true,
     ...over,
   };
 }
@@ -110,8 +107,6 @@ function typeName(w: VueWrapper, value = 'Voorbeeld') {
 }
 
 async function typePath(w: VueWrapper, value: string) {
-  w.get('nldd-switch-field').element.dispatchEvent(new CustomEvent('change', { detail: { checked: true } }));
-  await w.vm.$nextTick();
   w.findAll('nldd-text-field').at(-1)!.element.dispatchEvent(new CustomEvent('input', { detail: { value } }));
   await w.vm.$nextTick();
 }
@@ -236,40 +231,6 @@ describe('TrajectCreateForm', () => {
     expect(api(w).buildPayload().error).toBe('Je hebt geen schrijfrechten.');
   });
 
-  it('lists versions that cannot be executed without blocking creation', async () => {
-    const w = await mountForm();
-    checkAnswer = async (b) =>
-      answer(
-        b.repo_owner,
-        b.repo_name,
-        readyOutcome({ failures: [{ path: 'regulation/nl/wet/voorbeeld/2025-01-01.yaml', reason: 'ongeldige YAML' }] }),
-      );
-    await choose(w, `${OWNER}/${REPO}`);
-    const banner = w.get('[data-testid="corpus-ready"]');
-    expect(banner.attributes('variant')).toBe('warning');
-    expect(banner.text()).toContain('ongeldige YAML');
-    expect(banner.attributes('supporting-text')).toBe(
-      '1 versie kan niet worden uitgevoerd. Je kunt het traject toch aanmaken.',
-    );
-    expect(w.find('[data-testid="corpus-more-failures"]').exists()).toBe(false);
-    w.get('nldd-text-field').element.dispatchEvent(
-      new CustomEvent('input', { detail: { value: 'Voorbeeld' } }),
-    );
-    expect(api(w).buildPayload().payload).toBeDefined();
-  });
-
-  it('lists five refused versions and counts the rest', async () => {
-    const w = await mountForm();
-    const failures = Array.from({ length: 7 }, (_, i) => ({
-      path: `regulation/nl/wet/voorbeeld_${i}/2025-01-01.yaml`,
-      reason: 'ongeldige YAML',
-    }));
-    checkAnswer = async (b) => answer(b.repo_owner, b.repo_name, readyOutcome({ versions: 7, checked: 7, failures }));
-    await choose(w, `${OWNER}/${REPO}`);
-    expect(w.findAll('[data-testid="corpus-ready"] li')).toHaveLength(5);
-    expect(w.get('[data-testid="corpus-more-failures"]').text()).toBe('en nog 2 andere');
-  });
-
   it('says an empty repository is set up on create', async () => {
     const w = await mountForm();
     checkAnswer = async (b) =>
@@ -342,15 +303,6 @@ describe('TrajectCreateForm', () => {
     });
   });
 
-  it('says when not every version was checked', async () => {
-    const w = await mountForm();
-    checkAnswer = async (b) => answer(b.repo_owner, b.repo_name, readyOutcome({ complete: false, checked: 1 }));
-    await choose(w, `${OWNER}/${REPO}`);
-    expect(w.get('[data-testid="corpus-ready"]').attributes('supporting-text')).toContain(
-      'Niet alles is gecontroleerd: 1 van de 3 versies.',
-    );
-  });
-
   it('says when the repository list is incomplete', async () => {
     apiFetchJson.mockImplementation(async (url: string) => {
       if (url === '/api/trajects/corpus-options') return { ...OPTIONS, complete: false };
@@ -398,11 +350,11 @@ describe('TrajectCreateForm', () => {
   it('names the suggested folder on its button', async () => {
     const w = await mountForm();
     checkAnswer = async (b) =>
-      answer(b.repo_owner, b.repo_name, readyOutcome({ regelwerken: 0, versions: 0, checked: 0, suggested_path: 'wetten' }));
+      answer(b.repo_owner, b.repo_name, readyOutcome({ regelwerken: 0, versions: 0, suggested_path: 'wetten' }));
     await choose(w, `${OWNER}/${REPO}`);
     expect(w.get('[data-testid="corpus-nothing-found"] nldd-button').attributes('text')).toBe('Gebruik map wetten');
     checkAnswer = async (b) =>
-      answer(b.repo_owner, b.repo_name, readyOutcome({ regelwerken: 0, versions: 0, checked: 0, suggested_path: '' }));
+      answer(b.repo_owner, b.repo_name, readyOutcome({ regelwerken: 0, versions: 0, suggested_path: '' }));
     await choose(w, `${OWNER}/other-example`);
     expect(w.get('[data-testid="corpus-nothing-found"] nldd-button').attributes('text')).toBe('Gebruik de hoofdmap');
   });
@@ -424,7 +376,7 @@ describe('TrajectCreateForm', () => {
     expect(w.find('[data-testid="corpus-nothing-found"]').exists()).toBe(false);
 
     checkAnswer = async (b) =>
-      answer(b.repo_owner, b.repo_name, readyOutcome({ regelwerken: 0, versions: 0, checked: 0, suggested_path: 'wetten' }));
+      answer(b.repo_owner, b.repo_name, readyOutcome({ regelwerken: 0, versions: 0, suggested_path: 'wetten' }));
     await choose(w, `${OWNER}/other-example`);
     const nothing = w.get('[data-testid="corpus-nothing-found"]');
     expect(nothing.attributes('supporting-text')).toBe('Er staan wel regelwerken in wetten.');
@@ -433,7 +385,7 @@ describe('TrajectCreateForm', () => {
   it('restores the draft kept across the GitHub connect flow', async () => {
     sessionStorage.setItem(
       'regelrecht.traject-create-draft',
-      JSON.stringify({ name: 'Bewaard', description: 'tekst', corpusText: '', advanced: false, baseBranch: '', repoPath: 'regulation/nl' }),
+      JSON.stringify({ name: 'Bewaard', description: 'tekst', corpusText: '', baseBranch: '', repoPath: 'regulation/nl' }),
     );
     const w = await mountForm();
     api(w).reset();
@@ -483,11 +435,6 @@ function fieldLabels(w: VueWrapper): string[] {
   return w.findAll('nldd-form-field[label]').map((f) => f.attributes('label')!);
 }
 
-async function showAdvanced(w: VueWrapper) {
-  w.get('nldd-switch-field').element.dispatchEvent(new CustomEvent('change', { detail: { checked: true } }));
-  await settle(w);
-}
-
 async function mountImport() {
   checkAnswer = async (b) =>
     echo(
@@ -502,12 +449,56 @@ async function mountImport() {
   return w;
 }
 
+function position(w: VueWrapper, selector: string): number {
+  return w.findAll('nldd-form-field').findIndex((f) => f.element.matches(selector) || f.find(selector).exists());
+}
+
+describe('TrajectCreateForm layout', () => {
+  it('shows the base branch and folder without a switch, and not for the central corpus', async () => {
+    const w = await mountForm();
+    expect(w.find('nldd-switch-field').exists()).toBe(false);
+    expect(fieldLabels(w)).toEqual(['Naam', 'Beschrijving', 'Corpus', 'Basisbranch', 'Map met regelwerken']);
+    await choose(w, 'MinBZK/regelrecht-corpus');
+    expect(fieldLabels(w)).toEqual(['Naam', 'Beschrijving', 'Corpus']);
+  });
+
+  it.each(['new', 'import'] as const)('puts every notice below the last field (%s)', async (mode) => {
+    const w = await mountImport();
+    await setMode(w, mode);
+    checkAnswer = async (b) => echo(b, readyOutcome({ private: false, checked_branch: b.base_branch ?? 'main' }));
+    await choose(w, `${OWNER}/${REPO}`);
+    if (mode === 'import') await chooseBranch(w, TRAJECT_BRANCH);
+    const last = fieldLabels(w).at(-1)!;
+    const field = position(w, `[label="${last}"]`);
+    expect(position(w, '[data-testid="corpus-public"]')).toBeGreaterThan(field);
+    expect(position(w, '[data-testid="corpus-ready"]')).toBeGreaterThan(field);
+  });
+
+  it('drops the base branch when another repository is chosen', async () => {
+    checkAnswer = async (b) => echo(b, readyOutcome({ branches: ['main', 'develop'] }));
+    const w = await mountForm();
+    await choose(w, `${OWNER}/${REPO}`);
+    const base = () => w.get('nldd-form-field[label="Basisbranch"] nldd-combo-box');
+    base().element.dispatchEvent(new CustomEvent('change', { detail: { value: 'develop' } }));
+    await settle(w);
+    expect(base().attributes('text')).toBe('develop');
+    await choose(w, `${OWNER}/notes-example`);
+    expect(base().attributes('text') ?? '').toBe('');
+    typeName(w);
+    expect(api(w).buildPayload().payload).not.toHaveProperty('base_branch');
+  });
+});
+
 describe('TrajectCreateForm importing an existing traject', () => {
   it('starts on a new traject and names the button after the mode', async () => {
     const w = await mountForm();
     expect(w.get('[data-testid="traject-mode"]').attributes('value')).toBe('new');
     const button = () => w.get('nldd-form-actions nldd-button');
     expect(button().attributes('text')).toBe('Maak traject aan');
+    expect(w.findAll('nldd-segmented-control-item').map((i) => i.attributes('text'))).toEqual([
+      'Nieuw',
+      'Bestaand importeren',
+    ]);
     await setMode(w, 'import');
     expect(button().attributes('text')).toBe('Importeer traject');
   });
@@ -524,7 +515,6 @@ describe('TrajectCreateForm importing an existing traject', () => {
   it('asks for corpus, branch, folder, name and description, without a base branch', async () => {
     const w = await mountImport();
     await choose(w, `${OWNER}/${REPO}`);
-    await showAdvanced(w);
     expect(fieldLabels(w)).toEqual(['Corpus', 'Branch', 'Map met regelwerken', 'Naam', 'Beschrijving']);
 
     await setMode(w, 'new');

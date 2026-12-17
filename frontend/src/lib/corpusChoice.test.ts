@@ -113,7 +113,7 @@ describe('readDraft', () => {
   it('restores a draft from before the import mode as a new traject', () => {
     sessionStorage.setItem(
       'regelrecht.traject-create-draft',
-      JSON.stringify({ name: 'Oud', description: '', corpusText: 'example-org/corpus', advanced: false, baseBranch: '', repoPath: 'regulation/nl' }),
+      JSON.stringify({ name: 'Oud', description: '', corpusText: 'example-org/corpus', baseBranch: '', repoPath: 'regulation/nl' }),
     );
     expect(readDraft()).toMatchObject({ mode: 'new', branch: '', name: 'Oud' });
     sessionStorage.clear();
