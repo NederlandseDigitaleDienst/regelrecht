@@ -139,6 +139,13 @@ fn is_unnumbered(sequence: &u64) -> bool {
 }
 
 impl Gram {
+    /// Whether it records a fact an article requires (RFC-051): an
+    /// executogram, or a fact recorded as an act of the kind its
+    /// requirement names (`requires[].kind`, schema v0.10.0).
+    pub fn is_fact(&self) -> bool {
+        self.fact.is_some()
+    }
+
     /// The value it holds under `name`: a field, or else an output.
     pub fn held(&self, name: &str) -> Option<&Value> {
         self.fields.get(name).or_else(|| self.outputs.get(name))

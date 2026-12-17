@@ -23,7 +23,7 @@
 
 use std::collections::BTreeMap;
 
-use regelrecht_cel::{EXECUTOGRAM, Error, Gram, decision};
+use regelrecht_cel::{Error, Gram, decision};
 use regelrecht_engine::{LawExecutionService, ParameterType};
 use regelrecht_law_model::ArticleBasedLaw;
 use serde::Serialize;
@@ -264,7 +264,7 @@ fn law_of<'s, 'g>(
 /// When `gram` names no article in its basis, or what the items of that
 /// article are to their procedure cannot be resolved.
 pub fn rol(service: &LawExecutionService, gram: &Gram) -> Result<Rol> {
-    if gram.kind == EXECUTOGRAM {
+    if gram.is_fact() {
         return Ok(Rol::Vastlegging);
     }
     let (law, article) = law_of(service, gram)?;
@@ -291,7 +291,7 @@ pub fn rol(service: &LawExecutionService, gram: &Gram) -> Result<Rol> {
 /// When `gram` names no article in its basis, or the decision's article does
 /// not resolve.
 pub fn is_besluit(service: &LawExecutionService, gram: &Gram) -> Result<bool> {
-    if gram.refers_to.is_none() || gram.kind == EXECUTOGRAM {
+    if gram.refers_to.is_none() || gram.is_fact() {
         return Ok(false);
     }
     let (law_id, article) = gram

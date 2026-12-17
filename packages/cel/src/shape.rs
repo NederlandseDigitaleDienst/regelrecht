@@ -375,14 +375,72 @@ pub fn split_fact(fact: &str) -> Result<(&str, &str)> {
 /// (`<regulation>#<article>#<fact>`, schema v0.8.7, RFC-051), in the law in
 /// force on `day`: the parameters the article's `requires` entry for that
 /// fact lists, with their types, as the fields of an application are the
-/// parameters its item lists. Refused when the article has no version in
-/// force on `day` or does not require that fact.
+/// parameters its item lists. A field that holds the date of the act of a
+/// fact with a kind ([`fact_act`]) is not among them: the cell fills it.
 ///
-/// With `recorder`, the cell of that authority is about to record an
-/// instance: refused first when the fact names who establishes it
-/// (`competent_authority`, schema v0.8.8, RFC-051) and does not name this
+/// # Errors
+///
+/// Refused when the article has no version in force on `day` or does not
+/// require that fact. With `recorder`, the cell of that authority is about
+/// to record an instance: refused first when the fact names who establishes
+/// it (`competent_authority`, schema v0.8.8, RFC-051) and does not name this
 /// cell. A fact without one may be recorded by any cell.
 pub fn fact_fields(
+    service: &LawExecutionService,
+    fact: &str,
+    day: NaiveDate,
+    recorder: Option<&Authority>,
+) -> Result<Vec<Field>> {
+    let dated = fact_act(service, fact, day)?.map(|(_, dated)| dated);
+    Ok(fact_record_fields(service, fact, day, recorder)?
+        .into_iter()
+        .filter(|f| !dated.as_ref().is_some_and(|d| d.contains(&f.name)))
+        .collect())
+}
+
+/// The kind of act the fact `fact` is an instance of (`requires[].kind`,
+/// schema v0.10.0, RFC-062), with the fields of that kind that hold the
+/// date of the act: the cell fills those with the day it records the fact,
+/// so [`fact_fields`] does not list them. `None` for a fact that names no
+/// kind, and for any fact in a regelwerk below v0.10.0, which records it as
+/// an executogram.
+///
+/// # Errors
+///
+/// Refused as [`fact_fields`] is.
+pub fn fact_act(
+    service: &LawExecutionService,
+    fact: &str,
+    day: NaiveDate,
+) -> Result<Option<(String, Vec<String>)>> {
+    let (basis, _) = split_fact(fact)?;
+    let (_, required) = required_fact(service, fact, day)?;
+    let law_id = basis.split_once('#').map_or(basis, |(law, _)| law);
+    let typed = service
+        .resolver()
+        .get_law_for_date(law_id, Some(day))
+        .is_some_and(|law| {
+            law.schema_version()
+                .and_then(regelrecht_law_model::parse_schema_version)
+                .is_none_or(|v| v >= (0, 10, 0))
+        });
+    let Some(kind) = required.kind.clone().filter(|_| typed) else {
+        return Ok(None);
+    };
+    let dated = service
+        .act_date_of_kind(&kind, &day.to_string())
+        .map_err(|e| setup(format!("{fact}: {e}")))?;
+    Ok(Some((kind, dated)))
+}
+
+/// Every field a record of the fact `fact` holds: what [`fact_fields`]
+/// asks, and the fields of its kind of act that hold the date of the act
+/// ([`fact_act`]).
+///
+/// # Errors
+///
+/// Refused as [`fact_fields`] is.
+fn fact_record_fields(
     service: &LawExecutionService,
     fact: &str,
     day: NaiveDate,

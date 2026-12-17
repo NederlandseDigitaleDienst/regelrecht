@@ -1600,6 +1600,14 @@ pub struct ArticleRequirement {
     /// record only once that other fact is recorded for the same record.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub after: Option<String>,
+    /// With `fact` (schema v0.10.0, RFC-062): the kind of act an instance
+    /// of the fact is, a kind a rulework declares under `act_kinds`, such as
+    /// AFGIFTE for the issue of a parking card. The cell records it as an
+    /// act of that kind, fills the field of the kind that holds the date of
+    /// the act, and the hooks on that kind of act fire. Without it the fact
+    /// is an executogram.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
 }
 
 impl ArticleRequirement {

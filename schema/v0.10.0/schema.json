@@ -2690,10 +2690,26 @@
                 "type": "string",
                 "pattern": "^([a-z][a-z0-9_]*|[a-z0-9_]+#[A-Za-z0-9]([A-Za-z0-9:._ -]*[A-Za-z0-9])?#[a-z][a-z0-9_]*)$",
                 "description": "Since v0.8.27 (RFC-061), only with `fact` and `when`: another fact of this article that is required `when`, as its `fact` names it. The fact is required for a record only once that other fact is recorded for the same record, such as handing out a card after it was ordered. The loader refuses a name that is no such fact and a cycle of `after`s."
+              },
+              "kind": {
+                "type": "string",
+                "description": "Since v0.10.0 (RFC-062), only with `fact`: the kind of act an instance of the fact is, a kind a rulework declares under `act_kinds`, such as AFGIFTE for the issue of a parking card. The cell records it as an act of that kind and not as an executogram, fills the field of the kind that holds the date of the act (`act_date`), and the hooks on that kind of act fire. Without it the fact is an executogram. A check over the corpus reports an undeclared kind (issue #2271)."
               }
             },
             "additionalProperties": false,
             "allOf": [
+              {
+                "if": {
+                  "required": [
+                    "kind"
+                  ]
+                },
+                "then": {
+                  "required": [
+                    "fact"
+                  ]
+                }
+              },
               {
                 "if": {
                   "required": [

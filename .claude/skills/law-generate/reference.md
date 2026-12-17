@@ -134,6 +134,13 @@ article in a comment. Do not add a field no article names, such as a
 record was made. At most one field of a kind carries `act_date`, and it is of
 type `date`. From v0.10.0 `act_date` also replaces `produces.moment`.
 
+An act outside a procedure, such as issuing a card, is a fact the article
+requires with the kind it is: `requires: [{fact: kaart_uitgereikt, kind:
+AFGIFTE, parameters: [dag_van_afgifte]}]`. List the `act_date` field of the
+kind among the fact's `parameters` and declare it as a parameter of the
+article; the cell fills it, and the hooks on `{act: AFGIFTE}` fire when the
+fact is recorded. Without `kind` the fact is an executogram.
+
 ```yaml
 procedure_templates:
   - id: beschikking

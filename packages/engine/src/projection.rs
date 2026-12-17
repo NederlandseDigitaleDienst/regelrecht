@@ -67,7 +67,7 @@ pub const STATE: &str = "state";
 
 /// One record of a cell's chronicle, as the projection reads it: its id, its
 /// kind (`AANVRAAG`, `BESCHIKKING`, `EXECUTOGRAM`, ...), the article it rests
-/// on, the fact for an executogram, the day it was recorded, and what it
+/// on, the fact for a record of a fact, the day it was recorded, and what it
 /// holds.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ChronicleRecord {
@@ -81,6 +81,15 @@ pub struct ChronicleRecord {
     pub refers_to: Option<String>,
     pub fields: BTreeMap<String, Value>,
     pub outputs: BTreeMap<String, Value>,
+}
+
+impl ChronicleRecord {
+    /// Whether it records a fact an article requires: an executogram, or a
+    /// fact recorded as an act of the kind its requirement names
+    /// (`requires[].kind`, schema v0.10.0). Either names its fact.
+    pub fn is_fact(&self) -> bool {
+        self.fact.is_some()
+    }
 }
 
 /// One property a record set: its value before and after.
@@ -905,7 +914,7 @@ impl LawExecutionService {
     /// the engine does not hold names nothing it can read, and is passed by.
     fn refuse_unattached_revocations(&self, records: &[ChronicleRecord]) -> Result<()> {
         for (i, record) in records.iter().enumerate() {
-            if record.kind == EXECUTOGRAM {
+            if record.is_fact() {
                 continue;
             }
             let Ok(article) = self.article_of(record) else {
@@ -1106,7 +1115,7 @@ impl LawExecutionService {
     /// revoke that record (schema v0.8.15).
     fn references(&self, record: &ChronicleRecord) -> Result<Vec<String>> {
         let mut ids: Vec<String> = record.refers_to.iter().cloned().collect();
-        if record.kind == EXECUTOGRAM {
+        if record.is_fact() {
             return Ok(ids);
         }
         let article = self.article_of(record)?;
@@ -1144,7 +1153,7 @@ impl LawExecutionService {
         // other record those of the item of its kind (RFC-062). A record of
         // a kind its article does not produce is refused, for the same
         // reason as an unknown article.
-        let is_fact = record.kind == EXECUTOGRAM;
+        let is_fact = record.is_fact();
         let (effects, produced_by) = if is_fact {
             let fact = fact_of(article, record).ok_or_else(|| {
                 refuse(format!(
@@ -1223,9 +1232,6 @@ fn fact_of<'a>(
     article: &'a Article,
     record: &ChronicleRecord,
 ) -> Option<&'a regelrecht_law_model::ArticleRequirement> {
-    if record.kind != EXECUTOGRAM {
-        return None;
-    }
     article.required_fact(record.fact.as_deref()?)
 }
 
@@ -1367,9 +1373,7 @@ fn is_root(per: (&str, Option<&str>), record: &ChronicleRecord) -> bool {
 fn selects(selector: Option<&str>, record: &ChronicleRecord) -> bool {
     match selector {
         None => true,
-        Some(fact) if names_fact(fact) => {
-            record.kind == EXECUTOGRAM && record.fact.as_deref() == Some(fact)
-        }
+        Some(fact) if names_fact(fact) => record.fact.as_deref() == Some(fact),
         Some(kind) => kind == record.kind,
     }
 }

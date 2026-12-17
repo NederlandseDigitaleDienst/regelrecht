@@ -47,7 +47,7 @@ use regelrecht_engine::Article;
 use regelrecht_law_model::ArticleRequirement;
 
 use crate::cell::Cell;
-use crate::chronicle::{EXECUTOGRAM, Gram, Received};
+use crate::chronicle::{Gram, Received};
 use crate::decision;
 use crate::error::{Result, refused, setup};
 use crate::reading;
@@ -258,11 +258,7 @@ impl Cell {
                     .is_some_and(|by| !by.contains(&gram.id))
         };
         let mut pending = Vec::new();
-        for gram in self
-            .grams()
-            .iter()
-            .filter(|g| g.kind != EXECUTOGRAM && !lapsed(g))
-        {
+        for gram in self.grams().iter().filter(|g| !g.is_fact() && !lapsed(g)) {
             if let Some(fired) = self.fired_on(service, sphere, gram)? {
                 pending.extend(self.pending_on(service, sphere, &fired, asker)?);
             }
@@ -475,7 +471,7 @@ impl Cell {
             from: due.from,
             id: due.pending.refers_to.clone(),
         };
-        self.record_fact_of(service, &due.pending, supplied, Some(received), on)
+        self.record_fact_of(service, sphere, &due.pending, supplied, Some(received), on)
     }
 
     /// Record the pending fact `pending` on `on`, with its values, referring
@@ -527,7 +523,7 @@ impl Cell {
                 self.recording_actor()
             )));
         }
-        self.record_fact_of(service, &required, supplied, None, on)
+        self.record_fact_of(service, sphere, &required, supplied, None, on)
     }
 
     /// Record the fact `pending`, which is required, with `supplied` beside
@@ -536,6 +532,7 @@ impl Cell {
     fn record_fact_of(
         &mut self,
         service: &LawExecutionService,
+        sphere: &[&dyn SphereCell],
         pending: &PendingFact,
         supplied: &Map<String, Value>,
         received: Option<Received>,
@@ -557,10 +554,11 @@ impl Cell {
         fields.extend(supplied.iter().map(|(k, v)| (k.clone(), v.clone())));
         match received {
             Some(received) => {
-                self.record_received_executogram(service, &pending.fact, &fields, received, on)
+                self.record_received_fact(service, sphere, &pending.fact, &fields, received, on)
             }
-            None => self.record_executogram_referring(
+            None => self.record_fact_referring(
                 service,
+                sphere,
                 &pending.fact,
                 &fields,
                 Some(&pending.refers_to),
@@ -599,10 +597,12 @@ impl Cell {
         // the system succeeded, and the other facts are still required.
         for fact in pending {
             match system.do_work(&fact) {
-                Ok(supplied) => match self.record_fact_of(service, &fact, &supplied, None, on) {
-                    Ok(gram) => run.recorded.push(gram),
-                    Err(e) => run.unrecorded.push((fact, supplied, e.to_string())),
-                },
+                Ok(supplied) => {
+                    match self.record_fact_of(service, sphere, &fact, &supplied, None, on) {
+                        Ok(gram) => run.recorded.push(gram),
+                        Err(e) => run.unrecorded.push((fact, supplied, e.to_string())),
+                    }
+                }
                 Err(why) => run.failed.push((fact, why)),
             }
         }
@@ -665,7 +665,7 @@ impl Cell {
     fn executogram_of(&self, fact: &str, about: impl Fn(&Gram) -> bool) -> Option<&Gram> {
         let (basis, name) = fact.rsplit_once('#')?;
         self.grams().iter().find(|g| {
-            g.kind == EXECUTOGRAM && g.basis == basis && g.fact.as_deref() == Some(name) && about(g)
+            g.is_fact() && g.basis == basis && g.fact.as_deref() == Some(name) && about(g)
         })
     }
 
