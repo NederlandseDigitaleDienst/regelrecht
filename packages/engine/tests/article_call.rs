@@ -1310,6 +1310,13 @@ fn a_fixed_target_is_checked_against_the_loaded_law() {
             .to_string();
         assert!(message.contains("no output of its decision"), "{message}");
     }
+
+    // An output the article does not have at all needs no template to be
+    // wrong, so loading refuses it.
+    let misspelt =
+        not_of_the_decision.replace("output: aanvraag_compleet", "output: aanvraag_compleett");
+    let message = load_error(&[VERLOF, &misspelt]);
+    assert!(message.contains("which has no such output"), "{message}");
 }
 
 #[test]

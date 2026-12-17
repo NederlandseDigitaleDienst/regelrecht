@@ -21,7 +21,8 @@ name: Algemene wet bestuursrecht
 # van een besluit zeggen hooks wat zij vermeldt (de artikelen 3:45, 3:47 en
 # 10:10, en bij de beslissing op bezwaar 6:23 en 7:12). De dag van
 # bekendmaking is de dag waarop de bekendmaking wordt vastgelegd: de stage
-# BEKENDMAKING neemt hem van de klok (`from_clock`). Artikel 6:8 is geen
+# BEKENDMAKING geeft dat veld de datum van de handeling (`act_date`).
+# Artikel 6:8 is geen
 # hook: 3:45 en 6:23 halen het einde van de termijn er met `source` op.
 
 procedure_templates:
@@ -33,7 +34,7 @@ procedure_templates:
       - name: AANVRAAG
         description: Belanghebbende dient aanvraag in (AWB 4:1)
         act: AANVRAAG
-        from_clock:
+        act_date:
           - aanvraag_datum
 
       - name: BEHANDELING
@@ -42,13 +43,13 @@ procedure_templates:
       - name: BESLUIT
         description: Bestuursorgaan neemt besluit (AWB 1:3)
         act: BESCHIKKING
-        from_clock:
+        act_date:
           - besluit_datum
 
       - name: BEKENDMAKING
         description: Besluit wordt bekendgemaakt (AWB 3:41)
         act: BEKENDMAKING
-        from_clock:
+        act_date:
           - bekendmaking_datum
 
       # Een periode, geen handeling: hier wordt niets vastgelegd. Het bezwaar
@@ -72,13 +73,13 @@ procedure_templates:
       - name: BESLUIT
         description: Bestuursorgaan neemt besluit (AWB 1:3)
         act: BESCHIKKING
-        from_clock:
+        act_date:
           - besluit_datum
 
       - name: BEKENDMAKING
         description: Besluit wordt bekendgemaakt (AWB 3:41)
         act: BEKENDMAKING
-        from_clock:
+        act_date:
           - bekendmaking_datum
 
       - name: BEZWAARTERMIJN
@@ -98,13 +99,13 @@ procedure_templates:
       - name: BESLUIT
         description: Bestuursorgaan beslist op het bezwaar (AWB 7:11)
         act: BESCHIKKING
-        from_clock:
+        act_date:
           - besluit_datum
 
       - name: BEKENDMAKING
         description: De beslissing op bezwaar wordt bekendgemaakt (AWB 3:41, 7:12)
         act: BEKENDMAKING
-        from_clock:
+        act_date:
           - bekendmaking_datum
 
   - id: beroep
@@ -122,13 +123,13 @@ procedure_templates:
       - name: UITSPRAAK
         description: De bestuursrechter doet uitspraak (AWB 8:66, 8:70)
         act: UITSPRAAK
-        from_clock:
+        act_date:
           - uitspraak_datum
 
       - name: TOEZENDING
         description: De griffier stelt een afschrift van de uitspraak ter beschikking van partijen (AWB 8:79)
         act: TOEZENDING
-        from_clock:
+        act_date:
           - toezending_datum
 
 preamble:
@@ -1459,8 +1460,8 @@ articles:
       # De bekendmaking is een soort handeling (RFC-062), met de dag waarop
       # het bestuursorgaan het besluit toezendt of uitreikt (lid 1). De termijn
       # van artikel 6:8 vangt aan met ingang van de dag daarna. De stage
-      # BEKENDMAKING neemt die dag van de klok: het is de dag waarop de
-      # bekendmaking wordt vastgelegd.
+      # BEKENDMAKING geeft die dag als datum van de handeling (`act_date`):
+      # het is de dag waarop de bekendmaking wordt vastgelegd.
       #
       # Lid 1 kiest zelf de wijze: "door toezending of uitreiking". Of het
       # bestuursorgaan op papier of via een portaal toezendt, zegt het artikel
@@ -9509,7 +9510,8 @@ articles:
       # niet opgenomen.
       #
       # Het ter beschikking stellen is een soort handeling (RFC-062), met de
-      # dag waarop het gebeurt. De stage TOEZENDING neemt die dag van de klok.
+      # dag waarop het gebeurt. De stage TOEZENDING
+      # geeft die dag als datum van de handeling (`act_date`).
       act_kinds:
         - kind: TOEZENDING
           fields:

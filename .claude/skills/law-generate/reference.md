@@ -120,7 +120,7 @@ machine_readable:
 Procedure templates define the Awb stages of administrative decisions. They are
 declared at the **top level** of the YAML file (same level as `articles`),
 typically in the Awb itself, under `procedure_templates` (before v0.10.0
-`procedure`). A stage names the act it performs with `act`; `from_clock` lists
+`procedure`). A stage names the act it performs with `act`; `act_date` lists
 the fields of that act whose value is the day the stage is recorded. `requires`
 holds only input that does not come from that day.
 
@@ -134,17 +134,17 @@ procedure_templates:
       - name: AANVRAAG
         act: AANVRAAG
         description: Belanghebbende dient aanvraag in (AWB 4:1)
-        from_clock: [aanvraag_datum]
+        act_date: [aanvraag_datum]
       - name: BEHANDELING
         description: Bestuursorgaan onderzoekt de aanvraag (AWB 3:2)
       - name: BESLUIT
         act: BESCHIKKING
         description: Bestuursorgaan neemt besluit (AWB 1:3)
-        from_clock: [besluit_datum]
+        act_date: [besluit_datum]
       - name: BEKENDMAKING
         act: BEKENDMAKING
         description: Besluit wordt bekendgemaakt (AWB 3:41)
-        from_clock: [bekendmaking_datum]
+        act_date: [bekendmaking_datum]
 ```
 
 The items of one procedure belong to the procedure of their article. When the
@@ -569,8 +569,8 @@ machine_readable:
 
 That is the form before schema v0.10.0. From v0.10.0 (RFC-062) a hook names
 the kind of act and no stage; a stage of the procedure says which act it
-performs with `act`, and takes date fields of it from the clock with
-`from_clock`:
+performs with `act`, and lists under `act_date` which of its fields get the
+day the act is recorded:
 
 ```yaml
 machine_readable:

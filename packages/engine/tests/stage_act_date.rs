@@ -1,4 +1,4 @@
-//! A stage takes a field of its act from the clock (`from_clock`, schema
+//! A stage gives a field of its act the date of the act (`act_date`, schema
 //! v0.10.0, RFC-062). The engine has no clock: in a run through the procedure
 //! the caller gives that date, as any other the stage requires, and the
 //! engine yields until it does.
@@ -14,7 +14,7 @@ use std::collections::BTreeMap;
 const DATE: &str = "2026-06-01";
 
 const LAW: &str = r#"
-$id: wet_klok
+$id: wet_act_date
 regulatory_layer: WET
 publication_date: '2026-01-01'
 valid_from: '2026-01-01'
@@ -25,10 +25,10 @@ procedure:
     stages:
       - name: BESLUIT
         act: BESCHIKKING
-        from_clock: [besluit_datum]
+        act_date: [besluit_datum]
       - name: BEKENDMAKING
         act: BEKENDMAKING
-        from_clock: [bekendmaking_datum]
+        act_date: [bekendmaking_datum]
 articles:
   - number: '1'
     text: Het besluit.
@@ -59,12 +59,12 @@ fn date(s: &str) -> Value {
 }
 
 #[test]
-fn a_stage_waits_for_the_date_it_takes_from_the_clock() {
+fn a_stage_waits_for_the_date_of_its_act() {
     let mut service = LawExecutionService::new();
     service.load_law(LAW).unwrap();
     let start = BTreeMap::from([("besluit_datum".to_string(), date(DATE))]);
     let state = match service
-        .execute_stage("wet_klok", "verleend", None, start, DATE)
+        .execute_stage("wet_act_date", "verleend", None, start, DATE)
         .unwrap()
     {
         ExecutionOutcome::Yielded {
@@ -79,7 +79,7 @@ fn a_stage_waits_for_the_date_it_takes_from_the_clock() {
     };
     let given = BTreeMap::from([("bekendmaking_datum".to_string(), date("2026-06-03"))]);
     match service
-        .execute_stage("wet_klok", "verleend", Some(state), given, DATE)
+        .execute_stage("wet_act_date", "verleend", Some(state), given, DATE)
         .unwrap()
     {
         ExecutionOutcome::Complete(result) => {
@@ -95,17 +95,17 @@ fn a_stage_waits_for_the_date_it_takes_from_the_clock() {
     }
 }
 
-/// What a stage requires lists a field it takes from the clock as a date,
-/// and names it under `from_clock`, so a runtime that fills dates knows which
-/// are the clock's.
+/// What a stage requires includes each field under `act_date` as a date, and
+/// the stage keeps that list, so a runtime that fills dates knows which get
+/// the date of the act.
 #[test]
-fn what_a_stage_requires_names_the_dates_of_the_clock() {
+fn what_a_stage_requires_names_the_dates_of_the_act() {
     let mut service = LawExecutionService::new();
     service.load_law(LAW).unwrap();
     let stage = service
-        .procedure_stage("wet_klok", "1", "BEKENDMAKING", DATE)
+        .procedure_stage("wet_act_date", "1", "BEKENDMAKING", DATE)
         .unwrap();
     assert_eq!(stage.requires.len(), 1);
     assert_eq!(stage.requires[0].name, "bekendmaking_datum");
-    assert_eq!(stage.from_clock, ["bekendmaking_datum"]);
+    assert_eq!(stage.act_date, ["bekendmaking_datum"]);
 }

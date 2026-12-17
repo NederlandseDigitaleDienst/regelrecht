@@ -221,7 +221,8 @@ fn a_decision_in_a_procedure_without_an_application_fires_no_hook_on_one() {
         Call::default(),
         DATE,
     );
-    assert!(no_stage.is_err(), "{no_stage:?}");
+    let error = no_stage.unwrap_err().to_string();
+    assert!(error.contains("INDIENING"), "{error}");
 
     assert!(fired(
         &at_stage(&service, "6", "INDIENING", Call::default()),

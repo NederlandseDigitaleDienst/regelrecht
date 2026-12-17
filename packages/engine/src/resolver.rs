@@ -762,10 +762,7 @@ impl RuleResolver {
         // From schema v0.10.0 every hook names its act (RFC-062). A regelwerk
         // that declares no version is read as one written before it: until
         // the corpus moves, that is how most of it and the fixtures load.
-        let act_required = law
-            .schema_version()
-            .and_then(regelrecht_law_model::parse_schema_version)
-            .is_some_and(|declared| declared >= (0, 10, 0));
+        let act_required = law.derives_roles();
         for article in &law.articles {
             let Some(hooks) = article.get_hooks() else {
                 continue;

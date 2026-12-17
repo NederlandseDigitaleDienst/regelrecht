@@ -1734,8 +1734,8 @@ fn gevraagd_besluit(
 }
 
 /// The inputs the stages of the procedures of `law` require for the legal
-/// character of the decision of `artikelen`, and the fields they take from
-/// the clock, such as `uitspraak_datum` for a judgment: the decision records
+/// character of the decision of `artikelen`, and the fields they list under
+/// `act_date`, such as `uitspraak_datum` for a judgment: the decision records
 /// them among its fields. It takes the union over every version and
 /// procedure of the law, not only the procedure the decision follows as the
 /// cell does: the names only widen the set a receipt fact may match.
@@ -1749,11 +1749,11 @@ fn fasen<'r>(regelwerken: &'r Regelwerken, karakters: &BTreeSet<&str>, law: &str
         .flat_map(|p| &p.stages)
         .flat_map(|stage| {
             // What a stage requires, and from schema v0.10.0 the fields of
-            // its act it takes from the clock (RFC-062), such as the day of
+            // its act under `act_date` (RFC-062), such as the day of
             // a judgment.
             let required = stage.requires.iter().flatten().map(|r| r.name.as_str());
-            let from_clock = stage.from_clock.iter().flatten().map(String::as_str);
-            required.chain(from_clock)
+            let act_date = stage.act_date.iter().flatten().map(String::as_str);
+            required.chain(act_date)
         })
         .collect()
 }

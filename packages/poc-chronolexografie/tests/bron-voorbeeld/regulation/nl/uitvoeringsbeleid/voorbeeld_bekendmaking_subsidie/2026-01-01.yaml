@@ -8,8 +8,8 @@ valid_from: '2026-01-01'
 url: https://example.com/voorbeeld_bekendmaking_subsidie
 # FICTIEF. Testbron. De voorbeeldautoriteit maakt een besluit bekend op de dag dat
 # zij het neemt (artikel 1). Dat is de dag waarop de cel de
-# bekendmaking vastlegt: de stage BEKENDMAKING neemt hem van de klok
-# (RFC-062), dus artikel 1 heeft geen machine_readable. Artikel 2 kiest
+# bekendmaking vastlegt: de stage BEKENDMAKING geeft hem als datum van de
+# handeling (`act_date`, RFC-062), dus artikel 1 heeft geen machine_readable. Artikel 2 kiest
 # papier als weg van toezending.
 legal_basis:
   - law_id: algemene_wet_bestuursrecht

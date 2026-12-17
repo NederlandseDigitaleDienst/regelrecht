@@ -4988,14 +4988,14 @@ articles:
         .unwrap();
         let hooks = law.articles[0].get_hooks().unwrap();
         let (aanvraag, bekendmaking) = (&hooks[0], &hooks[1]);
-        let [_, alleen_aanvraag, toekenning, afwijzing] = &law.articles[..] else {
+        let [_, only_application, granting, refusal] = &law.articles[..] else {
             panic!("four articles");
         };
-        assert!(hook_applies_to(aanvraag, &law, alleen_aanvraag));
-        assert!(hook_applies_to(aanvraag, &law, toekenning));
-        assert!(!hook_applies_to(bekendmaking, &law, alleen_aanvraag));
-        assert!(hook_applies_to(bekendmaking, &law, toekenning));
-        assert!(!hook_applies_to(bekendmaking, &law, afwijzing));
+        assert!(hook_applies_to(aanvraag, &law, only_application));
+        assert!(hook_applies_to(aanvraag, &law, granting));
+        assert!(!hook_applies_to(bekendmaking, &law, only_application));
+        assert!(hook_applies_to(bekendmaking, &law, granting));
+        assert!(!hook_applies_to(bekendmaking, &law, refusal));
     }
 
     /// The helpers of the coupling check: which submission a hook on a

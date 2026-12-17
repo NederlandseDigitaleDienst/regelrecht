@@ -1634,7 +1634,7 @@ articles:
         "regulation/nl/uitvoeringsbeleid/voorbeeld_bekendmaking_subsidie/2026-01-01.yaml";
 
     /// The day of announcement is the day the cell records the announcement
-    /// (RFC-062: the stage BEKENDMAKING takes it from the clock), and the
+    /// (RFC-062: the stage BEKENDMAKING lists it under `act_date`), and the
     /// period to object runs from the day after it (Awb 6:8). The cell
     /// records the decision and its announcement together, so it is the day
     /// of the decision; a test that tells the two days apart waits for the

@@ -1,6 +1,6 @@
 //! A procedure whose stages name the act they perform (schema v0.10.0,
 //! RFC-062): the cell finds the stages of a decision by their act, not by
-//! their name, fills a date a stage takes `from: clock` with the day it
+//! their name, fills a field a stage lists under `act_date` with the day it
 //! records the decision, and leaves any other requirement to the deciding
 //! authority.
 
@@ -29,15 +29,15 @@ procedure:
     stages:
       - name: INDIENEN
         act: AANVRAAG
-        from_clock: [aanvraag_datum]
+        act_date: [aanvraag_datum]
       - name: WACHTEN
         requires: [{name: wachttijd_start, type: date}]
       - name: BESLISSEN
         act: BESCHIKKING
-        from_clock: [besluit_datum]
+        act_date: [besluit_datum]
       - name: VERZENDEN
         act: BEKENDMAKING
-        from_clock: [bekendmaking_datum]
+        act_date: [bekendmaking_datum]
         requires: [{name: verzonden_door, type: string}]
       - name: BEZWAAR_MAKEN
         act: BEZWAAR
@@ -103,7 +103,7 @@ fn the_stages_of_a_decision_are_found_by_their_act() {
 }
 
 #[test]
-fn a_decision_takes_its_clock_dates_from_the_day_the_cell_records_it() {
+fn a_decision_takes_its_act_dates_from_the_day_the_cell_records_it() {
     let service = service_of(&[GENERAL_LAW, SPECIAL_LAW]);
     let mut cell = bare_cell("fictieve_school");
     let app = cell
