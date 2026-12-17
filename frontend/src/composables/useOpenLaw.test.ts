@@ -410,6 +410,33 @@ describe('useOpenLaw edits', () => {
     expect(saved.articles.map((a) => a.text)).toEqual(['Gewijzigd', 'Tweede artikel']);
   });
 
+  it('saves an edit without touching comments and layout elsewhere', async () => {
+    const source = `# Kop van het regelwerk.
+$id: wet_commentaar
+articles:
+  - number: '1'
+    text: Eerste artikel
+    # Waarom deze drempel.
+    machine_readable:
+      definitions:
+        drempel: 100 # per maand
+  - number: "2"
+    text: Tweede artikel
+`;
+    corpusWith({ wet_commentaar: source }, { wet_commentaar: '"v1"' });
+    const calls: FetchCall[] = [];
+    stubFetch(async (url, opts) => {
+      calls.push({ url, opts: opts ?? {} });
+      return res({ etag: '"v2"', json: { pr: null, etag: '"v2"' } });
+    });
+    const law = useOpenLaw({ lawId: 'wet_commentaar', articleNumber: '1', trajectRef: TRAJECT });
+    await waitForLoaded(law);
+    law.setYamlText('definitions:\n  drempel: 250\n');
+    await law.save();
+    const put = calls.find((c) => c.opts?.method === 'PUT');
+    expect(requireCall(put).body).toBe(source.replace('drempel: 100', 'drempel: 250'));
+  });
+
   it('drops the edits when another article is selected', async () => {
     const law = await openTwoArticles();
     law.editedText.value = 'Gewijzigd';
