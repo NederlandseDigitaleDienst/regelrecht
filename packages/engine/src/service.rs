@@ -300,13 +300,13 @@ fn precedes_outcome(procedure: &ProcedureDefinition, stage: &str) -> bool {
 }
 
 /// What `stage` requires to be entered: its `requires`, and each field of its
-/// act it takes from the clock (`from_clock`, schema v0.10.0, RFC-062) as a
-/// date. In a run of the engine, which has no clock, the caller gives those
+/// act that gets the date of the act (`act_date`, schema v0.10.0, RFC-062),
+/// as a date. In a run of the engine, which has no clock, the caller gives those
 /// as any other requirement; the cell fills them with the day it records the
-/// stage ([`ProcedureStage::from_clock`]).
+/// stage ([`ProcedureStage::act_date`]).
 fn stage_requirements(stage: &Stage) -> Vec<StageRequirement> {
     let mut requirements = stage.requires.clone().unwrap_or_default();
-    for name in stage.from_clock.iter().flatten() {
+    for name in stage.act_date.iter().flatten() {
         if !requirements.iter().any(|r| r.name == *name) {
             requirements.push(StageRequirement {
                 name: name.clone(),
@@ -2383,8 +2383,8 @@ pub struct ProcedureStage {
     /// decision.
     pub requires: Vec<StageRequirement>,
     /// The names in `requires` whose value is the day the cell records the
-    /// stage (`from_clock`, schema v0.10.0, RFC-062).
-    pub from_clock: Vec<String>,
+    /// stage (`act_date`, schema v0.10.0, RFC-062).
+    pub act_date: Vec<String>,
     /// The article first, then every hook that fires on it at this stage, in
     /// the order the engine fires them (`pre_actions`, then `post_actions`).
     pub articles: Vec<SubmissionArticle>,
@@ -3203,8 +3203,8 @@ impl LawExecutionService {
             }
             GroupKey::Article { .. } => Ok(None),
             GroupKey::Label { .. } => Err(EngineError::ResolutionError(format!(
-                "{asking} belongs to {key}, of which no regelwerk in force on this date takes \
-                 the decision"
+                "{asking} belongs to {key}, and no item of it is the outcome of a template in \
+                 force on this date"
             ))),
         }
     }
@@ -3460,7 +3460,7 @@ impl LawExecutionService {
             procedure_id: procedure.id.clone(),
             stage: stage.name.clone(),
             requires: stage_requirements(stage),
-            from_clock: stage.from_clock.clone().unwrap_or_default(),
+            act_date: stage.act_date.clone().unwrap_or_default(),
             articles,
         })
     }

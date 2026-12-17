@@ -18,11 +18,11 @@
 //!    name, such as the day of announcement that a hook gives from the
 //!    executor's policy (Awb 3:41); otherwise the day of the decision.
 //!
-//! A date a stage takes `from: clock` is the day the cell records the
-//! decision. In a procedure whose stages name their act, a requirement that
-//! is neither from the clock nor given by an earlier stage is the deciding
-//! authority's to supply; the fallback to the day of the decision holds only
-//! for a procedure written before v0.10.0.
+//! A field a stage lists under `act_date` gets the date of the act: the day
+//! the cell records the decision. In a procedure whose stages name their act,
+//! a requirement that is neither such a date nor given by an earlier stage
+//! is the deciding authority's to supply; the fallback to the day of the
+//! decision holds only for a procedure written before v0.10.0.
 //!
 //! The cell takes no day of announcement of its own where the law gives
 //! one: a decision whose earlier stage gives no such day is not taken.
@@ -149,8 +149,8 @@ pub enum Source {
     Application,
     /// What the deciding authority supplies when it takes the decision.
     Supplied,
-    /// The cell: the day it records the decision, which is the clock's for
-    /// a date a stage takes `from: clock` (schema v0.10.0, RFC-062).
+    /// The cell: the day it records the decision, for a field a stage lists
+    /// under `act_date` (schema v0.10.0, RFC-062).
     Cell,
     /// An earlier stage of the decision: the output of that name a hook of
     /// it gave, such as the day of announcement (Awb 3:41).
@@ -389,13 +389,14 @@ fn derive_shape(
         }
         let required_by = format!("{} stage {}", stage.procedure_id, stage.stage);
         for req in &stage.requires {
-            // Where the value comes from: the clock for a date `from: clock`
-            // (RFC-062); else what an earlier stage gave by that name, also
-            // where a hook asks it as a parameter (Awb 6:8); else, in a
-            // procedure whose stages name their act, the deciding authority.
+            // Where the value comes from: the cell for a field under
+            // `act_date` (RFC-062); else what an earlier stage gave by that
+            // name, also where a hook asks it as a parameter (Awb 6:8); else,
+            // in a procedure whose stages name their act, the deciding
+            // authority.
             // Only in a procedure written before v0.10.0 does the cell take
             // the day of the decision for a date nothing gives.
-            let source = if stage.from_clock.contains(&req.name) {
+            let source = if stage.act_date.contains(&req.name) {
                 Source::Cell
             } else if given_before.iter().any(|(name, _)| *name == req.name) {
                 Source::Stage

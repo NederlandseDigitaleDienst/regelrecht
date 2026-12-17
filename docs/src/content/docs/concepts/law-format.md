@@ -248,7 +248,12 @@ Every output of an article belongs to at most one item, under `outputs` or `deri
 - On schema v0.10.0, no `requests` and no `procedure_id`: `procedure` and `template` take their place.
 - On an earlier version, `requests` within the same law names an article that exists.
 
-Whether an item is the decision depends on a template another rulework may hold, so the checks on roles wait until the article runs. A rulework then loads whatever was loaded before it. Those checks are at most one outcome per procedure, at most one item on its own in a list without an outcome, `derived` and `effects` never on an item that fills a stage, and no output that belongs to no item, unless a decision beside it lists its own outputs. A forgotten or misspelled output then fails instead of quietly becoming derived data.
+Whether an item is the decision depends on a template another rulework may hold, so the checks on roles wait until the article runs. Whether a rulework loads therefore does not depend on which ruleworks were loaded before it. When the article runs, the engine checks:
+
+- At most one outcome per procedure.
+- At most one item on its own in a list without an outcome.
+- No `derived` and no `effects` on an item that fills a stage.
+- No output that belongs to no item, unless a decision beside it lists its own outputs. A forgotten or misspelled output then fails instead of quietly becoming derived data.
 
 ## Type Specifications
 

@@ -22,7 +22,7 @@ procedure_templates:
       - name: AANVRAAG
         description: Belanghebbende dient aanvraag in (AWB 4:1)
         act: AANVRAAG
-        from_clock:
+        act_date:
           - aanvraag_datum
 
       - name: BEHANDELING
@@ -31,13 +31,13 @@ procedure_templates:
       - name: BESLUIT
         description: Bestuursorgaan neemt besluit (AWB 1:3)
         act: BESCHIKKING
-        from_clock:
+        act_date:
           - besluit_datum
 
       - name: BEKENDMAKING
         description: Besluit wordt bekendgemaakt (AWB 3:41)
         act: BEKENDMAKING
-        from_clock:
+        act_date:
           - bekendmaking_datum
 
       # Een periode, geen handeling: hier wordt niets vastgelegd. Het bezwaar

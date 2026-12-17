@@ -22,7 +22,7 @@ const DAY: &str = "2026-06-01";
 const V0_10_0: &str = "$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json";
 
 /// The templates, as a general law declares them: an application, a
-/// decision and its announcement, with the dates from the clock, and a
+/// decision and its announcement, each with the date of its act, and a
 /// second template for a decision nobody applied for. `hooks` are articles
 /// beside them.
 fn templates(hooks: &str) -> String {
@@ -37,13 +37,13 @@ procedure_templates:
     default: true
     applies_to: {{legal_character: BESCHIKKING}}
     stages:
-      - {{name: AANVRAAG, act: AANVRAAG, from_clock: [aanvraag_datum]}}
-      - {{name: BESLUIT, act: BESCHIKKING, from_clock: [besluit_datum]}}
-      - {{name: BEKENDMAKING, act: BEKENDMAKING, from_clock: [bekendmaking_datum]}}
+      - {{name: AANVRAAG, act: AANVRAAG, act_date: [aanvraag_datum]}}
+      - {{name: BESLUIT, act: BESCHIKKING, act_date: [besluit_datum]}}
+      - {{name: BEKENDMAKING, act: BEKENDMAKING, act_date: [bekendmaking_datum]}}
   - id: ambtshalve
     applies_to: {{legal_character: BESCHIKKING}}
     stages:
-      - {{name: BESLUIT, act: BESCHIKKING, from_clock: [besluit_datum]}}
+      - {{name: BESLUIT, act: BESCHIKKING, act_date: [besluit_datum]}}
 articles:{articles}"#,
         articles = if hooks.is_empty() {
             " []\n".to_string()
@@ -207,7 +207,7 @@ fn a_narrowing_on_an_application_follows_its_label() {
 }
 
 /// An article that holds only an application runs through the procedure of
-/// its label: its AANVRAAG stage, with the date the clock gives.
+/// its label: its AANVRAAG stage, with the date of the application.
 #[test]
 fn an_article_with_only_an_application_runs_its_stage_of_the_procedure() {
     let service = service(&[&templates(""), &application_and_decision_apart()]);
@@ -215,7 +215,7 @@ fn an_article_with_only_an_application_runs_its_stage_of_the_procedure() {
         .procedure_stage("wet_vergunning", "4", "AANVRAAG", DAY)
         .unwrap();
     assert_eq!(stage.procedure_id, "beschikking");
-    assert_eq!(stage.from_clock, ["aanvraag_datum"]);
+    assert_eq!(stage.act_date, ["aanvraag_datum"]);
     assert!(
         stage.requires.iter().any(|r| r.name == "aanvraag_datum"),
         "{:?}",

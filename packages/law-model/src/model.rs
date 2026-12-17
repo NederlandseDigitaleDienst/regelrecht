@@ -2004,7 +2004,7 @@ pub struct Stage {
     /// Fields of the act's kind whose value is the day the cell records the
     /// stage (schema v0.10.0, RFC-062), such as `bekendmaking_datum`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub from_clock: Option<Vec<String>>,
+    pub act_date: Option<Vec<String>>,
 }
 
 /// Filter for which legal character a procedure applies to

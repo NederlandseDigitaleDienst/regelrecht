@@ -757,8 +757,9 @@ machine_readable:
 ```
 
 A hook on an application that should fire only for applications for a
-beschikking writes `act: AANVRAAG` with `legal_character: BESCHIKKING`; the
-engine follows the application's `requests` to the decision it asks for.
+beschikking writes `act: AANVRAAG` with `legal_character: BESCHIKKING`. The
+engine then checks the decision the application's procedure leads to, in the
+same article or in the article that shares its `procedure` label.
 
 On an earlier version (most of the corpus; the Awb, the BABW and the Regeling
 gehandicaptenparkeerkaart are on v0.10.0) a hook names a legal character and

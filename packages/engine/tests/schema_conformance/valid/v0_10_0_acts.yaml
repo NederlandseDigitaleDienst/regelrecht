@@ -2,7 +2,7 @@
 # Tier C: kinds of act and their variants, declared by the rulework that
 # defines them, and a procedure whose stages say which act each performs
 # (schema v0.10.0, RFC-062), kept under `procedure_templates`. The stages
-# that decide and announce take their date from the clock (`from_clock`). A
+# that decide and announce give a field the date of the act (`act_date`). A
 # hook fires on the announcement of a decision of one variant. Articles 4
 # and 5 share a procedure through a label (`procedure`): the application in
 # article 4, the decision in article 5, which names its template.
@@ -28,11 +28,11 @@ procedure_templates:
             type: date
       - name: BESLUIT
         act: BESCHIKKING
-        from_clock:
+        act_date:
           - besluit_datum
       - name: BEKENDMAKING
         act: BEKENDMAKING
-        from_clock:
+        act_date:
           - bekendmaking_datum
 articles:
   - number: '1'

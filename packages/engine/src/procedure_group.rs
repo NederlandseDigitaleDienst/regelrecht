@@ -479,7 +479,8 @@ impl RuleResolver {
                 format!("requests the decision of {target}, {what}")
             }
             GroupKey::Label { .. } => format!(
-                "belongs to {key}, of which no regelwerk in force on this date takes the decision"
+                "belongs to {key}, and no item of it is the outcome of a template in force on \
+                 this date"
             ),
         };
         EngineError::ResolutionError(format!("{asking} {why} (RFC-062)"))

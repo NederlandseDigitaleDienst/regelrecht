@@ -428,18 +428,18 @@
                   "type": "string",
                   "description": "Since v0.10.0 (RFC-062): the kind of act this stage performs, a kind a rulework declares under `act_kinds`, such as AANVRAAG, BESCHIKKING or BEKENDMAKING. In an execution the cell records the act here; in a simulation it is computed and not recorded. Every hook on this kind of act fires at this stage. A stage without it, such as a treatment period, performs no act: nothing is recorded there and no hook fires. A check over the corpus reports an undeclared kind (issue #2271)."
                 },
-                "from_clock": {
+                "act_date": {
                   "type": "array",
                   "items": {
                     "type": "string"
                   },
                   "minItems": 1,
                   "uniqueItems": true,
-                  "description": "Since v0.10.0 (RFC-062): fields of the kind of act this stage performs (`act`) whose value is the day the cell records the stage, such as `aanvraag_datum` at AANVRAAG or `bekendmaking_datum` at BEKENDMAKING. The one way to say that a date comes from the day of recording. A field not listed comes from a non-nullable output of the article or of a hook at this stage. Only with `act`; every name must be a date field of that kind, which a check over the corpus verifies (issue #2271)."
+                  "description": "Since v0.10.0 (RFC-062): fields of the kind of act this stage performs (`act`) that get the date of the act: the day the cell records the stage, such as `aanvraag_datum` at AANVRAAG or `bekendmaking_datum` at BEKENDMAKING. The one way to say that a date comes from the day of recording. A field not listed comes from a non-nullable output of the article or of a hook at this stage. Only with `act`; every name must be a date field of that kind, which a check over the corpus verifies (issue #2271)."
                 },
                 "requires": {
                   "type": "array",
-                  "description": "Input this stage needs before it runs that is not a field of the record it writes and does not come from the day of recording. The fields of the act a stage performs follow from its kind and are not listed here; a date the cell takes from the day it records the stage is listed under `from_clock` (RFC-062).",
+                  "description": "Input this stage needs before it runs that is not a field of the record it writes and does not come from the day of recording. The fields of the act a stage performs follow from its kind and are not listed here; a date the cell takes from the day it records the stage is listed under `act_date` (RFC-062).",
                   "items": {
                     "type": "object",
                     "required": [
@@ -472,7 +472,7 @@
                 {
                   "if": {
                     "required": [
-                      "from_clock"
+                      "act_date"
                     ]
                   },
                   "then": {
@@ -4004,7 +4004,7 @@
                     }
                   }
                 },
-                "description": "The fields every record of this kind carries. A declared field is required: a type of act has no optional properties (RFC-062). A check over the corpus (issue #2271) verifies that each stage that performs an act of the kind can fill every field, from the clock (`from_clock`) or from a non-nullable output of the article or of a hook at that stage. A field without a value at run time keeps the stage from completing."
+                "description": "The fields every record of this kind carries. A declared field is required: a type of act has no optional properties (RFC-062). A check over the corpus (issue #2271) verifies that each stage that performs an act of the kind can fill every field, as the date of the act (`act_date`) or from a non-nullable output of the article or of a hook at that stage. A field without a value at run time keeps the stage from completing."
               }
             }
           },
