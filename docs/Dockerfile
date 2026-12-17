@@ -104,7 +104,7 @@ COPY packages/site-api/ site-api/
 RUN cargo build --release -p regelrecht-site-api
 
 # Stage 2: Production (unprivileged nginx for Kubernetes/OpenShift)
-FROM nginx/nginx-unprivileged:1.30.7-alpine@sha256:0c53a1f2890c3526bfd201440f0fd3970e5b78f80630f58284aad0d34b5ec7bd
+FROM nginx/nginx-unprivileged:1.30.8-alpine@sha256:6d0c064fead7c19190cfaefb10a39281936be40cf2420da36596c74b4ebd82fd
 # tini as PID 1: it reaps, and with -g passes a stop signal to nginx and the
 # site-api alike. ca-certificates: the site-api posts to the chat over HTTPS.
 USER root
