@@ -92,7 +92,7 @@ async function inloggen() {
                   autocomplete="current-password"
                   @input="wachtwoord = waarde($event)"
                 ></nldd-password-field>
-                <nldd-form-field-help-text>{{ accountTekst(aanbod) }}</nldd-form-field-help-text>
+                <nldd-text slot="help-text"><p>{{ accountTekst(aanbod) }}</p></nldd-text>
               </nldd-form-field>
               <nldd-inline-dialog
                 v-if="state.fout"

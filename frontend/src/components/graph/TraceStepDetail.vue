@@ -132,7 +132,7 @@ const expectationEntries = computed(() => Object.entries(props.expectations || {
   border: 1px solid var(--primitives-color-donkergeel-300);
   background: var(--primitives-color-donkergeel-100);
   color: var(--primitives-color-donkergeel-900);
-  border-radius: 6px;
+  border-radius: var(--semantics-surfaces-corner-radius);
   padding: 8px;
 }
 
@@ -145,7 +145,6 @@ const expectationEntries = computed(() => Object.entries(props.expectations || {
 .step-detail__chip {
   font-size: 10px;
   padding: 1px 4px;
-  border-radius: 3px;
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }

@@ -65,7 +65,7 @@ const HOOGTE = 64;
 .schema {
   overflow-x: auto;
   border: var(--semantics-surfaces-highlight-border-width, 1px) solid var(--semantics-surfaces-base-highlight-border-color);
-  border-radius: var(--semantics-surfaces-corner-radius, 6px);
+  border-radius: var(--semantics-surfaces-corner-radius);
   background: var(--semantics-surfaces-base-background-color);
 }
 svg {

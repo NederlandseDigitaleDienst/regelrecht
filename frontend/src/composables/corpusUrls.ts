@@ -35,6 +35,17 @@ export function favoriteUrl(trajectRef: TrajectRef, lawId: string): string {
   return `${favoritesUrl(trajectRef)}/${encodeURIComponent(lawId)}`;
 }
 
+// The regelwerken a traject's members picked for "In dit traject". Beside the
+// corpus prefix, like the favorites: the list is the traject's, not the corpus's.
+export function trajectLawsUrl(trajectRef: TrajectRef): string {
+  requireTraject(trajectRef, 'traject law list');
+  return `/api/trajects/${encodeURIComponent(trajectRef)}/laws`;
+}
+
+export function trajectLawUrl(trajectRef: TrajectRef, lawId: string): string {
+  return `${trajectLawsUrl(trajectRef)}/${encodeURIComponent(lawId)}`;
+}
+
 // De bronnen van een traject: id, naam, priority, law_count en index_error
 // per bron. Zit náást de corpus-prefix (`/api/trajects/{ref}/sources`), niet
 // erin - vandaar de eigen opbouw in plaats van `corpusBase`. Traject-only:

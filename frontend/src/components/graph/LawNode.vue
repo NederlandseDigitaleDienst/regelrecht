@@ -29,7 +29,7 @@ defineProps<{
 .close {
   float: right;
   cursor: pointer;
-  border-radius: 6px;
+  border-radius: var(--semantics-controls-sm-corner-radius);
   /* Translucent ink so the close button sits on any service colour
    * (light or dark mode) without a per-mode override. color-mix on
    * --semantics-content-color picks up the theme's high-contrast

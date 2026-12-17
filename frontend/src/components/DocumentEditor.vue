@@ -317,7 +317,7 @@ function dismissDeleteNotice() {
            text-formatting > block-type > list > indent > link > quote >
            code > history > clipboard. Set explicitly so the collapse order is
            independent of the start/end visual split. -->
-      <nldd-toolbar-item slot="start" label="Nadruk" priority="9">
+      <nldd-toolbar-item slot="start" priority="9">
         <nldd-segmented-control
           data-group="inline"
           type="checkbox"
@@ -335,19 +335,19 @@ function dismissDeleteNotice() {
           <nldd-menu-item type="checkbox" value="strikethrough" text="Doorhalen" icon="strikethrough"></nldd-menu-item>
         </nldd-menu-group>
       </nldd-toolbar-item>
-      <nldd-toolbar-item slot="start" label="Code" priority="3">
+      <nldd-toolbar-item slot="start" priority="3">
         <nldd-toggle-button data-group="code" variant="icon" icon="code" accessible-label="Code" @change="(e: Event) => runCommand(e, 'inlineCode')"></nldd-toggle-button>
         <nldd-menu-item slot="overflow" type="checkbox" value="inlineCode" text="Code" icon="code"></nldd-menu-item>
       </nldd-toolbar-item>
-      <nldd-toolbar-item slot="start" label="Link" priority="5">
+      <nldd-toolbar-item slot="start" priority="5">
         <nldd-toggle-button data-group="link" variant="icon" icon="link" accessible-label="Link" @change="onLink"></nldd-toggle-button>
         <nldd-menu-item slot="overflow" type="checkbox" value="link" text="Link" icon="link"></nldd-menu-item>
       </nldd-toolbar-item>
-      <nldd-toolbar-item slot="start" label="Citaat" priority="4">
+      <nldd-toolbar-item slot="start" priority="4">
         <nldd-toggle-button data-group="quote" variant="icon" icon="text-quote" accessible-label="Citaat" @change="(e: Event) => runCommand(e, 'quote')"></nldd-toggle-button>
         <nldd-menu-item slot="overflow" type="checkbox" value="quote" text="Citaat" icon="text-quote"></nldd-menu-item>
       </nldd-toolbar-item>
-      <nldd-toolbar-item slot="start" label="Lijst" priority="7">
+      <nldd-toolbar-item slot="start" priority="7">
         <nldd-segmented-control data-group="list" type="radio" variant="icon" value="none" accessible-label="Lijst" @change="onListChange">
           <nldd-segmented-control-item value="none" text="Geen lijst" icon="minus"></nldd-segmented-control-item>
           <nldd-segmented-control-item value="bullet" text="Opsomming" icon="bullet-list"></nldd-segmented-control-item>
@@ -359,7 +359,7 @@ function dismissDeleteNotice() {
           <nldd-menu-item type="radio" value="list:numbered" text="Genummerd" icon="numbered-list"></nldd-menu-item>
         </nldd-menu-group>
       </nldd-toolbar-item>
-      <nldd-toolbar-item slot="start" label="Inspringen" priority="6">
+      <nldd-toolbar-item slot="start" priority="6">
         <nldd-button-bar data-group="indent">
           <nldd-icon-button icon="indent-increase" text="Meer inspringen" @click="onIndent"></nldd-icon-button>
           <nldd-button-bar-divider></nldd-button-bar-divider>
@@ -370,7 +370,7 @@ function dismissDeleteNotice() {
           <nldd-menu-item value="outdent" text="Minder inspringen" icon="indent-decrease"></nldd-menu-item>
         </nldd-menu-group>
       </nldd-toolbar-item>
-      <nldd-toolbar-item slot="start" label="Tekststijl" priority="8">
+      <nldd-toolbar-item slot="start" priority="8">
         <nldd-button data-group="heading" expandable text="Paragraaf">
           <nldd-menu slot="popup" @select="onHeadingSelect">
             <nldd-menu-item type="radio" value="0" text="Paragraaf" selected></nldd-menu-item>
@@ -401,7 +401,7 @@ function dismissDeleteNotice() {
         </nldd-menu-item>
       </nldd-toolbar-item>
       <!-- Clipboard + history sit apart on the right. -->
-      <nldd-toolbar-item slot="end" label="Klembord" priority="1">
+      <nldd-toolbar-item slot="end" priority="1">
         <nldd-button-bar data-group="clipboard">
           <nldd-icon-button icon="copy" text="Kopieer" @click="onCopy"></nldd-icon-button>
           <nldd-button-bar-divider></nldd-button-bar-divider>
@@ -415,7 +415,7 @@ function dismissDeleteNotice() {
           <nldd-menu-item value="paste" text="Plak" icon="paste"></nldd-menu-item>
         </nldd-menu-group>
       </nldd-toolbar-item>
-      <nldd-toolbar-item slot="end" label="Geschiedenis" priority="2">
+      <nldd-toolbar-item slot="end" priority="2">
         <nldd-button-bar data-group="history">
           <nldd-icon-button icon="undo" text="Maak ongedaan" @click="onUndo"></nldd-icon-button>
           <nldd-button-bar-divider></nldd-button-bar-divider>
@@ -452,7 +452,7 @@ function dismissDeleteNotice() {
           <nldd-form>
             <form @submit.prevent="saveRename">
               <nldd-form-field label="Documentnaam">
-                <nldd-form-field-help-text>Geen hoofdletters of spaties: die worden automatisch omgezet naar kleine letters en koppeltekens.</nldd-form-field-help-text>
+                <nldd-text slot="help-text"><p>Geen hoofdletters of spaties: die worden automatisch omgezet naar kleine letters en koppeltekens.</p></nldd-text>
                 <nldd-text-field
                   ref="renameFieldEl"
                   :value="titleDraft"

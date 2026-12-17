@@ -60,7 +60,7 @@ nldd-shell
 ## 3. Kaart (`KaartTab.vue`)
 
 - `.kaarttab`: padding 16px, flex. `.kaartkader`: relative, flex, min-height 420px, rand 1px
-  neutral-300, radius 8px, overflow hidden.
+  neutral-300, radius volgens `--semantics-surfaces-corner-radius`, overflow hidden.
 - Leaflet: `zoomControl: true`, `attributionControl: false`, daarna
   `L.control.attribution({ position: 'bottomleft', prefix: false })`.
 - Tegels: `https://service.pdok.nl/brt/achtergrondkaart/wmts/v2_0/grijs/EPSG:3857/{z}/{x}/{y}.png`,
@@ -96,7 +96,7 @@ nldd-shell
 
 Linksonder in het kaartkader, boven de bronvermelding.
 
-- Positie `left:12px; bottom:30px`, z 650, padding 8px 12px, radius 8, achtergrond
+- Positie `left:12px; bottom:30px`, z 650, padding 8px 12px, radius volgens `--semantics-surfaces-corner-radius`, achtergrond
   `color-mix(in srgb, <base-background> 90%, transparent)` met `backdrop-filter: blur(6px)`,
   rand neutral-400 op 35 %, schaduw `0 2px 10px rgb(0 0 0 / .10)`, max-width 460px,
   max-height `calc(100% - 120px)` met eigen scroll. Verborgen in de graafweergave.

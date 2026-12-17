@@ -776,7 +776,7 @@ onBeforeUnmount(() => { kaart?.remove(); });
   flex: 1;
   min-height: 420px;
   border: 1px solid var(--primitives-color-neutral-300, #c8c8c8);
-  border-radius: 8px;
+  border-radius: var(--semantics-surfaces-corner-radius);
   overflow: hidden;
 }
 /* De schakelaar Kaart | Graaf linksboven, naast de zoomknoppen; de graaf over de hele ruimte. */
@@ -810,7 +810,7 @@ onBeforeUnmount(() => { kaart?.remove(); });
   flex-direction: column;
   gap: 4px;
   padding: 8px 12px;
-  border-radius: 8px;
+  border-radius: var(--semantics-surfaces-corner-radius);
   background: color-mix(in srgb, var(--semantics-surfaces-base-background-color, Canvas) 90%, transparent);
   border: 1px solid color-mix(in srgb, var(--primitives-color-neutral-400, #999) 35%, transparent);
   box-shadow: 0 2px 10px rgb(0 0 0 / 0.10);
@@ -864,7 +864,7 @@ onBeforeUnmount(() => { kaart?.remove(); });
   transition: width 0.18s ease;
   display: flex;
   flex-direction: column;
-  border-radius: 10px;
+  border-radius: var(--semantics-surfaces-corner-radius);
   border: 1px solid color-mix(in srgb, var(--primitives-color-neutral-400, #999) 40%, transparent);
   box-shadow: 0 6px 24px rgb(0 0 0 / 0.14);
   overflow: hidden;

@@ -42,6 +42,8 @@ export interface TrajectCorpusView {
   allLaws(): Promise<CorpusLaw[]>;
   /** Ids of the ruleworks edited on the traject's branch; null outside a traject. Not cached. */
   changedLaws(): Promise<string[] | null>;
+  /** Ids of the ruleworks the traject's members picked to work on; null outside a traject. Not cached. */
+  pickedLaws(): Promise<string[] | null>;
   /**
    * Record a body the client already has: one it just saved or created, or
    * loaded from a direct URL. Replaces the cached body, drops the cached
@@ -251,6 +253,11 @@ export function createCorpusReader({ transport: direct, trajectRef }: CorpusRead
         return transport.changedLaws(scope);
       },
 
+      async pickedLaws() {
+        if (!scope) return null;
+        return transport.pickedLaws(scope);
+      },
+
       recordBody(lawId, yamlText, etag) {
         const body = makeBody(yamlText, etag);
         const key = scopeKey(scope);
@@ -286,6 +293,7 @@ export function createCorpusReader({ transport: direct, trajectRef }: CorpusRead
     searchLaws: (query) => active().searchLaws(query),
     allLaws: () => active().allLaws(),
     changedLaws: () => active().changedLaws(),
+    pickedLaws: () => active().pickedLaws(),
     recordBody: (lawId, yamlText, etag) => active().recordBody(lawId, yamlText, etag),
 
     displayName(lawId) {

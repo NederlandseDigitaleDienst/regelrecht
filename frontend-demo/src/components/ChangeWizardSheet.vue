@@ -245,9 +245,9 @@ function show(claim: ChangeClaim) {
                   :placeholder="t('sheet.change.note.placeholder')"
                   @input="reason = inputValue($event)"
                 ></nldd-multi-line-text-field>
-                <nldd-form-field-help-text>
-                  {{ features.AUTO_APPROVE_CLAIMS ? t('sheet.change.note.help.immediate') : t('sheet.change.note.help.pending') }}
-                </nldd-form-field-help-text>
+                <nldd-text slot="help-text">
+                  <p>{{ features.AUTO_APPROVE_CLAIMS ? t('sheet.change.note.help.immediate') : t('sheet.change.note.help.pending') }}</p>
+                </nldd-text>
               </nldd-form-field>
               <nldd-form-actions>
                 <nldd-button-group orientation="horizontal">

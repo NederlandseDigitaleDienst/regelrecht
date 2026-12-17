@@ -323,7 +323,7 @@ function submit() {
               </nldd-list-item>
             </nldd-list>
             <nldd-rich-text v-if="spec?.description"><p>{{ spec.description }}</p></nldd-rich-text>
-            <nldd-form-field :label="unit ? t('sheet.edit.new_value.unit', { unit }) : t('sheet.edit.new_value')">
+            <nldd-form-field :group="kind === 'rows' || undefined" :label="unit ? t('sheet.edit.new_value.unit', { unit }) : t('sheet.edit.new_value')">
               <nldd-segmented-control v-if="kind === 'boolean'" :value="newValue" @change="newValue = choiceValue($event)">
                 <nldd-segmented-control-item value="true" :text="t('sheet.edit.yes')"></nldd-segmented-control-item>
                 <nldd-segmented-control-item value="false" :text="t('sheet.edit.no')"></nldd-segmented-control-item>
@@ -400,7 +400,7 @@ function submit() {
             </nldd-form-field>
             <nldd-form-field :label="selfDeclared ? t('sheet.edit.reason.self') : t('sheet.edit.reason.correction')" :optional="selfDeclared || undefined">
               <nldd-multi-line-text-field :value="reason" rows="3" :placeholder="caseworker ? t('sheet.edit.reason.placeholder.officer') : t('sheet.edit.reason.placeholder.citizen')" @input="reason = inputValue($event)"></nldd-multi-line-text-field>
-              <nldd-form-field-help-text>{{ caseworker ? t('sheet.edit.reason.help.officer') : hardship ? t('sheet.edit.reason.help.hardship') : selfDeclared || features.AUTO_APPROVE_CLAIMS ? t('sheet.edit.reason.help.immediate') : t('sheet.edit.reason.help.pending') }}</nldd-form-field-help-text>
+              <nldd-text slot="help-text"><p>{{ caseworker ? t('sheet.edit.reason.help.officer') : hardship ? t('sheet.edit.reason.help.hardship') : selfDeclared || features.AUTO_APPROVE_CLAIMS ? t('sheet.edit.reason.help.immediate') : t('sheet.edit.reason.help.pending') }}</p></nldd-text>
             </nldd-form-field>
             <nldd-form-field :label="t('sheet.edit.hardship.label')" optional>
               <nldd-dropdown width="full">
@@ -408,11 +408,11 @@ function submit() {
                   <option v-for="o in HARDSHIP_CLAUSES" :key="o.value" :value="o.value">{{ t(o.labelKey) }}</option>
                 </select>
               </nldd-dropdown>
-              <nldd-form-field-help-text>{{ t('sheet.edit.hardship.help') }}</nldd-form-field-help-text>
+              <nldd-text slot="help-text"><p>{{ t('sheet.edit.hardship.help') }}</p></nldd-text>
             </nldd-form-field>
             <nldd-form-field :label="t('sheet.edit.evidence.label')" optional>
               <nldd-file-field accept=".pdf,image/*" :accessible-label="t('sheet.edit.evidence.choose')" @change="onEvidenceChange"></nldd-file-field>
-              <nldd-form-field-help-text>{{ evidence && !evidence.dataUrl && evidence.size > EVIDENCE_INLINE_LIMIT ? t('sheet.edit.evidence.too_large') : t('sheet.edit.evidence.help') }}</nldd-form-field-help-text>
+              <nldd-text slot="help-text"><p>{{ evidence && !evidence.dataUrl && evidence.size > EVIDENCE_INLINE_LIMIT ? t('sheet.edit.evidence.too_large') : t('sheet.edit.evidence.help') }}</p></nldd-text>
             </nldd-form-field>
             <nldd-banner v-if="error" variant="critical" :text="error"></nldd-banner>
             <nldd-form-actions>

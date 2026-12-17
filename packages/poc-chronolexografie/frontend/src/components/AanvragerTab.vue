@@ -380,7 +380,7 @@ async function indienenTegen() {
                 </option>
               </select>
             </nldd-dropdown>
-            <nldd-form-field-help-text v-if="ingelogd">{{ inlogTekst(ingelogd, inloggen, celNaam) }}</nldd-form-field-help-text>
+            <nldd-text slot="help-text" v-if="ingelogd"><p>{{ inlogTekst(ingelogd, inloggen, celNaam) }}</p></nldd-text>
           </nldd-form-field>
         </nldd-container>
       </nldd-card>

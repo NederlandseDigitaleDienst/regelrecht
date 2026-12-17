@@ -68,7 +68,7 @@ const canShare = computed(() => isDraft.value && props.canEdit);
   <template v-if="canShare || canDelete">
     <nldd-spacer size="8"></nldd-spacer>
     <nldd-toolbar size="md" accessible-label="Notitie-acties">
-      <nldd-toolbar-item v-if="canDelete" slot="start" label="Bewerken">
+      <nldd-toolbar-item v-if="canDelete" slot="start">
         <nldd-icon-button
           icon="edit"
           text="Bewerken"
@@ -78,7 +78,7 @@ const canShare = computed(() => isDraft.value && props.canEdit);
         ></nldd-icon-button>
         <nldd-menu-item slot="overflow" icon="edit" text="Bewerken" @select="$emit('edit', $event)"></nldd-menu-item>
       </nldd-toolbar-item>
-      <nldd-toolbar-item v-if="canShare" slot="start" label="Delen">
+      <nldd-toolbar-item v-if="canShare" slot="start">
         <nldd-button
           text="Delen"
           appearance="secondary"
@@ -88,7 +88,7 @@ const canShare = computed(() => isDraft.value && props.canEdit);
         ></nldd-button>
         <nldd-menu-item slot="overflow" icon="share" text="Delen" @select="$emit('share')"></nldd-menu-item>
       </nldd-toolbar-item>
-      <nldd-toolbar-item v-if="canDelete" slot="end" label="Verwijderen">
+      <nldd-toolbar-item v-if="canDelete" slot="end">
         <nldd-icon-button
           icon="trash"
           text="Verwijderen"

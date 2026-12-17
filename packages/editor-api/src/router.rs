@@ -19,7 +19,7 @@ use crate::state::AppState;
 use crate::{
     accounts, corpus_choice, corpus_handlers, credentials, enrich_review, favorites, feature_flags,
     github_oauth, harvest_proxy, health, middleware, task_requests, tasks_api, traject_integrity,
-    traject_repo_access, traject_runs, trajects, user_notes, user_settings,
+    traject_laws, traject_repo_access, traject_runs, trajects, user_notes, user_settings,
 };
 
 /// Whether a route group's handlers need the caller's account row.
@@ -390,6 +390,8 @@ fn traject_reader_routes() -> Router<AppState> {
             "/api/trajects/{traject_ref}/favorites",
             get(favorites::list_traject),
         )
+        // The regelwerken the members picked for "In dit traject".
+        .route("/api/trajects/{traject_ref}/laws", get(traject_laws::list))
         .route(
             "/api/trajects/{traject_ref}/corpus/changed-laws",
             get(corpus_handlers::list_traject_changed_laws),
@@ -486,6 +488,10 @@ fn traject_writer_routes() -> Router<AppState> {
         .route(
             "/api/trajects/{traject_ref}/favorites/{law_id}",
             axum::routing::put(favorites::add_traject).delete(favorites::remove_traject),
+        )
+        .route(
+            "/api/trajects/{traject_ref}/laws/{law_id}",
+            axum::routing::put(traject_laws::add).delete(traject_laws::remove),
         )
         .route(
             "/api/trajects/{id}/leave",

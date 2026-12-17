@@ -86,6 +86,7 @@ const uitvoer = (g) => Object.entries(g.outputs ?? {}).map(([naam, w]) => ({ naa
           <nldd-container layout="grid" gap="16">
             <FormShell submit-text="Uitspraak doen" @submit="uitspraakDoen(b)">
               <VeldInvoer
+                :heading-level="4"
                 v-for="o in eigen"
                 :key="o.naam"
                 :model-value="oordeelVoor(b.id)[o.naam]"
@@ -103,6 +104,7 @@ const uitvoer = (g) => Object.entries(g.outputs ?? {}).map(([naam, w]) => ({ naa
                   zelf in de zaak voorziet.
                 </nldd-text>
                 <VeldInvoer
+                  :heading-level="4"
                   v-for="o in gelezen"
                   :key="o.naam"
                   :model-value="oordeelVoor(b.id)[o.naam]"

@@ -19,4 +19,6 @@ export interface CorpusTransport {
   list(trajectRef: TrajectRef, query: LawListQuery): Promise<LawListPage>;
   /** Ids of the ruleworks edited on the traject's branch. */
   changedLaws(trajectRef: string): Promise<string[]>;
+  /** Ids of the ruleworks the traject's members picked to work on. */
+  pickedLaws(trajectRef: string): Promise<string[]>;
 }

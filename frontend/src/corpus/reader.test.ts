@@ -323,6 +323,19 @@ describe('corpus reader', () => {
     });
   });
 
+  describe('pickedLaws', () => {
+    it('is null outside a traject, without a request', async () => {
+      const { corpus, transport } = setup({ '': {} });
+      expect(await corpus.pickedLaws()).toBeNull();
+      expect(transport.calls).toEqual([]);
+    });
+
+    it('lists the picked ruleworks of the active traject', async () => {
+      const { corpus } = setup({ [TRAJECT]: { pickedLaws: ['wet_b'] } }, TRAJECT);
+      expect(await corpus.pickedLaws()).toEqual(['wet_b']);
+    });
+  });
+
   describe('displayName', () => {
     it('falls back to the readable id, then shows the name once the list arrives', async () => {
       const { corpus } = setup({ [TRAJECT]: { list: [{ law_id: 'wet_a', display_name: 'Wet over A' }] } }, TRAJECT);

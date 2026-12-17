@@ -304,11 +304,13 @@ watch(kvk, laad);
                   <option value="DECENTRAAL">Decentraal (afdelingen als eigen rechtspersoon)</option>
                 </select>
               </nldd-dropdown>
-              <nldd-form-field-help-text>
-                Bij een centraal model ontstaan afdelingen vanzelf uit de
-                verkiezingsuitslagen; afdelingsbestuurders loggen in met het
-                KvK-nummer van de partij en een beperkte machtiging.
-              </nldd-form-field-help-text>
+              <nldd-text slot="help-text">
+                <p>
+                  Bij een centraal model ontstaan afdelingen vanzelf uit de
+                  verkiezingsuitslagen; afdelingsbestuurders loggen in met het
+                  KvK-nummer van de partij en een beperkte machtiging.
+                </p>
+              </nldd-text>
             </nldd-form-field>
             <nldd-form-field label="Moederpartij (optioneel)">
               <nldd-text-field
@@ -317,10 +319,12 @@ watch(kvk, laad);
                 placeholder="KvK-nummer van de moederpartij"
                 @input="bewerk.moederpartij_kvk = veld($event)"
               ></nldd-text-field>
-              <nldd-form-field-help-text>
-                Alleen voor afdelingen met een eigen rechtspersoon (decentraal
-                model).
-              </nldd-form-field-help-text>
+              <nldd-text slot="help-text">
+                <p>
+                  Alleen voor afdelingen met een eigen rechtspersoon (decentraal
+                  model).
+                </p>
+              </nldd-text>
             </nldd-form-field>
             <template v-if="bewerkFout">
               <NBanner variant="critical" :text="bewerkFout" />

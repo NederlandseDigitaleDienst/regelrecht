@@ -484,7 +484,7 @@ function onCorpusChange(event: Event): void {
             :value="form.name"
             @input="bind('name')($event)"
           ></nldd-text-field>
-          <nldd-form-field-help-text>Korte herkenbare titel, bijv. 'Tariefswijziging 2026'.</nldd-form-field-help-text>
+          <nldd-text slot="help-text"><p>Korte herkenbare titel, bijv. 'Tariefswijziging 2026'.</p></nldd-text>
         </nldd-form-field>
         <nldd-form-field label="Beschrijving" optional>
           <nldd-multi-line-text-field
@@ -493,7 +493,7 @@ function onCorpusChange(event: Event): void {
             :value="form.description"
             @input="bind('description')($event)"
           ></nldd-multi-line-text-field>
-          <nldd-form-field-help-text>Bijvoorbeeld de reden van dit traject of welke wetten of onderwerpen onder dit traject vallen.</nldd-form-field-help-text>
+          <nldd-text slot="help-text"><p>Bijvoorbeeld de reden van dit traject of welke wetten of onderwerpen onder dit traject vallen.</p></nldd-text>
         </nldd-form-field>
       </template>
 
@@ -535,7 +535,7 @@ function onCorpusChange(event: Event): void {
             ></nldd-menu-item>
           </nldd-menu>
         </nldd-combo-box>
-        <nldd-form-field-help-text>{{ corpusHelp }}</nldd-form-field-help-text>
+        <nldd-text slot="help-text"><p>{{ corpusHelp }}</p></nldd-text>
       </nldd-form-field>
 
       <nldd-form-field v-if="importing" label="Branch">
@@ -558,7 +558,7 @@ function onCorpusChange(event: Event): void {
             ></nldd-menu-item>
           </nldd-menu>
         </nldd-combo-box>
-        <nldd-form-field-help-text data-testid="branch-help">De editor slaat je wijzigingen direct op deze branch op; er komt geen nieuwe branch bij. Werk je ook in een eigen kloon van de repository, haal dan eerst de wijzigingen op (git pull). Bij het opslaan schrijft de editor het bestand opnieuw weg, waardoor commentaar met # verdwijnt.</nldd-form-field-help-text>
+        <nldd-text slot="help-text" data-testid="branch-help"><p>De editor slaat je wijzigingen direct op deze branch op; er komt geen nieuwe branch bij. Werk je ook in een eigen kloon van de repository, haal dan eerst de wijzigingen op (git pull). Bij het opslaan schrijft de editor het bestand opnieuw weg, waardoor commentaar met # verdwijnt.</p></nldd-text>
       </nldd-form-field>
 
       <!-- Het centrale corpus heeft een vaste basis en map. -->
@@ -581,7 +581,7 @@ function onCorpusChange(event: Event): void {
               ></nldd-menu-item>
             </nldd-menu>
           </nldd-combo-box>
-          <nldd-form-field-help-text>De branch waar de traject-branch van afsplitst. Laat leeg voor de standaardbranch.</nldd-form-field-help-text>
+          <nldd-text slot="help-text"><p>De branch waar de traject-branch van afsplitst. Laat leeg voor de standaardbranch.</p></nldd-text>
         </nldd-form-field>
         <nldd-form-field label="Map met regelwerken" optional>
           <nldd-text-field
@@ -590,7 +590,7 @@ function onCorpusChange(event: Event): void {
             :value="form.repoPath"
             @input="bind('repoPath')($event)"
           ></nldd-text-field>
-          <nldd-form-field-help-text>Standaard {{ DEFAULT_REPO_PATH }}. Laat leeg voor de hoofdmap van de repository.</nldd-form-field-help-text>
+          <nldd-text slot="help-text"><p>Standaard {{ DEFAULT_REPO_PATH }}. Laat leeg voor de hoofdmap van de repository.</p></nldd-text>
         </nldd-form-field>
       </template>
 
@@ -603,7 +603,7 @@ function onCorpusChange(event: Event): void {
             :value="form.name"
             @input="bind('name')($event)"
           ></nldd-text-field>
-          <nldd-form-field-help-text>Korte herkenbare titel, bijv. 'Tariefswijziging 2026'.</nldd-form-field-help-text>
+          <nldd-text slot="help-text"><p>Korte herkenbare titel, bijv. 'Tariefswijziging 2026'.</p></nldd-text>
         </nldd-form-field>
         <nldd-form-field label="Beschrijving" optional>
           <nldd-multi-line-text-field
@@ -612,7 +612,7 @@ function onCorpusChange(event: Event): void {
             :value="form.description"
             @input="bind('description')($event)"
           ></nldd-multi-line-text-field>
-          <nldd-form-field-help-text>Bijvoorbeeld de reden van dit traject of welke wetten of onderwerpen onder dit traject vallen.</nldd-form-field-help-text>
+          <nldd-text slot="help-text"><p>Bijvoorbeeld de reden van dit traject of welke wetten of onderwerpen onder dit traject vallen.</p></nldd-text>
         </nldd-form-field>
       </template>
 

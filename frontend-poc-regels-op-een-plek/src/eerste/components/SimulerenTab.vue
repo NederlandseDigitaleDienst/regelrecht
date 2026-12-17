@@ -236,7 +236,7 @@ const titel = (rij, i) => `${res.value.lagen[i]} lagen (${meter(res.value.hoogte
 
 .cel {
   display: inline-flex; align-items: center; justify-content: center;
-  width: 28px; height: 24px; border-radius: 4px; font-size: 0.72rem; line-height: 1;
+  width: 28px; height: 24px; font-size: 0.72rem; line-height: 1;
   background: color-mix(in srgb, var(--status, transparent) 26%, Canvas);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--status, #999) 55%, transparent);
   color: CanvasText;
@@ -246,7 +246,7 @@ const titel = (rij, i) => `${res.value.lagen[i]} lagen (${meter(res.value.hoogte
 .cel.kantel-voorbeeld { opacity: 1; }
 .cel.kantel, .cel.kantel-voorbeeld { box-shadow: inset 3px 0 0 0 CanvasText, inset 0 0 0 1px color-mix(in srgb, var(--status, #999) 55%, transparent); }
 
-td.vraag, th.vraag { outline: 2px solid #154273; outline-offset: 0; border-radius: 5px; }
+td.vraag, th.vraag { outline: 2px solid #154273; outline-offset: 0; }
 .vraag-voorbeeld { outline: 2px solid #154273; }
 @media (prefers-color-scheme: dark) {
   td.vraag, th.vraag, .vraag-voorbeeld { outline-color: #8fb8de; }

@@ -12,7 +12,7 @@ let app = null;
 let el = null;
 
 /** Mount the field with `waarde`; returns what it emitted, last first. */
-async function mount(waarde, herkomst = '') {
+async function mount(waarde, herkomst = '', extra = {}) {
   el = document.createElement('div');
   document.body.append(el);
   const model = ref(waarde);
@@ -23,6 +23,7 @@ async function mount(waarde, herkomst = '') {
         veld: BESTUUR,
         modelValue: model.value,
         herkomst,
+        ...extra,
         'onUpdate:modelValue': (v) => {
           uit.unshift(v);
           model.value = v;
@@ -89,7 +90,16 @@ describe('a table field', () => {
       ['Lid Een', 'voorzitter', '2026-01-01', '12500'],
       ['Lid Twee', 'penningmeester', '2026-01-15', ''],
     ]);
-    expect(el.querySelector('nldd-form-section').getAttribute('supporting-text')).toBe('voorbeeld_inschrijving#1');
+    expect(el.querySelector('nldd-form-section > nldd-title[slot="header"]').getAttribute('supporting-text')).toBe('voorbeeld_inschrijving#1');
+  });
+
+  it('heads the table one level below the heading the field stands under', async () => {
+    await mount(RIJEN);
+    expect(el.querySelector('nldd-form-section > nldd-title[slot="header"]').getAttribute('heading-level')).toBe('3');
+    app.unmount();
+    el.remove();
+    await mount(RIJEN, '', { headingLevel: 5 });
+    expect(el.querySelector('nldd-form-section > nldd-title[slot="header"]').getAttribute('heading-level')).toBe('5');
   });
 
   it('shows where a prefilled table comes from under it', async () => {

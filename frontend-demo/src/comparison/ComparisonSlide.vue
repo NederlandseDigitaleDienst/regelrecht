@@ -782,7 +782,7 @@ function total(lang: RunnableKey): string {
   /* A QR code needs dark on light to scan; the deck is the other way round. */
   background: var(--ink);
   color: var(--primitives-color-lintblauw-750);
-  border-radius: 0.5rem;
+  border-radius: var(--semantics-images-corner-radius);
 }
 .cmp-invite-text {
   display: flex;

@@ -186,7 +186,7 @@ const TAG = { ok: 'success', nee: 'critical', onbekend: 'warning', af: 'neutral'
 .graaf-zoom { position: absolute; left: 12px; bottom: 12px; z-index: 5; }
 .graaf-legenda {
   position: absolute; right: 12px; bottom: 12px; z-index: 5;
-  display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; border-radius: 8px;
+  display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; border-radius: var(--semantics-surfaces-corner-radius);
   background: color-mix(in srgb, var(--semantics-surfaces-base-background-color, Canvas) 90%, transparent);
   border: 1px solid color-mix(in srgb, var(--primitives-color-neutral-400, #999) 35%, transparent);
 }
@@ -206,7 +206,7 @@ const TAG = { ok: 'success', nee: 'critical', onbekend: 'warning', af: 'neutral'
 .graaf-detail {
   position: absolute; top: 12px; right: 12px; bottom: 12px; z-index: 6;
   width: clamp(320px, 30vw, 480px); overflow-y: auto; overscroll-behavior: contain;
-  border-radius: 10px; border: 1px solid color-mix(in srgb, var(--primitives-color-neutral-400, #999) 40%, transparent);
+  border-radius: var(--semantics-surfaces-corner-radius); border: 1px solid color-mix(in srgb, var(--primitives-color-neutral-400, #999) 40%, transparent);
   background: color-mix(in srgb, var(--semantics-surfaces-base-background-color, Canvas) 94%, transparent);
   backdrop-filter: blur(6px); box-shadow: 0 6px 24px rgb(0 0 0 / 0.14);
 }

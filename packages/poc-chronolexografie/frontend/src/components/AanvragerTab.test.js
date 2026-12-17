@@ -189,7 +189,7 @@ describe('a field the system fills', () => {
     expect(veld.getAttribute('value')).toBe('2026-01-05');
     expect(veld.hasAttribute('readonly')).toBe(true);
     // The article stands in the line under every field (VeldInvoer); nothing says where the value came from.
-    const onder = veld.closest('nldd-form-field').querySelector('nldd-form-field-help-text');
+    const onder = veld.closest('nldd-form-field').querySelector('[slot="help-text"]');
     expect(onder?.textContent.trim()).toBe('Volgens Awb artikel 4:2.');
   });
 });

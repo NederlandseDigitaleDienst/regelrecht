@@ -103,7 +103,7 @@
   height: auto;
   background: #fff;
   padding: var(--primitives-space-8);
-  border-radius: 4px;
+  border-radius: var(--semantics-images-corner-radius);
 }
 
 /* Endnotes (pandoc footnotes) and the citeproc bibliography. */

@@ -177,9 +177,9 @@ defineExpose({ show });
                   @change="onEmailsChange"
                   @input="onEmailsInput"
                 ></nldd-token-field>
-                <nldd-form-field-help-text>
-                  Typ een adres en gebruik een komma om nog een adres in te voeren. Toegang tot '{{ trajectName }}' wordt actief bij de eerste login.
-                </nldd-form-field-help-text>
+                <nldd-text slot="help-text">
+                  <p>Typ een adres en gebruik een komma om nog een adres in te voeren. Toegang tot '{{ trajectName }}' wordt actief bij de eerste login.</p>
+                </nldd-text>
                 <nldd-validation-list>
                   <nldd-validation-item id="invite-email-error">
                     {{ inviteError }}
@@ -192,9 +192,9 @@ defineExpose({ show });
                   <nldd-toggle-button value="contributor" text="Bijdrager" :selected="inviteRole === 'contributor' || undefined"></nldd-toggle-button>
                   <nldd-toggle-button value="owner" text="Beheerder" :selected="inviteRole === 'owner' || undefined"></nldd-toggle-button>
                 </nldd-toggle-button-group>
-                <nldd-form-field-help-text>
-                  Een bijdrager kan regelwerken en scenario's in dit traject bekijken en bewerken. Een beheerder kan daarnaast ook leden en instellingen van dit traject aanpassen.
-                </nldd-form-field-help-text>
+                <nldd-text slot="help-text">
+                  <p>Een bijdrager kan regelwerken en scenario's in dit traject bekijken en bewerken. Een beheerder kan daarnaast ook leden en instellingen van dit traject aanpassen.</p>
+                </nldd-text>
               </nldd-form-field>
 
               <!-- Partial batch (a full success shows the success view above instead). -->

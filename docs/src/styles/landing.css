@@ -23,7 +23,7 @@
   margin: 1rem 0;
 }
 .rr-status-box {
-  border-radius: 8px;
+  border-radius: var(--semantics-surfaces-corner-radius);
   padding: 1.5rem;
   border: 1px solid var(--semantics-dividers-color);
 }
@@ -137,7 +137,7 @@ html {
   --rr-wipe-height: 34rem;
   position: relative;
   border: 1px solid var(--semantics-dividers-color);
-  border-radius: 8px;
+  border-radius: var(--semantics-surfaces-corner-radius);
   overflow: hidden;
   background: var(--semantics-surfaces-base-background-color);
 }

@@ -460,6 +460,11 @@ pub async fn request_enrich(
     tasks::insert_blob(&mut *tx, job.id, BlobKind::Input, &yaml_path, &yaml)
         .await
         .map_err(internal("input-blob opslaan"))?;
+    // The proposal is no change on the branch yet, so the diff does not list
+    // the regelwerk under "In dit traject"; the pick does.
+    crate::traject_laws::record_pick(&mut *tx, traject_id, &law_id, account.id)
+        .await
+        .map_err(internal("record the traject pick"))?;
     if let Some(stelsel) = &stelsel {
         // Beside the law, where the worker looks for it.
         let path = format!("laws/{law_id}/{STELSEL_FILE}");

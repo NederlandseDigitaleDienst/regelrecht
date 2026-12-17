@@ -12,13 +12,13 @@
       <nldd-toolbar size="md" accessible-label="Wetsgeschiedenis">
         <nldd-toolbar-title slot="start" id="titel" text="Concept Wetsgeschiedenis"
           supporting-text=""></nldd-toolbar-title>
-      <nldd-toolbar-item slot="start" label="Voorbehoud">
+      <nldd-toolbar-item slot="start">
         <span class="voorbehoud">
           <nldd-tag size="sm" color="warning" text="Proof of concept"></nldd-tag>
           <span>valideer altijd de toelichting bij de bron</span>
         </span>
       </nldd-toolbar-item>
-        <nldd-toolbar-item slot="start" label="Weergave">
+        <nldd-toolbar-item slot="start">
           <nldd-segmented-control id="modus" type="radio" variant="text" size="md" value="tekst" accessible-label="Weergave">
             <nldd-segmented-control-item value="tekst" text="Tekst"></nldd-segmented-control-item>
             <nldd-segmented-control-item value="verschil" text="Vergelijk"></nldd-segmented-control-item>
@@ -27,10 +27,10 @@
             <nldd-segmented-control-item value="uitleg" text="Uitleg"></nldd-segmented-control-item>
           </nldd-segmented-control>
         </nldd-toolbar-item>
-        <nldd-toolbar-item slot="end" label="Ophalen" id="ophalen-plek" class="verborgen">
+        <nldd-toolbar-item slot="end" id="ophalen-plek" class="verborgen">
           <nldd-button id="ophalen" appearance="secondary" size="md" text="Wet ophalen"></nldd-button>
         </nldd-toolbar-item>
-        <nldd-toolbar-item slot="end" label="Dossier">
+        <nldd-toolbar-item slot="end">
           <select id="dossierkeuze" class="dossierkeuze" aria-label="Kamerdossier"></select>
         </nldd-toolbar-item>
       </nldd-toolbar>

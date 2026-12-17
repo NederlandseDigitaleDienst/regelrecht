@@ -2268,7 +2268,7 @@ async function handleActionSave() {
               <nldd-toolbar size="md" accessible-label="Paneelacties">
                 <!-- Weergave-keuze (alle panes). Hoogste prioriteit zodat
                      deze als laatste naar het overflow-menu verhuist. -->
-                <nldd-toolbar-item slot="start" label="Weergave" :priority="4">
+                <nldd-toolbar-item slot="start" :priority="4">
                   <nldd-button size="md" expandable :text="viewLabel(view)">
                     <nldd-menu slot="popup">
                       <nldd-menu-item
@@ -2348,7 +2348,6 @@ async function handleActionSave() {
                 <nldd-toolbar-item
                   v-if="view === 'text' && selectedArticle && textEditorRefs[idx]"
                   slot="end"
-                  label="Tekststijl"
                   :priority="2"
                 >
                   <nldd-segmented-control
@@ -2387,7 +2386,6 @@ async function handleActionSave() {
                 <nldd-toolbar-item
                   v-if="view === 'text' && selectedArticle && textEditorRefs[idx]"
                   slot="end"
-                  label="Lijst"
                   :priority="1"
                 >
                   <nldd-segmented-control
@@ -2436,7 +2434,6 @@ async function handleActionSave() {
                 <nldd-toolbar-item
                   v-if="view === 'text' && selectedArticle && textEditorRefs[idx]"
                   slot="end"
-                  label="Inspringen"
                   :priority="0"
                 >
                   <!-- Grouped as a button-bar: the bar draws the divider and
@@ -2482,7 +2479,6 @@ async function handleActionSave() {
                 <nldd-toolbar-item
                   v-if="view === 'text' && selectedArticle && textEditorRefs[idx] && canCreateNotes"
                   slot="end"
-                  label="Notitie"
                   :priority="3"
                 >
                   <nldd-icon-button
@@ -2510,7 +2506,6 @@ async function handleActionSave() {
                 <nldd-toolbar-item
                   v-if="view === 'notes' && selectedArticle && notesForArticle.length > 0"
                   slot="end"
-                  label="Notities downloaden"
                   :priority="3"
                 >
                   <nldd-icon-button
@@ -2537,7 +2532,6 @@ async function handleActionSave() {
                 <nldd-toolbar-item
                   v-if="view === 'machine' && showScenarioStatus"
                   slot="end"
-                  label="Scenario's"
                   :priority="3"
                   data-testid="scenario-status-toolbar"
                 >
@@ -2560,7 +2554,7 @@ async function handleActionSave() {
                   ></nldd-menu-item>
                 </nldd-toolbar-item>
                 <!-- YAML parse-status (Machine-readable pane). -->
-                <nldd-toolbar-item v-if="view === 'yaml' && parseError" slot="end" label="YAML">
+                <nldd-toolbar-item v-if="view === 'yaml' && parseError" slot="end">
                   <nldd-badge color="critical" text="YAML parse error"></nldd-badge>
                   <nldd-menu-item
                     slot="overflow"
