@@ -35,7 +35,7 @@ jobs:
           fetch-depth: 1
 
       - name: Cleanup stale ZAD deployments and GitHub environments
-        uses: RijksICTGilde/zad-actions/scheduled-cleanup@0b604742a137d43f6fe8fceb06bdffeb0a1665db  # v4.4.1
+        uses: RijksICTGilde/zad-actions/scheduled-cleanup@fca76d85e8b8ba6033f5f1c3a680e99b5ace6a83  # v4.5.0
         with:
           api-key: ${{ secrets.RIG_API_KEY }}
           project-id: ${{ env.ZAD_PROJECT }}
@@ -60,7 +60,7 @@ jobs:
         run: script/prune-orphaned-deployments.sh
 
       - name: Setup Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v6
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v6
         with:
           node-version: '24'
 
