@@ -49,7 +49,6 @@ const GRAM = `{
   "fields": { "bsn_aanvrager": "999990020", "kaart_als_bestuurder": true, … },
   "outputs": {
     "gehandicaptenparkeerkaart_verstrekt": true,
-    "kaart_geldig_tot": "2031-10-19",
     …
   }
 }`;
@@ -75,8 +74,12 @@ projection:
       actions:
         - output: verstrekt
           value: $record.gehandicaptenparkeerkaart_verstrekt
+    - record: beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#5#kaart_uitgereikt
+      # …
+      actions:
+        # …
         - output: kaart_geldig_tot
-          value: $record.kaart_geldig_tot
+          value: $einde_geldigheidsduur
     # …`;
 
 const EFFECT = `# Algemene wet bestuursrecht, artikel 7:11
@@ -176,7 +179,7 @@ export const slides = [
       'Dat gebeurt altijd in de cel waar die feiten staan.',
       'Hoe een cel reduceert, bepaalt de cel zelf.',
       'RegelRecht biedt één manier: een reductie als regelwerk met een benoemd antwoord.',
-      'In het fragment houdt de cel per besluit bij of het een kaart verstrekt en tot wanneer. Een ander artikel van dezelfde reductie leest die besluiten van de aanvrager, en het beleid van de gemeente zegt welke kaart op een dag geldig is.',
+      'In het fragment houdt de cel per besluit bij of het een kaart verstrekt, en vanaf de uitreiking tot wanneer zij geldt. Een ander artikel van dezelfde reductie leest die besluiten van de aanvrager, en het beleid van de gemeente zegt welke kaart op een dag geldig is.',
     ],
     figure: {
       code: STAP,

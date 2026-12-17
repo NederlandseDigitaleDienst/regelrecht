@@ -222,13 +222,13 @@ An article that yields more than one thing writes `produces` as a list, one item
 
 #### Derived data
 
-Not every output of a deciding article is part of what it decides. The decision lists those under `derived` (schema v0.8.4). For example, a parking card for the disabled:
+Not every output of a deciding article is part of what it decides. The decision lists those under `derived` (schema v0.8.4). For example, a parking permit for a company, in a fictional municipal ordinance:
 
 ```yaml
 produces:
   - type: BESCHIKKING
-    outputs: [gehandicaptenparkeerkaart_verstrekt]   # what the college decides
-    derived: [kaart_geldig_tot]                      # what follows from it (BABW art. 51 lid 1)
+    outputs: [bedrijfsparkeervergunning_verleend]       # what the college decides
+    derived: [vergunning_geldig_tot, dag_van_verlening] # what follows from it (art. 3)
 ```
 
 | | `outputs` | `derived` |
@@ -237,7 +237,7 @@ produces:
 | Recorded with the decision | yes | yes |
 | Part of the decision value (`$x.outputs`) | yes | no |
 
-The difference matters when a decision is compared with another, as on objection (Awb 7:11). The validity of the card runs from the day of issue. If the college takes the decision anew on another day, the end date differs, although the college decides the same thing. Only the outputs count.
+The difference matters when a decision is compared with another, as on objection (Awb 7:11). The validity of the permit runs from the day it is granted. If the college takes the decision anew on another day, the end date differs, although the college decides the same thing. Only the outputs count.
 
 Every output of an article belongs to at most one item, under `outputs` or `derived`. A submission without `outputs` yields none; a decision without `outputs` yields every output no other item lists. An output that belongs to no item is not part of the decision; another article reads it through `source.regulation` ([RFC-045](/rfcs/rfc-045)).
 

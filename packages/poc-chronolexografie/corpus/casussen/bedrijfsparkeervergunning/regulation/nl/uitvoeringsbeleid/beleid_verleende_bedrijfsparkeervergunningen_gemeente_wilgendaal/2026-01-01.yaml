@@ -359,7 +359,7 @@ articles:
               cases:
                 - when: {operation: EQUALS, subject: $nieuw_besluit, value: null}
                   then: $al_besluit_datum
-              default: $nieuw_besluit.fields.besluit_datum
+              default: $nieuw_besluit.outputs.dag_van_verlening
           - output: vergunning_geldig_tot_na_bezwaar
             value:
               operation: IF

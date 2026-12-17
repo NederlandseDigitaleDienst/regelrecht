@@ -141,6 +141,7 @@ articles:
               - bedrijfsparkeervergunning_verleend
             derived:
               - vergunning_geldig_tot
+              - dag_van_verlening
         parameters:
           # De inhoud van de aanvraag (produces hierboven). Eigen keuze: het
           # bedrijf noemt zich met het nummer dat de Kamer van Koophandel het
@@ -153,12 +154,6 @@ articles:
           - name: kenteken
             type: string
             description: Het kenteken van het motorvoertuig waarvoor de vergunning wordt gevraagd.
-          # De dag waarop het college het besluit (Awb 1:3) neemt. Eigen
-          # keuze: de vergunning wordt verleend op die dag, en vanaf die dag
-          # loopt haar geldigheidsduur (artikel 3).
-          - name: besluit_datum
-            type: date
-            description: De dag waarop het college op de aanvraag besluit.
           # De dag van ontvangst (Awb 4:13, eerste lid): de cel vult haar met
           # de dag waarop zij de aanvraag vastlegde. Lid 5 leest op die dag
           # hoe de aanvraag is ingediend, zodat wat later gebeurt, zoals een
@@ -173,11 +168,19 @@ articles:
               regulation: parkeerverordening_gemeente_wilgendaal
               output: einde_geldigheidsduur
               parameters:
-                datum_verlening: $besluit_datum
+                datum_verlening: $referencedate
         output:
           - name: bedrijfsparkeervergunning_verleend
             type: boolean
             description: Of het college het bedrijf een bedrijfsparkeervergunning verleent.
+          # Eigen keuze: de vergunning wordt verleend op de dag van het besluit
+          # (Awb 1:3), de dag waarop de cel het vastlegt ($referencedate), en
+          # vanaf die dag loopt haar geldigheidsduur (artikel 3). Het besluit
+          # houdt die dag bij zich, afgeleid, zodat wie later telt welke
+          # vergunningen op een dag gelden, weet sinds wanneer.
+          - name: dag_van_verlening
+            type: date
+            description: De dag waarop het college de vergunning verleent.
           - name: vergunning_geldig_tot
             type: date
             nullable: true
@@ -204,6 +207,8 @@ articles:
                     - operation: NOT
                       value: $maximum_bedrijfsparkeervergunningen_bereikt
                     - $weigeringsgrond_buiten_toepassing_gelaten
+          - output: dag_van_verlening
+            value: $referencedate
           - output: vergunning_geldig_tot
             value:
               operation: IF

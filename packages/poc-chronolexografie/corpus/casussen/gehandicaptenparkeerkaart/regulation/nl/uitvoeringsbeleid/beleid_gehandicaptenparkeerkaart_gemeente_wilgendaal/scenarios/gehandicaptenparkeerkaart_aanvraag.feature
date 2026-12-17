@@ -21,10 +21,8 @@ Feature: De aanvraag om een gehandicaptenparkeerkaart, met de Awb erop
       | dagtekening           | 2026-10-12                |
       | gevraagde_beschikking | gehandicaptenparkeerkaart |
       | datum_ontvangst       | 2026-10-13                |
-      | besluit_datum         | 2026-10-13                |
     Given the following findings:
       | aanvrager_heeft_geldige_gehandicaptenparkeerkaart_volgens_college | false |
-      | geneeskundig_onderzoek_heeft_plaatsgehad_volgens_college          | true  |
       | langdurige_loopbeperking_volgens_college                        | true  |
       | continu_afhankelijk_van_hulp_bestuurder_volgens_college         | false |
       | permanent_rolstoelgebonden_volgens_college                      | false |
@@ -47,10 +45,8 @@ Feature: De aanvraag om een gehandicaptenparkeerkaart, met de Awb erop
       | dagtekening           | 2026-10-12                |
       | gevraagde_beschikking | gehandicaptenparkeerkaart |
       | datum_ontvangst       | 2026-10-13                |
-      | besluit_datum         | 2026-10-13                |
     Given the following findings:
       | aanvrager_heeft_geldige_gehandicaptenparkeerkaart_volgens_college | false |
-      | geneeskundig_onderzoek_heeft_plaatsgehad_volgens_college          | true  |
       | langdurige_loopbeperking_volgens_college                        | true  |
       | continu_afhankelijk_van_hulp_bestuurder_volgens_college         | false |
       | permanent_rolstoelgebonden_volgens_college                      | false |

@@ -24,13 +24,13 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use regelrecht_cel::Gram;
+use regelrecht_cel::{EXECUTOGRAM, Gram};
 use serde_json::Value;
 
 /// The ids `gram` links to, in the order an upward walk prefers them: what
 /// it received from another cell, what it refers to, what it was taken
-/// after, what `onder` hangs it under, and for an executogram the text
-/// values of its fields.
+/// after, what `onder` hangs it under, and for an executogram or another
+/// fact the text values of its fields.
 /// Which of them name a record, the caller checks.
 fn links<'a>(gram: &'a Gram, onder: &'a BTreeMap<String, String>) -> impl Iterator<Item = &'a str> {
     gram.received
@@ -43,7 +43,7 @@ fn links<'a>(gram: &'a Gram, onder: &'a BTreeMap<String, String>) -> impl Iterat
         .chain(
             gram.fields
                 .values()
-                .filter(|_| gram.is_fact())
+                .filter(|_| gram.kind == EXECUTOGRAM || gram.is_fact())
                 .filter_map(Value::as_str),
         )
         .filter(move |id| *id != gram.id)

@@ -87,7 +87,7 @@ articles:
               - output: verleend
                 value: $record.bedrijfsparkeervergunning_verleend
               - output: besluit_datum
-                value: $record.besluit_datum
+                value: $record.dag_van_verlening
               - output: vergunning_geldig_tot
                 value: $record.vergunning_geldig_tot
               - output: besluit_dat_verleent
@@ -240,7 +240,7 @@ articles:
       Geen regelgeving. Het systeem van het college van de gemeente Wilgendaal
       telt door middel van een chronolexografische reductie op zijn eigen
       kroniek hoeveel bedrijfsparkeervergunningen het het bedrijf verleende
-      die op de dag van het besluit nog geldig zijn: verleend in een besluit
+      die op de peildatum nog geldig zijn: verleend in een besluit
       op een aanvraag (artikel 2 van de fictieve parkeerverordening), niet
       verlopen, niet herroepen, niet door de bestuursrechter vernietigd (Awb
       7:11 en 8:72), en op die dag niet geschorst door de
@@ -252,9 +252,9 @@ articles:
           - name: kvk_nummer
             type: string
             description: Het nummer dat de Kamer van Koophandel het bedrijf toekende.
-          - name: besluit_datum
+          - name: peildatum
             type: date
-            description: De dag waarop het college op de aanvraag besluit.
+            description: De dag waarop de vergunningen geldig moeten zijn.
         input:
           - name: vergunningen
             type: array
@@ -274,13 +274,13 @@ articles:
               parameters:
                 vergunningen: $vergunningen
                 schorsingen: $schorsingen
-                peildatum: $besluit_datum
+                peildatum: $peildatum
         output:
           - name: aantal_geldige_bedrijfsparkeervergunningen
             type: number
             description: >-
               Hoeveel vergunningen het college het bedrijf verleende die op de
-              dag van het besluit nog geldig zijn.
+              peildatum nog geldig zijn.
         actions:
           - output: aantal_geldige_bedrijfsparkeervergunningen
             value: $aantal

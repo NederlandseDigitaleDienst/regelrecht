@@ -43,7 +43,7 @@ use regelrecht_engine::{
     Authority, DecisionTerm, LawExecutionService, ParameterType, ProcedureDefinition,
     ProcedureStage,
 };
-use regelrecht_law_model::LEGACY_SUBMISSION_KINDS;
+use regelrecht_law_model::{Article, LEGACY_SUBMISSION_KINDS};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::collections::HashMap;
@@ -360,6 +360,11 @@ fn derive_shape(
             let declared_by = format!("{}#{}", part.law_id, part.article_number);
             let found = article_on(service, &part.law_id, &part.article_number, day)
                 .ok_or_else(|| setup(format!("{declared_by} has no version in force on {day}")))?;
+            let of_an_act = if part.hook_point.is_some() {
+                act_fields(service, &declared_by, found, day)?
+            } else {
+                Vec::new()
+            };
             for p in found
                 .get_execution_spec()
                 .and_then(|e| e.parameters.as_ref())
@@ -377,7 +382,6 @@ fn derive_shape(
                 {
                     continue;
                 }
-                add_field(&mut fields, Field::of(p, declared_by.clone()), &reference)?;
                 let source = if application.as_ref().is_some_and(|(_, a)| {
                     a.field(&p.name).is_some()
                         || a.given.contains(&p.name)
@@ -388,6 +392,13 @@ fn derive_shape(
                 } else {
                     Source::Supplied
                 };
+                // What a hook leaves to a required fact of a declared kind,
+                // whoever records that act supplies (RFC-062); the deciding
+                // authority is not asked it.
+                if source == Source::Supplied && of_an_act.contains(&p.name.as_str()) {
+                    continue;
+                }
+                add_field(&mut fields, Field::of(p, declared_by.clone()), &reference)?;
                 sources.entry(p.name.clone()).or_insert(source);
             }
         }
@@ -472,6 +483,34 @@ fn derive_shape(
         outputs: outputs.iter().map(|o| (*o).to_string()).collect(),
         terms,
     })
+}
+
+/// The parameters `article` (`declared_by`) names on a fact it requires
+/// that is an act of a declared kind ([`shape::fact_act`]): whoever records
+/// that act supplies them.
+///
+/// # Errors
+///
+/// Refused as [`shape::fact_act`] is.
+fn act_fields<'a>(
+    service: &LawExecutionService,
+    declared_by: &str,
+    article: &'a Article,
+    day: NaiveDate,
+) -> Result<Vec<&'a str>> {
+    let mut names = Vec::new();
+    for required in article.get_requires() {
+        let Some(fact) = &required.fact else {
+            continue;
+        };
+        if required.kind.is_none()
+            || shape::fact_act(service, &format!("{declared_by}#{fact}"), day)?.is_none()
+        {
+            continue;
+        }
+        names.extend(required.parameters.iter().flatten().map(String::as_str));
+    }
+    Ok(names)
 }
 
 /// Whether `article` is a hook that reads the record it fires on: the engine

@@ -32,7 +32,7 @@ templates:
         nldd: nldd-box
         kop: Ons besluit
         tekst:
-          'true': Wij verstrekken u een gehandicaptenparkeerkaart. De kaart is geldig tot en met {kaart_geldig_tot}.
+          'true': Wij verstrekken u een gehandicaptenparkeerkaart. Hoe lang de kaart geldig is, rekenen wij vanaf de dag waarop wij haar aan u uitreiken.
           'false': Wij wijzen uw aanvraag om een gehandicaptenparkeerkaart af.
       - {uit: keten, nldd: nldd-rich-text, kop: Waarom wij zo besluiten}
       - {toont: wettelijk_voorschrift, nldd: nldd-list, kop: Grondslag}

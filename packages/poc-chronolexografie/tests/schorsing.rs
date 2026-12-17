@@ -334,15 +334,15 @@ fn geldig(service: &LawExecutionService, grams: &[Gram], kenteken: &str, peildat
 }
 
 /// How many permits of the company are valid on `peildatum`. The reduction
-/// counts on the day of the decision that asks it (`besluit_datum`); here
-/// that day is the day asked about.
+/// counts on the day the deciding article asks it for; here that day is the
+/// day asked about.
 fn aantal(service: &LawExecutionService, grams: &[Gram], peildatum: &str) -> EngineValue {
     antwoord(
         service,
         REDUCTIE,
         "aantal_geldige_bedrijfsparkeervergunningen",
         grams,
-        &[("kvk_nummer", s(BAKKERIJ)), ("besluit_datum", s(peildatum))],
+        &[("kvk_nummer", s(BAKKERIJ)), ("peildatum", s(peildatum))],
     )
 }
 

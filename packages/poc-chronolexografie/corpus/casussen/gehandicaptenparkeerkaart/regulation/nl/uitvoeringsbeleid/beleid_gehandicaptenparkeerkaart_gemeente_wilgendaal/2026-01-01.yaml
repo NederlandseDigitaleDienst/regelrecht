@@ -70,9 +70,6 @@ articles:
           - name: bsn_aanvrager
             type: string
             description: Burgerservicenummer van de gehandicapte die de kaart aanvraagt.
-          - name: besluit_datum
-            type: date
-            description: De dag waarop het college op de aanvraag besluit.
         output:
           - name: bevoegdheid_tot_verstrekken_gebruikt
             type: boolean
@@ -113,9 +110,6 @@ articles:
           - name: bsn_aanvrager
             type: string
             description: Burgerservicenummer van de gehandicapte die de kaart aanvraagt.
-          - name: besluit_datum
-            type: date
-            description: De dag waarop het college op de aanvraag besluit.
         input:
           - name: antwoord_geldige_kaart
             type: boolean
@@ -124,7 +118,7 @@ articles:
               reduction: aanvrager_heeft_geldige_gehandicaptenparkeerkaart
               parameters:
                 bsn_aanvrager: $bsn_aanvrager
-                besluit_datum: $besluit_datum
+                peildatum: $referencedate
         output:
           - name: aanvrager_heeft_geldige_gehandicaptenparkeerkaart
             type: boolean
@@ -578,8 +572,9 @@ articles:
           article: '49'
           open_term: ernstige_beperkingen_andere_dan_loopbeperkingen
       execution:
-        # Uit artikel 49: wie aanvraagt, de dagtekening en de dag van het
-        # besluit, waarmee artikel 5 het advies kiest.
+        # Uit artikel 49: wie aanvraagt en de dagtekening. Met de dag van het
+        # besluit, de dag waarop de cel het vastlegt ($referencedate), kiest
+        # artikel 5 het advies.
         parameters:
           - name: bsn_aanvrager
             type: string
@@ -588,9 +583,6 @@ articles:
             type: date
             nullable: true
             description: De dagtekening van de aanvraag.
-          - name: besluit_datum
-            type: date
-            description: De dag waarop het college op de aanvraag besluit.
         input:
           - name: advies_langdurige_loopbeperking
             type: boolean
@@ -601,7 +593,7 @@ articles:
               parameters:
                 bsn_aanvrager: $bsn_aanvrager
                 dagtekening_aanvraag: $dagtekening
-                datum_afgifte: $besluit_datum
+                datum_afgifte: $referencedate
           - name: advies_continu_afhankelijk_van_hulp_bestuurder
             type: boolean
             nullable: true
@@ -611,7 +603,7 @@ articles:
               parameters:
                 bsn_aanvrager: $bsn_aanvrager
                 dagtekening_aanvraag: $dagtekening
-                datum_afgifte: $besluit_datum
+                datum_afgifte: $referencedate
           - name: advies_permanent_rolstoelgebonden
             type: boolean
             nullable: true
@@ -621,7 +613,7 @@ articles:
               parameters:
                 bsn_aanvrager: $bsn_aanvrager
                 dagtekening_aanvraag: $dagtekening
-                datum_afgifte: $besluit_datum
+                datum_afgifte: $referencedate
           - name: advies_ernstige_beperkingen_andere_dan_loopbeperkingen
             type: boolean
             nullable: true
@@ -631,7 +623,7 @@ articles:
               parameters:
                 bsn_aanvrager: $bsn_aanvrager
                 dagtekening_aanvraag: $dagtekening
-                datum_afgifte: $besluit_datum
+                datum_afgifte: $referencedate
           # Lid 3: artikel 1 van de regeling, met de oordelen uit het advies.
           # Zonder advies vraagt de engine de regeling niet (een parameter is
           # dan afwezig), en is er geen uitkomst.

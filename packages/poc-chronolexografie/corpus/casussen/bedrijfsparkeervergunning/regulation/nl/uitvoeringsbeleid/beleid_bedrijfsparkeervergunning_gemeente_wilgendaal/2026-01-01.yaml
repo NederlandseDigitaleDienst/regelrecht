@@ -54,9 +54,6 @@ articles:
           - name: kvk_nummer
             type: string
             description: Het nummer dat de Kamer van Koophandel het bedrijf toekende.
-          - name: besluit_datum
-            type: date
-            description: De dag waarop het college op de aanvraag besluit.
         input:
           - name: antwoord_postcode
             type: string
@@ -65,7 +62,7 @@ articles:
               reduction: postcode_vestiging
               parameters:
                 kvk_nummer: $kvk_nummer
-                peildatum: $besluit_datum
+                peildatum: $referencedate
           - name: antwoord_aantal_werkzame_personen
             type: number
             nullable: true
@@ -73,7 +70,7 @@ articles:
               reduction: aantal_werkzame_personen
               parameters:
                 kvk_nummer: $kvk_nummer
-                peildatum: $besluit_datum
+                peildatum: $referencedate
         output:
           - name: postcode_vestiging_volgens_handelsregister
             type: string
@@ -117,9 +114,6 @@ articles:
           - name: kvk_nummer
             type: string
             description: Het nummer dat de Kamer van Koophandel het bedrijf toekende.
-          - name: besluit_datum
-            type: date
-            description: De dag waarop het college op de aanvraag besluit.
         input:
           - name: antwoord_aantal_geldig
             type: number
@@ -128,7 +122,7 @@ articles:
               reduction: aantal_geldige_bedrijfsparkeervergunningen
               parameters:
                 kvk_nummer: $kvk_nummer
-                besluit_datum: $besluit_datum
+                peildatum: $referencedate
         output:
           - name: aantal_geldige_bedrijfsparkeervergunningen
             type: number

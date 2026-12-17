@@ -60,6 +60,21 @@ fn voorbeeld_bsn(casus: &Value) -> &str {
         .unwrap()
 }
 
+/// The college hands out the card the decision `besluit` granted, on
+/// `datum`, with the judgments of art. 2 lid 2 of the Regeling all false.
+/// An act of the kind AFGIFTE (BABW art. 51, RFC-062).
+fn uitreiken(spel: &mut Spel, besluit: &str, datum: &str) -> Value {
+    let oordelen = map(&json!({
+        "geneeskundig_onderzoek_achterwege_gelaten": false,
+        "bekend_dat_aanvrager_nog_steeds_voldoet": false,
+        "keurende_instantie_oordeelt_dat_aanvrager_nog_steeds_voldoet": false,
+    }));
+    let recording = Recording::of(HANDED_OUT, &oordelen)
+        .by(Some("gemeente_wilgendaal"))
+        .referring_to(Some(besluit));
+    spel.record(recording, dag(datum)).unwrap()
+}
+
 #[test]
 fn the_forms_come_from_the_chosen_case() {
     let mut spel = spel_met("vakantieverlof");
@@ -377,6 +392,11 @@ fn parkeerkaart_a_second_card_next_to_a_valid_one() {
         let besluit = spel
             .besluiten(gram["id"].as_str().unwrap(), &bevindingen, dag(datum))
             .unwrap();
+        // The first card is handed out the day it is granted; from then on
+        // it is valid (BABW art. 51).
+        if besluiten.is_empty() {
+            uitreiken(&mut spel, besluit["besluit"]["id"].as_str().unwrap(), datum);
+        }
         besluiten.push(besluit);
     }
     assert_eq!(besluiten[0]["besluit"]["outputs"][&uitkomst], json!(true));
@@ -427,21 +447,34 @@ fn the_preview_answers_a_refusal_as_a_state_and_records_nothing() {
     assert!(voorlopig["voorlopig"]["waarom"]["keten"].is_array());
     assert_eq!(voorlopig["stil"], json!([]));
 
-    // A finding of the wrong type: the cell refuses it.
+    // A finding of the wrong type: the cell refuses it. Without an advice
+    // the policy asks the college the criteria (art. 6 lid 2), so an
+    // applicant the GGD did not examine is asked one.
+    let mut zonder_advies = map(common::voorbeeld(&casus, "aanvraag"));
+    zonder_advies.insert("bsn_aanvrager".into(), json!("999990032"));
+    let zonder_advies = spel.aanvragen(&zonder_advies, datum).unwrap();
     let geweigerd = spel
         .voorvertoning_besluit(
-            op,
-            &map(&json!({ "geneeskundig_onderzoek_achterwege_gelaten": "ja" })),
+            zonder_advies["id"].as_str().unwrap(),
+            &map(&json!({
+                "langdurige_loopbeperking_volgens_college": "ja",
+                "continu_afhankelijk_van_hulp_bestuurder_volgens_college": false,
+                "permanent_rolstoelgebonden_volgens_college": false,
+                "ernstige_beperkingen_andere_dan_loopbeperkingen_volgens_college": false,
+            })),
             datum,
         )
         .unwrap();
-    assert!(geweigerd["geweigerd"].as_str().unwrap().contains("refused"));
+    assert!(
+        geweigerd["geweigerd"].as_str().unwrap().contains("refused"),
+        "{geweigerd}"
+    );
     assert!(geweigerd.get("voorlopig").is_none());
 
     let kroniek = spel.kroniek().unwrap();
-    // The application; the advice is in the GGD's own chronicle, and in no
+    // The applications; the advice is in the GGD's own chronicle, and in no
     // other.
-    assert_eq!(soorten(&kroniek), ["AANVRAAG"]);
+    assert_eq!(soorten(&kroniek), ["AANVRAAG", "AANVRAAG"]);
     let ggd = &kroniek["andere"][0];
     assert_eq!(ggd["cel"], json!("ggd_wilgendaal"));
     assert_eq!(ggd["grammen"][0]["kind"], json!("EXECUTOGRAM"));
@@ -512,12 +545,14 @@ fn the_ggd_records_an_examination_and_the_card_follows() {
 }
 
 #[test]
-fn parkeerkaart_a_card_granted_on_objection_counts_at_the_next_application() {
-    // The scenario "Een kaart na bezwaar telt bij de volgende aanvraag", as
-    // the app plays it. The refusal is revoked on objection and a card takes
-    // its place (Awb 7:11). At the second application the municipality's
-    // reduction plays that card, while the revoked refusal does not count:
-    // the effect of Awb 7:11 says so.
+fn parkeerkaart_a_card_granted_on_objection_is_not_ordered_and_does_not_count() {
+    // The refusal is revoked on objection and a grant takes its place (Awb
+    // 7:11). The hook of article 5 of the policy on issued cards fires on a
+    // decision under BABW article 49 only, so the new decision orders no
+    // card and nothing hands one out. Without an issue there is no valid
+    // card, and a second application is granted. Whether the policy needs a
+    // second hook is an open question of RFC-062 ("The issue after a
+    // decision on objection").
     const BSN: &str = "999990068";
     let mut spel = spel_met("gehandicaptenparkeerkaart");
     let casus = spel.casus().unwrap();
@@ -527,6 +562,8 @@ fn parkeerkaart_a_card_granted_on_objection_counts_at_the_next_application() {
     let bevindingen = map(common::voorbeeld(&casus, "bevindingen"));
 
     let eerste = spel.aanvragen(&aanvraag, dag("2026-10-13")).unwrap();
+    // The advice finds no criterion, so the card is refused.
+    advies(&mut spel, BSN, "2026-10-16", false);
     let geweigerd = spel
         .besluiten(
             eerste["id"].as_str().unwrap(),
@@ -557,7 +594,7 @@ fn parkeerkaart_a_card_granted_on_objection_counts_at_the_next_application() {
         gegrond["beslissing"]["outputs"]["bestreden_besluit_herroepen"],
         json!(true)
     );
-    let beslissing = gegrond["beslissing"]["id"].as_str().unwrap().to_string();
+    assert!(records_fact(&mut spel, ORDERED).is_none());
 
     let tweede = spel.aanvragen(&aanvraag, dag("2027-03-01")).unwrap();
     let besluit = spel
@@ -567,35 +604,7 @@ fn parkeerkaart_a_card_granted_on_objection_counts_at_the_next_application() {
             dag("2027-03-01"),
         )
         .unwrap();
-    assert_eq!(besluit["besluit"]["outputs"][&uitkomst], json!(false));
-    let antwoord = besluit["waarom"]["antwoorden"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|a| a["begrip"] == json!("aanvrager_heeft_geldige_gehandicaptenparkeerkaart"))
-        .unwrap();
-    assert_eq!(antwoord["waarde"], json!(true));
-
-    // The reduction explains itself in its trace. The decision on the
-    // objection revokes the refusal (Awb 7:11 lid 2, as an effect), so the
-    // refusal does not count. The decision it put in its place is part of
-    // it, and its step gives the card the cell counted, in the aggregate of
-    // the refusal.
-    let refusal = geweigerd["besluit"]["id"].as_str().unwrap();
-    let id = besluit["besluit"]["id"].as_str().unwrap();
-    let hoe = spel
-        .hoe_beantwoord(id, "aanvrager_heeft_geldige_gehandicaptenparkeerkaart")
-        .unwrap();
-    let spoor = hoe["antwoorden"][0]["spoor"].as_str().unwrap();
-    assert!(spoor.contains(&format!("{refusal}: revoked by")), "{spoor}");
-    assert!(
-        spoor.contains(&format!("the aggregate of {refusal}")),
-        "{spoor}"
-    );
-    assert!(
-        spoor.contains(&format!("{beslissing}: beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#4: kaart_geldig_tot: null -> ")),
-        "{spoor}"
-    );
+    assert_eq!(besluit["besluit"]["outputs"][&uitkomst], json!(true));
 }
 
 #[test]
