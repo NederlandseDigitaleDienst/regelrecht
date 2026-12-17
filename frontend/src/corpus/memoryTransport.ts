@@ -6,7 +6,7 @@ import type { CorpusLaw, LawListPage, LawListQuery, LawOutput, TrajectRef } from
  * What one corpus (the global one or a traject's) holds in a test.
  *
  * The adapter does not compute what the backend computes: outputs,
- * implementors and changed laws are given, never derived from the YAML.
+ * implementors, changed and picked laws are given, never derived from the YAML.
  */
 export interface MemoryCorpus {
   /** Rulework id -> its versions' YAML, newest first; a string is one version. */
@@ -18,6 +18,7 @@ export interface MemoryCorpus {
   /** The law list entries; defaults to one bare entry per id in `laws`. */
   list?: CorpusLaw[];
   changedLaws?: string[];
+  pickedLaws?: string[];
   /** Make a read fail with this HTTP status, keyed like `calls` (`'law wet_x'`, `'list'`). */
   failures?: Record<string, number>;
 }
@@ -103,6 +104,10 @@ export function createMemoryTransport(corpora: Record<string, MemoryCorpus> = {}
 
     async changedLaws(trajectRef) {
       return enter(trajectRef, 'changedLaws').changedLaws ?? [];
+    },
+
+    async pickedLaws(trajectRef) {
+      return enter(trajectRef, 'pickedLaws').pickedLaws ?? [];
     },
   };
   return transport;

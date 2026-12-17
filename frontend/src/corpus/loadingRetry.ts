@@ -96,6 +96,7 @@ export function withLoadingRetry(transport: CorpusTransport): {
       // Only exist inside a traject.
       implementors: (scope, id) => transport.implementors(scope, id),
       changedLaws: (scope) => transport.changedLaws(scope),
+      pickedLaws: (scope) => transport.pickedLaws(scope),
     },
   };
 }

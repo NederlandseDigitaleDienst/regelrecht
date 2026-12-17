@@ -460,8 +460,8 @@ async function headerAddWerkdoc(kind: 'new' | 'upload') {
   if (kind === 'new') onDocNew();
   else onDocUpload();
 }
-// Na een geslaagde promote (via de AddLawSheet): index verversen (de wet staat
-// nu in de traject-repo) en de wet openen.
+// Na een geslaagde toevoeging (via de AddLawSheet): index verversen (de wet
+// staat nu onder "In dit traject") en de wet openen.
 async function onLawPromoted(lawId: string) {
   await loadIndex();
   selectLaw(lawId);
@@ -473,37 +473,55 @@ async function onLawPromoted(lawId: string) {
 const {
   promoteState,
   promoteError,
-  promote: promoteLaw,
+  addToTraject,
+  removeFromTraject,
   clearPromoteError,
 } = useLawPromote(activeTrajectRef);
-// Offered when the open rulework comes from a source the traject only reads
-// along with: priority 0 is the traject's own repository (see `lawEntry`).
-// Until the entry is known the button stays away, rather than offer something
-// the backend may refuse. After adding, the entry is fetched again and says 0.
+// Offered for any rulework not yet under "In dit traject". Until the entry and
+// the picked list are known both buttons stay away: the entry's
+// `source_priority` decides between only listing it (0, the traject's own
+// repository) and copying it first.
 const canAddOpenLawToTraject = computed(() => {
-  const priority = lawEntry.value?.source_priority;
-  return !!activeTrajectRef.value && !!selectedLawId.value && priority != null && priority !== 0;
+  const lawId = selectedLawId.value;
+  return !!activeTrajectRef.value && !!lawId && lawEntry.value?.source_priority != null
+    && !!pickedLawIds.value && !trajectLawIds.value.has(lawId);
 });
-const addingOpenLawToTraject = computed(
+// Not offered for a rulework with changes, which the diff keeps in the section,
+// nor while the diff is unknown.
+const canRemoveOpenLawFromTraject = computed(() => {
+  const lawId = selectedLawId.value;
+  return !!activeTrajectRef.value && !!lawId && !!pickedLawIds.value?.has(lawId)
+    && !!changedLawIds.value && !changedLawIds.value.has(lawId);
+});
+const openLawBusyInTraject = computed(
   () => !!selectedLawId.value && promoteState.value[selectedLawId.value] === 'busy',
 );
 async function addOpenLawToTraject() {
   const lawId = selectedLawId.value;
   const trajectRef = activeTrajectRef.value;
-  if (!lawId || !trajectRef) return;
-  const outcome = await promoteLaw(lawId);
+  const entry = lawEntry.value;
+  if (!lawId || !trajectRef || !entry) return;
+  const outcome = await addToTraject({ law_id: lawId, source_priority: entry.source_priority });
   // The reader may have moved to another rulework or traject meanwhile; what
   // follows is about the one this started on.
   const stillHere = selectedLawId.value === lawId && activeTrajectRef.value === trajectRef;
   if (outcome === 'error' && !stillHere) clearPromoteError();
-  // 'conflict': the backend says it is in the traject already.
-  if (outcome !== 'done' && outcome !== 'conflict') return;
-  if (activeTrajectRef.value !== trajectRef) return;
+  if (outcome !== 'done' || activeTrajectRef.value !== trajectRef) return;
+  const copied = entry.source_priority !== 0;
   await loadIndex();
-  if (selectedLawId.value !== lawId || activeTrajectRef.value !== trajectRef) return;
+  if (!copied || selectedLawId.value !== lawId || activeTrajectRef.value !== trajectRef) return;
   // The traject now holds its own copy: show that one, and where it lives.
   refreshLawEntry();
   loadLaw(lawId);
+}
+async function removeOpenLawFromTraject() {
+  const lawId = selectedLawId.value;
+  const trajectRef = activeTrajectRef.value;
+  if (!lawId || !trajectRef) return;
+  const outcome = await removeFromTraject(lawId);
+  const stillHere = selectedLawId.value === lawId && activeTrajectRef.value === trajectRef;
+  if (outcome === 'error' && !stillHere) clearPromoteError();
+  if (outcome === 'done' && activeTrajectRef.value === trajectRef) await loadIndex();
 }
 // Een gestarte traject-harvest is async: bevestig met dezelfde banner-vorm
 // als de document-upload dat de voortgang in het Taken-paneel verschijnt.
@@ -1002,14 +1020,21 @@ function editorRouteFor(lawIdVal: string | null, articleNumber: string | null | 
 const laws = ref<CorpusLaw[]>([]);
 const favorites = ref<Set<string> | null>(null);
 // Law ids edited in the active traject (branch-vs-base diff). `null` until
-// loaded / when no traject is active; a Set once the endpoint resolves.
+// loaded, when no traject is active, or when the fetch failed; a Set once the
+// endpoint resolves.
 const changedLawIds = ref<Set<string> | null>(null);
-// De sectie "In dit traject" toont wat dit traject zelf heeft aangeraakt: de
-// diff van de trajectbranch tegen zijn base. Bewerken en een wet hierheen
-// halen gaan allebei via het writable-own schrijfpad, dus allebei staan ze in
-// die diff. Wat de branch van zijn base erfde staat er niet in: dat is niet het
-// werk van dit traject.
-//
+// Law ids the traject's members picked to work on, with the same `null`.
+const pickedLawIds = ref<Set<string> | null>(null);
+// De sectie "In dit traject" toont de lijst die de leden samen bijhouden plus
+// wat de trajectbranch tegenover zijn base veranderde. Een gekozen regelwerk
+// blijft staan als zijn wijzigingen ongedaan zijn; een gewijzigd regelwerk
+// staat er ook zonder dat iemand het koos. Wat de branch van zijn base erfde
+// staat er niet in: een traject op het centrale corpus zou anders elk
+// regelwerk tonen.
+const trajectLawIds = computed(
+  () => new Set([...(pickedLawIds.value ?? []), ...(changedLawIds.value ?? [])]),
+);
+
 // Boven TRAJECT_LAWS_COLLAPSED wordt het een muur tekst, dus dan de eerste
 // twintig met een uitklapknop.
 const TRAJECT_LAWS_COLLAPSED = 20;
@@ -1021,10 +1046,10 @@ const trajectLawsExpanded = ref(false);
 // Alfabetisch op weergavenaam. De backend ordent op law_id, en dat is een
 // andere string dan wat de gebruiker leest.
 const trajectSectionLaws = computed(() => {
-  const changed = changedLawIds.value;
-  if (!activeTrajectRef.value || !changed?.size) return [];
+  const ids = trajectLawIds.value;
+  if (!activeTrajectRef.value || !ids.size) return [];
   return laws.value
-    .filter(law => changed.has(law.law_id))
+    .filter(law => ids.has(law.law_id))
     .sort((a, b) => displayName(a).localeCompare(displayName(b), 'nl'));
 });
 // Quick search within "In dit traject". Offered from the same count at which
@@ -1258,18 +1283,13 @@ const otherEnrichedVersion = computed(() =>
 const activeAction = ref<ExecutionAction | null>(null);
 
 // Curated sidebar sections (in render order). Each entry is
-// `{ key, title, laws }`. Empty sections are never pushed, so the template
-// can iterate without per-section emptiness checks.
+// `{ key, title, laws }`; a section with nothing to list is either left out
+// or marked `empty` with the text to show instead.
 //
-//   - "Bewerkt in dit traject" comes first: it's the small, high-signal,
-//     context-specific set, so it sits above favorites.
-//     Only present when a traject is active and the diff is non-empty.
 //   - "Favorieten": the user's personal favorites.
+//   - "In dit traject" (in a traject only): the picked and the changed
+//     regelwerken, see `trajectLawIds`.
 //   - "Recent bekeken": the view history.
-//   - "Traject" comes LAST: the full contents of the traject's own repo. It is
-//     the longest and least selective of the four, so it belongs at the bottom
-//     - but without it a fresh traject, or someone else's, shows an empty menu,
-//     because the diff is empty and favorites/recent are personal.
 //
 // There is deliberately NO full-corpus fallback: the central corpus is the
 // full BWB corpus (thousands of laws), so dumping it into the sidebar isn't
@@ -1305,13 +1325,19 @@ const sidebarSections = computed(() => {
     } else if (all.length > 0) {
       const shown = trajectLawsExpanded.value ? all : all.slice(0, TRAJECT_LAWS_COLLAPSED);
       sections.push({ key: 'traject', title: 'In dit traject', laws: shown });
-    } else if (!loading.value && changedLawIds.value) {
-      // Alleen als de diff echt is opgehaald. `fetchChangedLawIds` slikt elke
-      // fout en geeft dan `null`, en dat is iets anders dan een lege set: bij
-      // een 500 of een netwerkfout zou "Nog niets bewerkt." een uitspraak doen
-      // die de backend juist niet kon doen. Dan valt de sectie weg, precies
-      // zoals hij dat vóór deze staat ook deed.
-      sections.push({ key: 'traject', title: 'In dit traject', laws: [], empty: true });
+    } else if (!loading.value && changedLawIds.value && pickedLawIds.value) {
+      // Alleen als de diff en de lijst allebei echt zijn opgehaald. De
+      // ophaalfuncties slikken elke fout en geven dan `null`, en dat is iets
+      // anders dan een lege set: bij een 500 of een netwerkfout zou de lege
+      // staat een uitspraak doen die de backend juist niet kon doen. Dan valt
+      // de sectie weg.
+      sections.push({
+        key: 'traject',
+        title: 'In dit traject',
+        laws: [],
+        empty: true,
+        emptyText: 'Nog geen regelwerken in dit traject.',
+      });
     }
   }
 
@@ -1319,7 +1345,7 @@ const sidebarSections = computed(() => {
   // history, minus what "In dit traject" already lists: those laws have a
   // fixed place one section up, and repeating them here made this list
   // reshuffle on every click there. They stay in the stored history, so a law
-  // that leaves the traject's diff is back here, and the section's menu can
+  // that leaves the section is back here, and the section's menu can
   // turn the repeat back on (`recentIncludesTraject`). A favorite does stay in both
   // sections (favoriting a law must not remove it from recent). Each id
   // resolves to its richer index entry when available, otherwise to the stored
@@ -1794,43 +1820,28 @@ async function loadFavorites(trajectRef: string | null | undefined, isCurrent: (
 
 // Fetch the set of law ids edited in the active traject. Returns `null`
 // when there's no traject (global browse has no "changed" notion) or on
-// any failure - the "Bewerkt in dit traject" section then simply stays
-// hidden instead of surfacing an error in the sidebar. The backend returns
-// an empty array (not an error) when nothing has been saved yet, which maps
-// to an empty Set and a hidden section all the same.
+// any failure: the "In dit traject" section then shows what it does know,
+// without claiming to be empty. The backend returns an empty array (not an
+// error) when nothing has been saved yet, which maps to an empty Set.
 async function fetchChangedLawIds(): Promise<Set<string> | null> {
   try {
     const ids = await corpus.changedLaws();
     return ids ? new Set(ids) : null;
   } catch {
-    // Any failure (HTTP or network) just hides the section - see above.
     return null;
   }
 }
 
-// The laws of the traject's OWN source - the one repo it writes to, unique
-// per traject and recognisable by `priority === 0` (the same convention
-// `useLawPromote` and `AddLawSheet` already use). Federated sources are
-// deliberately left out: the central one is the full BWB corpus.
-//
-// Why not reuse the corpus reader's names list (it does hold
-// `source_priority`): that list is the UNFILTERED route, which the backend
-// sorts by `law_id` across every source and then truncates at the limit. A
-// traject that federates the central BWB corpus can therefore lose its own
-// laws past that cap - they simply sort too late - and filtering the result on
-// `source_priority === 0` would silently show a partial section. `?source=`
-// takes the filtered branch, which orders by source priority precisely so the
-// cap cannot starve the own repo (see `list_corpus_laws_in_scope`). The
-// `/sources` call stays regardless: it is the only place carrying `law_count`
-// (exact past any cap) and `index_error`.
-//
-// Returns `{ laws, count }`:
-//   - `laws: null` means "no section": no traject, no own source, a source
-//     that could not be scanned (`index_error` - the existing index-error
-//     surface reports that failure), an empty source, or a source past the
-//     threshold. In the last case `count` carries the number for the hint.
-//   - a fetch failure resolves to the same "no section", without an error in
-//     the menu: the same stance as `fetchChangedLawIds`.
+// The same for the law ids the traject's members picked, with the same `null`.
+async function fetchPickedLawIds(): Promise<Set<string> | null> {
+  try {
+    const ids = await corpus.pickedLaws();
+    return ids ? new Set(ids) : null;
+  } catch {
+    return null;
+  }
+}
+
 const togglingFavorites = ref(new Set<string>());
 
 function onFavoriteClick() {
@@ -1905,21 +1916,23 @@ async function loadIndex() {
   const trajectRef = activeTrajectRef.value;
   try {
     // Resolve the small id sets the sidebar actually needs: the user's
-    // personal favorites and (in a traject) the laws this traject touched on
-    // its own branch. Both are id-only.
-    const [, changedIds] = await Promise.all([
+    // personal favorites and (in a traject) the laws its members picked and
+    // the laws changed on its branch. All are id-only.
+    const [, changedIds, pickedIds] = await Promise.all([
       loadFavorites(trajectRef, isCurrent),
       fetchChangedLawIds(),
+      fetchPickedLawIds(),
     ]);
     if (!isCurrent()) return;
     changedLawIds.value = changedIds;
+    pickedLawIds.value = pickedIds;
 
     // Fetch metadata for just those ids via `?ids=` - never the whole corpus.
     // The central corpus is the full BWB corpus (thousands of laws); loading
     // it here only to filter out a handful would be wasteful and would miss
     // any favorite/edit that sorts past a page cap. Full browse lives in the
     // search popover instead.
-    const ids = new Set([...(favorites.value || []), ...(changedIds || [])]);
+    const ids = new Set([...(favorites.value || []), ...(changedIds || []), ...(pickedIds || [])]);
     if (ids.size === 0) {
       // In een traject is "niets samengesteld" niet hetzelfde als "alles in
       // orde": als de traject-repo niet gescand kan worden weigert de backend
@@ -2345,7 +2358,7 @@ function clearRecent() {
   const sel = selectedLawId.value;
   const stillShown =
     !!sel && ((favorites.value && favorites.value.has(sel)) ||
-              (changedLawIds.value && changedLawIds.value.has(sel)));
+              trajectLawIds.value.has(sel));
   const deselect = !!sel && recentLaws.value.some(r => r.law_id === sel) && !stillShown;
   recentLaws.value = [];
   try { localStorage.removeItem(recentLawsKey(activeTrajectRef.value)); } catch { /* ignore */ }
@@ -2458,12 +2471,13 @@ loadIndex();
 // stays mounted - so refetch the index and the open law through the new
 // scope. Mirrors EditorApp's `watch(activeTrajectRef)`.
 watch(activeTrajectRef, () => {
-  // Drop the previous traject's changed-set immediately so the
-  // "Bewerkt in dit traject" section doesn't briefly show stale entries
+  // Drop the previous traject's sets immediately so the
+  // "In dit traject" section doesn't briefly show stale entries
   // (filtered against the also-stale corpus) while the new index loads.
   // `loadIndex` repopulates it for the new scope, or leaves it null in
   // global browse.
   changedLawIds.value = null;
+  pickedLawIds.value = null;
   // Favorieten zijn nu ook per traject, dus de set van het vorige mag hier niet
   // blijven staan terwijl de nieuwe onderweg is.
   favorites.value = null;
@@ -2650,7 +2664,7 @@ watch(activeTrajectRef, () => {
                        je één keer en daarna voor altijd, op de plek waar je
                        werk hoort te staan. -->
                   <nldd-rich-text v-if="section.empty" :data-testid="section.key === 'traject' ? 'traject-no-laws' : `${section.key}-empty`">
-                    <p>{{ section.emptyText ?? 'Nog niets bewerkt.' }}</p>
+                    <p>{{ section.emptyText }}</p>
                   </nldd-rich-text>
                   <!-- Snel zoeken in "In dit traject", vanaf het aantal
                        waarbij de lijst inklapt. Het aantal eronder maakt de
@@ -2689,7 +2703,10 @@ watch(activeTrajectRef, () => {
                       :current="(law.law_id === selectedLawId && section.key === highlightSection) || undefined"
                       @click="selectLawFromSection(law.law_id, section.key)"
                     >
-                      <nldd-text-cell :text="displayName(law)" :supporting-text="law.source_name">
+                      <!-- In the public library the source sets the example
+                           rulework apart; in a traject it is nearly always
+                           the traject's own repository. -->
+                      <nldd-text-cell :text="displayName(law)" :supporting-text="activeTrajectRef ? undefined : law.source_name">
                       </nldd-text-cell>
                       <nldd-spacer-cell size="8"></nldd-spacer-cell>
                       <nldd-icon-cell size="20">
@@ -2838,8 +2855,8 @@ watch(activeTrajectRef, () => {
               <nldd-toolbar v-if="paneChromeVisible(selectedLawLoading)" accessible-label="Regelwerkacties">
                 <!-- priority: hoger blijft langer staan, lager verdwijnt als
                      eerste in het overflow-menu. -->
-                <!-- In een traject, bij een regelwerk uit een bron waar het
-                     traject alleen in meeleest: haal het naar het traject. -->
+                <!-- In een traject: zet het regelwerk onder "In dit traject",
+                     of haal het daar weer weg. -->
                 <nldd-toolbar-item v-if="canAddOpenLawToTraject" slot="start" :priority="5">
                   <nldd-icon-button
                     data-testid="add-open-law-to-traject"
@@ -2847,10 +2864,22 @@ watch(activeTrajectRef, () => {
                     icon="plus"
                     text="Toevoegen aan traject"
                     loading-text="Aan het toevoegen"
-                    :loading="addingOpenLawToTraject || undefined"
+                    :loading="openLawBusyInTraject || undefined"
                     @click="addOpenLawToTraject"
                   ></nldd-icon-button>
                   <nldd-menu-item slot="overflow" icon="plus" text="Toevoegen aan traject" @select="addOpenLawToTraject"></nldd-menu-item>
+                </nldd-toolbar-item>
+                <nldd-toolbar-item v-else-if="canRemoveOpenLawFromTraject" slot="start" :priority="5">
+                  <nldd-icon-button
+                    data-testid="remove-open-law-from-traject"
+                    appearance="neutral-base"
+                    icon="remove"
+                    text="Haal uit dit traject"
+                    loading-text="Aan het weghalen"
+                    :loading="openLawBusyInTraject || undefined"
+                    @click="removeOpenLawFromTraject"
+                  ></nldd-icon-button>
+                  <nldd-menu-item slot="overflow" icon="remove" text="Haal uit dit traject" @select="removeOpenLawFromTraject"></nldd-menu-item>
                 </nldd-toolbar-item>
                 <nldd-toolbar-item v-if="authenticated || localFavorites" slot="start" :priority="2">
                   <nldd-icon-button
@@ -2918,7 +2947,7 @@ watch(activeTrajectRef, () => {
               </nldd-toolbar>
               <nldd-spacer v-if="paneChromeVisible(selectedLawLoading)" size="16"></nldd-spacer>
               <template v-if="paneChromeVisible(selectedLawLoading) && promoteError">
-                <nldd-inline-dialog data-testid="add-open-law-error" variant="alert" :text="promoteError"></nldd-inline-dialog>
+                <nldd-banner data-testid="add-open-law-error" size="sm" variant="critical" :text="promoteError"></nldd-banner>
                 <nldd-spacer size="16"></nldd-spacer>
               </template>
               <template v-if="paneChromeVisible(selectedLawLoading) && articleFilterOpen">
@@ -3425,6 +3454,7 @@ watch(activeTrajectRef, () => {
     />
     <AddLawSheet
       ref="addLawSheetRef"
+      :traject-law-ids="trajectLawIds"
       @promoted="onLawPromoted"
       @harvest-requested="onTrajectHarvestRequested"
       @upload-requested="onLawUpload"

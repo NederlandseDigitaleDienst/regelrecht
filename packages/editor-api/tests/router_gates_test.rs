@@ -183,6 +183,11 @@ const ROUTES: &[Route] = &[
     ),
     route(
         Method::GET,
+        "/api/trajects/{traject_ref}/laws",
+        RoleAndAccount(READER),
+    ),
+    route(
+        Method::GET,
         "/api/trajects/{traject_ref}/corpus/changed-laws",
         RoleAndAccount(READER),
     ),
@@ -274,6 +279,16 @@ const ROUTES: &[Route] = &[
     route(
         Method::DELETE,
         "/api/trajects/{traject_ref}/favorites/{law_id}",
+        RoleAndAccount(WRITER),
+    ),
+    route(
+        Method::PUT,
+        "/api/trajects/{traject_ref}/laws/{law_id}",
+        RoleAndAccount(WRITER),
+    ),
+    route(
+        Method::DELETE,
+        "/api/trajects/{traject_ref}/laws/{law_id}",
         RoleAndAccount(WRITER),
     ),
     route(
