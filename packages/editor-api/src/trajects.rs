@@ -121,6 +121,11 @@ pub struct CreateTrajectRequest {
     /// session PR). Omitted: the repo's default branch.
     #[serde(default)]
     pub base_branch: Option<String>,
+    /// Import: open this existing branch of the repo as the traject's own
+    /// branch instead of creating one. Only with `repo_owner`/`repo_name`,
+    /// never with `central` or `base_branch`.
+    #[serde(default)]
+    pub existing_branch: Option<String>,
     /// Optional sub-path within the repo where the regelwerken live. Empty
     /// or omitted means the repo root.
     #[serde(default)]
@@ -826,6 +831,8 @@ pub async fn get(
 struct WritableTarget {
     owner: String,
     repo: String,
+    /// The traject's own branch, stored as `gh_branch`.
+    branch: String,
     base_branch: String,
     /// Optional sub-path within the repo. `None` means "everything
     /// under repo root" and is persisted as SQL `NULL` — consistent
@@ -837,9 +844,10 @@ struct WritableTarget {
     /// Display name used as the source label in the federation config.
     display_name: String,
     /// True when resolving this target minted the traject branch on
-    /// GitHub. Only the user-supplied-repo arm does that; the central
-    /// corpus leaves it `false` because its service-token backend
-    /// bootstraps its own branch in `ensure_ready`.
+    /// GitHub. Only a new traject on a user-supplied repo does that; an
+    /// import opens a branch that exists, and the central corpus leaves it
+    /// `false` because its service-token backend bootstraps its own branch
+    /// in `ensure_ready`.
     ///
     /// The handler uses this to tell an operator about a branch that was
     /// created but whose traject never made it into the database — see
@@ -854,8 +862,17 @@ enum CorpusChoice<'a> {
     Repo {
         owner: &'a str,
         repo: &'a str,
-        base_branch: Option<&'a str>,
+        branch: BranchChoice<'a>,
     },
+}
+
+/// How a traject on a repo of its own gets its branch.
+enum BranchChoice<'a> {
+    /// Create a traject branch off `base_branch`; `None` is the repo's
+    /// default branch.
+    New { base_branch: Option<&'a str> },
+    /// Open this existing branch as it is.
+    Existing(&'a str),
 }
 
 fn trimmed(field: Option<&str>) -> Option<&str> {
@@ -866,9 +883,16 @@ fn corpus_choice(req: &CreateTrajectRequest) -> Result<CorpusChoice<'_>, Handler
     let owner = trimmed(req.repo_owner.as_deref());
     let repo = trimmed(req.repo_name.as_deref());
     let base_branch = trimmed(req.base_branch.as_deref());
+    let existing_branch = trimmed(req.existing_branch.as_deref());
     let path = trimmed(req.repo_path.as_deref());
     let refuse = |msg: &str| -> HandlerError { (StatusCode::BAD_REQUEST, msg.to_string()).into() };
     if req.central {
+        if existing_branch.is_some() {
+            return Err(refuse(
+                "een bestaande branch importeren kan alleen uit een eigen repo, niet uit het \
+                 centrale corpus",
+            ));
+        }
         if owner.is_some() || repo.is_some() || base_branch.is_some() || path.is_some() {
             return Err(refuse(
                 "kies het centrale corpus óf een eigen repo, niet allebei",
@@ -876,20 +900,71 @@ fn corpus_choice(req: &CreateTrajectRequest) -> Result<CorpusChoice<'_>, Handler
         }
         return Ok(CorpusChoice::Central);
     }
+    let branch = match (existing_branch, base_branch) {
+        (Some(_), Some(_)) => {
+            return Err(refuse(
+                "een geïmporteerde branch heeft geen basisbranch: geef existing_branch óf \
+                 base_branch mee, niet allebei",
+            ));
+        }
+        (Some(existing), None) => BranchChoice::Existing(existing),
+        (None, base_branch) => BranchChoice::New { base_branch },
+    };
     match (owner, repo) {
         (Some(owner), Some(repo)) => Ok(CorpusChoice::Repo {
             owner,
             repo,
-            base_branch,
+            branch,
         }),
-        (None, None) if base_branch.is_none() && path.is_none() => Err(refuse(
-            "kies een corpus: het centrale corpus (central) of een eigen repo \
-             (repo_owner en repo_name)",
-        )),
+        (None, None) if base_branch.is_none() && existing_branch.is_none() && path.is_none() => {
+            Err(refuse(
+                "kies een corpus: het centrale corpus (central) of een eigen repo \
+                 (repo_owner en repo_name)",
+            ))
+        }
         _ => Err(refuse(
             "repo_owner en repo_name moeten allebei worden meegegeven",
         )),
     }
+}
+
+/// Refuse a branch name that cannot safely go into a GitHub URL and a git
+/// refname; see `valid_branch_name`. `field` names the request field.
+fn require_valid_branch(branch: &str, field: &str) -> Result<(), HandlerError> {
+    if valid_branch_name(branch) {
+        return Ok(());
+    }
+    Err((
+        StatusCode::BAD_REQUEST,
+        format!("{field} bevat tekens die niet zijn toegestaan in een git branch-naam"),
+    )
+        .into())
+}
+
+/// Refuse a malformed branch, and return the subpath as stored: `None` for
+/// the repo root.
+fn validated_branch_and_path(
+    branch: &BranchChoice<'_>,
+    repo_path: Option<&str>,
+) -> Result<Option<String>, HandlerError> {
+    match branch {
+        BranchChoice::Existing(existing) => require_valid_branch(existing, "existing_branch")?,
+        BranchChoice::New {
+            base_branch: Some(base),
+        } => require_valid_branch(base, "base_branch")?,
+        BranchChoice::New { base_branch: None } => {}
+    }
+    // `GitBackend::resolve` only validates the inner *relative* path on each
+    // read/write; the base `gh_path` itself is never re-checked downstream,
+    // so a traversal like `../../etc` would reach outside the per-traject
+    // clone. Empty means "no subpath" and is stored as NULL.
+    let repo_path = trimmed(repo_path).map(str::to_string);
+    if let Some(ref p) = repo_path
+        && !valid_repo_path(p)
+    {
+        return Err((StatusCode::BAD_REQUEST, REPO_PATH_INVALID_MSG.to_string()).into());
+    }
+    Ok(repo_path)
 }
 
 /// Decide which corpus the create-request asks for, then validate a
@@ -900,16 +975,17 @@ async fn resolve_writable_target(
     req: &CreateTrajectRequest,
     account_id: Uuid,
     headers: &axum::http::HeaderMap,
-    // The branch this traject will write to, derived once by the caller
-    // and reused verbatim for both the GitHub ref-create below and the
-    // `gh_branch` column.
-    writable_branch: &str,
+    // The branch a new traject writes to, derived once by the caller and
+    // reused verbatim for both the GitHub ref-create below and the
+    // `gh_branch` column. Unused for an import.
+    new_branch: &str,
 ) -> Result<WritableTarget, HandlerError> {
-    let (owner, repo, base_branch) = match corpus_choice(req)? {
+    let (owner, repo, branch) = match corpus_choice(req)? {
         CorpusChoice::Central => {
             return Ok(WritableTarget {
                 owner: CENTRAL_WRITABLE_OWNER.to_string(),
                 repo: CENTRAL_WRITABLE_REPO.to_string(),
+                branch: new_branch.to_string(),
                 base_branch: CENTRAL_WRITABLE_BASE_BRANCH.to_string(),
                 path: Some(CENTRAL_WRITABLE_PATH.to_string()),
                 auth_ref: CENTRAL_WRITABLE_AUTH_REF.to_string(),
@@ -920,38 +996,36 @@ async fn resolve_writable_target(
         CorpusChoice::Repo {
             owner,
             repo,
-            base_branch,
-        } => (owner, repo, base_branch),
+            branch,
+        } => (owner, repo, branch),
     };
     let auth_ref = validate_repo_coords(owner, repo)?;
-    // `base_branch` flows unencoded into a GitHub URL and is later
-    // persisted + used as a git refname; see `valid_branch_name`.
-    if let Some(base) = base_branch
-        && !valid_branch_name(base)
-    {
-        return Err((
-            StatusCode::BAD_REQUEST,
-            "base_branch bevat tekens die niet zijn toegestaan in een git branch-naam".to_string(),
-        )
-            .into());
-    }
-    // `GitBackend::resolve` only validates the inner *relative* path on each
-    // read/write; the base `gh_path` itself is never re-checked downstream,
-    // so a traversal like `../../etc` would reach outside the per-traject
-    // clone. Empty means "no subpath" and is stored as NULL.
-    let repo_path = trimmed(req.repo_path.as_deref()).map(str::to_string);
-    if let Some(ref p) = repo_path
-        && !valid_repo_path(p)
-    {
-        return Err((StatusCode::BAD_REQUEST, REPO_PATH_INVALID_MSG.to_string()).into());
-    }
+    let repo_path = validated_branch_and_path(&branch, req.repo_path.as_deref())?;
 
     let creds = crate::credentials::TrajectCredentials::new(state, account_id, headers);
     let token = creds.for_new_repo_preflight(&auth_ref).await?;
     let client = repo_client(state)?;
-    let base_branch = match base_branch {
-        Some(base) => base.to_string(),
-        None => {
+    let target = |branch: String, base_branch: String, minted_branch: bool| WritableTarget {
+        owner: owner.to_string(),
+        repo: repo.to_string(),
+        branch,
+        base_branch,
+        path: repo_path.clone(),
+        auth_ref: auth_ref.clone(),
+        display_name: format!("{owner}/{repo}"),
+        minted_branch,
+    };
+    let base_branch = match branch {
+        BranchChoice::Existing(existing) => {
+            require_own_push_access(&client, &creds, &token, owner, repo).await?;
+            let default_branch =
+                validate_existing_branch(&client, &token, owner, repo, existing).await?;
+            return Ok(target(existing.to_string(), default_branch, false));
+        }
+        BranchChoice::New {
+            base_branch: Some(base),
+        } => base.to_string(),
+        BranchChoice::New { base_branch: None } => {
             client
                 .check_push_access(owner, repo, &token)
                 .await
@@ -999,20 +1073,94 @@ async fn resolve_writable_target(
         owner,
         repo,
         &base_branch,
-        writable_branch,
+        new_branch,
         "het traject is niet aangemaakt",
     )
     .await?;
 
-    Ok(WritableTarget {
-        owner: owner.to_string(),
-        repo: repo.to_string(),
-        base_branch,
-        path: repo_path,
-        auth_ref,
-        display_name: format!("{owner}/{repo}"),
-        minted_branch: true,
-    })
+    Ok(target(new_branch.to_string(), base_branch, true))
+}
+
+const EMPTY_REPO_IMPORT_MSG: &str =
+    "Deze repository is nog leeg. Er is dus geen branch om te importeren.";
+
+/// Refuse an import unless the acting user's own GitHub account can push to
+/// `owner/repo`. The service token alone does not do: a new traject only ever
+/// gets a branch of its own, but an import picks one that others may rely on.
+async fn require_own_push_access(
+    client: &regelrecht_github::GithubClient,
+    creds: &crate::credentials::TrajectCredentials<'_>,
+    preflight_token: &str,
+    owner: &str,
+    repo: &str,
+) -> Result<(), HandlerError> {
+    use crate::credentials::OwnLink;
+    use regelrecht_github::RepoAccessError;
+
+    let refuse = |msg: &str| -> HandlerError { (StatusCode::FORBIDDEN, msg.to_string()).into() };
+    let link = match creds.own_link() {
+        OwnLink::Linked(link) => link,
+        OwnLink::Expired => {
+            return Err(refuse(
+                "Je GitHub-koppeling is verlopen. Koppel je account opnieuw om een bestaand \
+                 traject te importeren.",
+            ));
+        }
+        OwnLink::Missing | OwnLink::Unconfigured => {
+            return Err(refuse(
+                "Koppel je GitHub-account om een bestaand traject te importeren. De editor \
+                 controleert daarmee of je in de repository mag schrijven.",
+            ));
+        }
+    };
+    // The caller checks this token's push access itself.
+    if link.access_token() == preflight_token {
+        return Ok(());
+    }
+    client
+        .check_push_access(owner, repo, link.access_token())
+        .await
+        .map(|_| ())
+        .map_err(|e| match e {
+            RepoAccessError::NoPushAccess | RepoAccessError::RepoNotFound => refuse(
+                "Je GitHub-account mag niet schrijven in deze repository. Het traject is niet \
+                 geïmporteerd.",
+            ),
+            other => repo_access_error_to_status(&other, owner, repo, ""),
+        })
+}
+
+/// Check that the token can push to `owner/repo` and that `branch` exists
+/// there, and return the repository's default branch: an imported traject
+/// diffs its branch against it. A repository without commits is refused,
+/// not set up, since it has no branch to import.
+async fn validate_existing_branch(
+    client: &regelrecht_github::GithubClient,
+    token: &str,
+    owner: &str,
+    repo: &str,
+    branch: &str,
+) -> Result<String, HandlerError> {
+    let info = match client
+        .validate_repo_access(owner, repo, branch, token)
+        .await
+    {
+        Ok(info) => info,
+        Err(e) => {
+            let missing = matches!(e, regelrecht_github::RepoAccessError::BranchNotFound);
+            if missing
+                && crate::corpus_choice::is_empty(client, &format!("{owner}/{repo}"), token).await?
+            {
+                return Err((StatusCode::NOT_FOUND, EMPTY_REPO_IMPORT_MSG.to_string()).into());
+            }
+            return Err(repo_access_error_to_status(&e, owner, repo, branch));
+        }
+    };
+    tracing::info!(
+        is_private = info.is_private,
+        "validated an existing branch to import into a traject"
+    );
+    Ok(info.default_branch)
 }
 
 /// Validate user-supplied GitHub `owner` / `repo` coordinates and derive
@@ -1255,6 +1403,8 @@ pub(crate) fn repo_access_error_to_status(
 /// request with neither is a 400. For a user-supplied repo the traject branch
 /// is minted here; a repository without commits is first set up with the
 /// acting user's own token (see [`crate::corpus_choice::set_up_if_empty`]).
+/// With `existing_branch` the traject imports that branch instead: the acting
+/// user's own GitHub account must be able to push, nothing is minted or set up, and a branch another traject already writes to is a 409.
 /// The lazy bootstrap on the write path (`GitHubApiBackend::persist`)
 /// remains as the safety net for older trajects and for the central corpus,
 /// whose service-token backend bootstraps its branch in `ensure_ready`.
@@ -1277,15 +1427,14 @@ pub async fn create(
     // branch the index scan later reads cannot drift apart. One identity
     // across GitHub, URL ref and DB row.
     let traject_id = Uuid::new_v4();
-    let writable_branch = derive_branch_name(name, traject_id);
+    let new_branch = derive_branch_name(name, traject_id);
 
     // Resolve the writable-own GitHub target up-front. Validation may need
     // to talk to GitHub (which can fail with a helpful 4xx) and — for a
     // user-supplied repo — mints the traject branch there; we do that
     // *before* opening the DB transaction so a network blip or a failed
     // branch-create leaves no half-rolled row behind.
-    let target =
-        resolve_writable_target(&state, &req, account.id, &headers, &writable_branch).await?;
+    let target = resolve_writable_target(&state, &req, account.id, &headers, &new_branch).await?;
 
     // Everything below is database work, and GitHub is not part of that
     // transaction. If any of it fails after the branch was minted, the ref
@@ -1298,6 +1447,14 @@ pub async fn create(
     let persisted: Result<(), HandlerError> = async {
         let pool = get_pool_msg(&state)?;
         let mut tx = pool.begin().await.map_err(db_err_msg("begin tx"))?;
+        claim_own_branch(
+            &mut tx,
+            &target.owner,
+            &target.repo,
+            &target.branch,
+            traject_id,
+        )
+        .await?;
 
         sqlx::query(
             "INSERT INTO trajects (id, name, description, scope, created_by)
@@ -1366,9 +1523,10 @@ pub async fn create(
         }
 
         // Writable-own source: the phase-1 MinBZK default or the user-supplied
-        // repo (already validated up-front for push access). `writable_branch` is
-        // the name derived at the top of this handler — for a user-supplied repo
-        // that branch now exists on GitHub, minted during the preflight. Auth
+        // repo (already validated up-front for push access). `target.branch` is
+        // the imported branch, or the name derived at the top of this handler —
+        // for a user-supplied repo that branch now exists on GitHub, minted
+        // during the preflight. Auth
         // flows through `CORPUS_AUTH_{AUTH_REF_UPPER}_TOKEN` via the `auth_ref`
         // stored on this row.
         let writable_source_id = format!("traject-own-{}", traject_id.simple());
@@ -1386,7 +1544,7 @@ pub async fn create(
         .bind(&target.display_name)
         .bind(&target.owner)
         .bind(&target.repo)
-        .bind(&writable_branch)
+        .bind(&target.branch)
         .bind(&target.base_branch)
         .bind(&target.path)
         .bind(&target.auth_ref)
@@ -1406,7 +1564,7 @@ pub async fn create(
                 traject_id = %traject_id,
                 owner = %target.owner,
                 repo = %target.repo,
-                branch = %writable_branch,
+                branch = %target.branch,
                 "orphaned traject branch: it was created on GitHub but persisting \
                  the traject failed, so nothing references it; remove it by hand"
             );
@@ -1428,6 +1586,54 @@ pub async fn create(
     };
     summary.fill_ref();
     Ok((StatusCode::CREATED, Json(summary)))
+}
+
+/// Hold the branch `owner/repo:branch` for the rest of `tx` and refuse when
+/// the own source of a traject other than `traject_id` already writes to it.
+/// The advisory lock makes two creates or moves onto the same branch wait for
+/// each other, so the second one sees the first one's row. Owner and repo
+/// compare case-insensitively, as GitHub does; the branch exactly.
+async fn claim_own_branch(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    owner: &str,
+    repo: &str,
+    branch: &str,
+    traject_id: Uuid,
+) -> Result<(), HandlerError> {
+    sqlx::query(
+        "SELECT pg_advisory_xact_lock(hashtextextended(
+             'traject_own_branch:' || lower($1) || '/' || lower($2) || ':' || $3, 0))",
+    )
+    .bind(owner)
+    .bind(repo)
+    .bind(branch)
+    .execute(&mut **tx)
+    .await
+    .map_err(db_err_msg("own branch lock"))?;
+    let taken: bool = sqlx::query_scalar(
+        "SELECT EXISTS (
+             SELECT 1 FROM traject_corpus_sources
+             WHERE is_writable_own AND traject_id <> $4
+               AND lower(gh_owner) = lower($1) AND lower(gh_repo) = lower($2)
+               AND gh_branch = $3)",
+    )
+    .bind(owner)
+    .bind(repo)
+    .bind(branch)
+    .bind(traject_id)
+    .fetch_one(&mut **tx)
+    .await
+    .map_err(db_err_msg("own branch lookup"))?;
+    if taken {
+        return Err((
+            StatusCode::CONFLICT,
+            "Op deze branch werkt al een ander traject. Een branch hoort bij één traject; \
+             kies een andere branch."
+                .to_string(),
+        )
+            .into());
+    }
+    Ok(())
 }
 
 /// A bare-status error as an empty text, for handlers that also return
@@ -1625,7 +1831,9 @@ struct OwnGithubSource {
 /// `auth_ref`) must be configured, must have push access, the base branch
 /// must exist, and the traject branch is minted there when it is missing.
 /// Only then are `gh_owner`, `gh_repo`, `auth_ref` and the display name
-/// rewritten; branch, base branch and path stay as they are.
+/// rewritten; branch, base branch and path stay as they are. A 409 when
+/// another traject's own source already writes to that branch of the new
+/// repo.
 pub async fn move_repo(
     State(state): State<AppState>,
     Extension(account): Extension<AccountRecord>,
@@ -1684,6 +1892,10 @@ pub async fn move_repo(
     )
     .await?;
 
+    // An imported branch keeps its name, so it can already belong to a
+    // traject on the new repo.
+    let mut tx = pool.begin().await.map_err(db_err_msg("begin tx"))?;
+    claim_own_branch(&mut tx, owner, repo, &branch, id).await?;
     // Conditional on the row still being what the preflight was run for:
     // the GitHub calls above happen outside any transaction, so a concurrent
     // move or delete would otherwise be overwritten or reported as done.
@@ -1703,9 +1915,12 @@ pub async fn move_repo(
     .bind(current.gh_owner.as_deref())
     .bind(current.gh_repo.as_deref())
     .bind(current.auth_ref.as_deref())
-    .execute(pool)
+    .execute(&mut *tx)
     .await
     .map_err(db_err_msg("update traject repo"))?;
+    tx.commit()
+        .await
+        .map_err(db_err_msg("commit traject repo"))?;
     if updated.rows_affected() == 0 {
         return Err((
             StatusCode::CONFLICT,

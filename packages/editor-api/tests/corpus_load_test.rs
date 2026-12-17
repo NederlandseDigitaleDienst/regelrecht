@@ -407,6 +407,7 @@ async fn a_traject_created_while_the_corpus_loads_gets_its_sources() {
             repo_owner: None,
             repo_name: None,
             base_branch: None,
+            existing_branch: None,
             repo_path: None,
         }),
     )

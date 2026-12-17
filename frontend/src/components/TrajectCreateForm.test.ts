@@ -55,7 +55,8 @@ function readyOutcome(over: Partial<ReadyCheck> = {}): Record<string, unknown> {
   };
 }
 
-let checkAnswer: (body: { repo_owner: string; repo_name: string }) => Promise<CorpusCheck>;
+type CheckBody = { repo_owner: string; repo_name: string; base_branch?: string };
+let checkAnswer: (body: CheckBody) => Promise<CorpusCheck>;
 
 beforeEach(() => {
   sessionStorage.clear();
@@ -438,6 +439,7 @@ describe('TrajectCreateForm', () => {
     api(w).reset();
     await settle(w);
     expect(w.get('nldd-text-field').attributes('value')).toBe('Bewaard');
+    expect(w.get('[data-testid="traject-mode"]').attributes('value')).toBe('new');
   });
 
   // The combo box does not derive its text from a value that has no option yet.
@@ -449,5 +451,206 @@ describe('TrajectCreateForm', () => {
     const w = await mountForm();
     await settle(w);
     expect(w.get('[data-testid="corpus-choice"]').attributes('text')).toBe(shown);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Importing an existing traject
+// ---------------------------------------------------------------------------
+
+const TRAJECT_BRANCH = 'traject/tarief-wijziging-1a2b3c4d';
+
+/** A check answer that echoes the branch it was asked about. */
+function echo(b: CheckBody, outcome: Record<string, unknown>): CorpusCheck {
+  return { ...answer(b.repo_owner, b.repo_name, outcome), base_branch: b.base_branch ?? null } as CorpusCheck;
+}
+
+async function setMode(w: VueWrapper, value: 'new' | 'import') {
+  w.get('[data-testid="traject-mode"]').element.dispatchEvent(new CustomEvent('change', { detail: { value } }));
+  await settle(w);
+}
+
+async function chooseBranch(w: VueWrapper, value: string) {
+  w.get('[data-testid="branch-choice"]').element.dispatchEvent(new CustomEvent('change', { detail: { value } }));
+  await settle(w);
+}
+
+function nameField(w: VueWrapper) {
+  return w.get('nldd-form-field[label="Naam"] nldd-text-field');
+}
+
+function fieldLabels(w: VueWrapper): string[] {
+  return w.findAll('nldd-form-field[label]').map((f) => f.attributes('label')!);
+}
+
+async function showAdvanced(w: VueWrapper) {
+  w.get('nldd-switch-field').element.dispatchEvent(new CustomEvent('change', { detail: { checked: true } }));
+  await settle(w);
+}
+
+async function mountImport() {
+  checkAnswer = async (b) =>
+    echo(
+      b,
+      readyOutcome({
+        checked_branch: b.base_branch ?? 'main',
+        branches: ['main', 'develop', TRAJECT_BRANCH],
+      }),
+    );
+  const w = await mountForm();
+  await setMode(w, 'import');
+  return w;
+}
+
+describe('TrajectCreateForm importing an existing traject', () => {
+  it('starts on a new traject and names the button after the mode', async () => {
+    const w = await mountForm();
+    expect(w.get('[data-testid="traject-mode"]').attributes('value')).toBe('new');
+    const button = () => w.get('nldd-form-actions nldd-button');
+    expect(button().attributes('text')).toBe('Maak traject aan');
+    await setMode(w, 'import');
+    expect(button().attributes('text')).toBe('Importeer traject');
+  });
+
+  it('does not claim a branch is created while importing', async () => {
+    sessionStorage.setItem('regelrecht.traject-create-draft', JSON.stringify({ mode: 'import' }));
+    const w = mount(TrajectCreateForm, { props: { busy: true } });
+    await settle(w);
+    const busy = w.get('nldd-activity-indicator').attributes('text')!;
+    expect(busy).toBe('Traject wordt geïmporteerd - dit kan even duren.');
+    expect(busy).not.toContain('branch');
+  });
+
+  it('asks for corpus, branch, folder, name and description, without a base branch', async () => {
+    const w = await mountImport();
+    await choose(w, `${OWNER}/${REPO}`);
+    await showAdvanced(w);
+    expect(fieldLabels(w)).toEqual(['Corpus', 'Branch', 'Map met regelwerken', 'Naam', 'Beschrijving']);
+
+    await setMode(w, 'new');
+    expect(fieldLabels(w)).toEqual(['Naam', 'Beschrijving', 'Corpus', 'Basisbranch', 'Map met regelwerken']);
+  });
+
+  it('shows the branch field before a repository is chosen, with nothing chosen', async () => {
+    const w = await mountImport();
+    const field = w.get('[data-testid="branch-choice"]');
+    expect(field.attributes('value') ?? '').toBe('');
+    expect(field.attributes('placeholder')).toBe('Kies eerst een repository');
+    expect(w.get('[data-testid="branch-help"]').text()).toBe(
+      'De editor slaat je wijzigingen direct op deze branch op; er komt geen nieuwe branch bij. Werk je ook in een eigen kloon van de repository, haal dan eerst de wijzigingen op (git pull). Bij het opslaan schrijft de editor het bestand opnieuw weg, waardoor commentaar met # verdwijnt.',
+    );
+  });
+
+  it('does not offer the central corpus and explains when it is typed', async () => {
+    const w = await mountImport();
+    const values = w.findAll('nldd-menu-item').map((i) => i.attributes('value'));
+    expect(values).not.toContain('MinBZK/regelrecht-corpus');
+    await choose(w, 'MinBZK/regelrecht-corpus');
+    const banner = w.get('[data-testid="import-central"]');
+    expect(banner.attributes('text')).toBe('Het centrale corpus kun je niet importeren. Kies een eigen repository.');
+    expect(w.find('[data-testid="corpus-public"]').exists()).toBe(false);
+    nameField(w).element.dispatchEvent(new CustomEvent('input', { detail: { value: 'Voorbeeld' } }));
+    expect(api(w).buildPayload().error).toBe('Het centrale corpus kun je niet importeren. Kies een eigen repository.');
+    expect(checkCalls()).toHaveLength(0);
+  });
+
+  it('lists the branches traject branches first and holds back the result until one is chosen', async () => {
+    const w = await mountImport();
+    await choose(w, `${OWNER}/${REPO}`);
+    expect(checkCalls()).toEqual([{ repo_owner: OWNER, repo_name: REPO, repo_path: 'regulation/nl' }]);
+    const branches = w.findAll('[data-testid="branch-choice"] nldd-menu-item').map((i) => i.attributes('value'));
+    expect(branches).toEqual([TRAJECT_BRANCH, 'main', 'develop']);
+    expect(w.find('[data-testid="corpus-ready"]').exists()).toBe(false);
+    nameField(w).element.dispatchEvent(new CustomEvent('input', { detail: { value: 'Voorbeeld' } }));
+    expect(api(w).buildPayload().error).toBe('Kies de branch die je wilt importeren.');
+  });
+
+  it('checks the chosen branch and imports it', async () => {
+    const w = await mountImport();
+    await choose(w, `${OWNER}/${REPO}`);
+    await chooseBranch(w, TRAJECT_BRANCH);
+    expect(checkCalls().at(-1)).toEqual({
+      repo_owner: OWNER,
+      repo_name: REPO,
+      base_branch: TRAJECT_BRANCH,
+      repo_path: 'regulation/nl',
+    });
+    expect(w.get('[data-testid="corpus-ready"]').attributes('text')).toBe(
+      `2 regelwerken met 3 versies gevonden in regulation/nl, op branch ${TRAJECT_BRANCH}.`,
+    );
+    // The list stays while the branch is checked.
+    expect(w.findAll('[data-testid="branch-choice"] nldd-menu-item')).toHaveLength(3);
+    expect(api(w).buildPayload().payload).toEqual({
+      name: 'Tarief wijziging',
+      description: '',
+      repo_owner: OWNER,
+      repo_name: REPO,
+      existing_branch: TRAJECT_BRANCH,
+      repo_path: 'regulation/nl',
+    });
+  });
+
+  it('names the traject after the branch but never overwrites a typed name', async () => {
+    const w = await mountImport();
+    await choose(w, `${OWNER}/${REPO}`);
+    await chooseBranch(w, TRAJECT_BRANCH);
+    expect(nameField(w).attributes('value')).toBe('Tarief wijziging');
+    await chooseBranch(w, 'nieuwe-regels');
+    expect(nameField(w).attributes('value')).toBe('Nieuwe regels');
+    nameField(w).element.dispatchEvent(new CustomEvent('input', { detail: { value: 'Eigen naam' } }));
+    await chooseBranch(w, 'develop');
+    expect(nameField(w).attributes('value')).toBe('Eigen naam');
+  });
+
+  it('drops the branch and the name made from it when another repository is chosen', async () => {
+    const w = await mountImport();
+    await choose(w, `${OWNER}/${REPO}`);
+    await chooseBranch(w, TRAJECT_BRANCH);
+    await choose(w, `${OWNER}/notes-example`);
+    expect(w.get('[data-testid="branch-choice"]').attributes('value') ?? '').toBe('');
+    expect(nameField(w).attributes('value') ?? '').toBe('');
+    expect(checkCalls().at(-1)).toEqual({ repo_owner: OWNER, repo_name: 'notes-example', repo_path: 'regulation/nl' });
+  });
+
+  it('does not carry a name made from the branch over to a new traject', async () => {
+    const w = await mountImport();
+    await choose(w, `${OWNER}/${REPO}`);
+    await chooseBranch(w, TRAJECT_BRANCH);
+    await setMode(w, 'new');
+    expect(nameField(w).attributes('value') ?? '').toBe('');
+    await setMode(w, 'import');
+    expect(nameField(w).attributes('value')).toBe('Tarief wijziging');
+    nameField(w).element.dispatchEvent(new CustomEvent('input', { detail: { value: 'Eigen naam' } }));
+    await setMode(w, 'new');
+    expect(nameField(w).attributes('value')).toBe('Eigen naam');
+  });
+
+  it('blocks importing an empty repository', async () => {
+    const w = await mountForm();
+    checkAnswer = async (b) =>
+      echo(b, { status: 'empty', private: true, default_branch: 'main', setup_link: 'linked' });
+    await setMode(w, 'import');
+    await choose(w, `${OWNER}/${REPO}`);
+    const text = 'Deze repository is nog leeg. Er is dus geen branch om te importeren.';
+    expect(w.get('[data-testid="corpus-blocked"]').attributes('text')).toBe(text);
+    expect(w.find('[data-testid="corpus-empty"]').exists()).toBe(false);
+    await chooseBranch(w, 'main');
+    nameField(w).element.dispatchEvent(new CustomEvent('input', { detail: { value: 'Voorbeeld' } }));
+    expect(api(w).buildPayload().error).toBe(text);
+  });
+
+  it('keeps mode and branch in the draft and restores them', async () => {
+    const w = await mountImport();
+    await choose(w, `${OWNER}/${REPO}`);
+    await chooseBranch(w, TRAJECT_BRANCH);
+    expect(api(w).buildPayload().payload).toBeDefined();
+    expect(draft()).toMatchObject({ mode: 'import', branch: TRAJECT_BRANCH, name: 'Tarief wijziging' });
+
+    const restored = await mountForm();
+    expect(restored.get('[data-testid="traject-mode"]').attributes('value')).toBe('import');
+    const field = restored.get('[data-testid="branch-choice"]');
+    expect(field.attributes('value')).toBe(TRAJECT_BRANCH);
+    expect(field.attributes('text')).toBe(TRAJECT_BRANCH);
+    expect(nameField(restored).attributes('value')).toBe('Tarief wijziging');
   });
 });

@@ -170,13 +170,19 @@ export function checkBlocker(check: CorpusCheck): string | null {
   }
 }
 
+/** Start a traject on a new branch, or import an existing branch. */
+export type CreateMode = 'new' | 'import';
+
 /** What the form keeps across the GitHub connect flow, which leaves the page. */
 export interface CreateDraft {
+  mode: CreateMode;
   name: string;
   description: string;
   corpusText: string;
   advanced: boolean;
   baseBranch: string;
+  /** The existing branch to import. */
+  branch: string;
   repoPath: string;
 }
 
@@ -198,11 +204,13 @@ export function readDraft(): CreateDraft | null {
     if (typeof parsed !== 'object' || parsed === null) return null;
     const d = parsed as Partial<CreateDraft>;
     return {
+      mode: d.mode === 'import' ? 'import' : 'new',
       name: typeof d.name === 'string' ? d.name : '',
       description: typeof d.description === 'string' ? d.description : '',
       corpusText: typeof d.corpusText === 'string' ? d.corpusText : '',
       advanced: d.advanced === true,
       baseBranch: typeof d.baseBranch === 'string' ? d.baseBranch : '',
+      branch: typeof d.branch === 'string' ? d.branch : '',
       repoPath: typeof d.repoPath === 'string' ? d.repoPath : DEFAULT_REPO_PATH,
     };
   } catch {
@@ -216,4 +224,25 @@ export function clearDraft(): void {
   } catch {
     // Nothing to clear when storage is unavailable.
   }
+}
+
+/** Branches of earlier trajects first; otherwise the order stays. */
+export function sortBranches(branches: readonly string[]): string[] {
+  const traject = branches.filter((b) => b.startsWith('traject/'));
+  return [...traject, ...branches.filter((b) => !b.startsWith('traject/'))];
+}
+
+/**
+ * A traject name read from a branch name: without `traject/` and the
+ * `-<8 hex>` a created traject branch ends in, dashes as spaces, first letter
+ * uppercase.
+ */
+export function nameFromBranch(branch: string): string {
+  const words = branch
+    .trim()
+    .replace(/^traject\//, '')
+    .replace(/-[0-9a-f]{8}$/, '')
+    .replace(/-+/g, ' ')
+    .trim();
+  return words.charAt(0).toUpperCase() + words.slice(1);
 }

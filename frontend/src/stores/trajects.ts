@@ -40,6 +40,9 @@ export interface CreateTrajectRequest {
   repo_owner?: string | null;
   repo_name?: string | null;
   base_branch?: string | null;
+  /** Import this existing branch instead of creating one; excludes
+   *  `central` and `base_branch`. */
+  existing_branch?: string | null;
   repo_path?: string | null;
 }
 

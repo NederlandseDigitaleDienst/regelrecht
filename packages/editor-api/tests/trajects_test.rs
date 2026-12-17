@@ -50,6 +50,7 @@ fn create_req(name: &str) -> CreateTrajectRequest {
         repo_owner: None,
         repo_name: None,
         base_branch: None,
+        existing_branch: None,
         repo_path: None,
     }
 }
@@ -234,6 +235,7 @@ fn custom_repo_req(name: &str) -> CreateTrajectRequest {
         repo_owner: Some("example-org".to_string()),
         repo_name: Some("regelrecht-corpus-example".to_string()),
         base_branch: Some("main".to_string()),
+        existing_branch: None,
         repo_path: None,
     }
 }
@@ -2561,4 +2563,486 @@ async fn create_does_not_set_up_a_repo_that_has_commits() {
     .await
     .expect_err("a missing base branch on a repo with commits stays an error");
     assert_eq!(err.status, StatusCode::NOT_FOUND);
+}
+
+// ---------------------------------------------------------------------------
+// `create` importing an existing branch
+// ---------------------------------------------------------------------------
+
+/// The branch most import tests open, as an earlier traject branch is named.
+const IMPORTED_BRANCH: &str = "traject/voorbeeld-werk";
+
+fn import_req(branch: &str) -> CreateTrajectRequest {
+    let mut req = custom_repo_req("Geimporteerd");
+    req.base_branch = None;
+    req.existing_branch = Some(branch.to_string());
+    req.repo_path = Some("regulation/nl".to_string());
+    req
+}
+
+/// A user-token state against `server`, with the headers of a member whose
+/// own GitHub account is linked.
+async fn linked_import_setup(
+    db: &TestDb,
+    server: &wiremock::MockServer,
+    email: &str,
+) -> (AppState, AccountRecord, axum::http::HeaderMap) {
+    let mut oauth = GithubOAuth::for_tests(true);
+    oauth.api_base = server.uri();
+    let state = state_with_user_token_mode(db.pool.clone(), oauth.clone());
+    let owner = seed_account_record(&db.pool, email, "Owner").await;
+    let headers = linked_headers(&oauth, owner.id);
+    (state, owner, headers)
+}
+
+/// GitHub answers `status` for the existence check on `branch`, which is
+/// sent percent-encoded.
+async fn mount_branch_check(server: &wiremock::MockServer, branch: &str, status: u16) {
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, ResponseTemplate};
+    Mock::given(method("GET"))
+        .and(path(format!(
+            "{EXAMPLE_REPO}/branches/{}",
+            branch.replace('/', "%2F")
+        )))
+        .respond_with(
+            ResponseTemplate::new(status).set_body_json(serde_json::json!({ "name": branch })),
+        )
+        .mount(server)
+        .await;
+}
+
+/// No request may write to GitHub.
+async fn forbid_writes(server: &wiremock::MockServer) {
+    use wiremock::matchers::method;
+    use wiremock::{Mock, ResponseTemplate};
+    for verb in ["POST", "PUT", "PATCH", "DELETE"] {
+        Mock::given(method(verb))
+            .respond_with(ResponseTemplate::new(500))
+            .expect(0)
+            .mount(server)
+            .await;
+    }
+}
+
+async fn traject_count(pool: &PgPool) -> i64 {
+    sqlx::query_scalar("SELECT COUNT(*) FROM trajects")
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn import_opens_the_existing_branch_and_creates_none() {
+    let db = TestDb::new().await;
+    let server = wiremock::MockServer::start().await;
+    let (state, owner, headers) = linked_import_setup(&db, &server, "import@example.com").await;
+    mount_example_repo(&server, "user-token", &["main", IMPORTED_BRANCH]).await;
+    mount_branch_check(&server, IMPORTED_BRANCH, 200).await;
+    forbid_writes(&server).await;
+
+    let (status, Json(summary)) = trajects::create(
+        State(state.clone()),
+        Extension(owner),
+        headers,
+        Json(import_req(IMPORTED_BRANCH)),
+    )
+    .await
+    .expect("an existing branch the user can push to is imported");
+    assert_eq!(status, StatusCode::CREATED);
+
+    let (branch, base, gh_path): (String, String, Option<String>) = sqlx::query_as(
+        "SELECT gh_branch, gh_base_branch, gh_path FROM traject_corpus_sources
+         WHERE traject_id = $1 AND is_writable_own",
+    )
+    .bind(summary.id)
+    .fetch_one(&db.pool)
+    .await
+    .unwrap();
+    assert_eq!(branch, IMPORTED_BRANCH);
+    assert_eq!(base, "main", "the diff compares against the default branch");
+    assert_eq!(gh_path.as_deref(), Some("regulation/nl"));
+}
+
+#[tokio::test]
+async fn import_of_the_default_branch_is_allowed() {
+    let db = TestDb::new().await;
+    let server = wiremock::MockServer::start().await;
+    let (state, owner, headers) =
+        linked_import_setup(&db, &server, "import-main@example.com").await;
+    mount_example_repo(&server, "user-token", &["main"]).await;
+    mount_branch_check(&server, "main", 200).await;
+    forbid_writes(&server).await;
+
+    let (_, Json(summary)) = trajects::create(
+        State(state.clone()),
+        Extension(owner),
+        headers,
+        Json(import_req("main")),
+    )
+    .await
+    .expect("the default branch itself can be imported");
+    let (branch, base): (String, String) = sqlx::query_as(
+        "SELECT gh_branch, gh_base_branch FROM traject_corpus_sources
+         WHERE traject_id = $1 AND is_writable_own",
+    )
+    .bind(summary.id)
+    .fetch_one(&db.pool)
+    .await
+    .unwrap();
+    assert_eq!((branch.as_str(), base.as_str()), ("main", "main"));
+}
+
+#[tokio::test]
+async fn import_refuses_a_branch_that_does_not_exist() {
+    let db = TestDb::new().await;
+    let server = wiremock::MockServer::start().await;
+    let (state, owner, headers) =
+        linked_import_setup(&db, &server, "import-missing@example.com").await;
+    mount_example_repo(&server, "user-token", &["main"]).await;
+    mount_branch_check(&server, IMPORTED_BRANCH, 404).await;
+    forbid_writes(&server).await;
+
+    let err = trajects::create(
+        State(state.clone()),
+        Extension(owner),
+        headers,
+        Json(import_req(IMPORTED_BRANCH)),
+    )
+    .await
+    .expect_err("a missing branch cannot be imported");
+    assert_eq!(err.status, StatusCode::NOT_FOUND);
+    assert!(err.message.contains("bestaat niet"), "{}", err.message);
+    assert_eq!(traject_count(&db.pool).await, 0);
+}
+
+#[tokio::test]
+async fn import_refuses_a_repo_without_push_access() {
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, ResponseTemplate};
+    let db = TestDb::new().await;
+    let server = wiremock::MockServer::start().await;
+    let (state, owner, headers) =
+        linked_import_setup(&db, &server, "import-readonly@example.com").await;
+    Mock::given(method("GET"))
+        .and(path(EXAMPLE_REPO))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "default_branch": "main",
+            "private": true,
+            "permissions": { "push": false, "pull": true },
+        })))
+        .mount(&server)
+        .await;
+    mount_branch_check(&server, IMPORTED_BRANCH, 200).await;
+    forbid_writes(&server).await;
+
+    let err = trajects::create(
+        State(state.clone()),
+        Extension(owner),
+        headers,
+        Json(import_req(IMPORTED_BRANCH)),
+    )
+    .await
+    .expect_err("a branch the user cannot push to cannot be imported");
+    assert_eq!(err.status, StatusCode::FORBIDDEN);
+    assert_eq!(traject_count(&db.pool).await, 0);
+}
+
+/// A service token that can push does not stand in for the member's own rights.
+#[tokio::test]
+async fn import_needs_the_members_own_push_access_next_to_a_service_token() {
+    use wiremock::matchers::{header, method, path};
+    use wiremock::{Mock, ResponseTemplate};
+    let db = TestDb::new().await;
+    let server = wiremock::MockServer::start().await;
+    let (state, oauth) = service_token_state(db.pool.clone(), &server);
+    let owner = seed_account_record(&db.pool, "import-service@example.com", "Owner").await;
+    mount_example_repo(&server, "service-token", &["main"]).await;
+    mount_branch_check(&server, "main", 200).await;
+    forbid_writes(&server).await;
+    let import = |headers: axum::http::HeaderMap| {
+        trajects::create(
+            State(state.clone()),
+            Extension(owner.clone()),
+            headers,
+            Json(import_req("main")),
+        )
+    };
+
+    let err = import(axum::http::HeaderMap::new())
+        .await
+        .expect_err("no linked account");
+    assert_eq!(err.status, StatusCode::FORBIDDEN);
+    assert!(
+        err.message.contains("Koppel je GitHub-account"),
+        "{}",
+        err.message
+    );
+
+    // GitHub shows this member the repository, read-only, and only once.
+    Mock::given(method("GET"))
+        .and(path(EXAMPLE_REPO))
+        .and(header("authorization", "Bearer user-token"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "default_branch": "main",
+            "private": true,
+            "permissions": { "push": false, "pull": true },
+        })))
+        .up_to_n_times(1)
+        .with_priority(1)
+        .mount(&server)
+        .await;
+    let err = import(linked_headers(&oauth, owner.id))
+        .await
+        .expect_err("a linked account that may not push");
+    assert_eq!(err.status, StatusCode::FORBIDDEN);
+    assert!(
+        err.message.contains("mag niet schrijven"),
+        "{}",
+        err.message
+    );
+    assert_eq!(traject_count(&db.pool).await, 0);
+
+    mount_example_repo(&server, "user-token", &["main"]).await;
+    let (status, _) = import(linked_headers(&oauth, owner.id))
+        .await
+        .expect("a member who can push imports the branch");
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(traject_count(&db.pool).await, 1);
+}
+
+#[tokio::test]
+async fn import_refuses_an_empty_repo_and_does_not_set_it_up() {
+    let db = TestDb::new().await;
+    let server = wiremock::MockServer::start().await;
+    let (state, owner, headers) =
+        linked_import_setup(&db, &server, "import-empty@example.com").await;
+    mount_example_repo(&server, "user-token", &[]).await;
+    mount_branch_check(&server, "main", 404).await;
+    forbid_writes(&server).await;
+
+    let err = trajects::create(
+        State(state.clone()),
+        Extension(owner),
+        headers,
+        Json(import_req("main")),
+    )
+    .await
+    .expect_err("an empty repository has nothing to import");
+    assert_eq!(err.status, StatusCode::NOT_FOUND);
+    assert!(err.message.contains("nog leeg"), "{}", err.message);
+    assert_eq!(traject_count(&db.pool).await, 0);
+}
+
+#[tokio::test]
+async fn import_rejects_requests_that_mix_it_with_other_choices() {
+    let db = TestDb::new().await;
+    let state = empty_state(db.pool.clone());
+    let owner = seed_account_record(&db.pool, "import-mixed@example.com", "Owner").await;
+
+    let mut central = create_req("Centraal");
+    central.existing_branch = Some(IMPORTED_BRANCH.to_string());
+    let mut with_base = import_req(IMPORTED_BRANCH);
+    with_base.base_branch = Some("main".to_string());
+    let mut without_repo = import_req(IMPORTED_BRANCH);
+    without_repo.repo_owner = None;
+    without_repo.repo_name = None;
+    let bad_name = import_req("traject/../main");
+
+    for (what, req) in [
+        ("central", central),
+        ("base_branch", with_base),
+        ("no repo", without_repo),
+        ("bad name", bad_name),
+    ] {
+        let err = trajects::create(
+            State(state.clone()),
+            Extension(owner.clone()),
+            axum::http::HeaderMap::new(),
+            Json(req),
+        )
+        .await
+        .expect_err(what);
+        assert_eq!(
+            err.status,
+            StatusCode::BAD_REQUEST,
+            "{what}: {}",
+            err.message
+        );
+    }
+    assert_eq!(traject_count(&db.pool).await, 0);
+}
+
+/// A traject whose own source writes to `gh_owner/regelrecht-corpus-example`
+/// on `branch`.
+async fn traject_on_branch(
+    pool: &PgPool,
+    owner: &AccountRecord,
+    gh_owner: &str,
+    branch: &str,
+) -> Uuid {
+    let traject_id = own_repo_traject(pool, owner, None).await;
+    sqlx::query(
+        "UPDATE traject_corpus_sources SET gh_owner = $2, gh_branch = $3
+         WHERE traject_id = $1 AND is_writable_own",
+    )
+    .bind(traject_id)
+    .bind(gh_owner)
+    .bind(branch)
+    .execute(pool)
+    .await
+    .unwrap();
+    traject_id
+}
+
+#[tokio::test]
+async fn import_refuses_a_branch_another_traject_writes_to() {
+    use wiremock::matchers::{method, path_regex};
+    use wiremock::{Mock, ResponseTemplate};
+    let db = TestDb::new().await;
+    let server = wiremock::MockServer::start().await;
+    let (state, owner, headers) =
+        linked_import_setup(&db, &server, "import-taken@example.com").await;
+    traject_on_branch(&db.pool, &owner, "example-org", IMPORTED_BRANCH).await;
+    Mock::given(method("GET"))
+        .and(path_regex(
+            r"^/repos/(?i:example-org)/(?i:regelrecht-corpus-example)$",
+        ))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "default_branch": "main",
+            "private": true,
+            "permissions": { "push": true, "pull": true },
+        })))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path_regex(
+            r"^/repos/(?i:example-org)/(?i:regelrecht-corpus-example)/branches/[^/]+$",
+        ))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({})))
+        .mount(&server)
+        .await;
+    forbid_writes(&server).await;
+
+    for (gh_owner, gh_repo) in [
+        ("example-org", "regelrecht-corpus-example"),
+        ("Example-Org", "Regelrecht-Corpus-Example"),
+    ] {
+        let mut req = import_req(IMPORTED_BRANCH);
+        req.repo_owner = Some(gh_owner.to_string());
+        req.repo_name = Some(gh_repo.to_string());
+        let err = trajects::create(
+            State(state.clone()),
+            Extension(owner.clone()),
+            headers.clone(),
+            Json(req),
+        )
+        .await
+        .expect_err("a branch belongs to one traject");
+        assert_eq!(err.status, StatusCode::CONFLICT, "{gh_owner}/{gh_repo}");
+        assert!(
+            err.message.contains("al een ander traject"),
+            "{}",
+            err.message
+        );
+    }
+    assert_eq!(traject_count(&db.pool).await, 1);
+
+    // Branch names are case-sensitive in git: another case is another branch.
+    let (status, _) = trajects::create(
+        State(state.clone()),
+        Extension(owner),
+        headers,
+        Json(import_req("Traject/Voorbeeld-Werk")),
+    )
+    .await
+    .expect("a branch that differs in case is a different branch");
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(traject_count(&db.pool).await, 2);
+}
+
+#[tokio::test]
+async fn two_simultaneous_imports_of_one_branch_create_one_traject() {
+    let db = TestDb::new().await;
+    let server = wiremock::MockServer::start().await;
+    let (state, owner, headers) =
+        linked_import_setup(&db, &server, "import-race@example.com").await;
+    mount_example_repo(&server, "user-token", &["main", IMPORTED_BRANCH]).await;
+    mount_branch_check(&server, IMPORTED_BRANCH, 200).await;
+    forbid_writes(&server).await;
+
+    let create = || {
+        trajects::create(
+            State(state.clone()),
+            Extension(owner.clone()),
+            headers.clone(),
+            Json(import_req(IMPORTED_BRANCH)),
+        )
+    };
+    let (first, second) = tokio::join!(create(), create());
+    let mut statuses = [
+        first.map(|(s, _)| s).unwrap_or_else(|e| e.status),
+        second.map(|(s, _)| s).unwrap_or_else(|e| e.status),
+    ];
+    statuses.sort();
+    assert_eq!(statuses, [StatusCode::CREATED, StatusCode::CONFLICT]);
+    assert_eq!(traject_count(&db.pool).await, 1);
+}
+
+#[tokio::test]
+async fn move_repo_refuses_a_branch_another_traject_on_the_new_repo_writes_to() {
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    let db = TestDb::new().await;
+    let server = MockServer::start().await;
+    let mut oauth = GithubOAuth::for_tests(true);
+    oauth.api_base = server.uri();
+    let state = state_with_user_token_mode(db.pool.clone(), oauth.clone());
+    let alice = seed_account_record(&db.pool, "alice@test.local", "Alice").await;
+    let traject_id = own_repo_traject(&db.pool, &alice, None).await;
+    traject_on_branch(&db.pool, &alice, "Other-Org", "traject/voorbeeld").await;
+
+    Mock::given(method("GET"))
+        .and(path("/repos/other-org/regelrecht-corpus-example"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "default_branch": "main",
+            "private": true,
+            "permissions": { "push": true, "pull": true },
+        })))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path(
+            "/repos/other-org/regelrecht-corpus-example/branches/main",
+        ))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_json(serde_json::json!({ "name": "main" })),
+        )
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path(
+            "/repos/other-org/regelrecht-corpus-example/git/ref/heads/traject/voorbeeld",
+        ))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "ref": "refs/heads/traject/voorbeeld",
+            "object": { "sha": "abc123def456", "type": "commit" },
+        })))
+        .mount(&server)
+        .await;
+    forbid_writes(&server).await;
+
+    let err = trajects::move_repo(
+        State(state.clone()),
+        Extension(alice.clone()),
+        admin_session().await,
+        linked_headers(&oauth, alice.id),
+        Path(traject_id),
+        Json(move_req("other-org", "regelrecht-corpus-example")),
+    )
+    .await
+    .expect_err("the branch on the new repo belongs to another traject");
+    assert_eq!(err.status, StatusCode::CONFLICT);
+    assert_eq!(stored_repo(&db.pool, traject_id).await, untouched_repo());
 }

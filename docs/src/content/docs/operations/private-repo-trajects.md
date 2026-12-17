@@ -119,6 +119,16 @@ Before anything is stored, the editor runs a **preflight check** against the Git
 
 It then creates the traject branch on GitHub. If any of these steps fails you get a specific error (see [error messages](#error-messages-and-what-they-mean) below), no row is written to the database, and you can retry straight after fixing the cause. If the database write fails after the branch was created, the branch stays behind on GitHub; the editor logs it but does not remove it.
 
+## Importing an existing traject
+
+A traject can also open a branch that already exists in the repository, for example one an earlier traject left behind or one someone works on in their own clone. Choose **Bestaand traject importeren** at the top of the form. The form then asks for the **Corpus**, then the **Branch**, and only then for the name and description. Until you type a name yourself, the form makes one from the branch: it drops `traject/` and the `-<8 hex>` ending of a branch the editor created, and turns dashes into spaces. The branch list puts earlier traject branches first, and you can also type a branch name. The central corpus cannot be imported. Under **Geavanceerd** only the **Map met regelwerken** remains: an imported branch has no base branch to choose.
+
+Choosing a branch runs the same check on that branch. On **Importeer traject** the server checks that your own linked GitHub account has push rights, also when the repository has a service token, and that the branch exists, and stores the branch as it is: it creates no branch and sets up no empty repository, because an empty repository has no branch to import. The repository's default branch serves as the base branch, so *In dit traject* lists the rulework that differs from it.
+
+Saves go straight to the branch. Someone who also works on it in a clone has to pull before pushing again. The editor writes a rulework back as a whole file on save, so comments starting with `#` in that file are lost.
+
+A branch belongs to one traject. Importing a branch that another traject already writes to is refused, and so is moving a traject to a repository where another traject already writes to a branch of the same name.
+
 ## Changing the subpath later
 
 If the regulation moves to a different place in the repository over time, for example because working folders were added next to the corpus, the traject owner changes the subpath under **Instellingen → Algemeen → Subpath**. Leaving it empty means the repository root.
@@ -183,6 +193,10 @@ When creating a traject fails, the editor shows a specific message. The messages
 | 400 | "repo_owner en repo_name moeten allebei worden meegegeven" | Only the owner or only the repository name was given |
 | 403 | "Deze repository is nog leeg. Koppel je GitHub-account …" | The repository has no commits and you have no linked account; link it and try again |
 | 502 | "kon de traject-branch 'X' niet aanmaken op owner/repo …" | The traject branch could not be created; nothing was stored |
+| 403 | "Koppel je GitHub-account om een bestaand traject te importeren. …" or "Je GitHub-account mag niet schrijven in deze repository. …" | An import without a linked GitHub account, or with one that has no push rights; a service token does not replace them |
+| 404 | "Deze repository is nog leeg. Er is dus geen branch om te importeren." | An import from a repository without commits; there is nothing to import |
+| 409 | "Op deze branch werkt al een ander traject. …" | Another traject already writes to this branch; choose another branch |
+| 400 | "een geïmporteerde branch heeft geen basisbranch: …" or "een bestaande branch importeren kan alleen uit een eigen repo …" | An import was combined with a base branch or with the central corpus |
 | 502 | "onverwacht antwoord van GitHub bij repo-validatie" | A temporary GitHub problem; try again |
 | 503 | "kon GitHub niet bereiken om de repo te valideren" | GitHub could not be reached; try again |
 

@@ -1,5 +1,12 @@
 import { describe, it, expect } from 'vitest';
-import { checkAnswers, checkBlocker, parseCorpusChoice } from './corpusChoice';
+import {
+  checkAnswers,
+  checkBlocker,
+  nameFromBranch,
+  parseCorpusChoice,
+  readDraft,
+  sortBranches,
+} from './corpusChoice';
 import type { CorpusCheck } from './corpusChoice';
 
 describe('parseCorpusChoice', () => {
@@ -75,5 +82,40 @@ describe('checkBlocker', () => {
         setup_link: 'linked',
       } as CorpusCheck),
     ).toBeNull();
+  });
+});
+
+describe('nameFromBranch', () => {
+  it.each([
+    ['traject/tarief-wijziging-1a2b3c4d', 'Tarief wijziging'],
+    ['traject/tarief', 'Tarief'],
+    ['feature-nieuwe-regels', 'Feature nieuwe regels'],
+    ['werk-in-uitvoering-12345678', 'Werk in uitvoering'],
+    ['main', 'Main'],
+    ['', ''],
+  ])('%j', (branch, name) => {
+    expect(nameFromBranch(branch)).toBe(name);
+  });
+});
+
+describe('sortBranches', () => {
+  it('puts traject branches first and keeps the order otherwise', () => {
+    expect(sortBranches(['main', 'traject/b', 'develop', 'traject/a'])).toEqual([
+      'traject/b',
+      'traject/a',
+      'main',
+      'develop',
+    ]);
+  });
+});
+
+describe('readDraft', () => {
+  it('restores a draft from before the import mode as a new traject', () => {
+    sessionStorage.setItem(
+      'regelrecht.traject-create-draft',
+      JSON.stringify({ name: 'Oud', description: '', corpusText: 'example-org/corpus', advanced: false, baseBranch: '', repoPath: 'regulation/nl' }),
+    );
+    expect(readDraft()).toMatchObject({ mode: 'new', branch: '', name: 'Oud' });
+    sessionStorage.clear();
   });
 });

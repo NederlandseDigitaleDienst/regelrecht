@@ -870,7 +870,11 @@ pub(crate) async fn set_up_if_empty(
     Ok(())
 }
 
-async fn is_empty(client: &GithubClient, repo: &str, token: &str) -> Result<bool, HandlerError> {
+pub(crate) async fn is_empty(
+    client: &GithubClient,
+    repo: &str,
+    token: &str,
+) -> Result<bool, HandlerError> {
     let branches = client
         .list_branches(repo, Some(token), 1)
         .await
