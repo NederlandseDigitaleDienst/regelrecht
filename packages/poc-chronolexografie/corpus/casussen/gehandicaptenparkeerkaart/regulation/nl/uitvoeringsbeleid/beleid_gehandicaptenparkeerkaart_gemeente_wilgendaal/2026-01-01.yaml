@@ -205,7 +205,7 @@ articles:
       onderzoek, en geldt ook als bewijs dat het onderzoek plaatsvond. Geeft
       de GGD geen antwoord, dan kan het college het vaststellen op het rapport
       dat het van het onderzoek kreeg. Doet het dat niet, dan heeft er geen
-      onderzoek plaatsgehad, en weigert het college de kaart.
+      onderzoek plaatsgehad, en mag de kaart niet worden afgegeven.
     url: https://wetten.overheid.nl/BWBR0012625/2013-01-01#Artikel3
     machine_readable:
       # Het begrip van de regeling noemt wie het beantwoordt: wie het
@@ -218,10 +218,10 @@ articles:
       # GGD, dan geldt het eigen open begrip hieronder.
       # FICTIEF, eigen keuze van Wilgendaal: niet verplicht, en zonder
       # vaststelling was er geen onderzoek (false). De regeling zegt dan
-      # niets: zonder antwoord kan het college niet beslissen (artikel 49
-      # van het BABW vraagt artikel 2 van de regeling pas na de criteria).
-      # Dit beleid maakt daar een weigering van, bijvoorbeeld als de
-      # aanvrager niet verschijnt. Het vraagt het college dus niets.
+      # niets: zonder antwoord kan artikel 2 van de regeling bij de afgifte
+      # niet zeggen of de kaart mag worden afgegeven. Dit beleid maakt
+      # daar een nee van, bijvoorbeeld als de aanvrager niet verschijnt. Het
+      # vraagt het college dus niets.
       open_terms:
         - id: geneeskundig_onderzoek_heeft_plaatsgehad_volgens_college
           type: boolean

@@ -227,7 +227,7 @@ projection:
   steps:
     - record: parkeerverordening_gemeente_wilgendaal#2#BESCHIKKING
       actions:
-        - {output: besluit_datum, value: $record.besluit_datum}
+        - {output: besluit_datum, value: $record.dag_van_verlening}
         - {output: vergunning_geldig_tot, value: $record.vergunning_geldig_tot}
 ```
 

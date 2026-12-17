@@ -204,9 +204,10 @@ articles:
       # besluit en neemt in de plaats daarvan een nieuw besluit. De gemeente
       # legt de beslissing op bezwaar vast, met het nieuwe besluit erin
       # (nieuw_besluit); het nieuwe besluit is geen eigen record. Hoe lang de
-      # kaart geldt, rekende het nieuwe besluit zelf uit, vanaf zijn eigen
-      # dag (artikel 51 van het BABW). Dit artikel leest niets anders dan wat
-      # het krijgt.
+      # kaart geldt, volgt uit haar afgifte (artikel 51 van het BABW), niet
+      # uit het besluit: verstrekt ook het nieuwe besluit een kaart, dan
+      # blijft de geldigheid van de uitgereikte kaart staan. Dit artikel
+      # leest niets anders dan wat het krijgt.
       execution:
         parameters:
           - name: al_verstrekt
@@ -319,7 +320,7 @@ articles:
             type: date
             nullable: true
             description: De dagtekening van de aanvraag.
-          # Leeg bij het besluit zelf; de cel vult de dag van afgifte pas
+          # Het besluit vraagt haar niet; de cel vult de dag van afgifte
           # wanneer zij de uitreiking vastlegt.
           - name: dag_van_afgifte
             type: date

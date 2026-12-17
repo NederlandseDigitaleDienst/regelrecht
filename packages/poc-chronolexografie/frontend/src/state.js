@@ -423,8 +423,12 @@ export function samenvatting(aanvraag) {
  */
 export const isBesluit = (g) => !!g.refers_to && isBesluitSoort(g);
 
-/** Whether a chronolexogram is a decision by its kind: no submission and no executogram. */
-export const isBesluitSoort = (g) => !['AANVRAAG', 'BEZWAAR', 'EXECUTOGRAM'].includes(g.kind);
+/**
+ * Whether a chronolexogram is a decision by its kind: no submission, no
+ * executogram, and no other fact, such as the issue of a card (an act of a
+ * kind a required fact names, RFC-062).
+ */
+export const isBesluitSoort = (g) => !g.fact && !['AANVRAAG', 'BEZWAAR', 'EXECUTOGRAM'].includes(g.kind);
 
 /** The decisions of the case's cell under `artikel`, also one that concerns no record (taken ex officio). */
 export const besluitenOnder = (artikel) =>
