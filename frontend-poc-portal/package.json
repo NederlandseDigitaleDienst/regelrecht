@@ -10,7 +10,7 @@
     "nldd:check": "node ../script/check-nldd-imports.mjs . nldd-components.js"
   },
   "dependencies": {
-    "@nldd/design-system": "^0.29.1"
+    "@nldd/design-system": "^0.33.0"
   },
   "devDependencies": {
     "vite": "^8.4.0"

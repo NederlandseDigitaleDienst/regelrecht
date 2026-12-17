@@ -203,12 +203,14 @@ watch(() => session.aanvrager, laadAanvragen);
                       Vul een geldig KVK-nummer in (8 cijfers).
                     </nldd-validation-item>
                   </nldd-validation-list>
-                  <nldd-form-field-help-text>
-                    Gesimuleerd: in het echt logt u hier in met uw
-                    persoonlijke eHerkenning-middel; nu telt alleen het
-                    KVK-nummer. Elk ander nummer logt in als ongeregistreerde
-                    organisatie.
-                  </nldd-form-field-help-text>
+                  <nldd-text slot="help-text">
+                    <p>
+                      Gesimuleerd: in het echt logt u hier in met uw
+                      persoonlijke eHerkenning-middel; nu telt alleen het
+                      KVK-nummer. Elk ander nummer logt in als ongeregistreerde
+                      organisatie.
+                    </p>
+                  </nldd-text>
                 </nldd-form-field>
                 <nldd-form-actions>
                   <nldd-button

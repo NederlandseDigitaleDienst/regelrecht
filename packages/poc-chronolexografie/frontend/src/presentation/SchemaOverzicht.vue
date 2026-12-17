@@ -304,7 +304,6 @@ watch(s, async () => {
   flex-direction: column;
   padding: 2px 6px;
   margin: 0 -6px;
-  border-radius: 4px;
   cursor: default;
   transition: opacity 0.15s;
 }

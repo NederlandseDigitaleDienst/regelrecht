@@ -239,7 +239,7 @@ onActivated(() => {
   flex: 0 0 auto;
   align-self: center;
   width: clamp(144px, 14vw, 240px);
-  border-radius: var(--primitives-radius-8, 8px);
+  border-radius: var(--semantics-images-corner-radius);
   overflow: hidden;
 }
 

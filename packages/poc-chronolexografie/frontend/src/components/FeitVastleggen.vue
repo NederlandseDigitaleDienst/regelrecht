@@ -103,6 +103,7 @@ async function vastleggen(handeling) {
         </nldd-text>
         <FormShell submit-text="Vastleggen" @submit="vastleggen(h)">
           <VeldInvoer
+            :heading-level="4"
             v-for="veld in h.velden"
             :key="veld.naam"
             :model-value="velden(h)[veld.naam]"

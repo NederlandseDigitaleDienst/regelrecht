@@ -76,8 +76,8 @@ const open = (t: Tab) => {
 };
 /** The bar from md up, twice: on md a screen's menu is an icon button, from lg a button with its text. */
 const BALKEN = [
-  { slot: 'primary-bar-md', only: 'md', above: undefined, compact: true },
-  { slot: 'primary-bar', only: undefined, above: 'lg', compact: false },
+  { slot: 'primary-bar-md', hideBelow: 'md', hideAbove: 'md', compact: true },
+  { slot: 'primary-bar', hideBelow: 'lg', hideAbove: undefined, compact: false },
 ] as const;
 const gereedschapItems = computed(() => props.gereedschap.map((g) => ({ tekst: g.tekst, icoon: g.icoon, destructief: g.destructief, kies: () => ga(g.hash) })));
 const ga = (hash: string) => {
@@ -101,8 +101,8 @@ const wijzen = computed(
         v-for="b in BALKEN"
         :key="b.slot"
         :slot="b.slot"
-        :only="b.only"
-        :above="b.above"
+        :hide-below="b.hideBelow"
+        :hide-above="b.hideAbove"
         padding="8"
         :padding-left="titelLinks ? '16' : undefined"
       >
@@ -176,7 +176,7 @@ const wijzen = computed(
         </nldd-toolbar>
       </nldd-container>
 
-      <nldd-container v-if="!zichtbaar.length" slot="primary-bar-sm" only="sm" padding="8" :padding-left="titelLinks ? '16' : undefined">
+      <nldd-container v-if="!zichtbaar.length" slot="primary-bar-sm" hide-above="sm" padding="8" :padding-left="titelLinks ? '16' : undefined">
         <nldd-toolbar size="md">
           <nldd-toolbar-title v-if="kopTitel" slot="start" :text="kopTitel" :supporting-text="kopOnder"></nldd-toolbar-title>
           <nldd-toolbar-item v-if="actie" slot="end" :priority="2">
@@ -217,7 +217,7 @@ const wijzen = computed(
         <slot name="voet" />
       </nldd-container>
 
-      <nldd-container v-if="zichtbaar.length" slot="mobile-bar" only="sm" padding="8">
+      <nldd-container v-if="zichtbaar.length" slot="mobile-bar" hide-above="sm" padding="8">
         <nldd-toolbar size="lg">
           <nldd-toolbar-item v-if="zichtbaar.length" slot="start">
             <nldd-tab-bar navigation accessible-label="Onderdelen">

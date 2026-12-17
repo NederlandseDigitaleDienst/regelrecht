@@ -148,7 +148,7 @@ const zelf = () => binnen('zelf', () => inloggenApi.digid(nummer.value, naam.val
               <nldd-validation-list>
                 <nldd-validation-item v-if="waarom && welke === 'stap'" id="digid-stap-geweigerd">{{ waarom }}</nldd-validation-item>
               </nldd-validation-list>
-              <nldd-form-field-help-text>In deze simulatie is het wachtwoord {{ stap.wachtwoord }}.</nldd-form-field-help-text>
+              <nldd-text slot="help-text"><p>In deze simulatie is het wachtwoord {{ stap.wachtwoord }}.</p></nldd-text>
             </nldd-form-field>
           </FormShell>
         </template>
@@ -213,7 +213,7 @@ const zelf = () => binnen('zelf', () => inloggenApi.digid(nummer.value, naam.val
                 <nldd-validation-item v-if="identiteit.cijfers" id="digid-nummer-cijfers" :match="`^[0-9]{${identiteit.cijfers}}$`">{{ identiteit.cijfers }} cijfers</nldd-validation-item>
                 <nldd-validation-item v-if="waarom && welke === 'zelf'" id="digid-nummer-geweigerd">{{ waarom }}</nldd-validation-item>
               </nldd-validation-list>
-              <nldd-form-field-help-text>{{ hulp }}</nldd-form-field-help-text>
+              <nldd-text slot="help-text"><p>{{ hulp }}</p></nldd-text>
             </nldd-form-field>
           </FormShell>
         </template>

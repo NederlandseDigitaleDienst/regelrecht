@@ -273,7 +273,7 @@ describe('EnrichSheet', () => {
     it('says that the list may miss readers when the answer is not complete', async () => {
       await openWith(async () => ({ consumers: [], complete: false }));
       const section = inSheet('[data-testid="enrich-sheet-readers-section"]')[0];
-      expect(section?.getAttribute('supporting-text')).toContain('mogelijk niet volledig');
+      expect(section?.querySelector('nldd-title[slot="header"]')?.getAttribute('supporting-text')).toContain('mogelijk niet volledig');
     });
 
     it('counts the readers it does not list', async () => {

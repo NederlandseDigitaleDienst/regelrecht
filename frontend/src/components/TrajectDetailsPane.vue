@@ -379,9 +379,9 @@ function errorMessage(e: unknown): string | undefined {
               :unmet="repoError ? 'repo-error' : undefined"
               @input="onRepoInput"
             ></nldd-text-field>
-            <nldd-form-field-help-text>
-              Eigenaar/naam van de GitHub-repo. Pas dit aan als de repo naar een andere organisatie is verhuisd.
-            </nldd-form-field-help-text>
+            <nldd-text slot="help-text">
+              <p>Eigenaar/naam van de GitHub-repo. Pas dit aan als de repo naar een andere organisatie is verhuisd.</p>
+            </nldd-text>
             <nldd-validation-list>
               <nldd-validation-item id="repo-error">
                 {{ repoError }}
@@ -440,9 +440,9 @@ function errorMessage(e: unknown): string | undefined {
               :unmet="subpathError ? 'subpath-error' : undefined"
               @input="onSubpathInput"
             ></nldd-text-field>
-            <nldd-form-field-help-text>
-              Submap met regulation YAML-bestanden. Laat leeg voor repo-root.
-            </nldd-form-field-help-text>
+            <nldd-text slot="help-text">
+              <p>Submap met regulation YAML-bestanden. Laat leeg voor repo-root.</p>
+            </nldd-text>
             <nldd-validation-list>
               <nldd-validation-item id="subpath-error">
                 {{ subpathError }}
@@ -493,9 +493,9 @@ function errorMessage(e: unknown): string | undefined {
                 :checked="providerDraft === option.id || undefined"
               ></nldd-radio-button-field>
             </nldd-radio-button-group>
-            <nldd-form-field-help-text>
-              Het model voor een verrijking in dit traject. Wie een verrijking aanvraagt, kan een ander model kiezen.
-            </nldd-form-field-help-text>
+            <nldd-text slot="help-text">
+              <p>Het model voor een verrijking in dit traject. Wie een verrijking aanvraagt, kan een ander model kiezen.</p>
+            </nldd-text>
             <nldd-validation-list>
               <nldd-validation-item id="enrich-provider-error">
                 {{ providerError }}

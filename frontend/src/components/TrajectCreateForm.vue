@@ -165,7 +165,7 @@ function bind(field: TextFieldKey) {
           :value="form.name"
           @input="bind('name')($event)"
         ></nldd-text-field>
-        <nldd-form-field-help-text>Korte herkenbare titel, bijv. 'Tariefswijziging 2026'.</nldd-form-field-help-text>
+        <nldd-text slot="help-text"><p>Korte herkenbare titel, bijv. 'Tariefswijziging 2026'.</p></nldd-text>
       </nldd-form-field>
       <nldd-form-field label="Beschrijving" optional>
         <nldd-multi-line-text-field
@@ -174,7 +174,7 @@ function bind(field: TextFieldKey) {
           :value="form.description"
           @input="bind('description')($event)"
         ></nldd-multi-line-text-field>
-        <nldd-form-field-help-text>Bijvoorbeeld de reden van dit traject of welke wetten of onderwerpen onder dit traject vallen.</nldd-form-field-help-text>
+        <nldd-text slot="help-text"><p>Bijvoorbeeld de reden van dit traject of welke wetten of onderwerpen onder dit traject vallen.</p></nldd-text>
       </nldd-form-field>
 
       <nldd-form-field>
@@ -183,11 +183,13 @@ function bind(field: TextFieldKey) {
           :checked="form.useCustomRepo ? true : undefined"
           @change="form.useCustomRepo = Boolean($event.detail?.checked)"
         ></nldd-switch-field>
-        <nldd-form-field-help-text>
-          De standaardrepo is publiek: wat je in dit traject bewerkt, is voor
-          iedereen te zien. Kies een eigen repo als het werk nog niet openbaar mag
-          zijn, of als de regelgeving bij je eigen organisatie thuishoort.
-        </nldd-form-field-help-text>
+        <nldd-text slot="help-text">
+          <p>
+            De standaardrepo is publiek: wat je in dit traject bewerkt, is voor
+            iedereen te zien. Kies een eigen repo als het werk nog niet openbaar mag
+            zijn, of als de regelgeving bij je eigen organisatie thuishoort.
+          </p>
+        </nldd-text>
       </nldd-form-field>
 
       <template v-if="form.useCustomRepo">
@@ -198,7 +200,7 @@ function bind(field: TextFieldKey) {
             :value="form.repo_owner"
             @input="bind('repo_owner')($event)"
           ></nldd-text-field>
-          <nldd-form-field-help-text>Organisatie of gebruiker op GitHub, bijv. 'MinBZK'.</nldd-form-field-help-text>
+          <nldd-text slot="help-text"><p>Organisatie of gebruiker op GitHub, bijv. 'MinBZK'.</p></nldd-text>
         </nldd-form-field>
         <nldd-form-field label="Repo">
           <nldd-text-field
@@ -207,7 +209,7 @@ function bind(field: TextFieldKey) {
             :value="form.repo_name"
             @input="bind('repo_name')($event)"
           ></nldd-text-field>
-          <nldd-form-field-help-text>Naam van de repository.</nldd-form-field-help-text>
+          <nldd-text slot="help-text"><p>Naam van de repository.</p></nldd-text>
         </nldd-form-field>
         <nldd-form-field label="Base branch">
           <nldd-text-field
@@ -216,7 +218,7 @@ function bind(field: TextFieldKey) {
             :value="form.base_branch"
             @input="bind('base_branch')($event)"
           ></nldd-text-field>
-          <nldd-form-field-help-text>Branch waar de traject-branch van afsplitst (vaak 'main').</nldd-form-field-help-text>
+          <nldd-text slot="help-text"><p>Branch waar de traject-branch van afsplitst (vaak 'main').</p></nldd-text>
         </nldd-form-field>
         <nldd-form-field label="Subpath" optional>
           <nldd-text-field
@@ -224,7 +226,7 @@ function bind(field: TextFieldKey) {
             :value="form.repo_path"
             @input="bind('repo_path')($event)"
           ></nldd-text-field>
-          <nldd-form-field-help-text>Submap met de regelwerken. Laat leeg voor repo-root.</nldd-form-field-help-text>
+          <nldd-text slot="help-text"><p>Submap met de regelwerken. Laat leeg voor repo-root.</p></nldd-text>
         </nldd-form-field>
       </template>
 

@@ -301,10 +301,12 @@ watch(() => session.aanvrager, laadAlles);
                 :placeholder="session.aanvrager?.partij_naam"
                 @input="rekeningForm.tenaamstelling = veld($event)"
               ></nldd-text-field>
-              <nldd-form-field-help-text>
-                De rekening moet op naam van de rechtspersoon staan, niet van
-                een bestuurslid of afdeling.
-              </nldd-form-field-help-text>
+              <nldd-text slot="help-text">
+                <p>
+                  De rekening moet op naam van de rechtspersoon staan, niet van
+                  een bestuurslid of afdeling.
+                </p>
+              </nldd-text>
             </nldd-form-field>
             <template v-if="rekeningFout">
               <NBanner variant="critical" :text="rekeningFout" />

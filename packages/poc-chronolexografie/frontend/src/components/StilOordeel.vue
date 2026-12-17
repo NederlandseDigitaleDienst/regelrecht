@@ -19,6 +19,7 @@ const emit = defineEmits(['update:modelValue']);
     @update:model-value="emit('update:modelValue', $event)"
   />
   <VeldInvoer
+    :heading-level="4"
     v-else
     :veld="{ ...veld, basis: nietGeweten(veld) }"
     :model-value="modelValue"

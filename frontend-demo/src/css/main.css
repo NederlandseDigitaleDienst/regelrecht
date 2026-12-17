@@ -26,7 +26,7 @@ body {
   width: 40px;
   height: 40px;
   padding: 5px;
-  border-radius: var(--primitives-radius-8, 8px);
+  border-radius: var(--semantics-images-corner-radius);
   /* Wit in beide modi, niet het thema volgen: een woordmerk is ontworpen op
      wit en wordt onleesbaar op een donker vlak. `color-scheme: light` dwingt
      `coolgray-0` naar zijn lichte waarde, ook als de rest donker staat. */
@@ -47,7 +47,7 @@ body {
   width: 24px;
   height: 24px;
   padding: 3px;
-  border-radius: var(--primitives-radius-4, 4px);
+  border-radius: var(--semantics-images-corner-radius);
 }
 
 /* Gherkin and YAML renderers: token colouring on top of nldd-code-viewer's
@@ -123,7 +123,7 @@ body {
      om, dus dit klopt in beide modi. */
   background: var(--semantics-surfaces-base-background-color);
   color: var(--semantics-content-color, var(--primitives-color-coolgray-900));
-  border-radius: var(--primitives-radius-12, 12px);
+  border-radius: var(--semantics-surfaces-corner-radius);
   font-family: var(--primitives-font-family-body, system-ui, sans-serif);
 }
 
@@ -166,7 +166,7 @@ body {
   box-sizing: border-box;
   border: 1px solid var(--primitives-color-donkerblauw-300);
   background: var(--semantics-surfaces-tinted-background-color);
-  border-radius: var(--primitives-radius-8, 8px);
+  border-radius: var(--semantics-surfaces-corner-radius);
 }
 
 .graph-box__label {
@@ -196,7 +196,7 @@ body {
      donkerder dan wit. */
   background: color-mix(in srgb, var(--semantics-content-color) 7%, var(--semantics-surfaces-base-background-color));
   color: var(--semantics-content-color, var(--primitives-color-coolgray-900));
-  border-radius: var(--primitives-radius-6, 6px);
+  border-radius: var(--semantics-surfaces-corner-radius);
   font-size: 0.8125rem;
 }
 

@@ -430,10 +430,12 @@ onMounted(laad);
                         placeholder="bijv. 24000"
                         @input="correctieLeden = bezwaarVeld($event)"
                       ></nldd-text-field>
-                      <nldd-form-field-help-text>
-                        De wet wordt opnieuw uitgevoerd op de gecorrigeerde
-                        feiten; het besluit en het bewijs worden herzien.
-                      </nldd-form-field-help-text>
+                      <nldd-text slot="help-text">
+                        <p>
+                          De wet wordt opnieuw uitgevoerd op de gecorrigeerde
+                          feiten; het besluit en het bewijs worden herzien.
+                        </p>
+                      </nldd-text>
                     </nldd-form-field>
                   </template>
                   <nldd-spacer size="8"></nldd-spacer>

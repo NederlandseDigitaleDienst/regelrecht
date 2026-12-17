@@ -363,7 +363,7 @@ function restoreTabSelection() {
            on the library it sits under this bar; on the editor the document-tab-
            bar sits between, so toolbar + tabs read as one group above the single
            main divider. -->
-      <nldd-container slot="primary-bar-md" only="md" padding="8">
+      <nldd-container slot="primary-bar-md" hide-below="md" hide-above="md" padding="8">
         <nldd-toolbar size="md">
           <nldd-toolbar-item slot="start" :priority="1">
             <nldd-tab-bar size="md" navigation accessible-label="Onderdelen">
@@ -455,7 +455,7 @@ function restoreTabSelection() {
       </nldd-container>
 
       <!-- Primary Bar: lg+ - search as input field in center slot -->
-      <nldd-container slot="primary-bar-lg" above="lg" padding="8">
+      <nldd-container slot="primary-bar-lg" hide-below="lg" padding="8">
         <nldd-toolbar size="md">
           <nldd-toolbar-item slot="start" :priority="1">
             <nldd-tab-bar size="md" navigation accessible-label="Onderdelen">
@@ -551,7 +551,7 @@ function restoreTabSelection() {
            live in the MobileTrajectSheet opened from the traject row. Rendered
            only while the active view publishes open tabs, so the library never
            shows an empty bar. -->
-      <nldd-container v-if="hasDocumentTabs" slot="document-tabs" above="md" padding-inline="8" padding-top="0" padding-bottom="8">
+      <nldd-container v-if="hasDocumentTabs" slot="document-tabs" hide-below="md" padding-inline="8" padding-top="0" padding-bottom="8">
         <!-- Drag-reorder: the bar reorders its items visually and fires
              `reorder`; without this listener that move never reaches
              `openTabs`, so it was lost (reverted from localStorage) the next
@@ -628,7 +628,7 @@ function restoreTabSelection() {
                dan is elke klik door een menu er één te veel. De discard is
                destructief en houdt daarom z'n eigen chevron-knop, zodat hij
                niet per ongeluk geraakt wordt naast de twee ernaast. -->
-          <nldd-toolbar-item slot="start" label="Wijzigingen" :priority="1">
+          <nldd-toolbar-item slot="start" :priority="1">
             <nldd-button-bar>
               <nldd-icon-button
                 icon="undo"
@@ -694,7 +694,7 @@ function restoreTabSelection() {
                visuele en fysieke afstand") wil voorkomen. Verwerp heeft de
                lagere prioriteit, dus die wijkt als eerste naar het
                overloopmenu. -->
-          <nldd-toolbar-item v-if="inReview" slot="end" label="Verwerp voorstel" :priority="2">
+          <nldd-toolbar-item v-if="inReview" slot="end" :priority="2">
             <nldd-button
               appearance="destructive"
               size="md"
@@ -718,7 +718,6 @@ function restoreTabSelection() {
                iconen het onderscheidende werk op eigen breedte. -->
           <nldd-toolbar-item
             slot="end"
-            :label="saveLabel"
             :width="inReview ? undefined : '320px'"
             :priority="3"
           >
@@ -746,7 +745,7 @@ function restoreTabSelection() {
            (traject + open articles in one sheet), then the tab bar + search +
            account row below. One container holds both rows; its gap is the
            space between them. -->
-      <nldd-container slot="mobile-bar" only="sm" padding="8" gap="8">
+      <nldd-container slot="mobile-bar" hide-above="sm" padding="8" gap="8">
         <!-- nldd-lint-disable-next-line toolbar-bottom-needs-large -- this row holds one full-width button; the bar with the sections is the large one below -->
         <nldd-toolbar size="md">
           <nldd-toolbar-item slot="start" width="100%">

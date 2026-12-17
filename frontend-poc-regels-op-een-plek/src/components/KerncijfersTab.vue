@@ -59,5 +59,5 @@ const CIJFERS = computed(() => [
 
 <style scoped>
 .cijfers { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; }
-.cijfers > div { display: flex; flex-direction: column; gap: 2px; border: 1px solid color-mix(in srgb, var(--primitives-color-neutral-400, #999) 40%, transparent); border-radius: 8px; padding: 10px 12px; }
+.cijfers > div { display: flex; flex-direction: column; gap: 2px; border: 1px solid color-mix(in srgb, var(--primitives-color-neutral-400, #999) 40%, transparent); border-radius: var(--semantics-surfaces-corner-radius); padding: 10px 12px; }
 </style>

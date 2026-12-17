@@ -383,7 +383,7 @@ function claimStatus(cl: DemoClaim) {
                        keyboard; parseAnswer reads the Dutch notation. -->
                   <nldd-text-field v-else-if="kindOf(question) === 'amount' || kindOf(question) === 'number'" :value="answers[question.name] ?? ''" width="full" :keyboard="kindOf(question) === 'amount' ? 'decimal' : 'numeric'" :placeholder="placeholderFor(question)" @input="setAnswer(question, $event)"></nldd-text-field>
                   <nldd-text-field v-else :value="answers[question.name] ?? ''" width="full" :placeholder="placeholderFor(question)" @input="setAnswer(question, $event)"></nldd-text-field>
-                  <nldd-form-field-help-text v-if="question.spec?.description">{{ question.spec.description }}</nldd-form-field-help-text>
+                  <nldd-text slot="help-text" v-if="question.spec?.description"><p>{{ question.spec.description }}</p></nldd-text>
                 </nldd-form-field>
                 <nldd-banner v-if="error" variant="critical" :text="error"></nldd-banner>
                 <nldd-form-actions>

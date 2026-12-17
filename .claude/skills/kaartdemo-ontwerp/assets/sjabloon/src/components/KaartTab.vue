@@ -273,7 +273,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', opToets); kaart?.r
 .kaarttab { height: 100%; box-sizing: border-box; padding: 16px; display: flex; }
 .kaartkader {
   position: relative; display: flex; flex: 1; min-height: 420px;
-  border: 1px solid var(--primitives-color-neutral-300, #c8c8c8); border-radius: 8px; overflow: hidden;
+  border: 1px solid var(--primitives-color-neutral-300, #c8c8c8); border-radius: var(--semantics-surfaces-corner-radius); overflow: hidden;
 }
 /* Kaart | Graaf linksboven, naast de zoomknoppen; de graaf over de hele ruimte. */
 .weergave-wissel { position: absolute; top: 10px; left: 56px; z-index: 1200; }
@@ -295,7 +295,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', opToets); kaart?.r
 /* Legenda linksonder, boven de bronvermelding. */
 .legenda {
   position: absolute; left: 12px; bottom: 30px; z-index: 650;
-  display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; border-radius: 8px;
+  display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; border-radius: var(--semantics-surfaces-corner-radius);
   background: color-mix(in srgb, var(--semantics-surfaces-base-background-color, Canvas) 90%, transparent);
   border: 1px solid color-mix(in srgb, var(--primitives-color-neutral-400, #999) 35%, transparent);
   box-shadow: 0 2px 10px rgb(0 0 0 / 0.10);
@@ -323,7 +323,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', opToets); kaart?.r
 .paneel {
   position: absolute; top: 12px; right: 12px; bottom: 12px; z-index: 1000;
   width: clamp(380px, 40vw, 620px); transition: width 0.18s ease;
-  display: flex; flex-direction: column; border-radius: 10px; overflow: hidden;
+  display: flex; flex-direction: column; border-radius: var(--semantics-surfaces-corner-radius); overflow: hidden;
   border: 1px solid color-mix(in srgb, var(--primitives-color-neutral-400, #999) 40%, transparent);
   box-shadow: 0 6px 24px rgb(0 0 0 / 0.14);
 }

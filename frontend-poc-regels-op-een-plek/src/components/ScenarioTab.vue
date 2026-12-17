@@ -55,7 +55,7 @@ const soort = (s) => (s.besluit?.match(/\((verleend|BOPA|geweigerd)/)?.[1]) ?? n
 
 <style scoped>
 .cijfers { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; }
-.cijfers > div { border: 1px solid color-mix(in srgb, var(--primitives-color-neutral-400, #999) 40%, transparent); border-radius: 8px; padding: 8px 12px; }
+.cijfers > div { border: 1px solid color-mix(in srgb, var(--primitives-color-neutral-400, #999) 40%, transparent); border-radius: var(--semantics-surfaces-corner-radius); padding: 8px 12px; }
 .nr { font: 700 11px/1 var(--primitives-font-family-body, system-ui, sans-serif); padding: 4px 6px; border-radius: 5px; background: #154273; color: #fff; display: inline-block; min-width: 18px; text-align: center; }
 .sporen { display: flex; gap: 10px; }
 .spoor { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }

@@ -28,6 +28,10 @@ function teken(teksten = {}) {
   return mount(SpecFormulier, { props: { velden: invullen, waarden: {} } });
 }
 
+/** The heading of a form section: the text of the title in its header slot. */
+const kopVan = (sectie: { element: Element } | Element) =>
+  ('element' in sectie ? sectie.element : sectie).querySelector(':scope > nldd-title[slot="header"]')?.getAttribute('text') ?? undefined;
+
 describe('SpecFormulier', () => {
   it('draws a field per question of the law, by its type, without what the system fills or the spec hides', () => {
     const w = teken();
@@ -51,7 +55,7 @@ describe('SpecFormulier', () => {
     const vakjes = w.findAll('nldd-checkbox-field');
     expect(vakjes.map((e) => e.attributes('label'))).toEqual(['Wil een vergunning', 'Ik onderteken']);
     expect(vakjes[1]!.attributes('checked')).toBe('false');
-    expect(vakjes[1]!.element.closest('nldd-form-field')?.querySelector('nldd-form-field-help-text')?.textContent).toContain('Zo verklaart u het.');
+    expect(vakjes[1]!.element.closest('nldd-form-field')?.querySelector('[slot="help-text"]')?.textContent).toContain('Zo verklaart u het.');
   });
 
   it('asks a yes or no as a question with yes and no where the UI spec says so (choice), with neither chosen', () => {
@@ -89,7 +93,7 @@ describe('SpecFormulier', () => {
   it('takes the label and help the UI spec gives a field', () => {
     const w = teken({ dagtekening: { label: 'Datum van uw aanvraag', help: 'De dag waarop u ondertekent.' } });
     const veld = w.findAll('nldd-form-field').find((e) => e.attributes('label') === 'Datum van uw aanvraag');
-    expect(veld?.find('nldd-form-field-help-text').text()).toBe(
+    expect(veld?.find('[slot="help-text"]').text()).toBe(
       `De dag waarop u ondertekent. Volgens ${artikelNaam('algemene_wet#4:2')}.`,
     );
   });
@@ -103,16 +107,18 @@ describe('SpecFormulier', () => {
     const w = mount(SpecFormulier, {
       props: { velden: invullen, waarden: {}, volgorde: ['dagtekening', 'wil_een_vergunning', 'ondertekend'] },
     });
-    // A group is an nldd-form-section, a fieldset whose legend is the heading: a
-    // screen reader names the group with each field in it. No loose title.
-    expect(w.findAll('nldd-form-section').map((t) => t.attributes('text'))).toEqual(['Over deze aanvraag', 'Uw aanvraag']);
-    expect(w.findAll('nldd-title')).toHaveLength(0);
+    // A group is an nldd-form-section with its heading in the header slot, one
+    // level below the heading the form stands under. No loose title.
+    expect(w.findAll('nldd-form-section').map(kopVan)).toEqual(['Over deze aanvraag', 'Uw aanvraag']);
+    expect(w.findAll('nldd-form-section > nldd-title').map((t) => t.attributes('heading-level'))).toEqual(['3', '3']);
+    expect(w.findAll('nldd-title:not([slot="header"])')).toHaveLength(0);
     const inSectie = (label: string) =>
-      w.findAll('nldd-form-field, nldd-checkbox-field').find((e) => e.attributes('label') === label)!.element.closest('nldd-form-section')?.getAttribute('text');
+      kopVan(w.findAll('nldd-form-field, nldd-checkbox-field').find((e) => e.attributes('label') === label)!.element.closest('nldd-form-section')!);
     expect(inSectie('Dagtekening')).toBe('Over deze aanvraag');
     expect(inSectie('Wil een vergunning')).toBe('Uw aanvraag');
-    // The section moves what it holds into its fieldset, so it holds one element Vue patches in place.
-    expect(w.findAll('nldd-form-section').map((t) => t.element.children.length)).toEqual([1, 1]);
+    // A table in a group heads one level below the group.
+    const niveau = (naam: string) => w.findAllComponents({ name: 'SpecVeld' }).find((c) => c.props('veld').veld.naam === naam)?.props('headingLevel');
+    expect(niveau('dagtekening')).toBe(4);
     const labels = w.findAll('nldd-form-field, nldd-checkbox-field').map((e) => e.attributes('label')).filter(Boolean);
     expect(labels).toEqual(['Dagtekening', 'Ondertekend', 'Wil een vergunning']);
   });
@@ -125,8 +131,8 @@ describe('SpecFormulier', () => {
     const w = mount(SpecFormulier, { props: { velden: groepen.flatMap((g) => g.velden), waarden: {}, volgorde: ['nummer_aanvrager', 'wil_een_vergunning'] } });
     // The question keeps its group; what is known gets a heading of its own, and its list the heading of the group.
     // The fields without a group stand in a section without a heading.
-    expect(w.findAll('nldd-form-section').map((t) => t.attributes('text'))).toEqual(['Over u', undefined]);
-    expect(w.findAll('nldd-title').map((t) => t.attributes('text'))).toEqual(['Wat al bekend is', 'Over u']);
+    expect(w.findAll('nldd-form-section').map(kopVan)).toEqual(['Over u', undefined]);
+    expect(w.findAll('nldd-title:not([slot="header"])').map((t) => t.attributes('text'))).toEqual(['Wat al bekend is', 'Over u']);
     // The list stands after the questions, although the UI spec names the field first.
     const lijst = w.find('nldd-list');
     expect(lijst.element.compareDocumentPosition(w.find('nldd-checkbox-field').element) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
@@ -141,7 +147,7 @@ describe('SpecFormulier', () => {
     expect(waarde!.attributes('horizontal-alignment')).toBe('right');
     expect(w.find('nldd-text-field').exists()).toBe(false);
     // Without a caption the list follows its heading; with one, the caption stands between.
-    expect(w.find('nldd-container nldd-text').exists()).toBe(false);
+    expect(w.find('nldd-container nldd-text:not([slot="help-text"])').exists()).toBe(false);
     const metKop = mount(SpecFormulier, {
       props: { velden: groepen.flatMap((g) => g.velden), waarden: {}, bekendKop: 'Al bekend' },
     });
@@ -158,7 +164,7 @@ describe('SpecFormulier', () => {
     const veld = vinkje.element.parentElement!;
     expect(veld.tagName.toLowerCase()).toBe('nldd-form-field');
     expect(veld.getAttribute('label')).toBeNull();
-    expect(veld.querySelector('nldd-form-field-help-text')?.textContent).toBe(
+    expect(veld.querySelector('[slot="help-text"]')?.textContent).toBe(
       `Zet dit aan als u er een wilt. Volgens ${artikelNaam('voorbeeldwet#3')}.`,
     );
   });
@@ -186,7 +192,7 @@ describe('SpecFormulier', () => {
     const veld = groep.element.parentElement!;
     expect(veld.tagName.toLowerCase()).toBe('nldd-form-field');
     expect(veld.getAttribute('label')).toBe('Uw aanvraag');
-    expect(veld.querySelector('nldd-form-field-help-text')?.textContent).toBe(`Volgens ${artikelNaam('voorbeeldwet#3')}.`);
+    expect(veld.querySelector('[slot="help-text"]')?.textContent).toBe(`Volgens ${artikelNaam('voorbeeldwet#3')}.`);
     expect(w.findAll('nldd-title')).toHaveLength(0);
   });
 
@@ -195,7 +201,7 @@ describe('SpecFormulier', () => {
     const w = mount(SpecFormulier, { props: { velden: invullen, waarden: {}, artikelen: false } });
     const veld = w.findAll('nldd-form-field').find((e) => e.attributes('label') === 'Dagtekening');
     // The help the UI spec gives stays; only the article goes.
-    expect(veld?.find('nldd-form-field-help-text').text()).toBe('De dag waarop u ondertekent.');
+    expect(veld?.find('[slot="help-text"]').text()).toBe('De dag waarop u ondertekent.');
     expect(w.html()).not.toContain('Volgens');
   });
 

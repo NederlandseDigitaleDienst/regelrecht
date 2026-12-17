@@ -41,9 +41,12 @@ const props = withDefaults(
     bekendEerst?: boolean;
     /** Per prefilled field the others changed together with it (`edit_with`). */
     samen?: Vormen['samen_aanpassen'];
+    /** The level of a group's heading, one below the heading the form stands under. */
+    headingLevel?: 2 | 3 | 4 | 5 | 6;
   }>(),
   {
     oordeel: false,
+    headingLevel: 3,
     volgorde: () => [],
     artikelen: true,
     bekendKop: '',
@@ -120,7 +123,7 @@ const groepsArtikel = (g: Veldgroep) => {
               @update:model-value="emit('zet', v.veld.naam, $event)"
             />
           </nldd-checkbox-group>
-          <nldd-form-field-help-text v-if="artikelen && groepsArtikel(g)">Volgens <Verwezen :tekst="groepsArtikel(g)" />.</nldd-form-field-help-text>
+          <nldd-text slot="help-text" v-if="artikelen && groepsArtikel(g)"><p>Volgens <Verwezen :tekst="groepsArtikel(g)" />.</p></nldd-text>
         </nldd-form-field>
         <!-- `!` below: the loop keeps only fields with a message. -->
         <template v-for="v in g.velden.filter((x) => melding(x))" :key="`melding-${v.veld.naam}`">
@@ -128,12 +131,10 @@ const groepsArtikel = (g: Veldgroep) => {
           <nldd-banner size="sm" :variant="variant(melding(v)!.toon)" :text="melding(v)!.tekst" :data-veld="staatVoor(v)"></nldd-banner>
         </template>
       </template>
-      <!-- A group is a form section: its heading is the legend of a
-           fieldset, so a screen reader names the group with each field in it.
-           A group without a heading shows none. The section moves its
-           children into that fieldset, so it gets one child of its own, which
-           Vue keeps patching in place. -->
-      <nldd-form-section v-else :text="g.titel || undefined">
+      <!-- A group is a form section with its heading in the header slot. A
+           group without a heading shows none. -->
+      <nldd-form-section v-else>
+        <nldd-title v-if="g.titel" slot="header" :heading-level="headingLevel" size="display-6" :text="g.titel"></nldd-title>
         <nldd-container>
           <template v-for="(v, j) in g.velden" :key="v.veld.naam">
             <nldd-spacer v-if="j > 0" size="16"></nldd-spacer>
@@ -142,6 +143,7 @@ const groepsArtikel = (g: Veldgroep) => {
               :oordeel="oordeel"
               :artikel="artikelen"
               :fout="fouten[v.veld.naam]"
+              :heading-level="g.titel ? Math.min(headingLevel + 1, 6) : headingLevel"
               :model-value="waarden[v.veld.naam]"
               @update:model-value="emit('zet', v.veld.naam, $event)"
             />

@@ -292,7 +292,7 @@ const currentStep = computed(() =>
       <div v-if="hasTrace" class="law-graph-trace">
         <nldd-container padding="8">
           <nldd-toolbar size="md" accessible-label="Stappen van de uitvoering">
-            <nldd-toolbar-item slot="start" label="Vorige" :priority="3">
+            <nldd-toolbar-item slot="start" :priority="3">
               <nldd-button
                 start-icon="back"
                 text="Vorige"
@@ -303,7 +303,7 @@ const currentStep = computed(() =>
               ></nldd-button>
               <nldd-menu-item slot="overflow" icon="back" text="Vorige stap" :disabled="!hasPrevVisible || undefined" @select="prevVisible"></nldd-menu-item>
             </nldd-toolbar-item>
-            <nldd-toolbar-item slot="start" label="Volgende" :priority="3">
+            <nldd-toolbar-item slot="start" :priority="3">
               <nldd-button
                 end-icon="forward"
                 text="Volgende"
@@ -315,7 +315,7 @@ const currentStep = computed(() =>
               <nldd-menu-item slot="overflow" icon="forward" text="Volgende stap" :disabled="!hasNextVisible || undefined" @select="nextVisible"></nldd-menu-item>
             </nldd-toolbar-item>
             <nldd-toolbar-title slot="start" :text="`Stap ${currentStepIdx + 1} / ${steps.length}`"></nldd-toolbar-title>
-            <nldd-toolbar-item slot="end" label="Filter" :priority="2">
+            <nldd-toolbar-item slot="end" :priority="2">
               <nldd-segmented-control
                 size="md"
                 :value="filter"
@@ -380,7 +380,7 @@ const currentStep = computed(() =>
   left: 12px;
   z-index: 5;
   padding: 6px 12px;
-  border-radius: 6px;
+  border-radius: var(--semantics-surfaces-corner-radius);
   font-size: 13px;
 }
 

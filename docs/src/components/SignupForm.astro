@@ -135,7 +135,7 @@ const successUrl = lang === 'en' ? '/en/signup/thanks' : '/aanmelden/bedankt';
     </nldd-form-field>
 
     <nldd-form-field label={s.orgLabel} optional translations={optionalTranslations}>
-      <nldd-form-field-help-text>{s.orgPlaceholder}</nldd-form-field-help-text>
+      <nldd-text slot="help-text"><p>{s.orgPlaceholder}</p></nldd-text>
       <nldd-text-field
         data-field="organisatie"
         type="text"
@@ -145,7 +145,7 @@ const successUrl = lang === 'en' ? '/en/signup/thanks' : '/aanmelden/bedankt';
     </nldd-form-field>
 
     <nldd-form-field label={s.roleLabel} optional translations={optionalTranslations}>
-      <nldd-form-field-help-text>{s.rolePlaceholder}</nldd-form-field-help-text>
+      <nldd-text slot="help-text"><p>{s.rolePlaceholder}</p></nldd-text>
       <nldd-text-field
         data-field="functie"
         type="text"

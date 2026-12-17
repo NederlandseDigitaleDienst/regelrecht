@@ -71,6 +71,8 @@ const props = withDefaults(
     regels?: number;
     /** What is wrong with the value of the field, once the form judged it. */
     fout?: string;
+    /** The level of a table field's heading, one below the heading the field stands under. */
+    headingLevel?: number;
   }>(),
   {
     modelValue: undefined,
@@ -86,6 +88,7 @@ const props = withDefaults(
     verplicht: false,
     regels: 0,
     fout: '',
+    headingLevel: 3,
   },
 );
 const naamVanBasis = inject(BASIS_NAAM, (basis: string) => basisNaam(basis));
@@ -140,6 +143,7 @@ const aan = (e: Event): boolean => Boolean((e as CustomEvent<{ checked?: unknown
     :herkomst="herkomst"
     :alleen-lezen="alleenLezen"
     :label="label"
+    :heading-level="headingLevel"
     @update:model-value="emit('update:modelValue', $event)"
   />
   <nldd-form-field v-else-if="veld.type === 'boolean' && (onder || verplicht || fout)">
@@ -155,7 +159,7 @@ const aan = (e: Event): boolean => Boolean((e as CustomEvent<{ checked?: unknown
     <nldd-validation-list v-if="verplicht || fout">
       <nldd-validation-item v-if="fout" :id="foutId">{{ fout }}</nldd-validation-item>
     </nldd-validation-list>
-    <nldd-form-field-help-text v-if="onder">{{ onder }}</nldd-form-field-help-text>
+    <nldd-text slot="help-text" v-if="onder"><p>{{ onder }}</p></nldd-text>
   </nldd-form-field>
   <nldd-checkbox-field
     v-else-if="veld.type === 'boolean'"
@@ -211,6 +215,6 @@ const aan = (e: Event): boolean => Boolean((e as CustomEvent<{ checked?: unknown
       <nldd-validation-item v-if="isGetal && !alleenLezen" :id="getalId" :match="GETAL">Een getal, zoals 12 of 3,5</nldd-validation-item>
       <nldd-validation-item v-if="fout" :id="foutId">{{ fout }}</nldd-validation-item>
     </nldd-validation-list>
-    <nldd-form-field-help-text v-if="onder">{{ onder }}</nldd-form-field-help-text>
+    <nldd-text slot="help-text" v-if="onder"><p>{{ onder }}</p></nldd-text>
   </nldd-form-field>
 </template>

@@ -365,7 +365,6 @@ const showBody = computed(() => props.drilledIn || expanded.value);
   font-size: 11px;
   font-weight: 700;
   padding: 1px 6px;
-  border-radius: 4px;
   background: var(--color-primary);
   color: white;
   flex-shrink: 0;
