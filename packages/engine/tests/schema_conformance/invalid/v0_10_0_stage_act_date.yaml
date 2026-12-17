@@ -1,0 +1,32 @@
+---
+# Schema v0.10.0 marks the date of the act on the field of the kind of act
+# (`act_kinds[].fields[].act_date`), not on the stage that performs it
+# (RFC-062). The schema refuses `act_date` on a stage, and so does the model.
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
+$id: test_conformance_stage_act_date
+regulatory_layer: WET
+publication_date: '2026-12-15'
+valid_from: '2026-12-15'
+bwb_id: BWBR0099990
+name: Testwet handelingen
+url: https://example.invalid/acts
+procedure_templates:
+  - id: beschikking
+    default: true
+    applies_to:
+      legal_character: BESCHIKKING
+    stages:
+      - name: BEKENDMAKING
+        act: BEKENDMAKING
+        act_date:
+          - bekendmaking_datum
+articles:
+  - number: '1'
+    url: https://example.invalid/acts/1
+    text: Een besluit wordt bekendgemaakt door toezending aan de aanvrager.
+    machine_readable:
+      act_kinds:
+        - kind: BEKENDMAKING
+          fields:
+            - name: bekendmaking_datum
+              type: date

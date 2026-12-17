@@ -1,6 +1,6 @@
 ---
-# Tier C: an article that establishes a submission with the moment that counts
-# for it (RFC-045), a hook that applies to every such submission, and a hook
+# Tier C: an article that establishes a submission (RFC-045), a hook that
+# applies to every such submission, and a hook
 # that applies only to the submission of article 1 (`basis`, which took the
 # place of `established_by` in schema v0.10.0).
 $schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
@@ -21,13 +21,6 @@ articles:
           legal_character: TOETS
           submission:
             kind: AANVRAAG
-          moment:
-            parameter: datum_ontvangst
-            legal_basis:
-              law: Testwet aanvraag
-              bwb_id: BWBR0099995
-              article: '1'
-              paragraph: '1'
         parameters:
           - name: datum_ontvangst
             type: date

@@ -77,7 +77,9 @@ const KNOWN_GAPS: &[&str] = &[
     "produces_empty_list.yaml", // schema v0.8.1 wants at least one produced thing in a list; the model reads an empty list as producing nothing, which is what an absent `produces` means
     "produces_list_empty_outputs.yaml", // schema v0.8.1 wants at least one name under `outputs`; the model reads an empty list as an item that yields no output, which is what the schema means to rule out but harmless at run time
     "produces_list_effects_empty.yaml", // schema v0.8.14 wants at least one effect; the model reads an empty list as a decision that does nothing with another, which is what an absent `effects` means
-    "produces_list_effects_on_submission.yaml", // schema v0.8.14 allows `effects` only on a decision; the model reads them on any item, and the loader refuses the law (`reject_ambiguous_produces`) — leniency stops at the model boundary
+    "v0_10_0_act_date_not_a_date.yaml", // schema v0.10.0 wants `act_date: true` only on a field of type date; the model reads the field as declared, and a check over the corpus reports it (issue #2271)
+    "v0_10_0_produces_moment.yaml", // schema v0.10.0 has no `produces.moment`; the model keeps it for earlier versions, and the loader refuses it on v0.10.0 (`reject_moment_on_produces`)
+    "produces_list_effects_on_submission.yaml", // schema v0.8.14 allows `effects` only on a decision; the model and the engine read them on any item, as schema v0.10.0 allows (RFC-062)
     "projection_state_type_array.yaml", // schema v0.8.14 allows five types for a state property; the model reads any ParameterType, and the loader refuses the others (`reject_malformed_projection`)
     "projection_state_empty.yaml", // schema v0.8.14 wants at least one state property; the model reads an empty list, and the loader refuses it
     "projection_step_set_literal.yaml", // schema v0.8.14 allows only a bare reference as the value of a step's action; the model reads any value, and the loader refuses the rest (`reject_malformed_projection`)

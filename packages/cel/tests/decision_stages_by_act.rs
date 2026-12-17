@@ -1,7 +1,7 @@
 //! A procedure whose stages name the act they perform (schema v0.10.0,
 //! RFC-062): the cell finds the stages of a decision by their act, not by
-//! their name, fills a field a stage lists under `act_date` with the day it
-//! records the decision, and leaves any other requirement to the deciding
+//! their name, fills the field a kind of act marks with `act_date` (under
+//! `act_kinds`) with the day it records the decision, and leaves any other requirement to the deciding
 //! authority.
 
 // Test helpers outside a `#[test]` fn may unwrap and panic too; that is how
@@ -29,19 +29,30 @@ procedure:
     stages:
       - name: INDIENEN
         act: AANVRAAG
-        act_date: [aanvraag_datum]
       - name: WACHTEN
         requires: [{name: wachttijd_start, type: date}]
       - name: BESLISSEN
         act: BESCHIKKING
-        act_date: [besluit_datum]
       - name: VERZENDEN
         act: BEKENDMAKING
-        act_date: [bekendmaking_datum]
         requires: [{name: verzonden_door, type: string}]
       - name: BEZWAAR_MAKEN
         act: BEZWAAR
 articles:
+  - number: '0'
+    text: De soorten handeling, elk met de dag waarop zij verricht is.
+    machine_readable:
+      act_kinds:
+        - kind: AANVRAAG
+          fields:
+            - {name: aanvraag_datum, type: date, act_date: true}
+        - kind: BESCHIKKING
+          fields:
+            - {name: besluit_datum, type: date, act_date: true}
+        - kind: BEKENDMAKING
+          fields:
+            - {name: bekendmaking_datum, type: date, act_date: true}
+        - kind: BEZWAAR
   - number: '1'
     text: Een besluit wordt gemotiveerd.
     machine_readable:

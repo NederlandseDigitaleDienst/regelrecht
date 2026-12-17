@@ -1,0 +1,23 @@
+---
+# The field that holds the date of the act (`act_date: true`) is of type
+# `date` (schema v0.10.0, RFC-062). The schema refuses another type; the
+# model reads the field as declared.
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
+$id: test_conformance_act_date_not_a_date
+regulatory_layer: WET
+publication_date: '2026-12-15'
+valid_from: '2026-12-15'
+bwb_id: BWBR0099990
+name: Testwet handelingen
+url: https://example.invalid/acts
+articles:
+  - number: '1'
+    url: https://example.invalid/acts/1
+    text: Een besluit wordt bekendgemaakt door toezending aan de aanvrager.
+    machine_readable:
+      act_kinds:
+        - kind: BEKENDMAKING
+          fields:
+            - name: bekendmaking_datum
+              type: string
+              act_date: true

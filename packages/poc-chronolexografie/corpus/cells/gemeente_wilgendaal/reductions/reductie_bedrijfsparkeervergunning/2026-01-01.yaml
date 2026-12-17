@@ -151,7 +151,7 @@ articles:
           - record: algemene_wet_bestuursrecht#8:79#EXECUTOGRAM
             actions:
               - output: uitspraak_hoofdzaak_op
-                value: $record.uitspraak_datum
+                value: $record.dagtekening
   - number: schorsing
     text: >-
       Geen regelgeving. Het systeem van het college van de gemeente Wilgendaal

@@ -18,8 +18,9 @@
 //!    name, such as the day of announcement that a hook gives from the
 //!    executor's policy (Awb 3:41); otherwise the day of the decision.
 //!
-//! A field a stage lists under `act_date` gets the date of the act: the day
-//! the cell records the decision. In a procedure whose stages name their act,
+//! A field the kind of act of a stage marks with `act_date: true` (under
+//! `act_kinds`) gets the date of the act: the day the cell records the
+//! decision. In a procedure whose stages name their act,
 //! a requirement that is neither such a date nor given by an earlier stage
 //! is the deciding authority's to supply; the fallback to the day of the
 //! decision holds only for a procedure written before v0.10.0.
@@ -149,8 +150,8 @@ pub enum Source {
     Application,
     /// What the deciding authority supplies when it takes the decision.
     Supplied,
-    /// The cell: the day it records the decision, for a field a stage lists
-    /// under `act_date` (schema v0.10.0, RFC-062).
+    /// The cell: the day it records the decision, for a field the kind of
+    /// act of a stage marks with `act_date: true` (schema v0.10.0, RFC-062).
     Cell,
     /// An earlier stage of the decision: the output of that name a hook of
     /// it gave, such as the day of announcement (Awb 3:41).
@@ -378,7 +379,10 @@ fn derive_shape(
                 }
                 add_field(&mut fields, Field::of(p, declared_by.clone()), &reference)?;
                 let source = if application.as_ref().is_some_and(|(_, a)| {
-                    a.field(&p.name).is_some() || a.given.contains(&p.name) || a.is_moment(&p.name)
+                    a.field(&p.name).is_some()
+                        || a.given.contains(&p.name)
+                        || a.dated.contains(&p.name)
+                        || a.is_moment(&p.name)
                 }) {
                     Source::Application
                 } else {
@@ -389,8 +393,8 @@ fn derive_shape(
         }
         let required_by = format!("{} stage {}", stage.procedure_id, stage.stage);
         for req in &stage.requires {
-            // Where the value comes from: the cell for a field under
-            // `act_date` (RFC-062); else what an earlier stage gave by that
+            // Where the value comes from: the cell for a field marked
+            // `act_date` on the stage's kind of act (RFC-062); else what an earlier stage gave by that
             // name, also where a hook asks it as a parameter (Awb 6:8); else,
             // in a procedure whose stages name their act, the deciding
             // authority.

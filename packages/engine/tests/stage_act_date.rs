@@ -1,7 +1,8 @@
-//! A stage gives a field of its act the date of the act (`act_date`, schema
-//! v0.10.0, RFC-062). The engine has no clock: in a run through the procedure
-//! the caller gives that date, as any other the stage requires, and the
-//! engine yields until it does.
+//! A kind of act marks the field that holds the date of the act
+//! (`act_date: true` under `act_kinds`, schema v0.10.0, RFC-062), and a stage
+//! that performs an act of the kind requires that field. The engine has no
+//! clock: in a run through the procedure the caller gives that date, as any
+//! other the stage requires, and the engine yields until it does.
 
 // Allowed crate-wide: test helpers outside a `#[test]` fn may unwrap, expect and
 // panic too, because that is how a failing fixture reports itself.
@@ -25,14 +26,17 @@ procedure:
     stages:
       - name: BESLUIT
         act: BESCHIKKING
-        act_date: [besluit_datum]
       - name: BEKENDMAKING
         act: BEKENDMAKING
-        act_date: [bekendmaking_datum]
 articles:
   - number: '1'
     text: Het besluit.
     machine_readable:
+      act_kinds:
+        - kind: BESCHIKKING
+        - kind: BEKENDMAKING
+          fields:
+            - {name: bekendmaking_datum, type: date, act_date: true}
       execution:
         produces: {legal_character: BESCHIKKING}
         output:
@@ -62,9 +66,8 @@ fn date(s: &str) -> Value {
 fn a_stage_waits_for_the_date_of_its_act() {
     let mut service = LawExecutionService::new();
     service.load_law(LAW).unwrap();
-    let start = BTreeMap::from([("besluit_datum".to_string(), date(DATE))]);
     let state = match service
-        .execute_stage("wet_act_date", "verleend", None, start, DATE)
+        .execute_stage("wet_act_date", "verleend", None, BTreeMap::new(), DATE)
         .unwrap()
     {
         ExecutionOutcome::Yielded {
@@ -95,9 +98,10 @@ fn a_stage_waits_for_the_date_of_its_act() {
     }
 }
 
-/// What a stage requires includes each field under `act_date` as a date, and
-/// the stage keeps that list, so a runtime that fills dates knows which get
-/// the date of the act.
+/// What a stage requires includes the field of its kind of act marked
+/// `act_date`, as a date, and the stage keeps that list, so a runtime that
+/// fills dates knows which get the date of the act. A stage whose kind marks
+/// no such field requires none.
 #[test]
 fn what_a_stage_requires_names_the_dates_of_the_act() {
     let mut service = LawExecutionService::new();
@@ -108,4 +112,43 @@ fn what_a_stage_requires_names_the_dates_of_the_act() {
     assert_eq!(stage.requires.len(), 1);
     assert_eq!(stage.requires[0].name, "bekendmaking_datum");
     assert_eq!(stage.act_date, ["bekendmaking_datum"]);
+    let besluit = service
+        .procedure_stage("wet_act_date", "1", "BESLUIT", DATE)
+        .unwrap();
+    assert!(besluit.requires.is_empty());
+    assert!(besluit.act_date.is_empty());
+}
+
+/// The kind of act may be declared in another regelwerk than the template, as
+/// the Awb declares the announcement in one article and its procedure in a
+/// template: the stage takes the field from the kind as the loaded laws
+/// declare it on the date.
+#[test]
+fn the_date_of_the_act_follows_from_the_kind_in_another_law() {
+    const KINDS: &str = r#"
+$id: wet_soorten
+regulatory_layer: WET
+publication_date: '2026-01-01'
+valid_from: '2026-01-01'
+articles:
+  - number: '1'
+    text: De bekendmaking.
+    machine_readable:
+      act_kinds:
+        - kind: BEKENDMAKING
+          fields:
+            - {name: dag_van_bekendmaking, type: date, act_date: true}
+"#;
+    let mut service = LawExecutionService::new();
+    service.load_law(KINDS).unwrap();
+    service
+        .load_law(&LAW.replace(
+            "        - kind: BEKENDMAKING\n          fields:\n            - {name: bekendmaking_datum, type: date, act_date: true}\n",
+            "",
+        ))
+        .unwrap();
+    let stage = service
+        .procedure_stage("wet_act_date", "1", "BEKENDMAKING", DATE)
+        .unwrap();
+    assert_eq!(stage.act_date, ["dag_van_bekendmaking"]);
 }

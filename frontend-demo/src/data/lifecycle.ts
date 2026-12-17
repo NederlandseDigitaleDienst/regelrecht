@@ -114,8 +114,9 @@ export function statusOf(caseRecord: LifecycleCase | null | undefined): string {
   // `current_stage` is de fase waar de levensloop vóór staat, niet de fase die
   // hij heeft afgerond: de engine zet hem op de volgende fase en kijkt dán pas
   // of hij de gegevens daarvan heeft (`execute_stage_internal`). Een zaak die
-  // op BESLUIT staat wacht dus nog op de besluitdatum — de haken van artikel
-  // 3:46 en 6:7 hebben niet gevuurd, en er ís nog geen besluit.
+  // op BESLUIT staat, heeft dus nog geen besluit: de haken van artikel 3:46 en
+  // 6:7 hebben niet gevuurd. Een zaak die op een behandelaar wacht, heeft nog
+  // geen levensloop en houdt haar status (zie `decideCase`).
   //
   // Dat verschil verkeerd lezen draait de demo om: elke aanvraag die naar een
   // behandelaar gaat, zou meteen als besloten op het portaal staan.

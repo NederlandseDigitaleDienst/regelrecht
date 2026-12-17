@@ -356,8 +356,7 @@
         }
        ],
        "lifecycleInputs": {
-        "aanvraag_datum": "2026-09-30",
-        "besluit_datum": "2026-09-30",
+        "datum_ontvangst": "2026-09-30",
         "bekendmaking_datum": "2026-09-30"
        },
        "lifecycleError": null,
@@ -376,7 +375,7 @@
          "termijn_startdatum": "2026-10-01"
         },
         "parameters": {
-         "aanvraag_datum": "2026-09-30",
+         "datum_ontvangst": "2026-09-30",
          "bsn": "999100001"
         }
        },
@@ -441,26 +440,11 @@
         }
        ],
        "lifecycleInputs": {
-        "aanvraag_datum": "2026-09-30"
+        "datum_ontvangst": "2026-09-30"
        },
        "lifecycleError": null,
-       "stageState": {
-        "procedure_id": "beschikking",
-        "contextual_law": "zorgtoeslagwet",
-        "current_stage": "BESLUIT",
-        "accumulated_outputs": {
-         "hoogte_toeslag": 212812,
-         "is_verzekerde_zorgtoeslag": true,
-         "voldoet_aan_voorwaarden": true
-        },
-        "parameters": {
-         "aanvraag_datum": "2026-09-30",
-         "bsn": "999100001"
-        }
-       },
-       "pendingInputs": [
-        "besluit_datum"
-       ],
+       "stageState": null,
+       "pendingInputs": [],
        "publishedAt": null
       }
      ],
@@ -619,8 +603,7 @@
         }
        ],
        "lifecycleInputs": {
-        "aanvraag_datum": "2026-09-30",
-        "besluit_datum": "2026-09-30",
+        "datum_ontvangst": "2026-09-30",
         "bekendmaking_datum": "2026-09-30"
        },
        "lifecycleError": null,
@@ -639,7 +622,7 @@
          "termijn_startdatum": "2026-10-01"
         },
         "parameters": {
-         "aanvraag_datum": "2026-09-30",
+         "datum_ontvangst": "2026-09-30",
          "bsn": "999100001"
         }
        },
@@ -704,26 +687,11 @@
         }
        ],
        "lifecycleInputs": {
-        "aanvraag_datum": "2026-09-30"
+        "datum_ontvangst": "2026-09-30"
        },
        "lifecycleError": null,
-       "stageState": {
-        "procedure_id": "beschikking",
-        "contextual_law": "zorgtoeslagwet",
-        "current_stage": "BESLUIT",
-        "accumulated_outputs": {
-         "hoogte_toeslag": 212812,
-         "is_verzekerde_zorgtoeslag": true,
-         "voldoet_aan_voorwaarden": true
-        },
-        "parameters": {
-         "aanvraag_datum": "2026-09-30",
-         "bsn": "999100001"
-        }
-       },
-       "pendingInputs": [
-        "besluit_datum"
-       ],
+       "stageState": null,
+       "pendingInputs": [],
        "publishedAt": null
       }
      ],
@@ -882,8 +850,7 @@
         }
        ],
        "lifecycleInputs": {
-        "aanvraag_datum": "2026-09-30",
-        "besluit_datum": "2026-09-30",
+        "datum_ontvangst": "2026-09-30",
         "bekendmaking_datum": "2026-09-30"
        },
        "lifecycleError": null,
@@ -902,7 +869,7 @@
          "termijn_startdatum": "2026-10-01"
         },
         "parameters": {
-         "aanvraag_datum": "2026-09-30",
+         "datum_ontvangst": "2026-09-30",
          "bsn": "999100001"
         }
        },
@@ -967,26 +934,11 @@
         }
        ],
        "lifecycleInputs": {
-        "aanvraag_datum": "2026-09-30"
+        "datum_ontvangst": "2026-09-30"
        },
        "lifecycleError": null,
-       "stageState": {
-        "procedure_id": "beschikking",
-        "contextual_law": "zorgtoeslagwet",
-        "current_stage": "BESLUIT",
-        "accumulated_outputs": {
-         "hoogte_toeslag": 212812,
-         "is_verzekerde_zorgtoeslag": true,
-         "voldoet_aan_voorwaarden": true
-        },
-        "parameters": {
-         "aanvraag_datum": "2026-09-30",
-         "bsn": "999100001"
-        }
-       },
-       "pendingInputs": [
-        "besluit_datum"
-       ],
+       "stageState": null,
+       "pendingInputs": [],
        "publishedAt": null
       }
      ],
@@ -1145,8 +1097,7 @@
         }
        ],
        "lifecycleInputs": {
-        "aanvraag_datum": "2026-09-30",
-        "besluit_datum": "2026-09-30",
+        "datum_ontvangst": "2026-09-30",
         "bekendmaking_datum": "2026-09-30"
        },
        "lifecycleError": null,
@@ -1165,7 +1116,7 @@
          "termijn_startdatum": "2026-10-01"
         },
         "parameters": {
-         "aanvraag_datum": "2026-09-30",
+         "datum_ontvangst": "2026-09-30",
          "bsn": "999100001"
         }
        },
@@ -1230,26 +1181,11 @@
         }
        ],
        "lifecycleInputs": {
-        "aanvraag_datum": "2026-09-30"
+        "datum_ontvangst": "2026-09-30"
        },
        "lifecycleError": null,
-       "stageState": {
-        "procedure_id": "beschikking",
-        "contextual_law": "zorgtoeslagwet",
-        "current_stage": "BESLUIT",
-        "accumulated_outputs": {
-         "hoogte_toeslag": 212812,
-         "is_verzekerde_zorgtoeslag": true,
-         "voldoet_aan_voorwaarden": true
-        },
-        "parameters": {
-         "aanvraag_datum": "2026-09-30",
-         "bsn": "999100001"
-        }
-       },
-       "pendingInputs": [
-        "besluit_datum"
-       ],
+       "stageState": null,
+       "pendingInputs": [],
        "publishedAt": null
       }
      ],
@@ -1407,8 +1343,7 @@
         }
        ],
        "lifecycleInputs": {
-        "aanvraag_datum": "2026-09-30",
-        "besluit_datum": "2026-09-30",
+        "datum_ontvangst": "2026-09-30",
         "bekendmaking_datum": "2026-09-30"
        },
        "lifecycleError": null,
@@ -1427,7 +1362,7 @@
          "termijn_startdatum": "2026-10-01"
         },
         "parameters": {
-         "aanvraag_datum": "2026-09-30",
+         "datum_ontvangst": "2026-09-30",
          "bsn": "999100001"
         }
        },
@@ -1492,26 +1427,11 @@
         }
        ],
        "lifecycleInputs": {
-        "aanvraag_datum": "2026-09-30"
+        "datum_ontvangst": "2026-09-30"
        },
        "lifecycleError": null,
-       "stageState": {
-        "procedure_id": "beschikking",
-        "contextual_law": "zorgtoeslagwet",
-        "current_stage": "BESLUIT",
-        "accumulated_outputs": {
-         "hoogte_toeslag": 212812,
-         "is_verzekerde_zorgtoeslag": true,
-         "voldoet_aan_voorwaarden": true
-        },
-        "parameters": {
-         "aanvraag_datum": "2026-09-30",
-         "bsn": "999100001"
-        }
-       },
-       "pendingInputs": [
-        "besluit_datum"
-       ],
+       "stageState": null,
+       "pendingInputs": [],
        "publishedAt": null
       }
      ],
@@ -1674,8 +1594,7 @@
         }
        ],
        "lifecycleInputs": {
-        "aanvraag_datum": "2026-09-30",
-        "besluit_datum": "2026-09-30",
+        "datum_ontvangst": "2026-09-30",
         "bekendmaking_datum": "2026-09-30"
        },
        "lifecycleError": null,
@@ -1694,7 +1613,7 @@
          "termijn_startdatum": "2026-10-01"
         },
         "parameters": {
-         "aanvraag_datum": "2026-09-30",
+         "datum_ontvangst": "2026-09-30",
          "bsn": "999100001"
         }
        },
@@ -1759,26 +1678,11 @@
         }
        ],
        "lifecycleInputs": {
-        "aanvraag_datum": "2026-09-30"
+        "datum_ontvangst": "2026-09-30"
        },
        "lifecycleError": null,
-       "stageState": {
-        "procedure_id": "beschikking",
-        "contextual_law": "zorgtoeslagwet",
-        "current_stage": "BESLUIT",
-        "accumulated_outputs": {
-         "hoogte_toeslag": 212812,
-         "is_verzekerde_zorgtoeslag": true,
-         "voldoet_aan_voorwaarden": true
-        },
-        "parameters": {
-         "aanvraag_datum": "2026-09-30",
-         "bsn": "999100001"
-        }
-       },
-       "pendingInputs": [
-        "besluit_datum"
-       ],
+       "stageState": null,
+       "pendingInputs": [],
        "publishedAt": null
       }
      ],
@@ -1943,8 +1847,7 @@
         }
        ],
        "lifecycleInputs": {
-        "aanvraag_datum": "2026-09-30",
-        "besluit_datum": "2026-09-30",
+        "datum_ontvangst": "2026-09-30",
         "bekendmaking_datum": "2026-09-30"
        },
        "lifecycleError": null,
@@ -1963,7 +1866,7 @@
          "termijn_startdatum": "2026-10-01"
         },
         "parameters": {
-         "aanvraag_datum": "2026-09-30",
+         "datum_ontvangst": "2026-09-30",
          "bsn": "999100001"
         }
        },
@@ -2028,26 +1931,11 @@
         }
        ],
        "lifecycleInputs": {
-        "aanvraag_datum": "2026-09-30"
+        "datum_ontvangst": "2026-09-30"
        },
        "lifecycleError": null,
-       "stageState": {
-        "procedure_id": "beschikking",
-        "contextual_law": "zorgtoeslagwet",
-        "current_stage": "BESLUIT",
-        "accumulated_outputs": {
-         "hoogte_toeslag": 212812,
-         "is_verzekerde_zorgtoeslag": true,
-         "voldoet_aan_voorwaarden": true
-        },
-        "parameters": {
-         "aanvraag_datum": "2026-09-30",
-         "bsn": "999100001"
-        }
-       },
-       "pendingInputs": [
-        "besluit_datum"
-       ],
+       "stageState": null,
+       "pendingInputs": [],
        "publishedAt": null
       }
      ],
@@ -2212,8 +2100,7 @@
         }
        ],
        "lifecycleInputs": {
-        "aanvraag_datum": "2026-09-30",
-        "besluit_datum": "2026-09-30",
+        "datum_ontvangst": "2026-09-30",
         "bekendmaking_datum": "2026-09-30"
        },
        "lifecycleError": null,
@@ -2232,7 +2119,7 @@
          "termijn_startdatum": "2026-10-01"
         },
         "parameters": {
-         "aanvraag_datum": "2026-09-30",
+         "datum_ontvangst": "2026-09-30",
          "bsn": "999100001"
         }
        },
@@ -2297,26 +2184,11 @@
         }
        ],
        "lifecycleInputs": {
-        "aanvraag_datum": "2026-09-30"
+        "datum_ontvangst": "2026-09-30"
        },
        "lifecycleError": null,
-       "stageState": {
-        "procedure_id": "beschikking",
-        "contextual_law": "zorgtoeslagwet",
-        "current_stage": "BESLUIT",
-        "accumulated_outputs": {
-         "hoogte_toeslag": 212812,
-         "is_verzekerde_zorgtoeslag": true,
-         "voldoet_aan_voorwaarden": true
-        },
-        "parameters": {
-         "aanvraag_datum": "2026-09-30",
-         "bsn": "999100001"
-        }
-       },
-       "pendingInputs": [
-        "besluit_datum"
-       ],
+       "stageState": null,
+       "pendingInputs": [],
        "publishedAt": null
       }
      ],
@@ -2478,8 +2350,7 @@
         }
        ],
        "lifecycleInputs": {
-        "aanvraag_datum": "2026-09-30",
-        "besluit_datum": "2026-09-30",
+        "datum_ontvangst": "2026-09-30",
         "bekendmaking_datum": "2026-09-30"
        },
        "lifecycleError": null,
@@ -2498,7 +2369,7 @@
          "termijn_startdatum": "2026-10-01"
         },
         "parameters": {
-         "aanvraag_datum": "2026-09-30",
+         "datum_ontvangst": "2026-09-30",
          "bsn": "999100001"
         }
        },
@@ -2563,26 +2434,11 @@
         }
        ],
        "lifecycleInputs": {
-        "aanvraag_datum": "2026-09-30"
+        "datum_ontvangst": "2026-09-30"
        },
        "lifecycleError": null,
-       "stageState": {
-        "procedure_id": "beschikking",
-        "contextual_law": "zorgtoeslagwet",
-        "current_stage": "BESLUIT",
-        "accumulated_outputs": {
-         "hoogte_toeslag": 212812,
-         "is_verzekerde_zorgtoeslag": true,
-         "voldoet_aan_voorwaarden": true
-        },
-        "parameters": {
-         "aanvraag_datum": "2026-09-30",
-         "bsn": "999100001"
-        }
-       },
-       "pendingInputs": [
-        "besluit_datum"
-       ],
+       "stageState": null,
+       "pendingInputs": [],
        "publishedAt": null
       }
      ],
@@ -2745,8 +2601,7 @@
         }
        ],
        "lifecycleInputs": {
-        "aanvraag_datum": "2026-09-30",
-        "besluit_datum": "2026-09-30",
+        "datum_ontvangst": "2026-09-30",
         "bekendmaking_datum": "2026-09-30"
        },
        "lifecycleError": null,
@@ -2765,7 +2620,7 @@
          "termijn_startdatum": "2026-10-01"
         },
         "parameters": {
-         "aanvraag_datum": "2026-09-30",
+         "datum_ontvangst": "2026-09-30",
          "bsn": "999100001"
         }
        },
@@ -2830,26 +2685,11 @@
         }
        ],
        "lifecycleInputs": {
-        "aanvraag_datum": "2026-09-30"
+        "datum_ontvangst": "2026-09-30"
        },
        "lifecycleError": null,
-       "stageState": {
-        "procedure_id": "beschikking",
-        "contextual_law": "zorgtoeslagwet",
-        "current_stage": "BESLUIT",
-        "accumulated_outputs": {
-         "hoogte_toeslag": 212812,
-         "is_verzekerde_zorgtoeslag": true,
-         "voldoet_aan_voorwaarden": true
-        },
-        "parameters": {
-         "aanvraag_datum": "2026-09-30",
-         "bsn": "999100001"
-        }
-       },
-       "pendingInputs": [
-        "besluit_datum"
-       ],
+       "stageState": null,
+       "pendingInputs": [],
        "publishedAt": null
       }
      ],
@@ -3000,8 +2840,7 @@
         }
        ],
        "lifecycleInputs": {
-        "aanvraag_datum": "2026-10-11",
-        "besluit_datum": "2026-10-11",
+        "datum_ontvangst": "2026-10-11",
         "bekendmaking_datum": "2026-10-11"
        },
        "lifecycleError": null,
@@ -3019,7 +2858,7 @@
          "termijn_startdatum": "2026-10-12"
         },
         "parameters": {
-         "aanvraag_datum": "2026-10-11",
+         "datum_ontvangst": "2026-10-11",
          "bsn": "999100001"
         }
        },
@@ -3103,27 +2942,11 @@
         }
        ],
        "lifecycleInputs": {
-        "aanvraag_datum": "2026-10-11"
+        "datum_ontvangst": "2026-10-11"
        },
        "lifecycleError": null,
-       "stageState": {
-        "procedure_id": "beschikking",
-        "contextual_law": "wet_op_de_huurtoeslag",
-        "current_stage": "BESLUIT",
-        "accumulated_outputs": {
-         "basishuur": 23801,
-         "is_gerechtigd": true,
-         "subsidiebedrag": 40695,
-         "voldoet_aan_voorwaarden": true
-        },
-        "parameters": {
-         "aanvraag_datum": "2026-10-11",
-         "bsn": "999100001"
-        }
-       },
-       "pendingInputs": [
-        "besluit_datum"
-       ]
+       "stageState": null,
+       "pendingInputs": []
       },
       {
        "id": "zaak-mv3t79ul.7vt-tcwf4",
@@ -3183,26 +3006,11 @@
         }
        ],
        "lifecycleInputs": {
-        "aanvraag_datum": "2026-10-11"
+        "datum_ontvangst": "2026-10-11"
        },
        "lifecycleError": null,
-       "stageState": {
-        "procedure_id": "beschikking",
-        "contextual_law": "zorgtoeslagwet",
-        "current_stage": "BESLUIT",
-        "accumulated_outputs": {
-         "hoogte_toeslag": 212812,
-         "is_verzekerde_zorgtoeslag": true,
-         "voldoet_aan_voorwaarden": true
-        },
-        "parameters": {
-         "aanvraag_datum": "2026-10-11",
-         "bsn": "999100001"
-        }
-       },
-       "pendingInputs": [
-        "besluit_datum"
-       ],
+       "stageState": null,
+       "pendingInputs": [],
        "publishedAt": null
       }
      ],
@@ -3345,27 +3153,11 @@
         }
        ],
        "lifecycleInputs": {
-        "aanvraag_datum": "2026-10-11"
+        "datum_ontvangst": "2026-10-11"
        },
        "lifecycleError": null,
-       "stageState": {
-        "procedure_id": "beschikking",
-        "contextual_law": "wet_op_de_huurtoeslag",
-        "current_stage": "BESLUIT",
-        "accumulated_outputs": {
-         "basishuur": 23801,
-         "is_gerechtigd": true,
-         "subsidiebedrag": 40695,
-         "voldoet_aan_voorwaarden": true
-        },
-        "parameters": {
-         "aanvraag_datum": "2026-10-11",
-         "bsn": "999100001"
-        }
-       },
-       "pendingInputs": [
-        "besluit_datum"
-       ]
+       "stageState": null,
+       "pendingInputs": []
       },
       {
        "id": "zaak-mv3t79ul.7vt-tcwf4",
@@ -3425,26 +3217,11 @@
         }
        ],
        "lifecycleInputs": {
-        "aanvraag_datum": "2026-10-11"
+        "datum_ontvangst": "2026-10-11"
        },
        "lifecycleError": null,
-       "stageState": {
-        "procedure_id": "beschikking",
-        "contextual_law": "zorgtoeslagwet",
-        "current_stage": "BESLUIT",
-        "accumulated_outputs": {
-         "hoogte_toeslag": 212812,
-         "is_verzekerde_zorgtoeslag": true,
-         "voldoet_aan_voorwaarden": true
-        },
-        "parameters": {
-         "aanvraag_datum": "2026-10-11",
-         "bsn": "999100001"
-        }
-       },
-       "pendingInputs": [
-        "besluit_datum"
-       ],
+       "stageState": null,
+       "pendingInputs": [],
        "publishedAt": null
       }
      ],
@@ -3611,8 +3388,7 @@
         }
        ],
        "lifecycleInputs": {
-        "aanvraag_datum": "2026-10-11",
-        "besluit_datum": "2026-10-11",
+        "datum_ontvangst": "2026-10-11",
         "bekendmaking_datum": "2026-10-11"
        },
        "lifecycleError": null,
@@ -3631,7 +3407,7 @@
          "termijn_startdatum": "2026-10-12"
         },
         "parameters": {
-         "aanvraag_datum": "2026-10-11",
+         "datum_ontvangst": "2026-10-11",
          "bsn": "999100001"
         }
        },
@@ -3697,26 +3473,11 @@
         }
        ],
        "lifecycleInputs": {
-        "aanvraag_datum": "2026-10-11"
+        "datum_ontvangst": "2026-10-11"
        },
        "lifecycleError": null,
-       "stageState": {
-        "procedure_id": "beschikking",
-        "contextual_law": "zorgtoeslagwet",
-        "current_stage": "BESLUIT",
-        "accumulated_outputs": {
-         "hoogte_toeslag": 212812,
-         "is_verzekerde_zorgtoeslag": true,
-         "voldoet_aan_voorwaarden": true
-        },
-        "parameters": {
-         "aanvraag_datum": "2026-10-11",
-         "bsn": "999100001"
-        }
-       },
-       "pendingInputs": [
-        "besluit_datum"
-       ],
+       "stageState": null,
+       "pendingInputs": [],
        "publishedAt": null
       }
      ],
@@ -3885,8 +3646,7 @@
         }
        ],
        "lifecycleInputs": {
-        "aanvraag_datum": "2026-10-11",
-        "besluit_datum": "2026-10-11",
+        "datum_ontvangst": "2026-10-11",
         "bekendmaking_datum": "2026-10-11"
        },
        "lifecycleError": null,
@@ -3905,7 +3665,7 @@
          "termijn_startdatum": "2026-10-12"
         },
         "parameters": {
-         "aanvraag_datum": "2026-10-11",
+         "datum_ontvangst": "2026-10-11",
          "bsn": "999100001"
         }
        },
@@ -3971,26 +3731,11 @@
         }
        ],
        "lifecycleInputs": {
-        "aanvraag_datum": "2026-10-11"
+        "datum_ontvangst": "2026-10-11"
        },
        "lifecycleError": null,
-       "stageState": {
-        "procedure_id": "beschikking",
-        "contextual_law": "zorgtoeslagwet",
-        "current_stage": "BESLUIT",
-        "accumulated_outputs": {
-         "hoogte_toeslag": 212812,
-         "is_verzekerde_zorgtoeslag": true,
-         "voldoet_aan_voorwaarden": true
-        },
-        "parameters": {
-         "aanvraag_datum": "2026-10-11",
-         "bsn": "999100001"
-        }
-       },
-       "pendingInputs": [
-        "besluit_datum"
-       ],
+       "stageState": null,
+       "pendingInputs": [],
        "publishedAt": null
       }
      ],
@@ -4145,8 +3890,7 @@
         }
        ],
        "lifecycleInputs": {
-        "aanvraag_datum": "2026-09-30",
-        "besluit_datum": "2026-09-30",
+        "datum_ontvangst": "2026-09-30",
         "bekendmaking_datum": "2026-09-30"
        },
        "lifecycleError": null,
@@ -4165,7 +3909,7 @@
          "termijn_startdatum": "2026-10-01"
         },
         "parameters": {
-         "aanvraag_datum": "2026-09-30",
+         "datum_ontvangst": "2026-09-30",
          "bsn": "999100001"
         }
        },
@@ -4230,26 +3974,11 @@
         }
        ],
        "lifecycleInputs": {
-        "aanvraag_datum": "2026-09-30"
+        "datum_ontvangst": "2026-09-30"
        },
        "lifecycleError": null,
-       "stageState": {
-        "procedure_id": "beschikking",
-        "contextual_law": "zorgtoeslagwet",
-        "current_stage": "BESLUIT",
-        "accumulated_outputs": {
-         "hoogte_toeslag": 212812,
-         "is_verzekerde_zorgtoeslag": true,
-         "voldoet_aan_voorwaarden": true
-        },
-        "parameters": {
-         "aanvraag_datum": "2026-09-30",
-         "bsn": "999100001"
-        }
-       },
-       "pendingInputs": [
-        "besluit_datum"
-       ],
+       "stageState": null,
+       "pendingInputs": [],
        "publishedAt": null
       }
      ],
@@ -17384,8 +17113,7 @@
          }
         ],
         "lifecycleInputs": {
-         "aanvraag_datum": "2026-09-30",
-         "besluit_datum": "2026-09-30",
+         "datum_ontvangst": "2026-09-30",
          "bekendmaking_datum": "2026-09-30"
         },
         "lifecycleError": null,
@@ -17404,7 +17132,7 @@
           "termijn_startdatum": "2026-10-01"
          },
          "parameters": {
-          "aanvraag_datum": "2026-09-30",
+          "datum_ontvangst": "2026-09-30",
           "bsn": "999100001"
          }
         },
@@ -17469,26 +17197,11 @@
          }
         ],
         "lifecycleInputs": {
-         "aanvraag_datum": "2026-09-30"
+         "datum_ontvangst": "2026-09-30"
         },
         "lifecycleError": null,
-        "stageState": {
-         "procedure_id": "beschikking",
-         "contextual_law": "zorgtoeslagwet",
-         "current_stage": "BESLUIT",
-         "accumulated_outputs": {
-          "hoogte_toeslag": 212812,
-          "is_verzekerde_zorgtoeslag": true,
-          "voldoet_aan_voorwaarden": true
-         },
-         "parameters": {
-          "aanvraag_datum": "2026-09-30",
-          "bsn": "999100001"
-         }
-        },
-        "pendingInputs": [
-         "besluit_datum"
-        ],
+        "stageState": null,
+        "pendingInputs": [],
         "publishedAt": null
        }
       ],
@@ -17639,8 +17352,7 @@
          }
         ],
         "lifecycleInputs": {
-         "aanvraag_datum": "2026-09-30",
-         "besluit_datum": "2026-09-30",
+         "datum_ontvangst": "2026-09-30",
          "bekendmaking_datum": "2026-09-30"
         },
         "lifecycleError": null,
@@ -17659,7 +17371,7 @@
           "termijn_startdatum": "2026-10-01"
          },
          "parameters": {
-          "aanvraag_datum": "2026-09-30",
+          "datum_ontvangst": "2026-09-30",
           "bsn": "999100001"
          }
         },
@@ -17724,26 +17436,11 @@
          }
         ],
         "lifecycleInputs": {
-         "aanvraag_datum": "2026-09-30"
+         "datum_ontvangst": "2026-09-30"
         },
         "lifecycleError": null,
-        "stageState": {
-         "procedure_id": "beschikking",
-         "contextual_law": "zorgtoeslagwet",
-         "current_stage": "BESLUIT",
-         "accumulated_outputs": {
-          "hoogte_toeslag": 212812,
-          "is_verzekerde_zorgtoeslag": true,
-          "voldoet_aan_voorwaarden": true
-         },
-         "parameters": {
-          "aanvraag_datum": "2026-09-30",
-          "bsn": "999100001"
-         }
-        },
-        "pendingInputs": [
-         "besluit_datum"
-        ],
+        "stageState": null,
+        "pendingInputs": [],
         "publishedAt": null
        }
       ],
@@ -18525,8 +18222,7 @@
          }
         ],
         "lifecycleInputs": {
-         "aanvraag_datum": "2026-09-30",
-         "besluit_datum": "2026-09-30",
+         "datum_ontvangst": "2026-09-30",
          "bekendmaking_datum": "2026-09-30"
         },
         "lifecycleError": null,
@@ -18545,7 +18241,7 @@
           "termijn_startdatum": "2026-10-01"
          },
          "parameters": {
-          "aanvraag_datum": "2026-09-30",
+          "datum_ontvangst": "2026-09-30",
           "bsn": "999100001"
          }
         },
@@ -18610,26 +18306,11 @@
          }
         ],
         "lifecycleInputs": {
-         "aanvraag_datum": "2026-09-30"
+         "datum_ontvangst": "2026-09-30"
         },
         "lifecycleError": null,
-        "stageState": {
-         "procedure_id": "beschikking",
-         "contextual_law": "zorgtoeslagwet",
-         "current_stage": "BESLUIT",
-         "accumulated_outputs": {
-          "hoogte_toeslag": 212812,
-          "is_verzekerde_zorgtoeslag": true,
-          "voldoet_aan_voorwaarden": true
-         },
-         "parameters": {
-          "aanvraag_datum": "2026-09-30",
-          "bsn": "999100001"
-         }
-        },
-        "pendingInputs": [
-         "besluit_datum"
-        ],
+        "stageState": null,
+        "pendingInputs": [],
         "publishedAt": null
        }
       ],
@@ -18780,8 +18461,7 @@
          }
         ],
         "lifecycleInputs": {
-         "aanvraag_datum": "2026-09-30",
-         "besluit_datum": "2026-09-30",
+         "datum_ontvangst": "2026-09-30",
          "bekendmaking_datum": "2026-09-30"
         },
         "lifecycleError": null,
@@ -18800,7 +18480,7 @@
           "termijn_startdatum": "2026-10-01"
          },
          "parameters": {
-          "aanvraag_datum": "2026-09-30",
+          "datum_ontvangst": "2026-09-30",
           "bsn": "999100001"
          }
         },
@@ -18865,26 +18545,11 @@
          }
         ],
         "lifecycleInputs": {
-         "aanvraag_datum": "2026-09-30"
+         "datum_ontvangst": "2026-09-30"
         },
         "lifecycleError": null,
-        "stageState": {
-         "procedure_id": "beschikking",
-         "contextual_law": "zorgtoeslagwet",
-         "current_stage": "BESLUIT",
-         "accumulated_outputs": {
-          "hoogte_toeslag": 212812,
-          "is_verzekerde_zorgtoeslag": true,
-          "voldoet_aan_voorwaarden": true
-         },
-         "parameters": {
-          "aanvraag_datum": "2026-09-30",
-          "bsn": "999100001"
-         }
-        },
-        "pendingInputs": [
-         "besluit_datum"
-        ],
+        "stageState": null,
+        "pendingInputs": [],
         "publishedAt": null
        }
       ],
@@ -19670,8 +19335,7 @@
          }
         ],
         "lifecycleInputs": {
-         "aanvraag_datum": "2026-09-30",
-         "besluit_datum": "2026-09-30",
+         "datum_ontvangst": "2026-09-30",
          "bekendmaking_datum": "2026-09-30"
         },
         "lifecycleError": null,
@@ -19690,7 +19354,7 @@
           "termijn_startdatum": "2026-10-01"
          },
          "parameters": {
-          "aanvraag_datum": "2026-09-30",
+          "datum_ontvangst": "2026-09-30",
           "bsn": "999100001"
          }
         },
@@ -19755,26 +19419,11 @@
          }
         ],
         "lifecycleInputs": {
-         "aanvraag_datum": "2026-09-30"
+         "datum_ontvangst": "2026-09-30"
         },
         "lifecycleError": null,
-        "stageState": {
-         "procedure_id": "beschikking",
-         "contextual_law": "zorgtoeslagwet",
-         "current_stage": "BESLUIT",
-         "accumulated_outputs": {
-          "hoogte_toeslag": 212812,
-          "is_verzekerde_zorgtoeslag": true,
-          "voldoet_aan_voorwaarden": true
-         },
-         "parameters": {
-          "aanvraag_datum": "2026-09-30",
-          "bsn": "999100001"
-         }
-        },
-        "pendingInputs": [
-         "besluit_datum"
-        ],
+        "stageState": null,
+        "pendingInputs": [],
         "publishedAt": null
        }
       ],
@@ -19925,8 +19574,7 @@
          }
         ],
         "lifecycleInputs": {
-         "aanvraag_datum": "2026-09-30",
-         "besluit_datum": "2026-09-30",
+         "datum_ontvangst": "2026-09-30",
          "bekendmaking_datum": "2026-09-30"
         },
         "lifecycleError": null,
@@ -19945,7 +19593,7 @@
           "termijn_startdatum": "2026-10-01"
          },
          "parameters": {
-          "aanvraag_datum": "2026-09-30",
+          "datum_ontvangst": "2026-09-30",
           "bsn": "999100001"
          }
         },
@@ -20010,26 +19658,11 @@
          }
         ],
         "lifecycleInputs": {
-         "aanvraag_datum": "2026-09-30"
+         "datum_ontvangst": "2026-09-30"
         },
         "lifecycleError": null,
-        "stageState": {
-         "procedure_id": "beschikking",
-         "contextual_law": "zorgtoeslagwet",
-         "current_stage": "BESLUIT",
-         "accumulated_outputs": {
-          "hoogte_toeslag": 212812,
-          "is_verzekerde_zorgtoeslag": true,
-          "voldoet_aan_voorwaarden": true
-         },
-         "parameters": {
-          "aanvraag_datum": "2026-09-30",
-          "bsn": "999100001"
-         }
-        },
-        "pendingInputs": [
-         "besluit_datum"
-        ],
+        "stageState": null,
+        "pendingInputs": [],
         "publishedAt": null
        }
       ],
@@ -21291,8 +20924,7 @@
          }
         ],
         "lifecycleInputs": {
-         "aanvraag_datum": "2026-09-30",
-         "besluit_datum": "2026-09-30",
+         "datum_ontvangst": "2026-09-30",
          "bekendmaking_datum": "2026-09-30"
         },
         "lifecycleError": null,
@@ -21311,7 +20943,7 @@
           "termijn_startdatum": "2026-10-01"
          },
          "parameters": {
-          "aanvraag_datum": "2026-09-30",
+          "datum_ontvangst": "2026-09-30",
           "bsn": "999100001"
          }
         },
@@ -21376,26 +21008,11 @@
          }
         ],
         "lifecycleInputs": {
-         "aanvraag_datum": "2026-09-30"
+         "datum_ontvangst": "2026-09-30"
         },
         "lifecycleError": null,
-        "stageState": {
-         "procedure_id": "beschikking",
-         "contextual_law": "zorgtoeslagwet",
-         "current_stage": "BESLUIT",
-         "accumulated_outputs": {
-          "hoogte_toeslag": 212812,
-          "is_verzekerde_zorgtoeslag": true,
-          "voldoet_aan_voorwaarden": true
-         },
-         "parameters": {
-          "aanvraag_datum": "2026-09-30",
-          "bsn": "999100001"
-         }
-        },
-        "pendingInputs": [
-         "besluit_datum"
-        ],
+        "stageState": null,
+        "pendingInputs": [],
         "publishedAt": null
        }
       ],
@@ -21546,8 +21163,7 @@
          }
         ],
         "lifecycleInputs": {
-         "aanvraag_datum": "2026-09-30",
-         "besluit_datum": "2026-09-30",
+         "datum_ontvangst": "2026-09-30",
          "bekendmaking_datum": "2026-09-30"
         },
         "lifecycleError": null,
@@ -21566,7 +21182,7 @@
           "termijn_startdatum": "2026-10-01"
          },
          "parameters": {
-          "aanvraag_datum": "2026-09-30",
+          "datum_ontvangst": "2026-09-30",
           "bsn": "999100001"
          }
         },
@@ -21631,26 +21247,11 @@
          }
         ],
         "lifecycleInputs": {
-         "aanvraag_datum": "2026-09-30"
+         "datum_ontvangst": "2026-09-30"
         },
         "lifecycleError": null,
-        "stageState": {
-         "procedure_id": "beschikking",
-         "contextual_law": "zorgtoeslagwet",
-         "current_stage": "BESLUIT",
-         "accumulated_outputs": {
-          "hoogte_toeslag": 212812,
-          "is_verzekerde_zorgtoeslag": true,
-          "voldoet_aan_voorwaarden": true
-         },
-         "parameters": {
-          "aanvraag_datum": "2026-09-30",
-          "bsn": "999100001"
-         }
-        },
-        "pendingInputs": [
-         "besluit_datum"
-        ],
+        "stageState": null,
+        "pendingInputs": [],
         "publishedAt": null
        }
       ],

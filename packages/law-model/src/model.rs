@@ -1986,8 +1986,11 @@ pub struct StageRequirement {
     pub req_type: ParameterType,
 }
 
-/// A stage in an AWB-defined procedure lifecycle (RFC-008)
+/// A stage in an AWB-defined procedure lifecycle (RFC-008). Unknown keys are
+/// refused, so a stage that still lists `act_date`, which schema v0.10.0
+/// moved to the field of the kind of act, does not lose it without a word.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Stage {
     /// Stage name (e.g., "AANVRAAG", "BESLUIT", "BEKENDMAKING")
     pub name: String,
@@ -2001,10 +2004,6 @@ pub struct Stage {
     /// as `BESCHIKKING` or `BEKENDMAKING`. A stage without it performs no act.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub act: Option<String>,
-    /// Fields of the act's kind whose value is the day the cell records the
-    /// stage (schema v0.10.0, RFC-062), such as `bekendmaking_datum`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub act_date: Option<Vec<String>>,
 }
 
 /// Filter for which legal character a procedure applies to
@@ -2281,6 +2280,11 @@ pub struct ActField {
     /// Value type of the field.
     #[serde(rename = "type")]
     pub field_type: ParameterType,
+    /// Whether the field holds the date of the act: the day a record of
+    /// this kind is made (schema v0.10.0, RFC-062), such as
+    /// `bekendmaking_datum` for BEKENDMAKING.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub act_date: bool,
 }
 
 /// A variant of a kind of act a rulework declares (schema v0.10.0, RFC-062).

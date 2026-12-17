@@ -39,7 +39,7 @@ Feature: Het bezwaar en de beslissing erop
     # Artikel 6:9, eerste lid: "voor het einde van de termijn" is uiterlijk op
     # de laatste dag.
     Given the following parameters:
-      | datum_ontvangst_bezwaar_of_beroepschrift | 2026-12-01 |
+      | datum_ontvangst                          | 2026-12-01 |
       | termijn_einddatum                        | 2026-12-01 |
     When I evaluate outputs "bezwaar_of_beroepschrift_tijdig_ingediend" of "algemene_wet_bestuursrecht"
     Then the execution succeeds
@@ -47,7 +47,7 @@ Feature: Het bezwaar en de beslissing erop
 
   Scenario: Een bezwaarschrift ontvangen op de dag na de termijn is niet tijdig
     Given the following parameters:
-      | datum_ontvangst_bezwaar_of_beroepschrift | 2026-12-02 |
+      | datum_ontvangst                          | 2026-12-02 |
       | termijn_einddatum                        | 2026-12-01 |
     When I evaluate outputs "bezwaar_of_beroepschrift_tijdig_ingediend" of "algemene_wet_bestuursrecht"
     Then the execution succeeds

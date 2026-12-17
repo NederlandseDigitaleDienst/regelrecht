@@ -1734,27 +1734,37 @@ fn gevraagd_besluit(
 }
 
 /// The inputs the stages of the procedures of `law` require for the legal
-/// character of the decision of `artikelen`, and the fields they list under
-/// `act_date`, such as `uitspraak_datum` for a judgment: the decision records
+/// character of the decision of `artikelen`, and the fields of the acts they
+/// perform that get the date of the act (`act_date: true` under
+/// `act_kinds`), such as `dagtekening` for a judgment: the decision records
 /// them among its fields. It takes the union over every version and
-/// procedure of the law, not only the procedure the decision follows as the
-/// cell does: the names only widen the set a receipt fact may match.
+/// procedure of the law, and over every regelwerk that declares the kind of
+/// act, not only those in force as the cell does: the names only widen the
+/// set a receipt fact may match.
 fn fasen<'r>(regelwerken: &'r Regelwerken, karakters: &BTreeSet<&str>, law: &str) -> Vec<&'r str> {
-    regelwerken
+    let stages: Vec<_> = regelwerken
         .get(law)
         .into_iter()
         .flat_map(|w| &w.versies)
         .flat_map(|(_, versie)| versie.templates())
         .filter(|p| karakters.contains(p.applies_to.legal_character.as_str()))
         .flat_map(|p| &p.stages)
-        .flat_map(|stage| {
-            // What a stage requires, and from schema v0.10.0 the fields of
-            // its act under `act_date` (RFC-062), such as the day of
-            // a judgment.
-            let required = stage.requires.iter().flatten().map(|r| r.name.as_str());
-            let act_date = stage.act_date.iter().flatten().map(String::as_str);
-            required.chain(act_date)
-        })
+        .collect();
+    let acts: BTreeSet<&str> = stages.iter().filter_map(|s| s.act.as_deref()).collect();
+    let act_date = regelwerken
+        .werken
+        .iter()
+        .flat_map(|w| w.artikelen())
+        .filter_map(|a| a.machine_readable.as_ref()?.act_kinds.as_ref())
+        .flatten()
+        .filter(|k| acts.contains(k.kind.as_str()))
+        .flat_map(|k| k.fields.iter().flatten())
+        .filter(|f| f.act_date)
+        .map(|f| f.name.as_str());
+    stages
+        .iter()
+        .flat_map(|stage| stage.requires.iter().flatten().map(|r| r.name.as_str()))
+        .chain(act_date)
         .collect()
 }
 

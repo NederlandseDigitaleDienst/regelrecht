@@ -1374,23 +1374,14 @@ pub(crate) fn reject_ambiguous_produces(law: &ArticleBasedLaw) -> Result<()> {
                         "names parameter '{name}' in an effect under produces, which may be null"
                     ));
                 }
-                // `when` reads an outcome of this decision: one of its own
-                // outputs, and a boolean, so the effect holds or it does not.
-                if let Some(when) = &effect.when {
-                    if !roles.outputs_of(item).contains(&when.as_str()) {
-                        return refuse(format!(
-                            "makes an effect depend on '{when}', which is no output of its decision"
-                        ));
-                    }
-                    let boolean = article.get_outputs().iter().any(|o| {
-                        &o.name == when
-                            && o.output_type == regelrecht_law_model::ParameterType::Boolean
-                    });
-                    if !boolean {
-                        return refuse(format!(
-                            "makes an effect depend on '{when}', which is not a boolean"
-                        ));
-                    }
+                // `when` reads a boolean the item itself holds, so the
+                // effect holds or it does not: one of its own outputs, as
+                // for a decision, or a parameter it lists that is never
+                // null, as for a withdrawal of an application (RFC-062).
+                if let Some(when) = &effect.when
+                    && let Err(why) = check_effect_condition(article, &roles, item, when)
+                {
+                    return refuse(why);
                 }
             }
             for name in article.parameters_of(item) {
@@ -1405,10 +1396,48 @@ pub(crate) fn reject_ambiguous_produces(law: &ArticleBasedLaw) -> Result<()> {
     Ok(())
 }
 
+/// Whether `when`, the condition of an effect of `item`, names a boolean
+/// the item holds: one of its outputs, or a parameter it lists that is not
+/// nullable. Otherwise why not.
+fn check_effect_condition(
+    article: &Article,
+    roles: &ArticleRoles<'_>,
+    item: Produced<'_>,
+    when: &str,
+) -> std::result::Result<(), String> {
+    if roles.outputs_of(item).contains(&when) {
+        let boolean = article
+            .get_outputs()
+            .iter()
+            .any(|o| o.name == when && o.output_type == ParameterType::Boolean);
+        return if boolean {
+            Ok(())
+        } else {
+            Err(format!(
+                "makes an effect depend on '{when}', which is not a boolean"
+            ))
+        };
+    }
+    if article.parameters_of(item).contains(&when) {
+        return match article.find_parameter(when) {
+            Some(p) if p.param_type != ParameterType::Boolean => Err(format!(
+                "makes an effect depend on '{when}', which is not a boolean"
+            )),
+            Some(p) if p.is_nullable() => Err(format!(
+                "makes an effect depend on '{when}', which may be null"
+            )),
+            _ => Ok(()),
+        };
+    }
+    Err(format!(
+        "makes an effect depend on '{when}', which is neither an output nor a parameter of \
+         the item"
+    ))
+}
+
 /// Refuse `roles`, what the items of an article of `law_id` are to their
 /// procedures (RFC-062), where they do not fit together: data derived for
-/// or effects on an item that fills a stage, or, without a
-/// decision, an output that nothing the article produces yields. These
+/// an item that fills a stage, or, without a decision, an output that nothing the article produces yields. These
 /// depend on the template each procedure follows, which another regelwerk
 /// may define, so they run when the article is executed and never when a
 /// regelwerk loads. Two outcomes in one procedure are refused where the
@@ -1457,11 +1486,6 @@ pub(crate) fn check_roles(law_id: &str, roles: &ArticleRoles<'_>) -> Result<()> 
                 "lists derived outputs on its {kind}; only a decision has derived data"
             ));
         }
-        if !item.effects().is_empty() {
-            return refuse(format!(
-                "lists effects on its {kind}; only a decision has effects on another decision"
-            ));
-        }
     }
     // Without a decision, an output no submission lists would be read by
     // nothing the article produces: refused, so a forgotten or misspelt
@@ -1478,6 +1502,31 @@ pub(crate) fn check_roles(law_id: &str, roles: &ArticleRoles<'_>) -> Result<()> 
             "declares output '{name}', but nothing it produces yields it; \
              a submission yields only the outputs it lists"
         ));
+    }
+    Ok(())
+}
+
+/// From schema v0.10.0 no item names its own moment: the kind of act marks
+/// under `act_kinds` which of its fields gets the date of the act
+/// (`act_date: true`), such as the receipt of an application (RFC-062). A rulework on an
+/// earlier version keeps `produces.moment`.
+pub(crate) fn reject_moment_on_produces(law: &ArticleBasedLaw) -> Result<()> {
+    if !law.derives_roles() {
+        return Ok(());
+    }
+    for article in &law.articles {
+        if article.get_produced().iter().any(|p| p.moment().is_some()) {
+            return Err(EngineError::refused_at(
+                &article.number,
+                Place::Article,
+                format!(
+                    "law '{}': article {} gives moment under produces, which schema v0.10.0 \
+                     replaces: the kind of act marks the field with `act_date: true` \
+                     under `act_kinds` (RFC-062)",
+                    law.id, article.number
+                ),
+            ));
+        }
     }
     Ok(())
 }
@@ -3403,10 +3452,6 @@ articles:
                 "          - type: AANVRAAG\n            parameters: [p]",
                 "declares output 'x', but nothing it produces yields it",
             ),
-            (
-                "          - type: AANVRAAG\n            parameters: [p]\n            effects:\n              - revokes: p\n          - type: BESCHIKKING",
-                "lists effects on its AANVRAAG",
-            ),
         ] {
             let source = law_with_two_outputs(items);
             let mut service = LawExecutionService::new();
@@ -3453,15 +3498,15 @@ articles:
             ),
             (
                 "          - type: BESCHIKKING\n            effects:\n              - revokes: p\n                when: y",
-                "depend on 'y', which is no output of its decision",
+                "depend on 'y', which is neither an output nor a parameter of the item",
             ),
             (
                 "          - type: AANVRAAG\n            outputs: [x]\n          - type: BESCHIKKING\n            effects:\n              - revokes: p\n                when: x",
-                "depend on 'x', which is no output of its decision",
+                "depend on 'x', which is neither an output nor a parameter of the item",
             ),
             (
                 "          - type: BESCHIKKING\n            derived: [x]\n            effects:\n              - revokes: p\n                when: x",
-                "depend on 'x', which is no output of its decision",
+                "depend on 'x', which is neither an output nor a parameter of the item",
             ),
         ] {
             let mut service = LawExecutionService::new();

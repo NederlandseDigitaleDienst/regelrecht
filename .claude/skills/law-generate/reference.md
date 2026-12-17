@@ -120,9 +120,19 @@ machine_readable:
 Procedure templates define the Awb stages of administrative decisions. They are
 declared at the **top level** of the YAML file (same level as `articles`),
 typically in the Awb itself, under `procedure_templates` (before v0.10.0
-`procedure`). A stage names the act it performs with `act`; `act_date` lists
-the fields of that act whose value is the day the stage is recorded. `requires`
-holds only input that does not come from that day.
+`procedure`). A stage names the act it performs with `act`. The field of a
+kind of act whose value is the day the act is recorded carries `act_date: true`
+in the declaration of the kind (`act_kinds`), not on the stage; the cell fills
+it wherever an act of that kind is recorded. `requires` holds only input that
+does not come from that day.
+
+A kind of act declares a date field only when an article of the law names that
+date, such as the receipt of an application (Awb 4:13) or of an objection (Awb
+6:9). Name it after the wording of the law (`datum_ontvangst`) and cite the
+article in a comment. Do not add a field no article names, such as a
+`besluit_datum`: a reader that needs the day of a decision uses the day the
+record was made. At most one field of a kind carries `act_date`, and it is of
+type `date`. From v0.10.0 `act_date` also replaces `produces.moment`.
 
 ```yaml
 procedure_templates:
@@ -134,17 +144,29 @@ procedure_templates:
       - name: AANVRAAG
         act: AANVRAAG
         description: Belanghebbende dient aanvraag in (AWB 4:1)
-        act_date: [aanvraag_datum]
       - name: BEHANDELING
         description: Bestuursorgaan onderzoekt de aanvraag (AWB 3:2)
       - name: BESLUIT
         act: BESCHIKKING
         description: Bestuursorgaan neemt besluit (AWB 1:3)
-        act_date: [besluit_datum]
       - name: BEKENDMAKING
         act: BEKENDMAKING
         description: Besluit wordt bekendgemaakt (AWB 3:41)
-        act_date: [bekendmaking_datum]
+```
+
+The kinds are declared in the article that defines them, with the date field
+marked:
+
+```yaml
+  - number: '1:3'
+    machine_readable:
+      act_kinds:
+        - kind: BESCHIKKING
+        - kind: AANVRAAG
+          fields:
+            - name: datum_ontvangst   # Awb 4:13 lid 1: "na ontvangst van de aanvraag"
+              type: date
+              act_date: true
 ```
 
 The items of one procedure belong to the procedure of their article. When the
@@ -569,8 +591,8 @@ machine_readable:
 
 That is the form before schema v0.10.0. From v0.10.0 (RFC-062) a hook names
 the kind of act and no stage; a stage of the procedure says which act it
-performs with `act`, and lists under `act_date` which of its fields get the
-day the act is recorded:
+performs with `act`, and the kind of act marks with `act_date: true` which of
+its fields gets the day the act is recorded:
 
 ```yaml
 machine_readable:

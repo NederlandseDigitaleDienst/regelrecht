@@ -13,7 +13,7 @@ url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel3:41
 # Wanneer het college een besluit bekendmaakt, zegt de Awb niet: artikel 3:41
 # zegt hoe (door toezending of uitreiking), niet op welke dag. Artikel 1 zegt:
 # op de dag waarop het college het besluit neemt. Dat is de dag waarop de cel
-# de bekendmaking vastlegt, want de stage BEKENDMAKING geeft hem als datum van
+# de bekendmaking vastlegt, want artikel 3:41 van de Awb markeert dat veld als datum van
 # de handeling (`act_date`, RFC-062); artikel 1 heeft daarom geen machine_readable. Langs welke weg het
 # college een besluit over een gehandicaptenparkeerkaart toezendt, zegt 3:41
 # evenmin; artikel 3 kiest papier.

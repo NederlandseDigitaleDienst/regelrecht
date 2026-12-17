@@ -1122,8 +1122,8 @@ impl LawExecutionService {
     }
 
     /// The effects of `record` that hold, each with the earlier
-    /// record it revokes. A decision has the effects its article gives it
-    /// (`produces[].effects`), a fact those of its `requires` entry
+    /// record it revokes. A record has the effects its article gives the
+    /// item of its kind (`produces[].effects`), a fact those of its `requires` entry
     /// (`requires[].effects`, schema v0.8.15), under the law of the day it
     /// was recorded. An effect holds when its `when` is true; it reads only
     /// what the record itself holds. A decision names the record it revokes
@@ -1140,12 +1140,12 @@ impl LawExecutionService {
                 record.id, record.basis
             ))
         };
-        // A decision and a fact have the effects their article gives them,
-        // and a submission has none. A record of a kind its article
-        // does not produce is refused, for the same reason as an unknown
-        // article.
+        // A fact has the effects its `requires` entry gives it, and any
+        // other record those of the item of its kind (RFC-062). A record of
+        // a kind its article does not produce is refused, for the same
+        // reason as an unknown article.
         let is_fact = record.kind == EXECUTOGRAM;
-        let (effects, conditions) = if is_fact {
+        let (effects, produced_by) = if is_fact {
             let fact = fact_of(article, record).ok_or_else(|| {
                 refuse(format!(
                     "is an instance of the fact '{}', which that article does not require",
@@ -1153,22 +1153,26 @@ impl LawExecutionService {
                 ))
             })?;
             // A fact holds fields only; `when` reads one of them.
-            (fact.effects(), &record.fields)
+            (fact.effects(), None)
         } else {
-            // The item of the record's kind has the effects; a submission
-            // has none.
+            // The item of the record's kind has the effects.
             let item = item_of_kind(article, &record.kind).ok_or_else(|| {
                 EngineError::InvalidOperation(format!(
                     "record '{}' is a {} under '{}', which that article does not produce",
                     record.id, record.kind, record.basis
                 ))
             })?;
-            // `when` reads an outcome of the decision.
-            (item.effects(), &record.outputs)
+            (item.effects(), Some(article))
         };
         let mut holding = Vec::new();
         for effect in effects {
             if let Some(when) = &effect.when {
+                // `when` reads an output of the item, as of a decision, or a
+                // parameter it lists, as of a withdrawal; a fact's fields.
+                let conditions = match produced_by {
+                    Some(article) if article.has_output(when) => &record.outputs,
+                    _ => &record.fields,
+                };
                 match conditions.get(when) {
                     Some(Value::Bool(true)) => {}
                     Some(Value::Bool(false)) => continue,
@@ -2886,6 +2890,111 @@ articles:
                 ("a".to_string(), vec!["h2".to_string()]),
                 ("h1".to_string(), vec!["h3".to_string()]),
             ])
+        );
+    }
+
+    /// Article 1 establishes an application. Article 2 withdraws one, an
+    /// act of its own kind that revokes the application it names. Article 3
+    /// does so only `when` the withdrawal says it is final, a parameter the
+    /// withdrawal lists (RFC-062).
+    const WITHDRAWAL: &str = r#"
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
+$id: wet_intrekking
+regulatory_layer: WET
+publication_date: '2025-01-01'
+valid_from: '2025-01-01'
+articles:
+  - number: '1'
+    text: t
+    machine_readable:
+      execution:
+        produces:
+          - {type: AANVRAAG, parameters: [aanvrager]}
+        parameters: [{name: aanvrager, type: string}]
+  - number: '2'
+    text: t
+    machine_readable:
+      execution:
+        produces:
+          - type: INTREKKING
+            parameters: [aanvraag]
+            effects: [{revokes: aanvraag}]
+        parameters: [{name: aanvraag, type: string}]
+  - number: '3'
+    text: t
+    machine_readable:
+      execution:
+        produces:
+          - type: INTREKKING
+            parameters: [aanvraag, definitief]
+            effects: [{revokes: aanvraag, when: definitief}]
+        parameters: [{name: aanvraag, type: string}, {name: definitief, type: boolean}]
+"#;
+
+    /// A record of kind `kind` under article `article` of `wet_intrekking`.
+    fn of_withdrawal_law(
+        id: &str,
+        article: &str,
+        kind: &str,
+        fields: &[(&str, Value)],
+    ) -> ChronicleRecord {
+        ChronicleRecord {
+            kind: kind.to_string(),
+            basis: format!("wet_intrekking#{article}"),
+            ..record(id, article, fields, &[])
+        }
+    }
+
+    #[test]
+    fn a_withdrawal_revokes_the_application_it_is_about() {
+        let mut service = LawExecutionService::new();
+        service.load_law(WITHDRAWAL).unwrap();
+        let application = || of_withdrawal_law("a", "1", "AANVRAAG", &[]);
+        let withdrawal = |id: &str, article: &str, extra: &[(&str, Value)]| {
+            let mut fields = vec![("aanvraag", Value::String("a".to_string()))];
+            fields.extend_from_slice(extra);
+            ChronicleRecord {
+                refers_to: Some("a".to_string()),
+                ..of_withdrawal_law(id, article, "INTREKKING", &fields)
+            }
+        };
+        let undone = |records: &[ChronicleRecord]| service.undone_records(records).unwrap();
+
+        // Without `when` the withdrawal always revokes the application.
+        assert_eq!(
+            undone(&[application(), withdrawal("w", "2", &[])]),
+            BTreeMap::from([("a".to_string(), vec!["w".to_string()])])
+        );
+        // With `when` only when the parameter it lists holds true.
+        let definitief = |holds: bool| [("definitief", Value::Bool(holds))];
+        assert_eq!(
+            undone(&[application(), withdrawal("w", "3", &definitief(true))]),
+            BTreeMap::from([("a".to_string(), vec!["w".to_string()])])
+        );
+        assert!(undone(&[application(), withdrawal("w", "3", &definitief(false))]).is_empty());
+    }
+
+    #[test]
+    fn an_effect_depends_only_on_a_boolean_the_item_holds() {
+        let refused = |from: &str, to: &str| {
+            let mut service = LawExecutionService::new();
+            service
+                .load_law(&WITHDRAWAL.replace(from, to))
+                .unwrap_err()
+                .to_string()
+        };
+        let nullable = refused(
+            "{name: definitief, type: boolean}",
+            "{name: definitief, type: boolean, nullable: true}",
+        );
+        assert!(nullable.contains("which may be null"), "{nullable}");
+        let unlisted = refused(
+            "parameters: [aanvraag, definitief]",
+            "parameters: [aanvraag]",
+        );
+        assert!(
+            unlisted.contains("neither an output nor a parameter of the item"),
+            "{unlisted}"
         );
     }
 

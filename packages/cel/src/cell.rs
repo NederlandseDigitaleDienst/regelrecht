@@ -540,6 +540,11 @@ impl Cell {
             };
             fields.insert(field.name.clone(), value);
         }
+        // The date of the act is a field of the act: the cell records it,
+        // so a decision on the application reads it there (RFC-062).
+        for name in &shape.dated {
+            fields.insert(name.clone(), serde_json::Value::String(on.to_string()));
+        }
         let moment = shape.moment.as_ref().map(|m| GramMoment {
             parameter: m.parameter.clone(),
             on,
