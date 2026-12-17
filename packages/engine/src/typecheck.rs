@@ -1114,8 +1114,17 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
             return;
         };
         // The decision is checked in the version at hand, as N5 checks the
-        // output of a `regulation` reference.
-        let Some(decision) = target_article.get_decision() else {
+        // output of a `regulation` reference. Which item of the list form is
+        // the decision follows from the template of its procedure, which
+        // another regelwerk may define (RFC-062): the engine checks it when
+        // it runs the call. The object form says it itself.
+        if target_article.produces_list() {
+            return;
+        }
+        let roles = regelrecht_law_model::ArticleRoles::new(target_article, |_| {
+            regelrecht_law_model::Role::Alone
+        });
+        let Some(decision) = roles.decision() else {
             self.report(
                 Rule::T5,
                 format!("'{name}' calls the decision of {target}, which takes no decision"),
@@ -1123,10 +1132,7 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
             return;
         };
         if let Some(output) = &source.output {
-            if !target_article
-                .outputs_of(decision)
-                .contains(&output.as_str())
-            {
+            if !roles.outputs_of(decision).contains(&output.as_str()) {
                 self.report(
                     Rule::T5,
                     format!("'{name}' takes '{output}' from {target}, which is no output of its decision"),

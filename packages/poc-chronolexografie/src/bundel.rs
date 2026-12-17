@@ -1801,7 +1801,8 @@ articles:
         );
         let fout = fouten_met(&wet, "artikel: voorbeeld_bron_subsidie#1");
         assert!(
-            fout.contains("asks for the decision of voorbeeld_bron_subsidie#9"),
+            fout.contains("requests the decision of 'voorbeeld_bron_subsidie#9'")
+                && fout.contains("has no article 9"),
             "{fout}"
         );
     }
@@ -1825,9 +1826,10 @@ articles:
         );
         let fout = fouten_met(&wet, "artikel: voorbeeld_bron_subsidie#1");
         assert!(
+            // The article of the application is its procedure, and it takes
+            // no decision: the application asks for none (RFC-062).
             fout.contains(
-                "asks for the decision of voorbeeld_bron_subsidie#1, which its corpus does not \
-                 hold as an article that takes a decision"
+                "voorbeeld_bron_subsidie#1 establishes no application that asks for a decision"
             ),
             "{fout}"
         );

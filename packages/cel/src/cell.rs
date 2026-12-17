@@ -1362,7 +1362,7 @@ impl Cell {
             // judgment may hold the decision it sets in the place of the
             // annulled one, which is still the administrative body's kind of
             // decision (RFC-053). The judgment holds it as its value.
-            if of_another_kind(service, value, &shape.kind, on) {
+            if of_another_kind(service, value, &shape.kind, on)? {
                 continue;
             }
             let Some(applied) = applied.as_ref() else {
@@ -1831,7 +1831,10 @@ impl Cell {
                     submission.basis, submission.recorded_on
                 ))
             })?;
-        let is_submission = referred.get_submission().and_then(|s| s.submission_kind())
+        let (referred_law, _) = submission.basis.split_once('#').unwrap_or_default();
+        let is_submission = service
+            .article_roles(referred_law, referred, Some(submission.recorded_on))?
+            .submission_kind_of_article()
             == Some(submission.kind.as_str());
         if !is_submission {
             return Err(setup(format!(
@@ -2061,9 +2064,11 @@ impl Cell {
                     gram.id, gram.basis, gram.recorded_on
                 ))
             })?;
-        let decided = found
-            .get_decision()
-            .map(|decision| found.outputs_of(decision))
+        let (law_id, _) = gram.basis.split_once('#').unwrap_or_default();
+        let roles = service.article_roles(law_id, found, Some(gram.recorded_on))?;
+        let decided = roles
+            .decision()
+            .map(|decision| roles.outputs_of(decision))
             .unwrap_or_default();
         let shape = decision_shape_of(service, gram, gram.recorded_on)?;
         let mut fields = Map::new();
@@ -2744,15 +2749,16 @@ fn of_another_kind(
     value: &serde_json::Value,
     kind: &str,
     on: NaiveDate,
-) -> bool {
-    value
+) -> Result<bool> {
+    let Some((law_id, article)) = value
         .get("basis")
         .and_then(serde_json::Value::as_str)
         .and_then(|g| g.split_once('#'))
-        .and_then(|(law_id, article)| shape::article_on(service, law_id, article, on))
-        .and_then(|article| article.get_decision())
-        .and_then(|decision| decision.legal_character())
-        .is_some_and(|character| character != kind)
+    else {
+        return Ok(false);
+    };
+    Ok(shape::decision_kind_on(service, law_id, article, on)?
+        .is_some_and(|character| character != kind))
 }
 
 /// The outputs of type `decision` of article `article` of `law_id`, in the
@@ -2919,9 +2925,10 @@ fn check_decision(service: &LawExecutionService, gram: &Gram) -> Result<()> {
                 gram.basis, gram.recorded_on
             ))
         })?;
-    let takes = found
-        .get_decision()
-        .and_then(|decision| decision.legal_character())
+    let (law_id, _) = gram.basis.split_once('#').unwrap_or_default();
+    let takes = service
+        .article_roles(law_id, found, Some(gram.recorded_on))?
+        .decision_kind()
         .is_some_and(|kind| kind == gram.kind);
     if !takes || gram.refers_to.is_none() {
         return Err(refused(format!(
@@ -3224,10 +3231,13 @@ fn revokes_only_what_it_is_about(
         if !from_version(law, (0, 8, 17)) {
             continue;
         }
+        // The item of the record's kind carries the effects, whatever its
+        // role in its procedure.
         let Some(decision) = law
             .find_article_by_number(number)
-            .and_then(|a| a.get_decision())
-            .filter(|d| d.legal_character() == Some(gram.kind.as_str()))
+            .into_iter()
+            .flat_map(|a| a.get_produced())
+            .find(|p| p.names_kind(&gram.kind))
         else {
             continue;
         };

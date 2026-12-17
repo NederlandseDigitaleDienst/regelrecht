@@ -833,11 +833,12 @@ fn beleid_laat_oordelen(
 /// Awb 6:8, nor the data derived for a decision. Empty when its article is
 /// not in the corpus or does not produce it.
 fn eigen_velden(service: &LawExecutionService, gram: &Gram) -> Vec<String> {
-    let Some(article) = gram.basis.split_once('#').and_then(|(law_id, number)| {
-        service
+    let Some((law_id, article)) = gram.basis.split_once('#').and_then(|(law_id, number)| {
+        let article = service
             .resolver()
             .get_law_for_date(law_id, Some(gram.recorded_on))?
-            .find_article_by_number(number)
+            .find_article_by_number(number)?;
+        Some((law_id, article))
     }) else {
         return Vec::new();
     };
@@ -848,16 +849,19 @@ fn eigen_velden(service: &LawExecutionService, gram: &Gram) -> Vec<String> {
             .unwrap_or_default();
     }
     let kind = Some(gram.kind.as_str());
+    let Ok(rollen) = service.article_roles(law_id, article, Some(gram.recorded_on)) else {
+        return Vec::new();
+    };
     let items = article.get_produced();
-    if let Some(item) = items.iter().find(|p| p.submission_kind() == kind) {
+    if let Some(item) = items.iter().find(|p| rollen.submission_kind(**p) == kind) {
         let eigen = article.parameters_of(*item).into_iter();
         let uit = item.listed_outputs().into_iter().flatten();
         return eigen.map(str::to_string).chain(uit.cloned()).collect();
     }
     items
         .iter()
-        .find(|p| p.legal_character() == kind)
-        .map(|item| article.outputs_of(*item))
+        .find(|p| rollen.legal_character(**p) == kind)
+        .map(|item| rollen.outputs_of(*item))
         .unwrap_or_default()
         .into_iter()
         .map(str::to_string)
@@ -2671,7 +2675,10 @@ fn feiten_van_record(
         .find_article_by_number(nummer)?;
     // A fact named by name (schema v0.8.18) is that fact alone.
     let genoemd = kind.filter(|k| regelrecht_law_model::names_fact(k));
-    if genoemd.is_none() && kind != Some(EXECUTOGRAM) && article.get_decision().is_some() {
+    let besluit = service
+        .article_roles(law, article, Some(on))
+        .is_ok_and(|r| r.decision().is_some());
+    if genoemd.is_none() && kind != Some(EXECUTOGRAM) && besluit {
         return Some(Vec::new());
     }
     Some(
@@ -4561,7 +4568,7 @@ fn record_as_ex_officio(
     let service = corpus.service()?;
     let mut gegeven = gegeven.clone();
     if let Some(over) = over {
-        for parameter in herroept(service, law, article, on) {
+        for parameter in herroept(service, law, article, on)? {
             gegeven.entry(parameter).or_insert_with(|| json!(over));
         }
     }
@@ -4579,14 +4586,24 @@ fn record_as_ex_officio(
 
 /// The parameters whose record the decision of `law#article` revokes
 /// (`effects`, `revokes`), in the law in force on `on`.
-fn herroept(service: &LawExecutionService, law: &str, article: &str, on: NaiveDate) -> Vec<String> {
-    service
+fn herroept(
+    service: &LawExecutionService,
+    law: &str,
+    article: &str,
+    on: NaiveDate,
+) -> Result<Vec<String>> {
+    let Some(a) = service
         .resolver()
         .get_law_for_date(law, Some(on))
         .and_then(|l| l.find_article_by_number(article))
-        .and_then(|a| a.get_decision())
+    else {
+        return Ok(Vec::new());
+    };
+    Ok(service
+        .article_roles(law, a, Some(on))?
+        .decision()
         .map(|d| d.effects().iter().map(|e| e.parameter.clone()).collect())
-        .unwrap_or_default()
+        .unwrap_or_default())
 }
 
 /// Before the cell that holds the submission `op` decides on it, after `na`

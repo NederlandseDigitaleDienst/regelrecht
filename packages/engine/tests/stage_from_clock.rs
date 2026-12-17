@@ -25,7 +25,7 @@ procedure:
     stages:
       - name: BESLUIT
         act: BESCHIKKING
-        requires: [{name: besluit_datum, type: date, from: clock}]
+        from_clock: [besluit_datum]
       - name: BEKENDMAKING
         act: BEKENDMAKING
         from_clock: [bekendmaking_datum]
@@ -95,8 +95,9 @@ fn a_stage_waits_for_the_date_it_takes_from_the_clock() {
     }
 }
 
-/// What a stage requires lists a field it takes from the clock as a date
-/// `from: clock`, so a runtime that fills dates knows which are the clock's.
+/// What a stage requires lists a field it takes from the clock as a date,
+/// and names it under `from_clock`, so a runtime that fills dates knows which
+/// are the clock's.
 #[test]
 fn what_a_stage_requires_names_the_dates_of_the_clock() {
     let mut service = LawExecutionService::new();
@@ -106,5 +107,5 @@ fn what_a_stage_requires_names_the_dates_of_the_clock() {
         .unwrap();
     assert_eq!(stage.requires.len(), 1);
     assert_eq!(stage.requires[0].name, "bekendmaking_datum");
-    assert!(stage.requires[0].from_clock());
+    assert_eq!(stage.from_clock, ["bekendmaking_datum"]);
 }

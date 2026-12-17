@@ -42,7 +42,7 @@ use regelrecht_engine::{
     Authority, DecisionTerm, LawExecutionService, ParameterType, ProcedureDefinition,
     ProcedureStage,
 };
-use regelrecht_law_model::SUBMISSION_KINDS;
+use regelrecht_law_model::LEGACY_SUBMISSION_KINDS;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::collections::HashMap;
@@ -73,8 +73,10 @@ pub const STAGES: [[&str; 2]; 2] = [["BESLUIT", "BEKENDMAKING"], ["UITSPRAAK", "
 /// The names of the stages a decision of kind `kind` runs in `procedure`, in
 /// order. Where the stages name their act (schema v0.10.0, RFC-062): the
 /// stage that performs an act of `kind`, then every later stage that performs
-/// an act, such as its announcement, up to a stage that performs a
-/// submission, which starts a run of its own. A stage without an act, such
+/// an act, such as its announcement. From schema v0.10.0 an objection
+/// follows a template of its own (RFC-062); a procedure below that version
+/// (`legacy`) is lifted by ending the run at a stage that performs a
+/// submission, which started a run of its own there. A stage without an act, such
 /// as a waiting period, is passed over. The cell records them as one record
 /// of the decision. Otherwise the first pair of [`STAGES`] the procedure
 /// holds, or the first pair outside a procedure.
@@ -82,6 +84,7 @@ fn decision_stages(
     procedure: Option<&ProcedureDefinition>,
     kind: &str,
     reference: &str,
+    legacy: bool,
 ) -> Result<Vec<String>> {
     let Some(procedure) = procedure else {
         return Ok(STAGES[0].iter().map(|s| (*s).to_string()).collect());
@@ -108,7 +111,7 @@ fn decision_stages(
     let mut names = vec![procedure.stages[at].name.clone()];
     for stage in &procedure.stages[at + 1..] {
         match stage.act.as_deref() {
-            Some(act) if SUBMISSION_KINDS.contains(&act) => break,
+            Some(act) if legacy && LEGACY_SUBMISSION_KINDS.contains(&act) => break,
             Some(_) => names.push(stage.name.clone()),
             None => {}
         }
@@ -284,9 +287,10 @@ fn derive_shape(
     let reference = format!("{law_id}#{article}");
     let deciding = article_on(service, law_id, article, day)
         .ok_or_else(|| refused(format!("{reference} has no version in force on {day}")))?;
-    let decision = deciding.get_decision();
+    let roles = service.article_roles(law_id, deciding, Some(day))?;
+    let decision = roles.decision();
     let kind = decision
-        .and_then(|p| p.legal_character())
+        .and_then(|p| roles.legal_character(p))
         .map(str::to_string)
         .ok_or_else(|| refused(format!("{reference} takes no decision (legal_character)")))?;
     // The application it decides on: the submission that asks for this
@@ -319,12 +323,16 @@ fn derive_shape(
     };
     let procedure = service.procedure_of(law_id, deciding, Some(day))?;
     let by_act = names_acts(procedure);
-    let stages = decision_stages(procedure, &kind, &reference)?
+    let legacy = service
+        .resolver()
+        .get_law_for_date(law_id, Some(day))
+        .is_some_and(|law| !law.derives_roles());
+    let stages = decision_stages(procedure, &kind, &reference, legacy)?
         .iter()
         .map(|stage| service.procedure_stage(law_id, article, stage, &date))
         .collect::<std::result::Result<Vec<_>, _>>()?;
     // The decision's outputs: what it decides.
-    let outputs: Vec<&str> = decision.map(|d| deciding.outputs_of(d)).unwrap_or_default();
+    let outputs: Vec<&str> = decision.map(|d| roles.outputs_of(d)).unwrap_or_default();
     // What the execution supplies at every stage of the decision: those, and
     // the data derived for it (RFC-045 §1). A hook may read either as a
     // parameter; it is no field of the decision.
@@ -333,7 +341,7 @@ fn derive_shape(
         .copied()
         .chain(
             decision
-                .map(|_| deciding.derived_outputs())
+                .map(|_| roles.derived_outputs())
                 .unwrap_or_default(),
         )
         .collect();
@@ -387,7 +395,7 @@ fn derive_shape(
             // procedure whose stages name their act, the deciding authority.
             // Only in a procedure written before v0.10.0 does the cell take
             // the day of the decision for a date nothing gives.
-            let source = if req.from_clock() {
+            let source = if stage.from_clock.contains(&req.name) {
                 Source::Cell
             } else if given_before.iter().any(|(name, _)| *name == req.name) {
                 Source::Stage

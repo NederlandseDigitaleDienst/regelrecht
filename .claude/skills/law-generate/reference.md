@@ -84,7 +84,8 @@ machine_readable:
                                     # GEEN_BESLUIT | ALGEMEEN_VERBINDEND_VOORSCHRIFT |
                                     # BELEIDSREGEL | VOORBEREIDINGSBESLUIT |
                                     # ANDERE_HANDELING | AANSLAG
-      procedure_id: beschikking     # optional: selects specific AWB procedure variant
+      template: beschikking         # optional: selects the template of the procedure
+                                    # (before v0.10.0 `procedure_id`)
 
     parameters:                 # Caller-provided inputs
       - name: "bsn"
@@ -114,41 +115,44 @@ machine_readable:
           article: "2"
 ```
 
-## Procedures (top-level)
+## Procedure templates (top-level)
 
-Procedures define AWB lifecycle stages for administrative decisions. Declared at the
-**top level** of the YAML file (same level as `articles`), typically in the AWB itself.
+Procedure templates define the Awb stages of administrative decisions. They are
+declared at the **top level** of the YAML file (same level as `articles`),
+typically in the Awb itself, under `procedure_templates` (before v0.10.0
+`procedure`). A stage names the act it performs with `act`; `from_clock` lists
+the fields of that act whose value is the day the stage is recorded. `requires`
+holds only input that does not come from that day.
 
 ```yaml
-procedure:
+procedure_templates:
   - id: beschikking
-    default: true               # Default procedure for this legal_character
+    default: true               # Default template for this legal_character
     applies_to:
       legal_character: BESCHIKKING
     stages:
       - name: AANVRAAG
+        act: AANVRAAG
         description: Belanghebbende dient aanvraag in (AWB 4:1)
-        requires:
-          - name: aanvraag_datum
-            type: date
+        from_clock: [aanvraag_datum]
       - name: BEHANDELING
         description: Bestuursorgaan onderzoekt de aanvraag (AWB 3:2)
-        requires:
-          - name: beslistermijn_start
-            type: date
       - name: BESLUIT
+        act: BESCHIKKING
         description: Bestuursorgaan neemt besluit (AWB 1:3)
-        requires:
-          - name: besluit_datum
-            type: date
+        from_clock: [besluit_datum]
       - name: BEKENDMAKING
+        act: BEKENDMAKING
         description: Besluit wordt bekendgemaakt (AWB 3:41)
-        requires:
-          - name: bekendmaking_datum
-            type: date
-      - name: BEZWAAR
-        description: Bezwaarperiode (AWB 6:4 e.v.)
+        from_clock: [bekendmaking_datum]
 ```
+
+The items of one procedure belong to the procedure of their article. When the
+application and the decision are in different articles, both carry the same
+label under `procedure` (`procedure: vergunning`, or `other_law#vergunning` for
+a procedure of another law). The template says which item is the outcome (the
+item whose `type` is its `applies_to.legal_character`) and which fill a stage.
+`requests` is gone from schema v0.10.0.
 
 ## Markings and Open Terms
 

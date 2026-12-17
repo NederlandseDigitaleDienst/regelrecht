@@ -32,7 +32,10 @@ fn fixtures() -> PathBuf {
 
 fn service() -> LawExecutionService {
     let read = |path: &str| std::fs::read_to_string(fixtures().join(path)).unwrap();
+    // The general act holds the templates that make the UITSPRAAK of
+    // article 10 the outcome of its procedure (RFC-062).
     service_of(&[
+        &read("regulation/test_general_administrative_act/1994-01-01.yaml"),
         &read("regulation/test_chronicle_effects/2025-01-01.yaml"),
         &read("cells/test_cel/reductions/test_reductie_geldige_kaart/2025-01-01.yaml"),
         &read("cells/test_cel/reductions/test_reductie_kaart_per_besluit/2025-01-01.yaml"),

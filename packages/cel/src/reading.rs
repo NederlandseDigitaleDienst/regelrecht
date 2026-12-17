@@ -346,13 +346,11 @@ pub fn decision_kind(
     reference: &str,
     day: NaiveDate,
 ) -> Result<String> {
-    reference
-        .split_once('#')
-        .and_then(|(law_id, article)| article_on(service, law_id, article, day))
-        .and_then(|article| article.get_decision())
-        .and_then(|decision| decision.legal_character())
-        .map(str::to_string)
-        .ok_or_else(|| setup(format!("{reference} takes no decision in force on {day}")))
+    let kind = match reference.split_once('#') {
+        Some((law_id, article)) => crate::shape::decision_kind_on(service, law_id, article, day)?,
+        None => None,
+    };
+    kind.ok_or_else(|| setup(format!("{reference} takes no decision in force on {day}")))
 }
 
 /// One answer the cell gave the engine ([`Reader`]).

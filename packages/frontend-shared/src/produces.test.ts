@@ -12,7 +12,7 @@ import {
 
 const object = { legal_character: 'BESCHIKKING', submission: { kind: 'AANVRAAG' } };
 const list = [
-  { type: 'AANVRAAG', requests: 'leerplichtwet_1969#13a', parameters: ['bsn_jongere'] },
+  { type: 'AANVRAAG', parameters: ['bsn_jongere'] },
   { type: 'BESCHIKKING', decision_type: 'TOEKENNING', outputs: ['verlof_verleend'] },
 ];
 
@@ -37,7 +37,7 @@ describe('produces', () => {
 
   it('reads an objection as a submission, and the decision on it as the decision (Awb 7:11)', () => {
     const objection = [
-      { type: 'BEZWAAR', requests: 'algemene_wet_bestuursrecht#7:11' },
+      { type: 'BEZWAAR' },
       { type: 'BESCHIKKING', outputs: ['bezwaar_ontvankelijk', 'bestreden_besluit_herroepen'] },
     ];
     expect(legalCharacterOf({ type: 'BEZWAAR' })).toBeNull();
@@ -48,7 +48,7 @@ describe('produces', () => {
 
   it('reads an appeal as a submission, and the judgment on it as the decision (Awb 8:70)', () => {
     const appeal = [
-      { type: 'BEROEP', requests: 'algemene_wet_bestuursrecht#8:70' },
+      { type: 'BEROEP' },
       { type: 'UITSPRAAK', outputs: ['beroep_ontvankelijk', 'beroep_gegrond'] },
     ];
     expect(submissionKindOf(appeal[0])).toBe('BEROEP');
@@ -59,7 +59,10 @@ describe('produces', () => {
   });
 
   it('gives the decision in the object form terms', () => {
-    expect(decisionOf(list)).toEqual({ legal_character: 'BESCHIKKING', variant: 'TOEKENNING', decision_type: 'TOEKENNING', procedure_id: undefined });
+    expect(decisionOf(list)).toEqual({ legal_character: 'BESCHIKKING', variant: 'TOEKENNING', decision_type: 'TOEKENNING', template: undefined });
+    // `template` (schema v0.10.0) and `procedure_id` before it name the same.
+    expect(decisionOf([{ type: 'BESCHIKKING', template: 'bezwaar' }])?.template).toBe('bezwaar');
+    expect(decisionOf({ legal_character: 'BESCHIKKING', procedure_id: 'bezwaar' })?.template).toBe('bezwaar');
     expect(decisionOf({ legal_character: 'BESCHIKKING', variant: 'AANSLAG' })?.variant).toBe('AANSLAG');
     expect(decisionOf(object)?.legal_character).toBe('BESCHIKKING');
     expect(decisionOf([list[0]])).toBeNull();

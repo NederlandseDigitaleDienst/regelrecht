@@ -14,16 +14,38 @@ An article that establishes an application and decides on it lists both under `p
 ```yaml
 produces:
   - type: AANVRAAG
-    requests: wet_voorbeeld#3          # the decision this application asks for
     parameters: [bsn_aanvrager, gevraagde_datum]
   - type: BESCHIKKING
     outputs: [vergunning_verleend]
     derived: [vergunning_geldig_tot]
 ```
 
-- The application lists what it contains and names the decision it asks for (Awb 4:2 lid 1 onder c).
+- The application lists what it contains. Both items belong to the procedure of their article, so the application asks for the decision beside it (Awb 4:2 lid 1 onder c).
 - The decision lists its `outputs`. `derived` holds values that follow from the decision but are not part of it, such as the end date of a permit.
 - [Law Format](/concepts/law-format#what-the-article-produces) gives the rules for the list. An article that produces only one thing keeps the single-object form.
+
+### Items of one procedure in several articles
+
+When a law puts the application in one article and the decision in another, both items carry the same label under `procedure` (schema v0.10.0, [RFC-062](/rfcs/rfc-062)):
+
+```yaml
+# article 4
+produces:
+  - type: AANVRAAG
+    procedure: vergunning
+    parameters: [adres]
+# article 6
+produces:
+  - type: BESCHIKKING
+    procedure: vergunning
+    outputs: [vergunning_verleend]
+```
+
+The label only groups. It names one procedure within its law, and `other_law#label` joins a procedure of another law. An item without a label belongs to the procedure of its article. A law with two beschikkingen gives each its own label.
+
+What an item is to its procedure follows from the template that procedure follows, and from no list of kinds. The item whose `type` is the template's `applies_to.legal_character` is the outcome. An item whose `type` is the act of a stage fills that stage, as the AANVRAAG does in the stage AANVRAAG. Any other item stands on its own. An item may name the template with `template`; two items of one procedure that name different templates are an error when the procedure runs. So a role is known only once the template is loaded, and the checks that depend on it, such as at most one outcome per procedure, run when an article runs and never when a rulework loads. An article that holds only an application runs through its procedure's AANVRAAG stage, with the date from the clock and the hooks on the application.
+
+A rulework on schema v0.9.0 or earlier keeps `requests`: an item that names another article with it joins the procedure of that article, or of the label the decision there carries. Where no template applies to such a rulework, as on a date before the Awb version that holds the templates, its kinds still say the role: AANVRAAG, BEZWAAR and BEROEP fill a stage, any other kind is the outcome.
 
 ## The Awb hooks onto the application
 
@@ -36,7 +58,7 @@ hooks:
       legal_character: BESCHIKKING
 ```
 
-- A hook names the act it fires on (`act`, [RFC-062](/rfcs/rfc-062)). Awb 4:2 and 4:13 narrow it to an application for a *beschikking*, which is what titel 4.1 covers: the engine follows `requests` to the decision the application asks for. Such an application gets the requirements of 4:2 (name, address, date, signature) and the decision period of 4:13.
+- A hook names the act it fires on (`act`, [RFC-062](/rfcs/rfc-062)). Awb 4:2 and 4:13 narrow it to an application for a *beschikking*, which is what titel 4.1 covers: the engine looks at the outcome of the application's procedure. Such an application gets the requirements of 4:2 (name, address, date, signature) and the decision period of 4:13.
 - `basis` limits a hook to the act of one article.
 - Awb 4:13 marks the day of receipt as the moment the period counts from (`produces.moment`).
 
@@ -46,7 +68,7 @@ hooks:
 
 A procedure has stages ([RFC-008](/rfcs/rfc-008)). A stage that performs an act names its kind with `act`, and every hook on that kind fires there ([RFC-062](/rfcs/rfc-062)). A stage without `act` is a period: no act is performed and no hook fires. The stage names are private to the procedure. When the engine runs an article at one stage, it computes only that stage.
 
-The Awb has four procedures. `beschikking` is the default for a decision of that kind:
+The Awb declares four templates under `procedure_templates`. `beschikking` is the default for a decision of that kind:
 
 | Stage | Act | What runs |
 |---|---|---|
@@ -56,7 +78,7 @@ The Awb has four procedures. `beschikking` is the default for a decision of that
 | BEKENDMAKING | BEKENDMAKING | The decision is made known and the period for objection or appeal starts: 3:45, 3:47 and 10:10 say what the announcement states |
 | BEZWAARTERMIJN | none | The period for objection (Awb 6:7, 6:8) |
 
-A *beschikking* nobody applied for, such as a subsidy the authority sets of its own accord (Awb 4:44 lid 4, 4:47), names the procedure `ambtshalve` with `procedure_id`. It starts at BESLUIT and has the last three stages of `beschikking`, so no hook on an application fires in its run.
+A *beschikking* nobody applied for, such as a subsidy the authority sets of its own accord (Awb 4:44 lid 4, 4:47), names the template `ambtshalve` with `template`. It starts at BESLUIT and has the last three stages of `beschikking`, so no hook on an application fires in its run.
 
 `bezwaar`, which the decision on an objection follows (see [Objection](#objection)), has the stages BEZWAAR, BESLUIT and BEKENDMAKING. The hooks of 6:5, 6:9 and 7:10 fire on the objection, and at its announcement 6:23 and 7:12 add to 3:45 and 3:47. `beroep` has the stages BEROEP, UITSPRAAK and TOEZENDING: the appeal, the judgment, and making a copy of it available to the parties (Awb 8:79).
 
@@ -98,10 +120,9 @@ An objection is a second submission. Awb 7:11 establishes it and also decides on
 # Awb 7:11
 produces:
   - type: BEZWAAR
-    requests: algemene_wet_bestuursrecht#7:11
     parameters: [bestreden_besluit]
   - type: BESCHIKKING
-    procedure_id: bezwaar
+    template: bezwaar
     outputs: [bezwaar_ontvankelijk, heroverweging_geeft_aanleiding,
               bestreden_besluit_herroepen, nieuw_besluit]
 input:
@@ -112,7 +133,7 @@ input:
       article: $bestreden_besluit
 ```
 
-The decision on the objection names the procedure `bezwaar` with `procedure_id`, and the objection follows it too. This call runs on the day of the decision on the objection. It uses the fields and findings of the contested decision, plus any new findings of the authority. [Cross-Law References](/concepts/cross-law-references#calling-the-decision-of-an-article) describes the decision value.
+The decision on the objection names the template `bezwaar` with `template`. The objection is in the same procedure, the one of 7:11, and fills its stage BEZWAAR. This call runs on the day of the decision on the objection. It uses the fields and findings of the contested decision, plus any new findings of the authority. [Cross-Law References](/concepts/cross-law-references#calling-the-decision-of-an-article) describes the decision value.
 
 The authority judges two questions of admissibility case by case, as open terms of 7:11 with `decided_per_case_by`. Is the objector an interested party (Awb 7:1 lid 1 with 8:1 and 1:2)? And for an objection that came in late, can the objector reasonably not be held at fault (Awb 6:11)? 7:11 tests the period first, then the contested decision, then the interested party, and the engine stops at the first test that fails. The cell still refuses a decision without a required finding of the deciding article, also one the engine would not reach. So the authority gives both findings on every objection, and the one under 6:11 only counts when the objection is late.
 
@@ -139,7 +160,6 @@ The judgment has the kind `UITSPRAAK`. A court is not an administrative body (Aw
 # Awb 8:70
 produces:
   - type: BEROEP
-    requests: algemene_wet_bestuursrecht#8:70
     parameters: [bestreden_besluit]
   - type: UITSPRAAK
     outputs: [beroep_ontvankelijk, beroep_gegrond, uitspraak_strekt_tot,

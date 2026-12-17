@@ -1,10 +1,11 @@
 ---
 # Tier C: kinds of act and their variants, declared by the rulework that
 # defines them, and a procedure whose stages say which act each performs
-# (schema v0.10.0, RFC-062). The announcement takes its date from the clock
-# (`from_clock`), and so does the input of the stage that decides
-# (`from: clock`). A hook fires on the announcement of a decision of one
-# variant.
+# (schema v0.10.0, RFC-062), kept under `procedure_templates`. The stages
+# that decide and announce take their date from the clock (`from_clock`). A
+# hook fires on the announcement of a decision of one variant. Articles 4
+# and 5 share a procedure through a label (`procedure`): the application in
+# article 4, the decision in article 5, which names its template.
 $schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: test_conformance_acts
 regulatory_layer: WET
@@ -13,7 +14,7 @@ valid_from: '2026-12-15'
 bwb_id: BWBR0099990
 name: Testwet handelingen
 url: https://example.invalid/acts
-procedure:
+procedure_templates:
   - id: beschikking
     default: true
     applies_to:
@@ -27,10 +28,8 @@ procedure:
             type: date
       - name: BESLUIT
         act: BESCHIKKING
-        requires:
-          - name: besluit_datum
-            type: date
-            from: clock
+        from_clock:
+          - besluit_datum
       - name: BEKENDMAKING
         act: BEKENDMAKING
         from_clock:
@@ -73,4 +72,40 @@ articles:
             type: boolean
         actions:
           - output: termijn_vermeld
+            value: true
+  - number: '4'
+    url: https://example.invalid/acts/4
+    text: Een vergunning wordt aangevraagd bij het college.
+    machine_readable:
+      execution:
+        produces:
+          - type: AANVRAAG
+            procedure: vergunning
+            parameters:
+              - adres
+        parameters:
+          - name: adres
+            type: string
+        output:
+          - name: aanvraag_ontvangen
+            type: boolean
+        actions:
+          - output: aanvraag_ontvangen
+            value: true
+  - number: '5'
+    url: https://example.invalid/acts/5
+    text: Het college beslist op de aanvraag om een vergunning.
+    machine_readable:
+      execution:
+        produces:
+          - type: BESCHIKKING
+            procedure: vergunning
+            template: beschikking
+            outputs:
+              - vergunning_verleend
+        output:
+          - name: vergunning_verleend
+            type: boolean
+        actions:
+          - output: vergunning_verleend
             value: true

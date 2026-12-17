@@ -165,9 +165,10 @@ pub fn derive(
         // contains: in the list form of `produces` the item's own
         // `parameters`, in the object form every parameter (RFC-045 §1). A
         // hook contributes every parameter it declares.
-        let item = found.get_submission().filter(|_| part.hook_point.is_none());
+        let roles = service.article_roles(&part.law_id, found, Some(day))?;
+        let item = roles.submission().filter(|_| part.hook_point.is_none());
         if let Some(item) = item.filter(|_| shape.stage.is_none()) {
-            shape.outputs = found
+            shape.outputs = roles
                 .outputs_of(item)
                 .into_iter()
                 .map(str::to_string)
@@ -503,6 +504,24 @@ fn refuse_incompetent_fact(
             .map(|c| format!(" ({c})"))
             .unwrap_or_default()
     )))
+}
+
+/// The kind of the decision article `number` of `law_id` takes, in the law
+/// in force on `day`, as the template of its procedure says (RFC-062);
+/// `None` when it takes none or what it produces is not established.
+pub(crate) fn decision_kind_on(
+    service: &LawExecutionService,
+    law_id: &str,
+    number: &str,
+    day: NaiveDate,
+) -> Result<Option<String>> {
+    let Some(article) = article_on(service, law_id, number, day) else {
+        return Ok(None);
+    };
+    Ok(service
+        .article_roles(law_id, article, Some(day))?
+        .decision_kind()
+        .map(str::to_string))
 }
 
 pub(crate) fn article_on<'s>(

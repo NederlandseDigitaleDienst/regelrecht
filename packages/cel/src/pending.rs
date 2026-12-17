@@ -727,9 +727,7 @@ impl Cell {
         article: &str,
     ) -> Result<Option<Fired<'g>>> {
         let on = gram.recorded_on;
-        let decides = shape::article_on(service, law_id, article, on)
-            .and_then(|a| a.get_decision())
-            .and_then(|d| d.legal_character())
+        let decides = shape::decision_kind_on(service, law_id, article, on)?
             .is_some_and(|character| character == gram.kind);
         if !decides {
             return Ok(None);

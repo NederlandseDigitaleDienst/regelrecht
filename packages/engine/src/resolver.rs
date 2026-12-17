@@ -409,6 +409,11 @@ pub struct RuleResolver {
     /// legal_character -> the laws of which a version declares the default
     /// procedure for that character.
     procedure_defaults: HashMap<String, Vec<String>>,
+    /// Procedure -> the laws of which a version has an item that belongs to
+    /// it while it is not in the article's own procedure: a labelled item,
+    /// and below schema v0.10.0 a submission that names another article
+    /// with `requests` (RFC-062, `procedure_group`).
+    group_index: HashMap<crate::procedure_group::GroupKey, Vec<String>>,
 }
 
 impl Default for RuleResolver {
@@ -449,6 +454,7 @@ impl RuleResolver {
             overrides_index: HashMap::new(),
             procedure_index: HashMap::new(),
             procedure_defaults: HashMap::new(),
+            group_index: HashMap::new(),
         }
     }
 
@@ -1642,7 +1648,8 @@ impl RuleResolver {
             return;
         };
         for law in versions {
-            for proc_def in law.procedure.iter().flatten() {
+            Self::index_groups_of(&mut self.group_index, law_id, law);
+            for proc_def in law.templates() {
                 let character = &proc_def.applies_to.legal_character;
                 let declarers = self
                     .procedure_index
@@ -1765,6 +1772,34 @@ impl RuleResolver {
         }
         self.procedure_index.retain(|_, v| !v.is_empty());
         self.procedure_defaults.retain(|_, v| !v.is_empty());
+
+        // Remove this law's items from the procedures they belong to
+        for laws in self.group_index.values_mut() {
+            laws.retain(|l| l != law_id);
+        }
+        self.group_index.retain(|_, v| !v.is_empty());
+    }
+
+    /// The laws of which a version has an item in the procedure `key` that
+    /// is not the procedure of its own article (`procedure_group`).
+    pub(crate) fn group_index_entries(
+        &self,
+        key: &crate::procedure_group::GroupKey,
+    ) -> impl Iterator<Item = &String> {
+        self.group_index.get(key).into_iter().flatten()
+    }
+
+    /// The legal characters a template named `id` applies to, in any loaded
+    /// law.
+    pub(crate) fn characters_of_template(&self, id: &str) -> Vec<String> {
+        let mut found: Vec<String> = self
+            .procedure_index
+            .keys()
+            .filter(|(_, template)| template == id)
+            .map(|(character, _)| character.clone())
+            .collect();
+        found.sort();
+        found
     }
 
     /// The hooks at `hook_point` that fire on `performed`, an act in the run
@@ -1876,7 +1911,7 @@ impl RuleResolver {
         for law_id in declarers.into_iter().flatten().rev() {
             match self.get_law_for_date_reported(law_id, reference_date) {
                 Ok(law) => {
-                    if let Some(def) = law.procedure.iter().flatten().find(asked_for) {
+                    if let Some(def) = law.templates().find(asked_for) {
                         return Ok(def);
                     }
                     answered = true;
@@ -5853,6 +5888,10 @@ articles:
                 by: hook_act::PerformedBy::NamedStage(stage),
                 law_id,
                 article: &article,
+                roles: regelrecht_law_model::ArticleRoles::new(&article, |_| {
+                    regelrecht_law_model::Role::Alone
+                }),
+                precedes_outcome: false,
                 concerns: hook_act::Concerns::Nothing,
             };
             self.hooks_on_act(hook_point, &performed)
@@ -5894,6 +5933,10 @@ articles:
             by: hook_act::PerformedBy::NamedStage(stage),
             law_id,
             article: &article,
+            roles: regelrecht_law_model::ArticleRoles::new(&article, |_| {
+                regelrecht_law_model::Role::Alone
+            }),
+            precedes_outcome: false,
             concerns: hook_act::Concerns::Nothing,
         };
         hook_act::act_of_filter(filter) == Some(performed.act)

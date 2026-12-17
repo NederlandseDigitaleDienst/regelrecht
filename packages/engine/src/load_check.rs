@@ -65,9 +65,9 @@ use crate::error::{EngineError, Result};
 use crate::resolver::RuleResolver;
 use crate::typecheck::UnitOn;
 use regelrecht_law_model::{
-    Action, ActionOperation, ActionValue, Article, ArticleRequirement, Column, CombineOp,
-    CompetentAuthority, HookDeclaration, HookPoint, MachineReadable, ParameterType,
-    RegulatoryLayer, StateProperty, names_fact,
+    Action, ActionOperation, ActionValue, Article, ArticleRequirement, ArticleRoles, Column,
+    CombineOp, CompetentAuthority, HookDeclaration, HookPoint, MachineReadable, ParameterType,
+    Produced, RegulatoryLayer, Role, StateProperty, names_fact,
 };
 
 /// Refuse a construct that a later schema version removed, naming what
@@ -1317,8 +1317,14 @@ pub(crate) fn from_version(law: &ArticleBasedLaw, version: (u32, u32, u32)) -> b
 /// may read, not part of the decision, and only computed when read
 /// (RFC-045 §1).
 fn reject_ambiguous_produces(law: &ArticleBasedLaw, articles: &[Article]) -> Result<()> {
+    // What an item is to its procedure follows from the template the
+    // procedure follows, which another regelwerk may define (RFC-062): the
+    // checks that depend on it run when the article is executed
+    // ([`check_roles`]), so that whether a regelwerk loads does not depend
+    // on the order of loading. Here every item is read as on its own.
     for article in articles.iter().filter(|a| a.produces_list()) {
         let produced = article.get_produced();
+        let roles = ArticleRoles::new(article, |_| Role::Alone);
         let refuse = |why: String| {
             Err(EngineError::refused_at(
                 &article.number,
@@ -1329,21 +1335,9 @@ fn reject_ambiguous_produces(law: &ArticleBasedLaw, articles: &[Article]) -> Res
                 ),
             ))
         };
-        let decisions = produced
-            .iter()
-            .filter(|p| p.legal_character().is_some())
-            .count();
-        if decisions > 1 {
-            return refuse(format!(
-                "produces {decisions} decisions; it may produce one"
-            ));
-        }
         let mut types: Vec<&str> = Vec::new();
         for item in &produced {
-            let ty = item
-                .legal_character()
-                .or(item.submission_kind())
-                .unwrap_or("");
+            let ty = item.item_type().unwrap_or("");
             if types.contains(&ty) {
                 return refuse(format!(
                     "produces two items of type {ty}; it may produce one"
@@ -1352,62 +1346,29 @@ fn reject_ambiguous_produces(law: &ArticleBasedLaw, articles: &[Article]) -> Res
             types.push(ty);
         }
         for item in &produced {
+            if law.derives_roles()
+                && let Some(replaced) = replaced_field(*item)
+            {
+                return refuse(format!(
+                    "gives {replaced} under produces, which schema v0.10.0 replaces: an item \
+                     joins a procedure with `procedure` and names its template with \
+                     `template` (RFC-062)"
+                ));
+            }
             let Some(target) = item.requests() else {
                 continue;
             };
-            if item.submission_kind().is_none() {
-                return refuse(format!(
-                    "requests '{target}' on a decision; only a submission requests a decision"
-                ));
-            }
             let Some((regulation, number)) = target.split_once('#') else {
                 continue;
             };
             if regulation != law.id {
                 continue;
             }
-            match law.find_article_by_number(number) {
-                None => {
-                    return refuse(format!(
-                        "requests the decision of '{target}', but this law has no article {number}"
-                    ));
-                }
-                Some(a) if a.get_decision().is_none() => {
-                    return refuse(format!(
-                        "requests the decision of '{target}', which takes no decision"
-                    ));
-                }
-                Some(_) => {}
+            if law.find_article_by_number(number).is_none() {
+                return refuse(format!(
+                    "requests the decision of '{target}', but this law has no article {number}"
+                ));
             }
-        }
-        if let Some(item) = produced
-            .iter()
-            .find(|p| p.legal_character().is_none() && p.listed_derived().is_some())
-        {
-            return refuse(format!(
-                "lists derived outputs on its {}; only a decision has derived data (RFC-045 §1)",
-                item.submission_kind().unwrap_or("item")
-            ));
-        }
-        // Without a decision, an output no submission lists would be read by
-        // nothing the article produces: refused, so a forgotten or misspelt
-        // output fails. Beside a decision that lists its outputs, it belongs
-        // to no item (RFC-045 §1).
-        if article.get_decision().is_none()
-            && let Some(name) = article
-                .get_outputs()
-                .iter()
-                .map(|o| o.name.as_str())
-                .find(|name| {
-                    !produced
-                        .iter()
-                        .any(|&p| article.outputs_of(p).contains(name))
-                })
-        {
-            return refuse(format!(
-                "declares output '{name}', but nothing it produces yields it; \
-                     a submission yields only the outputs it lists"
-            ));
         }
         let mut listed: Vec<&str> = Vec::new();
         let named = produced
@@ -1427,12 +1388,6 @@ fn reject_ambiguous_produces(law: &ArticleBasedLaw, articles: &[Article]) -> Res
             listed.push(name);
         }
         for &item in &produced {
-            if item.legal_character().is_none() && !item.effects().is_empty() {
-                return refuse(format!(
-                    "lists effects on its {}; only a decision has effects on another decision",
-                    item.submission_kind().unwrap_or("item")
-                ));
-            }
             for effect in item.effects() {
                 let name = &effect.parameter;
                 let Some(parameter) = article.get_parameters().iter().find(|p| &p.name == name)
@@ -1467,7 +1422,7 @@ fn reject_ambiguous_produces(law: &ArticleBasedLaw, articles: &[Article]) -> Res
                 // `when` reads an outcome of this decision: one of its own
                 // outputs, and a boolean, so the effect holds or it does not.
                 if let Some(when) = &effect.when {
-                    if !article.outputs_of(item).contains(&when.as_str()) {
+                    if !roles.outputs_of(item).contains(&when.as_str()) {
                         return refuse(format!(
                             "makes an effect depend on '{when}', which is no output of its decision"
                         ));
@@ -1493,6 +1448,94 @@ fn reject_ambiguous_produces(law: &ArticleBasedLaw, articles: &[Article]) -> Res
         }
     }
     Ok(())
+}
+
+/// Refuse `roles`, what the items of an article of `law_id` are to their
+/// procedures (RFC-062), where they do not fit together: data derived for
+/// or effects on an item that fills a stage, or, without a
+/// decision, an output that nothing the article produces yields. These
+/// depend on the template each procedure follows, which another regelwerk
+/// may define, so they run when the article is executed and never when a
+/// regelwerk loads. Two outcomes in one procedure are refused where the
+/// procedure is resolved (`RuleResolver::group`).
+///
+/// # Errors
+///
+/// The first misfit found, as the loader once refused it (RFC-045 §1).
+pub(crate) fn check_roles(law_id: &str, roles: &ArticleRoles<'_>) -> Result<()> {
+    let article = roles.article();
+    if !article.produces_list() {
+        return Ok(());
+    }
+    let produced = article.get_produced();
+    let refuse = |why: String| {
+        Err(EngineError::refused_at(
+            &article.number,
+            Place::Article,
+            format!(
+                "law '{law_id}': article {} {why} (RFC-045 §1)",
+                article.number
+            ),
+        ))
+    };
+    let alone = produced
+        .iter()
+        .filter(|p| roles.role(**p) == Some(Role::Alone))
+        .count();
+    if roles.decision().is_some()
+        && !produced
+            .iter()
+            .any(|p| roles.role(*p) == Some(Role::Outcome))
+        && alone > 1
+    {
+        return refuse(format!(
+            "produces {alone} items, and no loaded template makes one of them the outcome of \
+             its procedure (RFC-062)"
+        ));
+    }
+    for &item in &produced {
+        let Some(kind) = roles.submission_kind(item) else {
+            continue;
+        };
+        if item.listed_derived().is_some() {
+            return refuse(format!(
+                "lists derived outputs on its {kind}; only a decision has derived data"
+            ));
+        }
+        if !item.effects().is_empty() {
+            return refuse(format!(
+                "lists effects on its {kind}; only a decision has effects on another decision"
+            ));
+        }
+    }
+    // Without a decision, an output no submission lists would be read by
+    // nothing the article produces: refused, so a forgotten or misspelt
+    // output fails. Beside a decision that lists its outputs, it belongs to
+    // no item (RFC-045 §1).
+    if roles.decision().is_none()
+        && let Some(name) = article
+            .get_outputs()
+            .iter()
+            .map(|o| o.name.as_str())
+            .find(|name| !produced.iter().any(|&p| roles.outputs_of(p).contains(name)))
+    {
+        return refuse(format!(
+            "declares output '{name}', but nothing it produces yields it; \
+             a submission yields only the outputs it lists"
+        ));
+    }
+    Ok(())
+}
+
+/// The field of `item` that schema v0.10.0 replaced, if it gives one:
+/// `requests` by `procedure`, `procedure_id` by `template` (RFC-062).
+fn replaced_field(item: Produced<'_>) -> Option<&'static str> {
+    match item {
+        Produced::Item(i) if i.requests.is_some() => Some("requests"),
+        Produced::Item(i) if i.procedure_id.is_some() => Some("procedure_id"),
+        Produced::Object(p) if p.procedure_id.is_some() => Some("procedure_id"),
+        _ => None,
+    }
 }
 
 /// A projection (schema v0.8.14) sits only in a reduction, names each
@@ -2200,34 +2243,33 @@ fn hook_applies_to(decl: &HookDeclaration, law: &ArticleBasedLaw, article: &Arti
         // the procedure of its decision, which may include a submission.
         // Whether that procedure performs the act, and what a submission
         // requests, the corpus says.
-        let own_submission = article
-            .get_submission()
-            .is_some_and(|s| s.submission_kind() == Some(act));
-        let decision = article.get_decision().is_some_and(|d| {
-            let submission = regelrecht_law_model::SUBMISSION_KINDS.contains(&act);
-            // For a submission the narrowing concerns the decision it
-            // requests, which may be in another article.
-            submission
-                || f.legal_character
-                    .as_deref()
-                    .is_none_or(|lc| d.legal_character() == Some(lc))
-                    && f.variant.as_deref().is_none_or(|v| d.variant() == Some(v))
+        // Which of the article's items fills which stage its template says,
+        // which another regelwerk may define; this check reads the kinds the
+        // items name.
+        let produced = article.get_produced();
+        let own_submission = produced.iter().any(|p| p.names_kind(act));
+        let decision = produced.iter().any(|p| {
+            f.legal_character
+                .as_deref()
+                .is_none_or(|lc| p.names_kind(lc))
+                && f.variant.as_deref().is_none_or(|v| p.variant() == Some(v))
         });
         return crate::resolver::names_or_absent(f.basis.as_deref(), &law.id, &article.number)
             && (own_submission || decision);
     }
+    // A filter written before v0.10.0 names a kind; which item is the
+    // decision its template says, so this reads the kinds the items name.
+    let produced = article.get_produced();
     match (&f.legal_character, &f.submission) {
-        (Some(lc), None) => article.get_decision().is_some_and(|d| {
-            d.legal_character() == Some(lc.as_str())
+        (Some(lc), None) => produced.iter().any(|d| {
+            d.names_kind(lc)
                 && f.decision_type
                     .as_deref()
                     .is_none_or(|dt| d.variant() == Some(dt))
                 && crate::resolver::names_or_absent(f.basis.as_deref(), &law.id, &article.number)
         }),
         (None, Some(kind)) => {
-            article
-                .get_submission()
-                .is_some_and(|s| s.submission_kind() == Some(kind.as_str()))
+            produced.iter().any(|p| p.names_kind(kind))
                 && crate::resolver::submission_filter_admits(f, &law.id, &article.number)
         }
         // Refused by the loader (`check_hook_filters`).
@@ -3304,11 +3346,23 @@ articles:
             .load_law(&yaml)
             .expect("the decision takes the outputs no item lists");
         let law: ArticleBasedLaw = serde_yaml_ng::from_str(&yaml).expect("parses");
-        let article = &law.articles[0];
-        let submission = article.get_submission().expect("a submission");
-        let decision = article.get_decision().expect("a decision");
-        assert!(article.outputs_of(submission).is_empty());
-        assert_eq!(article.outputs_of(decision), ["x"]);
+        let roles = by_template(&law.articles[0]);
+        let submission = roles.submission().expect("a submission");
+        let decision = roles.decision().expect("a decision");
+        assert!(roles.outputs_of(submission).is_empty());
+        assert_eq!(roles.outputs_of(decision), ["x"]);
+    }
+
+    /// The roles a template gives the items of `article`: an AANVRAAG fills
+    /// a stage, any other kind is the outcome (RFC-062).
+    fn by_template(article: &Article) -> ArticleRoles<'_> {
+        ArticleRoles::new(article, |i| {
+            if i.item_type == "AANVRAAG" {
+                Role::Stage
+            } else {
+                Role::Outcome
+            }
+        })
     }
 
     /// `law_producing` with a second output `afgeleid` and `items` spliced in.
@@ -3339,10 +3393,10 @@ articles:
             let mut service = LawExecutionService::new();
             service.load_law(&yaml).expect("derived data loads");
             let law: ArticleBasedLaw = serde_yaml_ng::from_str(&yaml).expect("parses");
-            let article = &law.articles[0];
-            let decision = article.get_decision().expect("a decision");
-            assert_eq!(article.outputs_of(decision), ["x"]);
-            assert_eq!(article.derived_outputs(), ["afgeleid"]);
+            let roles = by_template(&law.articles[0]);
+            let decision = roles.decision().expect("a decision");
+            assert_eq!(roles.outputs_of(decision), ["x"]);
+            assert_eq!(roles.derived_outputs(), ["afgeleid"]);
         }
     }
 
@@ -3359,10 +3413,10 @@ articles:
             .load_law(&yaml)
             .expect("an output beside the decision loads");
         let law: ArticleBasedLaw = serde_yaml_ng::from_str(&yaml).expect("parses");
-        let article = &law.articles[0];
-        let decision = article.get_decision().expect("a decision");
-        assert_eq!(article.outputs_of(decision), ["x"]);
-        assert!(article.derived_outputs().is_empty());
+        let roles = by_template(&law.articles[0]);
+        let decision = roles.decision().expect("a decision");
+        assert_eq!(roles.outputs_of(decision), ["x"]);
+        assert!(roles.derived_outputs().is_empty());
     }
 
     /// Derived data is listed, never inferred: `derived` names an output,
@@ -3378,10 +3432,6 @@ articles:
                 "          - type: BESCHIKKING\n            outputs: [x, afgeleid]\n            derived: [afgeleid]",
                 "gives output 'afgeleid' to two things",
             ),
-            (
-                "          - type: AANVRAAG\n            outputs: [x]\n            derived: [afgeleid]",
-                "lists derived outputs on its AANVRAAG",
-            ),
         ] {
             let mut service = LawExecutionService::new();
             let err = service
@@ -3391,6 +3441,38 @@ articles:
                 matches!(err, EngineError::LoadCheck { .. }) && err.to_string().contains(why),
                 "{why}: got {err:?}"
             );
+        }
+    }
+
+    /// What fits an item depends on its role, which follows from the
+    /// template of its procedure (RFC-062). These checks run when the
+    /// article runs, on the roles the loaded templates give, so a regelwerk
+    /// loads whatever is loaded before it.
+    #[test]
+    fn what_fits_an_item_follows_from_its_role() {
+        for (items, why) in [
+            (
+                "          - type: AANVRAAG\n            outputs: [x]\n            derived: [afgeleid]",
+                "lists derived outputs on its AANVRAAG",
+            ),
+            (
+                "          - type: AANVRAAG\n            parameters: [p]",
+                "declares output 'x', but nothing it produces yields it",
+            ),
+            (
+                "          - type: AANVRAAG\n            parameters: [p]\n            effects:\n              - revokes: p\n          - type: BESCHIKKING",
+                "lists effects on its AANVRAAG",
+            ),
+        ] {
+            let source = law_with_two_outputs(items);
+            let mut service = LawExecutionService::new();
+            service
+                .load_law(&source)
+                .expect("a role misfit is no reason to refuse loading");
+            let law: ArticleBasedLaw = serde_yaml_ng::from_str(&source).unwrap();
+            let err = check_roles(&law.id, &by_template(&law.articles[0]))
+                .expect_err("a role misfit is refused when the article runs");
+            assert!(err.to_string().contains(why), "{why}: got {err:?}");
         }
     }
 
@@ -3406,10 +3488,6 @@ articles:
                 "gives output 'x' to two things",
             ),
             (
-                "          - type: BESCHIKKING\n          - type: TOETS",
-                "produces 2 decisions",
-            ),
-            (
                 "          - type: AANVRAAG\n            parameters: [q]\n          - type: BESCHIKKING",
                 "lists parameter 'q' under produces",
             ),
@@ -3418,28 +3496,12 @@ articles:
                 "two items of type AANVRAAG",
             ),
             (
-                "          - type: BESCHIKKING\n            requests: lijst#1",
-                "only a submission requests a decision",
-            ),
-            (
                 "          - type: AANVRAAG\n            requests: lijst#2\n          - type: BESCHIKKING",
                 "this law has no article 2",
             ),
             (
-                "          - type: AANVRAAG\n            requests: lijst#1",
-                "which takes no decision",
-            ),
-            (
-                "          - type: AANVRAAG\n            parameters: [p]",
-                "declares output 'x', but nothing it produces yields it",
-            ),
-            (
                 "          - type: AANVRAAG\n            outputs: [x]\n          - type: BESCHIKKING\n            outputs: [x]",
                 "gives output 'x' to two things",
-            ),
-            (
-                "          - type: AANVRAAG\n            parameters: [p]\n            effects:\n              - revokes: p\n          - type: BESCHIKKING",
-                "lists effects on its AANVRAAG",
             ),
             (
                 "          - type: BESCHIKKING\n            effects:\n              - revokes: q",

@@ -49,6 +49,7 @@ use crate::hook_act::{
 };
 use crate::operations::ValueResolver;
 use crate::priority;
+use crate::procedure_group::{GroupKey, Member, group_of};
 use crate::resolver::{
     DeclarationKind, DeclarationNotInForce, DelegationRefusal, HookEntry, HookFiring,
     ImplementationLookup, LawArticleRef, ProcedureMiss, RuleResolver, SelectionReason,
@@ -60,6 +61,7 @@ use crate::types::{
 };
 use crate::uri::RegelrechtUri;
 use chrono::NaiveDate;
+use regelrecht_law_model::ArticleRoles;
 use serde::{Deserialize, Serialize};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -253,40 +255,55 @@ struct Bound {
 /// the decision with the data derived for it, the outputs it lists under
 /// `derived` (RFC-045 §1). `None`, every output, for an article that produces
 /// one thing.
-fn outputs_at_stage<'a>(article: &'a Article, act: &str) -> Option<Vec<&'a str>> {
+fn outputs_at_stage<'a>(roles: &ArticleRoles<'a>, act: &str) -> Option<Vec<&'a str>> {
+    let article = roles.article();
     if !article.produces_list() {
         return None;
     }
     let produced = article.get_produced();
-    if let Some(submission) = produced.iter().find(|p| p.submission_kind() == Some(act)) {
-        return Some(article.outputs_of(*submission));
+    if let Some(submission) = produced
+        .iter()
+        .find(|p| roles.submission_kind(**p) == Some(act))
+    {
+        return Some(roles.outputs_of(*submission));
     }
-    let decision = article.get_decision()?;
-    let mut outputs = article.outputs_of(decision);
-    outputs.extend(article.derived_outputs());
+    let decision = roles.decision()?;
+    let mut outputs = roles.outputs_of(decision);
+    outputs.extend(roles.derived_outputs());
     Some(outputs)
 }
 
-/// The act `stage` of `procedure` performs for `article` ([`stage_act`]),
-/// and an empty kind, which names no item, at a stage that performs none.
-fn act_of_stage<'a>(
-    procedure: &'a ProcedureDefinition,
-    stage: &'a Stage,
-    article: &'a Article,
-) -> &'a str {
+/// The act `stage` of `procedure` performs ([`stage_act`]), and an empty
+/// kind, which names no item, at a stage that performs none. Below schema
+/// v0.10.0 the stage BESLUIT performs the decision the procedure is for.
+fn act_of_stage<'a>(procedure: &'a ProcedureDefinition, stage: &'a Stage) -> &'a str {
     stage_act(
         procedure,
         stage,
-        DecisionKind::of(article).map(|d| d.legal_character),
+        Some(procedure.applies_to.legal_character.as_str()),
     )
     .unwrap_or_default()
 }
 
+/// Whether the stage named `stage` of `procedure` comes before the stage
+/// that performs the decision it is for, as the stage of an application
+/// does: an act performed there is a record of its own kind, not one of the
+/// decision (RFC-062).
+fn precedes_outcome(procedure: &ProcedureDefinition, stage: &str) -> bool {
+    let outcome = procedure.applies_to.legal_character.as_str();
+    let at = procedure.stages.iter().position(|s| s.name == stage);
+    let decided = procedure
+        .stages
+        .iter()
+        .position(|s| act_of_stage(procedure, s) == outcome);
+    matches!((at, decided), (Some(at), Some(decided)) if at < decided)
+}
+
 /// What `stage` requires to be entered: its `requires`, and each field of its
 /// act it takes from the clock (`from_clock`, schema v0.10.0, RFC-062) as a
-/// date `from: clock`. In a run of the engine, which has no clock, the caller
-/// gives those as any other requirement; the cell fills them with the day it
-/// records the stage.
+/// date. In a run of the engine, which has no clock, the caller gives those
+/// as any other requirement; the cell fills them with the day it records the
+/// stage ([`ProcedureStage::from_clock`]).
 fn stage_requirements(stage: &Stage) -> Vec<StageRequirement> {
     let mut requirements = stage.requires.clone().unwrap_or_default();
     for name in stage.from_clock.iter().flatten() {
@@ -294,7 +311,6 @@ fn stage_requirements(stage: &Stage) -> Vec<StageRequirement> {
             requirements.push(StageRequirement {
                 name: name.clone(),
                 req_type: crate::types::ParameterType::Date,
-                from: Some(StageRequirement::FROM_CLOCK.to_string()),
             });
         }
     }
@@ -1018,9 +1034,8 @@ impl ActRecord {
     /// record of the act's own kind, as for a submission, also one performed
     /// at a stage of an article that only decides.
     fn of(performed: &ActPerformed<'_>) -> Self {
-        let submission = performed.is_own_submission()
-            || regelrecht_law_model::SUBMISSION_KINDS.contains(&performed.act);
-        match DecisionKind::of(performed.article) {
+        let submission = performed.is_own_submission() || performed.precedes_outcome;
+        match DecisionKind::of(&performed.roles) {
             Some(decision) if !submission => Self {
                 kind: decision.legal_character.to_string(),
                 variant: decision.variant.map(str::to_string),
@@ -2367,6 +2382,9 @@ pub struct ProcedureStage {
     /// What the stage requires to be entered, such as the date of the
     /// decision.
     pub requires: Vec<StageRequirement>,
+    /// The names in `requires` whose value is the day the cell records the
+    /// stage (`from_clock`, schema v0.10.0, RFC-062).
+    pub from_clock: Vec<String>,
     /// The article first, then every hook that fires on it at this stage, in
     /// the order the engine fires them (`pre_actions`, then `post_actions`).
     pub articles: Vec<SubmissionArticle>,
@@ -3069,84 +3087,154 @@ impl LawExecutionService {
         )
     }
 
+    /// What each item `article` of `law_id` produces is to its procedure,
+    /// in the law in force on `reference_date` (RFC-062): from schema
+    /// v0.10.0 derived from the template that procedure follows, which the
+    /// loaded regelwerken define; below it from the kind of each item. Which
+    /// item is the decision and which the submission, and the outputs of
+    /// each, are read through it.
+    ///
+    /// # Errors
+    ///
+    /// When `law_id` has no version in force on that date, or the procedure
+    /// of one of the article's items cannot be resolved: a label that no
+    /// item in force resolves, two templates named in one procedure, or two
+    /// outcomes in one procedure.
+    pub fn article_roles<'a>(
+        &'a self,
+        law_id: &str,
+        article: &'a Article,
+        reference_date: Option<NaiveDate>,
+    ) -> Result<ArticleRoles<'a>> {
+        let law = self
+            .resolver
+            .get_law_for_date(law_id, reference_date)
+            .ok_or_else(|| {
+                EngineError::ResolutionError(format!(
+                    "{law_id} has no version in force on this date, so what article {} \
+                     produces is not established",
+                    article.number
+                ))
+            })?;
+        self.resolver.article_roles(law, article, reference_date)
+    }
+
     /// The decision the submission of article `article_number` of `law_id`
     /// asks for (Awb 1:3 lid 3), as `<regulation>#<article>`, in the version
-    /// in force on `calculation_date`: the article its list item names with
-    /// `requests` (RFC-045), or the article itself in the object form when
-    /// that also carries a `legal_character`. `None` when the article
-    /// establishes no submission or its submission names no decision. An
-    /// error when the requested article is not loaded, has no version in
-    /// force on that date, or takes no decision: the loader can check a
-    /// target in another law only once that law is there, so this is where
-    /// a missing one shows.
+    /// in force on `calculation_date`: the outcome of the procedure the
+    /// submission belongs to (RFC-062), the article its label shares with a
+    /// decision or, below schema v0.10.0, the one it names with `requests`.
+    /// `None` when the article establishes no submission, or its procedure
+    /// has no outcome and is its own article's. An error when the procedure
+    /// is another article's or a label's and has no outcome on that date:
+    /// the loader can check a procedure in another law only once that law is
+    /// there, so this is where a missing one shows.
     pub fn requested_decision(
         &self,
         law_id: &str,
         article_number: &str,
         calculation_date: &str,
     ) -> Result<Option<String>> {
+        let ref_date = Some(parse_calculation_date(calculation_date)?);
         let (_, article) = self.article_in_force(law_id, article_number, calculation_date)?;
-        Ok(self
-            .requested_decision_of(law_id, article, calculation_date)?
-            .map(|(target, _)| target))
+        self.decision_requested_by(law_id, article, ref_date)
     }
 
-    /// [`Self::requested_decision`] of `article` of `law_id`, with the
-    /// requested article in force on `calculation_date`.
-    fn requested_decision_of(
+    /// [`Self::requested_decision`] for `article` of `law_id`, read in the
+    /// version of the law in force on `reference_date` (the latest one when
+    /// `None`), as a caller that holds the article asks it.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::requested_decision`], and when `law_id` has no version in
+    /// force on that date.
+    pub fn decision_requested_by(
         &self,
         law_id: &str,
         article: &Article,
-        calculation_date: &str,
-    ) -> Result<Option<(String, &Article)>> {
-        let article_number = &article.number;
-        let own = format!("{law_id}#{article_number}");
-        let Some(target) = article.requested_decision(&own) else {
+        reference_date: Option<NaiveDate>,
+    ) -> Result<Option<String>> {
+        let roles = self.article_roles(law_id, article, reference_date)?;
+        let law = self
+            .resolver
+            .get_law_for_date(law_id, reference_date)
+            .ok_or_else(|| EngineError::LawNotFound(law_id.to_string()))?;
+        Ok(self
+            .requested_decision_of(law, article, &roles, reference_date)?
+            .map(|m| format!("{}#{}", m.law.id, m.article.number)))
+    }
+
+    /// [`Self::requested_decision`] of `article` of `law`, whose items have
+    /// `roles`, as the item that is the outcome.
+    fn requested_decision_of<'a>(
+        &'a self,
+        law: &'a ArticleBasedLaw,
+        article: &'a Article,
+        roles: &ArticleRoles<'a>,
+        ref_date: Option<NaiveDate>,
+    ) -> Result<Option<Member<'a>>> {
+        let Some(submission) = roles.submission() else {
             return Ok(None);
         };
-        let (regulation, number) = target.split_once('#').ok_or_else(|| {
-            EngineError::InvalidOperation(format!(
-                "{law_id}#{article_number} requests '{target}', which is no article reference"
-            ))
-        })?;
-        let (_, requested) = self
-            .article_in_force(regulation, number, calculation_date)
-            .map_err(|e| {
-                EngineError::ResolutionError(format!(
-                    "{law_id}#{article_number} requests the decision of {target}: {e}"
-                ))
-            })?;
-        if requested.get_decision().is_none() {
-            return Err(EngineError::ResolutionError(format!(
-                "{law_id}#{article_number} requests the decision of {target}, which takes no \
-                 decision (no legal_character)"
-            )));
+        let key = group_of(law, article, submission);
+        let group = self.resolver.group(&key, ref_date)?;
+        if let Some(outcome) = group.outcome() {
+            return Ok(Some(*outcome));
         }
-        Ok(Some((target, requested)))
+        let asking = format!("{}#{}", law.id, article.number);
+        match &key {
+            GroupKey::Requested {
+                law_id,
+                article: number,
+            } => {
+                let target = format!("{law_id}#{number}");
+                let date = ref_date
+                    .map(|d| d.format("%Y-%m-%d").to_string())
+                    .unwrap_or_default();
+                self.article_in_force(law_id, number, &date).map_err(|e| {
+                    EngineError::ResolutionError(format!(
+                        "{asking} requests the decision of {target}: {e}"
+                    ))
+                })?;
+                Err(EngineError::ResolutionError(format!(
+                    "{asking} requests the decision of {target}, which takes no decision \
+                     (no legal_character)"
+                )))
+            }
+            GroupKey::Article { .. } => Ok(None),
+            GroupKey::Label { .. } => Err(EngineError::ResolutionError(format!(
+                "{asking} belongs to {key}, of which no regelwerk in force on this date takes \
+                 the decision"
+            ))),
+        }
     }
 
     /// The decision act `act` in the run of `article` concerns (RFC-062):
-    /// for the submission the article establishes the decision it requests
-    /// (`requests`), or the article's own where it names none; for every
-    /// other act the decision the article takes.
+    /// for the submission the article establishes the outcome of its
+    /// procedure ([`Self::requested_decision`]), or the article's own where
+    /// that has none; for every other act the decision the article takes.
     fn concerned_decision<'a>(
         &'a self,
-        law: &ArticleBasedLaw,
+        law: &'a ArticleBasedLaw,
         article: &'a Article,
+        roles: &ArticleRoles<'a>,
         act: &str,
         ref_date: Option<NaiveDate>,
     ) -> Concerns<'a> {
-        let own = || DecisionKind::of(article).map_or(Concerns::Nothing, Concerns::Decision);
-        if article.get_submission().and_then(|s| s.submission_kind()) != Some(act) {
+        let own = || DecisionKind::of(roles).map_or(Concerns::Nothing, Concerns::Decision);
+        if roles.submission_kind_of_article() != Some(act) {
             return own();
         }
-        let date = ref_date
-            .map(|d| d.format("%Y-%m-%d").to_string())
-            .unwrap_or_default();
-        match self.requested_decision_of(&law.id, article, &date) {
-            Ok(Some((_, requested))) => {
-                DecisionKind::of(requested).map_or(Concerns::Nothing, Concerns::Decision)
-            }
+        match self.requested_decision_of(law, article, roles, ref_date) {
+            Ok(Some(outcome)) => outcome
+                .item
+                .kind()
+                .map_or(Concerns::Nothing, |legal_character| {
+                    Concerns::Decision(DecisionKind {
+                        legal_character,
+                        variant: outcome.item.variant(),
+                    })
+                }),
             Ok(None) => own(),
             Err(e) => Concerns::Unresolved(e.to_string()),
         }
@@ -3167,40 +3255,50 @@ impl LawExecutionService {
         stage: &'a str,
         staged: bool,
         ref_date: Option<NaiveDate>,
-    ) -> Vec<ActPerformed<'a>> {
-        let own = DecisionKind::of(article).map(|d| d.legal_character);
-        let mut acts: Vec<(&str, PerformedBy<'_>)> = Vec::new();
+    ) -> Result<Vec<ActPerformed<'a>>> {
+        let roles = self.resolver.article_roles(law, article, ref_date)?;
+        let own = roles.decision_kind();
+        let mut acts: Vec<(&str, PerformedBy<'_>, bool)> = Vec::new();
         // The run reached this stage through the procedure, so it is found
         // again; an error there was reported when the run looked it up.
-        let acting = staged
+        let procedure = staged
             .then(|| self.procedure_of(&law.id, article, ref_date).ok().flatten())
-            .flatten()
-            .filter(|p| p.stages.iter().any(|s| s.act.is_some()));
-        match acting {
+            .flatten();
+        let before = procedure.is_some_and(|p| precedes_outcome(p, stage));
+        match procedure.filter(|p| p.stages.iter().any(|s| s.act.is_some())) {
             Some(procedure) => acts.extend(
                 procedure
                     .stages
                     .iter()
                     .find(|s| s.name == stage)
-                    .and_then(|s| stage_act(procedure, s, own))
-                    .map(|act| (act, PerformedBy::Stage)),
+                    .map(|s| act_of_stage(procedure, s))
+                    .filter(|act| !act.is_empty())
+                    .map(|act| (act, PerformedBy::Stage, before)),
             ),
-            None => acts.extend(
-                named_stage_act(stage, own).map(|act| (act, PerformedBy::NamedStage(stage))),
-            ),
+            // A procedure whose stages name no act, as written before schema
+            // v0.10.0, is lifted as it was read: a stage named after a kind
+            // of submission records that submission, also after the decision.
+            None => acts.extend(named_stage_act(stage, own).map(|act| {
+                let submission =
+                    before || regelrecht_law_model::LEGACY_SUBMISSION_KINDS.contains(&act);
+                (act, PerformedBy::NamedStage(stage), submission)
+            })),
         }
-        if !staged && let Some(kind) = article.get_submission().and_then(|s| s.submission_kind()) {
-            acts.push((kind, PerformedBy::Submission));
+        if !staged && let Some(kind) = roles.submission_kind_of_article() {
+            acts.push((kind, PerformedBy::Submission, true));
         }
-        acts.into_iter()
-            .map(|(act, by)| ActPerformed {
+        Ok(acts
+            .into_iter()
+            .map(|(act, by, precedes_outcome)| ActPerformed {
                 act,
                 by,
                 law_id: &law.id,
                 article,
-                concerns: self.concerned_decision(law, article, act, ref_date),
+                concerns: self.concerned_decision(law, article, &roles, act, ref_date),
+                roles: roles.clone(),
+                precedes_outcome,
             })
-            .collect()
+            .collect())
     }
 
     /// The hooks at `hook_point` that fire on `acts`, each hook article once,
@@ -3240,11 +3338,12 @@ impl LawExecutionService {
         Ok(hooks)
     }
 
-    /// The articles whose submission asks for the decision of article
-    /// `article_number` of `law_id` ([`Self::requested_decision`]), as
-    /// `<regulation>#<article>`, among the laws in force on
-    /// `calculation_date`: those of the deciding law first, then the others
-    /// in the order of their law ids.
+    /// The articles whose submission belongs to the procedure of the
+    /// decision of article `article_number` of `law_id`
+    /// ([`Self::requested_decision`]), as `<regulation>#<article>`, among the
+    /// laws in force on `calculation_date`: those of the deciding law first,
+    /// then the others in the order of their law ids. The index of
+    /// procedures finds them, without reading every loaded regelwerk.
     pub fn applications_for(
         &self,
         law_id: &str,
@@ -3252,25 +3351,28 @@ impl LawExecutionService {
         calculation_date: &str,
     ) -> Result<Vec<String>> {
         let ref_date = Some(parse_calculation_date(calculation_date)?);
-        let target = format!("{law_id}#{article_number}");
-        let mut laws: Vec<&str> = self.resolver.list_laws();
-        laws.sort_unstable_by_key(|id| (*id != law_id, *id));
-        let mut found = Vec::new();
-        for id in laws {
-            let Some(law) = self.resolver.get_law_for_date(id, ref_date) else {
-                continue;
-            };
-            for article in &law.articles {
-                let own = format!("{id}#{}", article.number);
-                if article
-                    .requested_decision(&own)
-                    .is_some_and(|t| t == target)
-                {
-                    found.push(own);
-                }
+        let (law, article) = self.article_in_force(law_id, article_number, calculation_date)?;
+        let roles = self.resolver.article_roles(law, article, ref_date)?;
+        let Some(decision) = roles.decision() else {
+            return Ok(Vec::new());
+        };
+        let group = self
+            .resolver
+            .group(&group_of(law, article, decision), ref_date)?;
+        let mut asking: Vec<&Member<'_>> = Vec::new();
+        for member in group.submissions() {
+            let counted = asking
+                .iter()
+                .any(|m| m.law.id == member.law.id && m.article.number == member.article.number);
+            if !counted {
+                asking.push(member);
             }
         }
-        Ok(found)
+        asking.sort_by_key(|m| (m.law.id != law_id, m.law.id.as_str()));
+        Ok(asking
+            .into_iter()
+            .map(|m| format!("{}#{}", m.law.id, m.article.number))
+            .collect())
     }
 
     /// What executing article `article_number` of `law_id` involves when it
@@ -3290,22 +3392,18 @@ impl LawExecutionService {
     ) -> Result<Option<Submission>> {
         let ref_date = Some(parse_calculation_date(calculation_date)?);
         let (law, article) = self.article_in_force(law_id, article_number, calculation_date)?;
-        let Some(kind) = article
-            .get_submission()
-            .and_then(|p| p.submission_kind())
-            .map(str::to_string)
-        else {
+        let roles = self.resolver.article_roles(law, article, ref_date)?;
+        let Some(kind) = roles.submission_kind_of_article().map(str::to_string) else {
             return Ok(None);
         };
         // In a procedure the hooks wait for the stage that performs the
         // submission (RFC-062); a procedure without one would never fire them.
-        let decision = DecisionKind::of(article).map(|d| d.legal_character);
         let stage = match self.procedure_of(law_id, article, ref_date)? {
             None => None,
             Some(procedure) => match procedure
                 .stages
                 .iter()
-                .find(|s| stage_act(procedure, s, decision) == Some(kind.as_str()))
+                .find(|s| act_of_stage(procedure, s) == kind.as_str())
             {
                 Some(stage) => Some(stage.name.clone()),
                 None => {
@@ -3323,7 +3421,9 @@ impl LawExecutionService {
             by: PerformedBy::Submission,
             law_id,
             article,
-            concerns: self.concerned_decision(law, article, &kind, ref_date),
+            concerns: self.concerned_decision(law, article, &roles, &kind, ref_date),
+            roles,
+            precedes_outcome: true,
         }];
         let articles = self.taking_part(law, article, ref_date, |hook_point| {
             self.hooks_on_acts(hook_point, &performed, ref_date)
@@ -3360,6 +3460,7 @@ impl LawExecutionService {
             procedure_id: procedure.id.clone(),
             stage: stage.name.clone(),
             requires: stage_requirements(stage),
+            from_clock: stage.from_clock.clone().unwrap_or_default(),
             articles,
         })
     }
@@ -3535,11 +3636,10 @@ impl LawExecutionService {
                      performs an act of kind {act}"
                 ))
             })?;
-        let decision = DecisionKind::of(article).map(|d| d.legal_character);
         procedure
             .stages
             .iter()
-            .find(|stage| stage_act(procedure, stage, decision) == Some(act))
+            .find(|stage| act_of_stage(procedure, stage) == act)
             .map(|stage| stage.name.clone())
             .ok_or_else(|| {
                 EngineError::InvalidOperation(format!(
@@ -3585,9 +3685,13 @@ impl LawExecutionService {
         res_ctx.contextual_law_id = Some(law_id.to_string());
         res_ctx.staged_article = Some((law.id.clone(), article.number.clone()));
         res_ctx.take_call(call);
-        let outputs = outputs
-            .map(<[&str]>::to_vec)
-            .or_else(|| outputs_at_stage(article, act_of_stage(procedure, stage, article)));
+        let outputs = match outputs {
+            Some(outputs) => Some(outputs.to_vec()),
+            None => {
+                let roles = self.resolver.article_roles(law, article, ref_date)?;
+                outputs_at_stage(&roles, act_of_stage(procedure, stage))
+            }
+        };
         let mut result = self.evaluate_article_with_service(
             article,
             law,
@@ -3677,9 +3781,58 @@ impl LawExecutionService {
         article: &Article,
         reference_date: Option<NaiveDate>,
     ) -> Result<Option<&ProcedureDefinition>> {
-        let produces = article.get_decision();
-        let procedure_id = produces.and_then(|p| p.procedure_id());
-        let Some(lc) = produces.and_then(|p| p.legal_character()) else {
+        let Some(law) = self.resolver.get_law_for_date(law_id, reference_date) else {
+            return Err(EngineError::ResolutionError(format!(
+                "{law_id} has no version in force on this date, so the procedure of its \
+                 article {} is not established",
+                article.number
+            )));
+        };
+        let roles = self.resolver.article_roles(law, article, reference_date)?;
+        // The procedure of the decision the article takes; from schema
+        // v0.10.0 also the one of an article that only establishes a
+        // submission, which runs through the procedure it belongs to.
+        let item = roles
+            .decision()
+            .or_else(|| law.derives_roles().then(|| roles.submission()).flatten());
+        let Some(item) = item else {
+            return Ok(None);
+        };
+        if !law.derives_roles() {
+            return self.legacy_procedure_of(law_id, article, item, &roles, reference_date);
+        }
+        let key = group_of(law, article, item);
+        let template = self.resolver.group(&key, reference_date)?.template;
+        if template.is_none()
+            && let Some(kind) = item.kind()
+            && let Err(ProcedureMiss::NotInForce {
+                law_id: defining,
+                reason,
+            }) = self
+                .resolver
+                .find_procedure_reported(kind, None, reference_date)
+        {
+            return Err(EngineError::ResolutionError(format!(
+                "the template for {kind} in {key} is not established: {defining} is not in \
+                 force ({reason})"
+            )));
+        }
+        Ok(template)
+    }
+
+    /// The procedure of `item`, the decision `article` of `law_id` takes,
+    /// below schema v0.10.0: the one it names with `procedure_id`, or the
+    /// default for its legal character.
+    fn legacy_procedure_of(
+        &self,
+        law_id: &str,
+        article: &Article,
+        item: regelrecht_law_model::Produced<'_>,
+        roles: &ArticleRoles<'_>,
+        reference_date: Option<NaiveDate>,
+    ) -> Result<Option<&ProcedureDefinition>> {
+        let procedure_id = item.template();
+        let Some(lc) = roles.legal_character(item) else {
             return Ok(None);
         };
         match self
@@ -3859,7 +4012,8 @@ impl LawExecutionService {
         // A stage accumulates the outputs it computes for the stages after
         // it: every output, or for an article that produces several things
         // those of the thing this stage is about (RFC-045).
-        let stage_outputs = outputs_at_stage(article, act_of_stage(procedure, stage, article));
+        let roles = self.resolver.article_roles(law, article, ref_date)?;
+        let stage_outputs = outputs_at_stage(&roles, act_of_stage(procedure, stage));
 
         // Execute the article with stage-aware hook firing.
         let result = self.evaluate_article_with_service(
@@ -4182,7 +4336,7 @@ impl LawExecutionService {
         staged: bool,
         ref_date: Option<NaiveDate>,
     ) -> Result<Vec<HookOnAct<'_>>> {
-        let acts = self.acts_performed(article, law, stage, staged, ref_date);
+        let acts = self.acts_performed(article, law, stage, staged, ref_date)?;
         self.hooks_on_acts(hook_point, &acts, ref_date)
     }
 
@@ -4236,9 +4390,11 @@ impl LawExecutionService {
         )>,
     > {
         let stage = scope.stage;
-        let decision = article.get_decision();
-        let legal_character = decision.and_then(|p| p.legal_character());
-        let kind = article.get_submission().and_then(|p| p.submission_kind());
+        let roles = self
+            .resolver
+            .article_roles(law, article, res_ctx.reference_date())?;
+        let legal_character = roles.decision_kind();
+        let kind = roles.submission_kind_of_article();
         // What the hooks fire on, as the trace names it ("BESCHIKKING stage
         // BESLUIT") and as the record of a hook not in force names it
         // ("... at stage BESLUIT").
@@ -7322,13 +7478,16 @@ impl LawExecutionService {
                     return Err(e);
                 }
             };
-        let Some(decision) = article.get_decision() else {
+        let roles = self
+            .resolver
+            .article_roles(target_law, article, res_ctx.reference_date())?;
+        let Some(decision) = roles.decision() else {
             return refuse(
                 res_ctx,
                 format!("{caller} calls the decision of {target}, which takes no decision"),
             );
         };
-        let decided = article.outputs_of(decision);
+        let decided = roles.outputs_of(decision);
         let computed: Vec<&str> = match output {
             None => decided.clone(),
             Some(output) if decided.contains(&output) => vec![output],
@@ -8066,13 +8225,16 @@ articles:
 "#,
         )
         .unwrap();
-        let article = &law.articles[0];
+        let roles = ArticleRoles::new(&law.articles[0], |i| {
+            if i.item_type == "AANVRAAG" {
+                regelrecht_law_model::Role::Stage
+            } else {
+                regelrecht_law_model::Role::Outcome
+            }
+        });
+        assert_eq!(outputs_at_stage(&roles, "AANVRAAG"), Some(vec!["compleet"]));
         assert_eq!(
-            outputs_at_stage(article, "AANVRAAG"),
-            Some(vec!["compleet"])
-        );
-        assert_eq!(
-            outputs_at_stage(article, "BESLUIT"),
+            outputs_at_stage(&roles, "BESLUIT"),
             Some(vec!["verleend", "afgeleid"])
         );
     }

@@ -41,6 +41,7 @@ mod hook_act;
 mod load_check;
 pub mod operations;
 pub mod priority;
+mod procedure_group;
 pub mod projection;
 pub mod receipt;
 pub mod resolver;
