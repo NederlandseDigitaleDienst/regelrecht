@@ -823,8 +823,9 @@ fn hooks_with_required_facts<'a>(
 /// The values of the fact `fact` pending on the record of `fired`: per
 /// field of the fact, by name, an output the record gave, else a field it
 /// holds, else, for a date, the day of the record where the field is its
-/// moment or a date its stages require. A field none of these has stays
-/// out; recording the fact then refuses one that cannot be absent.
+/// moment or a date its stages require. A field none of these has, or that
+/// the record holds empty (`null`), stays out: whoever records the fact
+/// supplies it, and recording refuses one that cannot be absent.
 fn pending_fields(
     service: &LawExecutionService,
     fact: &str,
@@ -843,6 +844,7 @@ fn pending_fields(
             .outputs
             .get(&field.name)
             .or_else(|| gram.fields.get(&field.name))
+            .filter(|v| !v.is_null())
             .cloned()
             .or_else(|| is_day.then(|| day.clone()));
         if let Some(value) = value {

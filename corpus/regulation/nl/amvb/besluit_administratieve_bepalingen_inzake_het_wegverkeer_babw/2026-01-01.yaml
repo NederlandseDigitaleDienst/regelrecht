@@ -979,7 +979,7 @@ articles:
         # Leerplichtwet 1969. De oordelen staan hier en niet bij de regeling:
         # de cel leidt de invoer van een besluit alleen af uit het beslissende
         # artikel, en een besluitwaarde draagt bij een heroverweging alleen
-        # diens vaststellingen. De regeling krijgt ze als parameters.
+        # diens vaststellingen.
         - id: langdurige_loopbeperking
           type: boolean
           required: true
@@ -1022,51 +1022,9 @@ articles:
             Of de aanvrager ten gevolge van een aandoening of gebrek aantoonbare
             ernstige beperkingen heeft, andere dan loopbeperkingen (Regeling
             gehandicaptenparkeerkaart, artikel 1, eerste lid, onder d).
-        # Artikel 2, tweede lid, van de regeling: het geneeskundig onderzoek
-        # "kan achterwege worden gelaten" bij wie eerder een kaart kreeg, als
-        # aan de verstrekkende instantie "bekend is" dat hij nog steeds
-        # voldoet (onder a), of als de keurende instantie "van oordeel is" dat
-        # hij nog steeds voldoet (onder b). Een bevoegdheid en twee oordelen.
-        # Ze staan hier en niet bij de regeling, om dezelfde reden als de
-        # oordelen hierboven; de regeling krijgt ze als parameters. Niet
-        # verplicht: wie ze niet geeft, laat het onderzoek niet achterwege,
-        # en lid 1 geldt.
-        - id: geneeskundig_onderzoek_achterwege_gelaten
-          type: boolean
-          required: false
-          decided_per_case_by: >-
-            het college van burgemeester en wethouders (Regeling
-            gehandicaptenparkeerkaart, artikel 2, tweede lid)
-          description: >-
-            Of het college het geneeskundig onderzoek achterwege laat
-            (Regeling gehandicaptenparkeerkaart, artikel 2, tweede lid, aanhef).
-        - id: bekend_dat_aanvrager_nog_steeds_voldoet
-          type: boolean
-          required: false
-          decided_per_case_by: >-
-            het college van burgemeester en wethouders, als verstrekkende
-            instantie (Regeling gehandicaptenparkeerkaart, artikel 2, tweede
-            lid, onder a)
-          description: >-
-            Of aan het college bekend is dat de aanvrager, die eerder een kaart
-            kreeg, nog steeds voldoet aan de criteria van artikel 1 van de
-            regeling (artikel 2, tweede lid, onder a).
-        # Onder b is het oordeel van de keurende instantie (artikel 3, eerste
-        # lid: de GGD of de aangewezen deskundige). Het college geeft het
-        # door zoals het dat oordeel ontving; een cel van de keurende
-        # instantie is niet gebouwd.
-        - id: keurende_instantie_oordeelt_dat_aanvrager_nog_steeds_voldoet
-          type: boolean
-          required: false
-          decided_per_case_by: >-
-            de keurende instantie: de Gemeentelijke Gezondheidsdienst of de
-            door het college aangewezen deskundige (Regeling
-            gehandicaptenparkeerkaart, artikelen 2, tweede lid, onder b, en 3,
-            eerste lid)
-          description: >-
-            Of de keurende instantie van oordeel is dat de aanvrager, die
-            eerder een kaart kreeg, nog steeds voldoet aan de criteria van
-            artikel 1 van de regeling (artikel 2, tweede lid, onder b).
+        # Artikel 2, tweede lid, van de regeling (het geneeskundig onderzoek
+        # achterwege laten) staat niet hier: de regeling toetst bij de afgifte
+        # (artikel 51), en wie de kaart afgeeft, legt die oordelen dan vast.
         # Lid 1: de kaart "kan" worden verstrekt; het college heeft een
         # bevoegdheid, geen plicht. Hoe het die gebruikt, zegt dit besluit
         # niet. Het beleid van de gemeente vult dit in, hier het fictieve
@@ -1096,19 +1054,15 @@ articles:
               - kaart_als_bestuurder
               - kaart_als_passagier
           # De uitkomst is of het college een kaart verstrekt, en welke
-          # letters zij draagt. De laatste geldige dag volgt uit de dag van
-          # afgifte (artikel 51) en is afgeleid (RFC-045 §7): zij staat bij het
-          # besluit, maar telt niet als uitkomst. Een heroverweging op bezwaar
-          # (Awb 7:11) valt op een andere dag; die geeft geen aanleiding
-          # alleen omdat de kaart dan later zou aflopen.
+          # letters zij draagt. De laatste geldige dag staat niet bij het
+          # besluit: die volgt uit de dag van afgifte (artikel 51), en de
+          # afgifte is een handeling van haar eigen (AFGIFTE).
           - type: BESCHIKKING
             variant: TOEKENNING
             outputs:
               - gehandicaptenparkeerkaart_verstrekt
               - kaart_vermeldt_bestuurder
               - kaart_vermeldt_passagier
-            derived:
-              - kaart_geldig_tot
         parameters:
           # De eerste drie zijn de inhoud van de aanvraag (produces hierboven).
           # De kaart vermeldt of zij voor een bestuurder of een passagier is,
@@ -1123,15 +1077,10 @@ articles:
           - name: kaart_als_passagier
             type: boolean
             description: Of de aanvrager de kaart vraagt als passagier.
-          # De dag waarop het college het besluit (Awb 1:3) neemt. Eigen
-          # keuze: de kaart wordt afgegeven op die dag; vanaf de afgifte loopt
-          # de geldigheidsduur (artikel 51).
-          - name: besluit_datum
-            type: date
-            description: De dag waarop het college op de aanvraag besluit.
           # De dagtekening van de aanvraag (Awb 4:2, eerste lid, onder b).
           # Eigen keuze: een geneeskundig onderzoek telt voor deze aanvraag
-          # als het op of na die dag plaatsvond (artikel 2 van de regeling).
+          # als het op of na die dag plaatsvond (artikel 2 van de regeling,
+          # dat bij de afgifte toetst).
           - name: dagtekening
             type: date
             nullable: true
@@ -1157,27 +1106,6 @@ articles:
                 continu_afhankelijk_van_hulp_bestuurder: $continu_afhankelijk_van_hulp_bestuurder
                 permanent_rolstoelgebonden: $permanent_rolstoelgebonden
                 ernstige_beperkingen_andere_dan_loopbeperkingen: $ernstige_beperkingen_andere_dan_loopbeperkingen
-          # Artikel 2 van de regeling: geen afgifte voordat het geneeskundig
-          # onderzoek heeft plaatsgehad, tenzij het achterwege blijft.
-          - name: gehandicaptenparkeerkaart_mag_worden_afgegeven
-            type: boolean
-            source:
-              regulation: regeling_gehandicaptenparkeerkaart
-              output: gehandicaptenparkeerkaart_mag_worden_afgegeven
-              parameters:
-                bsn_aanvrager: $bsn_aanvrager
-                dagtekening_aanvraag: $dagtekening
-                datum_afgifte: $besluit_datum
-                geneeskundig_onderzoek_achterwege_gelaten: $geneeskundig_onderzoek_achterwege_gelaten
-                bekend_dat_aanvrager_nog_steeds_voldoet: $bekend_dat_aanvrager_nog_steeds_voldoet
-                keurende_instantie_oordeelt_dat_aanvrager_nog_steeds_voldoet: $keurende_instantie_oordeelt_dat_aanvrager_nog_steeds_voldoet
-          - name: einde_geldigheidsduur_bij_afgifte
-            type: date
-            source:
-              regulation: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw
-              output: einde_geldigheidsduur
-              parameters:
-                datum_afgifte: $besluit_datum
         output:
           - name: gehandicaptenparkeerkaart_verstrekt
             type: boolean
@@ -1196,23 +1124,15 @@ articles:
               Of de verstrekte kaart met een hoofdletter P aangeeft dat zij voor
               een gehandicapte passagier is (Regeling gehandicaptenparkeerkaart,
               artikel 1, tweede lid).
-          - name: kaart_geldig_tot
-            type: date
-            nullable: true
-            description: >-
-              De laatste dag waarop de verstrekte kaart geldig is (artikel 51,
-              eerste lid); leeg als geen kaart wordt verstrekt.
         actions:
           # Lid 1, met artikel 1 van de regeling: de aanvrager komt in
           # aanmerking voor wat hij vraagt, als bestuurder, als passagier of
           # als beide. Eigen keuze: wie als bestuurder en als passagier vraagt
           # en maar voor een van beide in aanmerking komt, krijgt een kaart met
           # alleen die letter. En het college gebruikt zijn bevoegdheid, zoals
-          # zijn beleid dat invult. Pas dan vraagt het of de kaart al mag
-          # worden afgegeven (artikel 2 van de regeling): een weigering hangt
-          # niet af van het geneeskundig onderzoek, een afgifte wel. Zonder
-          # onderzoek dat iemand kent, faalt het besluit daar (AND stopt bij
-          # de eerste onwaar, dus een weigering vraagt het niet).
+          # zijn beleid dat invult. Of de kaart al mag worden afgegeven
+          # (artikel 2 van de regeling), vraagt het besluit niet: de regeling
+          # toetst dat bij de afgifte.
           - output: gehandicaptenparkeerkaart_verstrekt
             value:
               operation: AND
@@ -1228,7 +1148,6 @@ articles:
                         - $kaart_als_passagier
                         - $komt_in_aanmerking_als_passagier
                 - $bevoegdheid_tot_verstrekken_gebruikt
-                - $gehandicaptenparkeerkaart_mag_worden_afgegeven
           - output: kaart_vermeldt_bestuurder
             value:
               operation: AND
@@ -1243,13 +1162,6 @@ articles:
                 - $gehandicaptenparkeerkaart_verstrekt
                 - $kaart_als_passagier
                 - $komt_in_aanmerking_als_passagier
-          - output: kaart_geldig_tot
-            value:
-              operation: IF
-              cases:
-                - when: $gehandicaptenparkeerkaart_verstrekt
-                  then: $einde_geldigheidsduur_bij_afgifte
-              default: null
     references:
       - id: ref1
         bwb_id: BWBR0035917
@@ -1288,12 +1200,21 @@ articles:
             - name: dag_van_afgifte
               type: date
               act_date: true
+      # Lid 1 rekent bij de afgifte zelf: dit artikel haakt in op elke
+      # handeling AFGIFTE en leest de dag van afgifte uit het record ervan.
+      # Wie een kaart afgeeft, legt die handeling vast als feit van die soort
+      # (`requires[].kind`); het einde van de geldigheidsduur staat dan bij
+      # die afgifte, niet bij het besluit dat de kaart verstrekt.
+      hooks:
+        - hook_point: post_actions
+          applies_to:
+            act: AFGIFTE
       # Lid 1. Lid 2 (een kortere termijn als redelijke grond bestaat voor de
       # verwachting dat de gehandicapte korter in aanmerking komt) en lid 3
       # (tijdelijk verblijf in Nederland) zijn niet gemodelleerd.
       execution:
         parameters:
-          - name: datum_afgifte
+          - name: dag_van_afgifte
             type: date
             description: De dag waarop de gehandicaptenparkeerkaart is afgegeven.
         output:
@@ -1319,24 +1240,24 @@ articles:
                       - operation: EQUALS
                         subject:
                           operation: DATE_PART
-                          date: $datum_afgifte
+                          date: $dag_van_afgifte
                           in: month
                         value: 2
                       - operation: EQUALS
                         subject:
                           operation: DATE_PART
-                          date: $datum_afgifte
+                          date: $dag_van_afgifte
                           in: day
                         value: 29
                   then:
                     operation: DATE_ADD
-                    date: $datum_afgifte
+                    date: $dag_van_afgifte
                     years: 5
               default:
                 operation: DATE_ADD
                 date:
                   operation: DATE_ADD
-                  date: $datum_afgifte
+                  date: $dag_van_afgifte
                   years: 5
                 days: -1
   - number: '52'

@@ -39,6 +39,20 @@
     "values": [],
     "seen": "Het besluit staat bij Aanvrager onder Mijn aanvragen.",
     "expect": "hier hoort het besluit de aanvraag toe te wijzen"
+   },
+   {
+    "title": "Uitreiking van de kaart",
+    "tab": "bestuursorgaan",
+    "date": "2026-10-20",
+    "story": "De gemeente bestelde de kaart bij het besluit; een medewerker reikt haar uit.",
+    "todo": "Klik bij \"Kaart uitgereikt\" op Vastleggen.",
+    "values": [
+     "geneeskundig onderzoek achterwege gelaten: Nee",
+     "bekend dat aanvrager nog steeds voldoet: Nee",
+     "keurende instantie oordeelt dat aanvrager nog steeds voldoet: Nee"
+    ],
+    "seen": "De kaart is uitgereikt en geldt tot en met 19 oktober 2031.",
+    "expect": null
    }
   ]
  },
@@ -123,8 +137,22 @@
     "story": "Het college beslist op de aanvraag.",
     "todo": "Klik onder Open aanvragen op Besluit nemen.",
     "values": [],
-    "seen": "Toegewezen: de kaart geldt tot en met 19 oktober 2031.",
+    "seen": "Het besluit staat bij Aanvrager onder Mijn aanvragen.",
     "expect": "hier hoort het besluit de aanvraag toe te wijzen"
+   },
+   {
+    "title": "Uitreiking van de kaart",
+    "tab": "bestuursorgaan",
+    "date": "2026-10-20",
+    "story": "De gemeente bestelde de kaart bij het besluit; een medewerker reikt haar uit.",
+    "todo": "Klik bij \"Kaart uitgereikt\" op Vastleggen.",
+    "values": [
+     "geneeskundig onderzoek achterwege gelaten: Nee",
+     "bekend dat aanvrager nog steeds voldoet: Nee",
+     "keurende instantie oordeelt dat aanvrager nog steeds voldoet: Nee"
+    ],
+    "seen": "De kaart is uitgereikt en geldt tot en met 19 oktober 2031.",
+    "expect": null
    },
    {
     "title": "Nog een aanvraag indienen",
@@ -186,8 +214,22 @@
     "story": "Het college beslist op de aanvraag.",
     "todo": "Klik onder Open aanvragen op Besluit nemen.",
     "values": [],
-    "seen": "Toegewezen: de kaart geldt tot en met 19 oktober 2031.",
+    "seen": "Het besluit staat bij Aanvrager onder Mijn aanvragen.",
     "expect": "hier hoort het besluit de aanvraag toe te wijzen"
+   },
+   {
+    "title": "Uitreiking van de kaart",
+    "tab": "bestuursorgaan",
+    "date": "2026-10-20",
+    "story": "De gemeente bestelde de kaart bij het besluit; een medewerker reikt haar uit.",
+    "todo": "Klik bij \"Kaart uitgereikt\" op Vastleggen.",
+    "values": [
+     "geneeskundig onderzoek achterwege gelaten: Nee",
+     "bekend dat aanvrager nog steeds voldoet: Nee",
+     "keurende instantie oordeelt dat aanvrager nog steeds voldoet: Nee"
+    ],
+    "seen": "De kaart is uitgereikt en geldt tot en met 19 oktober 2031.",
+    "expect": null
    },
    {
     "title": "Bezwaar maken",
@@ -292,108 +334,8 @@
   ]
  },
  {
-  "name": "Een kaart na bezwaar telt bij de volgende aanvraag",
-  "summary": "Na bezwaar komt de kaart er alsnog, en bij de volgende aanvraag weigert de gemeente een tweede.",
-  "steps": [
-   {
-    "title": "Aanvraag indienen",
-    "tab": "aanvrager",
-    "date": null,
-    "story": "Een aanvrager vraagt een kaart.",
-    "todo": "Klik op Aanvraag indienen.",
-    "values": [],
-    "seen": "De aanvraag staat onder Mijn aanvragen op In behandeling.",
-    "expect": null
-   },
-   {
-    "title": "Onderzoek en advies van de GGD",
-    "tab": "andere",
-    "date": "2026-10-16",
-    "story": "De GGD onderzoekt de aanvrager en vindt geen criterium.",
-    "todo": "Klik bij GGD Wilgendaal onder \"Vastleggen: Geneeskundig advies uitgebracht\" op Vastleggen.",
-    "values": [
-     "bsn aanvrager: 999990020",
-     "datum onderzoek: 16 oktober 2026",
-     "langdurige loopbeperking: Nee",
-     "continu afhankelijk van hulp bestuurder: Nee",
-     "permanent rolstoelgebonden: Nee",
-     "ernstige beperkingen andere dan loopbeperkingen: Nee"
-    ],
-    "seen": "Het advies staat alleen in de kroniek van de GGD.",
-    "expect": null
-   },
-   {
-    "title": "Besluit nemen",
-    "tab": "bestuursorgaan",
-    "date": "2026-10-20",
-    "story": "Het college beslist op de aanvraag.",
-    "todo": "Klik onder Open aanvragen op Besluit nemen.",
-    "values": [],
-    "seen": "Afgewezen: het advies vindt geen criterium.",
-    "expect": "hier hoort het besluit de aanvraag af te wijzen"
-   },
-   {
-    "title": "Bezwaar maken",
-    "tab": "aanvrager",
-    "date": "2026-11-01",
-    "story": "De aanvrager maakt bezwaar tegen de weigering.",
-    "todo": "Klik bij het besluit op Bezwaar maken en dan op Bezwaar indienen.",
-    "values": [],
-    "seen": "Het bezwaar staat bij Bestuursorgaan onder Open bezwaren.",
-    "expect": null
-   },
-   {
-    "title": "Nieuw onderzoek en advies",
-    "tab": "andere",
-    "date": "2026-11-10",
-    "story": "De GGD onderzoekt opnieuw en vindt nu een langdurige loopbeperking.",
-    "todo": "Klik bij GGD Wilgendaal onder \"Vastleggen: Geneeskundig advies uitgebracht\" op Vastleggen.",
-    "values": [
-     "bsn aanvrager: 999990020",
-     "datum onderzoek: 10 november 2026",
-     "langdurige loopbeperking: Ja",
-     "continu afhankelijk van hulp bestuurder: Nee",
-     "permanent rolstoelgebonden: Nee",
-     "ernstige beperkingen andere dan loopbeperkingen: Nee"
-    ],
-    "seen": "Het nieuwe advies staat alleen in de kroniek van de GGD.",
-    "expect": null
-   },
-   {
-    "title": "Beslissen op bezwaar",
-    "tab": "bestuursorgaan",
-    "date": "2026-11-20",
-    "story": "Het college heroverweegt de weigering.",
-    "todo": "Klik onder Open bezwaren op Ontvankelijkheid toetsen en dan op Beslissen op bezwaar.",
-    "values": [],
-    "seen": "Gegrond: de weigering is herroepen (Awb 7:11), en de kaart geldt tot en met 19 november 2031.",
-    "expect": "hier hoort het bezwaar gegrond te zijn"
-   },
-   {
-    "title": "Nog een aanvraag indienen",
-    "tab": "aanvrager",
-    "date": "2027-03-01",
-    "story": "Dezelfde aanvrager vraagt in maart 2027 nog een kaart.",
-    "todo": "Klik op Aanvraag indienen.",
-    "values": [],
-    "seen": "De tweede aanvraag staat onder Mijn aanvragen op In behandeling.",
-    "expect": null
-   },
-   {
-    "title": "Besluiten op de tweede aanvraag",
-    "tab": "bestuursorgaan",
-    "date": null,
-    "story": "Het college beslist op de tweede aanvraag.",
-    "todo": "Klik onder Open aanvragen op Besluit nemen.",
-    "values": [],
-    "seen": "Het besluit staat bij Aanvrager onder Mijn aanvragen.",
-    "expect": "hier hoort het besluit de aanvraag af te wijzen"
-   }
-  ]
- },
- {
-  "name": "Zonder onderzoek geen kaart",
-  "summary": "Heeft de GGD de aanvrager niet onderzocht, dan weigert het college de kaart.",
+  "name": "Zonder onderzoek mag de kaart niet worden afgegeven",
+  "summary": "Het college verstrekt de kaart op zijn eigen oordeel, maar de GGD heeft de aanvrager niet onderzocht: bij de afgifte blijkt dat de kaart niet mag worden afgegeven.",
   "steps": [
    {
     "title": "Aanvraag indienen",
@@ -409,11 +351,25 @@
     "title": "Besluit nemen",
     "tab": "bestuursorgaan",
     "date": "2026-10-20",
-    "story": "Het college beslist op de aanvraag.",
+    "story": "Zonder advies oordeelt het college zelf over de criteria, en verstrekt de kaart.",
     "todo": "Klik onder Open aanvragen op Besluit nemen.",
     "values": [],
     "seen": "Het besluit staat bij Aanvrager onder Mijn aanvragen.",
-    "expect": "hier hoort het besluit de aanvraag af te wijzen"
+    "expect": "hier hoort het besluit de aanvraag toe te wijzen"
+   },
+   {
+    "title": "Uitreiking van de kaart",
+    "tab": "bestuursorgaan",
+    "date": "2026-10-20",
+    "story": "Een medewerker reikt de kaart uit, en artikel 2 van de regeling toetst bij de afgifte of er een geneeskundig onderzoek was.",
+    "todo": "Klik bij \"Kaart uitgereikt\" op Vastleggen.",
+    "values": [
+     "geneeskundig onderzoek achterwege gelaten: Nee",
+     "bekend dat aanvrager nog steeds voldoet: Nee",
+     "keurende instantie oordeelt dat aanvrager nog steeds voldoet: Nee"
+    ],
+    "seen": "De uitreiking staat in de kroniek, met de uitkomst dat de kaart niet mocht worden afgegeven.",
+    "expect": null
    }
   ]
  },
@@ -455,8 +411,22 @@
     "story": "Het college beslist op de aanvraag.",
     "todo": "Klik onder Open aanvragen op Besluit nemen.",
     "values": [],
-    "seen": "Toegewezen: de kaart geldt tot en met 19 oktober 2031.",
+    "seen": "Het besluit staat bij Aanvrager onder Mijn aanvragen.",
     "expect": "hier hoort het besluit de aanvraag toe te wijzen"
+   },
+   {
+    "title": "Uitreiking van de kaart",
+    "tab": "bestuursorgaan",
+    "date": "2026-10-20",
+    "story": "De gemeente bestelde de kaart bij het besluit; een medewerker reikt haar uit.",
+    "todo": "Klik bij \"Kaart uitgereikt\" op Vastleggen.",
+    "values": [
+     "geneeskundig onderzoek achterwege gelaten: Nee",
+     "bekend dat aanvrager nog steeds voldoet: Nee",
+     "keurende instantie oordeelt dat aanvrager nog steeds voldoet: Nee"
+    ],
+    "seen": "De kaart is uitgereikt en geldt tot en met 19 oktober 2031.",
+    "expect": null
    },
    {
     "title": "Nog een aanvraag indienen",
@@ -474,14 +444,25 @@
     "title": "Besluiten op de tweede aanvraag",
     "tab": "bestuursorgaan",
     "date": null,
-    "story": "Het college laat het onderzoek achterwege, omdat de aanvrager nog steeds voldoet.",
+    "story": "Het college beslist op de tweede aanvraag.",
     "todo": "Klik onder Open aanvragen op Besluit nemen.",
-    "values": [
-     "geneeskundig onderzoek achterwege gelaten: Ja",
-     "bekend dat aanvrager nog steeds voldoet: Ja"
-    ],
+    "values": [],
     "seen": "Het besluit staat bij Aanvrager onder Mijn aanvragen.",
     "expect": "hier hoort het besluit de aanvraag toe te wijzen"
+   },
+   {
+    "title": "Uitreiking van de nieuwe kaart",
+    "tab": "bestuursorgaan",
+    "date": "2031-10-20",
+    "story": "Het college laat het onderzoek achterwege, omdat de aanvrager nog steeds voldoet, en reikt de nieuwe kaart uit.",
+    "todo": "Vul in dat het college het onderzoek achterwege liet en dat het bekend is dat de aanvrager nog steeds voldoet, en klik bij \"Kaart uitgereikt\" op Vastleggen.",
+    "values": [
+     "geneeskundig onderzoek achterwege gelaten: Ja",
+     "bekend dat aanvrager nog steeds voldoet: Ja",
+     "keurende instantie oordeelt dat aanvrager nog steeds voldoet: Nee"
+    ],
+    "seen": "De nieuwe kaart is uitgereikt en geldt tot en met 19 oktober 2036.",
+    "expect": null
    }
   ]
  },

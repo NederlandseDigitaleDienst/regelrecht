@@ -434,9 +434,12 @@ impl Speler<'_> {
             .chain(std::iter::once(&vormen["eigen"]))
             .find(|c| c["cel"] == json!(cel))
             .and_then(|c| {
-                c["handelingen"]
-                    .as_array()?
+                // A fact the cell may record on its own, or one a record
+                // requires of it (`open_work`, RFC-060).
+                ["handelingen", "open_work"]
                     .iter()
+                    .filter_map(|lijst| c[*lijst].as_array())
+                    .flatten()
                     .find(|h| h["feit"] == json!(feit))
             })
             .ok_or_else(|| format!("{cel} records no {feit}"))?;
@@ -458,6 +461,11 @@ impl Speler<'_> {
                 datum,
             )
             .map_err(|e| e.to_string())?;
+        // A fact of a declared kind is an act: the hooks on that kind fire,
+        // and their outputs land on its record.
+        if stap.get("uitvoer").is_some() {
+            rij["uitvoer"] = json!(uitvoer(stap, &gram["outputs"]));
+        }
         self.kenmerk(stap, &gram)
     }
 }

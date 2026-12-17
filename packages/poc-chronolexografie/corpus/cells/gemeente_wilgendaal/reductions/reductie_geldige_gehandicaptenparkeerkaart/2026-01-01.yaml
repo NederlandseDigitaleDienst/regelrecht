@@ -13,9 +13,12 @@ valid_from: '2026-01-01'
 # een beslissing op bezwaar die het bestreden besluit herroept (7:11, tweede
 # lid), en de ontvangst van een uitspraak die een besluit met zijn
 # rechtsgevolgen vernietigt (8:79 met 8:72). De staat houdt of het besluit
-# een kaart verstrekt en tot wanneer zij geldig is (artikel 51 van het
-# BABW), ook als een beslissing op bezwaar een nieuw besluit in de plaats
-# van het herroepen besluit nam, en of de bestuursrechter zelf een kaart
+# een kaart verstrekt en tot wanneer zij geldig is. Die laatste dag rekent
+# artikel 51 van het BABW bij de afgifte van de kaart: de uitreiking die het
+# beleid over verstrekte kaarten vereist (artikel 5) is een handeling
+# AFGIFTE, en verwijst naar het besluit. De staat houdt ook wat geldt als een
+# beslissing op bezwaar een nieuw besluit in de plaats van het herroepen
+# besluit nam, en of de bestuursrechter zelf een kaart
 # verstrekte toen hij het besluit vernietigde (Awb 8:72, derde lid, onder
 # b). De andere twee artikelen lezen die aggregaten van de besluiten over de
 # aanvrager (source.projections); het aggregaat staat in dit bestand omdat
@@ -30,8 +33,8 @@ valid_from: '2026-01-01'
 # college koppelt het eerste aan zijn eigen open begrip, ook als Awb 7:11
 # artikel 49 opnieuw aanroept, en het tweede aan het open begrip van artikel
 # 2, tweede lid, onder a en b, van de Regeling gehandicaptenparkeerkaart. Twee
-# artikelen, omdat het tweede antwoord de dag van het besluit niet kent:
-# artikel 2 van de regeling geeft die niet mee. Er is geen bekendmaking; de
+# artikelen, omdat het tweede antwoord geen peildatum kent: artikel 2 van de
+# regeling geeft die niet mee. Er is geen bekendmaking; de
 # url wijst naar artikel 49.
 url: https://wetten.overheid.nl/BWBR0004826/2026-01-01#Artikel49
 name: Geldige gehandicaptenparkeerkaart bij de gemeente Wilgendaal (reductie)
@@ -41,7 +44,8 @@ articles:
       Geen regelgeving. Het systeem van het college van de gemeente Wilgendaal
       houdt door middel van een chronolexografische reductie op zijn eigen
       kroniek per besluit op een aanvraag om een gehandicaptenparkeerkaart bij
-      of het een kaart verstrekt, en tot en met welke dag zij geldig is.
+      of het een kaart verstrekt, of het haar uitreikte, en tot en met welke
+      dag zij geldig is.
     url: https://wetten.overheid.nl/BWBR0004826/2026-01-01#Artikel49
     machine_readable:
       projection:
@@ -51,6 +55,9 @@ articles:
             type: boolean
           - name: kaart_geldig_tot
             type: date
+          # De dag waarop het college de kaart uitreikte, als het dat deed.
+          - name: dag_van_afgifte
+            type: date
           - name: kaart_van_de_rechter
             type: boolean
         steps:
@@ -59,8 +66,23 @@ articles:
             actions:
               - output: verstrekt
                 value: $record.gehandicaptenparkeerkaart_verstrekt
+          # De afgifte van de kaart die het besluit verstrekt, een handeling
+          # AFGIFTE. Vanaf de dag van afgifte rekent artikel 51 van het BABW
+          # de geldigheidsduur.
+          - record: beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#5#kaart_uitgereikt
+            input:
+              - name: einde_geldigheidsduur
+                type: date
+                source:
+                  regulation: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw
+                  output: einde_geldigheidsduur
+                  parameters:
+                    dag_van_afgifte: $record.dag_van_afgifte
+            actions:
+              - output: dag_van_afgifte
+                value: $record.dag_van_afgifte
               - output: kaart_geldig_tot
-                value: $record.kaart_geldig_tot
+                value: $einde_geldigheidsduur
           # De beslissing op een bezwaar tegen dit besluit. Nam zij een nieuw
           # besluit in de plaats van het herroepen besluit (Awb 7:11, tweede
           # lid), dan houdt zij dat nieuwe besluit zelf (nieuw_besluit): één
@@ -113,8 +135,8 @@ articles:
       verstrekte: niet herroepen en niet door de bestuursrechter vernietigd
       (Awb 7:11 en 8:72). De aanvrager heeft een geldige
       gehandicaptenparkeerkaart als het college hem in een besluit op een
-      aanvraag (artikel 49 van het BABW) een kaart verstrekte die op de dag van
-      het besluit nog geldig is. Verstrekte de bestuursrechter hem zelf een
+      aanvraag (artikel 49 van het BABW) een kaart verstrekte die op de
+      peildatum nog geldig is. Verstrekte de bestuursrechter hem zelf een
       kaart (Awb 8:72, derde lid, onder b), dan zegt het systeem niets: het
       kent de geldigheid van die kaart niet.
     url: https://wetten.overheid.nl/BWBR0004826/2026-01-01#Artikel49
@@ -126,9 +148,9 @@ articles:
           - name: bsn_aanvrager
             type: string
             description: Burgerservicenummer van de gehandicapte die de kaart aanvraagt.
-          - name: besluit_datum
+          - name: peildatum
             type: date
-            description: De dag waarop het college op de aanvraag besluit.
+            description: De dag waarop de kaart geldig moet zijn.
         input:
           - name: kaarten
             type: array
@@ -144,14 +166,14 @@ articles:
               output: geldige_kaart
               parameters:
                 kaarten: $kaarten
-                besluit_datum: $besluit_datum
+                peildatum: $peildatum
         output:
           - name: aanvrager_heeft_geldige_gehandicaptenparkeerkaart
             type: boolean
             nullable: true
             description: >-
-              Of het college de aanvrager een kaart verstrekte die op de dag van
-              het besluit nog geldig is; afwezig als de bestuursrechter hem
+              Of het college de aanvrager een kaart verstrekte die op de
+              peildatum nog geldig is; afwezig als de bestuursrechter hem
               zelf een kaart verstrekte en het college geen geldige kaart.
         actions:
           - output: aanvrager_heeft_geldige_gehandicaptenparkeerkaart
@@ -161,15 +183,15 @@ articles:
       Geen regelgeving. Het systeem van het college van de gemeente Wilgendaal
       kijkt door middel van een chronolexografische reductie op zijn eigen
       kroniek of het de aanvrager eerder een kaart verstrekte. Hij kreeg
-      eerder een kaart als het college hem in een besluit op een aanvraag
-      (artikel 49 van het BABW) een kaart verstrekte die meetelt, geldig of
+      eerder een kaart als het college hem een kaart uitreikte die het in een
+      besluit op een aanvraag (artikel 49 van het BABW) verstrekte, geldig of
       niet, of als de bestuursrechter hem zelf een kaart verstrekte (Awb 8:72,
       derde lid, onder b); anders zegt het systeem niets.
     url: https://wetten.overheid.nl/BWBR0012625/2013-01-01#Artikel2
     machine_readable:
       execution:
-        # Artikel 2 van de regeling kent de dag van het besluit niet; dit
-        # antwoord heeft hem ook niet nodig.
+        # Artikel 2 van de regeling geeft geen peildatum mee; dit antwoord
+        # heeft er ook geen nodig.
         parameters:
           - name: bsn_aanvrager
             type: string

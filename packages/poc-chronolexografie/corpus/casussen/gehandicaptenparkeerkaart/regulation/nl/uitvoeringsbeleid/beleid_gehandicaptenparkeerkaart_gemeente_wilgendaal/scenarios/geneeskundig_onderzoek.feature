@@ -11,7 +11,8 @@ Feature: Geen kaart voordat het geneeskundig onderzoek heeft plaatsgehad
   onderzoek achterwege bij wie eerder een kaart kreeg, als de verstrekkende
   instantie weet dat hij nog steeds voldoet (onder a) of de keurende
   instantie daarover oordeelt (onder b). Of het college die bevoegdheid
-  gebruikt, en de oordelen onder a en b, geeft artikel 49 van het BABW mee.
+  gebruikt, en de oordelen onder a en b, legt wie de kaart afgeeft bij de
+  afgifte vast: de regeling toetst bij elke afgifte (AFGIFTE).
   Onder c en het derde lid zijn niet gemodelleerd.
 
   Background:
@@ -20,8 +21,8 @@ Feature: Geen kaart voordat het geneeskundig onderzoek heeft plaatsgehad
   Scenario: Na het onderzoek mag de kaart worden afgegeven
     Given the following parameters:
       | bsn_aanvrager                                                | 999990020  |
-      | dagtekening_aanvraag                                         | 2026-10-12 |
-      | datum_afgifte                                                | 2026-10-20 |
+      | dagtekening                                                  | 2026-10-12 |
+      | dag_van_afgifte                                              | 2026-10-20 |
       | geneeskundig_onderzoek_achterwege_gelaten                    | null       |
       | bekend_dat_aanvrager_nog_steeds_voldoet                      | null       |
       | keurende_instantie_oordeelt_dat_aanvrager_nog_steeds_voldoet | null       |
@@ -33,12 +34,12 @@ Feature: Geen kaart voordat het geneeskundig onderzoek heeft plaatsgehad
 
   Scenario: Zonder vaststelling over het onderzoek mag de kaart niet worden afgegeven
     # FICTIEF, eigen keuze van Wilgendaal (artikel 4 van het beleid): zonder
-    # antwoord en zonder vaststelling was er geen onderzoek. Artikel 49 van
-    # het BABW weigert de kaart dan.
+    # antwoord en zonder vaststelling was er geen onderzoek. De kaart mag
+    # dan niet worden afgegeven.
     Given the following parameters:
       | bsn_aanvrager                                                | 999990020  |
-      | dagtekening_aanvraag                                         | 2026-10-12 |
-      | datum_afgifte                                                | 2026-10-20 |
+      | dagtekening                                                  | 2026-10-12 |
+      | dag_van_afgifte                                              | 2026-10-20 |
       | geneeskundig_onderzoek_achterwege_gelaten                    | null       |
       | bekend_dat_aanvrager_nog_steeds_voldoet                      | null       |
       | keurende_instantie_oordeelt_dat_aanvrager_nog_steeds_voldoet | null       |
@@ -47,12 +48,11 @@ Feature: Geen kaart voordat het geneeskundig onderzoek heeft plaatsgehad
     Then output "gehandicaptenparkeerkaart_mag_worden_afgegeven" is false
 
   Scenario: Stelt het college vast dat er geen onderzoek was, dan mag de kaart niet worden afgegeven
-    # Eigen keuze: bijvoorbeeld omdat de aanvrager niet verscheen. Artikel 49
-    # van het BABW weigert de kaart dan.
+    # Eigen keuze: bijvoorbeeld omdat de aanvrager niet verscheen.
     Given the following parameters:
       | bsn_aanvrager                                                | 999990020  |
-      | dagtekening_aanvraag                                         | 2026-10-12 |
-      | datum_afgifte                                                | 2026-10-20 |
+      | dagtekening                                                  | 2026-10-12 |
+      | dag_van_afgifte                                              | 2026-10-20 |
       | geneeskundig_onderzoek_achterwege_gelaten                    | null       |
       | bekend_dat_aanvrager_nog_steeds_voldoet                      | null       |
       | keurende_instantie_oordeelt_dat_aanvrager_nog_steeds_voldoet | null       |
@@ -65,8 +65,8 @@ Feature: Geen kaart voordat het geneeskundig onderzoek heeft plaatsgehad
   Scenario: Onder a blijft het onderzoek achterwege bij wie eerder een kaart kreeg
     Given the following parameters:
       | bsn_aanvrager                                                | 999990020  |
-      | dagtekening_aanvraag                                         | 2026-10-12 |
-      | datum_afgifte                                                | 2026-10-20 |
+      | dagtekening                                                  | 2026-10-12 |
+      | dag_van_afgifte                                              | 2026-10-20 |
       | geneeskundig_onderzoek_achterwege_gelaten                    | true       |
       | bekend_dat_aanvrager_nog_steeds_voldoet                      | true       |
       | keurende_instantie_oordeelt_dat_aanvrager_nog_steeds_voldoet | null       |
@@ -79,8 +79,8 @@ Feature: Geen kaart voordat het geneeskundig onderzoek heeft plaatsgehad
   Scenario: Onder b blijft het onderzoek achterwege op het oordeel van de keurende instantie
     Given the following parameters:
       | bsn_aanvrager                                                | 999990020  |
-      | dagtekening_aanvraag                                         | 2026-10-12 |
-      | datum_afgifte                                                | 2026-10-20 |
+      | dagtekening                                                  | 2026-10-12 |
+      | dag_van_afgifte                                              | 2026-10-20 |
       | geneeskundig_onderzoek_achterwege_gelaten                    | true       |
       | bekend_dat_aanvrager_nog_steeds_voldoet                      | false      |
       | keurende_instantie_oordeelt_dat_aanvrager_nog_steeds_voldoet | true       |
@@ -97,8 +97,8 @@ Feature: Geen kaart voordat het geneeskundig onderzoek heeft plaatsgehad
     # eerder een kaart; de engine vraagt daar dan niet meer naar.
     Given the following parameters:
       | bsn_aanvrager                                                | 999990020  |
-      | dagtekening_aanvraag                                         | 2026-10-12 |
-      | datum_afgifte                                                | 2026-10-20 |
+      | dagtekening                                                  | 2026-10-12 |
+      | dag_van_afgifte                                              | 2026-10-20 |
       | geneeskundig_onderzoek_achterwege_gelaten                    | true       |
       | bekend_dat_aanvrager_nog_steeds_voldoet                      | false      |
       | keurende_instantie_oordeelt_dat_aanvrager_nog_steeds_voldoet | false      |
@@ -111,8 +111,8 @@ Feature: Geen kaart voordat het geneeskundig onderzoek heeft plaatsgehad
   Scenario: Wie het onderzoek niet achterwege laat, krijgt zonder onderzoek geen kaart, ook bij een eerdere kaart
     Given the following parameters:
       | bsn_aanvrager                                                | 999990020  |
-      | dagtekening_aanvraag                                         | 2026-10-12 |
-      | datum_afgifte                                                | 2026-10-20 |
+      | dagtekening                                                  | 2026-10-12 |
+      | dag_van_afgifte                                              | 2026-10-20 |
       | geneeskundig_onderzoek_achterwege_gelaten                    | false      |
       | bekend_dat_aanvrager_nog_steeds_voldoet                      | true       |
       | keurende_instantie_oordeelt_dat_aanvrager_nog_steeds_voldoet | true       |

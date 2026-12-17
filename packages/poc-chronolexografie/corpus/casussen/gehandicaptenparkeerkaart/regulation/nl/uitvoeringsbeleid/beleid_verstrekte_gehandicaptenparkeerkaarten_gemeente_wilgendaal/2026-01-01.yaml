@@ -1,5 +1,5 @@
 ---
-$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.27/schema/v0.8.27/schema.json
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal
 regulatory_layer: UITVOERINGSBELEID
 publication_date: '2025-12-01'
@@ -44,13 +44,13 @@ articles:
               De besluiten op aanvragen van de aanvrager, elk met of het een
               kaart verstrekt, de laatste dag waarop zij geldig is, en of de
               bestuursrechter zelf een kaart verstrekte.
-          - name: besluit_datum
+          - name: peildatum
             type: date
             description: De dag waarop de kaart geldig moet zijn.
         output:
           - name: kaart_van_het_college
             type: boolean
-            description: Of het college de aanvrager een kaart verstrekte die op besluit_datum geldig is.
+            description: Of het college de aanvrager een kaart verstrekte die op de peildatum geldig is.
           - name: kaart_van_de_rechter
             type: boolean
             description: Of de bestuursrechter de aanvrager zelf een kaart verstrekte.
@@ -58,7 +58,7 @@ articles:
             type: boolean
             nullable: true
             description: >-
-              Of de aanvrager een kaart heeft die op besluit_datum geldig is;
+              Of de aanvrager een kaart heeft die op de peildatum geldig is;
               afwezig als de bestuursrechter hem zelf een kaart verstrekte en
               het college geen geldige kaart.
         actions:
@@ -82,7 +82,7 @@ articles:
                   - operation: GREATER_THAN_OR_EQUAL
                     subject:
                       operation: DATE_DIFF
-                      from: $besluit_datum
+                      from: $peildatum
                       to: $kaart.kaart_geldig_tot
                       in: days
                     value: 0
@@ -110,13 +110,16 @@ articles:
   - number: '2'
     text: >-
       FICTIEF, eigen keuze in de modellering: geen bekendgemaakt beleid. Het
-      college verstrekte de aanvrager eerder een kaart als het hem in een
-      besluit een kaart verstrekte, geldig of niet, of als de bestuursrechter
-      hem zelf een kaart verstrekte.
+      college verstrekte de aanvrager eerder een kaart als het hem een kaart
+      uitreikte, geldig of niet, of als de bestuursrechter hem zelf een kaart
+      verstrekte.
     url: https://wetten.overheid.nl/BWBR0012625/2013-01-01#Artikel2
     machine_readable:
       # Zoals artikel 1, voor de vraag of het college de aanvrager eerder een
       # kaart verstrekte (artikel 3 van het beleid gehandicaptenparkeerkaart).
+      # Artikel 2 van de regeling stelt die vraag bij de afgifte, als het
+      # besluit dat de nieuwe kaart verstrekt al in de kroniek staat. Een
+      # besluit telt daarom niet; een kaart die het college uitreikte wel.
       execution:
         parameters:
           - name: kaarten
@@ -135,7 +138,11 @@ articles:
               body:
                 operation: OR
                 conditions:
-                  - $kaart.verstrekt
+                  - operation: NOT
+                    value:
+                      operation: EQUALS
+                      subject: $kaart.dag_van_afgifte
+                      value: null
                   - $kaart.kaart_van_de_rechter
               combine: OR
   - number: '3'
@@ -188,9 +195,9 @@ articles:
       FICTIEF, eigen keuze in de modellering: geen bekendgemaakt beleid. Neemt
       het college op bezwaar een nieuw besluit in de plaats van het herroepen
       besluit, dan telt dat besluit zoals een besluit op de aanvraag:
-      verstrekt het een kaart, dan heeft de aanvrager een kaart tot en met de
-      dag die het noemt. Een beslissing op bezwaar zonder nieuw besluit laat
-      staan wat gold.
+      verstrekt het een kaart, dan blijft de geldigheid die de afgifte van de
+      kaart gaf staan; verstrekt het geen kaart, dan is er geen geldige kaart.
+      Een beslissing op bezwaar zonder nieuw besluit laat staan wat gold.
     url: https://wetten.overheid.nl/BWBR0005537/2021-07-01#Artikel7:11
     machine_readable:
       # Awb 7:11, tweede lid: het bestuursorgaan herroept het bestreden
@@ -246,7 +253,9 @@ articles:
                     subject: $nieuw_besluit
                     value: null
                   then: $al_kaart_geldig_tot
-              default: $nieuw_besluit.outputs.kaart_geldig_tot
+                - when: $verstrekt_na_bezwaar
+                  then: $al_kaart_geldig_tot
+              default: null
   - number: '5'
     text: >-
       FICTIEF, eigen keuze in de modellering: geen bekendgemaakt beleid.
@@ -257,31 +266,45 @@ articles:
       2 Is de kaart besteld, dan reikt het college haar uit aan de aanvrager.
     url: https://wetten.overheid.nl/BWBR0004826/2026-01-01#Artikel49
     machine_readable:
-      # Het artikel vuurt als hook op elk besluit op een aanvraag onder
-      # artikel 49 van het BABW. Verstrekt het besluit een kaart, dan vereist
+      # Het artikel vuurt als hook op elke toekenning onder artikel 49 van
+      # het BABW. Verstrekt het besluit een kaart, dan vereist
       # het twee feiten die naar dat besluit verwijzen (requires, when,
       # RFC-060): de bestelling (lid 1) en de uitreiking (lid 2), die pas
       # openstaat als de bestelling is vastgelegd (after, RFC-061). Het
       # college legt beide vast; wie het werk doet, een systeem of een mens,
       # zegt de cel van de gemeente (executors in cel.yaml), niet dit beleid.
+      # De uitreiking is een afgifte in de zin van artikel 51 van het BABW
+      # (kind: AFGIFTE): de cel vult de dag van afgifte met de dag waarop zij
+      # de uitreiking vastlegt, en de hooks op AFGIFTE vuren. Artikel 51
+      # rekent dan de geldigheidsduur, en artikel 2 van de regeling toetst of
+      # de kaart mocht worden afgegeven. Daarvoor houdt de uitreiking ook de
+      # aanvrager, de dagtekening van de aanvraag en de oordelen van artikel
+      # 2, tweede lid, van de regeling, die wie uitreikt vastlegt.
       # Wordt het besluit herroepen, dan vervalt wat nog openstond.
       hooks:
         - hook_point: post_actions
           applies_to:
-            legal_character: BESCHIKKING
-            stage: BESLUIT
+            act: BESCHIKKING
             basis: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49
+            variant: TOEKENNING
       requires:
         - fact: kaart_besteld
           description: Dat het college de kaart bestelde die het besluit verstrekt (lid 1).
-          parameters: [besluit_datum]
+          parameters: [bsn_aanvrager]
           competent_authority:
             - name: college van burgemeester en wethouders
               type: CATEGORY
           when: $kaart_bestellen
         - fact: kaart_uitgereikt
           description: Dat het college de bestelde kaart aan de aanvrager uitreikte (lid 2).
-          parameters: [besluit_datum]
+          kind: AFGIFTE
+          parameters:
+            - bsn_aanvrager
+            - dagtekening
+            - dag_van_afgifte
+            - geneeskundig_onderzoek_achterwege_gelaten
+            - bekend_dat_aanvrager_nog_steeds_voldoet
+            - keurende_instantie_oordeelt_dat_aanvrager_nog_steeds_voldoet
           competent_authority:
             - name: college van burgemeester en wethouders
               type: CATEGORY
@@ -289,9 +312,37 @@ articles:
           after: kaart_besteld
       execution:
         parameters:
-          - name: besluit_datum
+          - name: bsn_aanvrager
+            type: string
+            description: Burgerservicenummer van de aanvrager.
+          - name: dagtekening
             type: date
-            description: De dag van het besluit dat de kaart verstrekt.
+            nullable: true
+            description: De dagtekening van de aanvraag.
+          # Leeg bij het besluit zelf; de cel vult de dag van afgifte pas
+          # wanneer zij de uitreiking vastlegt.
+          - name: dag_van_afgifte
+            type: date
+            nullable: true
+            description: De dag waarop het college de kaart uitreikt.
+          - name: geneeskundig_onderzoek_achterwege_gelaten
+            type: boolean
+            nullable: true
+            description: >-
+              Of het college het geneeskundig onderzoek achterwege liet
+              (artikel 2, tweede lid, van de regeling).
+          - name: bekend_dat_aanvrager_nog_steeds_voldoet
+            type: boolean
+            nullable: true
+            description: >-
+              Of aan het college bekend is dat de aanvrager nog steeds voldoet
+              (artikel 2, tweede lid, onder a, van de regeling).
+          - name: keurende_instantie_oordeelt_dat_aanvrager_nog_steeds_voldoet
+            type: boolean
+            nullable: true
+            description: >-
+              Of de keurende instantie van oordeel is dat de aanvrager nog
+              steeds voldoet (artikel 2, tweede lid, onder b, van de regeling).
           - name: gehandicaptenparkeerkaart_verstrekt
             type: boolean
             description: Of het besluit een gehandicaptenparkeerkaart verstrekt.

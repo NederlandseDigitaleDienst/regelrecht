@@ -132,15 +132,12 @@ articles:
           article: '2'
           open_term: bedrijf_gevestigd_in_vergunninggebied
       execution:
-        # Uit artikel 2 van de verordening: welk bedrijf, en de dag van het
-        # besluit.
+        # Uit artikel 2 van de verordening: welk bedrijf. De dag van het
+        # besluit is de dag waarop de cel het vastlegt ($referencedate).
         parameters:
           - name: kvk_nummer
             type: string
             description: Het nummer dat de Kamer van Koophandel het bedrijf toekende.
-          - name: besluit_datum
-            type: date
-            description: De dag waarop het college op de aanvraag besluit.
         input:
           - name: vergunninggebied
             type: string
@@ -224,9 +221,6 @@ articles:
           - name: kvk_nummer
             type: string
             description: Het nummer dat de Kamer van Koophandel het bedrijf toekende.
-          - name: besluit_datum
-            type: date
-            description: De dag waarop het college op de aanvraag besluit.
         input:
           - name: vergunninggebied
             type: string
@@ -236,7 +230,6 @@ articles:
               output: vergunninggebied_van_vestiging
               parameters:
                 kvk_nummer: $kvk_nummer
-                besluit_datum: $besluit_datum
         output:
           - name: maximum_bedrijfsparkeervergunningen
             type: number
