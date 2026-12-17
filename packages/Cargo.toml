@@ -83,7 +83,7 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 url = "2"
 uuid = { version = "1", features = ["serde"] }
-walkdir = "2"
+walkdir = "3"
 
 # Test/dev deps.
 http-body-util = "0.1"
