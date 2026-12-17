@@ -229,13 +229,13 @@ pub const NOT_MUTATED: &[(&str, &str)] = &[
     ("parameterField.columns", "no mutation yet"),
     ("outputField.columns", "no mutation yet"),
     ("producedItem.type", "no mutation yet"),
-    ("producedItem.requests", "no mutation yet"),
+    ("producedItem.procedure", "no mutation yet"),
+    ("producedItem.template", "no mutation yet"),
     ("producedItem.parameters", "no mutation yet"),
     ("producedItem.outputs", "no mutation yet"),
     ("producedItem.derived", "no mutation yet"),
     ("producedItem.effects", "no mutation yet"),
     ("producedItem.variant", "no mutation yet"),
-    ("producedItem.procedure_id", "no mutation yet"),
     ("producedItem.moment", "no mutation yet"),
 ];
 

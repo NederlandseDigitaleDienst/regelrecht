@@ -146,7 +146,8 @@ mod tests {
     /// the decision": article 1 takes a decision made known in two stages,
     /// article 2 is a hook on its announcement that names the remedy and the
     /// last day, article 3 establishes the objection and article 4 decides
-    /// on it, taking the contested decision. Article 5 establishes a
+    /// on it, taking the contested decision, in the procedure `bezwaar` whose
+    /// stage BEZWAAR the objection fills. Article 5 establishes a
     /// complaint whose deciding article (6) contests no decision. Article 7
     /// names the moment of an objection and reads its last day beside it.
     /// None of it is the text of a law.
@@ -165,6 +166,12 @@ procedure:
     stages:
       - name: BESLUIT
       - name: BEKENDMAKING
+  - id: bezwaar
+    applies_to:
+      legal_character: BESCHIKKING
+    stages:
+      - name: BEZWAAR
+      - name: BESLUIT
 articles:
   - number: '1'
     text: FICTIEF. Het orgaan beslist.
@@ -238,6 +245,7 @@ articles:
       execution:
         produces:
           - type: BESCHIKKING
+            procedure_id: bezwaar
             outputs: [gegrond]
         parameters:
           - {name: bestreden_besluit, type: decision}

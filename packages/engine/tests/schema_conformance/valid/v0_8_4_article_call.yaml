@@ -21,7 +21,6 @@ articles:
       execution:
         produces:
           - type: AANVRAAG
-            requests: test_conformance_article_call#1
             parameters: [dagen]
           - type: BESCHIKKING
             outputs: [verleend]

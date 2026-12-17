@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 
 use chrono::NaiveDate;
 use regelrecht_cel::{Cell, Error, Files, identity};
-use regelrecht_engine::{LawLoad, names_or_absent};
+use regelrecht_engine::{LawExecutionService, LawLoad, names_or_absent};
 use regelrecht_law_model::{
     ActionValue, Article, ArticleBasedLaw, AuthorityType, CompetentAuthority, HookFilter,
     NamedAuthority, ProcedureDefinition, Produced, RegulatoryLayer, Value as LawValue,
@@ -1082,6 +1082,20 @@ pub struct Regelwerken {
 }
 
 impl Regelwerken {
+    /// A service with every version of these regelwerken: what each item an
+    /// article produces is to its procedure follows from the template the
+    /// procedure follows, which another regelwerk may define (RFC-062), so
+    /// the engine says it.
+    fn dienst(&self) -> Result<LawExecutionService> {
+        let mut service = LawExecutionService::new();
+        for werk in &self.werken {
+            for (yaml, _) in &werk.versies {
+                service.load_law(yaml)?;
+            }
+        }
+        Ok(service)
+    }
+
     /// Read every directory of regelwerken of each of `roots` that holds
     /// versions (`<date>.yaml`), through `files`; its `scenarios` are no
     /// versions. A root without them adds nothing. Two directories of one
@@ -1411,7 +1425,8 @@ pub fn afleiden(regelwerken: &Regelwerken, casus: &Casus, cells: &[&Cell]) -> Re
         ))
     })?;
 
-    let (decision_law, decision) = gevraagd_besluit(regelwerken, &casus.id, law, article)?;
+    let dienst = regelwerken.dienst()?;
+    let (decision_law, decision) = gevraagd_besluit(regelwerken, &dienst, &casus.id, law, article)?;
     let mut gevonden: Vec<String> = vec![law.to_string()];
     if decision_law != law {
         gevonden.push(decision_law.clone());
@@ -1455,8 +1470,8 @@ pub fn afleiden(regelwerken: &Regelwerken, casus: &Casus, cells: &[&Cell]) -> Re
     }
 
     let besluit = format!("{decision_law}#{decision}");
-    let indieningen = indieningen(regelwerken, casus, &gevonden, cells, &besluit)?;
-    let ambtshalve = ambtshalve(regelwerken, &casus.id, &gevonden, cells)?;
+    let indieningen = indieningen(regelwerken, &dienst, casus, &gevonden, cells, &besluit)?;
+    let ambtshalve = ambtshalve(regelwerken, &dienst, &casus.id, &gevonden, cells)?;
 
     let werk = regelwerken
         .get(&decision_law)
@@ -1531,6 +1546,7 @@ fn beslissende_cel<'c>(
 /// cell of the case is not one the case plays.
 fn indieningen(
     regelwerken: &Regelwerken,
+    dienst: &LawExecutionService,
     casus: &Casus,
     gevonden: &[String],
     cells: &[&Cell],
@@ -1546,10 +1562,11 @@ fn indieningen(
         };
         for a in werk.nieuwste().articles.iter() {
             let eigen_artikel = format!("{id}#{}", a.number);
-            let (Some(soort), Some(gevraagd)) = (
-                a.get_submission().and_then(|s| s.submission_kind()),
-                a.requested_decision(&eigen_artikel),
-            ) else {
+            let rollen = dienst.article_roles(id, a, None)?;
+            let Some(soort) = rollen.submission_kind_of_article() else {
+                continue;
+            };
+            let Some(gevraagd) = dienst.decision_requested_by(id, a, None)? else {
                 continue;
             };
             gevestigd.insert((eigen_artikel, soort.to_string(), gevraagd));
@@ -1579,7 +1596,7 @@ fn indieningen(
         let ontvangst = if cel.recording_actor() == eigen.recording_actor() {
             None
         } else {
-            ontvangst(regelwerken, &casus.id, gevonden, &gevraagd)?
+            ontvangst(regelwerken, dienst, &casus.id, gevonden, &gevraagd)?
         };
         uit.push(Indiening {
             artikel,
@@ -1602,6 +1619,7 @@ fn indieningen(
 /// taken within the decision that reads it.
 fn ambtshalve(
     regelwerken: &Regelwerken,
+    dienst: &LawExecutionService,
     casus: &str,
     gevonden: &[String],
     cells: &[&Cell],
@@ -1610,7 +1628,9 @@ fn ambtshalve(
     let mut gelezen: BTreeSet<String> = BTreeSet::new();
     for id in gevonden {
         for a in regelwerken.get(id).into_iter().flat_map(|w| w.artikelen()) {
-            if let Some(g) = a.requested_decision(&format!("{id}#{}", a.number)) {
+            // A submission whose decision cannot be found asks for no
+            // decision of these regelwerken.
+            if let Ok(Some(g)) = dienst.decision_requested_by(id, a, None) {
                 gevraagd.insert(g);
             }
             for source in a.get_inputs().iter().filter_map(|i| i.source.as_ref()) {
@@ -1629,7 +1649,7 @@ fn ambtshalve(
         .iter()
         .filter_map(|id| regelwerken.get(id))
         .flat_map(|w| &w.versies)
-        .flat_map(|(_, law)| law.procedure.iter().flatten())
+        .flat_map(|(_, law)| law.templates())
         .map(|p| p.applies_to.legal_character.as_str())
         .collect();
     let mut uit = Vec::new();
@@ -1642,15 +1662,16 @@ fn ambtshalve(
         }
         for a in werk.nieuwste().articles.iter() {
             let artikel = format!("{id}#{}", a.number);
-            let Some(besluit) = a.get_decision() else {
+            let rollen = dienst.article_roles(id, a, None)?;
+            let Some(besluit) = rollen.decision() else {
                 continue;
             };
-            let neemt_in_de_plaats = a.outputs_of(besluit).iter().any(|o| {
+            let neemt_in_de_plaats = rollen.outputs_of(besluit).iter().any(|o| {
                 a.find_output(o)
                     .is_some_and(|o| o.output_type == regelrecht_law_model::ParameterType::Decision)
             });
-            let zonder_procedure = besluit
-                .legal_character()
+            let zonder_procedure = rollen
+                .legal_character(besluit)
                 .is_none_or(|lc| !met_procedure.contains(lc));
             if gevraagd.contains(&artikel)
                 || gelezen.contains(&artikel)
@@ -1671,11 +1692,12 @@ fn ambtshalve(
 }
 
 /// The article whose decision the application under `law#article` asks
-/// for ([`regelrecht_law_model::Article::requested_decision`]): it must be
-/// in the case's corpus and take a decision. The application's own law and
+/// for ([`LawExecutionService::decision_requested_by`]): it must be in the
+/// case's corpus and take a decision. The application's own law and
 /// article must be in that corpus too.
 fn gevraagd_besluit(
     regelwerken: &Regelwerken,
+    dienst: &LawExecutionService,
     casus: &str,
     law: &str,
     article: &str,
@@ -1692,13 +1714,15 @@ fn gevraagd_besluit(
         .iter()
         .find(|a| a.number == article)
         .ok_or_else(|| Error::Setup(format!("case '{casus}': '{law}' has no article {article}")))?;
-    let doel = aanvraag.requested_decision(&eigen).ok_or_else(|| {
-        Error::Setup(format!(
-            "case '{casus}': {eigen} establishes no application that asks for a decision"
-        ))
-    })?;
+    let doel = dienst
+        .decision_requested_by(law, aanvraag, None)?
+        .ok_or_else(|| {
+            Error::Setup(format!(
+                "case '{casus}': {eigen} establishes no application that asks for a decision"
+            ))
+        })?;
+    // The engine finds only an article that takes the decision.
     let neemt = artikel(regelwerken, &doel)
-        .filter(|a| a.get_decision().is_some())
         .and_then(|_| doel.split_once('#'))
         .map(|(l, a)| (l.to_string(), a.to_string()));
     neemt.ok_or_else(|| {
@@ -1715,16 +1739,12 @@ fn gevraagd_besluit(
 /// them among its fields. It takes the union over every version and
 /// procedure of the law, not only the procedure the decision follows as the
 /// cell does: the names only widen the set a receipt fact may match.
-fn fasen<'r>(regelwerken: &'r Regelwerken, law: &str, artikelen: &[&Article]) -> Vec<&'r str> {
-    let karakters: BTreeSet<&str> = artikelen
-        .iter()
-        .filter_map(|a| a.get_decision()?.legal_character())
-        .collect();
+fn fasen<'r>(regelwerken: &'r Regelwerken, karakters: &BTreeSet<&str>, law: &str) -> Vec<&'r str> {
     regelwerken
         .get(law)
         .into_iter()
         .flat_map(|w| &w.versies)
-        .flat_map(|(_, versie)| versie.procedure.iter().flatten())
+        .flat_map(|(_, versie)| versie.templates())
         .filter(|p| karakters.contains(p.applies_to.legal_character.as_str()))
         .flat_map(|p| &p.stages)
         .flat_map(|stage| {
@@ -1747,6 +1767,7 @@ fn fasen<'r>(regelwerken: &'r Regelwerken, law: &str, artikelen: &[&Article]) ->
 /// no fact does; two are an error.
 fn ontvangst(
     regelwerken: &Regelwerken,
+    dienst: &LawExecutionService,
     casus: &str,
     gevonden: &[String],
     besluit: &str,
@@ -1760,15 +1781,16 @@ fn ontvangst(
         .flat_map(|w| w.artikelen())
         .filter(|a| a.number == article)
         .collect();
-    let uitvoer: BTreeSet<&str> = artikelen
-        .iter()
-        .flat_map(|a| {
-            a.get_decision()
-                .map(|d| a.outputs_of(d))
-                .unwrap_or_default()
-        })
-        .chain(fasen(regelwerken, law, &artikelen))
-        .collect();
+    let mut uitvoer: BTreeSet<&str> = BTreeSet::new();
+    let mut karakters: BTreeSet<&str> = BTreeSet::new();
+    for a in &artikelen {
+        let rollen = dienst.article_roles(law, a, None)?;
+        if let Some(d) = rollen.decision() {
+            uitvoer.extend(rollen.outputs_of(d));
+            karakters.extend(rollen.legal_character(d));
+        }
+    }
+    uitvoer.extend(fasen(regelwerken, &karakters, law));
     let mut feiten = BTreeSet::new();
     for id in gevonden {
         for a in regelwerken.get(id).into_iter().flat_map(|w| w.artikelen()) {
@@ -1875,12 +1897,12 @@ fn handelt_op(ander: &Regelwerk, werk: &Regelwerk) -> bool {
     let procedure = ander
         .versies
         .iter()
-        .flat_map(|(_, law)| law.procedure.iter().flatten())
+        .flat_map(|(_, law)| law.templates())
         .any(|p: &ProcedureDefinition| {
             werk.artikelen().any(|a| {
                 a.get_produced()
                     .into_iter()
-                    .any(|x| x.legal_character() == Some(p.applies_to.legal_character.as_str()))
+                    .any(|x| x.names_kind(&p.applies_to.legal_character))
             })
         });
     vult || haakt || procedure
@@ -1894,11 +1916,13 @@ fn handelt_op(ander: &Regelwerk, werk: &Regelwerk) -> bool {
 /// the decision's procedure; a hook on it applies to the decision of the
 /// article its `basis` names, within its `legal_character` and `variant`.
 /// Without `basis` it fires on every decision of the procedure, and the
-/// edge to the deciding rulework runs through that procedure. On a
-/// submission it does not follow `requests` to narrow by `legal_character`:
-/// the requested decision may be in another regelwerk, so this may say a
-/// hook applies where the engine would not fire it, which only widens what
-/// a case reaches. A hook written before v0.10.0 matches on its own fields.
+/// edge to the deciding rulework runs through that procedure. Which item is
+/// the decision follows from the template of its procedure (RFC-062), which
+/// this reach does not resolve: it reads the kinds the items name, and does
+/// not narrow a submission by the decision of its procedure, which may be in
+/// another regelwerk. So it may say a hook applies where the engine would
+/// not fire it, which only widens what a case reaches. A hook written before
+/// v0.10.0 matches on its own fields.
 fn past(filter: &HookFilter, id: &str, a: &Article) -> bool {
     if let Some(act) = filter.act.as_deref() {
         if !names_or_absent(filter.basis.as_deref(), id, &a.number) {
@@ -1911,25 +1935,23 @@ fn past(filter: &HookFilter, id: &str, a: &Article) -> bool {
                 .is_none_or(|v| p.variant() == Some(v))
         };
         let produced = a.get_produced();
-        let named = produced
-            .iter()
-            .any(|p| p.legal_character() == Some(act) || p.submission_kind() == Some(act));
-        if named {
-            return produced.into_iter().any(|p| {
-                (p.legal_character() == Some(act) && variant(&p))
-                    || p.submission_kind() == Some(act)
-            });
+        if produced.iter().any(|p| p.names_kind(act)) {
+            return produced
+                .into_iter()
+                .any(|p| p.names_kind(act) && variant(&p));
         }
         return filter.basis.is_some()
             && produced.into_iter().any(|p| {
-                p.legal_character()
-                    .is_some_and(|lc| filter.legal_character.as_deref().is_none_or(|f| f == lc))
+                filter
+                    .legal_character
+                    .as_deref()
+                    .is_none_or(|lc| p.names_kind(lc))
                     && variant(&p)
             });
     }
     a.get_produced().into_iter().any(|p| {
         let besluit = filter.legal_character.as_deref().is_some_and(|lc| {
-            p.legal_character() == Some(lc)
+            p.names_kind(lc)
                 && filter
                     .decision_type
                     .as_deref()
@@ -1937,8 +1959,7 @@ fn past(filter: &HookFilter, id: &str, a: &Article) -> bool {
                 && names_or_absent(filter.basis.as_deref(), id, &a.number)
         });
         let indiening = filter.submission.as_deref().is_some_and(|k| {
-            p.submission_kind() == Some(k)
-                && names_or_absent(filter.established_by.as_deref(), id, &a.number)
+            p.names_kind(k) && names_or_absent(filter.established_by.as_deref(), id, &a.number)
         });
         besluit || indiening
     })

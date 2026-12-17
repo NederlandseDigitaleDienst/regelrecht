@@ -261,16 +261,18 @@ fn law_of<'s, 'g>(
 ///
 /// # Errors
 ///
-/// When `gram` names no article in its basis.
+/// When `gram` names no article in its basis, or what the items of that
+/// article are to their procedure cannot be resolved.
 pub fn rol(service: &LawExecutionService, gram: &Gram) -> Result<Rol> {
     if gram.kind == EXECUTOGRAM {
         return Ok(Rol::Vastlegging);
     }
     let (law, article) = law_of(service, gram)?;
-    let submission = law
-        .and_then(|l| l.find_article_by_number(article))
-        .and_then(|a| a.get_submission())
-        .and_then(|s| s.submission_kind());
+    let roles = match law.and_then(|l| Some((l, l.find_article_by_number(article)?))) {
+        Some((l, a)) => Some(service.article_roles(&l.id, a, Some(gram.recorded_on))?),
+        None => None,
+    };
+    let submission = roles.as_ref().and_then(|r| r.submission_kind_of_article());
     Ok(if submission == Some(gram.kind.as_str()) {
         Rol::Indiening
     } else {
@@ -333,9 +335,11 @@ fn revokes<'g>(
                 .collect()
         }
         Rol::Besluit => {
+            // The item of the record's kind carries the effects.
             let effects = article
-                .get_decision()
-                .filter(|d| d.legal_character() == Some(gram.kind.as_str()))
+                .get_produced()
+                .into_iter()
+                .find(|d| d.names_kind(&gram.kind))
                 .map(|d| d.effects())
                 .unwrap_or_default();
             effects

@@ -8,15 +8,23 @@
  * helpers so neither form is missed.
  */
 
-/** The submission kinds a list item's `type` can name; any other is a legal character. */
+/**
+ * The kinds a list item's `type` names that this module reads as a
+ * submission; any other is read as a legal character. In the engine the role
+ * of an item follows from the template of its procedure (schema v0.10.0,
+ * RFC-062), and no list says it. These helpers read YAML without an engine,
+ * to show and edit it, so they keep this reading of the kinds the Awb uses.
+ */
 export const SUBMISSION_KINDS: readonly string[] = ['AANVRAAG', 'BEZWAAR', 'BEROEP'];
 
 /**
  * One produced item, in either form. The list form names what it is with
  * `type`; the object form with `legal_character` and `submission.kind`. The
- * other fields (`variant`, `decision_type`, `procedure_id`, ...) are carried
- * as written. `variant` is schema v0.10.0's name for what `decision_type`
- * says in an earlier version (RFC-062).
+ * other fields (`variant`, `procedure`, `template`, ...) are carried as
+ * written. Schema v0.10.0 renames two (RFC-062): `variant` says what
+ * `decision_type` says in an earlier version, and `template` what
+ * `procedure_id` says there. `procedure` is the label that puts items of
+ * several articles in one procedure.
  * Read from YAML, so nothing here is validated beyond what the helpers check.
  */
 export interface ProducedItem {
@@ -25,6 +33,8 @@ export interface ProducedItem {
   submission?: { kind?: string };
   variant?: string;
   decision_type?: string;
+  procedure?: string;
+  template?: string;
   procedure_id?: string;
   [field: string]: unknown;
 }
@@ -38,7 +48,8 @@ export interface Decision {
   /** The variant, as `variant` (schema v0.10.0) or `decision_type` says it. */
   variant: string | undefined;
   decision_type: string | undefined;
-  procedure_id: string | undefined;
+  /** The template, as `template` (schema v0.10.0) or `procedure_id` says it. */
+  template: string | undefined;
 }
 
 /** Every produced item, in the order written: one for the object form. */
@@ -84,7 +95,7 @@ export function producedSubmission(produces: Produces): ProducedItem | null {
 
 /**
  * The decision in the object form's terms, whatever form it was written in:
- * `{ legal_character, variant, decision_type, procedure_id }`, or `null` when the
+ * `{ legal_character, variant, decision_type, template }`, or `null` when the
  * article takes no decision. For readers that show or test the decision.
  */
 export function decisionOf(produces: Produces): Decision | null {
@@ -95,7 +106,7 @@ export function decisionOf(produces: Produces): Decision | null {
     legal_character: legalCharacter,
     variant: decision.variant ?? decision.decision_type,
     decision_type: decision.decision_type,
-    procedure_id: decision.procedure_id,
+    template: decision.template ?? decision.procedure_id,
   };
 }
 

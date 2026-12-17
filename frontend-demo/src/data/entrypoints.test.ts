@@ -51,7 +51,7 @@ describe('producesBeschikking', () => {
 
   it('herkent de beschikking in een lijst van wat een artikel voortbrengt', () => {
     // Leerplichtwet art. 13a: de aanvraag en het besluit erop (schema v0.8.1).
-    const produces = [{ type: 'AANVRAAG', requests: 'leerplichtwet_1969#13a' }, { type: 'BESCHIKKING' }];
+    const produces = [{ type: 'AANVRAAG' }, { type: 'BESCHIKKING' }];
     expect(producesBeschikking(law(produces))).toBe(true);
     expect(producesBeschikking(law([{ type: 'AANVRAAG' }]))).toBe(false);
   });

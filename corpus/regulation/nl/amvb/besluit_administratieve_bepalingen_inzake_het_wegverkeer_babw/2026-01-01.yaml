@@ -1091,7 +1091,6 @@ articles:
         # weigeren, een beschikking die de procedure van de Awb volgt.
         produces:
           - type: AANVRAAG
-            requests: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49
             parameters:
               - bsn_aanvrager
               - kaart_als_bestuurder

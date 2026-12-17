@@ -344,19 +344,19 @@ fn a_stage_is_refused_without_what_it_requires_or_when_it_does_not_exist() {
     assert!(e.to_string().contains("follows no procedure"), "{e}");
 }
 
+/// Which item fills a stage follows from the template (RFC-062): in a
+/// template without a stage that performs an AANVRAAG, the application is
+/// an item on its own, not the submission of the procedure. That such an
+/// item stands beside an outcome is a check over the corpus (#2271), not an
+/// error when the article runs.
 #[test]
-fn a_procedure_without_the_stage_of_the_application_is_refused() {
+fn an_application_the_template_has_no_stage_for_is_no_submission() {
     let general = GENERAL_LAW.replace(
         "      - name: AANVRAAG\n        requires: [{name: aanvraag_datum, type: date}]\n",
         "",
     );
     let service = service(&[&general, SPECIAL_LAW]);
-    let e = service.submission("wet_verlof", "1", DAY).unwrap_err();
-    assert!(
-        e.to_string()
-            .contains("has no stage that performs an AANVRAAG"),
-        "{e}"
-    );
+    assert_eq!(service.submission("wet_verlof", "1", DAY).unwrap(), None);
 }
 
 #[test]

@@ -118,7 +118,7 @@ Before the final report, scan the generated `machine_readable` sections for
 Additionally:
 - If the law declares `hooks`, verify that target laws with matching `produces.legal_character` exist in the corpus
 - If the law declares `overrides`, verify the target law/article/output exists
-- If `produces` has `procedure_id`, verify the corresponding procedure definition exists
+- If `produces` has `template` (before v0.10.0 `procedure_id`), verify a loaded rulework defines that template under `procedure_templates`
 
 This helps the user understand what additional work is needed for full execution.
 

@@ -761,7 +761,6 @@ export default {
       "bereidt_of_serveert_voedsel": "Prépare ou sert des aliments",
       "beschikbare_oppervlakte": "Superficie disponible",
       "beschikking_type": "Type de décision",
-      "beslistermijn_start": "Début du délai de décision",
       "beslistermijn_weken": "Délai de décision en semaines",
       "besluit_datum": "Date de la décision",
       "bestuursorgaan_type": "Type d'organe administratif",

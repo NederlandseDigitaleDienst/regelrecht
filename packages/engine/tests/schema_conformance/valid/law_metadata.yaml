@@ -33,7 +33,7 @@ preamble:
   url: https://example.invalid/law/aanhef
   machine_readable:
     endpoint: aanhef
-procedure:
+procedure_templates:
   - id: beschikking
     default: true
     applies_to:

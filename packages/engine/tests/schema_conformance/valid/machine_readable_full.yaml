@@ -69,7 +69,7 @@ articles:
         produces:
           legal_character: BESCHIKKING
           variant: TOEKENNING
-          procedure_id: beschikking
+          template: beschikking
         parameters:
           - name: BSN
             type: string

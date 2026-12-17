@@ -30,7 +30,7 @@ $id: wet_procedure
 regulatory_layer: WET
 publication_date: '2026-01-01'
 valid_from: '2026-01-01'
-procedure:
+procedure_templates:
   - id: besluit
     default: true
     applies_to: {{legal_character: BESCHIKKING}}

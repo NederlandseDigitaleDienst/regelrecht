@@ -38,6 +38,7 @@ articles: []
 /// Article 1 establishes an application and decides on it: a share, a
 /// division that is a decimal, and a count, which is an integer. Article 2
 /// compares two records, as an article that reads a stored decision would;
+/// article 3 decides on an application with an attachment;
 /// article 4 calls the article a decision value names anew
 /// (`source.article`) and says whether the outcome is another.
 const LAW: &str = r#"
@@ -87,6 +88,7 @@ articles:
           - type: AANVRAAG
             parameters: [bijlage]
             outputs: [gemeld]
+          - type: BESCHIKKING
         parameters:
           - {name: bijlage, type: object}
         output:

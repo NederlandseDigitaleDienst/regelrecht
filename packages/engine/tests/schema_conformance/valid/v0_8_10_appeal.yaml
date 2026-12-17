@@ -12,7 +12,7 @@ valid_from: '2026-10-20'
 bwb_id: BWBR0099994
 name: Testwet beroep
 url: https://example.invalid/appeal
-procedure:
+procedure_templates:
   - id: beroep
     applies_to:
       legal_character: UITSPRAAK
@@ -32,7 +32,6 @@ articles:
       execution:
         produces:
           - type: BEROEP
-            requests: test_conformance_appeal#1
           - type: UITSPRAAK
             outputs:
               - beroep_gegrond

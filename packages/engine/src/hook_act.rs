@@ -15,6 +15,7 @@
 use crate::article::{Article, HookFilter, ProcedureDefinition, Stage};
 use crate::error::{EngineError, Result};
 use crate::resolver::names_or_absent;
+use regelrecht_law_model::ArticleRoles;
 
 /// The stage a hook on a decision fires at when its filter names none, before
 /// schema v0.10.0 (RFC-008), and the stage a run outside a procedure stands
@@ -142,11 +143,11 @@ pub(crate) struct DecisionKind<'a> {
 }
 
 impl<'a> DecisionKind<'a> {
-    /// The decision `article` takes, if it takes one.
-    pub(crate) fn of(article: &'a Article) -> Option<Self> {
-        let decision = article.get_decision()?;
+    /// The decision the article of `roles` takes, if it takes one.
+    pub(crate) fn of(roles: &ArticleRoles<'a>) -> Option<Self> {
+        let decision = roles.decision()?;
         Some(Self {
-            legal_character: decision.legal_character()?,
+            legal_character: roles.legal_character(decision)?,
             variant: decision.variant(),
         })
     }
@@ -174,16 +175,18 @@ pub(crate) struct ActPerformed<'a> {
     /// The law and article whose run performs it.
     pub(crate) law_id: &'a str,
     pub(crate) article: &'a Article,
+    /// What each item of the article is to its procedure (RFC-062).
+    pub(crate) roles: ArticleRoles<'a>,
+    /// Whether the act is performed before the decision of its procedure,
+    /// as an application is: its record is one of its own kind.
+    pub(crate) precedes_outcome: bool,
     pub(crate) concerns: Concerns<'a>,
 }
 
 impl ActPerformed<'_> {
     /// Whether the act is the submission the running article establishes.
     pub(crate) fn is_own_submission(&self) -> bool {
-        self.article
-            .get_submission()
-            .and_then(|s| s.submission_kind())
-            == Some(self.act)
+        self.roles.submission_kind_of_article() == Some(self.act)
     }
 }
 
@@ -236,11 +239,11 @@ pub(crate) fn hook_admits(filter: &HookFilter, performed: &ActPerformed<'_>) -> 
                 }
                 PerformedBy::Submission => false,
             };
-            let Some(decision) = performed.article.get_decision() else {
+            let Some(decision) = performed.roles.decision() else {
                 return Ok(false);
             };
             Ok(at_stage
-                && decision.legal_character() == Some(lc.as_str())
+                && performed.roles.legal_character(decision) == Some(lc.as_str())
                 && filter
                     .decision_type
                     .as_deref()

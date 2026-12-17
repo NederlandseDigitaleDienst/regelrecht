@@ -46,8 +46,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::NaiveDate;
 use regelrecht_law_model::{
-    Article, ArticleBasedLaw, Column, Projection, ProjectionStep, StateProperty, StepSource,
-    names_fact, split_projections,
+    Article, ArticleBasedLaw, ArticleRoles, Column, Produced, Projection, ProjectionStep, Role,
+    StateProperty, StepSource, names_fact, split_projections,
 };
 use serde::{Deserialize, Serialize};
 
@@ -911,10 +911,7 @@ impl LawExecutionService {
             let Ok(article) = self.article_of(record) else {
                 continue;
             };
-            let Some(decision) = article
-                .get_decision()
-                .filter(|d| d.legal_character() == Some(record.kind.as_str()))
-            else {
+            let Some(decision) = item_of_kind(article, &record.kind) else {
                 continue;
             };
             let earlier = &records[..i];
@@ -1113,8 +1110,7 @@ impl LawExecutionService {
             return Ok(ids);
         }
         let article = self.article_of(record)?;
-        let effects = article
-            .get_decision()
+        let effects = item_of_kind(article, &record.kind)
             .map(|d| d.effects())
             .unwrap_or_default();
         for effect in effects {
@@ -1144,8 +1140,8 @@ impl LawExecutionService {
                 record.id, record.basis
             ))
         };
-        // A submission undoes nothing; a decision and a fact have the
-        // effects their article gives them. A record of a kind its article
+        // A decision and a fact have the effects their article gives them,
+        // and a submission has none. A record of a kind its article
         // does not produce is refused, for the same reason as an unknown
         // article.
         let is_fact = record.kind == EXECUTOGRAM;
@@ -1158,20 +1154,17 @@ impl LawExecutionService {
             })?;
             // A fact holds fields only; `when` reads one of them.
             (fact.effects(), &record.fields)
-        } else if article.get_submission().and_then(|s| s.submission_kind()) == Some(&record.kind) {
-            return Ok(Vec::new());
         } else {
-            let decision = article
-                .get_decision()
-                .filter(|d| d.legal_character() == Some(record.kind.as_str()))
-                .ok_or_else(|| {
-                    EngineError::InvalidOperation(format!(
-                        "record '{}' is a {} under '{}', which that article does not produce",
-                        record.id, record.kind, record.basis
-                    ))
-                })?;
+            // The item of the record's kind has the effects; a submission
+            // has none.
+            let item = item_of_kind(article, &record.kind).ok_or_else(|| {
+                EngineError::InvalidOperation(format!(
+                    "record '{}' is a {} under '{}', which that article does not produce",
+                    record.id, record.kind, record.basis
+                ))
+            })?;
             // `when` reads an outcome of the decision.
-            (decision.effects(), &record.outputs)
+            (item.effects(), &record.outputs)
         };
         let mut holding = Vec::new();
         for effect in effects {
@@ -1922,14 +1915,26 @@ fn executogram_field_type(
         .flatten()
 }
 
+/// The item of `article` that gives records of `kind`
+/// ([`Produced::names_kind`]).
+fn item_of_kind<'a>(article: &'a Article, kind: &str) -> Option<Produced<'a>> {
+    article
+        .get_produced()
+        .into_iter()
+        .find(|p| p.names_kind(kind))
+}
+
 /// The kinds of record an article gives: per item it produces, its kind (a
 /// submission kind or a legal character), and `EXECUTOGRAM` per fact it
 /// requires.
 fn kinds_of(article: &Article) -> Vec<String> {
-    let produced = article.get_produced().into_iter().filter_map(|p| {
-        p.submission_kind()
-            .or(p.legal_character())
-            .map(str::to_string)
+    let produced = article.get_produced().into_iter().filter_map(|p| match p {
+        Produced::Item(i) => Some(i.item_type.clone()),
+        Produced::Object(o) => o
+            .submission
+            .as_ref()
+            .map(|s| s.kind.clone())
+            .or_else(|| o.legal_character.clone()),
     });
     let facts = facts_of(article)
         .into_iter()
@@ -2129,14 +2134,23 @@ fn field_type(article: &Article, kind: Option<&str>, name: &str) -> Option<Param
     if kind == EXECUTOGRAM {
         return executogram_field_type(article, None, name);
     }
-    let item = article
-        .get_produced()
-        .into_iter()
-        .find(|p| p.submission_kind().or(p.legal_character()) == Some(kind))?;
-    let decision = item.legal_character().is_some();
+    let item = item_of_kind(article, kind)?;
+    // Whether the item fills a stage before the decision follows from the
+    // template of its procedure, which another regelwerk may define
+    // (RFC-062). What the item lists decides here: an item that lists its
+    // parameters holds those, as a submission does, and one that lists none
+    // holds every parameter, as a decision does.
+    let roles = ArticleRoles::new(article, |i| {
+        if i.parameters.is_some() {
+            Role::Stage
+        } else {
+            Role::Alone
+        }
+    });
+    let decision = roles.legal_character(item).is_some();
     let in_parameters = decision || article.parameters_of(item).contains(&name);
-    let in_outputs = article.outputs_of(item).contains(&name)
-        || (decision && article.derived_outputs().contains(&name));
+    let in_outputs = roles.outputs_of(item).contains(&name)
+        || (decision && roles.derived_outputs().contains(&name));
     in_parameters
         .then(parameter)
         .flatten()
