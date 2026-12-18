@@ -1959,27 +1959,6 @@ impl RuleResolver {
             .ok()
     }
 
-    /// Like [`Self::find_procedure`], but says *why* no procedure was found.
-    ///
-    /// The distinction is the whole point. "This legal character has no
-    /// procedure on this date" is an ordinary fact: a law executed without
-    /// the AWB loaded produces a BESCHIKKING and simply has no lifecycle, so
-    /// the caller runs the article once and is right to do so. "This article
-    /// asks for procedure X and no loaded law defines X" is a defect, and
-    /// answering it with the same `None` drops the stages the procedure would
-    /// have imposed — the hearing, the notification, the objection period.
-    /// Those are the rights of the person the decision is about, and they
-    /// must not fall away because a lookup missed. Nor because the law that
-    /// defines them has no version in force on the date: whether it applies
-    /// is then not established, and that is reported too.
-    ///
-    /// The index spans the versions; the definition is read from the version
-    /// in force on `reference_date` (with `None`, the newest), so a decision
-    /// of 2025 follows the procedure as the Awb of 2025 defines it.
-    ///
-    /// # Errors
-    ///
-    /// A [`ProcedureMiss`] saying why no definition applies on the date.
     /// The fields of the kind of act `kind` that get the date of the act
     /// (`act_date: true`, schema v0.10.0, RFC-062), as the laws in force on
     /// `reference_date` that declare the kind give them, such as
@@ -2016,6 +1995,27 @@ impl RuleResolver {
         Ok(fields)
     }
 
+    /// Like [`Self::find_procedure`], but says *why* no procedure was found.
+    ///
+    /// The distinction is the whole point. "This legal character has no
+    /// procedure on this date" is an ordinary fact: a law executed without
+    /// the AWB loaded produces a BESCHIKKING and simply has no lifecycle, so
+    /// the caller runs the article once and is right to do so. "This article
+    /// asks for procedure X and no loaded law defines X" is a defect, and
+    /// answering it with the same `None` drops the stages the procedure would
+    /// have imposed — the hearing, the notification, the objection period.
+    /// Those are the rights of the person the decision is about, and they
+    /// must not fall away because a lookup missed. Nor because the law that
+    /// defines them has no version in force on the date: whether it applies
+    /// is then not established, and that is reported too.
+    ///
+    /// The index spans the versions; the definition is read from the version
+    /// in force on `reference_date` (with `None`, the newest), so a decision
+    /// of 2025 follows the procedure as the Awb of 2025 defines it.
+    ///
+    /// # Errors
+    ///
+    /// A [`ProcedureMiss`] saying why no definition applies on the date.
     pub fn find_procedure_reported(
         &self,
         legal_character: &str,

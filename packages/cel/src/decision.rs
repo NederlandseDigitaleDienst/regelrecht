@@ -90,7 +90,7 @@ fn decision_stages(
     let Some(procedure) = procedure else {
         return Ok(STAGES[0].iter().map(|s| (*s).to_string()).collect());
     };
-    if !procedure.stages.iter().any(|s| s.act.is_some()) {
+    if !procedure.names_acts() {
         let held: Vec<&str> = procedure.stages.iter().map(|s| s.name.as_str()).collect();
         let pair = STAGES
             .iter()
@@ -123,7 +123,7 @@ fn decision_stages(
 /// Whether the stages of `procedure` name the act they perform (schema
 /// v0.10.0, RFC-062).
 fn names_acts(procedure: Option<&ProcedureDefinition>) -> bool {
-    procedure.is_some_and(|p| p.stages.iter().any(|s| s.act.is_some()))
+    procedure.is_some_and(|p| p.names_acts())
 }
 
 /// The names of the outputs the hooks of `stage` give, in the law in force

@@ -915,7 +915,15 @@ impl Cell {
             .transpose()?;
         let reader = self.reader(self.grams().to_vec(), None);
         let others = known_on(sphere, on);
-        let call = Answerers::new(&reader, &others).call(BTreeMap::new());
+        // Every answer the hooks on the act take is cited with it (P20), as
+        // for a decision.
+        let cited = RefCell::new(Vec::new());
+        let own = Citing::new(&reader, &cited);
+        let others: Vec<Box<dyn OpenTermAnswerer + '_>> = others
+            .iter()
+            .map(|other| Box::new(Citing::new(other.as_ref(), &cited)) as Box<dyn OpenTermAnswerer>)
+            .collect();
+        let call = Answerers::new(&own, &others).call(BTreeMap::new());
         let fact_act = regelrecht_engine::FactAct {
             fact: name,
             refers_to: referred
@@ -939,7 +947,7 @@ impl Cell {
             recording_actor: self.recording_actor.clone(),
             sequence: 0,
             recorded_at: None,
-            sources: Vec::new(),
+            sources: cited.take(),
             recorded_on: on,
             moment: None,
             fields,

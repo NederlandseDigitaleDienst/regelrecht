@@ -119,7 +119,7 @@ fn role_in(template: Option<&ProcedureDefinition>, kind: &str) -> Role {
     } else if template
         .stages
         .iter()
-        .any(|s| stage_act(template, s, Some(outcome)) == Some(kind))
+        .any(|s| stage_act(template, s) == Some(kind))
     {
         Role::Stage
     } else {

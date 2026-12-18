@@ -8064,6 +8064,9 @@ mod tests {
             afgifte.outputs["gehandicaptenparkeerkaart_mag_worden_afgegeven"],
             json!(true)
         );
+        // The issue cites the answer of the GGD it took, as a decision
+        // does (P20).
+        assert!(!afgifte.sources.is_empty(), "{:?}", afgifte.sources);
     }
 
     #[test]
