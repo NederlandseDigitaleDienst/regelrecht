@@ -4133,12 +4133,12 @@
       "properties": {
         "type": {
           "type": "string",
-          "description": "Since v0.10.0 a free string (RFC-062): the kind of this item, such as AANVRAAG or BESCHIKKING. A value that a loaded rulework declares under `act_kinds` is a kind the engine acts on; any other value is a label. What the item is to the engine follows from the template of its procedure: the outcome when its type is the kind the template applies to, the act of a stage when another stage of the template performs it, and otherwise an item on its own, such as a withdrawal with `effects`. An article lists at most one item of each kind (RFC-047)."
+          "description": "Since v0.10.0 a free string (RFC-062): the kind of this item, such as AANVRAAG or BESCHIKKING. A value that a loaded rulework declares under `act_kinds` is a kind the engine acts on; any other value is a label. What the item is to the engine follows from the template of its procedure: the outcome when its type is the kind the template applies to, the act of a stage when another stage of the template performs it, and otherwise an item on its own, such as a withdrawal with `effects`. An item is one by its type, its `variant` and its `procedure` (RFC-062): an article lists at most one item with the same three, so it may take two decisions of one kind under two labels or two variants."
         },
         "procedure": {
           "type": "string",
           "pattern": "^([a-z0-9_]+#)?[a-z0-9_]+$",
-          "description": "Since v0.10.0 (RFC-062): the procedure this item belongs to, a free label that only groups, unique within its rulework, such as `vergunning`. Items with the same label are one procedure, also in different articles, such as an application in one article and the decision on it in another. `<law>#<label>` joins a procedure of another rulework. Without it the item belongs to the procedure of its own article. A label no item in force resolves to an outcome is an error when the item is executed.",
+          "description": "Since v0.10.0 (RFC-062): the procedure this item belongs to, a free label that only groups, such as `vergunning`: one label is one procedure in its rulework. Items with the same label are one procedure, also in different articles, such as an application in one article and the decision on it in another. `<law>#<label>` joins a procedure of another rulework. Without it the item belongs to the procedure of its own article. A label no item in force resolves to an outcome is an error when the item is executed.",
           "examples": [
             "vergunning",
             "wet_vergunning#vergunning"

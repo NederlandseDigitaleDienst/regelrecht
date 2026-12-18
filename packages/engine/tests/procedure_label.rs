@@ -432,3 +432,31 @@ fn a_list_without_an_outcome_holds_one_item_on_its_own() {
         "{error}"
     );
 }
+
+/// An item is one by its type, its variant and its procedure (RFC-062):
+/// one article may take two beschikkingen under two labels, and refuses two
+/// with the same type, variant and label.
+#[test]
+fn an_item_is_one_by_its_type_variant_and_procedure() {
+    let two = law(
+        "wet_vergunning",
+        &[article(
+            "6",
+            "          - {type: BESCHIKKING, procedure: vergunning}\n          - {type: BESCHIKKING, procedure: ontheffing}",
+            "verleend",
+        )],
+    );
+    service(&[&templates(""), &two]);
+
+    let same = law(
+        "wet_vergunning",
+        &[article(
+            "6",
+            "          - {type: BESCHIKKING, procedure: vergunning, variant: TOEKENNING}\n          - {type: BESCHIKKING, procedure: vergunning, variant: TOEKENNING}",
+            "verleend",
+        )],
+    );
+    let mut service = LawExecutionService::new();
+    let e = service.load_law(&same).unwrap_err().to_string();
+    assert!(e.contains("same variant and procedure"), "{e}");
+}
