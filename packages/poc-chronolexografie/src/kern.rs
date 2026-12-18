@@ -4553,8 +4553,8 @@ fn record_as_decision(
 }
 
 /// The decisions `besluit` took in turn: per output its article declares of
-/// type `decision`, the decision it holds, with the day of `besluit`. One
-/// act is one record, so these are no records of their own (`Cell::decide`).
+/// type `decision`, the decision it holds, with the day of `besluit`. The
+/// cell records each also as a decision of its own (`Cell::decide`).
 pub(crate) fn in_de_plaats(
     service: &LawExecutionService,
     besluit: &Gram,
