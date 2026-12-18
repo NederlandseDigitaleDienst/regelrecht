@@ -41,6 +41,8 @@ Feature: Het besluit op de aanvraag om een gehandicaptenparkeerkaart
     Then output "gehandicaptenparkeerkaart_verstrekt" is true
     Then output "kaart_vermeldt_bestuurder" is true
     Then output "kaart_vermeldt_passagier" is false
+    When I perform the act "BESCHIKKING" of "gehandicaptenparkeerkaart_verstrekt" of "besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw"
+    Then output "gehandicaptenparkeerkaart_verstrekt" is true
     Then output "motivering_vereist" is true
     Then output "motivering_vereist" has reactive provenance
     Then output "termijn_weken" equals 6
@@ -64,6 +66,8 @@ Feature: Het besluit op de aanvraag om een gehandicaptenparkeerkaart
     Then output "gehandicaptenparkeerkaart_verstrekt" is false
     Then output "kaart_vermeldt_passagier" is false
     Then output "kaart_vermeldt_bestuurder" is false
+    When I perform the act "BESCHIKKING" of "gehandicaptenparkeerkaart_verstrekt" of "besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw"
+    Then output "gehandicaptenparkeerkaart_verstrekt" is false
     Then output "motivering_vereist" is true
 
   Scenario: Een passagier die niet afhankelijk is van de hulp van de bestuurder krijgt geen kaart

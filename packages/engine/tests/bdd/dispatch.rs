@@ -121,6 +121,14 @@ impl RegelrechtWorld {
                 self.run_evaluation(&law, &outputs);
             }
 
+            // ----- procedure: one act -----
+            "perform_act" => {
+                let act = args[0].as_str().to_string();
+                let output = args[1].as_str().to_string();
+                let law = args[2].as_str().to_string();
+                self.run_act(&law, &output, &act);
+            }
+
             // ----- core: asserts -----
             "assert_succeeds" => assert!(
                 self.error.is_none(),
@@ -280,6 +288,42 @@ impl RegelrechtWorld {
         self.requested_outputs = outputs.to_vec();
         let output_refs: Vec<&str> = outputs.iter().map(|s| s.as_str()).collect();
         self.execute_law_multi(law, &output_refs);
+    }
+
+    /// Run the article of `law` that gives `output` at the stage of its
+    /// procedure that performs an act of kind `act` (RFC-062), with the
+    /// parameters and findings of the scenario.
+    pub(crate) fn run_act(&mut self, law: &str, output: &str, act: &str) {
+        self.requested_outputs = Vec::new();
+        let article = self
+            .service
+            .resolver()
+            .get_article_by_output(
+                law,
+                output,
+                chrono::NaiveDate::parse_from_str(&self.calculation_date, "%Y-%m-%d").ok(),
+            )
+            .map(|article| article.number.clone())
+            .unwrap_or_else(|| panic!("no article of '{law}' gives '{output}'"));
+        let outcome = self.service.execute_act_in(
+            law,
+            &article,
+            act,
+            None,
+            self.parameters.clone(),
+            regelrecht_engine::Call::with_findings(self.findings.clone()),
+            &self.calculation_date,
+        );
+        match outcome {
+            Ok(result) => {
+                self.result = Some(result);
+                self.error = None;
+            }
+            Err(e) => {
+                self.result = None;
+                self.error = Some(e);
+            }
+        }
     }
 
     /// Read a named output from the last result, panicking with a clear message
