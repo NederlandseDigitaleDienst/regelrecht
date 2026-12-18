@@ -772,7 +772,10 @@ impl LawExecutionService {
                     own_id,
                     since_v0_8_20: since((0, 8, 20)),
                 },
-                Some(&|basis: &str, kind: &str| self.performs_act(basis, kind, day)),
+                Some(&|basis: &str, kind: &str| {
+                    self.performs_act(basis, kind, day)
+                        .map_err(|e| e.to_string())
+                }),
             )
             .map_err(|why| {
                 EngineError::InvalidOperation(format!(
@@ -1208,14 +1211,10 @@ impl LawExecutionService {
         } else {
             // The item of the record's kind has the effects. An act the
             // article performs at a stage of its procedure without producing
-            // it, such as the announcement of its decision, is a declared
-            // kind of act (`act_kinds`) and has none (RFC-062).
+            // it, such as the announcement of its decision, has none
+            // (RFC-062).
             let Some(item) = item_of_kind(article, &record.kind) else {
-                if self
-                    .resolver()
-                    .kind_owner(&record.kind, Some(record.recorded_on))?
-                    .is_some()
-                {
+                if self.performs_act(&record.basis, &record.kind, record.recorded_on)? {
                     return Ok(Vec::new());
                 }
                 return Err(EngineError::InvalidOperation(format!(
@@ -1520,6 +1519,10 @@ impl std::fmt::Display for Versions {
     }
 }
 
+/// Whether the article `basis` performs an act of kind `kind` at a stage of
+/// its procedure ([`LawExecutionService::performs_act`]).
+pub(crate) type Performs<'a> = dyn Fn(&str, &str) -> std::result::Result<bool, String> + 'a;
+
 /// Refuse a step that does not fit the laws it names, as `law_of` gives
 /// them in `versions`. The step must say which records of its article it is
 /// about: an article with more than one kind of record needs the kind
@@ -1538,10 +1541,6 @@ impl std::fmt::Display for Versions {
 /// record, `$record` reads only the fields of the kind of record the step is
 /// about, and every required parameter the output reads must be passed.
 /// Before v0.8.16 `$record` reads any parameter or output of the article.
-/// Whether the article `basis` performs an act of kind `kind` at a stage of
-/// its procedure ([`LawExecutionService::performs_act`]).
-pub(crate) type Performs<'a> = dyn Fn(&str, &str) -> bool + 'a;
-
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn check_step<'l>(
     projection: &Projection,
@@ -1588,7 +1587,10 @@ pub(crate) fn check_step<'l>(
         (Some(article), Some(kind))
             if fact.is_none() && !kinds_of(article).iter().any(|k| k == kind) =>
         {
-            performs.is_none_or(|performs| performs(basis, kind))
+            match performs {
+                Some(performs) => performs(basis, kind)?,
+                None => true,
+            }
         }
         _ => false,
     };
@@ -4544,13 +4546,19 @@ articles:
             )
         };
         assert_eq!(check(None), Ok(()));
-        let announces = |basis: &str, kind: &str| basis == "wet#1" && kind == "BEKENDMAKING";
+        let announces = |basis: &str, kind: &str| Ok(basis == "wet#1" && kind == "BEKENDMAKING");
         assert_eq!(check(Some(&announces)), Ok(()));
-        let err = check(Some(&|_: &str, _: &str| false)).unwrap_err();
+        let err = check(Some(&|_: &str, _: &str| Ok(false))).unwrap_err();
         assert!(
             err.contains("the article gives no BEKENDMAKING, only AANVRAAG and BESCHIKKING"),
             "{err}"
         );
+        // A kind that does not resolve is that error, not "not performed".
+        let err = check(Some(&|_: &str, _: &str| {
+            Err("two regelwerken declare it".into())
+        }))
+        .unwrap_err();
+        assert_eq!(err, "two regelwerken declare it");
     }
 
     /// Up to v0.8.16 a field named `refers_to` keeps its own value in a

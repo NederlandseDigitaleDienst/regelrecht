@@ -432,7 +432,10 @@ export const isBesluit = (g) => !!g.refers_to && isBesluitSoort(g);
  * Whether a chronolexogram is a decision by its kind: no submission, no
  * executogram, no other fact, such as the issue of a card (an act of a kind
  * a required fact names), and no act of a later stage of a decision's
- * procedure, such as its announcement (RFC-062).
+ * procedure, such as its announcement (RFC-062). The kinds of those acts
+ * are the ones the Awb templates of the poc's cases name; the kern derives
+ * the same from the law (`stand::rol`, `Rol::Handeling`), which RegelHet
+ * reads. A case with another act kind needs it here as well.
  */
 export const isBesluitSoort = (g) =>
   !g.fact && !['AANVRAAG', 'BEZWAAR', 'EXECUTOGRAM', 'BEKENDMAKING', 'TOEZENDING'].includes(g.kind);

@@ -498,12 +498,14 @@ impl Cell {
         Ok((filled, from_referred))
     }
 
-    /// The last announcement of the decision `id` in this chronicle
-    /// ([`Cell::announce`]): a record of a kind other than the decision's
-    /// that refers to it and that the decision's article recorded.
+    /// The announcement of the decision `id` in this chronicle
+    /// ([`Cell::announce`], which records one per decision): a record of a
+    /// kind other than the decision's that refers to it and that the
+    /// decision's article recorded, the act of a later stage of its
+    /// procedure.
     fn announcement_of(&self, id: &str) -> Option<&Gram> {
         let decision = self.grams().iter().find(|g| g.id == id)?;
-        self.grams().iter().rev().find(|g| {
+        self.grams().iter().find(|g| {
             !g.is_fact()
                 && g.refers_to.as_deref() == Some(id)
                 && g.basis == decision.basis
@@ -1400,14 +1402,21 @@ impl Cell {
     /// period (Awb 6:8). The date of the act, such as `bekendmaking_datum`,
     /// is `on` unless `supplied` gives an earlier one. Whether the decision
     /// counts before its announcement is for the reduction that reads the
-    /// chronicle, not for the cell.
+    /// chronicle, not for the cell. `supplied` holds the announcement's own
+    /// inputs only: a finding a hook on the announcement asks of the deciding
+    /// authority (`decided_per_case_by`) has no way in yet, and no Awb hook on
+    /// BEKENDMAKING asks one.
     ///
     /// # Errors
     ///
-    /// Refused when `decision` is no decision of this chronicle, when its
-    /// procedure has no stage after the decision that performs an act (a
-    /// procedure whose stages name no act records the announcement with
-    /// the decision), and as [`Cell::decide`] refuses what is supplied.
+    /// Refused when `decision` is no decision of this chronicle, when it is
+    /// announced already, when a decision on an objection took it in turn
+    /// (it is announced with that decision, Awb 7:12), when its procedure
+    /// has no stage after the decision that performs an act (a procedure
+    /// whose stages name no act records the announcement with the
+    /// decision), and where `supplied` does not fit the announcement
+    /// ([`decision::DecisionShape::refuse_announcement_supplied`]), such as
+    /// a date of the act before the decision.
     pub fn announce(
         &mut self,
         service: &LawExecutionService,
@@ -1595,6 +1604,21 @@ impl Cell {
                 shape.basis()
             )));
         }
+        // A decision taken in turn is made known with the decision that
+        // took it (Awb 7:12), when that one is announced.
+        if let Some(taker) = self.taking(&gram) {
+            return Err(refused(format!(
+                "the decision '{decision}' was taken in turn by '{}' and is announced with it",
+                taker.id
+            )));
+        }
+        if let Some(earlier) = self.announcement_of(decision) {
+            return Err(refused(format!(
+                "the decision '{decision}' is announced already, by '{}' on {}; a second \
+                 announcement would move what counts from the day of announcement",
+                earlier.id, earlier.recorded_on
+            )));
+        }
         let announcement = shape.announcement.clone().ok_or_else(|| {
             refused(format!(
                 "the procedure of {} has no stage after the decision that performs an act; \
@@ -1602,13 +1626,7 @@ impl Cell {
                 shape.basis()
             ))
         })?;
-        if let Some(name) = supplied.keys().find(|n| announcement.input(n).is_none()) {
-            return Err(refused(format!(
-                "'{name}' is no parameter of the {} of the decision of {}",
-                announcement.kind,
-                shape.basis()
-            )));
-        }
+        shape.refuse_announcement_supplied(supplied, gram.recorded_on, on)?;
         Ok((gram, applied, shape, announcement))
     }
 
@@ -1640,11 +1658,11 @@ impl Cell {
             .collect();
         let supplied_dates = announced.supplied_dates.clone();
         let mut grams = vec![announced];
-        for taken in self.grams().iter().filter(|g| {
-            !g.is_fact()
-                && g.refers_to.as_deref() == Some(gram.id.as_str())
-                && g.basis != gram.basis
-        }) {
+        for taken in self
+            .grams()
+            .iter()
+            .filter(|g| self.taking(g).is_some_and(|t| t.id == gram.id))
+        {
             grams.push(Gram {
                 id: uuid::Uuid::now_v7().to_string(),
                 kind: announcement.kind.clone(),
@@ -2993,7 +3011,8 @@ impl SphereCell for Cell {
 /// decision whose output holds, by its id, a decision it took in turn,
 /// recorded as a chronolexogram of its own. Since then the decision holds
 /// the decision it took in turn as its value ([`Cell::decide`]), and an
-/// output holds no id of a chronolexogram. The cell does not convert such a
+/// output holds no id of a chronolexogram. The cell records that value as a
+/// record of its own as well, one that refers to the decision that took it. The cell does not convert such a
 /// chronicle; it says what it is, so whoever keeps it can start again.
 fn refuse_decision_recorded_in_turn(
     gram: &Gram,
@@ -3841,6 +3860,19 @@ fn act_date(
     let Some(value) = supplied.filter(|v| !v.is_null()) else {
         return Ok((serde_json::Value::String(on.to_string()), false));
     };
+    // Stored written out in full, so a date compares as text as well.
+    let day = act_day(name, what, value, on)?;
+    Ok((serde_json::Value::String(day.to_string()), true))
+}
+
+/// The day `value` names as the date `name` of an act of `what`, refused
+/// when it is no date or is after `on`, the day the act is recorded.
+pub(crate) fn act_day(
+    name: &str,
+    what: &str,
+    value: &serde_json::Value,
+    on: NaiveDate,
+) -> Result<NaiveDate> {
     let day = value
         .as_str()
         .and_then(|s| NaiveDate::parse_from_str(s, "%Y-%m-%d").ok())
@@ -3858,7 +3890,7 @@ fn act_date(
              of an act is never later than its recording"
         )));
     }
-    Ok((value.clone(), true))
+    Ok(day)
 }
 
 /// The dates of the act a recorder supplied for the fact `fact` (see
@@ -4002,24 +4034,14 @@ fn announcement_fields(
             }
             Source::Application => applied.and_then(|a| a.held(name)).cloned(),
             Source::Stage => gram.outputs.get(name).cloned(),
-            Source::Supplied => match supplied.get(name) {
-                Some(value) => Some(value.clone()),
-                None if input.field.nullable => Some(serde_json::Value::Null),
-                None => {
-                    return Err(geweigerd(
-                        Weigeringsoort::BevindingOntbreekt,
-                        name,
-                        &shape.basis(),
-                        format!(
-                            "the {} of the decision of {} asks '{name}' of the deciding \
-                                 authority ({})",
-                            announcement.kind,
-                            shape.basis(),
-                            input.field.first_declared_by()
-                        ),
-                    ));
-                }
-            },
+            // What the authority must give is there
+            // ([`DecisionShape::refuse_announcement_supplied`]).
+            Source::Supplied => Some(
+                supplied
+                    .get(name)
+                    .cloned()
+                    .unwrap_or(serde_json::Value::Null),
+            ),
         };
         if let Some(value) = value {
             fields.insert(name.clone(), value);
