@@ -177,6 +177,10 @@ struct Fired<'g> {
     /// The dates the record's stages require, which the cell fills with the
     /// day of the record.
     dates: Vec<String>,
+    /// The record a decision was taken on, such as the application: a fact
+    /// required on the decision reads a field the decision does not hold
+    /// from there, such as who applied and when.
+    taken_on: Option<&'g Gram>,
 }
 
 impl Cell {
@@ -674,7 +678,7 @@ impl Cell {
     /// neither kind, or one on which no hook that requires a fact `when`
     /// fired.
     fn fired_on<'g>(
-        &self,
+        &'g self,
         service: &LawExecutionService,
         sphere: &[&dyn SphereCell],
         gram: &'g Gram,
@@ -714,13 +718,14 @@ impl Cell {
             hooks,
             outputs,
             dates,
+            taken_on: None,
         }))
     }
 
     /// The hooks that require a fact `when` on `gram`, a decision of article
     /// `article` of `law_id`, with what the decision gives them.
     fn fired_on_decision<'g>(
-        &self,
+        &'g self,
         service: &LawExecutionService,
         gram: &'g Gram,
         law_id: &str,
@@ -757,11 +762,16 @@ impl Cell {
             .flat_map(|s| &s.requires)
             .map(|r| r.name.clone())
             .collect();
+        let taken_on = gram
+            .refers_to
+            .as_deref()
+            .and_then(|id| self.grams().iter().find(|g| g.id == id));
         Ok(Some(Fired {
             gram,
             hooks,
             outputs: gram.outputs.clone(),
             dates,
+            taken_on,
         }))
     }
 }
@@ -843,6 +853,7 @@ fn pending_fields(
             .outputs
             .get(&field.name)
             .or_else(|| gram.fields.get(&field.name))
+            .or_else(|| fired.taken_on.and_then(|t| t.fields.get(&field.name)))
             .cloned()
             .or_else(|| is_day.then(|| day.clone()));
         if let Some(value) = value {

@@ -82,6 +82,7 @@ pub use engine::{
     Unanswered,
 };
 pub use error::{EngineError, ExternalError, Result};
+pub use hook_act::{Concerning, FactAct};
 pub use load_check::{HookCouplingWarning, hook_coupling_warnings};
 pub use operations::{ValueResolver, evaluate_value, execute_operation};
 pub use projection::{
