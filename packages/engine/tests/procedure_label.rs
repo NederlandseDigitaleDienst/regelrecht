@@ -460,3 +460,59 @@ fn an_item_is_one_by_its_type_variant_and_procedure() {
     let e = service.load_law(&same).unwrap_err().to_string();
     assert!(e.contains("same variant and procedure"), "{e}");
 }
+
+/// A template belongs to the regelwerk that defines it: an item names it
+/// in full, `<$id>#<id>` (RFC-062).
+#[test]
+fn an_item_names_a_template_in_full() {
+    let decision = law(
+        "wet_vergunning",
+        &[article(
+            "6",
+            "          - {type: BESCHIKKING, template: 'wet_procedures#ambtshalve'}",
+            "verleend",
+        )],
+    );
+    let service = service(&[&templates(""), &decision]);
+    let law = service
+        .resolver()
+        .get_law_for_date("wet_vergunning", None)
+        .unwrap();
+    let article = law.find_article_by_number("6").unwrap();
+    let template = service
+        .procedure_of("wet_vergunning", article, None)
+        .unwrap()
+        .unwrap();
+    assert_eq!(template.id, "ambtshalve");
+}
+
+/// A template with two stages that take a decision, each of its own
+/// variant (`stages[].variant`, RFC-062), loads; the engine refuses to run
+/// it, naming the stages.
+#[test]
+fn a_template_with_two_decisions_loads_and_is_not_executed() {
+    let two = templates("").replace(
+        "  - id: ambtshalve\n",
+        "  - id: voorschot\n    applies_to: {legal_character: BESCHIKKING}\n    stages:\n      - {name: VOORSCHOT, act: BESCHIKKING, variant: VOORSCHOT}\n      - {name: VASTSTELLING, act: BESCHIKKING, variant: VASTSTELLING}\n  - id: ambtshalve\n",
+    );
+    let decision = law(
+        "wet_vergunning",
+        &[article(
+            "6",
+            "          - {type: BESCHIKKING, template: voorschot}",
+            "verleend",
+        )],
+    );
+    let service = service(&[&two, &decision]);
+    let law = service
+        .resolver()
+        .get_law_for_date("wet_vergunning", None)
+        .unwrap();
+    let article = law.find_article_by_number("6").unwrap();
+    let e = service
+        .procedure_of("wet_vergunning", article, None)
+        .unwrap_err()
+        .to_string();
+    assert!(e.contains("VOORSCHOT, VASTSTELLING"), "{e}");
+    assert!(e.contains("one decision stage only"), "{e}");
+}

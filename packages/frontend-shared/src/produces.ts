@@ -27,11 +27,21 @@ export const SUBMISSION_KINDS: readonly string[] = ['AANVRAAG', 'BEZWAAR', 'BERO
  * several articles in one procedure.
  * Read from YAML, so nothing here is validated beyond what the helpers check.
  */
+/**
+ * A variant that follows from an output (schema v0.10.0, RFC-062): each
+ * value of `output`, written as text, maps to a variant.
+ */
+export interface VariantCases {
+  output: string;
+  cases: Record<string, string>;
+}
+
 export interface ProducedItem {
   type?: string;
   legal_character?: string;
   submission?: { kind?: string };
-  variant?: string;
+  /** A name, `$<output>`, or the cases of an output. */
+  variant?: string | VariantCases;
   decision_type?: string;
   procedure?: string;
   template?: string;
@@ -45,7 +55,11 @@ export type Produces = ProducedItem | ProducedItem[] | null | undefined;
 /** The decision in the object form's terms, as `decisionOf` returns it. */
 export interface Decision {
   legal_character: string;
-  /** The variant, as `variant` (schema v0.10.0) or `decision_type` says it. */
+  /**
+   * The variant, as `variant` (schema v0.10.0) or `decision_type` says it.
+   * A variant that follows from an output gives its variants joined with
+   * " / ", or nothing for `$<output>`, whose variants are not written down.
+   */
   variant: string | undefined;
   decision_type: string | undefined;
   /** The template, as `template` (schema v0.10.0) or `procedure_id` says it. */
@@ -104,7 +118,7 @@ export function decisionOf(produces: Produces): Decision | null {
   if (decision == null || legalCharacter == null) return null;
   return {
     legal_character: legalCharacter,
-    variant: decision.variant ?? decision.decision_type,
+    variant: variantName(decision.variant) ?? decision.decision_type,
     decision_type: decision.decision_type,
     template: decision.template ?? decision.procedure_id,
   };
@@ -145,4 +159,16 @@ export function withDecisionField(
   else target[field] = data;
   const kept = target.type == null ? list.filter((item) => item !== target) : list;
   return kept.length > 0 ? kept : undefined;
+}
+
+/**
+ * The variant of an item as text: its name; for one that follows from an
+ * output with cases, the variants those give, joined with " / "; and
+ * `undefined` for `$<output>` or none.
+ */
+export function variantName(variant: ProducedItem['variant']): string | undefined {
+  if (variant == null) return undefined;
+  if (typeof variant === 'string') return variant.startsWith('$') ? undefined : variant;
+  const names = [...new Set(Object.values(variant.cases ?? {}))];
+  return names.length > 0 ? names.join(' / ') : undefined;
 }

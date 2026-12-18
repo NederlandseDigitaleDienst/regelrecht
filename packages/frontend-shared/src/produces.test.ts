@@ -8,6 +8,7 @@ import {
   submissionKindOf,
   withDecisionField,
   type ProducedItem,
+  variantName,
 } from './produces';
 
 const object = { legal_character: 'BESCHIKKING', submission: { kind: 'AANVRAAG' } };
@@ -94,5 +95,25 @@ describe('produces', () => {
     expect(withDecisionField(application, 'decision_type', 'TOEKENNING')).toBe(application);
     expect(withDecisionField(application, 'legal_character', null)).toBe(application);
     expect(withDecisionField(application, 'legal_character', 'BESCHIKKING')).toEqual([list[0], { type: 'BESCHIKKING' }]);
+  });
+});
+
+describe('variantName', () => {
+  it('gives a named variant as written', () => {
+    expect(variantName('TOEKENNING')).toBe('TOEKENNING');
+  });
+  it('gives the variants an output maps to', () => {
+    expect(
+      variantName({ output: 'verleend', cases: { true: 'TOEKENNING', false: 'AFWIJZING' } }),
+    ).toBe('TOEKENNING / AFWIJZING');
+  });
+  it('gives nothing for a variant read from a string output', () => {
+    expect(variantName('$soort')).toBeUndefined();
+  });
+  it('lets decisionOf show the variants of an output', () => {
+    expect(
+      decisionOf([{ type: 'BESCHIKKING', variant: { output: 'v', cases: { true: 'TOEKENNING' } } }])
+        ?.variant,
+    ).toBe('TOEKENNING');
   });
 });

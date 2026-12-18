@@ -1039,10 +1039,7 @@ impl ActRecord {
         match DecisionKind::of(&performed.roles, performed.outputs) {
             Some(decision) if !submission => Self {
                 kind: decision.legal_character.to_string(),
-                variant: match decision.variant {
-                    crate::hook_act::VariantOf::Is(variant) => variant,
-                    crate::hook_act::VariantOf::NotYetKnown => None,
-                },
+                variant: decision.variant.known(),
                 decision: true,
             },
             _ => Self {
@@ -3251,7 +3248,10 @@ impl LawExecutionService {
                 .map_or(Concerns::Nothing, |legal_character| {
                     Concerns::Decision(DecisionKind {
                         legal_character,
-                        variant: crate::hook_act::VariantOf::of(outcome.item, None),
+                        variant: crate::hook_act::VariantOf::of(
+                            outcome.item,
+                            Some(&BTreeMap::new()),
+                        ),
                     })
                 }),
             Ok(None) => own(),
@@ -4094,6 +4094,24 @@ impl LawExecutionService {
         }
         let key = group_of(law, article, item);
         let template = self.resolver.group(&key, reference_date)?.template;
+        // A template may take more than one decision, such as an advance
+        // and a final decision (`stages[].variant`, RFC-062). The schema
+        // allows it; the engine does not execute it yet.
+        if let Some(template) = template
+            && template.decision_stages().count() > 1
+        {
+            return Err(EngineError::InvalidOperation(format!(
+                "{key} follows the template '{}', which takes {} decisions of kind {}                  (stages {}); the engine executes a template with one decision stage only",
+                template.id,
+                template.decision_stages().count(),
+                template.applies_to.legal_character,
+                template
+                    .decision_stages()
+                    .map(|s| s.name.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            )));
+        }
         if template.is_none()
             && let Some(kind) = item.kind()
             && let Err(ProcedureMiss::NotInForce {
@@ -4999,9 +5017,10 @@ impl LawExecutionService {
 
         // Only fire hooks if the article declares what it produces
         // After the actions ran, the parameters hold their outputs: the
-        // variant of the decision may follow from one.
+        // variant of the decision may follow from one. Before, they hold
+        // none, so a hook narrowed by such a variant does not fire.
         let scope = HookScope {
-            outputs: (hook_point == HookPoint::PostActions).then_some(parameters),
+            outputs: Some(parameters),
             ..scope
         };
         let Some((on, hooks)) = self.fireable_hooks(hook_point, article, law, scope, res_ctx)?

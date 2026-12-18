@@ -197,15 +197,17 @@ pub(crate) enum PerformedBy<'a> {
 pub(crate) enum VariantOf {
     /// The variant, or none.
     Is(Option<String>),
-    /// The variant follows from an output that is not computed yet, as
-    /// before the actions run: a hook narrowed by variant may fire.
+    /// The variant follows from an output and the question is which hooks
+    /// may take part in the run, before it ran: a hook narrowed by
+    /// `variant` may.
     NotYetKnown,
 }
 
 impl VariantOf {
     /// The variant of `item`: its name, or the name the value of its
-    /// output in `outputs` gives (`variant: $<output>` or `{output, cases}`,
-    /// RFC-062). Without `outputs` such a variant is not known yet.
+    /// output in `outputs` gives (`variant: $<output>` or `{output,
+    /// cases}`, RFC-062). An output not among `outputs`, as before the
+    /// actions ran, gives none; without `outputs` it is not known yet.
     pub(crate) fn of(
         item: regelrecht_law_model::Produced<'_>,
         outputs: Option<&BTreeMap<String, Value>>,
@@ -216,8 +218,7 @@ impl VariantOf {
         let Some(outputs) = outputs else {
             return VariantOf::NotYetKnown;
         };
-        let value = spec.output().and_then(|name| outputs.get(name));
-        VariantOf::Is(match value {
+        VariantOf::Is(match spec.output().and_then(|name| outputs.get(name)) {
             Some(Value::Bool(b)) => spec.of_value(if *b { "true" } else { "false" }),
             Some(Value::String(text)) => spec.of_value(text),
             _ => None,
@@ -229,6 +230,14 @@ impl VariantOf {
         match self {
             VariantOf::Is(is) => is.as_deref() == Some(variant),
             VariantOf::NotYetKnown => true,
+        }
+    }
+
+    /// The variant, when known.
+    pub(crate) fn known(self) -> Option<String> {
+        match self {
+            VariantOf::Is(is) => is,
+            VariantOf::NotYetKnown => None,
         }
     }
 }
