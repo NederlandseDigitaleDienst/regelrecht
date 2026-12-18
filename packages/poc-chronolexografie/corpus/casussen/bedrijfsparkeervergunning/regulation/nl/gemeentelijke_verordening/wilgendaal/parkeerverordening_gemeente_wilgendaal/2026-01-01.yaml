@@ -1,5 +1,5 @@
 ---
-$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.12/schema/v0.8.12/schema.json
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: parkeerverordening_gemeente_wilgendaal
 regulatory_layer: GEMEENTELIJKE_VERORDENING
 publication_date: '2025-12-01'
@@ -71,6 +71,15 @@ articles:
       competent_authority:
         name: college van burgemeester en wethouders
         type: CATEGORY
+      # De varianten van de beschikking hieronder (RFC-062). Eigen keuze: het
+      # artikel spreekt van verlenen; die variant heet TOEKENNING, zoals in de
+      # andere regelwerken die een beschikking op aanvraag toekennen. Een
+      # weigering (lid 2 en 5) is een AFWIJZING.
+      act_variants:
+        - kind: BESCHIKKING
+          variant: TOEKENNING
+        - kind: BESCHIKKING
+          variant: AFWIJZING
       # Eigen keuze: het college "verleent" (lid 1), waar artikel 3, eerste
       # lid, van het Delftse model zegt dat het college een vergunning "kan"
       # verlenen. Zo is er geen beleid nodig over hoe het college een
@@ -125,7 +134,6 @@ articles:
         # weigeren, een beschikking die de procedure van de Awb volgt.
         produces:
           - type: AANVRAAG
-            requests: parkeerverordening_gemeente_wilgendaal#2
             parameters:
               - kvk_nummer
               - kenteken
@@ -135,8 +143,12 @@ articles:
           # uitkomst. Een heroverweging op bezwaar (Awb 7:11) valt later, en
           # dus ook de laatste geldige dag. Omdat die dag afgeleid is, maakt
           # alleen dat verschil de heroverweging niet tot een ander besluit.
+          # Of het een toekenning of een afwijzing is, volgt uit of het
+          # college de vergunning verleent.
           - type: BESCHIKKING
-            decision_type: TOEKENNING
+            variant:
+              output: bedrijfsparkeervergunning_verleend
+              cases: {'true': TOEKENNING, 'false': AFWIJZING}
             outputs:
               - bedrijfsparkeervergunning_verleend
             derived:

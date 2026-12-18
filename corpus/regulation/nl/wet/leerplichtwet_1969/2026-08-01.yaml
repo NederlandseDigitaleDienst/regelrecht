@@ -1,5 +1,5 @@
 ---
-$schema: https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.8.1/schema/v0.8.1/schema.json
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: leerplichtwet_1969
 regulatory_layer: WET
 publication_date: '2022-04-04'
@@ -971,6 +971,15 @@ articles:
       competent_authority:
         name: het hoofd
         type: CATEGORY
+      # De varianten van de beschikking hieronder (RFC-062). Eigen keuze: het
+      # artikel spreekt van verlenen; die variant heet TOEKENNING, zoals in de
+      # andere regelwerken die een beschikking op aanvraag toekennen. Wie geen
+      # verlof krijgt, krijgt een AFWIJZING.
+      act_variants:
+        - kind: BESCHIKKING
+          variant: TOEKENNING
+        - kind: BESCHIKKING
+          variant: AFWIJZING
       # Wat het hoofd naast de aanvraag nodig heeft om te beslissen. Geen
       # parameters: die vormen de aanvraag (RFC-045).
       open_terms:
@@ -1047,13 +1056,16 @@ articles:
         # die de procedure van de Awb volgt, met de uitvoer die daarbij hoort.
         produces:
           - type: AANVRAAG
-            requests: leerplichtwet_1969#13a
             parameters:
               - bsn_jongere
               - eerste_verlofdag
               - laatste_verlofdag
+          # Of het een toekenning of een afwijzing is, volgt uit of het hoofd
+          # het verlof verleent.
           - type: BESCHIKKING
-            decision_type: TOEKENNING
+            variant:
+              output: verlof_verleend
+              cases: {'true': TOEKENNING, 'false': AFWIJZING}
             outputs:
               - verlofdagen
               - verlof_raakt_eerste_twee_lesweken

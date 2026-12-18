@@ -8397,10 +8397,19 @@ mod tests {
             json!(false)
         );
         assert!(beslist["nieuw_besluit"].is_null());
-        // The policy of the municipality sends the grant on paper. The law
-        // names an objection against the grant, with its last day, and
-        // nothing against the decision on that objection.
-        assert_eq!(verstrekt.outputs["wijze_van_toezending"], json!("papier"));
+        // The policy of the municipality sends the grant on paper: the
+        // sending is the announcement (Awb 3:41), so its record holds the
+        // way. The law names an objection against the grant, with its last
+        // day, and nothing against the decision on that objection.
+        let bekendmaking = cell
+            .grams()
+            .iter()
+            .find(|g| g.kind == "BEKENDMAKING" && g.refers_to.as_deref() == Some(&verstrekt.id))
+            .unwrap();
+        assert_eq!(
+            bekendmaking.outputs["wijze_van_toezending"],
+            json!("papier")
+        );
         let op_bezwaar = beslist["beslissing"]["id"].as_str().unwrap();
         let s = corpus.stand(cell.grams()).unwrap();
         let middelen = &s.rechtsmiddelen[&verstrekt.id];

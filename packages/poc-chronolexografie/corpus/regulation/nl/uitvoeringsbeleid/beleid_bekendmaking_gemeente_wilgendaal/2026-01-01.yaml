@@ -1,5 +1,5 @@
 ---
-$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.25/schema/v0.8.25/schema.json
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: beleid_bekendmaking_gemeente_wilgendaal
 regulatory_layer: UITVOERINGSBELEID
 name: Beleid bekendmaking besluiten gemeente Wilgendaal
@@ -57,8 +57,8 @@ articles:
       hooks:
         - hook_point: post_actions
           applies_to:
-            submission: AANVRAAG
-            established_by: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49
+            act: AANVRAAG
+            basis: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49
       execution:
         output:
           - name: ontvangst_bevestigen
@@ -86,16 +86,16 @@ articles:
       # alleen aan wie uitdrukkelijk kenbaar maakte zo bereikbaar te zijn
       # (artikel 2:8), en dat feit legt de aanvraag niet vast. Een template
       # van het bericht leest de weg uit `wijze_van_toezending` (`kanaal`).
+      # De toezending is de bekendmaking (3:41), dus de hooks vuren op de
+      # handeling BEKENDMAKING, en de uitkomst staat op haar record.
       hooks:
         - hook_point: post_actions
           applies_to:
-            legal_character: BESCHIKKING
-            stage: BESLUIT
+            act: BEKENDMAKING
             basis: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49
         - hook_point: post_actions
           applies_to:
-            legal_character: BESCHIKKING
-            stage: BESLUIT
+            act: BEKENDMAKING
             basis: algemene_wet_bestuursrecht#7:11
       execution:
         output:
