@@ -224,3 +224,21 @@ fn a_required_fact_with_a_kind_refuses_a_finding_no_hook_asks() {
         .unwrap_err();
     assert!(e.to_string().contains("asks [\"twee_jaar_geldig\"]"), "{e}");
 }
+
+/// The findings a hook on the act asks of the cell's authority, so the
+/// form that records the act can ask them; none without such a hook.
+#[test]
+fn the_findings_a_hook_on_the_act_asks_are_known_before_it_is_recorded() {
+    let names = |law: &str| -> Vec<String> {
+        let service = service(law);
+        let dir = cell_tempdir();
+        let cell = Cell::in_memory(ACTOR, dir.path()).unwrap();
+        cell.act_findings(&service, HANDED_OUT, None, day("2026-03-02"))
+            .unwrap()
+            .into_iter()
+            .map(|f| f.name)
+            .collect()
+    };
+    assert_eq!(names(&format!("{LAW}{PER_CASE}")), ["twee_jaar_geldig"]);
+    assert!(names(LAW).is_empty());
+}

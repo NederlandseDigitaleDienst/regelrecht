@@ -2407,7 +2407,10 @@ fn eigen_handelingen(
 
 /// The open work of the cell `cell` ([`crate::open_work::open_work`]), each
 /// as a form: the fields of the fact without what the fact takes from the
-/// record it is required for (`given`), which the form shows instead.
+/// record it is required for (`given`), which the form shows instead, and
+/// for an act of a kind the findings the hooks on it ask of the cell's
+/// authority (`bevindingen`, [`Cell::act_findings`]), such as the college's
+/// own judgment at the issue of a card.
 fn open_work_forms(
     service: &LawExecutionService,
     corpus: &Corpus,
@@ -2415,6 +2418,7 @@ fn open_work_forms(
     cell: &str,
     on: NaiveDate,
 ) -> Result<Vec<Value>> {
+    let (vastlegger, _) = cells.voor(cell)?;
     crate::open_work::open_work(service, cells, cell)?
         .into_iter()
         .map(|open| {
@@ -2428,6 +2432,12 @@ fn open_work_forms(
                         .is_none_or(|name| !open.given.contains_key(name))
                 });
             }
+            let bevindingen: Vec<Value> = vastlegger
+                .act_findings(service, &open.fact, Some(&open.record), on)?
+                .iter()
+                .map(veld)
+                .collect();
+            form["bevindingen"] = json!(bevindingen);
             form["record"] = json!(open.record);
             form["from"] = json!(open.from);
             form["given"] = Value::Object(open.given);

@@ -952,18 +952,7 @@ impl Cell {
         // The act concerns the record it refers to, such as the beschikking
         // an issue hands out (RFC-062): the hooks on it may narrow by that
         // decision's kind and variant.
-        let referred = refers_to
-            .as_deref()
-            .and_then(|id| self.grams().iter().find(|g| g.id == id))
-            .map(|g| {
-                let outputs = g
-                    .outputs
-                    .iter()
-                    .map(|(k, v)| Ok((k.clone(), stored::from_stored(v)?)))
-                    .collect::<Result<BTreeMap<String, Value>>>()?;
-                Ok::<_, crate::error::Error>((g.basis.clone(), outputs))
-            })
-            .transpose()?;
+        let referred = self.concerned(refers_to.as_deref())?;
         let reader = self.reader(self.grams().to_vec(), None);
         let others = known_on(sphere, on);
         // Every answer the hooks on the act take is cited with it (P20), as
@@ -1015,6 +1004,64 @@ impl Cell {
             supplied_dates,
         };
         Ok(self.chronicle.append(gram)?.clone())
+    }
+
+    /// The record `refers_to` names, as the act that refers to it concerns
+    /// it: the article it was taken under and what it gave.
+    fn concerned(
+        &self,
+        refers_to: Option<&str>,
+    ) -> Result<Option<(String, BTreeMap<String, Value>)>> {
+        refers_to
+            .and_then(|id| self.grams().iter().find(|g| g.id == id))
+            .map(|g| {
+                let outputs = g
+                    .outputs
+                    .iter()
+                    .map(|(k, v)| Ok((k.clone(), stored::from_stored(v)?)))
+                    .collect::<Result<BTreeMap<String, Value>>>()?;
+                Ok((g.basis.clone(), outputs))
+            })
+            .transpose()
+    }
+
+    /// The findings the hooks on the act a record of the fact `fact` would
+    /// be may ask of this cell's authority (`decided_per_case_by`), as
+    /// fields: what whoever records the act gives beside its fields, as for
+    /// a decision. `refers_to` is the record the act concerns. Empty for a
+    /// fact that is no act of a kind.
+    ///
+    /// # Errors
+    ///
+    /// When `fact` is no fact an article in force on `on` requires, or a
+    /// hook on its kind cannot be matched.
+    pub fn act_findings(
+        &self,
+        service: &LawExecutionService,
+        fact: &str,
+        refers_to: Option<&str>,
+        on: NaiveDate,
+    ) -> Result<Vec<Field>> {
+        if shape::fact_act(service, fact, on)?.is_none() {
+            return Ok(Vec::new());
+        }
+        let (basis, name) = shape::split_fact(fact)?;
+        let (law_id, article) = basis
+            .split_once('#')
+            .ok_or_else(|| refused(format!("'{fact}' names no article")))?;
+        let referred = self.concerned(refers_to)?;
+        let fact_act = regelrecht_engine::FactAct {
+            fact: name,
+            refers_to: referred
+                .as_ref()
+                .map(|(basis, outputs)| regelrecht_engine::Concerning { basis, outputs }),
+        };
+        Ok(service
+            .fact_act_terms(law_id, article, fact_act, &on.to_string())?
+            .iter()
+            .filter(|t| t.is_finding(&self.authority))
+            .map(finding_field)
+            .collect())
     }
 
     /// Append an executogram of `fact` with `fields`, already whole.
