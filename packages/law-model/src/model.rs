@@ -2026,6 +2026,25 @@ pub struct Stage {
     /// as `BESCHIKKING` or `BEKENDMAKING`. A stage without it performs no act.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub act: Option<String>,
+    /// The variant of the act this stage performs (schema v0.10.0,
+    /// RFC-062), such as `VOORSCHOT` beside a final decision: a template may
+    /// have more than one stage that takes a decision, each of its own
+    /// variant.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub variant: Option<String>,
+}
+
+impl ProcedureDefinition {
+    /// The stages that take a decision of the kind the template applies to
+    /// (schema v0.10.0, RFC-062): the decisions of the procedure. The kind
+    /// is compared by its short name (`<$id>#<kind>` and `<kind>` alike).
+    pub fn decision_stages(&self) -> impl Iterator<Item = &Stage> {
+        let short = |k: &str| k.rsplit_once('#').map_or(k, |(_, s)| s).to_string();
+        let character = short(&self.applies_to.legal_character);
+        self.stages
+            .iter()
+            .filter(move |s| s.act.as_deref().is_some_and(|a| short(a) == character))
+    }
 }
 
 /// Filter for which legal character a procedure applies to

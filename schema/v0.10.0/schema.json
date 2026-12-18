@@ -378,7 +378,7 @@
     },
     "procedure_templates": {
       "type": "array",
-      "description": "Since v0.10.0 (RFC-062): templates of procedures, each with its stages in order, which the procedure of an article follows (RFC-008). Below v0.10.0 this block is called `procedure`. A stage says which act it performs (`act`), and the engine assumes no stage names of its own. Which template a procedure follows is named by `template` on one of its items, or is the default for the kind of its outcome; what each item is to the procedure follows from that template: the item whose `type` is `applies_to.legal_character` is the outcome, an item whose `type` is the act of another stage fills that stage, and any other item stands on its own.",
+      "description": "Since v0.10.0 (RFC-062): templates of procedures, each with its stages in order, which the procedure of an article follows (RFC-008). Below v0.10.0 this block is called `procedure`. A stage says which act it performs (`act`), and the engine assumes no stage names of its own. A template belongs to the rulework that defines it, which may be any rulework, and is named by its `id`, or in full as `<$id>#<id>`. Which template a procedure follows is named by `template` on one of its items, or is the default for the kind of its decisions. The decisions of the procedure are the stages whose `act` is `applies_to.legal_character`; a template may have more than one, each with its own `variant`, such as an advance and a final decision. What each item is to the procedure follows from that template: an item whose `type` is `applies_to.legal_character` is a decision of the procedure, an item whose `type` is the act of another stage fills that stage, and any other item stands on its own. An item is one by its `type`, `variant` and `procedure`.",
       "items": {
         "type": "object",
         "required": [
@@ -389,7 +389,7 @@
         "properties": {
           "id": {
             "type": "string",
-            "description": "Unique identifier for this template (e.g., 'beschikking', 'bezwaar'), which an item names with `template`."
+            "description": "Identifier for this template, unique within its rulework (e.g., 'beschikking', 'bezwaar'), which an item names with `template`, by this id or in full as `<$id>#<id>`."
           },
           "default": {
             "type": "boolean",
@@ -427,6 +427,10 @@
                 "act": {
                   "type": "string",
                   "description": "Since v0.10.0 (RFC-062): the kind of act this stage performs, a kind a rulework declares under `act_kinds`, such as AANVRAAG, BESCHIKKING or BEKENDMAKING. In an execution the cell records the act here; in a simulation it is computed and not recorded. Every hook on this kind of act fires at this stage. A stage without it, such as a treatment period, performs no act: nothing is recorded there and no hook fires. A check over the corpus reports an undeclared kind (issue #2271). It names the kind by its short name or in full, `<$id>#<kind>` (see `act_kinds`)."
+                },
+                "variant": {
+                  "type": "string",
+                  "description": "Since v0.10.0 (RFC-062): the variant of the act this stage performs, a free string such as VOORSCHOT or VASTSTELLING. It sets apart the decisions of a template with more than one stage whose `act` is `applies_to.legal_character`; the item for such a stage has the same `variant`. A hook narrowed by `variant` fires at the stage of that variant."
                 },
                 "requires": {
                   "type": "array",
@@ -3302,7 +3306,7 @@
                       "description": "Legal character of the output. BESCHIKKING: a besluit not of general scope (Awb art. 1:3 lid 2). RECHTSPOSITIE: a legal position of a person that arises by operation of law, without a besluit and without an aanvraag (voting rights, majority, nationality). UITSPRAAK (since v0.8.10): the judgment of an administrative court on an appeal (Awb 8:70); no besluit, because a court is no bestuursorgaan (Awb 1:1 lid 2 onder c) (RFC-053). Since v0.10.0 a free string (RFC-062): a value that a loaded rulework declares under `act_kinds` is a kind the engine acts on, through hooks and procedures; any other value, such as TOETS, is a label the engine does not read."
                     },
                     "variant": {
-                      "description": "Since v0.10.0 (RFC-062), in place of `decision_type`: the variant of the kind, a free string, such as TOEKENNING. It may follow from an output of the article (RFC-062): `$<output>` names a string output that holds the variant, and `{output, cases}` maps each value of an output, written as text (`'true'`, `'false'`, or the string), to a variant, such as a grant or a refusal under one article. Such a variant is known once the article's actions ran; a hook narrowed by `variant` then fires only on a decision of that variant.",
+                      "description": "Since v0.10.0 (RFC-062), in place of `decision_type`: the variant of the kind, a free string, such as TOEKENNING. It may follow from an output of the article (RFC-062): `$<output>` names a string output that holds the variant, and `{output, cases}` maps each value of an output, written as text (`'true'`, `'false'`, or the string), to a variant, such as a grant or a refusal under one article. Such a variant is known once the article's actions ran: a hook narrowed by `variant` then fires only on a decision of that variant, and does not fire before, such as on the application. An item whose variant follows from an output is one item, whatever the variant.",
                       "oneOf": [
                         {
                           "type": "string"
@@ -3781,11 +3785,11 @@
                   },
                   "legal_character": {
                     "type": "string",
-                    "description": "Since v0.10.0 an optional narrowing (RFC-062): only an act that concerns a decision of this kind, such as an application for a BESCHIKKING (Awb 4:2, afdeling 4.1.1). For a decision, that is the decision itself; for a submission, the outcome of its procedure, also when another article that shares its `procedure` label takes it; for an announcement, the decision announced, which is the decision of the article whose procedure performs the announcement. The kind of a decision is its `produces.legal_character` in the object form, or the `type` of its decision item in the list form."
+                    "description": "Since v0.10.0 an optional narrowing (RFC-062): only an act that concerns a decision of this kind, such as an application for a BESCHIKKING (Awb 4:2, afdeling 4.1.1). For a decision, that is the decision itself; for a submission, the decision of its procedure, also when another article that shares its `procedure` label takes it; for an announcement, the decision announced, which is the decision of the article whose procedure performs the announcement. The kind of a decision is its `produces.legal_character` in the object form, or the `type` of its decision item in the list form."
                   },
                   "variant": {
                     "type": "string",
-                    "description": "Since v0.10.0 an optional narrowing (RFC-062), in place of `decision_type`: only an act that concerns a decision of this variant, the same decision `legal_character` reads (for a submission, the outcome of its procedure). A check over the corpus reports a variant no rulework declares (issue #2271)."
+                    "description": "Since v0.10.0 an optional narrowing (RFC-062), in place of `decision_type`: only an act that concerns a decision of this variant, the same decision `legal_character` reads (for a submission, the decision of its procedure). A check over the corpus reports a variant no rulework declares (issue #2271)."
                   }
                 },
                 "additionalProperties": false,
@@ -4158,12 +4162,12 @@
       "properties": {
         "type": {
           "type": "string",
-          "description": "Since v0.10.0 a free string (RFC-062): the kind of this item, such as AANVRAAG or BESCHIKKING. A value that a loaded rulework declares under `act_kinds` is a kind the engine acts on; any other value is a label. What the item is to the engine follows from the template of its procedure: the outcome when its type is the kind the template applies to, the act of a stage when another stage of the template performs it, and otherwise an item on its own, such as a withdrawal with `effects`. An item is one by its type, its `variant` and its `procedure` (RFC-062): an article lists at most one item with the same three, so it may take two decisions of one kind under two labels or two variants."
+          "description": "Since v0.10.0 a free string (RFC-062): the kind of this item, such as AANVRAAG or BESCHIKKING. A value that a loaded rulework declares under `act_kinds` is a kind the engine acts on; any other value is a label. What the item is to the engine follows from the template of its procedure: one of the decisions of the procedure when its type is the kind the template applies to, the act of a stage when another stage of the template performs it, and otherwise an item on its own, such as a withdrawal with `effects`. An item is one by its type, its `variant` and its `procedure` (RFC-062): an article lists at most one item with the same three, so it may take two decisions of one kind under two labels or two variants."
         },
         "procedure": {
           "type": "string",
           "pattern": "^([a-z0-9_]+#)?[a-z0-9_]+$",
-          "description": "Since v0.10.0 (RFC-062): the procedure this item belongs to, a free label that only groups, such as `vergunning`: one label is one procedure in its rulework. Items with the same label are one procedure, also in different articles, such as an application in one article and the decision on it in another. `<law>#<label>` joins a procedure of another rulework. Without it the item belongs to the procedure of its own article. A label no item in force resolves to an outcome is an error when the item is executed.",
+          "description": "Since v0.10.0 (RFC-062): the procedure this item belongs to, a free label that only groups, such as `vergunning`: one label is one procedure in its rulework. Items with the same label are one procedure, also in different articles, such as an application in one article and the decision on it in another. `<law>#<label>` joins a procedure of another rulework. Without it the item belongs to the procedure of its own article. A label under which no item in force is a decision of the procedure is an error when the item is executed.",
           "examples": [
             "vergunning",
             "wet_vergunning#vergunning"
@@ -4171,10 +4175,11 @@
         },
         "template": {
           "type": "string",
-          "description": "Since v0.10.0 (RFC-062), in place of `procedure_id`: the template (`procedure_templates[].id`) whose stages the procedure of this item follows, such as `bezwaar`. Any one item of a procedure may name it; two items of one procedure that name different templates are an error when executed. Without it the procedure follows the default template for the kind of its outcome.",
+          "description": "Since v0.10.0 (RFC-062), in place of `procedure_id`: the template (`procedure_templates[].id`) whose stages the procedure of this item follows, such as `bezwaar`, or in full `<$id>#<id>` for the template of that rulework. Any one item of a procedure may name it; two items of one procedure that name different templates are an error when executed. Without it the procedure follows the default template for the kind of its decisions.",
           "examples": [
             "bezwaar",
-            "ambtshalve"
+            "ambtshalve",
+            "algemene_wet_bestuursrecht#bezwaar"
           ]
         },
         "parameters": {
@@ -4228,7 +4233,7 @@
           "description": "Since v0.8.14: the earlier records this item revokes, such as the decision on an objection that revokes the contested decision (Awb 7:11 lid 2), or a new decision in the place of the contested one, which revokes it and counts itself. Since v0.10.0 any item may carry effects, not only a decision, such as a withdrawal of an application, which revokes the application (RFC-062). Each effect names a parameter of this article that names the other record: a string that holds its id, or a decision, which counts by its id, and with `when` a boolean the item holds that must be true for the effect to hold: an output of the item, or a parameter it lists that is not nullable. From the effects a runtime that records acts and facts derives which records count: a record counts unless a later record that itself counts revokes it. A revoked record has no consequences and revokes nothing, so a record it alone revoked counts again; a new item that should keep a revocation in force declares that effect itself. A revocation takes a record out of the whole history (ex tunc). A change from a later day on (ex nunc), such as a suspension or a withdrawal with effect from a date, is no effect: it is a step of the reduction with a date property, and whether the record counts never depends on the day asked about. From v0.8.17 an item revokes only a record it is about: its `refers_to` names that record, or names a record that refers to it in turn, as a decision on an objection refers to the objection and the objection to the decision it contests. A decision taken on no submission, such as a withdrawal ex officio, refers to the decision it affects. The cell and the engine refuse an item that revokes a record it is not about; they count no fixed number of steps, so a decision on an objection (Awb 7:11) and one the court puts in place (Awb 8:72) follow the same rule. `refers_to` names, on every record, the record this record is about. A fact the article requires may have effects as well (`requires[].effects`, since v0.8.15). The engine carries the effects out when it plays a chronicle through a reduction with a `projection`; the loader checks that every named parameter is a parameter of the article (from v0.8.15 a string or decision parameter that is not nullable), and that every `when` names a boolean the item holds: one of its outputs, or a parameter it lists that is not nullable."
         },
         "variant": {
-          "description": "Since v0.10.0 (RFC-062), in place of `decision_type`: the variant of the kind, a free string, such as TOEKENNING or AANSLAG. Not checked against declared variants. It may follow from an output of the article (RFC-062): `$<output>` names a string output that holds the variant, and `{output, cases}` maps each value of an output, written as text (`'true'`, `'false'`, or the string), to a variant, such as a grant or a refusal under one article. Such a variant is known once the article's actions ran; a hook narrowed by `variant` then fires only on a decision of that variant.",
+          "description": "Since v0.10.0 (RFC-062), in place of `decision_type`: the variant of the kind, a free string, such as TOEKENNING or AANSLAG. Not checked against declared variants. It may follow from an output of the article (RFC-062): `$<output>` names a string output that holds the variant, and `{output, cases}` maps each value of an output, written as text (`'true'`, `'false'`, or the string), to a variant, such as a grant or a refusal under one article. Such a variant is known once the article's actions ran: a hook narrowed by `variant` then fires only on a decision of that variant, and does not fire before, such as on the application. An item whose variant follows from an output is one item, whatever the variant.",
           "oneOf": [
             {
               "type": "string"

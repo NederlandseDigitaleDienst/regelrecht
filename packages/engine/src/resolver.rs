@@ -1815,7 +1815,7 @@ impl RuleResolver {
         let mut found: Vec<String> = self
             .procedure_index
             .keys()
-            .filter(|(_, template)| template == id)
+            .filter(|(_, template)| template == short_kind(id))
             .map(|(character, _)| character.clone())
             .collect();
         found.sort();
@@ -2022,6 +2022,12 @@ impl RuleResolver {
         procedure_id: Option<&str>,
         reference_date: Option<NaiveDate>,
     ) -> std::result::Result<&ProcedureDefinition, ProcedureMiss> {
+        // A template belongs to the regelwerk that defines it: `<$id>#<id>`
+        // names it in full (RFC-062).
+        let owner = procedure_id
+            .and_then(|id| id.rsplit_once('#'))
+            .map(|(law, _)| law);
+        let procedure_id = procedure_id.map(short_kind);
         let declarers = match procedure_id {
             Some(id) => self
                 .procedure_index
@@ -2039,7 +2045,12 @@ impl RuleResolver {
         let mut answered = false;
         // The law loaded last speaks first, as it did when the index kept
         // one definition per key.
-        for law_id in declarers.into_iter().flatten().rev() {
+        for law_id in declarers
+            .into_iter()
+            .flatten()
+            .rev()
+            .filter(|l| owner.is_none_or(|o| o == l.as_str()))
+        {
             match self.get_law_for_date_reported(law_id, reference_date) {
                 Ok(law) => {
                     if let Some(def) = law.templates().find(asked_for) {
