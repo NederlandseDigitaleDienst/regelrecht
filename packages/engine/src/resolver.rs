@@ -1958,6 +1958,11 @@ impl RuleResolver {
     /// `reference_date` that declare the kind give them, such as
     /// `bekendmaking_datum` for BEKENDMAKING. Empty for a kind no loaded law
     /// in force declares.
+    ///
+    /// # Errors
+    ///
+    /// When the short name `kind` is declared by two regelwerken in force,
+    /// so it does not say which kind is meant.
     pub fn act_date_fields(
         &self,
         kind: &str,
