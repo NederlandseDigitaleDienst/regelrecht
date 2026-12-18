@@ -43,9 +43,7 @@ use crate::engine::{
     Unanswered,
 };
 use crate::error::{EngineError, Result};
-use crate::hook_act::{
-    ActPerformed, Concerns, DecisionKind, FactAct, PerformedBy, Run, RunAt, stage_act,
-};
+use crate::hook_act::{ActPerformed, DecisionKind, FactAct, PerformedBy, Run, RunAt, stage_act};
 use crate::operations::ValueResolver;
 use crate::priority;
 use crate::procedure_group::{Member, group_of};
@@ -3580,34 +3578,36 @@ impl LawExecutionService {
         let (law, article) = self.article_in_force(law_id, article_number, calculation_date)?;
         let ref_date = Some(parse_calculation_date(calculation_date)?);
         let kind = kind_of_fact(article, law_id, fact)?;
-        let performed = ActPerformed {
-            act: &kind,
-            by: PerformedBy::Fact,
-            law_id: &law.id,
-            article,
-            concerns: concerning.map_or(Concerns::Nothing, |c| self.concerned_record(c, ref_date)),
-            roles: self.resolver.article_roles(law, article, ref_date)?,
-            precedes_outcome: true,
-            outputs: None,
-        };
+        // The hooks a run of the act fires, as it finds them, without those
+        // not in force on the date ([`Self::taking_part`]); the article
+        // itself computes nothing.
+        let hooks = self.taking_part(law, article, ref_date, |hook_point| {
+            self.hooks_firing_on(
+                hook_point,
+                article,
+                law,
+                Run {
+                    at: RunAt::FactAct(&kind, concerning),
+                    staged: false,
+                    outputs: None,
+                },
+                ref_date,
+            )
+        })?;
         let mut terms: Vec<DecisionTerm> = Vec::new();
-        for hook_point in [HookPoint::PreActions, HookPoint::PostActions] {
-            for hook in
-                self.hooks_on_acts(hook_point, std::slice::from_ref(&performed), ref_date)?
-            {
-                let found = self.decision_terms(
-                    &hook.entry.law_id,
-                    &hook.entry.article_number,
-                    calculation_date,
-                    &HashMap::new(),
-                )?;
-                for term in found {
-                    if !terms
-                        .iter()
-                        .any(|t| t.id == term.id && t.declared_by() == term.declared_by())
-                    {
-                        terms.push(term);
-                    }
+        for hook in hooks.iter().filter(|h| h.hook_point.is_some()) {
+            let found = self.decision_terms(
+                &hook.law_id,
+                &hook.article_number,
+                calculation_date,
+                &HashMap::new(),
+            )?;
+            for term in found {
+                if !terms
+                    .iter()
+                    .any(|t| t.id == term.id && t.declared_by() == term.declared_by())
+                {
+                    terms.push(term);
                 }
             }
         }

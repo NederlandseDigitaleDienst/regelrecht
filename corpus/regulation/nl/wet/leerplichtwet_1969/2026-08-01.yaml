@@ -971,15 +971,14 @@ articles:
       competent_authority:
         name: het hoofd
         type: CATEGORY
-      # De varianten van de beschikking hieronder (RFC-062). Eigen keuze: het
+      # De variant van de beschikking hieronder (RFC-062). Eigen keuze: het
       # artikel spreekt van verlenen; die variant heet TOEKENNING, zoals in de
       # andere regelwerken die een beschikking op aanvraag toekennen. Wie geen
-      # verlof krijgt, krijgt een AFWIJZING.
+      # verlof krijgt, krijgt een AFWIJZING, die Awb 1:3, tweede lid,
+      # declareert.
       act_variants:
         - kind: BESCHIKKING
           variant: TOEKENNING
-        - kind: BESCHIKKING
-          variant: AFWIJZING
       # Wat het hoofd naast de aanvraag nodig heeft om te beslissen. Geen
       # parameters: die vormen de aanvraag (RFC-045).
       open_terms:

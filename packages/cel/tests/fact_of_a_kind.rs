@@ -242,3 +242,27 @@ fn the_findings_a_hook_on_the_act_asks_are_known_before_it_is_recorded() {
     assert_eq!(names(&format!("{LAW}{PER_CASE}")), ["twee_jaar_geldig"]);
     assert!(names(LAW).is_empty());
 }
+
+/// A hook on the act from a regelwerk with no version in force on the day
+/// does not fire, so it asks nothing, and the other forms are not lost.
+#[test]
+fn a_hook_on_the_act_not_yet_in_force_asks_no_finding() {
+    let later = format!(
+        r#"
+$schema: https://regelrecht.rijks.app/schema/v0.10.0/schema.json
+$id: beleid_pas_fictief
+regulatory_layer: UITVOERINGSBELEID
+publication_date: '2026-06-01'
+valid_from: '2027-01-01'
+articles:{PER_CASE}"#
+    );
+    let mut service = LawExecutionService::new();
+    service.load_law(LAW).unwrap();
+    service.load_law(&later).unwrap();
+    let dir = cell_tempdir();
+    let cell = Cell::in_memory(ACTOR, dir.path()).unwrap();
+    let asked = cell
+        .act_findings(&service, HANDED_OUT, None, day("2026-03-02"))
+        .unwrap();
+    assert!(asked.is_empty(), "{asked:?}");
+}
