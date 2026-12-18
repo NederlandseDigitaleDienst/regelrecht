@@ -92,7 +92,7 @@ articles:
             type: date
             nullable: true
             description: De dagtekening van de aanvraag.
-          - name: datum_afgifte
+          - name: dag_van_afgifte
             type: date
             description: De dag waarop de kaart zou worden afgegeven.
         input:
@@ -151,7 +151,7 @@ articles:
                               subject:
                                 operation: DATE_DIFF
                                 from: $onderzoek.datum_onderzoek
-                                to: $datum_afgifte
+                                to: $dag_van_afgifte
                                 in: days
                               value: 0
                         body: true
@@ -178,7 +178,7 @@ articles:
                               subject:
                                 operation: DATE_DIFF
                                 from: $advies.datum_onderzoek
-                                to: $datum_afgifte
+                                to: $dag_van_afgifte
                                 in: days
                               value: 0
                         body: true
