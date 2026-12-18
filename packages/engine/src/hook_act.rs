@@ -271,15 +271,18 @@ impl<'a> DecisionKind<'a> {
 }
 
 /// The decision an act concerns (RFC-062): for a decision the decision
-/// itself, for a submission the decision it requests, for an announcement
-/// the decision announced.
+/// itself, for a submission the decision of its procedure, for an
+/// announcement the decision announced, and for an act recorded as a fact
+/// the decision of the record it refers to.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Concerns<'a> {
     Decision(DecisionKind<'a>),
-    /// The act concerns no decision, such as a submission that requests none.
+    /// The act concerns no decision, such as a submission in a procedure
+    /// without one.
     Nothing,
-    /// The submission requests a decision that cannot be found on the date:
-    /// the error a hook narrowed to that decision reports.
+    /// The decision of the submission's procedure, or of the record a fact
+    /// refers to, cannot be found on the date: the error a hook narrowed to
+    /// that decision reports.
     Unresolved(String),
 }
 

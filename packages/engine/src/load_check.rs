@@ -1256,16 +1256,17 @@ pub(crate) fn from_version(law: &ArticleBasedLaw, version: (u32, u32, u32)) -> b
 }
 
 /// Refuse an article whose `produces` list (schema v0.8.1, RFC-045 §1) has two
-/// items of one type, gives an output to two items (as one of its
-/// `outputs`, or as data `derived` for the decision, RFC-045 §1), lists
-/// `derived` on an item that is no decision, names a
-/// parameter or output the article lacks, or has a submission that requests
-/// a decision this law does not take. One item per type makes article and
-/// type name an item, so nothing in the list needs a name of its own; a
-/// staged execution also picks the item by kind (the stage named after the
-/// submission, every other stage the decision). A submission that requests a
-/// decision of another law is checked when it is used, since that law may be
-/// loaded later.
+/// items that are one: below schema v0.10.0 two of one `type`, from v0.10.0
+/// two of one `type`, `variant` and `procedure` (RFC-062). Refuse too an
+/// item that gives an output another item gives (as one of its `outputs`,
+/// or as data `derived` for the decision), that names a parameter or output
+/// the article lacks, that uses a field v0.10.0 replaces, or that requests
+/// a decision of an article this law lacks. A request of another law's
+/// article is checked when it is used, since that law may be loaded later.
+///
+/// What an item is to its procedure follows from the template, which may be
+/// loaded later; here every item is read as on its own, and the checks that
+/// need the role run when the article runs (`check_roles`).
 ///
 /// An output that no item lists, beside a decision that lists its own,
 /// belongs to no item: it is an output of the article that another article
