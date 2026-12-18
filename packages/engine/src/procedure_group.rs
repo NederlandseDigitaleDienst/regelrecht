@@ -126,6 +126,24 @@ fn role_in(template: Option<&ProcedureDefinition>, kind: &str) -> Role {
     }
 }
 
+/// The role an item of kind `kind` of `law` plays in a procedure that
+/// follows `template`, or none. Below schema v0.10.0 an item the template
+/// gives no role, of a kind that was no submission, is the outcome, as it
+/// was read then.
+fn role_of(law: &ArticleBasedLaw, template: Option<&ProcedureDefinition>, kind: &str) -> Role {
+    if template.is_none() {
+        return role_without_template(law, kind);
+    }
+    match role_in(template, kind) {
+        Role::Alone
+            if !law.derives_roles() && !regelrecht_law_model::legacy_submission_kind(kind) =>
+        {
+            Role::Outcome
+        }
+        role => role,
+    }
+}
+
 /// An item of a procedure, with the article and law it is in.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Member<'a> {
@@ -149,10 +167,7 @@ impl<'a> Group<'a> {
         let Some(kind) = member.item.kind() else {
             return Role::Alone;
         };
-        match self.template {
-            Some(_) => role_in(self.template, kind),
-            None => role_without_template(member.law, kind),
-        }
+        role_of(member.law, self.template, kind)
     }
 
     /// The item that is the outcome of this procedure, the decision.
@@ -177,7 +192,7 @@ impl RuleResolver {
     /// a submission that names another article with `requests`. The
     /// procedure of an article finds its own items without the index.
     pub(crate) fn index_groups_of(
-        index: &mut HashMap<GroupKey, Vec<String>>,
+        index: &mut HashMap<GroupKey, Vec<(String, String)>>,
         law_id: &str,
         law: &ArticleBasedLaw,
     ) {
@@ -185,9 +200,10 @@ impl RuleResolver {
             for item in article.get_produced() {
                 let key = group_of(law, article, item);
                 if key != own_article(law, article) {
-                    let laws = index.entry(key).or_default();
-                    if !laws.iter().any(|l| l == law_id) {
-                        laws.push(law_id.to_string());
+                    let articles = index.entry(key).or_default();
+                    let entry = (law_id.to_string(), article.number.clone());
+                    if !articles.contains(&entry) {
+                        articles.push(entry);
                     }
                 }
             }
@@ -285,11 +301,13 @@ impl RuleResolver {
         {
             articles.push((law, own));
         }
-        let mut laws: Vec<&String> = self.group_index_entries(key).collect();
-        laws.sort();
-        for law_id in laws {
-            if let Some(law) = self.get_law_for_date(law_id, ref_date) {
-                articles.extend(law.articles.iter().map(|a| (law, a)));
+        let mut indexed: Vec<&(String, String)> = self.group_index_entries(key).collect();
+        indexed.sort();
+        for (law_id, number) in indexed {
+            if let Some(law) = self.get_law_for_date(law_id, ref_date)
+                && let Some(article) = law.find_article_by_number(number)
+            {
+                articles.push((law, article));
             }
         }
         let mut members: Vec<Member<'_>> = Vec::new();
@@ -437,21 +455,7 @@ impl RuleResolver {
         }
         let roles = ArticleRoles::new(article, |item: &ProducedItem| {
             let key = group_of(law, article, Produced::Item(item));
-            match templates.get(&key).copied().flatten() {
-                // Below schema v0.10.0 an item of a kind that was no
-                // submission, and that the template gives no role, was read
-                // as the decision, as it was written then.
-                Some(template) => match role_in(Some(template), &item.item_type) {
-                    Role::Alone
-                        if !law.derives_roles()
-                            && !regelrecht_law_model::legacy_submission_kind(&item.item_type) =>
-                    {
-                        Role::Outcome
-                    }
-                    role => role,
-                },
-                None => role_without_template(law, &item.item_type),
-            }
+            role_of(law, templates.get(&key).copied().flatten(), &item.item_type)
         });
         crate::load_check::check_roles(&law.id, &roles)?;
         Ok(roles)

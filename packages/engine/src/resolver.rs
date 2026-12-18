@@ -412,11 +412,12 @@ pub struct RuleResolver {
     /// Kind of act -> the laws of which a version declares it under
     /// `act_kinds` (schema v0.10.0, RFC-062).
     act_kind_index: HashMap<String, Vec<String>>,
-    /// Procedure -> the laws of which a version has an item that belongs to
-    /// it while it is not in the article's own procedure: a labelled item,
-    /// and below schema v0.10.0 a submission that names another article
-    /// with `requests` (RFC-062, `procedure_group`).
-    group_index: HashMap<crate::procedure_group::GroupKey, Vec<String>>,
+    /// Procedure -> the articles `(law, number)` of which a version has an
+    /// item that belongs to it while it is not in the article's own
+    /// procedure: a labelled item, and below schema v0.10.0 a submission
+    /// that names another article with `requests` (RFC-062,
+    /// `procedure_group`).
+    group_index: HashMap<crate::procedure_group::GroupKey, Vec<(String, String)>>,
 }
 
 impl Default for RuleResolver {
@@ -1788,18 +1789,19 @@ impl RuleResolver {
         self.act_kind_index.retain(|_, v| !v.is_empty());
 
         // Remove this law's items from the procedures they belong to
-        for laws in self.group_index.values_mut() {
-            laws.retain(|l| l != law_id);
+        for articles in self.group_index.values_mut() {
+            articles.retain(|(l, _)| l != law_id);
         }
         self.group_index.retain(|_, v| !v.is_empty());
     }
 
-    /// The laws of which a version has an item in the procedure `key` that
-    /// is not the procedure of its own article (`procedure_group`).
+    /// The articles `(law, number)` of which a version has an item in the
+    /// procedure `key` that is not the procedure of its own article
+    /// (`procedure_group`).
     pub(crate) fn group_index_entries(
         &self,
         key: &crate::procedure_group::GroupKey,
-    ) -> impl Iterator<Item = &String> {
+    ) -> impl Iterator<Item = &(String, String)> {
         self.group_index.get(key).into_iter().flatten()
     }
 
