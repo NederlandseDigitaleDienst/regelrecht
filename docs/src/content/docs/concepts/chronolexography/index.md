@@ -192,7 +192,7 @@ When the reduction loads, the loader checks each step against the laws it alread
 
 #### Which records count
 
-What one record does with another stays in the law as well. An article declares it in `produces[].effects`, and a fact on its `requires` entry: `revokes`, optionally only `when` a boolean of the same record is true: an output of a decision, a field of a fact. A decision on a well-founded objection revokes the contested decision this way. The receipt of a copy of a court ruling ([RFC-053](/rfcs/rfc-053)) revokes the decision it refers to when the ruling annuls it:
+What one record does with another stays in the law as well. An article declares it in `produces[].effects`, and a fact on its `requires` entry: `revokes`, optionally only `when` a boolean of the same record is true: an output of a decision, a non-nullable parameter of any other item, such as a withdrawal, or a field of a fact. That an item is no decision follows from the template of its procedure, so the engine refuses an output there when the article runs, not when it loads. A decision on a well-founded objection revokes the contested decision this way. The receipt of a copy of a court ruling ([RFC-053](/rfcs/rfc-053)) revokes the decision it refers to when the ruling annuls it:
 
 ```yaml
 # test_chronicle_effects, article 11 (fictional)

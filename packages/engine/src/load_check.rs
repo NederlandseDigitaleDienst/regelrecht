@@ -1522,6 +1522,26 @@ pub(crate) fn check_roles(law_id: &str, roles: &ArticleRoles<'_>) -> Result<()> 
             ),
         ))
     };
+    // On the outcome of a procedure an effect's `when` reads an output; on
+    // any other item a parameter the item lists (RFC-062, section 4). At
+    // load every item is read as on its own, so this waits for the roles.
+    for &item in &produced {
+        if roles.role(item).is_none_or(|r| r == Role::Outcome) {
+            continue;
+        }
+        let parameters = article.parameters_of(item);
+        if let Some(when) = item
+            .effects()
+            .iter()
+            .filter_map(|e| e.when.as_deref())
+            .find(|when| !parameters.contains(when))
+        {
+            return refuse(format!(
+                "makes an effect depend on '{when}', but its item is no outcome of a \
+                 procedure, so the condition must be a parameter the item lists"
+            ));
+        }
+    }
     for &item in &produced {
         let Some(kind) = roles.submission_kind(item) else {
             continue;

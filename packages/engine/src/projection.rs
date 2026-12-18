@@ -3094,6 +3094,37 @@ articles:
         );
     }
 
+    /// An item that is no outcome of a procedure, such as a withdrawal,
+    /// makes its effect depend on a parameter it lists, never on an output
+    /// (RFC-062, section 4). At load every item is read as on its own, so
+    /// this is refused when the article runs, on the roles the loaded
+    /// templates give.
+    #[test]
+    fn an_effect_on_an_item_that_is_no_outcome_depends_on_a_parameter() {
+        let source = WITHDRAWAL.replace(
+            "            parameters: [aanvraag, definitief]\n            effects: [{revokes: aanvraag, when: definitief}]\n        parameters: [{name: aanvraag, type: string}, {name: definitief, type: boolean}]",
+            "            parameters: [aanvraag]\n            effects: [{revokes: aanvraag, when: definitief}]\n        parameters: [{name: aanvraag, type: string}]\n        output: [{name: definitief, type: boolean}]\n        actions: [{output: definitief, value: true}]",
+        );
+        assert_ne!(source, WITHDRAWAL);
+        let mut service = LawExecutionService::new();
+        service
+            .load_law(&source)
+            .expect("the role of an item is no reason to refuse loading");
+        let err = service
+            .evaluate_law(
+                "wet_intrekking",
+                &["definitief"],
+                BTreeMap::from([("aanvraag".to_string(), Value::String("a".to_string()))]),
+                "2025-06-01",
+            )
+            .expect_err("an output read by an effect of a withdrawal")
+            .to_string();
+        assert!(
+            err.contains("its item is no outcome of a procedure"),
+            "{err}"
+        );
+    }
+
     #[test]
     fn a_long_chain_of_undoings_settles() {
         // A grant, then eight revocations, each revoking the one before:
