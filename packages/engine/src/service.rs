@@ -3629,6 +3629,11 @@ impl LawExecutionService {
     /// the procedure, such as a cell that runs the stages of a decision: it
     /// passes only names it read from the procedure
     /// ([`Self::procedure_of`]). Anyone else names the act.
+    ///
+    /// # Errors
+    ///
+    /// When the article follows no procedure or it has no such stage, a
+    /// value the stage requires is missing, or the execution fails.
     #[allow(clippy::too_many_arguments)]
     pub fn execute_stage_in<'a>(
         &self,
