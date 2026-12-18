@@ -587,8 +587,7 @@ impl LawExecutionService {
             // v0.10.0, is lifted as it was read: a stage named after a kind
             // of submission records that submission, also after the decision.
             None => acts.extend(named_stage_act(stage, own).map(|act| {
-                let submission =
-                    before || regelrecht_law_model::LEGACY_SUBMISSION_KINDS.contains(&act);
+                let submission = before || regelrecht_law_model::legacy_submission_kind(act);
                 (act, PerformedBy::NamedStage(stage), submission)
             })),
         }

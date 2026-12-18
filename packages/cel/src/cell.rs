@@ -399,6 +399,23 @@ impl Cell {
         }
         let (referred, mut filled, id) = match reference {
             None => return Ok((Filled::default(), decisions)),
+            // A record without a field of type `decision`, such as the
+            // withdrawal of an application, may refer to any record of the
+            // chronicle: the regelwerk says what the reference means
+            // (RFC-062).
+            Some(Reference::Local(id)) if decisions.is_empty() => {
+                if !self.grams().iter().any(|g| g.id == id) {
+                    return Err(refused(format!(
+                        "there is no chronolexogram '{id}' in the chronicle of '{}'",
+                        self.recording_actor
+                    )));
+                }
+                let filled = Filled {
+                    refers_to: Some(id.to_string()),
+                    ..Filled::default()
+                };
+                return Ok((filled, Vec::new()));
+            }
             Some(Reference::Local(id)) => {
                 let referred = self.decision_gram(service, id)?;
                 let mut filled = Filled {
@@ -1382,6 +1399,7 @@ impl Cell {
             .map(|a| {
                 decisions_on(self.grams(), &a.id)
                     .iter()
+                    .filter(|g| g.kind == shape.kind)
                     .map(|g| g.id.clone())
                     .collect()
             })
@@ -2477,7 +2495,12 @@ impl Cell {
                 shape.basis()
             )));
         }
-        let last = decisions_on(self.grams(), id).last().copied();
+        // Only a record of the decision's kind decides on the application;
+        // another record that refers to it, such as its withdrawal, does not
+        // (RFC-062).
+        let last = decisions_on(self.grams(), id)
+            .into_iter()
+            .rfind(|g| g.kind == shape.kind);
         match (last, after) {
             (None, None) => Ok(gram),
             (Some(decided), None) => Err(refused(format!(

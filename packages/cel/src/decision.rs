@@ -43,7 +43,7 @@ use regelrecht_engine::{
     Authority, DecisionTerm, LawExecutionService, ParameterType, ProcedureDefinition,
     ProcedureStage,
 };
-use regelrecht_law_model::{Article, LEGACY_SUBMISSION_KINDS};
+use regelrecht_law_model::{Article, legacy_submission_kind};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::collections::HashMap;
@@ -112,7 +112,7 @@ fn decision_stages(
     let mut names = vec![procedure.stages[at].name.clone()];
     for stage in &procedure.stages[at + 1..] {
         match stage.act.as_deref() {
-            Some(act) if legacy && LEGACY_SUBMISSION_KINDS.contains(&act) => break,
+            Some(act) if legacy && legacy_submission_kind(act) => break,
             Some(_) => names.push(stage.name.clone()),
             None => {}
         }

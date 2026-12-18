@@ -408,11 +408,11 @@ articles:
     );
 }
 
-/// On schema v0.10.0 an article whose list has no outcome, because no
-/// loaded template gives one, holds at most one item on its own: which item
-/// is the decision would otherwise depend on the order they are written in.
+/// On schema v0.10.0 an item that no loaded template gives a role stands on
+/// its own and is no decision (RFC-062): an article with two such items
+/// runs, takes no decision, and no hook on a decision fires.
 #[test]
-fn a_list_without_an_outcome_holds_one_item_on_its_own() {
+fn items_on_their_own_take_no_decision() {
     let two = law(
         "wet_vergunning",
         &[article(
@@ -421,16 +421,24 @@ fn a_list_without_an_outcome_holds_one_item_on_its_own() {
             "verleend",
         )],
     );
-    // No template is loaded: both items stand on their own.
     let service = service(&[&two]);
-    let error = service
+    let result = service
         .evaluate_law_output("wet_vergunning", "verleend", BTreeMap::new(), DAY)
-        .unwrap_err()
-        .to_string();
-    assert!(
-        error.contains("no loaded template makes one of them the outcome"),
-        "{error}"
-    );
+        .unwrap();
+    assert_eq!(result.outputs["verleend"], Value::Bool(true));
+    let law = service
+        .resolver()
+        .get_law_for_date("wet_vergunning", None)
+        .unwrap();
+    let roles = service
+        .article_roles(
+            "wet_vergunning",
+            law.find_article_by_number("1").unwrap(),
+            None,
+        )
+        .unwrap();
+    assert_eq!(roles.decision(), None);
+    assert_eq!(roles.alone().len(), 2);
 }
 
 /// An item is one by its type, its variant and its procedure (RFC-062):

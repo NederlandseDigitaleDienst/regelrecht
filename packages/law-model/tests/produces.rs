@@ -211,11 +211,11 @@ fn what_an_item_is_follows_from_the_role_it_is_given() {
     assert_eq!(staged.submission_kind(submission), Some("AANVRAAG"));
     assert_eq!(staged.decision_kind(), Some("BESCHIKKING"));
 
-    // Without a template every item stands on its own and none is a
-    // submission: the first is read as the decision.
+    // An item on its own is neither a submission nor the decision.
     let alone = ArticleRoles::new(article, |_| Role::Alone);
     assert_eq!(alone.submission(), None);
-    assert_eq!(alone.decision_kind(), Some("AANVRAAG"));
+    assert_eq!(alone.decision_kind(), None);
+    assert_eq!(alone.alone().len(), 2);
 }
 
 /// The object form says its roles itself: `legal_character` is the decision

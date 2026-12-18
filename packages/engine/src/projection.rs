@@ -2152,7 +2152,7 @@ fn field_type(article: &Article, kind: Option<&str>, name: &str) -> Option<Param
         if i.parameters.is_some() {
             Role::Stage
         } else {
-            Role::Alone
+            Role::Outcome
         }
     });
     let decision = roles.legal_character(item).is_some();
