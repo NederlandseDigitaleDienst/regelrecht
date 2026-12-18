@@ -1252,12 +1252,12 @@ impl Cell {
     /// Every output of type `decision` that is not null is a decision the
     /// deciding article takes in turn, such as the new decision a decision on
     /// an objection puts in the place of the revoked one (Awb 7:11, second
-    /// paragraph). One act is one record: the cell checks it
-    /// (`Cell::decided`) and keeps it as the value of that output, with what
-    /// its stages gave, and records no chronolexogram of its own for it. So
-    /// it falls with the decision that took it, such as when a court annuls
-    /// that decision (Awb 8:72). Returns the one decision recorded, in a
-    /// list.
+    /// paragraph). The cell checks it (`Cell::decided`), keeps it as the
+    /// value of that output, and records it after the decision as a decision
+    /// of its own that refers to the decision that took it, so its act fires
+    /// the hooks like any decision. It falls with the decision that took it,
+    /// such as when a court annuls that decision (Awb 8:72). Returns the
+    /// decisions recorded: the decision first, then each taken in turn.
     #[allow(clippy::too_many_arguments)]
     pub fn decide(
         &mut self,
@@ -2636,9 +2636,9 @@ impl Cell {
     /// The decision `value` that output `output` of the decision of
     /// `deciding` gave, taken by its own article on `on` on the submission
     /// `submission`, as the decision on that submission holds it. The cell
-    /// records no chronolexogram of its own for it: one act is one record,
-    /// so the new decision is part of the decision that took it and falls
-    /// with it (Awb 8:72, second paragraph).
+    /// records it as well, as a decision of its own that refers to the
+    /// decision that took it and falls with it (Awb 8:72, second paragraph;
+    /// [`Cell::taken_in_turn`]).
     ///
     /// The cell runs the stages of that article again with the value's
     /// `fields` and `findings`, and fills a date a stage requires with `on`,
