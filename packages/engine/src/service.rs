@@ -43,7 +43,9 @@ use crate::engine::{
     Unanswered,
 };
 use crate::error::{EngineError, Result};
-use crate::hook_act::{ActPerformed, DecisionKind, FactAct, PerformedBy, Run, RunAt, stage_act};
+use crate::hook_act::{
+    ActPerformed, Concerns, DecisionKind, FactAct, PerformedBy, Run, RunAt, stage_act,
+};
 use crate::operations::ValueResolver;
 use crate::priority;
 use crate::procedure_group::{Member, group_of};
@@ -3524,22 +3526,7 @@ impl LawExecutionService {
     ) -> Result<(String, ArticleResult)> {
         let (law, article) = self.article_in_force(law_id, article_number, calculation_date)?;
         let ref_date = Some(parse_calculation_date(calculation_date)?);
-        let kind = article
-            .get_requires()
-            .iter()
-            .find(|r| r.fact.as_deref() == Some(fact))
-            .ok_or_else(|| {
-                EngineError::InvalidOperation(format!(
-                    "{law_id}#{article_number} requires no fact '{fact}'"
-                ))
-            })?
-            .kind
-            .clone()
-            .ok_or_else(|| {
-                EngineError::InvalidOperation(format!(
-                    "the fact '{fact}' of {law_id}#{article_number} names no kind of act"
-                ))
-            })?;
+        let kind = kind_of_fact(article, law_id, fact)?;
         let missing: Vec<String> = self
             .resolver
             .act_date_fields(&kind, ref_date)?
@@ -3567,6 +3554,64 @@ impl LawExecutionService {
         res_ctx.check_findings_asked()?;
         res_ctx.report_into(&mut result);
         Ok((kind, result))
+    }
+
+    /// The open terms the hooks on the act a record of the fact `fact` of
+    /// article `article_number` of `law_id` would be may need, as
+    /// [`Self::decision_terms`] gives them per hook article, each once: what
+    /// whoever records the act may have to find for a case
+    /// (`decided_per_case_by`), as for a decision. `refers_to` is the record
+    /// the act concerns, which a hook may narrow on.
+    ///
+    /// # Errors
+    ///
+    /// When the article requires no such fact, the fact names no kind, or a
+    /// hook cannot be matched.
+    pub fn fact_act_terms(
+        &self,
+        law_id: &str,
+        article_number: &str,
+        FactAct {
+            fact,
+            refers_to: concerning,
+        }: FactAct<'_>,
+        calculation_date: &str,
+    ) -> Result<Vec<DecisionTerm>> {
+        let (law, article) = self.article_in_force(law_id, article_number, calculation_date)?;
+        let ref_date = Some(parse_calculation_date(calculation_date)?);
+        let kind = kind_of_fact(article, law_id, fact)?;
+        let performed = ActPerformed {
+            act: &kind,
+            by: PerformedBy::Fact,
+            law_id: &law.id,
+            article,
+            concerns: concerning.map_or(Concerns::Nothing, |c| self.concerned_record(c, ref_date)),
+            roles: self.resolver.article_roles(law, article, ref_date)?,
+            precedes_outcome: true,
+            outputs: None,
+        };
+        let mut terms: Vec<DecisionTerm> = Vec::new();
+        for hook_point in [HookPoint::PreActions, HookPoint::PostActions] {
+            for hook in
+                self.hooks_on_acts(hook_point, std::slice::from_ref(&performed), ref_date)?
+            {
+                let found = self.decision_terms(
+                    &hook.entry.law_id,
+                    &hook.entry.article_number,
+                    calculation_date,
+                    &HashMap::new(),
+                )?;
+                for term in found {
+                    if !terms
+                        .iter()
+                        .any(|t| t.id == term.id && t.declared_by() == term.declared_by())
+                    {
+                        terms.push(term);
+                    }
+                }
+            }
+        }
+        Ok(terms)
     }
 
     /// The fields of the kind of act `kind` that hold the date of the act
@@ -8311,6 +8356,29 @@ impl ServiceProvider for LawExecutionService {
             &mut res_ctx,
         )
     }
+}
+
+/// The kind of act the fact `fact` that `article` of `law_id` requires
+/// names (`requires[].kind`, schema v0.10.0).
+fn kind_of_fact(article: &Article, law_id: &str, fact: &str) -> Result<String> {
+    article
+        .get_requires()
+        .iter()
+        .find(|r| r.fact.as_deref() == Some(fact))
+        .ok_or_else(|| {
+            EngineError::InvalidOperation(format!(
+                "{law_id}#{} requires no fact '{fact}'",
+                article.number
+            ))
+        })?
+        .kind
+        .clone()
+        .ok_or_else(|| {
+            EngineError::InvalidOperation(format!(
+                "the fact '{fact}' of {law_id}#{} names no kind of act",
+                article.number
+            ))
+        })
 }
 
 #[cfg(test)]

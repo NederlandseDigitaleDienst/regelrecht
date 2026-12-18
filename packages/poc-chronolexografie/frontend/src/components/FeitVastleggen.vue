@@ -11,7 +11,9 @@
 // RFC-061): a fact the cell records for a record of its own, such as
 // handing out a card after the decision, or one another cell (`from`) asks
 // of it, such as the advice on an application. What the fact takes from
-// that record (`given`), the form does not ask.
+// that record (`given`), the form does not ask. An act of a kind, such as
+// the issue of a card, also asks what the hooks on it leave to the cell's
+// own authority (`bevindingen`), beside the fields of the fact.
 import { computed, reactive, watch } from 'vue';
 import { api } from '../api.js';
 import { factTitle, hoofdletter, leesbaar, state, stap } from '../state.js';
@@ -19,6 +21,7 @@ import { toonWaarde } from '../stand.js';
 import { formulier, huidigeStap, ingeklapt, scenarioVerwijzing, scenarioWaarden } from '../scenarioInvoer.js';
 import { celNaam } from '../logboek.js';
 import { doel } from '../verwijzingen.js';
+import { handelingWaarden } from '../oordelen.js';
 import ArtikelLink from './ArtikelLink.vue';
 import GramLink from './GramLink.vue';
 import VeldInvoer from '@regelrecht/frontend-shared/components/chronolex/VeldInvoer.vue';
@@ -58,11 +61,7 @@ const artikelVan = (feit) => feit.split('#').slice(0, 2).join('#');
 async function vastleggen(handeling) {
   const feit = handeling.feit;
   const ingevuld = velden(handeling);
-  const gegeven = Object.fromEntries(
-    handeling.velden
-      .map((v) => [v.naam, ingevuld[v.naam] ?? (v.type === 'boolean' && !v.mag_leeg ? false : undefined)])
-      .filter(([, v]) => v !== undefined),
-  );
+  const gegeven = handelingWaarden(handeling, ingevuld);
   // What open work takes from its record, the form does not ask. When the
   // step of the scenario gives such a value, it goes along, so the cell
   // refuses an advice about another applicant than the one of this record.
@@ -103,7 +102,7 @@ async function vastleggen(handeling) {
         </nldd-text>
         <FormShell submit-text="Vastleggen" @submit="vastleggen(h)">
           <VeldInvoer
-            v-for="veld in h.velden"
+            v-for="veld in [...h.velden, ...(h.bevindingen ?? [])]"
             :key="veld.naam"
             :model-value="velden(h)[veld.naam]"
             :veld="veld"

@@ -33,3 +33,17 @@ export const eerdereOordelen = (besluit, velden) =>
       .filter((v) => besluit?.fields && v.naam in besluit.fields)
       .map((v) => [v.naam, besluit.fields[v.naam]]),
   );
+
+/**
+ * Wat wie een handeling vastlegt meegeeft: de velden van het feit en de
+ * bevindingen die de hooks op die handeling aan haar bestuursorgaan vragen
+ * (`bevindingen`, zoals het eigen oordeel van het college bij de afgifte van
+ * een kaart), met de waarden van het formulier. Een schakelaar die uit staat,
+ * zegt nee waar het veld niet leeg mag; anders blijft een leeg veld weg.
+ */
+export const handelingWaarden = (handeling, ingevuld) =>
+  Object.fromEntries(
+    [...handeling.velden, ...(handeling.bevindingen ?? [])]
+      .map((v) => [v.naam, ingevuld[v.naam] ?? (v.type === 'boolean' && !v.mag_leeg ? false : undefined)])
+      .filter(([, v]) => v !== undefined),
+  );

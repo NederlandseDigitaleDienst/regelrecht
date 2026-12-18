@@ -620,9 +620,25 @@ fn parkeerkaart_a_card_granted_on_objection_is_ordered_and_issued() {
         &spel.vormen(dag("2026-11-20")).unwrap(),
         "gemeente_wilgendaal",
     );
-    assert!(
-        work.iter().any(|w| w["feit"] == json!(HANDED_OUT)),
-        "{work:?}"
+    let issue = work
+        .iter()
+        .find(|w| w["feit"] == json!(HANDED_OUT))
+        .unwrap_or_else(|| panic!("{work:?}"));
+    // The form asks what the hooks on the issue ask of the college: article
+    // 2 of the Regeling leaves whether a card was issued before to the
+    // college's policy, which leaves it to the college's own finding where
+    // the chronicle does not say.
+    let asked: Vec<&Value> = issue["bevindingen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|b| &b["naam"])
+        .collect();
+    assert_eq!(
+        asked,
+        [&json!(
+            "aanvrager_eerder_gehandicaptenparkeerkaart_verstrekt_volgens_college"
+        )]
     );
     uitreiken(&mut spel, verstrekking, "2026-11-25");
 
