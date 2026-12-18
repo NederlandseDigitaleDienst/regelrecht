@@ -84,7 +84,7 @@ articles:
             type: date
             nullable: true
             description: De dagtekening van de aanvraag.
-          - name: datum_afgifte
+          - name: dag_van_afgifte
             type: date
             description: De dag waarop het college op de aanvraag besluit.
         input:
@@ -105,7 +105,7 @@ articles:
               parameters:
                 bsn_aanvrager: $bsn_aanvrager
                 dagtekening_aanvraag: $dagtekening_aanvraag
-                datum_afgifte: $datum_afgifte
+                dag_van_afgifte: $dag_van_afgifte
                 adviezen: $adviezen
           - name: volgens_beleid_continu_afhankelijk_van_hulp_bestuurder
             type: boolean
@@ -116,7 +116,7 @@ articles:
               parameters:
                 bsn_aanvrager: $bsn_aanvrager
                 dagtekening_aanvraag: $dagtekening_aanvraag
-                datum_afgifte: $datum_afgifte
+                dag_van_afgifte: $dag_van_afgifte
                 adviezen: $adviezen
           - name: volgens_beleid_permanent_rolstoelgebonden
             type: boolean
@@ -127,7 +127,7 @@ articles:
               parameters:
                 bsn_aanvrager: $bsn_aanvrager
                 dagtekening_aanvraag: $dagtekening_aanvraag
-                datum_afgifte: $datum_afgifte
+                dag_van_afgifte: $dag_van_afgifte
                 adviezen: $adviezen
           - name: volgens_beleid_ernstige_beperkingen_andere_dan_loopbeperkingen
             type: boolean
@@ -138,7 +138,7 @@ articles:
               parameters:
                 bsn_aanvrager: $bsn_aanvrager
                 dagtekening_aanvraag: $dagtekening_aanvraag
-                datum_afgifte: $datum_afgifte
+                dag_van_afgifte: $dag_van_afgifte
                 adviezen: $adviezen
         output:
           - name: advies_langdurige_loopbeperking

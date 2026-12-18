@@ -244,7 +244,7 @@ articles:
             type: date
             nullable: true
             description: De dagtekening van de aanvraag.
-          - name: datum_afgifte
+          - name: dag_van_afgifte
             type: date
             description: De dag waarop de kaart zou worden afgegeven.
         input:
@@ -256,7 +256,7 @@ articles:
               parameters:
                 bsn_aanvrager: $bsn_aanvrager
                 dagtekening_aanvraag: $dagtekening_aanvraag
-                datum_afgifte: $datum_afgifte
+                dag_van_afgifte: $dag_van_afgifte
         output:
           - name: geneeskundig_onderzoek_heeft_plaatsgehad
             type: boolean
@@ -453,14 +453,14 @@ articles:
               andere dan loopbeperkingen (onder d).
           # Waarvoor artikel 6 het advies vraagt (lid 3): de aanvraag en de
           # dag van het besluit. Geen gegeven van het advies zelf. De naam
-          # datum_afgifte volgt het onderzoek (artikel 3 van de regeling),
+          # dag_van_afgifte volgt het onderzoek (artikel 3 van de regeling),
           # ook als het besluit een weigering is.
           - name: dagtekening_aanvraag
             type: date
             required: false
             nullable: true
             description: De dagtekening van de aanvraag.
-          - name: datum_afgifte
+          - name: dag_van_afgifte
             type: date
             required: false
             description: De dag waarop het college op de aanvraag besluit.
@@ -593,7 +593,7 @@ articles:
               parameters:
                 bsn_aanvrager: $bsn_aanvrager
                 dagtekening_aanvraag: $dagtekening
-                datum_afgifte: $referencedate
+                dag_van_afgifte: $referencedate
           - name: advies_continu_afhankelijk_van_hulp_bestuurder
             type: boolean
             nullable: true
@@ -603,7 +603,7 @@ articles:
               parameters:
                 bsn_aanvrager: $bsn_aanvrager
                 dagtekening_aanvraag: $dagtekening
-                datum_afgifte: $referencedate
+                dag_van_afgifte: $referencedate
           - name: advies_permanent_rolstoelgebonden
             type: boolean
             nullable: true
@@ -613,7 +613,7 @@ articles:
               parameters:
                 bsn_aanvrager: $bsn_aanvrager
                 dagtekening_aanvraag: $dagtekening
-                datum_afgifte: $referencedate
+                dag_van_afgifte: $referencedate
           - name: advies_ernstige_beperkingen_andere_dan_loopbeperkingen
             type: boolean
             nullable: true
@@ -623,7 +623,7 @@ articles:
               parameters:
                 bsn_aanvrager: $bsn_aanvrager
                 dagtekening_aanvraag: $dagtekening
-                datum_afgifte: $referencedate
+                dag_van_afgifte: $referencedate
           # Lid 3: artikel 1 van de regeling, met de oordelen uit het advies.
           # Zonder advies vraagt de engine de regeling niet (een parameter is
           # dan afwezig), en is er geen uitkomst.
@@ -810,7 +810,7 @@ articles:
             type: date
             nullable: true
             description: De dagtekening van de aanvraag.
-          - name: datum_afgifte
+          - name: dag_van_afgifte
             type: date
             description: De dag waarop het college op de aanvraag besluit.
         input:
@@ -822,7 +822,7 @@ articles:
               parameters:
                 bsn_aanvrager: $bsn_aanvrager
                 dagtekening_aanvraag: $dagtekening_aanvraag
-                datum_afgifte: $datum_afgifte
+                dag_van_afgifte: $dag_van_afgifte
           - name: antwoord_continu_afhankelijk_van_hulp_bestuurder
             type: boolean
             nullable: true
@@ -831,7 +831,7 @@ articles:
               parameters:
                 bsn_aanvrager: $bsn_aanvrager
                 dagtekening_aanvraag: $dagtekening_aanvraag
-                datum_afgifte: $datum_afgifte
+                dag_van_afgifte: $dag_van_afgifte
           - name: antwoord_permanent_rolstoelgebonden
             type: boolean
             nullable: true
@@ -840,7 +840,7 @@ articles:
               parameters:
                 bsn_aanvrager: $bsn_aanvrager
                 dagtekening_aanvraag: $dagtekening_aanvraag
-                datum_afgifte: $datum_afgifte
+                dag_van_afgifte: $dag_van_afgifte
           - name: antwoord_ernstige_beperkingen_andere_dan_loopbeperkingen
             type: boolean
             nullable: true
@@ -849,7 +849,7 @@ articles:
               parameters:
                 bsn_aanvrager: $bsn_aanvrager
                 dagtekening_aanvraag: $dagtekening_aanvraag
-                datum_afgifte: $datum_afgifte
+                dag_van_afgifte: $dag_van_afgifte
         output:
           - name: advies_langdurige_loopbeperking
             type: boolean

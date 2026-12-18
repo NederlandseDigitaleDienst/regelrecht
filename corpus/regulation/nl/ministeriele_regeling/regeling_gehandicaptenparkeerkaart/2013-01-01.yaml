@@ -207,22 +207,21 @@ articles:
           # Lid 2, aanhef: het onderzoek "kan achterwege worden gelaten". Dat
           # is een bevoegdheid, en de oordelen onder a en b zijn oordelen. Wie
           # de kaart afgeeft, legt ze bij de afgifte vast, als velden van die
-          # afgifte. Afwezig is: niet gebruikt.
+          # afgifte. Elk is altijd ja of nee: een handeling kent geen
+          # eigenschap die mag ontbreken (P24), dus wie de bevoegdheid niet
+          # gebruikt, legt nee vast.
           - name: geneeskundig_onderzoek_achterwege_gelaten
             type: boolean
-            nullable: true
             description: >-
               Of het college het geneeskundig onderzoek achterwege laat (lid 2,
               aanhef).
           - name: bekend_dat_aanvrager_nog_steeds_voldoet
             type: boolean
-            nullable: true
             description: >-
               Of aan de verstrekkende instantie bekend is dat de aanvrager nog
               steeds voldoet aan de criteria van artikel 1 (lid 2, onder a).
           - name: keurende_instantie_oordeelt_dat_aanvrager_nog_steeds_voldoet
             type: boolean
-            nullable: true
             description: >-
               Of de keurende instantie van oordeel is dat de aanvrager nog
               steeds voldoet aan de criteria van artikel 1 (lid 2, onder b).
@@ -237,7 +236,7 @@ articles:
               parameters:
                 bsn_aanvrager: $bsn_aanvrager
                 dagtekening_aanvraag: $dagtekening
-                datum_afgifte: $dag_van_afgifte
+                dag_van_afgifte: $dag_van_afgifte
         output:
           - name: gehandicaptenparkeerkaart_mag_worden_afgegeven
             type: boolean
@@ -389,7 +388,7 @@ articles:
             required: false
             nullable: true
             description: De dagtekening van de aanvraag.
-          - name: datum_afgifte
+          - name: dag_van_afgifte
             type: date
             required: false
             description: De dag waarop de kaart zou worden afgegeven.

@@ -12,7 +12,8 @@ Feature: Geen kaart voordat het geneeskundig onderzoek heeft plaatsgehad
   instantie weet dat hij nog steeds voldoet (onder a) of de keurende
   instantie daarover oordeelt (onder b). Of het college die bevoegdheid
   gebruikt, en de oordelen onder a en b, legt wie de kaart afgeeft bij de
-  afgifte vast: de regeling toetst bij elke afgifte (AFGIFTE).
+  afgifte vast, altijd als ja of nee: de regeling toetst bij elke afgifte
+  (AFGIFTE).
   Onder c en het derde lid zijn niet gemodelleerd.
 
   Background:
@@ -23,9 +24,9 @@ Feature: Geen kaart voordat het geneeskundig onderzoek heeft plaatsgehad
       | bsn_aanvrager                                                | 999990020  |
       | dagtekening                                                  | 2026-10-12 |
       | dag_van_afgifte                                              | 2026-10-20 |
-      | geneeskundig_onderzoek_achterwege_gelaten                    | null       |
-      | bekend_dat_aanvrager_nog_steeds_voldoet                      | null       |
-      | keurende_instantie_oordeelt_dat_aanvrager_nog_steeds_voldoet | null       |
+      | geneeskundig_onderzoek_achterwege_gelaten                    | false      |
+      | bekend_dat_aanvrager_nog_steeds_voldoet                      | false      |
+      | keurende_instantie_oordeelt_dat_aanvrager_nog_steeds_voldoet | false      |
     Given the following findings:
       | geneeskundig_onderzoek_heeft_plaatsgehad_volgens_college             | true  |
     When I evaluate "gehandicaptenparkeerkaart_mag_worden_afgegeven" of "regeling_gehandicaptenparkeerkaart"
@@ -40,9 +41,9 @@ Feature: Geen kaart voordat het geneeskundig onderzoek heeft plaatsgehad
       | bsn_aanvrager                                                | 999990020  |
       | dagtekening                                                  | 2026-10-12 |
       | dag_van_afgifte                                              | 2026-10-20 |
-      | geneeskundig_onderzoek_achterwege_gelaten                    | null       |
-      | bekend_dat_aanvrager_nog_steeds_voldoet                      | null       |
-      | keurende_instantie_oordeelt_dat_aanvrager_nog_steeds_voldoet | null       |
+      | geneeskundig_onderzoek_achterwege_gelaten                    | false      |
+      | bekend_dat_aanvrager_nog_steeds_voldoet                      | false      |
+      | keurende_instantie_oordeelt_dat_aanvrager_nog_steeds_voldoet | false      |
     When I evaluate "gehandicaptenparkeerkaart_mag_worden_afgegeven" of "regeling_gehandicaptenparkeerkaart"
     Then the execution succeeds
     Then output "gehandicaptenparkeerkaart_mag_worden_afgegeven" is false
@@ -53,9 +54,9 @@ Feature: Geen kaart voordat het geneeskundig onderzoek heeft plaatsgehad
       | bsn_aanvrager                                                | 999990020  |
       | dagtekening                                                  | 2026-10-12 |
       | dag_van_afgifte                                              | 2026-10-20 |
-      | geneeskundig_onderzoek_achterwege_gelaten                    | null       |
-      | bekend_dat_aanvrager_nog_steeds_voldoet                      | null       |
-      | keurende_instantie_oordeelt_dat_aanvrager_nog_steeds_voldoet | null       |
+      | geneeskundig_onderzoek_achterwege_gelaten                    | false      |
+      | bekend_dat_aanvrager_nog_steeds_voldoet                      | false      |
+      | keurende_instantie_oordeelt_dat_aanvrager_nog_steeds_voldoet | false      |
     Given the following findings:
       | geneeskundig_onderzoek_heeft_plaatsgehad_volgens_college             | false |
     When I evaluate "gehandicaptenparkeerkaart_mag_worden_afgegeven" of "regeling_gehandicaptenparkeerkaart"
@@ -69,7 +70,7 @@ Feature: Geen kaart voordat het geneeskundig onderzoek heeft plaatsgehad
       | dag_van_afgifte                                              | 2026-10-20 |
       | geneeskundig_onderzoek_achterwege_gelaten                    | true       |
       | bekend_dat_aanvrager_nog_steeds_voldoet                      | true       |
-      | keurende_instantie_oordeelt_dat_aanvrager_nog_steeds_voldoet | null       |
+      | keurende_instantie_oordeelt_dat_aanvrager_nog_steeds_voldoet | false      |
     Given the following findings:
       | aanvrager_eerder_gehandicaptenparkeerkaart_verstrekt_volgens_college | true  |
     When I evaluate "gehandicaptenparkeerkaart_mag_worden_afgegeven" of "regeling_gehandicaptenparkeerkaart"
