@@ -2035,6 +2035,13 @@ pub struct Stage {
 }
 
 impl ProcedureDefinition {
+    /// Whether the stages of this template name the act they perform
+    /// (`stages[].act`, schema v0.10.0, RFC-062). A template written before
+    /// names none, and its stage names say the act.
+    pub fn names_acts(&self) -> bool {
+        self.stages.iter().any(|s| s.act.is_some())
+    }
+
     /// The stages that take a decision of the kind the template applies to
     /// (schema v0.10.0, RFC-062): the decisions of the procedure. The kind
     /// is compared by its short name (`<$id>#<kind>` and `<kind>` alike).
