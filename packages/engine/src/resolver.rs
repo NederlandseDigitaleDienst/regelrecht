@@ -6031,6 +6031,7 @@ articles:
                 }),
                 precedes_outcome: false,
                 concerns: hook_act::Concerns::Nothing,
+                outputs: None,
             };
             self.hooks_on_act(hook_point, &performed, None)
                 .unwrap_or_else(|e| panic!("{e}"))
@@ -6076,6 +6077,7 @@ articles:
             }),
             precedes_outcome: false,
             concerns: hook_act::Concerns::Nothing,
+            outputs: None,
         };
         hook_act::act_of_filter(filter) == Some(performed.act)
             && hook_act::hook_admits(filter, &performed).unwrap_or_else(|e| panic!("{e}"))

@@ -503,10 +503,11 @@ pub struct ProducedItem {
     /// For a decision: the kind of decision, up to schema v0.9.0.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub decision_type: Option<String>,
-    /// For a decision: its variant, a free string such as `TOEKENNING`
-    /// (schema v0.10.0, RFC-062), in place of `decision_type`.
+    /// For a decision: its variant, such as `TOEKENNING` (schema v0.10.0,
+    /// RFC-062), in place of `decision_type`; or the output it follows from
+    /// ([`Variant`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub variant: Option<String>,
+    pub variant: Option<Variant>,
     /// For a decision, up to schema v0.9.0: the Awb procedure variant
     /// (RFC-008), which `template` replaces.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -638,10 +639,22 @@ impl<'a> Produced<'a> {
     /// The variant of a decision within its kind (schema v0.10.0, RFC-062),
     /// such as `TOEKENNING`: `variant`, or for a regelwerk written before
     /// that version its `decision_type`, which the variant replaces.
+    ///
+    /// `None` for a variant that follows from an output
+    /// ([`Self::variant_spec`]): it is known only once the article ran.
     pub fn variant(self) -> Option<&'a str> {
+        match self.variant_spec() {
+            Some(spec) => spec.name(),
+            None => self.decision_type(),
+        }
+    }
+
+    /// How the variant is given (schema v0.10.0, RFC-062): a name, or the
+    /// output it follows from.
+    pub fn variant_spec(self) -> Option<&'a Variant> {
         match self {
-            Self::Object(p) => p.variant.as_deref().or(p.decision_type.as_deref()),
-            Self::Item(i) => i.variant.as_deref().or(i.decision_type.as_deref()),
+            Self::Object(p) => p.variant.as_ref(),
+            Self::Item(i) => i.variant.as_ref(),
         }
     }
 
@@ -888,10 +901,11 @@ pub struct Produces {
     /// Type of decision (e.g., "TOEKENNING", "GOEDKEURING"), up to schema v0.9.0
     #[serde(default)]
     pub decision_type: Option<String>,
-    /// The variant of what the article produces, a free string such as
-    /// `TOEKENNING` (schema v0.10.0, RFC-062), in place of `decision_type`.
+    /// The variant of what the article produces, such as `TOEKENNING`
+    /// (schema v0.10.0, RFC-062), in place of `decision_type`; or the output
+    /// it follows from ([`Variant`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub variant: Option<String>,
+    pub variant: Option<Variant>,
     /// Selects a specific AWB procedure variant (RFC-008), up to schema
     /// v0.9.0. When absent, the default procedure for the legal_character is
     /// used.
@@ -2293,6 +2307,51 @@ pub struct ActField {
     /// `bekendmaking_datum` for BEKENDMAKING.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub act_date: bool,
+}
+
+/// The variant of a decision an item produces (schema v0.10.0, RFC-062):
+/// a name, such as `TOEKENNING`; `$<output>`, a string output of the article
+/// that holds the name; or `{output, cases}`, which maps each value of an
+/// output, such as `true` and `false`, to a name.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum Variant {
+    /// A name, or `$<output>`.
+    Name(String),
+    /// The name for each value of `output`, the value written as text.
+    Cases {
+        output: String,
+        cases: BTreeMap<String, String>,
+    },
+}
+
+impl Variant {
+    /// The name, when the variant does not follow from an output.
+    pub fn name(&self) -> Option<&str> {
+        match self {
+            Variant::Name(name) if !name.starts_with('$') => Some(name),
+            _ => None,
+        }
+    }
+
+    /// The output the variant follows from, if it does.
+    pub fn output(&self) -> Option<&str> {
+        match self {
+            Variant::Name(name) => name.strip_prefix('$'),
+            Variant::Cases { output, .. } => Some(output.strip_prefix('$').unwrap_or(output)),
+        }
+    }
+
+    /// The variant for `value`, the value of [`Self::output`] written as
+    /// text (`true`, `false`, or the string itself): the name it maps to,
+    /// or, for `$<output>`, the value itself. `None` when no case matches.
+    pub fn of_value(&self, value: &str) -> Option<String> {
+        match self {
+            Variant::Name(name) if name.starts_with('$') => Some(value.to_string()),
+            Variant::Name(name) => Some(name.clone()),
+            Variant::Cases { cases, .. } => cases.get(value).cloned(),
+        }
+    }
 }
 
 /// A variant of a kind of act a rulework declares (schema v0.10.0, RFC-062).

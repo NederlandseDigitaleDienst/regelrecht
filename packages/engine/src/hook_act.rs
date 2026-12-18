@@ -15,7 +15,9 @@
 use crate::article::{Article, HookFilter, ProcedureDefinition, Stage};
 use crate::error::{EngineError, Result};
 use crate::resolver::names_or_absent;
+use crate::types::Value;
 use regelrecht_law_model::ArticleRoles;
+use std::collections::BTreeMap;
 
 /// The stage a hook on a decision fires at when its filter names none, before
 /// schema v0.10.0 (RFC-008), and the stage a run outside a procedure stands
@@ -167,20 +169,65 @@ pub(crate) enum PerformedBy<'a> {
     Fact,
 }
 
+/// The variant of a decision as a hook sees it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum VariantOf {
+    /// The variant, or none.
+    Is(Option<String>),
+    /// The variant follows from an output that is not computed yet, as
+    /// before the actions run: a hook narrowed by variant may fire.
+    NotYetKnown,
+}
+
+impl VariantOf {
+    /// The variant of `item`: its name, or the name the value of its
+    /// output in `outputs` gives (`variant: $<output>` or `{output, cases}`,
+    /// RFC-062). Without `outputs` such a variant is not known yet.
+    pub(crate) fn of(
+        item: regelrecht_law_model::Produced<'_>,
+        outputs: Option<&BTreeMap<String, Value>>,
+    ) -> Self {
+        let Some(spec) = item.variant_spec().filter(|s| s.name().is_none()) else {
+            return VariantOf::Is(item.variant().map(str::to_string));
+        };
+        let Some(outputs) = outputs else {
+            return VariantOf::NotYetKnown;
+        };
+        let value = spec.output().and_then(|name| outputs.get(name));
+        VariantOf::Is(match value {
+            Some(Value::Bool(b)) => spec.of_value(if *b { "true" } else { "false" }),
+            Some(Value::String(text)) => spec.of_value(text),
+            _ => None,
+        })
+    }
+
+    /// Whether a hook narrowed to `variant` may fire on this one.
+    pub(crate) fn admits(&self, variant: &str) -> bool {
+        match self {
+            VariantOf::Is(is) => is.as_deref() == Some(variant),
+            VariantOf::NotYetKnown => true,
+        }
+    }
+}
+
 /// The kind and variant of a decision.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct DecisionKind<'a> {
     pub(crate) legal_character: &'a str,
-    pub(crate) variant: Option<&'a str>,
+    pub(crate) variant: VariantOf,
 }
 
 impl<'a> DecisionKind<'a> {
-    /// The decision the article of `roles` takes, if it takes one.
-    pub(crate) fn of(roles: &ArticleRoles<'a>) -> Option<Self> {
+    /// The decision the article of `roles` takes, if it takes one, with
+    /// what its actions gave in `outputs` once they ran.
+    pub(crate) fn of(
+        roles: &ArticleRoles<'a>,
+        outputs: Option<&BTreeMap<String, Value>>,
+    ) -> Option<Self> {
         let decision = roles.decision()?;
         Some(Self {
             legal_character: roles.legal_character(decision)?,
-            variant: decision.variant(),
+            variant: VariantOf::of(decision, outputs),
         })
     }
 }
@@ -213,6 +260,9 @@ pub(crate) struct ActPerformed<'a> {
     /// as an application is: its record is one of its own kind.
     pub(crate) precedes_outcome: bool,
     pub(crate) concerns: Concerns<'a>,
+    /// What the actions of the run gave, once they ran: the variant of a
+    /// decision may follow from it ([`VariantOf`]).
+    pub(crate) outputs: Option<&'a BTreeMap<String, Value>>,
 }
 
 impl ActPerformed<'_> {
@@ -263,7 +313,7 @@ pub(crate) fn hook_admits(filter: &HookFilter, performed: &ActPerformed<'_>) -> 
                 && filter
                     .variant
                     .as_deref()
-                    .is_none_or(|v| decision.variant == Some(v)))
+                    .is_none_or(|v| decision.variant.admits(v)))
         }
         (None, Some(lc), _) => {
             let at_stage = match performed.by {
