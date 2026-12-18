@@ -1,9 +1,10 @@
 Feature: De aanvraag om vakantieverlof, met de Awb erop
   Artikel 13a vestigt een aanvraag (RFC-045). De Awb haakt op elke aanvraag:
   artikel 4:2 zegt wat de aanvraag ten minste bevat, artikel 4:13 wanneer
-  de redelijke beslistermijn in ieder geval is verstreken. Buiten de
-  procedure van de Awb voert de engine het artikel in één keer uit, met de
-  beslissing erop (RFC-045 §4): daarom staan de oordelen van het hoofd erbij.
+  de redelijke beslistermijn in ieder geval is verstreken. Die hooks draaien
+  alleen wanneer de handeling AANVRAAG wordt verricht (RFC-062); de
+  scenario's voeren die handeling uit. Het artikel rekent daarbij ook zijn
+  beslissing uit, daarom staan de oordelen van het hoofd erbij.
 
   Background:
     Given the calculation date is "2026-10-13"
@@ -24,7 +25,7 @@ Feature: De aanvraag om vakantieverlof, met de Awb erop
     Given the following findings:
       | verlof_valt_buiten_schoolvakanties_volgens_hoofd | true |
       | verlof_al_verleend_in_schooljaar_volgens_hoofd   | false |
-    When I evaluate "verlof_verleend" of "leerplichtwet_1969"
+    When I perform the act "AANVRAAG" of "verlof_verleend" of "leerplichtwet_1969"
     Then the execution succeeds
     Then output "aanvraag_bevat_wat_artikel_4_2_eist" is true
     Then output "aanvraag_bevat_wat_artikel_4_2_eist" has reactive provenance
@@ -46,6 +47,6 @@ Feature: De aanvraag om vakantieverlof, met de Awb erop
     Given the following findings:
       | verlof_valt_buiten_schoolvakanties_volgens_hoofd | true |
       | verlof_al_verleend_in_schooljaar_volgens_hoofd   | false |
-    When I evaluate "verlof_verleend" of "leerplichtwet_1969"
+    When I perform the act "AANVRAAG" of "verlof_verleend" of "leerplichtwet_1969"
     Then the execution succeeds
     Then output "aanvraag_bevat_wat_artikel_4_2_eist" is false
