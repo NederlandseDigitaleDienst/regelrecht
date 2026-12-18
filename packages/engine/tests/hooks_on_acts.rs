@@ -718,3 +718,91 @@ fn a_run_outside_the_procedure_fires_no_hook() {
         .unwrap();
     assert!(fired(&staged, "op_besluit"), "{:?}", staged.outputs);
 }
+
+/// A rulework on schema v0.10.0 whose article 6 grants or refuses, as its
+/// parameter `aanvaardbaar` says: the variant of the decision follows from
+/// the output `verleend` (`variant: {output, cases}`), and that of article
+/// 7 from the string output `soort` (`variant: $soort`).
+fn variant_law() -> String {
+    format!(
+        r#"{V0_10_0}
+$id: wet_variant
+regulatory_layer: WET
+publication_date: '2026-01-01'
+valid_from: '2026-01-01'
+articles:
+  - number: '6'
+    text: De vergunning wordt verleend of geweigerd.
+    machine_readable:
+      execution:
+        produces:
+          - type: BESCHIKKING
+            variant:
+              output: verleend
+              cases: {{'true': TOEKENNING, 'false': AFWIJZING}}
+        parameters:
+          - {{name: aanvaardbaar, type: boolean}}
+        output:
+          - {{name: verleend, type: boolean}}
+        actions:
+          - {{output: verleend, value: $aanvaardbaar}}
+  - number: '7'
+    text: De ontheffing wordt verleend.
+    machine_readable:
+      execution:
+        produces:
+          - {{type: BESCHIKKING, variant: $soort}}
+        output:
+          - {{name: soort, type: string}}
+        actions:
+          - {{output: soort, value: ONTHEFFING}}
+"#
+    )
+}
+
+/// The variant of a decision may follow from an output (RFC-062): a hook
+/// narrowed to TOEKENNING fires on a grant and not on a refusal, and the
+/// record the hook reads has the variant the output gave.
+#[test]
+fn the_variant_of_a_decision_may_follow_from_an_output() {
+    let mut service = LawExecutionService::new();
+    service
+        .load_law(&general_law(&hook(
+            "1",
+            "{act: BESCHIKKING, variant: TOEKENNING}",
+            "op_toekenning",
+        )))
+        .unwrap();
+    service.load_law(&variant_law()).unwrap();
+    let run = |article: &str, aanvaardbaar: bool| {
+        service
+            .execute_stage_in(
+                "wet_variant",
+                article,
+                "BESLUIT",
+                None,
+                BTreeMap::from([("aanvaardbaar".to_string(), Value::Bool(aanvaardbaar))]),
+                Call::default(),
+                DATE,
+            )
+            .unwrap()
+    };
+    let granted = run("6", true);
+    assert!(fired(&granted, "op_toekenning"), "{:?}", granted.outputs);
+    assert_eq!(
+        string(&granted, "op_toekenning_variant"),
+        Value::String("TOEKENNING".into())
+    );
+    let refused = run("6", false);
+    assert!(
+        !refused.outputs.contains_key("op_toekenning"),
+        "{:?}",
+        refused.outputs
+    );
+    let other = run("7", true);
+    assert!(
+        !other.outputs.contains_key("op_toekenning"),
+        "{:?}",
+        other.outputs
+    );
+}

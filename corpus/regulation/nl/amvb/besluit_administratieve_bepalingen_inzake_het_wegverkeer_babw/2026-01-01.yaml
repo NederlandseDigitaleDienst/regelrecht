@@ -956,12 +956,15 @@ articles:
       competent_authority:
         name: college van burgemeester en wethouders
         type: CATEGORY
-      # De variant van de beschikking hieronder (RFC-062). Eigen keuze: het
-      # artikel spreekt van verstrekken; de variant heet TOEKENNING, zoals in
-      # de andere regelwerken die een beschikking op aanvraag toekennen.
+      # De varianten van de beschikking hieronder (RFC-062). Eigen keuze: het
+      # artikel spreekt van verstrekken; die variant heet TOEKENNING, zoals in
+      # de andere regelwerken die een beschikking op aanvraag toekennen. Wie
+      # niet aan de criteria voldoet, krijgt geen kaart: dat is een AFWIJZING.
       act_variants:
         - kind: BESCHIKKING
           variant: TOEKENNING
+        - kind: BESCHIKKING
+          variant: AFWIJZING
       # Lid 1: het college verstrekt de kaart aan een gehandicapte "overeenkomstig
       # de bij ministeriële regeling gestelde criteria". Die criteria staan in
       # artikel 1 van de Regeling gehandicaptenparkeerkaart. Lid 2 (de
@@ -1057,8 +1060,12 @@ articles:
           # letters zij draagt. De laatste geldige dag staat niet bij het
           # besluit: die volgt uit de dag van afgifte (artikel 51), en de
           # afgifte is een handeling van haar eigen (AFGIFTE).
+          # Of het een toekenning of een afwijzing is, volgt uit of het
+          # college de kaart verstrekt.
           - type: BESCHIKKING
-            variant: TOEKENNING
+            variant:
+              output: gehandicaptenparkeerkaart_verstrekt
+              cases: {'true': TOEKENNING, 'false': AFWIJZING}
             outputs:
               - gehandicaptenparkeerkaart_verstrekt
               - kaart_vermeldt_bestuurder

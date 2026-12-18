@@ -35,7 +35,7 @@ pub use model::{
     PlacementContainer, Preamble, ProcedureAppliesTo, ProcedureDefinition, Produced, ProducedItem,
     Produces, ProducesList, Projection, ProjectionStep, ProvisionReference, RecordEffect,
     ResolveSpec, Role, Source, Stage, StageRequirement, StateProperty, StepSource, Submission,
-    Temporal, TypeSpec, UntranslatableEntry, foreach_binding, is_article_reference,
+    Temporal, TypeSpec, UntranslatableEntry, Variant, foreach_binding, is_article_reference,
     is_fact_reference, is_variable_reference, names_fact, split_projections,
 };
 pub use number::{Number, ParseNumberError, Rounding};

@@ -1036,10 +1036,13 @@ impl ActRecord {
     /// at a stage of an article that only decides.
     fn of(performed: &ActPerformed<'_>) -> Self {
         let submission = performed.is_own_submission() || performed.precedes_outcome;
-        match DecisionKind::of(&performed.roles) {
+        match DecisionKind::of(&performed.roles, performed.outputs) {
             Some(decision) if !submission => Self {
                 kind: decision.legal_character.to_string(),
-                variant: decision.variant.map(str::to_string),
+                variant: match decision.variant {
+                    crate::hook_act::VariantOf::Is(variant) => variant,
+                    crate::hook_act::VariantOf::NotYetKnown => None,
+                },
                 decision: true,
             },
             _ => Self {
@@ -1481,6 +1484,9 @@ impl<'a> Wanted<'a> {
 struct HookScope<'a> {
     run_at: RunAt<'a>,
     producing: Option<&'a [&'a str]>,
+    /// What the article's actions gave, once they ran: the variant of its
+    /// decision may follow from it (RFC-062).
+    outputs: Option<&'a BTreeMap<String, Value>>,
 }
 
 impl HookScope<'_> {
@@ -1504,6 +1510,16 @@ impl HookScope<'_> {
             ..self
         }
     }
+}
+
+/// A run of an article, as the hooks on it see it: where it stands, whether
+/// it reached there through its procedure, and what its actions gave once
+/// they ran.
+#[derive(Clone, Copy)]
+struct Run<'a> {
+    at: RunAt<'a>,
+    staged: bool,
+    outputs: Option<&'a BTreeMap<String, Value>>,
 }
 
 /// A hook that fires on an article: its entry, and its law and article in
@@ -3222,8 +3238,9 @@ impl LawExecutionService {
         roles: &ArticleRoles<'a>,
         act: &str,
         ref_date: Option<NaiveDate>,
+        outputs: Option<&BTreeMap<String, Value>>,
     ) -> Concerns<'a> {
-        let own = || DecisionKind::of(roles).map_or(Concerns::Nothing, Concerns::Decision);
+        let own = || DecisionKind::of(roles, outputs).map_or(Concerns::Nothing, Concerns::Decision);
         if roles.submission_kind_of_article() != Some(act) {
             return own();
         }
@@ -3234,7 +3251,7 @@ impl LawExecutionService {
                 .map_or(Concerns::Nothing, |legal_character| {
                     Concerns::Decision(DecisionKind {
                         legal_character,
-                        variant: outcome.item.variant(),
+                        variant: crate::hook_act::VariantOf::of(outcome.item, None),
                     })
                 }),
             Ok(None) => own(),
@@ -3254,8 +3271,11 @@ impl LawExecutionService {
         &'a self,
         article: &'a Article,
         law: &'a ArticleBasedLaw,
-        run_at: RunAt<'a>,
-        staged: bool,
+        Run {
+            at: run_at,
+            staged,
+            outputs,
+        }: Run<'a>,
         ref_date: Option<NaiveDate>,
     ) -> Result<Vec<ActPerformed<'a>>> {
         let roles = self.resolver.article_roles(law, article, ref_date)?;
@@ -3281,6 +3301,7 @@ impl LawExecutionService {
                 concerns: Concerns::Nothing,
                 roles,
                 precedes_outcome: true,
+                outputs,
             }]);
         }
         let own = roles.decision_kind();
@@ -3320,7 +3341,8 @@ impl LawExecutionService {
                 by,
                 law_id: &law.id,
                 article,
-                concerns: self.concerned_decision(law, article, &roles, act, ref_date),
+                concerns: self.concerned_decision(law, article, &roles, act, ref_date, outputs),
+                outputs,
                 roles: roles.clone(),
                 precedes_outcome,
             })
@@ -3450,9 +3472,10 @@ impl LawExecutionService {
             by: PerformedBy::Submission,
             law_id,
             article,
-            concerns: self.concerned_decision(law, article, &roles, &kind, ref_date),
+            concerns: self.concerned_decision(law, article, &roles, &kind, ref_date, None),
             roles,
             precedes_outcome: true,
+            outputs: None,
         }];
         let articles = self.taking_part(law, article, ref_date, |hook_point| {
             self.hooks_on_acts(hook_point, &performed, ref_date)
@@ -3517,8 +3540,11 @@ impl LawExecutionService {
                 hook_point,
                 article,
                 law,
-                RunAt::Stage(&stage.name),
-                true,
+                Run {
+                    at: RunAt::Stage(&stage.name),
+                    staged: true,
+                    outputs: None,
+                },
                 ref_date,
             )
         })?;
@@ -4563,11 +4589,10 @@ impl LawExecutionService {
         hook_point: HookPoint,
         article: &Article,
         law: &ArticleBasedLaw,
-        run_at: RunAt<'_>,
-        staged: bool,
+        run: Run<'_>,
         ref_date: Option<NaiveDate>,
     ) -> Result<Vec<HookOnAct<'_>>> {
-        let acts = self.acts_performed(article, law, run_at, staged, ref_date)?;
+        let acts = self.acts_performed(article, law, run, ref_date)?;
         self.hooks_on_acts(hook_point, &acts, ref_date)
     }
 
@@ -4657,8 +4682,11 @@ impl LawExecutionService {
             hook_point,
             article,
             law,
-            run_at,
-            staged,
+            Run {
+                at: run_at,
+                staged,
+                outputs: scope.outputs,
+            },
             res_ctx.reference_date(),
         )?;
         let subject = format!("hook point {} on {on}", hook_point.as_str());
@@ -4934,6 +4962,12 @@ impl LawExecutionService {
         let hook_point_str = hook_point.as_str();
 
         // Only fire hooks if the article declares what it produces
+        // After the actions ran, the parameters hold their outputs: the
+        // variant of the decision may follow from one.
+        let scope = HookScope {
+            outputs: (hook_point == HookPoint::PostActions).then_some(parameters),
+            ..scope
+        };
         let Some((on, hooks)) = self.fireable_hooks(hook_point, article, law, scope, res_ctx)?
         else {
             return Ok((hook_outputs, hook_provenance));
@@ -5589,6 +5623,7 @@ impl LawExecutionService {
         let scope = HookScope {
             run_at,
             producing: wanted.producing(),
+            outputs: None,
         };
         // RFC-012: check what the article flags as beyond its expression —
         // `untranslatables` (v0.5.x) and `markings` (v0.7.0) alike.
@@ -14545,8 +14580,11 @@ articles:
                     HookPoint::PostActions,
                     article,
                     law,
-                    RunAt::Unstaged,
-                    false,
+                    Run {
+                        at: RunAt::Unstaged,
+                        staged: false,
+                        outputs: None,
+                    },
                     ref_date,
                 )
                 .unwrap()
