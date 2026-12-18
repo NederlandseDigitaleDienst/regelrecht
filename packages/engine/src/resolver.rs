@@ -1738,7 +1738,7 @@ impl RuleResolver {
             let Some(act) = hook_act::act_of_filter(f) else {
                 continue;
             };
-            let target = HookTarget(act.to_string());
+            let target = HookTarget(short_kind(act).to_string());
             push_once(
                 hooks_index.entry((decl.hook_point, target)).or_default(),
                 HookEntry {
@@ -1828,15 +1828,90 @@ impl RuleResolver {
         &self,
         hook_point: HookPoint,
         performed: &hook_act::ActPerformed<'_>,
+        reference_date: Option<NaiveDate>,
     ) -> Result<Vec<&HookEntry>> {
-        let key = (hook_point, HookTarget(performed.act.to_string()));
+        let key = (
+            hook_point,
+            HookTarget(short_kind(performed.act).to_string()),
+        );
         let mut hooks = Vec::new();
+        let mut performed_kind = None;
         for entry in self.hooks_index.get(&key).into_iter().flatten() {
+            // A hook fires on the kind of its owner only: two regelwerken
+            // that declare a kind of one short name declare two kinds.
+            let Some(act) = hook_act::act_of_filter(&entry.filter) else {
+                continue;
+            };
+            let performed_kind = match &performed_kind {
+                Some(kind) => kind,
+                None => performed_kind.insert(self.qualify_kind(performed.act, reference_date)?),
+            };
+            if self.qualify_kind(act, reference_date)? != *performed_kind {
+                continue;
+            }
             if hook_act::hook_admits(&entry.filter, performed)? {
                 hooks.push(entry);
             }
         }
         Ok(hooks)
+    }
+
+    /// The regelwerk that declares the kind of act `kind` under `act_kinds`
+    /// in the version in force on `reference_date` (RFC-062): the owner a
+    /// full name `<law>#<KIND>` gives, or the one regelwerk that declares a
+    /// short name. `None` for a short name no regelwerk declares.
+    ///
+    /// # Errors
+    ///
+    /// When two regelwerken declare the short name: it is then ambiguous,
+    /// and only the full name says which kind is meant.
+    pub fn kind_owner(
+        &self,
+        kind: &str,
+        reference_date: Option<NaiveDate>,
+    ) -> Result<Option<String>> {
+        if let Some((owner, _)) = kind.split_once('#') {
+            return Ok(Some(owner.to_string()));
+        }
+        let owners: Vec<&String> = self
+            .act_kind_index
+            .get(kind)
+            .into_iter()
+            .flatten()
+            .filter(|law_id| {
+                self.get_law_for_date(law_id, reference_date)
+                    .is_some_and(|law| {
+                        law.articles
+                            .iter()
+                            .filter_map(|a| a.machine_readable.as_ref()?.act_kinds.as_ref())
+                            .flatten()
+                            .any(|k| k.kind == kind)
+                    })
+            })
+            .collect();
+        match owners.as_slice() {
+            [] => Ok(None),
+            [owner] => Ok(Some((*owner).clone())),
+            [first, second, ..] => Err(EngineError::InvalidOperation(format!(
+                "the kind of act {kind} is declared by both {first} and {second}; name it in \
+                 full, as {first}#{kind} or {second}#{kind}"
+            ))),
+        }
+    }
+
+    /// The full name `<law>#<KIND>` of the kind of act `kind`
+    /// ([`Self::kind_owner`]), or `kind` itself when no regelwerk declares
+    /// it.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::kind_owner`].
+    pub fn qualify_kind(&self, kind: &str, reference_date: Option<NaiveDate>) -> Result<String> {
+        let short = short_kind(kind);
+        Ok(match self.kind_owner(kind, reference_date)? {
+            Some(owner) => format!("{owner}#{short}"),
+            None => short.to_string(),
+        })
     }
 
     /// Find overrides for a specific article output, as any version of the
@@ -1904,11 +1979,19 @@ impl RuleResolver {
     /// `reference_date` that declare the kind give them, such as
     /// `bekendmaking_datum` for BEKENDMAKING. Empty for a kind no loaded law
     /// in force declares.
-    pub fn act_date_fields(&self, kind: &str, reference_date: Option<NaiveDate>) -> Vec<String> {
+    pub fn act_date_fields(
+        &self,
+        kind: &str,
+        reference_date: Option<NaiveDate>,
+    ) -> Result<Vec<String>> {
         let mut fields = Vec::new();
-        for law_id in self.act_kind_index.get(kind).into_iter().flatten() {
-            let Some(law) = self.get_law_for_date(law_id, reference_date) else {
-                continue;
+        let Some(owner) = self.kind_owner(kind, reference_date)? else {
+            return Ok(fields);
+        };
+        let kind = short_kind(kind);
+        {
+            let Some(law) = self.get_law_for_date(&owner, reference_date) else {
+                return Ok(fields);
             };
             let declared = law
                 .articles
@@ -1924,7 +2007,7 @@ impl RuleResolver {
                 }
             }
         }
-        fields
+        Ok(fields)
     }
 
     pub fn find_procedure_reported(
@@ -2182,6 +2265,13 @@ fn push_once<T: PartialEq>(items: &mut Vec<T>, item: T) {
 fn parse_date(s: &str) -> Result<NaiveDate> {
     NaiveDate::parse_from_str(s, "%Y-%m-%d")
         .map_err(|e| EngineError::InvalidOperation(format!("Failed to parse date '{}': {}", s, e)))
+}
+
+/// The short name of the kind of act `kind`: `AFGIFTE` for
+/// `besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#AFGIFTE`
+/// and for `AFGIFTE` itself (RFC-062).
+pub fn short_kind(kind: &str) -> &str {
+    kind.split_once('#').map_or(kind, |(_, short)| short)
 }
 
 #[cfg(test)]
@@ -5936,7 +6026,7 @@ articles:
                 precedes_outcome: false,
                 concerns: hook_act::Concerns::Nothing,
             };
-            self.hooks_on_act(hook_point, &performed)
+            self.hooks_on_act(hook_point, &performed, None)
                 .unwrap_or_else(|e| panic!("{e}"))
         }
     }

@@ -419,11 +419,7 @@ pub fn fact_act(
     let typed = service
         .resolver()
         .get_law_for_date(law_id, Some(day))
-        .is_some_and(|law| {
-            law.schema_version()
-                .and_then(regelrecht_law_model::parse_schema_version)
-                .is_none_or(|v| v >= (0, 10, 0))
-        });
+        .is_some_and(|law| law.derives_roles());
     let Some(kind) = required.kind.clone().filter(|_| typed) else {
         return Ok(None);
     };

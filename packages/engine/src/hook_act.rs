@@ -239,7 +239,9 @@ pub(crate) fn hook_admits(filter: &HookFilter, performed: &ActPerformed<'_>) -> 
     let number = &performed.article.number;
     match (&filter.act, &filter.legal_character, &filter.submission) {
         (Some(act), _, _) => {
-            if *act != performed.act
+            // Which regelwerk owns the kind, the hooks index has checked
+            // (`RuleResolver::hooks_on_act`).
+            if crate::resolver::short_kind(act) != crate::resolver::short_kind(performed.act)
                 || !names_or_absent(filter.basis.as_deref(), performed.law_id, number)
             {
                 return Ok(false);

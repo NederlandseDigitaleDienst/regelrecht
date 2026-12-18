@@ -3338,7 +3338,10 @@ impl LawExecutionService {
     ) -> Result<Vec<HookOnAct<'_>>> {
         let mut hooks: Vec<HookOnAct<'_>> = Vec::new();
         for performed in acts {
-            for entry in self.resolver.hooks_on_act(hook_point, performed)? {
+            for entry in self
+                .resolver
+                .hooks_on_act(hook_point, performed, ref_date)?
+            {
                 // The hooks index spans the versions, so the version in force
                 // on this date may no longer declare a hook: then it does not
                 // fire. A hook whose law has no version on the date stays, so
@@ -3470,9 +3473,9 @@ impl LawExecutionService {
         procedure: &ProcedureDefinition,
         stage: &Stage,
         reference_date: Option<NaiveDate>,
-    ) -> Vec<String> {
+    ) -> Result<Vec<String>> {
         match act_of_stage(procedure, stage) {
-            "" => Vec::new(),
+            "" => Ok(Vec::new()),
             kind => self.resolver.act_date_fields(kind, reference_date),
         }
     }
@@ -3484,8 +3487,11 @@ impl LawExecutionService {
         procedure: &ProcedureDefinition,
         stage: &Stage,
         reference_date: Option<NaiveDate>,
-    ) -> Vec<StageRequirement> {
-        stage_requirements(stage, &self.act_date_of(procedure, stage, reference_date))
+    ) -> Result<Vec<StageRequirement>> {
+        Ok(stage_requirements(
+            stage,
+            &self.act_date_of(procedure, stage, reference_date)?,
+        ))
     }
 
     /// What executing article `article_number` of `law_id` at stage
@@ -3519,8 +3525,8 @@ impl LawExecutionService {
         Ok(ProcedureStage {
             procedure_id: procedure.id.clone(),
             stage: stage.name.clone(),
-            requires: self.stage_requirements(procedure, stage, ref_date),
-            act_date: self.act_date_of(procedure, stage, ref_date),
+            requires: self.stage_requirements(procedure, stage, ref_date)?,
+            act_date: self.act_date_of(procedure, stage, ref_date)?,
             articles,
         })
     }
@@ -3713,7 +3719,7 @@ impl LawExecutionService {
             })?;
         let missing: Vec<String> = self
             .resolver
-            .act_date_fields(&kind, ref_date)
+            .act_date_fields(&kind, ref_date)?
             .into_iter()
             .filter(|name| !parameters.contains_key(name))
             .collect();
@@ -3749,7 +3755,7 @@ impl LawExecutionService {
     /// When `calculation_date` is no date.
     pub fn act_date_of_kind(&self, kind: &str, calculation_date: &str) -> Result<Vec<String>> {
         let ref_date = Some(parse_calculation_date(calculation_date)?);
-        Ok(self.resolver.act_date_fields(kind, ref_date))
+        self.resolver.act_date_fields(kind, ref_date)
     }
 
     /// The name of the stage of the procedure article `article_number` of
@@ -3777,17 +3783,21 @@ impl LawExecutionService {
                      performs an act of kind {act}"
                 ))
             })?;
-        procedure
-            .stages
-            .iter()
-            .find(|stage| act_of_stage(procedure, stage) == act)
-            .map(|stage| stage.name.clone())
-            .ok_or_else(|| {
-                EngineError::InvalidOperation(format!(
-                    "no stage of procedure '{}' performs an act of kind {act}",
-                    procedure.id
-                ))
-            })
+        let wanted = self.resolver.qualify_kind(act, ref_date)?;
+        let mut found = None;
+        for stage in &procedure.stages {
+            let performs = act_of_stage(procedure, stage);
+            if !performs.is_empty() && self.resolver.qualify_kind(performs, ref_date)? == wanted {
+                found = Some(stage.name.clone());
+                break;
+            }
+        }
+        found.ok_or_else(|| {
+            EngineError::InvalidOperation(format!(
+                "no stage of procedure '{}' performs an act of kind {act}",
+                procedure.id
+            ))
+        })
     }
 
     /// Execute stage `stage_name` of the procedure article `article_number`
@@ -3885,7 +3895,7 @@ impl LawExecutionService {
         let ref_date = Some(parse_calculation_date(calculation_date)?);
         let (procedure, stage) = self.stage_of(law_id, article, stage_name, ref_date)?;
         let missing: Vec<String> = self
-            .stage_requirements(procedure, stage, ref_date)
+            .stage_requirements(procedure, stage, ref_date)?
             .into_iter()
             .map(|req| req.name)
             .filter(|name| !parameters.contains_key(name))
@@ -4185,7 +4195,7 @@ impl LawExecutionService {
 
         // Check if required inputs for this stage are present
         {
-            let requirements = self.stage_requirements(procedure, stage, ref_date);
+            let requirements = self.stage_requirements(procedure, stage, ref_date)?;
             let missing = missing_stage_inputs(requirements, &stage_state, &parameters);
             if !missing.is_empty() {
                 let outputs = stage_state.accumulated_outputs.clone();
@@ -4201,7 +4211,7 @@ impl LawExecutionService {
         // A null an earlier stage gave under a name this stage requires
         // yields to what the caller passed under that name, also in the
         // outputs the run reports.
-        for req in self.stage_requirements(procedure, stage, ref_date) {
+        for req in self.stage_requirements(procedure, stage, ref_date)? {
             let given = parameters
                 .get(&req.name)
                 .or_else(|| stage_state.parameters.get(&req.name));
@@ -4258,7 +4268,7 @@ impl LawExecutionService {
 
             // Check if next stage needs external inputs
             {
-                let requirements = self.stage_requirements(procedure, next_stage, ref_date);
+                let requirements = self.stage_requirements(procedure, next_stage, ref_date)?;
                 let missing = missing_stage_inputs(requirements, &stage_state, &parameters);
                 if !missing.is_empty() {
                     return Ok(ExecutionOutcome::Yielded {

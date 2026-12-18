@@ -22,6 +22,7 @@ const ACTOR: &str = "gemeente_fictief";
 /// fact of that kind and the order as a plain fact, and article 3 hooks on
 /// UITREIKING to say how long the pass holds.
 const LAW: &str = r#"
+$schema: https://regelrecht.rijks.app/schema/v0.10.0/schema.json
 $id: wet_pas_fictief
 regulatory_layer: WET
 publication_date: '2026-01-01'
@@ -157,11 +158,7 @@ fn a_required_fact_without_a_kind_stays_an_executogram() {
 fn a_fact_with_a_kind_below_v0_10_0_stays_an_executogram() {
     // Below v0.10.0 a requirement names no kind of act; a `kind` the
     // regelwerk carries anyway does not make the fact an act.
-    let older = LAW.replacen(
-        "$id: wet_pas_fictief",
-        "$schema: https://regelrecht.rijks.app/schema/v0.9.0/schema.json\n$id: wet_pas_fictief",
-        1,
-    );
+    let older = LAW.replacen("schema/v0.10.0/", "schema/v0.9.0/", 1);
     let service = service(&older);
     let dir = cell_tempdir();
     let mut cell = Cell::in_memory(ACTOR, dir.path()).unwrap();

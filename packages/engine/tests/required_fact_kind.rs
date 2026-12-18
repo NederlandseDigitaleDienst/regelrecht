@@ -133,3 +133,85 @@ fn a_required_fact_without_a_kind_performs_no_act() {
         .unwrap_err();
     assert!(e.to_string().contains("names no kind of act"), "{e}");
 }
+
+/// Another fictional regelwerk that declares a kind of the same short name,
+/// UITREIKING, with a date field of its own.
+const OTHER_LAW: &str = r#"
+$id: wet_vergunning_fictief
+regulatory_layer: WET
+publication_date: '2026-01-01'
+valid_from: '2026-01-01'
+articles:
+  - number: '1'
+    text: De vergunning wordt uitgereikt.
+    machine_readable:
+      act_kinds:
+        - kind: UITREIKING
+          fields:
+            - {name: dag_van_overhandiging, type: date, act_date: true}
+"#;
+
+fn handed_out(service: &LawExecutionService) -> regelrecht_engine::Result<Value> {
+    let parameters = BTreeMap::from([(
+        "dag_van_uitreiking".to_string(),
+        Value::String(DATE.to_string()),
+    )]);
+    service
+        .execute_fact_act_in(
+            "wet_pas_fictief",
+            "2",
+            "pas_uitgereikt",
+            parameters,
+            Call::default(),
+            DATE,
+        )
+        .map(|(_, result)| {
+            result
+                .outputs
+                .get("geldig_tot")
+                .cloned()
+                .unwrap_or(Value::Null)
+        })
+}
+
+/// A kind of act has an owner (RFC-062). Where two regelwerken declare a
+/// kind of one short name, the short name is ambiguous where it is used, and
+/// the error names both; the full name `<law>#<KIND>` says which is meant,
+/// and its date fields and hooks are its owner's only.
+#[test]
+fn a_kind_of_act_belongs_to_the_regelwerk_that_declares_it() {
+    let mut service = LawExecutionService::new();
+    service.load_law(LAW).unwrap();
+    service.load_law(OTHER_LAW).unwrap();
+    let e = handed_out(&service).unwrap_err().to_string();
+    assert!(
+        e.contains("wet_pas_fictief") && e.contains("wet_vergunning_fictief"),
+        "{e}"
+    );
+
+    let owned = LAW
+        .replace(
+            "kind: UITREIKING\n          parameters",
+            "kind: wet_pas_fictief#UITREIKING\n          parameters",
+        )
+        .replace("{act: UITREIKING}", "{act: wet_pas_fictief#UITREIKING}");
+    let mut service = LawExecutionService::new();
+    service.load_law(&owned).unwrap();
+    service.load_law(OTHER_LAW).unwrap();
+    assert_eq!(
+        handed_out(&service).unwrap(),
+        Value::Date("2027-06-01".parse().unwrap())
+    );
+    assert_eq!(
+        service
+            .act_date_of_kind("wet_pas_fictief#UITREIKING", DATE)
+            .unwrap(),
+        ["dag_van_uitreiking"]
+    );
+    assert_eq!(
+        service
+            .act_date_of_kind("wet_vergunning_fictief#UITREIKING", DATE)
+            .unwrap(),
+        ["dag_van_overhandiging"]
+    );
+}

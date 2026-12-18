@@ -426,7 +426,7 @@
                 },
                 "act": {
                   "type": "string",
-                  "description": "Since v0.10.0 (RFC-062): the kind of act this stage performs, a kind a rulework declares under `act_kinds`, such as AANVRAAG, BESCHIKKING or BEKENDMAKING. In an execution the cell records the act here; in a simulation it is computed and not recorded. Every hook on this kind of act fires at this stage. A stage without it, such as a treatment period, performs no act: nothing is recorded there and no hook fires. A check over the corpus reports an undeclared kind (issue #2271)."
+                  "description": "Since v0.10.0 (RFC-062): the kind of act this stage performs, a kind a rulework declares under `act_kinds`, such as AANVRAAG, BESCHIKKING or BEKENDMAKING. In an execution the cell records the act here; in a simulation it is computed and not recorded. Every hook on this kind of act fires at this stage. A stage without it, such as a treatment period, performs no act: nothing is recorded there and no hook fires. A check over the corpus reports an undeclared kind (issue #2271). It names the kind by its short name or in full, `<$id>#<kind>` (see `act_kinds`)."
                 },
                 "requires": {
                   "type": "array",
@@ -2693,7 +2693,7 @@
               },
               "kind": {
                 "type": "string",
-                "description": "Since v0.10.0 (RFC-062), only with `fact`: the kind of act an instance of the fact is, a kind a rulework declares under `act_kinds`, such as AFGIFTE for the issue of a parking card. The cell records it as an act of that kind and not as an executogram, fills the field of the kind that holds the date of the act (`act_date`), and the hooks on that kind of act fire. Without it the fact is an executogram. A check over the corpus reports an undeclared kind (issue #2271)."
+                "description": "Since v0.10.0 (RFC-062), only with `fact`: the kind of act an instance of the fact is, a kind a rulework declares under `act_kinds`, such as AFGIFTE for the issue of a parking card. The cell records it as an act of that kind and not as an executogram, fills the field of the kind that holds the date of the act (`act_date`), and the hooks on that kind of act fire. Without it the fact is an executogram. A check over the corpus reports an undeclared kind (issue #2271). It names the kind by its short name or in full, `<$id>#<kind>` (see `act_kinds`)."
               }
             },
             "additionalProperties": false,
@@ -3748,7 +3748,7 @@
                 "properties": {
                   "act": {
                     "type": "string",
-                    "description": "Since v0.10.0, required (RFC-062): the kind of act this hook fires on, such as AANVRAAG, BESCHIKKING or BEKENDMAKING, a kind a rulework declares under `act_kinds`. The hook fires at every stage whose `act` is this kind, whatever the stage is called, for a decision and for a submission alike. A check over the corpus reports an undeclared kind (issue #2271). A misspelled kind matches no stage, so the hook never fires."
+                    "description": "Since v0.10.0, required (RFC-062): the kind of act this hook fires on, such as AANVRAAG, BESCHIKKING or BEKENDMAKING, a kind a rulework declares under `act_kinds`. The hook fires at every stage whose `act` is this kind, whatever the stage is called, for a decision and for a submission alike. A check over the corpus reports an undeclared kind (issue #2271). A misspelled kind matches no stage, so the hook never fires. It names the kind by its short name or in full, `<$id>#<kind>` (see `act_kinds`)."
                   },
                   "basis": {
                     "$ref": "#/definitions/articleReference",
@@ -3935,7 +3935,7 @@
             "properties": {
               "kind": {
                 "type": "string",
-                "description": "The name of the kind, such as BESCHIKKING (Awb 1:3) or BEKENDMAKING (Awb 3:41)."
+                "description": "The name of the kind, such as BESCHIKKING (Awb 1:3) or BEKENDMAKING (Awb 3:41). The rulework that declares a kind owns it (RFC-062): its full name is `<$id>#<kind>`, such as `algemene_wet_bestuursrecht#BESCHIKKING`. Elsewhere the short name is enough where one rulework in force declares it; where two do, a use of the short name is an error and the full name says which kind is meant. Date fields and hooks belong to one owner and do not merge across two."
               },
               "fields": {
                 "type": "array",
