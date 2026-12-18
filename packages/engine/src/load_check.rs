@@ -1336,15 +1336,28 @@ fn reject_ambiguous_produces(law: &ArticleBasedLaw, articles: &[Article]) -> Res
                 ),
             ))
         };
-        let mut types: Vec<&str> = Vec::new();
+        // From schema v0.10.0 an item is one by its type, its variant and
+        // the procedure it joins (RFC-062): two decisions of one kind in one
+        // article are two items when they differ in variant or label.
+        let mut types: Vec<(&str, Option<&str>, Option<&str>)> = Vec::new();
         for item in &produced {
             let ty = item.item_type().unwrap_or("");
-            if types.contains(&ty) {
-                return refuse(format!(
-                    "produces two items of type {ty}; it may produce one"
-                ));
+            let key = if law.derives_roles() {
+                (ty, item.variant(), item.procedure_label())
+            } else {
+                (ty, None, None)
+            };
+            if types.contains(&key) {
+                return refuse(if law.derives_roles() {
+                    format!(
+                        "produces two items of type {ty} with the same variant and procedure; \
+                         give them another `variant` or `procedure`"
+                    )
+                } else {
+                    format!("produces two items of type {ty}; it may produce one")
+                });
             }
-            types.push(ty);
+            types.push(key);
         }
         for item in &produced {
             if law.derives_roles()
