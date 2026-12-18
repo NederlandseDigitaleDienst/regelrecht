@@ -774,9 +774,9 @@ fn a_grant_on_objection_the_court_annulled_no_longer_counts() {
     // and the refusal is no longer revoked. The school's reduction for lid 2
     // reads the judgment the school received and asks the head's policy what
     // no longer counts: decided again, the head grants again, and the
-    // annulled grant does not count as leave already granted. The grant is
-    // part of the decision on the objection (one act, one record), so the
-    // receipt that revokes that decision takes the grant with it.
+    // annulled grant does not count as leave already granted. The grant is a
+    // record of its own that refers to the decision on the objection, and it
+    // falls with that decision when the receipt revokes it.
     let mut school = school();
     let mut court = court();
     let refused = refused(&mut school);

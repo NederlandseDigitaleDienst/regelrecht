@@ -48,7 +48,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::collections::HashMap;
 
-use crate::error::{Result, refused, setup};
+use crate::error::{Result, Weigeringsoort, geweigerd, refused, setup};
 use crate::shape::{self, Field, add_field, article_on};
 
 /// The stages a decision runs in a procedure whose stages name no act
@@ -226,6 +226,78 @@ impl DecisionShape {
     /// The deciding article, `<regulation>#<article>`.
     pub fn basis(&self) -> String {
         format!("{}#{}", self.law_id, self.article)
+    }
+
+    /// Refuse what the deciding authority gives the announcement of this
+    /// decision ([`Cell::announce`](crate::Cell::announce)) where it does
+    /// not fit: a name that is no parameter of the announcement, a
+    /// parameter the authority must give and does not, or a date of the
+    /// act that is no date, is after `on`, the day it is recorded, or is
+    /// before `decided_on`, the day of the decision. A caller that
+    /// decides and announces at once checks this before it decides, so a
+    /// refused announcement leaves no decision behind that never counts
+    /// (Awb 3:40).
+    ///
+    /// # Errors
+    ///
+    /// The first misfit, as [`Cell::announce`](crate::Cell::announce)
+    /// refuses it; none when the procedure records no announcement apart.
+    pub fn refuse_announcement_supplied(
+        &self,
+        supplied: &Map<String, Value>,
+        decided_on: NaiveDate,
+        on: NaiveDate,
+    ) -> Result<()> {
+        let Some(announcement) = &self.announcement else {
+            return Ok(());
+        };
+        // Nothing is announced before it exists.
+        for input in announcement
+            .inputs
+            .iter()
+            .filter(|i| i.source == Source::Cell)
+        {
+            let name = &input.field.name;
+            let Some(value) = supplied.get(name).filter(|v| !v.is_null()) else {
+                continue;
+            };
+            let day = crate::cell::act_day(name, &self.basis(), value, on)?;
+            if day < decided_on {
+                return Err(refused(format!(
+                    "'{name}' of the {} of the decision of {} is {day}, before {decided_on}, \
+                     the day of the decision it announces",
+                    announcement.kind,
+                    self.basis()
+                )));
+            }
+        }
+        if let Some(name) = supplied.keys().find(|n| announcement.input(n).is_none()) {
+            return Err(refused(format!(
+                "'{name}' is no parameter of the {} of the decision of {}",
+                announcement.kind,
+                self.basis()
+            )));
+        }
+        let missing = announcement.inputs.iter().find(|i| {
+            i.source == Source::Supplied
+                && !i.field.nullable
+                && !supplied.contains_key(&i.field.name)
+        });
+        match missing {
+            Some(input) => Err(geweigerd(
+                Weigeringsoort::BevindingOntbreekt,
+                &input.field.name,
+                &self.basis(),
+                format!(
+                    "the {} of the decision of {} asks '{}' of the deciding authority ({})",
+                    announcement.kind,
+                    self.basis(),
+                    input.field.name,
+                    input.field.first_declared_by()
+                ),
+            )),
+            None => Ok(()),
+        }
     }
 
     pub fn input(&self, name: &str) -> Option<&Input> {

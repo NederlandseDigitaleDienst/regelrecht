@@ -13,7 +13,7 @@ mod common;
 use common::{bare_cell, object_map, service_of};
 
 use chrono::NaiveDate;
-use regelrecht_cel::{Error, Source, decision};
+use regelrecht_cel::{Cell, Error, Source, decision};
 use serde_json::{Map, json};
 
 /// Stage names no hook or cell knows: only their acts say what they do.
@@ -145,19 +145,19 @@ fn the_stages_of_a_decision_are_found_by_their_act() {
 fn a_decision_and_its_announcement_are_two_records() {
     let service = service_of(&[GENERAL_LAW, SPECIAL_LAW]);
     let mut cell = bare_cell("fictieve_school");
-    let app = cell
-        .record_submission(
-            &service,
-            &[],
-            LAW,
-            "1",
-            None,
-            &object_map(json!({"dagen": 2})),
-            day(),
-        )
-        .unwrap();
-    let decided = cell
-        .decide(
+    let decide = |cell: &mut Cell| {
+        let app = cell
+            .record_submission(
+                &service,
+                &[],
+                LAW,
+                "1",
+                None,
+                &object_map(json!({"dagen": 2})),
+                day(),
+            )
+            .unwrap();
+        cell.decide(
             &service,
             &[],
             LAW,
@@ -168,12 +168,41 @@ fn a_decision_and_its_announcement_are_two_records() {
             day(),
         )
         .unwrap()
-        .remove(0);
+        .remove(0)
+    };
+    let decided = decide(&mut cell);
+    // Two more, announced below with an earlier and a later day.
+    let second = decide(&mut cell);
+    let third = decide(&mut cell);
     assert_eq!(decided.fields["besluit_datum"], json!(ON));
     assert!(!decided.fields.contains_key("bekendmaking_datum"));
     assert_eq!(decided.outputs["verlof_verleend"], json!(true));
 
     let later = common::day("2026-10-15");
+    // What the announcement asks of whoever records it must be given, and
+    // nothing else may be.
+    let missing = cell
+        .announce(&service, &[], &decided.id, &Map::new(), later)
+        .unwrap_err();
+    assert!(
+        missing.to_string().contains("asks 'verzonden_door'"),
+        "{missing}"
+    );
+    let unknown = cell
+        .announce(
+            &service,
+            &[],
+            &decided.id,
+            &object_map(json!({"verzonden_door": "de administratie", "kleur": "rood"})),
+            later,
+        )
+        .unwrap_err();
+    assert!(
+        unknown
+            .to_string()
+            .contains("'kleur' is no parameter of the BEKENDMAKING"),
+        "{unknown}"
+    );
     let announced = cell
         .announce(
             &service,
@@ -191,13 +220,62 @@ fn a_decision_and_its_announcement_are_two_records() {
         json!("de administratie")
     );
 
-    // An earlier day of announcement is the recorder's to give, a later
-    // one is not.
-    let earlier = cell
+    // A decision is announced once: a second announcement would move the
+    // period that counts from it (Awb 6:8).
+    let again = cell
         .announce(
             &service,
             &[],
             &decided.id,
+            &object_map(json!({"verzonden_door": "de administratie"})),
+            later,
+        )
+        .unwrap_err();
+    assert!(
+        again.to_string().contains("is announced already"),
+        "{again}"
+    );
+
+    // An earlier day of announcement is the recorder's to give, a later
+    // one is not.
+    let before = cell
+        .announce(
+            &service,
+            &[],
+            &second.id,
+            &object_map(
+                json!({"verzonden_door": "de administratie", "bekendmaking_datum": "2026-10-01"}),
+            ),
+            later,
+        )
+        .unwrap_err();
+    assert!(
+        before
+            .to_string()
+            .contains("the day of the decision it announces"),
+        "{before}"
+    );
+    // Compared as days, not as text: an unpadded day is still before.
+    let unpadded = cell
+        .announce(
+            &service,
+            &[],
+            &second.id,
+            &object_map(json!({"verzonden_door": "x", "bekendmaking_datum": "2026-10-2"})),
+            later,
+        )
+        .unwrap_err();
+    assert!(
+        unpadded
+            .to_string()
+            .contains("the day of the decision it announces"),
+        "{unpadded}"
+    );
+    let earlier = cell
+        .announce(
+            &service,
+            &[],
+            &second.id,
             &object_map(
                 json!({"verzonden_door": "de administratie", "bekendmaking_datum": "2026-10-14"}),
             ),
@@ -205,15 +283,20 @@ fn a_decision_and_its_announcement_are_two_records() {
         )
         .unwrap();
     assert_eq!(earlier.fields["bekendmaking_datum"], json!("2026-10-14"));
-    assert!(
-        cell.announce(
+    let after = cell
+        .announce(
             &service,
             &[],
-            &decided.id,
+            &third.id,
             &object_map(json!({"verzonden_door": "x", "bekendmaking_datum": "2026-10-16"})),
             later,
         )
-        .is_err()
+        .unwrap_err();
+    assert!(
+        after
+            .to_string()
+            .contains("is never later than its recording"),
+        "{after}"
     );
 }
 

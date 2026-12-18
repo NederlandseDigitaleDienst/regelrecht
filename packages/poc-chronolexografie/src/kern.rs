@@ -4422,6 +4422,9 @@ fn decide(
 ) -> Result<Vec<Gram>> {
     let shape = decision::derive(service, law_id, article, on)?;
     let (gegeven, bekendmaking) = shape.split_announcement(gegeven);
+    // Checked before the decision is recorded: a decision whose announcement
+    // the cell refuses would stay in the chronicle and never count.
+    shape.refuse_announcement_supplied(&bekendmaking, on, on)?;
     let (supplied, findings) = shape.split(&gegeven);
     let mut grams = match after {
         None => cell.decide(
@@ -4627,6 +4630,7 @@ fn record_as_ex_officio(
     }
     let shape = decision::derive_ex_officio(service, law, article, on)?;
     let (gegeven, bekendmaking) = shape.split_announcement(&gegeven);
+    shape.refuse_announcement_supplied(&bekendmaking, on, on)?;
     let (supplied, findings) = shape.split(&gegeven);
     let (cell, sfeer) = cellen.splits_voor(&cel)?;
     let mut grams = cell.decide_ex_officio(
@@ -9492,6 +9496,56 @@ mod tests {
             kaart_na_uitspraak(Value::Null, Value::Null),
             (V::Bool(false), V::Null)
         );
+    }
+
+    #[test]
+    fn a_decision_counts_only_once_it_is_announced() {
+        // Awb 3:40: a decision does not take effect before it is announced.
+        // The reduction says so, not the cell: a granted leave without its
+        // announcement in the chronicle is no leave already granted.
+        let corpus = corpus();
+        let mut cell = corpus.cell().unwrap();
+        let eerste = aanvragen(
+            &corpus,
+            &mut cell,
+            &aanvraag("2027-02-05"),
+            day("2026-10-14"),
+        )
+        .unwrap();
+        let a = besluiten(
+            &corpus,
+            &mut cell,
+            &eerste.id,
+            &bevindingen(),
+            day("2026-10-14"),
+        )
+        .unwrap()
+        .besluit;
+        assert_eq!(a.outputs["verlof_verleend"], json!(true));
+        let tweede_in = |cell: &mut Cellen| {
+            let mut later = aanvraag("2027-05-14");
+            later.insert("eerste_verlofdag".into(), json!("2027-05-10"));
+            let tweede = aanvragen(&corpus, cell, &later, day("2026-10-20")).unwrap();
+            besluiten(&corpus, cell, &tweede.id, &bevindingen(), day("2026-10-20"))
+                .unwrap()
+                .besluit
+        };
+        let zonder: Vec<Vec<Gram>> = cell
+            .kronieken()
+            .into_iter()
+            .map(|k| {
+                k.into_iter()
+                    .filter(|g| {
+                        !(g.kind == "BEKENDMAKING" && g.refers_to.as_deref() == Some(&a.id))
+                    })
+                    .collect()
+            })
+            .collect();
+        let mut niet_bekend = corpus.herstellen(zonder).unwrap();
+        let b = tweede_in(&mut niet_bekend);
+        assert_eq!(b.fields["verlof_al_verleend_in_schooljaar"], json!(false));
+        let b = tweede_in(&mut cell);
+        assert_eq!(b.fields["verlof_al_verleend_in_schooljaar"], json!(true));
     }
 
     #[test]

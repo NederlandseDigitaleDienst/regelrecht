@@ -282,8 +282,9 @@ pub fn rol(service: &LawExecutionService, gram: &Gram) -> Result<Rol> {
     if submission == Some(gram.kind.as_str()) {
         return Ok(Rol::Indiening);
     }
-    // An article on schema v0.9.0 or earlier records the announcement with
-    // its decision, so every record it produces names its kind there.
+    // An article whose procedure follows a template that names no acts
+    // records the announcement with its decision, so every record it
+    // produces names its kind there.
     let produced = law
         .and_then(|l| l.find_article_by_number(article))
         .map(|a| a.get_produced())

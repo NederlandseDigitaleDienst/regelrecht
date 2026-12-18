@@ -317,6 +317,12 @@ fn the_decision_taken_in_turn_is_a_record_of_its_own() {
     assert_eq!(new.refers_to.as_deref(), Some(decided[0].id.as_str()));
     assert_eq!(new.outputs, common::in_turn(&decided[0]).outputs);
     cell.explain(&service(), &[], &new.id).unwrap();
+    // It is made known with the decision that took it (Awb 7:12), not on
+    // its own.
+    let e = cell
+        .announce(&service(), &[], &new.id, &Map::new(), day("2026-11-15"))
+        .unwrap_err();
+    assert!(e.to_string().contains("is announced with it"), "{e}");
 
     let mut grams = cell.grams().to_vec();
     let record = grams.iter_mut().find(|g| g.id == new.id).unwrap();
