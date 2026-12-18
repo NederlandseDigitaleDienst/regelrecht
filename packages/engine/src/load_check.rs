@@ -1522,21 +1522,6 @@ pub(crate) fn check_roles(law_id: &str, roles: &ArticleRoles<'_>) -> Result<()> 
             ),
         ))
     };
-    let alone = produced
-        .iter()
-        .filter(|p| roles.role(**p) == Some(Role::Alone))
-        .count();
-    if roles.decision().is_some()
-        && !produced
-            .iter()
-            .any(|p| roles.role(*p) == Some(Role::Outcome))
-        && alone > 1
-    {
-        return refuse(format!(
-            "produces {alone} items, and no loaded template makes one of them the outcome of \
-             its procedure (RFC-062)"
-        ));
-    }
     for &item in &produced {
         let Some(kind) = roles.submission_kind(item) else {
             continue;

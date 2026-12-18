@@ -727,7 +727,16 @@ impl<'a> Produced<'a> {
 /// used only to lift an old form: a procedure below v0.10.0 hands over to a
 /// new run at a stage named after a submission. What an item is to its
 /// procedure follows from the loaded templates, for every version.
-pub const LEGACY_SUBMISSION_KINDS: &[&str] = &["AANVRAAG", "BEZWAAR", "BEROEP"];
+const LEGACY_SUBMISSION_KINDS: &[&str] = &["AANVRAAG", "BEZWAAR", "BEROEP"];
+
+/// The one lift of the v0.9.0 reading of a kind (RFC-062, Migration):
+/// whether a regelwerk below schema v0.10.0 meant `kind` as a submission,
+/// which fills a stage of its procedure, rather than the outcome. Every
+/// place that reads an old form asks this, and nothing else names the
+/// kinds.
+pub fn legacy_submission_kind(kind: &str) -> bool {
+    LEGACY_SUBMISSION_KINDS.contains(&kind)
+}
 
 /// What an item of `produces` is to its procedure (schema v0.10.0,
 /// RFC-062). The template of the procedure decides it: no list of kinds
@@ -741,9 +750,10 @@ pub enum Role {
     /// such as the AANVRAAG that opens the template `beschikking`.
     Stage,
     /// An item in a procedure without a template, or whose `type` is the
-    /// act of no stage of it, such as a withdrawal with `effects`. It is
-    /// read as a decision of its own kind, as every item that was no
-    /// submission was below schema v0.10.0.
+    /// act of no stage of it, such as a withdrawal with `effects`. It is no
+    /// decision and no submission; its kind is [`Produced::kind`]. Below
+    /// schema v0.10.0 such an item of a kind that was no submission is the
+    /// outcome instead, as it was read then.
     Alone,
 }
 
@@ -816,18 +826,23 @@ impl<'a> ArticleRoles<'a> {
     }
 
     /// The decision this article takes: the outcome of its procedure, or
-    /// else its first item on its own.
+    /// the object form's `legal_character`. An item on its own, such as a
+    /// withdrawal, is no decision; read its kind with [`Produced::kind`].
     pub fn decision(&self) -> Option<Produced<'a>> {
-        let produced = self.article.get_produced();
-        produced
-            .iter()
-            .find(|p| self.role(**p) == Some(Role::Outcome))
-            .or_else(|| {
-                produced
-                    .iter()
-                    .find(|p| self.legal_character(**p).is_some())
-            })
-            .copied()
+        self.article.get_produced().into_iter().find(|p| match p {
+            Produced::Object(o) => o.legal_character.is_some(),
+            Produced::Item(_) => self.role(*p) == Some(Role::Outcome),
+        })
+    }
+
+    /// The items that stand on their own in their procedure (RFC-062), such
+    /// as a withdrawal with `effects`.
+    pub fn alone(&self) -> Vec<Produced<'a>> {
+        self.article
+            .get_produced()
+            .into_iter()
+            .filter(|p| self.role(*p) == Some(Role::Alone))
+            .collect()
     }
 
     /// The legal character of [`Self::decision`].

@@ -20,8 +20,7 @@ use std::fmt;
 
 use chrono::NaiveDate;
 use regelrecht_law_model::{
-    Article, ArticleBasedLaw, ArticleRoles, LEGACY_SUBMISSION_KINDS, ProcedureDefinition, Produced,
-    ProducedItem, Role,
+    Article, ArticleBasedLaw, ArticleRoles, ProcedureDefinition, Produced, ProducedItem, Role,
 };
 
 use crate::error::{EngineError, Result};
@@ -98,7 +97,7 @@ fn own_article(law: &ArticleBasedLaw, article: &Article) -> GroupKey {
 fn role_without_template(law: &ArticleBasedLaw, kind: &str) -> Role {
     if law.derives_roles() {
         Role::Alone
-    } else if LEGACY_SUBMISSION_KINDS.contains(&kind) {
+    } else if regelrecht_law_model::legacy_submission_kind(kind) {
         Role::Stage
     } else {
         Role::Outcome
@@ -439,7 +438,18 @@ impl RuleResolver {
         let roles = ArticleRoles::new(article, |item: &ProducedItem| {
             let key = group_of(law, article, Produced::Item(item));
             match templates.get(&key).copied().flatten() {
-                Some(template) => role_in(Some(template), &item.item_type),
+                // Below schema v0.10.0 an item of a kind that was no
+                // submission, and that the template gives no role, was read
+                // as the decision, as it was written then.
+                Some(template) => match role_in(Some(template), &item.item_type) {
+                    Role::Alone
+                        if !law.derives_roles()
+                            && !regelrecht_law_model::legacy_submission_kind(&item.item_type) =>
+                    {
+                        Role::Outcome
+                    }
+                    role => role,
+                },
                 None => role_without_template(law, &item.item_type),
             }
         });
