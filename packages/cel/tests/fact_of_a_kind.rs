@@ -169,3 +169,58 @@ fn a_fact_with_a_kind_below_v0_10_0_stays_an_executogram() {
         .unwrap();
     assert_eq!(gram.kind, EXECUTOGRAM);
 }
+
+/// Article 4, for the tests of findings at the act: the college decides
+/// per case at the hand-out whether the pass holds two years.
+const PER_CASE: &str = r#"
+  - number: '4'
+    text: Het college kan bij de uitreiking bepalen dat de pas twee jaar geldt.
+    machine_readable:
+      hooks:
+        - hook_point: post_actions
+          applies_to: {act: UITREIKING}
+      open_terms:
+        - id: twee_jaar_geldig
+          type: boolean
+          required: true
+          decided_per_case_by: het college
+          description: Of de pas twee jaar geldt.
+      execution:
+        output:
+          - {name: twee_jaar, type: boolean}
+        actions:
+          - output: twee_jaar
+            value: $twee_jaar_geldig
+"#;
+
+/// A hook on the act asks a finding of the deciding authority
+/// (`decided_per_case_by`): whoever records the act gives it, as for a
+/// decision, and the record holds it with its fields.
+#[test]
+fn a_required_fact_with_a_kind_takes_findings_from_the_recorder() {
+    let service = service(&format!("{LAW}{PER_CASE}"));
+    let dir = cell_tempdir();
+    let mut cell = Cell::in_memory(ACTOR, dir.path()).unwrap();
+    let mut supplied = pass();
+    supplied.insert("twee_jaar_geldig".into(), json!(true));
+    let gram = cell
+        .record_executogram(&service, HANDED_OUT, &supplied, day("2026-03-02"))
+        .unwrap();
+    assert_eq!(gram.outputs["twee_jaar"], json!(true));
+    assert_eq!(gram.fields["twee_jaar_geldig"], json!(true));
+}
+
+/// A value that is no field of the fact and no finding a hook asks is
+/// refused, as for a decision.
+#[test]
+fn a_required_fact_with_a_kind_refuses_a_finding_no_hook_asks() {
+    let service = service(LAW);
+    let dir = cell_tempdir();
+    let mut cell = Cell::in_memory(ACTOR, dir.path()).unwrap();
+    let mut supplied = pass();
+    supplied.insert("twee_jaar_geldig".into(), json!(true));
+    let e = cell
+        .record_executogram(&service, HANDED_OUT, &supplied, day("2026-03-02"))
+        .unwrap_err();
+    assert!(e.to_string().contains("asks [\"twee_jaar_geldig\"]"), "{e}");
+}

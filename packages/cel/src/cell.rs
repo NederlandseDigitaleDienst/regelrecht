@@ -860,12 +860,13 @@ impl Cell {
         }
         let what = format!("executogram of {fact}");
         let (dates, rest) = split_act_dates(service, fact, supplied, on)?;
+        let (rest, findings) = split_findings(service, fact, &declared, rest, on)?;
         let fields = whole(&declared, &rest, &what)?;
         self.append_fact(
             service,
             sphere,
             fact,
-            (fields, dates),
+            (fields, dates, findings),
             refers_to.map(str::to_string),
             None,
             on,
@@ -887,12 +888,13 @@ impl Cell {
     ) -> Result<Gram> {
         let declared = shape::fact_fields(service, fact, on, Some(&self.authority))?;
         let (dates, rest) = split_act_dates(service, fact, supplied, on)?;
+        let (rest, findings) = split_findings(service, fact, &declared, rest, on)?;
         let fields = whole(&declared, &rest, &format!("executogram of {fact}"))?;
         self.append_fact(
             service,
             sphere,
             fact,
-            (fields, dates),
+            (fields, dates, findings),
             None,
             Some(received),
             on,
@@ -904,15 +906,21 @@ impl Cell {
     /// RFC-062) is recorded as an act of that kind: the field of the kind
     /// that holds the date of the act gets `on`, the hooks on that kind of
     /// act run, with the cells of `sphere` answering as they knew it on
-    /// `on`, and the record holds what they gave. Any other fact is an
-    /// executogram.
+    /// `on`, and the record holds what they gave. Whoever records the act
+    /// gives the findings a hook on it asks of the deciding authority
+    /// (`decided_per_case_by`), as for a decision; the record holds them
+    /// with its fields. Any other fact is an executogram.
     #[allow(clippy::too_many_arguments)]
     fn append_fact(
         &mut self,
         service: &LawExecutionService,
         sphere: &[&dyn SphereCell],
         fact: &str,
-        (mut fields, supplied): (Values, Map<String, serde_json::Value>),
+        (mut fields, supplied, findings): (
+            Values,
+            Map<String, serde_json::Value>,
+            Map<String, serde_json::Value>,
+        ),
         refers_to: Option<String>,
         received: Option<Received>,
         on: NaiveDate,
@@ -964,15 +972,22 @@ impl Cell {
             .iter()
             .map(|other| Box::new(Citing::new(other.as_ref(), &cited)) as Box<dyn OpenTermAnswerer>)
             .collect();
-        let call = Answerers::new(&own, &others).call(BTreeMap::new());
+        let call = Answerers::new(&own, &others).call(engine_values(&findings)?);
         let fact_act = regelrecht_engine::FactAct {
             fact: name,
             refers_to: referred
                 .as_ref()
                 .map(|(basis, outputs)| regelrecht_engine::Concerning { basis, outputs }),
         };
-        let (kind, result) =
-            service.execute_fact_act_in(law_id, article, fact_act, parameters, call, &date)?;
+        let (kind, result) = service
+            .execute_fact_act_in(law_id, article, fact_act, parameters, call, &date)
+            .map_err(|e| match e {
+                regelrecht_engine::EngineError::FindingsNotAsked { findings } => refused(format!(
+                    "no hook on the act {fact} asks {findings:?} of the deciding authority"
+                )),
+                e => e.into(),
+            })?;
+        fields.extend(findings);
         let mut law_versions = Vec::new();
         note_versions(service, &result, &mut law_versions)?;
         let mut outputs = BTreeMap::new();
@@ -3685,6 +3700,28 @@ fn refuse_request_answered_twice(
         ))),
         None => Ok(()),
     }
+}
+
+/// Split what whoever records the fact `fact` supplied into its fields and
+/// the findings the hooks on its act ask of the deciding authority: for a
+/// fact recorded as an act of a kind (RFC-062), every name that is no field
+/// of the fact; an executogram holds only its fields.
+fn split_findings(
+    service: &LawExecutionService,
+    fact: &str,
+    declared: &[Field],
+    supplied: Map<String, serde_json::Value>,
+    on: NaiveDate,
+) -> Result<(
+    Map<String, serde_json::Value>,
+    Map<String, serde_json::Value>,
+)> {
+    if shape::fact_act(service, fact, on)?.is_none() {
+        return Ok((supplied, Map::new()));
+    }
+    Ok(supplied
+        .into_iter()
+        .partition(|(name, _)| declared.iter().any(|f| &f.name == name)))
 }
 
 /// The values `supplied` for `fields`, whole: every name is a field, every
