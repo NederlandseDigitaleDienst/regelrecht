@@ -324,7 +324,7 @@ impl Corpus {
         files: Arc<dyn Files>,
         roots: &[PathBuf],
         regelwerken: &Regelwerken,
-        casus: Casus,
+        mut casus: Casus,
     ) -> Result<Self> {
         casus.verwijzingen_kloppen()?;
         let cell_dir = cel_dir(&*files, roots, &casus.cel);
@@ -343,6 +343,7 @@ impl Corpus {
         let cells: Vec<&Cell> = std::iter::once(&cell).chain(&andere).collect();
         let regelwerken = &regelwerken.voor(&casus)?;
         let afleiding = afleiden(regelwerken, &casus, &cells)?;
+        casus.uitkomst = crate::casus::uitkomst(regelwerken, &casus, &afleiding)?;
         casus.voorbeeld.klopt(&casus.id, &afleiding)?;
         let mut versies = Vec::new();
         let mut geschreven = BTreeMap::new();

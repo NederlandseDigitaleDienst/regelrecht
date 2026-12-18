@@ -19,13 +19,8 @@ corpus:
   - regulation/nl/wet/algemene_wet_bestuursrecht
   - regulation/nl/uitvoeringsbeleid/beleid_bekendmaking_gemeente_wilgendaal
   - regulation/nl/wet/wet_digitale_overheid
-# De uitvoer die zegt of het besluit het gevraagde toewijst. Sinds schema
-# v0.10.0 noemt de variant van de beschikking die uitvoer zelf
-# (`variant.output`); deze regel herhaalt haar nog, en haar afleiden is een
-# open punt.
-uitkomst: bedrijfsparkeervergunning_verleend
 # Welke uitvoer van de beslissing op bezwaar zegt of het bezwaar ontvankelijk
-# en gegrond was (Awb 7:11): de wet merkt ze niet aan, net als `uitkomst`.
+# en gegrond was (Awb 7:11): de wet merkt ze niet aan.
 oordelen:
   algemene_wet_bestuursrecht#7:11:
     ontvankelijk: bezwaar_ontvankelijk

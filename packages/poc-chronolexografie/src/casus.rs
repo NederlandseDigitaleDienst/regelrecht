@@ -55,9 +55,12 @@ pub struct Casus {
     /// decision.
     pub corpus: Vec<String>,
     /// The output of the decision that says whether it grants what was
-    /// asked. The law does not mark it: `decision_type: TOEKENNING` says what
-    /// kind of decision it is, not which of its outputs is the grant, and
-    /// both decisions have more than one boolean output.
+    /// asked. A decision whose variant follows from an output
+    /// (`variant.output`, schema v0.10.0) names it itself, and the case
+    /// leaves it out: [`Corpus::load`](crate::kern::Corpus::load) reads it
+    /// from the decision ([`uitkomst_van`]). A decision with a fixed variant
+    /// does not mark it, so its case names it.
+    #[serde(default)]
     pub uitkomst: String,
     /// Per article that decides on a submission against a decision, by
     /// `<law>#<article>`: the outputs that say whether the submission was
@@ -1495,6 +1498,40 @@ pub fn afleiden(regelwerken: &Regelwerken, casus: &Casus, cells: &[&Cell]) -> Re
     })
 }
 
+/// The output that says whether the decision of `afleiding` grants what
+/// was asked: the one its variant follows from (`variant.output`, schema
+/// v0.10.0), or for a decision with a fixed variant the case's own
+/// `uitkomst`. A case that names it beside a variant that already does is
+/// refused, so the two cannot drift apart.
+pub fn uitkomst(regelwerken: &Regelwerken, casus: &Casus, afleiding: &Afleiding) -> Result<String> {
+    let besluit = format!("{}#{}", afleiding.decision_law, afleiding.decision);
+    let article = artikel(regelwerken, &besluit)
+        .ok_or_else(|| Error::Setup(format!("case '{}': no article {besluit}", casus.id)))?;
+    uitkomst_van(article, &casus.uitkomst, &casus.id)
+}
+
+/// [`uitkomst`] for the decision article `besluit`, with `eigen` the
+/// case's own `uitkomst` (empty when it names none).
+fn uitkomst_van(besluit: &Article, eigen: &str, casus: &str) -> Result<String> {
+    let uit_variant = besluit.get_produced().into_iter().find_map(|p| {
+        p.variant_spec()
+            .filter(|v| v.name().is_none())
+            .and_then(|v| v.output())
+    });
+    match (uit_variant, eigen) {
+        (Some(output), "") => Ok(output.to_string()),
+        (Some(output), _) => Err(Error::Setup(format!(
+            "case '{casus}': names `uitkomst: {eigen}`, but the variant of the decision \
+             already follows from '{output}'; leave `uitkomst` out"
+        ))),
+        (None, "") => Err(Error::Setup(format!(
+            "case '{casus}': the variant of the decision follows from no output, so the \
+             case names the output that grants (`uitkomst`)"
+        ))),
+        (None, _) => Ok(eigen.to_string()),
+    }
+}
+
 /// The newest version of the article `artikel` (`<law>#<article>`) among
 /// the regelwerken.
 fn artikel<'r>(regelwerken: &'r Regelwerken, artikel: &str) -> Option<&'r Article> {
@@ -2043,8 +2080,10 @@ mod tests {
     /// An article of a fictional law that establishes an application and
     /// grants on it.
     fn verlening() -> ArticleBasedLaw {
-        ArticleBasedLaw::from_yaml_str(
-            r"$id: wet_v
+        ArticleBasedLaw::from_yaml_str(VERLENING).unwrap()
+    }
+
+    const VERLENING: &str = r"$id: wet_v
 regulatory_layer: WET
 publication_date: '2025-01-01'
 articles:
@@ -2064,13 +2103,37 @@ articles:
         actions:
           - output: verleend
             value: true
-",
-        )
-        .unwrap()
-    }
+";
 
     fn filter(yaml: &str) -> HookFilter {
         serde_yaml_ng::from_str(yaml).unwrap()
+    }
+
+    /// The decision of [`verlening`] with its variant following from
+    /// `verleend`.
+    fn verlening_met_variant_uit_uitvoer() -> Article {
+        let yaml = VERLENING.replace(
+            "variant: TOEKENNING",
+            "variant: {output: verleend, cases: {'true': TOEKENNING, 'false': AFWIJZING}}",
+        );
+        ArticleBasedLaw::from_yaml_str(&yaml)
+            .unwrap()
+            .articles
+            .remove(0)
+    }
+
+    /// Whether a decision grants what was asked is read from the output its
+    /// variant follows from; a case names it only for a fixed variant, and
+    /// never beside a variant that names it.
+    #[test]
+    fn the_granting_output_comes_from_the_variant_of_the_decision() {
+        let uit_uitvoer = verlening_met_variant_uit_uitvoer();
+        assert_eq!(uitkomst_van(&uit_uitvoer, "", "c").unwrap(), "verleend");
+        assert!(uitkomst_van(&uit_uitvoer, "verleend", "c").is_err());
+
+        let vast = verlening().articles.remove(0);
+        assert_eq!(uitkomst_van(&vast, "verleend", "c").unwrap(), "verleend");
+        assert!(uitkomst_van(&vast, "", "c").is_err());
     }
 
     /// A hook on an act (schema v0.10.0) applies to an article that produces
