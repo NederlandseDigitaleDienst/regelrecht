@@ -426,7 +426,7 @@
                 },
                 "act": {
                   "type": "string",
-                  "description": "Since v0.10.0 (RFC-062): the kind of act this stage performs, a kind a rulework declares under `act_kinds`, such as AANVRAAG, BESCHIKKING or BEKENDMAKING. In an execution the cell records the act here; in a simulation it is computed and not recorded. Every hook on this kind of act fires at this stage. A stage without it, such as a treatment period, performs no act: nothing is recorded there and no hook fires. A check over the corpus reports an undeclared kind (issue #2271). It names the kind by its short name or in full, `<$id>#<kind>` (see `act_kinds`)."
+                  "description": "Since v0.10.0 (RFC-062): the kind of act this stage performs, a kind a rulework declares under `act_kinds`, such as AANVRAAG, BESCHIKKING or BEKENDMAKING. In an execution the cell records the act here; in a simulation it is computed and not recorded. Every hook on this kind of act fires at this stage. An act that no stage performs, such as the issue of a card, is recorded as a required fact of its kind (`requires[].kind`) and fires the same hooks. A stage without it, such as a treatment period, performs no act: nothing is recorded there and no hook fires. A check over the corpus reports an undeclared kind (issue #2271). It names the kind by its short name or in full, `<$id>#<kind>` (see `act_kinds`)."
                 },
                 "variant": {
                   "type": "string",
@@ -3347,7 +3347,7 @@
                       "properties": {
                         "kind": {
                           "type": "string",
-                          "description": "The kind of submission, such as AANVRAAG (Awb 1:3 lid 3), BEZWAAR (Awb 1:5) or BEROEP (Awb 8:1). Since v0.10.0 a free string (RFC-062). A hook fires on the submission through `applies_to.act` on the stage that performs it; its `legal_character` narrows on the decision the submission asks for, not on this kind."
+                          "description": "The kind of submission, such as AANVRAAG (Awb 1:3 lid 3), BEZWAAR (Awb 1:5) or BEROEP (Awb 8:1). Since v0.10.0 a free string (RFC-062). A hook fires on the submission through `applies_to.act` on the stage that performs it; its `legal_character` narrows on the decision of the submission's procedure, not on this kind."
                         }
                       },
                       "description": "The article establishes a submission, such as an application (RFC-045). An article that establishes the application and also decides on it may instead write produces as a list (RFC-047).",
@@ -3777,7 +3777,7 @@
                 "properties": {
                   "act": {
                     "type": "string",
-                    "description": "Since v0.10.0, required (RFC-062): the kind of act this hook fires on, such as AANVRAAG, BESCHIKKING or BEKENDMAKING, a kind a rulework declares under `act_kinds`. The hook fires at every stage whose `act` is this kind, whatever the stage is called, for a decision and for a submission alike. A check over the corpus reports an undeclared kind (issue #2271). A misspelled kind matches no stage, so the hook never fires. It names the kind by its short name or in full, `<$id>#<kind>` (see `act_kinds`)."
+                    "description": "Since v0.10.0, required (RFC-062): the kind of act this hook fires on, such as AANVRAAG, BESCHIKKING or BEKENDMAKING, a kind a rulework declares under `act_kinds`. The hook fires at every stage whose `act` is this kind, whatever the stage is called, for a decision and for a submission alike, and when a cell records a required fact of this kind (`requires[].kind`), such as the issue of a card. A check over the corpus reports an undeclared kind (issue #2271). A misspelled kind matches no stage, so the hook never fires. It names the kind by its short name or in full, `<$id>#<kind>` (see `act_kinds`)."
                   },
                   "basis": {
                     "$ref": "#/definitions/articleReference",
@@ -4017,11 +4017,11 @@
                     }
                   }
                 },
-                "description": "The fields every record of this kind carries. A declared field is required: a type of act has no optional properties (RFC-062). A check over the corpus (issue #2271) verifies that each stage that performs an act of the kind can fill every field, as the date of the act (`act_date`) or from a non-nullable output of the article or of a hook at that stage. A field without a value at run time keeps the stage from completing."
+                "description": "The fields every record of this kind carries: a type of act has no optional properties (RFC-062). That each one is filled is checked over the corpus (issue #2271), not at run time: the check verifies that each stage that performs an act of the kind can fill every field, as the date of the act (`act_date`) or from a non-nullable output of the article or of a hook at that stage."
               }
             }
           },
-          "description": "Since v0.10.0 (RFC-062): the kinds of act this article's text defines, such as BESCHIKKING and AANVRAAG in Awb 1:3, or BEKENDMAKING in 3:41. A hook's `act`, a stage's `act` and the `legal_character` of a procedure name a declared kind, which a check over the corpus verifies (issue #2271); in `produces` an undeclared value is a label. The list is flat: a kind has no parent.",
+          "description": "Since v0.10.0 (RFC-062): the kinds of act this article's text defines, such as BESCHIKKING and AANVRAAG in Awb 1:3, or BEKENDMAKING in 3:41. A hook's `act`, a stage's `act`, a required fact's `kind` and the `legal_character` of a procedure name a declared kind, which a check over the corpus verifies (issue #2271); in `produces` an undeclared value is a label. The list is flat: a kind has no parent.",
           "examples": [
             [
               {
@@ -4029,7 +4029,8 @@
                 "fields": [
                   {
                     "name": "bekendmaking_datum",
-                    "type": "date"
+                    "type": "date",
+                    "act_date": true
                   }
                 ]
               }
