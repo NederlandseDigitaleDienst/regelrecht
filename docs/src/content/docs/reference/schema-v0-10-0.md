@@ -263,6 +263,12 @@ How the cell keeps these records is on [Chronolexography](/concepts/chronolexogr
 
 ## What stays readable
 
-A rulework on v0.9.0 or earlier keeps loading. A compatibility module in `law-model` lifts it to the new shape when it loads: it maps `decision_type` to `variant`, derives `act` for the old Awb stages, rewrites the hooks mechanically, renames `procedure` and `procedure_id`, and turns a `requests` into the procedure of the article it names. The rules are in [Migration](/rfcs/rfc-062#migration) in the RFC.
+A rulework on v0.9.0 or earlier keeps loading and runs as before. The engine reads the version from its `$schema` and translates the old forms where it uses them; the rulework itself is not rewritten:
 
-The rest of the corpus is still on v0.9.0 and works unchanged. A rulework moves when it needs what this version adds, and the module goes in the first schema version after the corpus and the demo corpus are on v0.10.0.
+- A hook without `act` is read as the act it comes to. `{legal_character: K, stage: S}` fires on the act stage S performs, with BESLUIT when no stage is named, and `{submission: K}` fires on that submission (`packages/engine/src/hook_act.rs`).
+- In a template whose stages name no act, a stage performs the act its name says, and BESLUIT and UITSPRAAK perform the decision of the procedure.
+- `decision_type` counts as the variant and `procedure_id` as the template. An item with `requests` that names another article joins the procedure of that article (`packages/engine/src/procedure_group.rs`).
+
+The design of this translation is in [Migration](/rfcs/rfc-062#migration) in the RFC.
+
+The rest of the corpus is still on v0.9.0 and works unchanged. A rulework moves when it needs what this version adds. The translation goes once the corpus and the demo corpus are on v0.10.0.
