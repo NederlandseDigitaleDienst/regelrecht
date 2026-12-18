@@ -258,6 +258,7 @@ fn ontvangst(article: &str, fact: &str, besluit: &str, on: &str, velden: Value) 
         fields,
         missing: Vec::new(),
         outputs: BTreeMap::new(),
+        supplied_dates: Vec::new(),
     }
 }
 

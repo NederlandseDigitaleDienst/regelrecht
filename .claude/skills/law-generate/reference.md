@@ -123,7 +123,8 @@ typically in the Awb itself, under `procedure_templates` (before v0.10.0
 `procedure`). A stage names the act it performs with `act`. The field of a
 kind of act whose value is the day the act is recorded carries `act_date: true`
 in the declaration of the kind (`act_kinds`), not on the stage; the cell fills
-it wherever an act of that kind is recorded. `requires` holds only input that
+it wherever an act of that kind is recorded, unless the recorder gives an
+earlier day. `requires` holds only input that
 does not come from that day.
 
 A kind of act declares a date field only when an article of the law names that

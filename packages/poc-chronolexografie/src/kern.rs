@@ -9251,6 +9251,7 @@ mod tests {
             fields: fields.as_object().unwrap().clone().into_iter().collect(),
             missing: Vec::new(),
             outputs: outputs.as_object().unwrap().clone().into_iter().collect(),
+            supplied_dates: Vec::new(),
         };
         let grams = vec![
             gram(

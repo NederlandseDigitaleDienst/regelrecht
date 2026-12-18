@@ -608,6 +608,7 @@ mod tests {
             missing: Vec::new(),
             outputs: BTreeMap::new(),
             law_versions: Vec::new(),
+            supplied_dates: Vec::new(),
         }
     }
 

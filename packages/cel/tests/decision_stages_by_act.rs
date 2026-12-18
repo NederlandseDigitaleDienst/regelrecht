@@ -64,6 +64,20 @@ articles:
           - {name: motivering_vereist, type: boolean}
         actions:
           - {output: motivering_vereist, value: true}
+  - number: '2'
+    text: Op een aanvraag wordt binnen acht weken beslist.
+    machine_readable:
+      hooks:
+        - hook_point: post_actions
+          applies_to: {act: AANVRAAG}
+      execution:
+        parameters:
+          - {name: aanvraag_datum, type: date}
+        output:
+          - {name: beslistermijn_einddatum, type: date}
+        actions:
+          - output: beslistermijn_einddatum
+            value: {operation: DATE_ADD, date: $aanvraag_datum, weeks: 8}
 "#;
 
 const SPECIAL_LAW: &str = r#"
@@ -159,4 +173,44 @@ fn a_procedure_without_a_stage_for_the_decision_is_a_setup_error() {
         message.contains("has no stage that performs an act of kind BESCHIKKING"),
         "{message}"
     );
+}
+
+/// An application that came in on Friday and that the cell records on
+/// Monday is dated Friday when the recorder says so, and the period that
+/// runs from it counts from Friday (RFC-062, P14). Without that the date is
+/// the day of recording.
+#[test]
+fn an_application_recorded_later_counts_from_the_day_it_came_in() {
+    let service = service_of(&[GENERAL_LAW, SPECIAL_LAW]);
+    let mut cell = bare_cell("fictieve_school");
+    let monday = common::day("2026-10-12");
+    let app = cell
+        .record_submission(
+            &service,
+            &[],
+            LAW,
+            "1",
+            None,
+            &object_map(json!({"dagen": 2, "aanvraag_datum": "2026-10-09"})),
+            monday,
+        )
+        .unwrap();
+    assert_eq!(app.fields["aanvraag_datum"], json!("2026-10-09"));
+    assert_eq!(app.supplied_dates, ["aanvraag_datum"]);
+    let outputs = cell.submission_outputs(&service, &[], &app.id).unwrap();
+    assert_eq!(outputs["beslistermijn_einddatum"], json!("2026-12-04"));
+
+    let later = cell
+        .record_submission(
+            &service,
+            &[],
+            LAW,
+            "1",
+            None,
+            &object_map(json!({"dagen": 1})),
+            monday,
+        )
+        .unwrap();
+    assert_eq!(later.fields["aanvraag_datum"], json!("2026-10-12"));
+    assert!(later.supplied_dates.is_empty());
 }

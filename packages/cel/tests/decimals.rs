@@ -559,6 +559,7 @@ fn a_gram_that_would_not_open_again_is_not_appended() {
         fields: [("teller".to_string(), json!({"__decimal": "0,5"}))].into(),
         missing: Vec::new(),
         outputs: BTreeMap::new(),
+        supplied_dates: Vec::new(),
     };
     let err = chronicle.append(gram).unwrap_err();
     assert!(err.to_string().contains("no stored decimal"), "{err}");

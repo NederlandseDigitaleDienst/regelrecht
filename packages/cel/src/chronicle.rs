@@ -131,6 +131,14 @@ pub struct Gram {
     /// before the cell kept them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sources: Vec<CitedSource>,
+    /// The fields holding the date of the act (`act_date: true` under
+    /// `act_kinds`, RFC-062) that the recorder supplied: a day no later than
+    /// [`Gram::recorded_on`], such as the Friday an application came in
+    /// that the cell records on Monday. Any other such field holds the day
+    /// the cell recorded the act, its default (P14: every date but the
+    /// moment of recording is content).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub supplied_dates: Vec<String>,
 }
 
 /// Whether `sequence` is the number of a chronolexogram in no chronicle.
@@ -484,6 +492,7 @@ mod tests {
             missing: Vec::new(),
             outputs: BTreeMap::new(),
             law_versions: Vec::new(),
+            supplied_dates: Vec::new(),
         }
     }
 

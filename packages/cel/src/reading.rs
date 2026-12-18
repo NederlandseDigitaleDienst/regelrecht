@@ -761,6 +761,7 @@ mod tests {
             fields: [("eerste_verlofdag".to_string(), json!("2027-02-01"))].into(),
             missing: Vec::new(),
             outputs: [("verlof_verleend".to_string(), json!(true))].into(),
+            supplied_dates: Vec::new(),
         }
     }
 
