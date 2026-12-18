@@ -92,7 +92,9 @@ An act need not be a stage of a procedure. A fact an article requires may name t
 
 ### The day a decision is made known
 
-Awb 3:41 says how a decision is made known (by sending or handing it to those concerned), not on which day. It declares the kind BEKENDMAKING with the field `bekendmaking_datum`, marked as the date of the act (`act_date: true`). In a cell the day of announcement is the day the cell records the announcement. The cell records a decision and its announcement as one record for now, so that is the day of the decision ([#2278](https://github.com/NederlandseDigitaleDienst/regelrecht/issues/2278)). In a run without a cell, the caller gives the date, as for any input a stage requires.
+Awb 3:41 says how a decision is made known (by sending or handing it to those concerned), not on which day. It declares the kind BEKENDMAKING with the field `bekendmaking_datum`, marked as the date of the act (`act_date: true`). A decision and its announcement are two acts, and a cell records them as two records. `Cell::decide` records the decision; `Cell::announce` records the announcement, of kind BEKENDMAKING, with the same `basis` and with `refers_to` the decision. The stages from the one that performs the announcement on are the announcement's, so the hooks on BEKENDMAKING (3:45, 3:47, 6:7, 6:8) fire on it and their outputs are on its record. Its day is the day the cell records it; whoever records it may give an earlier day, never a later one. The chronolexografie PoC and RegelHet announce a decision on the day they record it. In a run without a cell, the caller gives the date, as for any input a stage requires. A rulework on schema v0.9.0 or earlier, whose procedure names no acts, keeps its announcement inside the decision.
+
+Neither the engine nor the cell decides what an unannounced decision is worth. Awb 3:40 says a decision takes effect only once it is announced, and that rule is in the reductions that count decisions: a step on the decision keeps what it decided, and a step on its announcement makes that count (`reductie_geldige_gehandicaptenparkeerkaart` in the chronolexografie PoC). An objection lodged before the period starts is likewise recorded and not refused: Awb 6:10 makes it admissible if the decision existed by then, and that belongs in the regelwerk.
 
 3:41 says nothing about the channel. Its first paragraph fixes the manner (sending or handing over) and names no channel. A policy that chooses one gives it as its own output. Electronic sending is allowed only within Awb 2:8.
 
@@ -148,11 +150,13 @@ The authority judges two questions of admissibility case by case, as open terms 
 | Against a decision on objection (Awb 7:1 lid 1 onder a) | Not admissible. The engine sees this because the contested decision's `taken_on` is 7:11 |
 | The authority finds the objector no interested party (Awb 7:1 lid 1 with 8:1) | Not admissible; no reconsideration |
 | Admissible, and the outputs are the same | Unfounded; the decision stands |
-| Admissible, and an output differs | The decision is revoked; `nieuw_besluit` holds the new decision, which is part of the decision on the objection and has no record of its own |
+| Admissible, and an output differs | The decision is revoked; `nieuw_besluit` holds the new decision, which the cell also records as a decision of its own |
 
 Only `outputs` count. A `derived` end date that shifts because the day is later does not make the objection founded.
 
 In the Awb in `corpus/regulation`, 7:11 declares the effect `revokes: bestreden_besluit` when `bestreden_besluit_herroepen` is true. A reduction that plays the chronicle then no longer counts the contested decision ([Which records count](/concepts/chronolexography#which-records-count)).
+
+The new decision is a decision of its own. The cell records it with the kind its article takes and the variant its outputs give, with `basis` the article whose power it rests on (BABW 49 for a disabled parking card) and with `refers_to` the decision on the objection. Its act fires the hooks on that kind like any decision, so a policy that orders and issues a granted card does so for a card granted on objection too. It is made known with the decision on the objection (Awb 7:12): when the cell records that announcement, it records one for the new decision on the same day.
 
 ## Appeal
 

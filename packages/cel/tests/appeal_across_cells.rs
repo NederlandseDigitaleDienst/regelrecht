@@ -526,7 +526,7 @@ fn after_the_judgment_the_deciding_cell_decides_on_the_objection_again() {
             day("2027-01-18"),
         )
         .unwrap();
-    assert_eq!(decided.len(), 1);
+    assert_eq!(decided.len(), 2);
     let again = &decided[0];
     let new = common::in_turn(again);
     assert_eq!(again.refers_to.as_deref(), Some(case.objection.id.as_str()));
@@ -536,9 +536,9 @@ fn after_the_judgment_the_deciding_cell_decides_on_the_objection_again() {
     assert_eq!(new.basis, "test_school_leave_act#13a");
     assert_eq!(new.outputs["verlof_verleend"], json!(true));
     // The school's chronicle: the application, the refusal, the objection,
-    // the decision on it, the receipt, and the decision taken again, which
-    // holds the new decision.
-    assert_eq!(case.school.grams().len(), 6);
+    // the decision on it, the receipt, the decision taken again, and the
+    // new decision it took, as a record of its own.
+    assert_eq!(case.school.grams().len(), 7);
     // Both decisions on the objection replay as they were taken.
     case.school
         .explain(&service(), &[], &case.on_objection.id)
@@ -781,7 +781,7 @@ fn a_grant_on_objection_the_court_annulled_no_longer_counts() {
     let mut court = court();
     let refused = refused(&mut school);
     let (objection, decided) = objected(&mut school, &refused, json!({ PROFESSION: true }));
-    assert_eq!(decided.len(), 1);
+    assert_eq!(decided.len(), 2);
     let copy = school.afschrift(&service(), &[], &decided[0].id).unwrap();
     let appeal = appealed(&mut court, &copy).unwrap();
     let judgment = judged(&mut court, &appeal, &well_founded());
@@ -810,7 +810,7 @@ fn a_grant_on_objection_the_court_annulled_no_longer_counts() {
         .unwrap();
     // The replacement the annulled decision took does not count against
     // this one: the cell lets it replace the refusal again.
-    assert_eq!(again.len(), 1);
+    assert_eq!(again.len(), 2);
     let new = common::in_turn(&again[0]);
     assert_eq!(new.fields["verlof_al_verleend_in_schooljaar"], json!(false));
     assert_eq!(new.outputs["verlof_verleend"], json!(true));
@@ -921,7 +921,7 @@ fn annulled_twice(school: &mut Cell) -> (Vec<Gram>, Vec<Gram>) {
     refusal[PROFESSION] = json!(false);
     let refused = refused_with(school, refusal);
     let (objection, mut decided) = objected(school, &refused, grant());
-    assert_eq!(decided.len(), 1);
+    assert_eq!(decided.len(), 2);
     let (mut receipts, mut decisions) = (Vec::new(), vec![decided[0].clone()]);
     for days in [
         ["2026-12-01", "2027-01-11", "2027-01-12"],
@@ -941,7 +941,7 @@ fn annulled_twice(school: &mut Cell) -> (Vec<Gram>, Vec<Gram>) {
                 day(days[2]),
             )
             .unwrap();
-        assert_eq!(decided.len(), 1);
+        assert_eq!(decided.len(), 2);
         assert_eq!(
             common::in_turn(&decided[0]).outputs["verlof_verleend"],
             json!(true)

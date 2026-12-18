@@ -72,9 +72,11 @@ use crate::shape::{self, Field, add_field, article_on};
 pub const STAGES: [[&str; 2]; 2] = [["BESLUIT", "BEKENDMAKING"], ["UITSPRAAK", "TOEZENDING"]];
 
 /// The names of the stages a decision of kind `kind` runs in `procedure`, in
-/// order. Where the stages name their act (schema v0.10.0, RFC-062): the
-/// stage that performs an act of `kind`, then every later stage that performs
-/// an act, such as its announcement. From schema v0.10.0 an objection
+/// order, and how many of them are the decision itself. Where the stages
+/// name their act (schema v0.10.0, RFC-062): the stage that performs an act
+/// of `kind`, which is the decision, then every later stage that performs
+/// an act, such as its announcement, which the cell records apart
+/// ([`DecisionShape::announcement`]). From schema v0.10.0 an objection
 /// follows a template of its own (RFC-062); a procedure below that version
 /// (`legacy`) is lifted by ending the run at a stage that performs a
 /// submission, which started a run of its own there. A stage without an act, such
@@ -86,9 +88,9 @@ fn decision_stages(
     kind: &str,
     reference: &str,
     legacy: bool,
-) -> Result<Vec<String>> {
+) -> Result<(Vec<String>, usize)> {
     let Some(procedure) = procedure else {
-        return Ok(STAGES[0].iter().map(|s| (*s).to_string()).collect());
+        return Ok((STAGES[0].iter().map(|s| (*s).to_string()).collect(), 2));
     };
     if !procedure.names_acts() {
         let held: Vec<&str> = procedure.stages.iter().map(|s| s.name.as_str()).collect();
@@ -96,7 +98,7 @@ fn decision_stages(
             .iter()
             .find(|pair| pair.iter().all(|stage| held.contains(stage)))
             .unwrap_or(&STAGES[0]);
-        return Ok(pair.iter().map(|s| (*s).to_string()).collect());
+        return Ok((pair.iter().map(|s| (*s).to_string()).collect(), 2));
     }
     let at = procedure
         .stages
@@ -117,7 +119,7 @@ fn decision_stages(
             None => {}
         }
     }
-    Ok(names)
+    Ok((names, 1))
 }
 
 /// Whether the stages of `procedure` name the act they perform (schema
@@ -182,17 +184,42 @@ pub struct DecisionShape {
     /// the one whose submission asks for this decision (`requests`), or this
     /// article in the object form; none for a decision taken ex officio.
     pub application: Option<String>,
-    /// The stages of [`STAGES`] that its procedure holds, as the engine names
-    /// them.
+    /// The stages the decision runs, as the engine names them: the stage
+    /// that performs it, and in a procedure whose stages name no act the
+    /// announcement after it ([`STAGES`]).
     pub stages: Vec<ProcedureStage>,
     /// The parameters the stages ask, the deciding article first.
     pub inputs: Vec<Input>,
+    /// Where the stages name their act (schema v0.10.0, RFC-062): the
+    /// announcement of the decision, a record of its own that refers to it
+    /// ([`Cell::announce`]). Empty in a procedure whose stages name no act,
+    /// where the decision holds its announcement.
+    ///
+    /// [`Cell::announce`]: crate::Cell::announce
+    pub announcement: Option<Announcement>,
     /// The outputs of the decision (its item in `produces`): what it decides.
     pub outputs: Vec<String>,
     /// The open terms the decision may need, as the engine names them
     /// ([`LawExecutionService::decision_terms`]): of the deciding article,
     /// and of each article that fills one of them.
     pub terms: Vec<DecisionTerm>,
+}
+
+/// What the announcement of a decision runs and asks: the stages after the
+/// decision that perform an act, such as BEKENDMAKING (Awb 3:40, 3:41), and
+/// the parameters those ask that the decision does not hold.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Announcement {
+    /// The kind of act, the act of its first stage, such as `BEKENDMAKING`.
+    pub kind: String,
+    pub stages: Vec<ProcedureStage>,
+    pub inputs: Vec<Input>,
+}
+
+impl Announcement {
+    pub fn input(&self, name: &str) -> Option<&Input> {
+        self.inputs.iter().find(|i| i.field.name == name)
+    }
 }
 
 impl DecisionShape {
@@ -228,6 +255,26 @@ impl DecisionShape {
             .clone()
             .into_iter()
             .partition(|(name, _)| self.input(name).is_some())
+    }
+
+    /// Split what the deciding authority gives into what the decision takes
+    /// and what its announcement asks ([`Announcement::input`]), as
+    /// [`Cell::decide`] and [`Cell::announce`] take them. Without an
+    /// announcement of its own, everything is the decision's.
+    ///
+    /// [`Cell::decide`]: crate::Cell::decide
+    /// [`Cell::announce`]: crate::Cell::announce
+    pub fn split_announcement(
+        &self,
+        given: &Map<String, Value>,
+    ) -> (Map<String, Value>, Map<String, Value>) {
+        given.clone().into_iter().partition(|(name, _)| {
+            self.input(name).is_some()
+                || self
+                    .announcement
+                    .as_ref()
+                    .is_none_or(|a| a.input(name).is_none())
+        })
     }
 
     /// Whether a regulation fills the open term `name` of the deciding
@@ -328,7 +375,8 @@ fn derive_shape(
         .resolver()
         .get_law_for_date(law_id, Some(day))
         .is_some_and(|law| !law.derives_roles());
-    let stages = decision_stages(procedure, &kind, &reference, legacy)?
+    let (names, deciding_stages) = decision_stages(procedure, &kind, &reference, legacy)?;
+    let mut stages = names
         .iter()
         .map(|stage| service.procedure_stage(law_id, article, stage, &date))
         .collect::<std::result::Result<Vec<_>, _>>()?;
@@ -355,6 +403,8 @@ fn derive_shape(
     let mut given_before: Vec<(String, usize)> = Vec::new();
     // Per date a stage required, the first stage that required it.
     let mut required_at: HashMap<String, (usize, String)> = HashMap::new();
+    // Per field, the first stage that asked it.
+    let mut asked_at: HashMap<String, usize> = HashMap::new();
     for (at, stage) in stages.iter().enumerate() {
         for part in &stage.articles {
             let declared_by = format!("{}#{}", part.law_id, part.article_number);
@@ -404,6 +454,7 @@ fn derive_shape(
                 }
                 add_field(&mut fields, Field::of(p, declared_by.clone()), &reference)?;
                 sources.entry(p.name.clone()).or_insert(source);
+                asked_at.entry(p.name.clone()).or_insert(at);
             }
         }
         let required_by = format!("{} stage {}", stage.procedure_id, stage.stage);
@@ -439,6 +490,7 @@ fn derive_shape(
                 columns: None,
             };
             add_field(&mut fields, field, &reference)?;
+            asked_at.entry(req.name.clone()).or_insert(at);
             // A date an earlier stage required and a hook from that stage on
             // gives is two dates under one name: the hook's would silently
             // replace the earlier stage's.
@@ -469,13 +521,27 @@ fn derive_shape(
     // the law, so a policy scoped by `gemeente_code` is not found (an open
     // point of RFC-048).
     let terms = service.decision_terms(law_id, article, &date, &HashMap::new())?;
-    let inputs = fields
+    let (inputs, announced): (Vec<Input>, Vec<Input>) = fields
         .into_iter()
         .map(|field| {
             let source = sources.remove(&field.name).unwrap_or(Source::Supplied);
             Input { field, source }
         })
-        .collect();
+        .partition(|input| asked_at.get(&input.field.name).copied().unwrap_or(0) < deciding_stages);
+    let announcing = stages.split_off(deciding_stages.min(stages.len()));
+    let announcement = announcing.first().and_then(|first| {
+        let act = procedure?
+            .stages
+            .iter()
+            .find(|s| s.name == first.stage)?
+            .act
+            .clone()?;
+        Some(Announcement {
+            kind: act,
+            stages: announcing.clone(),
+            inputs: announced.clone(),
+        })
+    });
     Ok(DecisionShape {
         kind,
         law_id: law_id.to_string(),
@@ -484,6 +550,7 @@ fn derive_shape(
         application: application.map(|(reference, _)| reference),
         stages,
         inputs,
+        announcement,
         outputs: outputs.iter().map(|o| (*o).to_string()).collect(),
         terms,
     })

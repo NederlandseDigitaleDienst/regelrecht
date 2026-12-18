@@ -133,6 +133,7 @@ fn copy(about: &str, names: &str, vernietigd: bool) -> Afschrift {
             from: CELL.to_string(),
             id: about.to_string(),
         }),
+        announcement: None,
     }
 }
 

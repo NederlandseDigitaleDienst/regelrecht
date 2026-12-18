@@ -207,13 +207,35 @@ export const systeemTekst = (
   celNaam: (cel: string) => string,
 ): string => (hoe?.bron ? herkomstTekst(voorgevuld, voorgevuld?.waarde, celNaam) : '');
 
+type Vastgelegd = {
+  id?: string;
+  basis?: string;
+  refers_to?: string | null;
+  fact?: string | null;
+  outputs?: Waarden | null;
+  fields?: Waarden | null;
+};
+
 /**
  * The fields of a submission against the decision `besluit`: those of its
- * form but what the decision already holds, such as the contested decision
- * and the term it set, which the cell takes from the decision itself.
+ * form but what the decision or its announcement already holds, such as the
+ * contested decision and the term the announcement set (Awb 6:8), which the
+ * cell takes from those records itself. The announcement is a record of its
+ * own in `kroniek`, under the decision's article and referring to it
+ * (RFC-062).
  */
 export const tegenBesluit = <V extends FormVeld>(
   velden: V[] | null | undefined,
-  besluit: { outputs?: Waarden | null; fields?: Waarden | null },
-): V[] =>
-  (velden ?? []).filter((v) => !(v.naam in (besluit.outputs ?? {})) && !(v.naam in (besluit.fields ?? {})));
+  besluit: Vastgelegd,
+  kroniek: Vastgelegd[] = [],
+): V[] => {
+  const bekendmakingen = kroniek.filter(
+    (g) => !g.fact && g.refers_to === besluit.id && g.basis === besluit.basis,
+  );
+  return (velden ?? []).filter(
+    (v) =>
+      ![besluit, ...bekendmakingen].some(
+        (g) => v.naam in (g.outputs ?? {}) || v.naam in (g.fields ?? {}),
+      ),
+  );
+};

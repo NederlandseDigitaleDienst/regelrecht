@@ -312,6 +312,21 @@ describe('tegenBesluitVelden', () => {
     const velden = tegenBesluitVelden(bezwaar, { outputs: { termijn_einddatum: '2026-11-24' } }, {});
     expect(velden.map((s) => s.veld.naam)).toEqual(['gronden']);
   });
+
+  it('leaves out what the announcement of the decision holds, a record of its own', () => {
+    const bezwaar: Indieningsvorm = {
+      ...vorm,
+      velden: [
+        { naam: 'gronden', type: 'string', mag_leeg: true },
+        { naam: 'termijn_einddatum', type: 'date', mag_leeg: false },
+      ],
+    };
+    const besluit = { id: 'b', kind: 'BESCHIKKING', basis: 'wet#1', outputs: {}, recorded_on: '2026-10-13', recording_actor: 'gemeente' };
+    const bekendmaking = { id: 'k', kind: 'BEKENDMAKING', basis: 'wet#1', refers_to: 'b', outputs: { termijn_einddatum: '2026-11-24' }, recorded_on: '2026-10-13', recording_actor: 'gemeente' };
+    const anders = { id: 'x', kind: 'BEKENDMAKING', basis: 'wet#1', refers_to: 'ander', outputs: { gronden: 'nee' }, recorded_on: '2026-10-13', recording_actor: 'gemeente' };
+    const velden = tegenBesluitVelden(bezwaar, besluit, {}, [besluit, bekendmaking, anders]);
+    expect(velden.map((s) => s.veld.naam)).toEqual(['gronden']);
+  });
 });
 
 describe('schermveld', () => {

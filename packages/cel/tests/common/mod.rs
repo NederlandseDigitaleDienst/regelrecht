@@ -183,8 +183,8 @@ pub fn answered(node: &PathNode) -> Vec<&PathNode> {
 
 /// The decision `decision` took in turn, such as the new decision a decision
 /// on an objection put in the place of the revoked one (Awb 7:11, second
-/// paragraph). One act is one record: the cell keeps it as a value in an
-/// output of `decision`, not as a chronolexogram of its own. Returned as a
+/// paragraph). The cell keeps it as a value in an output of `decision`,
+/// and records it as a decision of its own too. Returned as a
 /// [`regelrecht_cel::Gram`] for the tests to read: under the id of
 /// `decision`, with the value's basis, its fields and findings together as
 /// fields, and its outputs.

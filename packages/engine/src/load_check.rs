@@ -2123,6 +2123,7 @@ pub(crate) fn check_projection_wiring<'l>(
                     own_id: projection.per.is_some() && from_version(law, (0, 8, 19)),
                     since_v0_8_20: from_version(law, (0, 8, 20)),
                 },
+                None,
             )
             .map_err(|why| format!("{where_}: the step on {}: {why}", step.record))?;
         }

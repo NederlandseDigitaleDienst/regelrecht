@@ -199,6 +199,12 @@ pub struct Afschrift {
     /// decision of the administrative body the appeal was against.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub about: Option<Received>,
+    /// The announcement of the decision, a record of its own that refers
+    /// to it (Awb 3:40, RFC-062), when the cell recorded one: a submission
+    /// against the decision takes what it holds, such as the end of the
+    /// period (Awb 6:8).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub announcement: Option<Gram>,
 }
 
 /// The moment that counts for a chronolexogram, as recorded.
