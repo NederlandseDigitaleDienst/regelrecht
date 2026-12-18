@@ -754,18 +754,27 @@ fn dagtekening(casus: &Value, velden: &Value, gegeven: &mut Map<String, Value>, 
 
 /// The fields of the form `velden` that the submitter fills against the
 /// decision `id` of the case's own cell: not those the cell takes from that
-/// decision (its outputs and fields, such as the term of Awb 6:8), as the
-/// form on the page leaves them out.
+/// decision or its announcement (their outputs and fields, such as the term
+/// of Awb 6:8), as the form on the page leaves them out.
 fn tegen(spel: &mut Spel, velden: &Value, id: &str) -> Result<Value, String> {
     let kroniek = spel.kroniek().map_err(|e| e.to_string())?;
-    let besluit = kroniek["grammen"]
+    let grammen: Vec<&Value> = kroniek["grammen"]
         .as_array()
         .into_iter()
         .flatten()
+        .collect();
+    let besluit = grammen
+        .iter()
         .find(|g| g["id"] == json!(id))
         .ok_or_else(|| format!("no decision '{id}' in the chronicle"))?;
+    let bekendmakingen: Vec<&&Value> = grammen
+        .iter()
+        .filter(|g| g["refers_to"] == json!(id) && g["basis"] == besluit["basis"])
+        .collect();
     let in_besluit = |naam: &str| {
-        besluit["outputs"].get(naam).is_some() || besluit["fields"].get(naam).is_some()
+        std::iter::once(besluit)
+            .chain(bekendmakingen.iter().copied())
+            .any(|g| g["outputs"].get(naam).is_some() || g["fields"].get(naam).is_some())
     };
     Ok(Value::Array(
         velden

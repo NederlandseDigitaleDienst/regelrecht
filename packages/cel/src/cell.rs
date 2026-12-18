@@ -23,7 +23,7 @@ use regelrecht_engine::{
 use serde_json::Map;
 
 use crate::chronicle::{Afschrift, Chronicle, EXECUTOGRAM, Gram, GramMoment, Received};
-use crate::decision::{self, DecisionShape, Source, finding_field};
+use crate::decision::{self, Announcement, DecisionShape, Source, finding_field};
 use crate::error::{Result, Weigeringsoort, geweigerd, refused, setup};
 use crate::files::{Disk, Files};
 use crate::identity;
@@ -397,7 +397,7 @@ impl Cell {
                 decisions.join(", ")
             )));
         }
-        let (referred, mut filled, id) = match reference {
+        let (referred, mut filled, id, announced) = match reference {
             None => return Ok((Filled::default(), decisions)),
             // A record without a field of type `decision`, such as the
             // withdrawal of an application, may refer to any record of the
@@ -427,7 +427,7 @@ impl Cell {
                         .fields
                         .insert(name.clone(), serde_json::Value::String(id.to_string()));
                 }
-                (referred, filled, id)
+                (referred, filled, id, self.announcement_of(id))
             }
             Some(Reference::Received(copy)) => {
                 let referred = self.received_decision(service, copy)?;
@@ -441,7 +441,12 @@ impl Cell {
                 if let Some(name) = decisions.first() {
                     filled.fields.insert(name.clone(), copy.value.clone());
                 }
-                (referred, filled, referred.id.as_str())
+                (
+                    referred,
+                    filled,
+                    referred.id.as_str(),
+                    copy.announcement.as_ref(),
+                )
             }
         };
         // Only a submission that holds the decision it refers to as a field
@@ -460,9 +465,15 @@ impl Cell {
         let taken_on = referred.recorded_on;
         let referred_shape = decision_shape_of(service, referred, taken_on)?;
         let gives = gives(service, &referred_shape, taken_on);
+        // What its announcement holds, a record of its own (Awb 3:40,
+        // RFC-062), such as the day it was announced and the end of the
+        // objection period that runs from it (Awb 6:8).
         let mut from_referred = decisions.clone();
         for field in shape.fields.iter().filter(|f| !decisions.contains(&f.name)) {
-            if let Some(value) = referred.held(&field.name) {
+            let held = referred
+                .held(&field.name)
+                .or_else(|| announced.and_then(|a| a.held(&field.name)));
+            if let Some(value) = held {
                 // Coupled by name, so checked as a supplied value is: the
                 // two articles may mean another thing by it.
                 if !shape::fits(field, value) {
@@ -485,6 +496,19 @@ impl Cell {
             from_referred.push(field.name.clone());
         }
         Ok((filled, from_referred))
+    }
+
+    /// The last announcement of the decision `id` in this chronicle
+    /// ([`Cell::announce`]): a record of a kind other than the decision's
+    /// that refers to it and that the decision's article recorded.
+    fn announcement_of(&self, id: &str) -> Option<&Gram> {
+        let decision = self.grams().iter().find(|g| g.id == id)?;
+        self.grams().iter().rev().find(|g| {
+            !g.is_fact()
+                && g.refers_to.as_deref() == Some(id)
+                && g.basis == decision.basis
+                && g.kind != decision.kind
+        })
     }
 
     /// The decision `id` in this chronicle: a chronolexogram on a submission
@@ -1028,11 +1052,13 @@ impl Cell {
             .as_deref()
             .and_then(|submission| self.grams().iter().find(|g| g.id == submission))
             .and_then(|submission| submission.received.clone());
+        let announcement = self.announcement_of(&gram.id).cloned();
         Ok(Afschrift {
             from: self.recording_actor.clone(),
             gram,
             value,
             about,
+            announcement,
         })
     }
 
@@ -1350,6 +1376,284 @@ impl Cell {
         )
     }
 
+    /// Record the announcement of the decision `decision` (Awb 3:40, 3:41):
+    /// a record of its own, of the kind the stage after the decision
+    /// performs, such as BEKENDMAKING, that refers to the decision (schema
+    /// v0.10.0, RFC-062). The cell runs the deciding article at that stage on
+    /// what the decision holds, so the hooks on the announcement fire, such
+    /// as the notice of remedies (Awb 3:45) and the start of the objection
+    /// period (Awb 6:8). The date of the act, such as `bekendmaking_datum`,
+    /// is `on` unless `supplied` gives an earlier one. Whether the decision
+    /// counts before its announcement is for the reduction that reads the
+    /// chronicle, not for the cell.
+    ///
+    /// # Errors
+    ///
+    /// Refused when `decision` is no decision of this chronicle, when its
+    /// procedure has no stage after the decision that performs an act (a
+    /// procedure whose stages name no act records the announcement with
+    /// the decision), and as [`Cell::decide`] refuses what is supplied.
+    pub fn announce(
+        &mut self,
+        service: &LawExecutionService,
+        sphere: &[&dyn SphereCell],
+        decision: &str,
+        supplied: &Map<String, serde_json::Value>,
+        on: NaiveDate,
+    ) -> Result<Gram> {
+        let (gram, applied, shape, announcement) =
+            self.announced(service, decision, supplied, on)?;
+        let (law_id, article) = (shape.law_id.as_str(), shape.article.as_str());
+        let (mut findings, mut parameters) =
+            self.decision_ran_with(service, sphere, &shape, &gram, applied.as_ref(), on)?;
+        let (fields, supplied_dates) =
+            announcement_fields(&shape, &announcement, &gram, applied.as_ref(), supplied, on)?;
+        for (name, value) in &fields {
+            parameters.insert(name.clone(), value.clone());
+        }
+        // The article runs as it ran for the decision: on the chronicle
+        // before it, so the decision does not count itself.
+        let reader = self.reader(self.grams_before(&gram.id), None);
+        let others = known_on(sphere, on);
+        let cited = RefCell::new(Vec::new());
+        let own = Citing::new(&reader, &cited);
+        let others: Vec<Box<dyn OpenTermAnswerer + '_>> = others
+            .iter()
+            .map(|other| Box::new(Citing::new(other.as_ref(), &cited)) as Box<dyn OpenTermAnswerer>)
+            .collect();
+        // As for the decision: one that may take a decision in the place of
+        // the contested one runs for the authority that took that one.
+        let replaces = decision_outputs(service, law_id, article, on);
+        let answerers = Answerers::new(&own, &others)
+            .deciding_for(
+                applied
+                    .as_ref()
+                    .filter(|_| !replaces.is_empty())
+                    .and_then(|a| decides_for(a, sphere)),
+            )
+            .taking_on(applied.as_ref().map(|a| a.basis.as_str()));
+        let announcing = DecisionShape {
+            stages: announcement.stages.clone(),
+            inputs: announcement.inputs.clone(),
+            ..shape.clone()
+        };
+        // Only what the hooks on the announcement give: the decision's own
+        // outputs are recorded with it.
+        let gives = gives(service, &announcing, on);
+        let wanted: Vec<&str> = gives
+            .iter()
+            .map(String::as_str)
+            .filter(|name| !gram.outputs.contains_key(*name))
+            .collect();
+        let mut law_versions = Vec::new();
+        let mut once_more = true;
+        let outputs = loop {
+            let mut ran = fields.clone();
+            match run_stages(
+                service,
+                &announcing,
+                Some(&wanted),
+                engine_values(&parameters)?,
+                engine_values(&findings)?,
+                &answerers,
+                on,
+                &mut ran,
+                &mut law_versions,
+            ) {
+                Err(crate::error::Error::Engine(
+                    regelrecht_engine::EngineError::FindingsNotAsked { findings: unasked },
+                )) if once_more => {
+                    findings.retain(|name, _| !unasked.contains(name));
+                    law_versions.clear();
+                    once_more = false;
+                }
+                result => break result?,
+            }
+        }
+        .into_iter()
+        .filter(|(name, _)| !gram.outputs.contains_key(name))
+        .collect();
+        drop(reader);
+        let announced = Gram {
+            id: uuid::Uuid::now_v7().to_string(),
+            kind: announcement.kind.clone(),
+            basis: gram.basis.clone(),
+            fact: None,
+            refers_to: Some(gram.id.clone()),
+            received: None,
+            after: None,
+            recording_actor: self.recording_actor.clone(),
+            sequence: 0,
+            recorded_at: None,
+            recorded_on: on,
+            moment: None,
+            fields,
+            missing: Vec::new(),
+            outputs,
+            law_versions,
+            sources: cited.take(),
+            supplied_dates,
+        };
+        let grams = self.with_taken_in_turn(announced, &gram, &announcement, on);
+        Ok(self.chronicle.append_all(grams)?[0].clone())
+    }
+
+    /// The findings and the parameters decision `gram` of `shape` ran with,
+    /// with a decision it holds as its value again ([`Cell::announce`]).
+    fn decision_ran_with(
+        &self,
+        service: &LawExecutionService,
+        sphere: &[&dyn SphereCell],
+        shape: &DecisionShape,
+        gram: &Gram,
+        applied: Option<&Gram>,
+        on: NaiveDate,
+    ) -> Result<(Map<String, serde_json::Value>, Values)> {
+        // The parameters the decision ran with, a decision it holds as its
+        // value again, and its findings apart.
+        // Every other value it holds is a finding the authority gave, or a
+        // value a policy filled. The record does not say which; the engine
+        // names those it does not ask, and the run goes again without them.
+        let findings: Map<String, serde_json::Value> = gram
+            .fields
+            .iter()
+            .filter(|(name, value)| !value.is_null() && shape.input(name).is_none())
+            .map(|(name, value)| (name.clone(), value.clone()))
+            .collect();
+        let decisions = match applied {
+            Some(applied) => self.decision_values(service, sphere, shape, applied, on)?,
+            None => BTreeMap::new(),
+        };
+        let mut parameters: Values = gram
+            .fields
+            .iter()
+            .filter(|(name, _)| shape.input(name).is_some())
+            .map(|(name, value)| (name.clone(), value.clone()))
+            .collect();
+        for (name, (_, value)) in &decisions {
+            parameters.insert(name.clone(), value.clone());
+        }
+        Ok((findings, parameters))
+    }
+
+    /// The decision `decision` that [`Cell::announce`] announces, the
+    /// submission it was taken on, its shape and the announcement its
+    /// procedure has; refused as [`Cell::announce`] says.
+    fn announced(
+        &self,
+        service: &LawExecutionService,
+        decision: &str,
+        supplied: &Map<String, serde_json::Value>,
+        on: NaiveDate,
+    ) -> Result<(Gram, Option<Gram>, DecisionShape, Announcement)> {
+        let gram = self
+            .grams()
+            .iter()
+            .find(|g| g.id == decision && !g.is_fact())
+            .cloned()
+            .ok_or_else(|| {
+                refused(format!(
+                    "there is no decision '{decision}' in the chronicle of '{}'",
+                    self.recording_actor
+                ))
+            })?;
+        let (law_id, article) = gram.basis.split_once('#').ok_or_else(|| {
+            setup(format!(
+                "chronolexogram '{}' has basis '{}', not <regulation>#<article>",
+                gram.id, gram.basis
+            ))
+        })?;
+        let applied = gram
+            .refers_to
+            .as_deref()
+            .and_then(|id| self.grams().iter().find(|g| g.id == id))
+            .cloned();
+        let shape = match decision::derive(service, law_id, article, on) {
+            Ok(shape) => shape,
+            Err(_) => decision::derive_ex_officio(service, law_id, article, on)?,
+        };
+        if shape.kind != gram.kind {
+            return Err(refused(format!(
+                "chronolexogram '{decision}' is a {}, not the {} that {} takes",
+                gram.kind,
+                shape.kind,
+                shape.basis()
+            )));
+        }
+        let announcement = shape.announcement.clone().ok_or_else(|| {
+            refused(format!(
+                "the procedure of {} has no stage after the decision that performs an act; \
+                 its decision holds its announcement",
+                shape.basis()
+            ))
+        })?;
+        if let Some(name) = supplied.keys().find(|n| announcement.input(n).is_none()) {
+            return Err(refused(format!(
+                "'{name}' is no parameter of the {} of the decision of {}",
+                announcement.kind,
+                shape.basis()
+            )));
+        }
+        Ok((gram, applied, shape, announcement))
+    }
+
+    /// The announcement `announced` of `gram`, followed by one of the same
+    /// kind and date for each decision `gram` took in turn.
+    fn with_taken_in_turn(
+        &self,
+        announced: Gram,
+        gram: &Gram,
+        announcement: &Announcement,
+        on: NaiveDate,
+    ) -> Vec<Gram> {
+        // A decision it took in turn (Awb 7:11, second paragraph) is made
+        // known with it (Awb 7:12): one act, of which each decision gets a
+        // record of the same kind and date, so a reduction that counts a
+        // decision once it is announced (Awb 3:40) reads every decision
+        // alike. The hooks on the announcement fired on the decision that
+        // took it.
+        let dated: Values = announcement
+            .inputs
+            .iter()
+            .filter(|i| i.source == Source::Cell)
+            .filter_map(|i| {
+                Some((
+                    i.field.name.clone(),
+                    announced.fields.get(&i.field.name)?.clone(),
+                ))
+            })
+            .collect();
+        let supplied_dates = announced.supplied_dates.clone();
+        let mut grams = vec![announced];
+        for taken in self.grams().iter().filter(|g| {
+            !g.is_fact()
+                && g.refers_to.as_deref() == Some(gram.id.as_str())
+                && g.basis != gram.basis
+        }) {
+            grams.push(Gram {
+                id: uuid::Uuid::now_v7().to_string(),
+                kind: announcement.kind.clone(),
+                basis: taken.basis.clone(),
+                fact: None,
+                refers_to: Some(taken.id.clone()),
+                received: None,
+                after: None,
+                recording_actor: self.recording_actor.clone(),
+                sequence: 0,
+                recorded_at: None,
+                recorded_on: on,
+                moment: None,
+                fields: dated.clone(),
+                missing: Vec::new(),
+                outputs: Values::new(),
+                law_versions: Vec::new(),
+                sources: Vec::new(),
+                supplied_dates: supplied_dates.clone(),
+            });
+        }
+        grams
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn decide_on(
         &mut self,
@@ -1527,6 +1831,7 @@ impl Cell {
         }
         let id = uuid::Uuid::now_v7().to_string();
         let mut took = false;
+        let mut in_turn: Vec<Gram> = Vec::new();
         for name in replaces {
             let Some(value) = outputs.get(&name).filter(|v| !v.is_null()) else {
                 continue;
@@ -1554,6 +1859,7 @@ impl Cell {
                 on,
                 &mut law_versions,
             )?;
+            in_turn.push(self.taken_in_turn(service, &id, &taken, on)?);
             outputs.insert(name, taken);
             took = true;
         }
@@ -1569,7 +1875,7 @@ impl Cell {
                 shape.basis()
             )));
         }
-        let grams = vec![Gram {
+        let mut grams = vec![Gram {
             id,
             kind: shape.kind.clone(),
             basis: shape.basis(),
@@ -1589,6 +1895,7 @@ impl Cell {
             sources: cited.take(),
             supplied_dates: Vec::new(),
         }];
+        grams.extend(in_turn);
         revokes_only_what_it_is_about(service, self.chronicle.grams(), &grams)?;
         Ok(self.chronicle.append_all(grams)?.to_vec())
     }
@@ -1973,6 +2280,28 @@ impl Cell {
         explain: Option<&str>,
     ) -> Result<Replayed> {
         let decision = self.decision_gram(service, id)?.clone();
+        // A decision taken in turn is part of the decision that took it,
+        // whose run holds the call that gave it (Awb 7:11).
+        // Its record holds what that decision holds as its value, or it is
+        // not the decision that was taken.
+        if let Some(taking) = self.taking(&decision) {
+            let held = taking.outputs.values().find(|v| {
+                v.get("basis").and_then(serde_json::Value::as_str) == Some(decision.basis.as_str())
+            });
+            let outputs: Option<Values> = held
+                .and_then(|v| v.get("outputs"))
+                .and_then(serde_json::Value::as_object)
+                .map(|o| o.clone().into_iter().collect());
+            if outputs.as_ref() != Some(&decision.outputs) {
+                return Err(setup(format!(
+                    "the decision '{}' does not hold what the decision '{}' took in turn: \
+                     the replay is not this decision",
+                    decision.id, taking.id
+                )));
+            }
+            let taking = taking.id.clone();
+            return self.replay(service, sphere, &taking, explain);
+        }
         let submission_id = decision.refers_to.clone().ok_or_else(|| {
             setup(format!(
                 "chronolexogram '{id}' refers to no submission, so it is no decision to replay"
@@ -2397,6 +2726,7 @@ impl Cell {
         let outputs = run_stages(
             service,
             &shape,
+            None,
             parameters,
             engine_values(given_findings)?,
             &answerers,
@@ -2465,6 +2795,80 @@ impl Cell {
             "findings": given_findings,
             "outputs": outputs,
         }))
+    }
+
+    /// The decision that took `decision` in turn ([`Cell::taken_in_turn`]):
+    /// the record it refers to, under another article, that holds a
+    /// decision value under the article of `decision`.
+    fn taking(&self, decision: &Gram) -> Option<&Gram> {
+        let referred = self
+            .grams()
+            .iter()
+            .find(|g| Some(g.id.as_str()) == decision.refers_to.as_deref())?;
+        let holds = referred.outputs.values().any(|v| {
+            v.get("basis").and_then(serde_json::Value::as_str) == Some(decision.basis.as_str())
+        });
+        (!referred.is_fact() && referred.basis != decision.basis && holds).then_some(referred)
+    }
+
+    /// The record of a decision taken in turn (Awb 7:11, second paragraph):
+    /// a decision of its own, of the kind its article takes, with `basis`
+    /// the article whose power it rests on and `refers_to` the decision
+    /// `taking` that took it, which holds it as `value` too ([`Cell::decided`]).
+    /// Its stages ran in `decided`, so the hooks on its act fired; as a
+    /// record of its own, a hook that requires a fact on it, such as issuing
+    /// what it grants, opens work on it.
+    fn taken_in_turn(
+        &self,
+        service: &LawExecutionService,
+        taking: &str,
+        value: &serde_json::Value,
+        on: NaiveDate,
+    ) -> Result<Gram> {
+        let part = |key: &str| {
+            value
+                .get(key)
+                .and_then(serde_json::Value::as_object)
+                .cloned()
+                .unwrap_or_default()
+        };
+        let basis = value
+            .get("basis")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or_default()
+            .to_string();
+        let (law_id, article) = basis
+            .split_once('#')
+            .ok_or_else(|| setup(format!("a decision taken in turn rests on '{basis}'")))?;
+        let kind = shape::decision_kind_on(service, law_id, article, on)?.ok_or_else(|| {
+            setup(format!(
+                "{basis}, which a decision taken in turn rests on, takes no decision"
+            ))
+        })?;
+        let mut fields: Values = part("fields").into_iter().collect();
+        for (name, finding) in part("findings") {
+            fields.entry(name).or_insert(finding);
+        }
+        Ok(Gram {
+            id: uuid::Uuid::now_v7().to_string(),
+            kind,
+            basis,
+            fact: None,
+            refers_to: Some(taking.to_string()),
+            received: None,
+            after: None,
+            recording_actor: self.recording_actor.clone(),
+            sequence: 0,
+            recorded_at: None,
+            recorded_on: on,
+            moment: None,
+            fields,
+            missing: Vec::new(),
+            outputs: part("outputs").into_iter().collect(),
+            law_versions: Vec::new(),
+            sources: Vec::new(),
+            supplied_dates: Vec::new(),
+        })
     }
 
     /// The application chronolexogram `id` that the decision of `shape` is taken on:
@@ -2756,6 +3160,7 @@ fn take(
     let outputs = run_stages(
         service,
         shape,
+        None,
         parameters,
         engine_values(findings)?,
         answerers,
@@ -2888,6 +3293,7 @@ fn asked(
 fn run_stages(
     service: &LawExecutionService,
     shape: &DecisionShape,
+    wanted: Option<&[&str]>,
     parameters: BTreeMap<String, Value>,
     findings: BTreeMap<String, Value>,
     answerers: &Answerers<'_>,
@@ -2917,7 +3323,7 @@ fn run_stages(
             &shape.law_id,
             &shape.article,
             &stage.stage,
-            None,
+            wanted,
             parameters.clone(),
             call,
             &date,
@@ -2998,9 +3404,11 @@ fn decision_shape_of(
 /// what such a decision gives, whether a chronolexogram of it holds them or
 /// not.
 fn gives(service: &LawExecutionService, shape: &DecisionShape, on: NaiveDate) -> Vec<String> {
+    let announcing = shape.announcement.iter().flat_map(|a| &a.stages);
     shape
         .stages
         .iter()
+        .chain(announcing)
         .flat_map(|stage| &stage.articles)
         .filter_map(|part| shape::article_on(service, &part.law_id, &part.article_number, on))
         .filter_map(|article| article.get_execution_spec())
@@ -3530,6 +3938,57 @@ fn reaches(gram: &Gram, target: &str, before: &[&Gram]) -> bool {
         }
     }
     false
+}
+
+/// The fields of the announcement of decision `gram`, each from where its
+/// input says, and the act dates whoever records it gave
+/// ([`Cell::announce`]).
+fn announcement_fields(
+    shape: &DecisionShape,
+    announcement: &Announcement,
+    gram: &Gram,
+    applied: Option<&Gram>,
+    supplied: &Map<String, serde_json::Value>,
+    on: NaiveDate,
+) -> Result<(Values, Vec<String>)> {
+    let mut fields: Values = BTreeMap::new();
+    let mut supplied_dates = Vec::new();
+    for input in &announcement.inputs {
+        let name = &input.field.name;
+        let value = match input.source {
+            Source::Cell => {
+                let (value, given) = act_date(name, &shape.basis(), supplied.get(name), on)?;
+                if given {
+                    supplied_dates.push(name.clone());
+                }
+                Some(value)
+            }
+            Source::Application => applied.and_then(|a| a.held(name)).cloned(),
+            Source::Stage => gram.outputs.get(name).cloned(),
+            Source::Supplied => match supplied.get(name) {
+                Some(value) => Some(value.clone()),
+                None if input.field.nullable => Some(serde_json::Value::Null),
+                None => {
+                    return Err(geweigerd(
+                        Weigeringsoort::BevindingOntbreekt,
+                        name,
+                        &shape.basis(),
+                        format!(
+                            "the {} of the decision of {} asks '{name}' of the deciding \
+                                 authority ({})",
+                            announcement.kind,
+                            shape.basis(),
+                            input.field.first_declared_by()
+                        ),
+                    ));
+                }
+            },
+        };
+        if let Some(value) = value {
+            fields.insert(name.clone(), value);
+        }
+    }
+    Ok((fields, supplied_dates))
 }
 
 #[cfg(test)]

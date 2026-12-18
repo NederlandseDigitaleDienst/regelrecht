@@ -41,9 +41,14 @@ pub enum Rol {
     /// `BEZWAAR`, `BEROEP`).
     Indiening,
     /// A decision, such as a `BESCHIKKING` or a court's `UITSPRAAK`: any
-    /// record that is neither a fact nor of the kind of submission its
-    /// article establishes. The cell recorded no other.
+    /// record that is neither a fact, nor of the kind of submission its
+    /// article establishes, nor an act of a decision's procedure.
     Besluit,
+    /// An act a later stage of a decision's procedure performs and that is
+    /// no decision itself, such as its announcement (`BEKENDMAKING`) or
+    /// sending a copy of a judgment (`TOEZENDING`). It refers to the
+    /// decision (RFC-062).
+    Handeling,
     /// A fact a cell recorded (an executogram), such as an advice or the
     /// receipt of a copy of a judgment.
     Vastlegging,
@@ -256,8 +261,9 @@ fn law_of<'s, 'g>(
 
 /// What `gram` is in the process ([`Rol`]), by its kind and the article it is
 /// under: an executogram is a recorded fact, a record of the kind of
-/// submission its article establishes a submission, and any other record a
-/// decision.
+/// submission its article establishes a submission, a record of a kind its
+/// article does not produce that refers to a record an act of a decision's
+/// procedure, and any other record a decision.
 ///
 /// # Errors
 ///
@@ -273,8 +279,20 @@ pub fn rol(service: &LawExecutionService, gram: &Gram) -> Result<Rol> {
         None => None,
     };
     let submission = roles.as_ref().and_then(|r| r.submission_kind_of_article());
-    Ok(if submission == Some(gram.kind.as_str()) {
-        Rol::Indiening
+    if submission == Some(gram.kind.as_str()) {
+        return Ok(Rol::Indiening);
+    }
+    // An article on schema v0.9.0 or earlier records the announcement with
+    // its decision, so every record it produces names its kind there.
+    let produced = law
+        .and_then(|l| l.find_article_by_number(article))
+        .map(|a| a.get_produced())
+        .unwrap_or_default();
+    let performed = gram.refers_to.is_some()
+        && !produced.is_empty()
+        && !produced.iter().any(|d| d.names_kind(&gram.kind));
+    Ok(if performed {
+        Rol::Handeling
     } else {
         Rol::Besluit
     })
@@ -320,7 +338,7 @@ fn revokes<'g>(
             .is_none_or(|w| values.get(w) == Some(&Value::Bool(true)))
     };
     let targets = match rol {
-        Rol::Indiening => Vec::new(),
+        Rol::Indiening | Rol::Handeling => Vec::new(),
         Rol::Vastlegging => {
             let effects = gram
                 .fact

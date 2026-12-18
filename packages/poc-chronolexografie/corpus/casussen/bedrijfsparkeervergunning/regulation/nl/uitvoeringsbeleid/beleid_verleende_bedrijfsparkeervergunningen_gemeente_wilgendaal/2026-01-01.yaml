@@ -15,9 +15,9 @@ valid_from: '2026-01-01'
 # read models van die reductie, per bedrijf en per kenteken, geven dit beleid
 # de rijen van die aggregaten en de dag (schema v0.8.17). Wat een rij op die dag
 # betekent, staat hier: artikel 1 zegt welke besluiten op de dag geschorst
-# zijn, artikel 2 welke vergunningen geldig zijn. Artikel 3 zegt per
-# beslissing op bezwaar wat het nieuwe besluit verleent dat zij in de plaats
-# van het herroepen besluit nam, voor de reductie per besluit. Het beleid
+# zijn, artikel 2 welke vergunningen geldig zijn. Artikel 3 zegt waarop een
+# besluit berust dat een beslissing op bezwaar in de plaats van het herroepen
+# besluit nam. Het beleid
 # staat los van het beleid bedrijfsparkeervergunning, omdat dat beleid de
 # reductie per bedrijf aanroept.
 url: https://lokaleregelgeving.overheid.nl/CVDR733452
@@ -57,10 +57,10 @@ articles:
           - name: vergunningen
             type: array
             description: >-
-              De besluiten op aanvragen, elk met het besluit uit zijn
-              aggregaat dat de vergunning nu verleent, de dag waarop het
-              bezwaar of beroep is ingetrokken en de dag van de uitspraak in
-              de hoofdzaak.
+              De besluiten over een vergunning, elk met het besluit dat de
+              vergunning verleent, het record waarop het berust (artikel 3),
+              de dag waarop het bezwaar of beroep is ingetrokken en de dag van
+              de uitspraak in de hoofdzaak.
           - name: schorsingen
             type: array
             description: >-
@@ -136,9 +136,14 @@ articles:
                           # Het besluit dat de vergunning verleent: het besluit
                           # op de aanvraag, of de beslissing op bezwaar die in
                           # zijn plaats een nieuw besluit nam.
-                          - operation: EQUALS
-                            subject: $vergunning.besluit_dat_verleent
-                            value: $schorsing.besluit
+                          - operation: OR
+                            conditions:
+                              - operation: EQUALS
+                                subject: $vergunning.besluit_dat_verleent
+                                value: $schorsing.besluit
+                              - operation: EQUALS
+                                subject: $vergunning.berust_op
+                                value: $schorsing.besluit
                           - operation: OR
                             conditions:
                               # Onder b: vanaf de dag van de intrekking.
@@ -188,7 +193,8 @@ articles:
       FICTIEF, eigen keuze in de modellering. Een bedrijfsparkeervergunning is
       op een dag geldig als het besluit dat haar verleent op of vóór die dag
       is genomen, zij op die dag nog niet is verlopen, en het besluit op die
-      dag niet is geschorst (artikel 1). Een weigering geeft geen vergunning.
+      dag niet is geschorst (artikelen 1 en 3). Een weigering geeft geen
+      vergunning.
     url: https://lokaleregelgeving.overheid.nl/CVDR733452
     machine_readable:
       execution:
@@ -196,9 +202,11 @@ articles:
           - name: vergunningen
             type: array
             description: >-
-              De besluiten op aanvragen, elk met het besluit dat de
-              vergunning nu verleent, of het een vergunning verleent, de dag van het besluit, de laatste geldige
-              dag van de vergunning en de dag van de uitspraak in de hoofdzaak.
+              De besluiten over een vergunning, elk met het besluit dat de
+              vergunning verleent en het record waarop het berust, of het
+              bekendgemaakt een vergunning verleent, de dag van het besluit,
+              de laatste geldige dag van de vergunning en de dag van de
+              uitspraak in de hoofdzaak.
           - name: schorsingen
             type: array
             description: De uitspraken van de voorzieningenrechter, als in artikel 1.
@@ -252,13 +260,17 @@ articles:
                       value: 0
                     then: false
                   # Op de dag geschorst (artikel 1): het besluit dat de
-                  # vergunning verleent. Dat is de beslissing op bezwaar die in
-                  # de plaats van het besluit op de aanvraag een nieuw besluit
-                  # nam, als er een is; een schorsing van het herroepen besluit
-                  # raakt dan niets meer.
+                  # vergunning verleent, of de beslissing op bezwaar waarop
+                  # het berust (artikel 3). Een schorsing van een herroepen
+                  # besluit raakt niets meer: dat besluit telt niet.
                   - when:
                       operation: IN
                       subject: $vergunning.besluit_dat_verleent
+                      value: $geschorst
+                    then: false
+                  - when:
+                      operation: IN
+                      subject: $vergunning.berust_op
                       value: $geschorst
                     then: false
                 default: true
@@ -274,96 +286,7 @@ articles:
     text: >-
       FICTIEF, eigen keuze in de modellering. Neemt het college op bezwaar
       een nieuw besluit in de plaats van het herroepen besluit, dan telt dat
-      besluit zoals een besluit op de aanvraag: verleent het een vergunning,
-      dan is die verleend op de dag van het nieuwe besluit en geldig tot en
-      met de dag die het noemt. De vergunning berust dan op de beslissing op
-      bezwaar: een schorsing raakt haar alleen als zij over die beslissing
-      gaat. Een beslissing op bezwaar zonder nieuw besluit laat staan wat
-      gold.
+      besluit zoals een besluit op de aanvraag. Het berust op de beslissing
+      op bezwaar: een schorsing van die beslissing schorst ook het nieuwe
+      besluit (artikelen 1 en 2).
     url: https://wetten.overheid.nl/BWBR0005537/2021-07-01#Artikel7:11
-    machine_readable:
-      # Awb 7:11, tweede lid: het bestuursorgaan herroept het bestreden
-      # besluit en neemt in de plaats daarvan een nieuw besluit. De gemeente
-      # legt de beslissing op bezwaar vast, met het nieuwe besluit erin
-      # (nieuw_besluit); het nieuwe besluit is geen eigen record. Dit artikel
-      # leest niets anders dan wat het krijgt.
-      execution:
-        parameters:
-          - name: al_besluit_dat_verleent
-            type: string
-            nullable: true
-            description: >-
-              Het besluit dat de vergunning vóór deze beslissing op bezwaar
-              verleende: het besluit op de aanvraag, of een eerdere beslissing
-              op bezwaar die een nieuw besluit in de plaats nam.
-          - name: beslissing_op_bezwaar
-            type: string
-            description: Deze beslissing op bezwaar.
-          - name: al_verleend
-            type: boolean
-            description: Of het besluit vóór deze beslissing op bezwaar een vergunning verleende.
-          - name: al_besluit_datum
-            type: date
-            nullable: true
-            description: De dag van dat besluit.
-          - name: al_vergunning_geldig_tot
-            type: date
-            nullable: true
-            description: De laatste geldige dag van die vergunning.
-          - name: nieuw_besluit
-            type: decision
-            nullable: true
-            description: >-
-              Het besluit dat de beslissing op bezwaar in de plaats van het
-              herroepen besluit nam; leeg als zij dat niet deed.
-        output:
-          - name: verleend_na_bezwaar
-            type: boolean
-            description: Of er na deze beslissing op bezwaar een vergunning is verleend.
-          - name: besluit_datum_na_bezwaar
-            type: date
-            nullable: true
-            description: De dag van het besluit dat de vergunning verleent.
-          - name: vergunning_geldig_tot_na_bezwaar
-            type: date
-            nullable: true
-            description: De laatste geldige dag van die vergunning.
-          - name: besluit_dat_verleent_na_bezwaar
-            type: string
-            nullable: true
-            description: >-
-              Het besluit dat de vergunning na deze beslissing op bezwaar
-              verleent: deze beslissing als zij een nieuw besluit in de plaats
-              nam, anders het besluit van daarvoor.
-        actions:
-          - output: besluit_dat_verleent_na_bezwaar
-            value:
-              operation: IF
-              cases:
-                - when: {operation: EQUALS, subject: $nieuw_besluit, value: null}
-                  then: $al_besluit_dat_verleent
-              default: $beslissing_op_bezwaar
-          - output: verleend_na_bezwaar
-            value:
-              operation: IF
-              cases:
-                - when: {operation: EQUALS, subject: $nieuw_besluit, value: null}
-                  then: $al_verleend
-              default:
-                operation: EQUALS
-                subject: $nieuw_besluit.outputs.bedrijfsparkeervergunning_verleend
-                value: true
-          - output: besluit_datum_na_bezwaar
-            value:
-              operation: IF
-              cases:
-                - when: {operation: EQUALS, subject: $nieuw_besluit, value: null}
-                  then: $al_besluit_datum
-              default: $nieuw_besluit.outputs.dag_van_verlening
-          - output: vergunning_geldig_tot_na_bezwaar
-            value:
-              operation: IF
-              cases:
-                - when: {operation: EQUALS, subject: $nieuw_besluit, value: null}
-                  then: $al_vergunning_geldig_tot
-              default: $nieuw_besluit.outputs.vergunning_geldig_tot

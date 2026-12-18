@@ -117,18 +117,32 @@ fn the_stages_of_a_decision_are_found_by_their_act() {
     let service = service_of(&[GENERAL_LAW, SPECIAL_LAW]);
     let shape = decision::derive(&service, LAW, "1", day()).unwrap();
     let names: Vec<&str> = shape.stages.iter().map(|s| s.stage.as_str()).collect();
-    // From the stage of the decision to the one before the next submission.
-    assert_eq!(names, ["BESLISSEN", "VERZENDEN"]);
+    // The decision is the stage that performs it; the stages after it that
+    // perform an act, up to the next submission, are its announcement.
+    assert_eq!(names, ["BESLISSEN"]);
+    let announcement = shape.announcement.as_ref().unwrap();
+    let announcing: Vec<&str> = announcement
+        .stages
+        .iter()
+        .map(|s| s.stage.as_str())
+        .collect();
+    assert_eq!(announcement.kind, "BEKENDMAKING");
+    assert_eq!(announcing, ["VERZENDEN"]);
     let source = |name: &str| shape.input(name).map(|i| i.source.clone());
+    let announced = |name: &str| announcement.input(name).map(|i| i.source.clone());
     assert_eq!(source("besluit_datum"), Some(Source::Cell));
-    assert_eq!(source("bekendmaking_datum"), Some(Source::Cell));
-    assert_eq!(source("verzonden_door"), Some(Source::Supplied));
+    assert_eq!(source("bekendmaking_datum"), None);
+    assert_eq!(announced("bekendmaking_datum"), Some(Source::Cell));
+    assert_eq!(announced("verzonden_door"), Some(Source::Supplied));
     // A stage before the decision is no part of it.
     assert_eq!(source("wachttijd_start"), None);
 }
 
+/// The decision and its announcement are two acts, recorded apart (Awb
+/// 3:40, RFC-062): the announcement refers to the decision and holds its own
+/// date, which is the day the cell records it unless an earlier one is given.
 #[test]
-fn a_decision_takes_its_act_dates_from_the_day_the_cell_records_it() {
+fn a_decision_and_its_announcement_are_two_records() {
     let service = service_of(&[GENERAL_LAW, SPECIAL_LAW]);
     let mut cell = bare_cell("fictieve_school");
     let app = cell
@@ -149,16 +163,58 @@ fn a_decision_takes_its_act_dates_from_the_day_the_cell_records_it() {
             LAW,
             "1",
             &app.id,
-            &object_map(json!({"verzonden_door": "de administratie"})),
+            &Map::new(),
             &Map::new(),
             day(),
         )
         .unwrap()
         .remove(0);
     assert_eq!(decided.fields["besluit_datum"], json!(ON));
-    assert_eq!(decided.fields["bekendmaking_datum"], json!(ON));
-    assert_eq!(decided.fields["verzonden_door"], json!("de administratie"));
+    assert!(!decided.fields.contains_key("bekendmaking_datum"));
     assert_eq!(decided.outputs["verlof_verleend"], json!(true));
+
+    let later = common::day("2026-10-15");
+    let announced = cell
+        .announce(
+            &service,
+            &[],
+            &decided.id,
+            &object_map(json!({"verzonden_door": "de administratie"})),
+            later,
+        )
+        .unwrap();
+    assert_eq!(announced.kind, "BEKENDMAKING");
+    assert_eq!(announced.refers_to.as_deref(), Some(decided.id.as_str()));
+    assert_eq!(announced.fields["bekendmaking_datum"], json!("2026-10-15"));
+    assert_eq!(
+        announced.fields["verzonden_door"],
+        json!("de administratie")
+    );
+
+    // An earlier day of announcement is the recorder's to give, a later
+    // one is not.
+    let earlier = cell
+        .announce(
+            &service,
+            &[],
+            &decided.id,
+            &object_map(
+                json!({"verzonden_door": "de administratie", "bekendmaking_datum": "2026-10-14"}),
+            ),
+            later,
+        )
+        .unwrap();
+    assert_eq!(earlier.fields["bekendmaking_datum"], json!("2026-10-14"));
+    assert!(
+        cell.announce(
+            &service,
+            &[],
+            &decided.id,
+            &object_map(json!({"verzonden_door": "x", "bekendmaking_datum": "2026-10-16"})),
+            later,
+        )
+        .is_err()
+    );
 }
 
 #[test]

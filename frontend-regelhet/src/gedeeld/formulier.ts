@@ -566,12 +566,18 @@ export const voorgevuldeWaarden = (
   };
 };
 
-/** The fields of a submission against the decision `besluit`, as the screen shows them (`tegenBesluit`). */
+/**
+ * The fields of a submission against the decision `besluit`, as the screen
+ * shows them (`tegenBesluit`): without what the decision or its announcement
+ * in `dossier` already holds.
+ */
 export const tegenBesluitVelden = (
   vorm: Indieningsvorm,
-  besluit: { outputs?: Record<string, unknown>; fields?: Record<string, unknown> },
+  besluit: Partial<Pick<Gram, 'id' | 'basis' | 'outputs' | 'fields'>>,
   teksten: Vormen['teksten'],
-): Schermveld[] => tegenBesluit(vorm.velden, besluit).map((v) => schermveld(v, teksten, false, ['application', vorm.basis]));
+  dossier: Gram[] = [],
+): Schermveld[] =>
+  tegenBesluit(vorm.velden, besluit, dossier).map((v) => schermveld(v, teksten, false, ['application', vorm.basis]));
 
 /**
  * What a form starts with: a yes-or-no the law requires, or one the UI spec

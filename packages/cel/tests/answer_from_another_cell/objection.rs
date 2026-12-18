@@ -61,8 +61,10 @@ fn a_new_finding_revokes_the_refusal_and_takes_a_grant_in_its_place() {
     // A new medical examination finds a long-term walking limitation; the
     // college gives that finding anew, and the others stand.
     let decided = reconsider(&mut cell, &bezwaar.id, &walking(true), "2026-11-20");
-    // One act, one record: the decision on the objection holds the new one.
-    assert_eq!(decided.len(), 1);
+    // The decision on the objection holds the new one as its value, and the
+    // cell records the new one as a decision of its own, so the hooks on its
+    // act fire (RFC-062).
+    assert_eq!(decided.len(), 2);
     let decision = &decided[0];
     let new = common::in_turn(decision);
 

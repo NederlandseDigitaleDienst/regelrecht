@@ -712,6 +712,7 @@ fn cell_receives_ruling(
             from: CELL.to_string(),
             id: contested.clone(),
         }),
+        announcement: None,
     };
     let mut cell = cell(world);
     let receipt = cell

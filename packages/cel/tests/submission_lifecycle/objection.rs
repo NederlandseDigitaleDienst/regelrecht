@@ -236,8 +236,10 @@ fn a_finding_anew_at_the_reconsideration_revokes_the_refusal() {
     let refused = refused_on_profession(&mut cell);
     let bezwaar = object(&mut cell, &refused.id, &objection(&[]), "2026-11-01").unwrap();
     let decided = reconsider(&mut cell, &bezwaar.id, &profession(true), "2026-11-15").unwrap();
-    // One act, one record: the decision on the objection holds the new one.
-    assert_eq!(decided.len(), 1);
+    // The decision on the objection holds the new one as its value, and the
+    // cell records the new one as a decision of its own, so the hooks on its
+    // act fire (RFC-062).
+    assert_eq!(decided.len(), 2);
     let decision = &decided[0];
     let new = common::in_turn(decision);
 
@@ -265,7 +267,7 @@ fn a_finding_anew_at_the_reconsideration_revokes_the_refusal() {
         new.outputs["termijn_einddatum"],
         refused.outputs["termijn_einddatum"]
     );
-    assert_eq!(cell.grams().len(), 4);
+    assert_eq!(cell.grams().len(), 5);
 
     // The new decision counts: a later application this school year is refused.
     let later = apply_and_decide(&mut cell, "2027-05-10", "2027-05-14", "2027-03-01");
@@ -298,6 +300,39 @@ fn an_objection_against_a_decision_on_objection_is_not_admissible() {
 }
 
 #[test]
+fn the_decision_taken_in_turn_is_a_record_of_its_own() {
+    // The decision on the objection takes a grant in the place of the
+    // refusal (Awb 7:11, second paragraph). The cell records that grant as
+    // a decision of its own: of the kind its article takes, on that article,
+    // referring to the decision that took it, with what that decision holds
+    // as its value. Its record replays through that decision; changed in the
+    // chronicle, it no longer does.
+    let mut cell = cell();
+    let refused = refused_on_profession(&mut cell);
+    let bezwaar = object(&mut cell, &refused.id, &objection(&[]), "2026-11-15").unwrap();
+    let decided = reconsider(&mut cell, &bezwaar.id, &profession(true), "2026-11-15").unwrap();
+    let new = &decided[1];
+    assert_eq!(new.kind, "BESCHIKKING");
+    assert_eq!(new.basis, refused.basis);
+    assert_eq!(new.refers_to.as_deref(), Some(decided[0].id.as_str()));
+    assert_eq!(new.outputs, common::in_turn(&decided[0]).outputs);
+    cell.explain(&service(), &[], &new.id).unwrap();
+
+    let mut grams = cell.grams().to_vec();
+    let record = grams.iter_mut().find(|g| g.id == new.id).unwrap();
+    record
+        .outputs
+        .insert("verlof_verleend".into(), json!(false));
+    let dir = lid_2_dir();
+    let changed = Cell::restore(&Disk, RECORDING_ACTOR, dir.path(), grams).unwrap();
+    let e = changed.explain(&service(), &[], &new.id).unwrap_err();
+    assert!(
+        e.to_string().contains("the replay is not this decision"),
+        "{e}"
+    );
+}
+
+#[test]
 fn a_new_decision_changed_in_the_chronicle_does_not_replay() {
     // The new decision is part of the decision on the objection, which holds
     // it with every output its stages gave. A chronicle in which those
@@ -309,7 +344,13 @@ fn a_new_decision_changed_in_the_chronicle_does_not_replay() {
     let decided = reconsider(&mut cell, &bezwaar.id, &profession(true), "2026-11-15").unwrap();
     cell.explain(&service(), &[], &decided[0].id).unwrap();
     let mut grams = cell.grams().to_vec();
-    let held = grams.last_mut().unwrap().outputs.get_mut(NEW).unwrap();
+    let held = grams
+        .iter_mut()
+        .find(|g| g.id == decided[0].id)
+        .unwrap()
+        .outputs
+        .get_mut(NEW)
+        .unwrap();
     assert_eq!(held["outputs"]["verlof_verleend"], json!(true));
     held["outputs"]["verlof_verleend"] = json!(false);
     let dir = lid_2_dir();
@@ -331,15 +372,22 @@ fn a_chronicle_with_a_decision_recorded_in_turn_does_not_open() {
     let mut cell = cell();
     let refused = refused_on_profession(&mut cell);
     let bezwaar = object(&mut cell, &refused.id, &objection(&[]), "2026-11-15").unwrap();
-    reconsider(&mut cell, &bezwaar.id, &profession(true), "2026-11-15").unwrap();
-    let mut grams = cell.grams().to_vec();
-    let mut new = common::in_turn(grams.last().unwrap());
+    let decided = reconsider(&mut cell, &bezwaar.id, &profession(true), "2026-11-15").unwrap();
+    // Without the record of its own the cell now makes.
+    let mut grams: Vec<_> = cell
+        .grams()
+        .iter()
+        .filter(|g| g.id != decided[1].id)
+        .cloned()
+        .collect();
+    let mut new = common::in_turn(&decided[0]);
     new.id = "nieuw-besluit".into();
     new.refers_to = Some(bezwaar.id.clone());
     new.kind = "BESCHIKKING".into();
     new.sequence = 0;
     grams
-        .last_mut()
+        .iter_mut()
+        .find(|g| g.id == decided[0].id)
         .unwrap()
         .outputs
         .insert(NEW.into(), json!(new.id));
@@ -456,7 +504,7 @@ fn a_grant_revoked_on_objection_does_not_count() {
 
     // The revoked grant stays in the chronicle, and its row is as it was.
     // The row of the decision on the objection names it by id, says it
-    // revoked it, and holds the refusal in its place as a row in turn; the
+    // revoked it, and holds the refusal in its place as a value; the
     // reduction leaves the grant out (RFC-048 §6).
     let rows = |basis: &str| {
         serde_json::to_value(
@@ -470,7 +518,11 @@ fn a_grant_revoked_on_objection_does_not_count() {
         .iter()
         .map(|row| json!([row["id"], row["verlof_verleend"]]))
         .collect();
-    assert_eq!(granted_rows, [json!([granted.id, true])]);
+    // The refusal taken in its place is a decision of its own under 13a.
+    assert_eq!(
+        granted_rows,
+        [json!([granted.id, true]), json!([decided[1].id, false])]
+    );
     let on_objection = rows("test_general_administrative_act#7:11");
     assert_eq!(on_objection[0]["bestreden_besluit"], json!(granted.id));
     assert_eq!(on_objection[0][REVOKED], json!(true));
@@ -516,7 +568,7 @@ fn an_objection_is_decided_with_decide_and_reads_back_from_the_file() {
         reconsider(&mut cell, &bezwaar.id, &profession(true), "2026-11-15").unwrap();
         cell.grams().to_vec()
     };
-    assert_eq!(recorded.len(), 4);
+    assert_eq!(recorded.len(), 5);
     let cell = Cell::open(RECORDING_ACTOR, &path, school.path()).unwrap();
     assert_eq!(cell.grams(), recorded);
 }

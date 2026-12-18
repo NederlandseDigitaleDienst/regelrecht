@@ -172,6 +172,19 @@ describe('nieuwBesluit', () => {
     expect(nieuwBesluit(beslissing)).toEqual({ ...waarde, recorded_on: '2026-11-15' });
     expect(nieuwBesluit({ ...beslissing, outputs: { nieuw_besluit: null } })).toBeNull();
   });
+
+  it('geeft het eigen record van dat besluit, als de cel het vastlegde', () => {
+    const waarde = { basis: 'leerplichtwet_1969#13a', taken_on: 'algemene_wet_bestuursrecht#7:11', fields: {}, findings: {}, outputs: { verlof_verleend: true } };
+    const beslissing = { id: 'x', basis: 'algemene_wet_bestuursrecht#7:11', recorded_on: '2026-11-15', outputs: { nieuw_besluit: waarde } };
+    const record = { id: 'y', kind: 'BESCHIKKING', basis: 'leerplichtwet_1969#13a', refers_to: 'x', outputs: { verlof_verleend: true } };
+    const bekendmaking = { id: 'z', kind: 'BEKENDMAKING', basis: 'algemene_wet_bestuursrecht#7:11', refers_to: 'x', outputs: {} };
+    state.grammen = [beslissing, record, bekendmaking];
+    try {
+      expect(nieuwBesluit(beslissing)).toEqual(record);
+    } finally {
+      state.grammen = [];
+    }
+  });
 });
 
 describe('toon en artikelNaam', () => {

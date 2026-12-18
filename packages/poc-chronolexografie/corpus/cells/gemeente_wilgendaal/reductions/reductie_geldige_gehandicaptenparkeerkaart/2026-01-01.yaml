@@ -16,9 +16,11 @@ valid_from: '2026-01-01'
 # een kaart verstrekt en tot wanneer zij geldig is. Die laatste dag rekent
 # artikel 51 van het BABW bij de afgifte van de kaart: de uitreiking die het
 # beleid over verstrekte kaarten vereist (artikel 5) is een handeling
-# AFGIFTE, en verwijst naar het besluit. De staat houdt ook wat geldt als een
-# beslissing op bezwaar een nieuw besluit in de plaats van het herroepen
-# besluit nam, en of de bestuursrechter zelf een kaart
+# AFGIFTE, en verwijst naar het besluit. Een nieuw besluit dat een beslissing
+# op bezwaar in de plaats van het herroepen besluit nam (7:11, tweede lid),
+# is een besluit van zichzelf en een eigen aggregaat, met een eigen afgifte;
+# het valt weg met de beslissing die het nam. Een besluit verstrekt pas een
+# kaart als het is bekendgemaakt (3:40). De staat houdt ook of de bestuursrechter zelf een kaart
 # verstrekte toen hij het besluit vernietigde (Awb 8:72, derde lid, onder
 # b). De andere twee artikelen lezen die aggregaten van de besluiten over de
 # aanvrager (source.projections); het aggregaat staat in dit bestand omdat
@@ -43,14 +45,18 @@ articles:
     text: >-
       Geen regelgeving. Het systeem van het college van de gemeente Wilgendaal
       houdt door middel van een chronolexografische reductie op zijn eigen
-      kroniek per besluit op een aanvraag om een gehandicaptenparkeerkaart bij
-      of het een kaart verstrekt, of het haar uitreikte, en tot en met welke
-      dag zij geldig is.
+      kroniek per besluit over een gehandicaptenparkeerkaart bij of het een
+      kaart verstrekt, of het haar uitreikte, en tot en met welke dag zij
+      geldig is. Een besluit treedt niet in werking voordat het is
+      bekendgemaakt (artikel 3:40 Awb): het verstrekt pas een kaart als het
+      college het heeft bekendgemaakt.
     url: https://wetten.overheid.nl/BWBR0004826/2026-01-01#Artikel49
     machine_readable:
       projection:
         per: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49#BESCHIKKING
         state:
+          - name: besloten_verstrekt
+            type: boolean
           - name: verstrekt
             type: boolean
           - name: kaart_geldig_tot
@@ -61,11 +67,18 @@ articles:
           - name: kaart_van_de_rechter
             type: boolean
         steps:
-          # Het besluit op de aanvraag.
+          # Het besluit: op de aanvraag, of in de plaats van een herroepen
+          # besluit genomen op bezwaar (Awb 7:11, tweede lid).
           - record: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49#BESCHIKKING
             actions:
-              - output: verstrekt
+              - output: besloten_verstrekt
                 value: $record.gehandicaptenparkeerkaart_verstrekt
+          # Een besluit treedt niet in werking voordat het is bekendgemaakt
+          # (Awb 3:40): pas de bekendmaking laat het een kaart verstrekken.
+          - record: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49#BEKENDMAKING
+            actions:
+              - output: verstrekt
+                value: $state.besloten_verstrekt
           # De afgifte van de kaart die het besluit verstrekt, een handeling
           # AFGIFTE. Vanaf de dag van afgifte rekent artikel 51 van het BABW
           # de geldigheidsduur.
@@ -83,33 +96,6 @@ articles:
                 value: $record.dag_van_afgifte
               - output: kaart_geldig_tot
                 value: $einde_geldigheidsduur
-          # De beslissing op een bezwaar tegen dit besluit. Nam zij een nieuw
-          # besluit in de plaats van het herroepen besluit (Awb 7:11, tweede
-          # lid), dan houdt zij dat nieuwe besluit zelf (nieuw_besluit): één
-          # handeling is één record. Vernietigt de bestuursrechter de
-          # beslissing, dan valt het nieuwe besluit met haar weg.
-          - record: algemene_wet_bestuursrecht#7:11#BESCHIKKING
-            input:
-              - name: verstrekt_na_bezwaar
-                type: boolean
-                source:
-                  regulation: beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal
-                  output: verstrekt_na_bezwaar
-                  parameters: &bezwaar
-                    al_verstrekt: $state.verstrekt
-                    al_kaart_geldig_tot: $state.kaart_geldig_tot
-                    nieuw_besluit: $record.nieuw_besluit
-              - name: kaart_geldig_tot_na_bezwaar
-                type: date
-                source:
-                  regulation: beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal
-                  output: kaart_geldig_tot_na_bezwaar
-                  parameters: *bezwaar
-            actions:
-              - output: verstrekt
-                value: $verstrekt_na_bezwaar
-              - output: kaart_geldig_tot
-                value: $kaart_geldig_tot_na_bezwaar
           # De ontvangst van een uitspraak (Awb 8:79) over dit besluit:
           # voorzag de bestuursrechter zelf in de zaak en verstrekte hij een
           # kaart (Awb 8:72, derde lid, onder b), dan heeft de aanvrager een

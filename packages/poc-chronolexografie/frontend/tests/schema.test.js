@@ -86,6 +86,8 @@ describe('the picture of one value', () => {
     const red = 'reductie_bedrijfsparkeervergunning';
     expect(namen(red).sort()).toEqual([
       'aantal_geldige_bedrijfsparkeervergunningen',
+      'berust_op',
+      'besloten_verleend',
       'besluit',
       'besluit_dat_verleent',
       'besluit_datum',
@@ -101,11 +103,12 @@ describe('the picture of one value', () => {
     expect(heeft(k, 'rekent', [red, 'vergunning_geldig_tot'], [red, 'aantal_geldige_bedrijfsparkeervergunningen'])).toBe(true);
     expect(heeft(k, 'rekent', [red, 'geschorst_vanaf'], [red, 'aantal_geldige_bedrijfsparkeervergunningen'])).toBe(true);
     expect(heeft(k, 'leest', ['beleid_verleende_bedrijfsparkeervergunningen_gemeente_wilgendaal', 'aantal_geldige_vergunningen'], [red, 'aantal_geldige_bedrijfsparkeervergunningen'])).toBe(true);
-    // One line into a property per source in the chronicle: the decision on
-    // the application with its step, the decision on an objection with its
-    // effect and with its step, which reads the new decision it holds.
+    // One line into a property per source in the chronicle: the decision
+    // with its step, and the decision on an objection and the receipt of a
+    // judgment with their effects. A decision taken in the place of the
+    // revoked one is a decision of its own, read by the same step.
     const bronnen = k.lijnen.filter((l) => l.soort === 'kroniek' && l.naar.begrip.endsWith('#vergunning_geldig_tot'));
-    expect(bronnen.map((l) => l.yaml).sort()).toEqual(['effects', 'projection.steps', 'projection.steps']);
+    expect(bronnen.map((l) => l.yaml).sort()).toEqual(['effects', 'effects', 'projection.steps']);
     // A file with an aggregate and its read model shows the state and the
     // answers; the rows between them pass through.
     expect(namen('reductie_vestiging_in_handelsregister').sort()).toEqual(['aantal_werkzame_personen', 'aantal_werkzame_personen', 'bezoekadres', 'datum_inschrijving', 'handelsnaam', 'postcode', 'postcode_vestiging']);
@@ -181,7 +184,6 @@ describe('the picture of one value', () => {
       expect(stapVan('kamer_van_koophandel', 'aantal_werkzame_personen')).toBe(k.reststap);
       expect(stapVan('reductie_vestiging_in_handelsregister', 'postcode')).toBe(k.reststap);
       expect(bron('Parkeerverordening').stap).toBe(k.reststap);
-      expect(stapVan('beleid_verleende_bedrijfsparkeervergunningen_gemeente_wilgendaal', 'besluit_dat_verleent_na_bezwaar')).toBe(k.reststap);
       expect(bron('Algemene wet bestuursrecht art. 8:87').stap).toBe(k.reststap);
     });
 

@@ -3581,6 +3581,38 @@ impl LawExecutionService {
         self.resolver.act_date_fields(kind, ref_date)
     }
 
+    /// Whether a stage of the procedure the article `basis`
+    /// (`<regelwerk>#<article>`) follows performs an act of kind `kind`, in
+    /// the version in force on `day`, such as the announcement of its
+    /// decision (RFC-062). False when the article follows no procedure.
+    pub(crate) fn performs_act(&self, basis: &str, kind: &str, day: NaiveDate) -> bool {
+        let Some((law_id, number)) = basis.split_once('#') else {
+            return false;
+        };
+        let Some(article) = self
+            .resolver
+            .get_law_for_date(law_id, Some(day))
+            .and_then(|law| law.find_article_by_number(number))
+        else {
+            return false;
+        };
+        let Ok(Some(procedure)) = self.procedure_of(law_id, article, Some(day)) else {
+            return false;
+        };
+        let Ok(wanted) = self.resolver.qualify_kind(kind, Some(day)) else {
+            return false;
+        };
+        procedure.stages.iter().any(|stage| {
+            stage_act(procedure, stage)
+                .filter(|act| !act.is_empty())
+                .is_some_and(|act| {
+                    self.resolver
+                        .qualify_kind(act, Some(day))
+                        .is_ok_and(|a| a == wanted)
+                })
+        })
+    }
+
     /// The name of the stage of the procedure article `article_number` of
     /// `law_id` follows that performs an act of kind `act`, in the version in
     /// force on `calculation_date`: the first, in the order of the stages.

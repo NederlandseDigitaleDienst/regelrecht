@@ -26,6 +26,7 @@ use chrono::NaiveDate;
 use regelrecht_cel::{Error, Gram};
 use regelrecht_engine::{LawExecutionService, ParameterType};
 use serde::Serialize;
+use serde_json::Value;
 
 use crate::berichten::{artikel_op, haken};
 use crate::casus::Indiening;
@@ -65,7 +66,8 @@ pub fn tegen(
 ) -> Result<BTreeMap<String, Vec<Rechtsmiddel>>> {
     let mut uit = BTreeMap::new();
     for besluit in grams.iter().filter(|g| is_besluit(g)) {
-        let gegeven = door_haken_gegeven(service, besluit)?;
+        let uitvoer = met_bekendmaking(besluit, grams);
+        let gegeven = door_haken_gegeven(service, besluit, &uitvoer)?;
         if gegeven.is_empty() {
             continue;
         }
@@ -77,7 +79,7 @@ pub fn tegen(
                 artikel: i.artikel.clone(),
                 soort: i.soort.clone(),
                 cel: i.cel.clone(),
-                termijneinde: termijneinde(service, &i.artikel, besluit),
+                termijneinde: termijneinde(service, &i.artikel, besluit, &uitvoer),
             })
             .collect();
         if !middelen.is_empty() {
@@ -87,12 +89,31 @@ pub fn tegen(
     Ok(uit)
 }
 
-/// The text values `besluit` holds in the outputs of the hooks that fire on
-/// its deciding article at any stage of its procedure, in the law in force
-/// on the day it was recorded.
+/// The outputs of `besluit` and of its announcement in `grams`, a record of
+/// its own that refers to it (Awb 3:40, RFC-062), where the hooks on the
+/// announcement put theirs, such as the remedy (Awb 3:45) and its period
+/// (Awb 6:8).
+fn met_bekendmaking<'g>(besluit: &'g Gram, grams: &'g [Gram]) -> BTreeMap<&'g str, &'g Value> {
+    let bekendmakingen = grams.iter().filter(|g| {
+        g.refers_to.as_deref() == Some(besluit.id.as_str())
+            && g.basis == besluit.basis
+            && g.kind != besluit.kind
+            && !g.is_fact()
+    });
+    std::iter::once(besluit)
+        .chain(bekendmakingen)
+        .flat_map(|g| &g.outputs)
+        .map(|(naam, waarde)| (naam.as_str(), waarde))
+        .collect()
+}
+
+/// The text values `besluit` holds, with its announcement (`uitvoer`), in
+/// the outputs of the hooks that fire on its deciding article at any stage
+/// of its procedure, in the law in force on the day it was recorded.
 fn door_haken_gegeven<'g>(
     service: &LawExecutionService,
-    besluit: &'g Gram,
+    besluit: &Gram,
+    uitvoer: &BTreeMap<&str, &'g Value>,
 ) -> Result<BTreeSet<&'g str>> {
     let Some((wet, _)) = besluit.basis.split_once('#') else {
         return Ok(BTreeSet::new());
@@ -109,8 +130,8 @@ fn door_haken_gegeven<'g>(
     Ok(haken
         .iter()
         .flat_map(|h| &h.uitvoer)
-        .filter_map(|naam| besluit.outputs.get(naam))
-        .filter_map(serde_json::Value::as_str)
+        .filter_map(|naam| uitvoer.get(naam.as_str()).copied())
+        .filter_map(Value::as_str)
         .collect())
 }
 
@@ -128,12 +149,17 @@ fn betwist_een_besluit(service: &LawExecutionService, beslissend: &str, on: Naiv
 /// The last day to make the submission under `artikel` against `besluit`:
 /// the output of `besluit` that holds the submission's deadline field, as a
 /// date, in the law in force on the day the decision was recorded.
-fn termijneinde(service: &LawExecutionService, artikel: &str, besluit: &Gram) -> Option<String> {
+fn termijneinde(
+    service: &LawExecutionService,
+    artikel: &str,
+    besluit: &Gram,
+    uitvoer: &BTreeMap<&str, &Value>,
+) -> Option<String> {
     let (law, article) = artikel.split_once('#')?;
     let vorm = regelrecht_cel::shape::derive(service, law, article, besluit.recorded_on).ok()?;
     termijnveld(&vorm)
-        .and_then(|veld| besluit.outputs.get(veld))
-        .and_then(serde_json::Value::as_str)
+        .and_then(|veld| uitvoer.get(veld).copied())
+        .and_then(Value::as_str)
         .filter(|s| NaiveDate::parse_from_str(s, "%Y-%m-%d").is_ok())
         .map(str::to_string)
 }

@@ -637,6 +637,11 @@ mod tests {
 
     /// The decision `speel` records, whole: its fields as well as its outputs.
     fn speel_besluit(spel: &mut crate::spel::Spel, id: &str) -> serde_json::Value {
+        speel_besluit_met_bekendmaking(spel, id)["besluit"].clone()
+    }
+
+    /// [`speel_besluit`], with the announcement beside the decision.
+    fn speel_besluit_met_bekendmaking(spel: &mut crate::spel::Spel, id: &str) -> serde_json::Value {
         let casus = spel.kiezen(id).unwrap();
         let map = |v: &serde_json::Value| v.as_object().cloned().unwrap_or_default();
         let dag = casus["speeldatum"].as_str().unwrap().parse().unwrap();
@@ -650,16 +655,14 @@ mod tests {
                 dag,
             )
             .unwrap();
-        let besluit = spel
-            .record(
-                Recording::requested(
-                    Some(gram["id"].as_str().unwrap()),
-                    &map(&casus["voorbeeld"]["besluiten"][casus["besluit"].as_str().unwrap()]),
-                ),
-                dag,
-            )
-            .unwrap();
-        besluit["besluit"].clone()
+        spel.record(
+            Recording::requested(
+                Some(gram["id"].as_str().unwrap()),
+                &map(&casus["voorbeeld"]["besluiten"][casus["besluit"].as_str().unwrap()]),
+            ),
+            dag,
+        )
+        .unwrap()
     }
 
     #[test]
@@ -1635,22 +1638,25 @@ articles:
 
     /// The day of announcement is the day the cell records the announcement
     /// (RFC-062: the kind BEKENDMAKING marks it with `act_date: true`), and the
-    /// period to object runs from the day after it (Awb 6:8). The cell
-    /// records the decision and its announcement together, so it is the day
-    /// of the decision; a test that tells the two days apart waits for the
-    /// split into two records (#2278).
+    /// period to object runs from the day after it (Awb 6:8). The
+    /// announcement is a record of its own that refers to the decision
+    /// (Awb 3:40); the poc announces on the day it decides.
     #[test]
-    fn the_period_runs_from_the_day_the_decision_and_its_announcement_are_recorded() {
+    fn the_period_runs_from_the_day_the_announcement_is_recorded() {
         let (alle, standen) = met_bronnen(gebundeld(), vec![voorbeeld()]).unwrap();
         let mut spel = crate::spel::Spel::met_bronnen(alle, standen);
-        let besluit = speel_besluit(&mut spel, "voorbeeld_subsidie");
+        let genomen = speel_besluit_met_bekendmaking(&mut spel, "voorbeeld_subsidie");
+        let (besluit, bekendmaking) = (&genomen["besluit"], &genomen["bekendmaking"]);
+        assert_eq!(bekendmaking["kind"], "BEKENDMAKING");
+        assert_eq!(bekendmaking["refers_to"], besluit["id"]);
+        assert!(besluit["fields"].get("bekendmaking_datum").is_none());
         // The case decides on 21 October 2026.
         assert_eq!(
-            besluit["fields"]["bekendmaking_datum"],
+            bekendmaking["fields"]["bekendmaking_datum"],
             serde_json::json!("2026-10-21")
         );
         assert_eq!(
-            besluit["outputs"]["termijn_einddatum"],
+            bekendmaking["outputs"]["termijn_einddatum"],
             serde_json::json!("2026-12-02")
         );
     }
@@ -1716,14 +1722,17 @@ articles:
             let (alle, standen) = met_bronnen(gebundeld(), vec![bron]).unwrap();
             assert!(standen[0].fouten.is_empty(), "{:?}", standen[0]);
             let mut spel = crate::spel::Spel::met_bronnen(alle, standen);
-            let besluit = speel_besluit(&mut spel, "voorbeeld_subsidie");
+            let genomen = speel_besluit_met_bekendmaking(&mut spel, "voorbeeld_subsidie");
+            // The hook at the stage of the decision gives the manner of
+            // sending; the announcement holds its day.
+            let (besluit, bekendmaking) = (&genomen["besluit"], &genomen["bekendmaking"]);
             assert_eq!(
                 besluit["outputs"]["wijze_van_toezending"],
                 serde_json::json!(weg),
                 "{kenbaar}"
             );
             assert_eq!(
-                besluit["fields"]["bekendmaking_datum"],
+                bekendmaking["fields"]["bekendmaking_datum"],
                 serde_json::json!("2026-10-21"),
                 "{kenbaar}"
             );

@@ -557,7 +557,12 @@ export interface Casus {
  * What a record is in the process, as the kern of the chronolexografie poc
  * reads it from the record and the law (`stand::Rol`).
  */
-export type Rol = 'indiening' | 'besluit' | 'vastlegging';
+/**
+ * What a record is in the process. A `handeling` is an act of a later stage
+ * of a decision's procedure, such as its announcement (RFC-062): it refers
+ * to the decision and is none itself.
+ */
+export type Rol = 'indiening' | 'besluit' | 'vastlegging' | 'handeling';
 
 /** A decision another record took in the place of a revoked one: no record of its own. */
 export interface BesluitInDePlaats {

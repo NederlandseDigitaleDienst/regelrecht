@@ -582,15 +582,56 @@ impl LawExecutionService {
     /// Per record of `partition` that a later record that counts revokes,
     /// those records, found from the last record back. A record that does
     /// not count revokes nothing, so its effects are not even read.
+    ///
+    /// A decision taken in turn ([`taken_in_turn_by`]) is part of the act
+    /// that took it, recorded apart so the hooks on its own act fire: it
+    /// counts only while that act counts. Revoked with it, such as by a
+    /// judgment that annuls the decision on the objection and its legal
+    /// effects, it is undone by the same records, as it was when the
+    /// decision held it as a value.
     fn undone_by<'r>(
         &self,
         records: &'r [ChronicleRecord],
         partition: &Partition,
     ) -> Result<BTreeMap<&'r str, Vec<String>>> {
+        self.undone_in(records, partition, None)
+    }
+
+    /// [`Self::undone_by`]. With `taker`, only whether that record counts
+    /// matters: its own effects are not read, and no decision taken in turn
+    /// falls with it.
+    fn undone_in<'r>(
+        &self,
+        records: &'r [ChronicleRecord],
+        partition: &Partition,
+        taker: Option<&str>,
+    ) -> Result<BTreeMap<&'r str, Vec<String>>> {
         let mut undone_by: BTreeMap<&str, Vec<String>> = BTreeMap::new();
         for (i, record) in records.iter().enumerate().rev() {
-            if !partition.holds(&record.id) || undone_by.contains_key(record.id.as_str()) {
+            if !partition.holds(&record.id)
+                || undone_by.contains_key(record.id.as_str())
+                || taker == Some(record.id.as_str())
+            {
                 continue;
+            }
+            if let Some(taker) = taken_in_turn_by(record, &records[..i]).filter(|_| taker.is_none())
+            {
+                // What revokes the act that took it refers to that act, and
+                // may lie outside the partition: it is read over the records
+                // that refer to the act.
+                let by = if partition.members.is_none() {
+                    undone_by.get(taker).cloned()
+                } else {
+                    let of_taker =
+                        self.gather(records, false, |r| (r.id == taker).then_some(Ok(())))?;
+                    self.undone_in(records, &of_taker, Some(taker))?
+                        .get(taker)
+                        .cloned()
+                };
+                if let Some(by) = by {
+                    undone_by.insert(record.id.as_str(), by);
+                    continue;
+                }
             }
             // An effect on a record of another partition is that
             // partition's business.
@@ -731,6 +772,7 @@ impl LawExecutionService {
                     own_id,
                     since_v0_8_20: since((0, 8, 20)),
                 },
+                Some(&|basis: &str, kind: &str| self.performs_act(basis, kind, day)),
             )
             .map_err(|why| {
                 EngineError::InvalidOperation(format!(
@@ -1164,13 +1206,23 @@ impl LawExecutionService {
             // A fact holds fields only; `when` reads one of them.
             (fact.effects(), None)
         } else {
-            // The item of the record's kind has the effects.
-            let item = item_of_kind(article, &record.kind).ok_or_else(|| {
-                EngineError::InvalidOperation(format!(
+            // The item of the record's kind has the effects. An act the
+            // article performs at a stage of its procedure without producing
+            // it, such as the announcement of its decision, is a declared
+            // kind of act (`act_kinds`) and has none (RFC-062).
+            let Some(item) = item_of_kind(article, &record.kind) else {
+                if self
+                    .resolver()
+                    .kind_owner(&record.kind, Some(record.recorded_on))?
+                    .is_some()
+                {
+                    return Ok(Vec::new());
+                }
+                return Err(EngineError::InvalidOperation(format!(
                     "record '{}' is a {} under '{}', which that article does not produce",
                     record.id, record.kind, record.basis
-                ))
-            })?;
+                )));
+            };
             (item.effects(), Some(article))
         };
         let mut holding = Vec::new();
@@ -1233,6 +1285,26 @@ fn fact_of<'a>(
     record: &ChronicleRecord,
 ) -> Option<&'a regelrecht_law_model::ArticleRequirement> {
     article.required_fact(record.fact.as_deref()?)
+}
+
+/// The record of `earlier` that took `record` in turn, such as the decision
+/// on an objection that put a new decision in the place of the revoked one
+/// (Awb 7:11, second paragraph): the record `record` refers to, under
+/// another article, that holds a decision value under the article of
+/// `record` among its outputs.
+fn taken_in_turn_by<'r>(
+    record: &ChronicleRecord,
+    earlier: &'r [ChronicleRecord],
+) -> Option<&'r str> {
+    if record.is_fact() {
+        return None;
+    }
+    let id = record.refers_to.as_deref()?;
+    let taker = earlier.iter().rev().find(|r| r.id == id)?;
+    let holds = taker.outputs.values().any(|v| {
+        matches!(v, Value::Object(o) if matches!(o.get("basis"), Some(Value::String(b)) if *b == record.basis))
+    });
+    (!taker.is_fact() && taker.basis != record.basis && holds).then_some(taker.id.as_str())
 }
 
 /// Whether `record` is about the record `target`: its `refers_to` names
@@ -1466,6 +1538,11 @@ impl std::fmt::Display for Versions {
 /// record, `$record` reads only the fields of the kind of record the step is
 /// about, and every required parameter the output reads must be passed.
 /// Before v0.8.16 `$record` reads any parameter or output of the article.
+/// Whether the article `basis` performs an act of kind `kind` at a stage of
+/// its procedure ([`LawExecutionService::performs_act`]).
+pub(crate) type Performs<'a> = dyn Fn(&str, &str) -> bool + 'a;
+
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn check_step<'l>(
     projection: &Projection,
     step: &ProjectionStep,
@@ -1473,6 +1550,7 @@ pub(crate) fn check_step<'l>(
     law_of: &dyn Fn(&str) -> Option<&'l ArticleBasedLaw>,
     versions: Versions,
     rules: StepRules,
+    performs: Option<&Performs>,
 ) -> std::result::Result<(), String> {
     let StepRules {
         since_v0_8_16,
@@ -1500,7 +1578,21 @@ pub(crate) fn check_step<'l>(
         &|law| law.find_article_by_number(number),
         &|| format!("{basis} names no article {versions}"),
     )?;
-    let record = match record_article {
+    // A step may name an act the article performs at a stage of its
+    // procedure without producing it, such as the announcement of its
+    // decision (RFC-062): a record of its own that refers to the decision.
+    // Which acts a procedure performs is established when the projection
+    // plays (`performs`); the loader cannot tell, and lets it pass. `$record`
+    // is not checked on such a step.
+    let performed = match (record_article, kind) {
+        (Some(article), Some(kind))
+            if fact.is_none() && !kinds_of(article).iter().any(|k| k == kind) =>
+        {
+            performs.is_none_or(|performs| performs(basis, kind))
+        }
+        _ => false,
+    };
+    let record = match record_article.filter(|_| !performed) {
         Some(article) => match record_kind(article, basis, kind)? {
             None if since_v0_8_16 => {
                 return Err(
@@ -4356,6 +4448,7 @@ articles:
                             own_id: true,
                             since_v0_8_20: true,
                         },
+                        None,
                     )
                 })
                 .find_map(std::result::Result::err)
@@ -4382,6 +4475,51 @@ articles:
             let err = check(&REDUCTION.replace(from, to));
             assert!(err.contains(why), "{why}: {err}");
         }
+    }
+
+    /// A step may name an act the article performs at a stage of its
+    /// procedure without producing it, such as the announcement of its
+    /// decision (RFC-062). Whether the procedure performs it is established
+    /// when the projection plays; the loader cannot tell, and lets it pass.
+    #[test]
+    fn a_step_on_an_act_the_procedure_performs_passes_only_where_it_does() {
+        let law = ArticleBasedLaw::from_yaml_str(LAW).unwrap();
+        let reduction = ArticleBasedLaw::from_yaml_str(&REDUCTION.replace(
+            "          - record: wet#3",
+            "          - record: wet#1#BEKENDMAKING\n            actions: [{output: kaart, value: $state.kaart}]\n          - record: wet#3",
+        ))
+        .unwrap();
+        let article = &reduction.articles[0];
+        let projection = projection_of("reductie", article).unwrap();
+        let law_of = |id: &str| (id == "wet").then_some(&law);
+        let step = projection
+            .steps
+            .iter()
+            .find(|s| s.record == "wet#1#BEKENDMAKING")
+            .unwrap();
+        let check = |performs: Option<&Performs>| {
+            check_step(
+                projection,
+                step,
+                article.get_parameters(),
+                &law_of,
+                Versions::Loaded,
+                StepRules {
+                    since_v0_8_16: true,
+                    own_id: true,
+                    since_v0_8_20: true,
+                },
+                performs,
+            )
+        };
+        assert_eq!(check(None), Ok(()));
+        let announces = |basis: &str, kind: &str| basis == "wet#1" && kind == "BEKENDMAKING";
+        assert_eq!(check(Some(&announces)), Ok(()));
+        let err = check(Some(&|_: &str, _: &str| false)).unwrap_err();
+        assert!(
+            err.contains("the article gives no BEKENDMAKING, only AANVRAAG and BESCHIKKING"),
+            "{err}"
+        );
     }
 
     /// Up to v0.8.16 a field named `refers_to` keeps its own value in a

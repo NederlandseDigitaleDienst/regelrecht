@@ -48,6 +48,12 @@ describe('het beroep in twee kronieken', () => {
     expect(rol(uitspraak)).toBe('Uitspraak');
   });
 
+  it('de bekendmaking van een besluit verwijst ernaar en is er geen', () => {
+    const bekendmaking = { ...ongegrond, id: 'bk', kind: 'BEKENDMAKING', refers_to: ongegrond.id, outputs: {} };
+    expect(isBesluit(bekendmaking)).toBe(false);
+    expect(rol(bekendmaking)).toBe('Bekendmaking');
+  });
+
   it('a fact that answers what another cell asked is no receipt of a judgment', () => {
     const answer = { id: id('0000ffff'), kind: 'EXECUTOGRAM', received: { from: 'school', id: id('0000aaaa') } };
     expect(rol(answer)).toBe('Antwoord op verzoek');
