@@ -566,6 +566,7 @@ fn gram(
         fields: to_stored(fields),
         missing: Vec::new(),
         outputs: to_stored(outputs),
+        supplied_dates: Vec::new(),
     }
 }
 
