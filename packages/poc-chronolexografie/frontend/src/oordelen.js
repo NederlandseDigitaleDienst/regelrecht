@@ -35,6 +35,12 @@ export const eerdereOordelen = (besluit, velden) =>
   );
 
 /**
+ * Wat het formulier van een handeling vraagt: de velden van het feit, dan de
+ * bevindingen die de hooks op die handeling aan haar bestuursorgaan vragen.
+ */
+export const handelingVelden = (handeling) => [...handeling.velden, ...(handeling.bevindingen ?? [])];
+
+/**
  * Wat wie een handeling vastlegt meegeeft: de velden van het feit en de
  * bevindingen die de hooks op die handeling aan haar bestuursorgaan vragen
  * (`bevindingen`, zoals het eigen oordeel van het college bij de afgifte van
@@ -43,7 +49,7 @@ export const eerdereOordelen = (besluit, velden) =>
  */
 export const handelingWaarden = (handeling, ingevuld) =>
   Object.fromEntries(
-    [...handeling.velden, ...(handeling.bevindingen ?? [])]
+    handelingVelden(handeling)
       .map((v) => [v.naam, ingevuld[v.naam] ?? (v.type === 'boolean' && !v.mag_leeg ? false : undefined)])
       .filter(([, v]) => v !== undefined),
   );

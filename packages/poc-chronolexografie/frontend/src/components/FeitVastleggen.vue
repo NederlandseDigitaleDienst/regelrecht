@@ -21,7 +21,7 @@ import { toonWaarde } from '../stand.js';
 import { formulier, huidigeStap, ingeklapt, scenarioVerwijzing, scenarioWaarden } from '../scenarioInvoer.js';
 import { celNaam } from '../logboek.js';
 import { doel } from '../verwijzingen.js';
-import { handelingWaarden } from '../oordelen.js';
+import { handelingVelden, handelingWaarden } from '../oordelen.js';
 import ArtikelLink from './ArtikelLink.vue';
 import GramLink from './GramLink.vue';
 import VeldInvoer from '@regelrecht/frontend-shared/components/chronolex/VeldInvoer.vue';
@@ -102,7 +102,7 @@ async function vastleggen(handeling) {
         </nldd-text>
         <FormShell submit-text="Vastleggen" @submit="vastleggen(h)">
           <VeldInvoer
-            v-for="veld in [...h.velden, ...(h.bevindingen ?? [])]"
+            v-for="veld in handelingVelden(h)"
             :key="veld.naam"
             :model-value="velden(h)[veld.naam]"
             :veld="veld"

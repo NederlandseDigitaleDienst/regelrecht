@@ -930,12 +930,7 @@ impl Cell {
         let Some((_, dated)) = shape::fact_act(service, fact, on)? else {
             return self.append_executogram(fact, fields, refers_to, received, on);
         };
-        let (basis, name) = shape::split_fact(fact)?;
-        let Some((law_id, article)) = basis.split_once('#') else {
-            return Err(setup(format!(
-                "the fact {fact} has no basis '<regulation>#<article>'"
-            )));
-        };
+        let (law_id, article, name) = fact_article(fact)?;
         let date = on.to_string();
         let mut supplied_dates = Vec::new();
         for field in dated {
@@ -966,9 +961,7 @@ impl Cell {
         let call = Answerers::new(&own, &others).call(engine_values(&findings)?);
         let fact_act = regelrecht_engine::FactAct {
             fact: name,
-            refers_to: referred
-                .as_ref()
-                .map(|(basis, outputs)| regelrecht_engine::Concerning { basis, outputs }),
+            refers_to: concerning(referred.as_ref()),
         };
         let (kind, result) = service
             .execute_fact_act_in(law_id, article, fact_act, parameters, call, &date)
@@ -986,7 +979,7 @@ impl Cell {
         let gram = Gram {
             id: uuid::Uuid::now_v7().to_string(),
             kind,
-            basis: basis.to_string(),
+            basis: format!("{law_id}#{article}"),
             fact: Some(name.to_string()),
             refers_to,
             received,
@@ -1045,16 +1038,11 @@ impl Cell {
         if shape::fact_act(service, fact, on)?.is_none() {
             return Ok(Vec::new());
         }
-        let (basis, name) = shape::split_fact(fact)?;
-        let (law_id, article) = basis
-            .split_once('#')
-            .ok_or_else(|| refused(format!("'{fact}' names no article")))?;
+        let (law_id, article, name) = fact_article(fact)?;
         let referred = self.concerned(refers_to)?;
         let fact_act = regelrecht_engine::FactAct {
             fact: name,
-            refers_to: referred
-                .as_ref()
-                .map(|(basis, outputs)| regelrecht_engine::Concerning { basis, outputs }),
+            refers_to: concerning(referred.as_ref()),
         };
         Ok(service
             .fact_act_terms(law_id, article, fact_act, &on.to_string())?
@@ -3788,6 +3776,25 @@ fn split_findings(
     Ok(supplied
         .into_iter()
         .partition(|(name, _)| declared.iter().any(|f| &f.name == name)))
+}
+
+/// The regelwerk, the article and the name of the fact `fact`
+/// (`<regulation>#<article>#<fact>`).
+fn fact_article(fact: &str) -> Result<(&str, &str, &str)> {
+    let (basis, name) = shape::split_fact(fact)?;
+    let (law_id, article) = basis.split_once('#').ok_or_else(|| {
+        setup(format!(
+            "the fact {fact} has no basis '<regulation>#<article>'"
+        ))
+    })?;
+    Ok((law_id, article, name))
+}
+
+/// The record an act concerns ([`Cell::concerned`]) as the engine takes it.
+fn concerning(
+    referred: Option<&(String, BTreeMap<String, Value>)>,
+) -> Option<regelrecht_engine::Concerning<'_>> {
+    referred.map(|(basis, outputs)| regelrecht_engine::Concerning { basis, outputs })
 }
 
 /// The values `supplied` for `fields`, whole: every name is a field, every
