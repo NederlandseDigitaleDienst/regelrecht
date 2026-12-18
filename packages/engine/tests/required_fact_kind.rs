@@ -89,7 +89,10 @@ fn a_hook_fires_on_a_required_fact_with_a_kind() {
         .execute_fact_act_in(
             "wet_pas_fictief",
             "2",
-            "pas_uitgereikt",
+            regelrecht_engine::FactAct {
+                fact: "pas_uitgereikt",
+                refers_to: None,
+            },
             parameters,
             Call::default(),
             DATE,
@@ -109,7 +112,10 @@ fn a_required_fact_with_a_kind_needs_its_act_date() {
         .execute_fact_act_in(
             "wet_pas_fictief",
             "2",
-            "pas_uitgereikt",
+            regelrecht_engine::FactAct {
+                fact: "pas_uitgereikt",
+                refers_to: None,
+            },
             BTreeMap::new(),
             Call::default(),
             DATE,
@@ -125,7 +131,10 @@ fn a_required_fact_without_a_kind_performs_no_act() {
         .execute_fact_act_in(
             "wet_pas_fictief",
             "2",
-            "pas_besteld",
+            regelrecht_engine::FactAct {
+                fact: "pas_besteld",
+                refers_to: None,
+            },
             BTreeMap::new(),
             Call::default(),
             DATE,
@@ -160,7 +169,10 @@ fn handed_out(service: &LawExecutionService) -> regelrecht_engine::Result<Value>
         .execute_fact_act_in(
             "wet_pas_fictief",
             "2",
-            "pas_uitgereikt",
+            regelrecht_engine::FactAct {
+                fact: "pas_uitgereikt",
+                refers_to: None,
+            },
             parameters,
             Call::default(),
             DATE,
@@ -214,4 +226,74 @@ fn a_kind_of_act_belongs_to_the_regelwerk_that_declares_it() {
             .unwrap(),
         ["dag_van_overhandiging"]
     );
+}
+
+/// A pass whose article 6 grants or refuses it, the variant following from
+/// `verleend`, and whose article 7 hooks on a hand-out of a granted pass
+/// only (`variant: TOEKENNING`). Article 1 to 3 are those of [`LAW`].
+fn law_with_a_decision() -> String {
+    format!(
+        "$schema: https://regelrecht.rijks.app/schema/v0.10.0/schema.json\n{}{}",
+        LAW.trim_start(),
+        r#"  - number: '6'
+    text: De pas wordt verleend of geweigerd.
+    machine_readable:
+      execution:
+        produces:
+          - type: BESCHIKKING
+            variant:
+              output: verleend
+              cases: {'true': TOEKENNING, 'false': AFWIJZING}
+        output:
+          - {name: verleend, type: boolean}
+        actions:
+          - {output: verleend, value: true}
+  - number: '7'
+    text: Een verleende pas die is uitgereikt, wordt geregistreerd.
+    machine_readable:
+      hooks:
+        - hook_point: post_actions
+          applies_to: {act: UITREIKING, variant: TOEKENNING}
+      execution:
+        output:
+          - {name: geregistreerd, type: boolean}
+        actions:
+          - {output: geregistreerd, value: true}
+"#
+    )
+}
+
+/// An act refers to the record it concerns, such as the beschikking an
+/// issue hands out (RFC-062): a hook on the act narrowed by `variant` fires
+/// when that record's decision is of that variant, which may follow from
+/// its outputs.
+#[test]
+fn an_act_concerns_the_record_it_refers_to() {
+    let mut service = LawExecutionService::new();
+    service.load_law(&law_with_a_decision()).unwrap();
+    let hand_out = |verleend: bool| {
+        let outputs = BTreeMap::from([("verleend".to_string(), Value::Bool(verleend))]);
+        let (_, result) = service
+            .execute_fact_act_in(
+                "wet_pas_fictief",
+                "2",
+                regelrecht_engine::FactAct {
+                    fact: "pas_uitgereikt",
+                    refers_to: Some(regelrecht_engine::Concerning {
+                        basis: "wet_pas_fictief#6",
+                        outputs: &outputs,
+                    }),
+                },
+                BTreeMap::from([(
+                    "dag_van_uitreiking".to_string(),
+                    Value::String(DATE.to_string()),
+                )]),
+                Call::default(),
+                DATE,
+            )
+            .unwrap();
+        result.outputs.contains_key("geregistreerd")
+    };
+    assert!(hand_out(true));
+    assert!(!hand_out(false));
 }

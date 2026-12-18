@@ -898,11 +898,32 @@ impl Cell {
             .iter()
             .map(|(k, v)| Ok((k.clone(), stored::from_stored(v)?)))
             .collect::<Result<_>>()?;
+        // The act concerns the record it refers to, such as the beschikking
+        // an issue hands out (RFC-062): the hooks on it may narrow by that
+        // decision's kind and variant.
+        let referred = refers_to
+            .as_deref()
+            .and_then(|id| self.grams().iter().find(|g| g.id == id))
+            .map(|g| {
+                let outputs = g
+                    .outputs
+                    .iter()
+                    .map(|(k, v)| Ok((k.clone(), stored::from_stored(v)?)))
+                    .collect::<Result<BTreeMap<String, Value>>>()?;
+                Ok::<_, crate::error::Error>((g.basis.clone(), outputs))
+            })
+            .transpose()?;
         let reader = self.reader(self.grams().to_vec(), None);
         let others = known_on(sphere, on);
         let call = Answerers::new(&reader, &others).call(BTreeMap::new());
+        let fact_act = regelrecht_engine::FactAct {
+            fact: name,
+            refers_to: referred
+                .as_ref()
+                .map(|(basis, outputs)| regelrecht_engine::Concerning { basis, outputs }),
+        };
         let (kind, result) =
-            service.execute_fact_act_in(law_id, article, name, parameters, call, &date)?;
+            service.execute_fact_act_in(law_id, article, fact_act, parameters, call, &date)?;
         let mut law_versions = Vec::new();
         note_versions(service, &result, &mut law_versions)?;
         let mut outputs = BTreeMap::new();

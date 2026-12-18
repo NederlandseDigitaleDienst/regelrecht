@@ -44,8 +44,8 @@ use crate::engine::{
 };
 use crate::error::{EngineError, Result};
 use crate::hook_act::{
-    ActPerformed, Concerns, DEFAULT_STAGE, DecisionKind, PerformedBy, RunAt, named_stage_act,
-    stage_act,
+    ActPerformed, Concerning, Concerns, DEFAULT_STAGE, DecisionKind, FactAct, PerformedBy, RunAt,
+    named_stage_act, stage_act,
 };
 use crate::operations::ValueResolver;
 use crate::priority;
@@ -3259,6 +3259,35 @@ impl LawExecutionService {
         }
     }
 
+    /// The decision the record `concerning` refers to holds: the kind and
+    /// variant of the decision of its article, the variant as its outputs
+    /// give it (RFC-062). Nothing when that article takes no decision, and
+    /// unresolved when it is not in force on `ref_date`.
+    fn concerned_record<'a>(
+        &'a self,
+        concerning: Concerning<'_>,
+        ref_date: Option<NaiveDate>,
+    ) -> Concerns<'a> {
+        let found = concerning
+            .basis
+            .split_once('#')
+            .and_then(|(law_id, number)| {
+                let law = self.resolver.get_law_for_date(law_id, ref_date)?;
+                Some((law, law.find_article_by_number(number)?))
+            });
+        let Some((law, article)) = found else {
+            return Concerns::Unresolved(format!(
+                "the act refers to a record under '{}', which is no article in force",
+                concerning.basis
+            ));
+        };
+        match self.resolver.article_roles(law, article, ref_date) {
+            Ok(roles) => DecisionKind::of(&roles, Some(concerning.outputs))
+                .map_or(Concerns::Nothing, Concerns::Decision),
+            Err(e) => Concerns::Unresolved(e.to_string()),
+        }
+    }
+
     /// The acts the run of `article` of `law` at `stage` performs (RFC-062).
     ///
     /// In a procedure (`staged`) whose stages name their act, the act of the
@@ -3283,7 +3312,7 @@ impl LawExecutionService {
         // belongs to no procedure and concerns no decision the engine knows.
         // Its record is one of its own kind.
         let stage = match run_at {
-            RunAt::FactAct(_) => "",
+            RunAt::FactAct(..) => "",
             RunAt::Stage(name) => name,
             // A run not through a procedure performs no act in a rulework
             // on schema v0.10.0 or later (RFC-062); one written before
@@ -3292,13 +3321,14 @@ impl LawExecutionService {
             RunAt::Unstaged if law.derives_roles() => return Ok(Vec::new()),
             RunAt::Unstaged => DEFAULT_STAGE,
         };
-        if let RunAt::FactAct(act) = run_at {
+        if let RunAt::FactAct(act, concerning) = run_at {
             return Ok(vec![ActPerformed {
                 act,
                 by: PerformedBy::Fact,
                 law_id: &law.id,
                 article,
-                concerns: Concerns::Nothing,
+                concerns: concerning
+                    .map_or(Concerns::Nothing, |c| self.concerned_record(c, ref_date)),
                 roles,
                 precedes_outcome: true,
                 outputs,
@@ -3709,7 +3739,10 @@ impl LawExecutionService {
     /// hooks on that kind of act with `parameters`, the fields of the
     /// record, which include the field of the kind that holds the date of
     /// the act ([`Self::act_date_of_kind`]). The article itself computes
-    /// nothing. Gives the kind and what the hooks give.
+    /// nothing. The act concerns the record it refers to
+    /// ([`FactAct::refers_to`]): a hook narrowed by `legal_character` or
+    /// `variant` fires when that record's decision is of them. Gives the
+    /// kind and what the hooks give.
     ///
     /// # Errors
     ///
@@ -3720,7 +3753,10 @@ impl LawExecutionService {
         &self,
         law_id: &str,
         article_number: &str,
-        fact: &str,
+        FactAct {
+            fact,
+            refers_to: concerning,
+        }: FactAct<'_>,
         parameters: BTreeMap<String, Value>,
         call: Call<'a>,
         calculation_date: &'a str,
@@ -3764,7 +3800,7 @@ impl LawExecutionService {
             law,
             parameters,
             Wanted::Run(Some(&[])),
-            RunAt::FactAct(&kind),
+            RunAt::FactAct(&kind, concerning),
             &mut res_ctx,
         )?;
         res_ctx.check_findings_asked()?;
@@ -4656,7 +4692,7 @@ impl LawExecutionService {
         // BESLUIT") and as the record of a hook not in force names it
         // ("... at stage BESLUIT").
         let fact_act = match run_at {
-            RunAt::FactAct(kind) => Some(kind),
+            RunAt::FactAct(kind, _) => Some(kind),
             _ => None,
         };
         let (trace_label, on) = match (fact_act, legal_character, kind) {

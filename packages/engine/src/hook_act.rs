@@ -38,7 +38,7 @@ pub(crate) fn named_stage_act<'a>(name: &'a str, decision: Option<&'a str>) -> O
 
 /// Where a run of an article stands, which decides the acts it performs and
 /// so the hooks that fire on it (RFC-062).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) enum RunAt<'a> {
     /// At the stage of this name of the article's procedure, as a cell
     /// records it or a run through the procedure simulates it.
@@ -53,8 +53,31 @@ pub(crate) enum RunAt<'a> {
     /// acts. No act is performed.
     Outside,
     /// The recording of a required fact as an act of this kind
-    /// (`requires[].kind`, schema v0.10.0).
-    FactAct(&'a str),
+    /// (`requires[].kind`, schema v0.10.0), concerning the record it
+    /// refers to, if any.
+    FactAct(&'a str, Option<Concerning<'a>>),
+}
+
+/// A required fact recorded as an act of a kind (`requires[].kind`, schema
+/// v0.10.0): the name of the fact, and the record it refers to.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct FactAct<'a> {
+    /// The name of the fact, as the article requires it.
+    pub fact: &'a str,
+    /// The record the act refers to, such as the beschikking an issue
+    /// hands out.
+    pub refers_to: Option<Concerning<'a>>,
+}
+
+/// The record an act refers to, such as the beschikking an issue hands out
+/// (RFC-062): the article it was taken under and what it gave. An act
+/// concerns the decision of that article, of the variant its outputs give.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Concerning<'a> {
+    /// The article the record was taken under, `<law>#<article>`.
+    pub basis: &'a str,
+    /// What the record gave.
+    pub outputs: &'a BTreeMap<String, Value>,
 }
 
 impl RunAt<'_> {
@@ -65,7 +88,7 @@ impl RunAt<'_> {
             RunAt::Stage(name) => name,
             RunAt::Unstaged => DEFAULT_STAGE,
             RunAt::Outside => "outside the procedure",
-            RunAt::FactAct(kind) => kind,
+            RunAt::FactAct(kind, _) => kind,
         }
     }
 }
