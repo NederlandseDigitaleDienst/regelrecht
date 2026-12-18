@@ -446,6 +446,9 @@ export async function dispatch(
     case 'set_findings_table':
       throw tierUnsupported('findings');
 
+    case 'perform_act':
+      throw tierUnsupported('procedure');
+
     case 'set_untranslatable_mode':
     case 'assert_tainted':
       throw tierUnsupported('untranslatable');

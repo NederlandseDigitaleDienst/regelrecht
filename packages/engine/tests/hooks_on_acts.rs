@@ -622,3 +622,99 @@ articles:
         .to_string();
     assert!(error.contains("niet_gegeven"), "{error}");
 }
+
+/// A rulework on schema v0.10.0 whose article 6 grants a permit, and whose
+/// article 9 asks article 6 for it across the rulework boundary.
+fn new_special_law() -> String {
+    format!(
+        r#"{V0_10_0}
+$id: wet_vergunning_nieuw
+regulatory_layer: WET
+publication_date: '2026-01-01'
+valid_from: '2026-01-01'
+articles:
+  - number: '6'
+    text: De vergunning wordt verleend.
+    machine_readable:
+      execution:
+        produces:
+          - {{type: BESCHIKKING, variant: TOEKENNING}}
+        output:
+          - {{name: verleend, type: boolean}}
+        actions:
+          - {{output: verleend, value: true}}
+  - number: '9'
+    text: Wie een vergunning heeft, mag parkeren.
+    machine_readable:
+      execution:
+        input:
+          - name: vergunning
+            type: boolean
+            source: {{regulation: wet_vergunning_nieuw, output: verleend}}
+        output:
+          - {{name: mag_parkeren, type: boolean}}
+        actions:
+          - {{output: mag_parkeren, value: $vergunning}}
+"#
+    )
+}
+
+/// A run that performs no act fires no hook (RFC-062): a bare evaluation of
+/// a decision of a rulework on schema v0.10.0, a call for one of its
+/// outputs, and a cross-law call into it. Only a stage of its procedure
+/// performs the decision.
+#[test]
+fn a_run_outside_the_procedure_fires_no_hook() {
+    let mut service = LawExecutionService::new();
+    service
+        .load_law(&general_law(&hook("1", "{act: BESCHIKKING}", "op_besluit")))
+        .unwrap();
+    service.load_law(&new_special_law()).unwrap();
+
+    let bare = service
+        .evaluate_law("wet_vergunning_nieuw", &["verleend"], BTreeMap::new(), DATE)
+        .unwrap();
+    assert!(fired(&bare, "verleend"));
+    assert!(
+        !bare.outputs.contains_key("op_besluit"),
+        "{:?}",
+        bare.outputs
+    );
+
+    let output = service
+        .evaluate_law_output("wet_vergunning_nieuw", "verleend", BTreeMap::new(), DATE)
+        .unwrap();
+    assert!(
+        !output.outputs.contains_key("op_besluit"),
+        "{:?}",
+        output.outputs
+    );
+
+    let across = service
+        .evaluate_law_output(
+            "wet_vergunning_nieuw",
+            "mag_parkeren",
+            BTreeMap::new(),
+            DATE,
+        )
+        .unwrap();
+    assert!(fired(&across, "mag_parkeren"), "{:?}", across.outputs);
+    assert!(
+        !across.outputs.contains_key("op_besluit"),
+        "{:?}",
+        across.outputs
+    );
+
+    let staged = service
+        .execute_stage_in(
+            "wet_vergunning_nieuw",
+            "6",
+            "BESLUIT",
+            None,
+            BTreeMap::new(),
+            Call::default(),
+            DATE,
+        )
+        .unwrap();
+    assert!(fired(&staged, "op_besluit"), "{:?}", staged.outputs);
+}

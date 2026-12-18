@@ -44,8 +44,8 @@ use crate::engine::{
 };
 use crate::error::{EngineError, Result};
 use crate::hook_act::{
-    ActPerformed, Concerns, DEFAULT_STAGE, DecisionKind, NO_STAGE, PerformedBy, fact_act_of,
-    fact_act_stage, named_stage_act, stage_act,
+    ActPerformed, Concerns, DEFAULT_STAGE, DecisionKind, PerformedBy, RunAt, named_stage_act,
+    stage_act,
 };
 use crate::operations::ValueResolver;
 use crate::priority;
@@ -1479,7 +1479,7 @@ impl<'a> Wanted<'a> {
 /// producing one of `producing`.
 #[derive(Debug, Clone, Copy)]
 struct HookScope<'a> {
-    stage: &'a str,
+    run_at: RunAt<'a>,
     producing: Option<&'a [&'a str]>,
 }
 
@@ -3254,7 +3254,7 @@ impl LawExecutionService {
         &'a self,
         article: &'a Article,
         law: &'a ArticleBasedLaw,
-        stage: &'a str,
+        run_at: RunAt<'a>,
         staged: bool,
         ref_date: Option<NaiveDate>,
     ) -> Result<Vec<ActPerformed<'a>>> {
@@ -3262,7 +3262,17 @@ impl LawExecutionService {
         // A required fact recorded as an act of a kind is that act alone: it
         // belongs to no procedure and concerns no decision the engine knows.
         // Its record is one of its own kind.
-        if let Some(act) = fact_act_of(stage) {
+        let stage = match run_at {
+            RunAt::FactAct(_) => "",
+            RunAt::Stage(name) => name,
+            // A run not through a procedure performs no act in a rulework
+            // on schema v0.10.0 or later (RFC-062); one written before
+            // stands at the stage BESLUIT, as it did.
+            RunAt::Outside => return Ok(Vec::new()),
+            RunAt::Unstaged if law.derives_roles() => return Ok(Vec::new()),
+            RunAt::Unstaged => DEFAULT_STAGE,
+        };
+        if let RunAt::FactAct(act) = run_at {
             return Ok(vec![ActPerformed {
                 act,
                 by: PerformedBy::Fact,
@@ -3497,7 +3507,14 @@ impl LawExecutionService {
         let (law, article) = self.article_in_force(law_id, article_number, calculation_date)?;
         let (procedure, stage) = self.stage_of(law_id, article, stage_name, ref_date)?;
         let articles = self.taking_part(law, article, ref_date, |hook_point| {
-            self.hooks_firing_on(hook_point, article, law, &stage.name, true, ref_date)
+            self.hooks_firing_on(
+                hook_point,
+                article,
+                law,
+                RunAt::Stage(&stage.name),
+                true,
+                ref_date,
+            )
         })?;
         Ok(ProcedureStage {
             procedure_id: procedure.id.clone(),
@@ -3715,7 +3732,7 @@ impl LawExecutionService {
             law,
             parameters,
             Wanted::Run(Some(&[])),
-            &fact_act_stage(&kind),
+            RunAt::FactAct(&kind),
             &mut res_ctx,
         )?;
         res_ctx.check_findings_asked()?;
@@ -3790,6 +3807,80 @@ impl LawExecutionService {
         call: Call<'a>,
         calculation_date: &'a str,
     ) -> Result<ArticleResult> {
+        self.execute_stage_traced(
+            law_id,
+            article_number,
+            stage_name,
+            outputs,
+            parameters,
+            call,
+            calculation_date,
+            None,
+        )
+    }
+
+    /// [`Self::execute_stage_in`] with tracing enabled, as a cell replays a
+    /// decision at the stage that performed it: the hooks on that act fire
+    /// and are in the trace (RFC-062).
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::execute_stage_in`].
+    #[allow(clippy::too_many_arguments)]
+    pub fn execute_stage_with_trace_in<'a>(
+        &self,
+        law_id: &str,
+        article_number: &str,
+        stage_name: &str,
+        outputs: Option<&[&str]>,
+        parameters: BTreeMap<String, Value>,
+        call: Call<'a>,
+        calculation_date: &'a str,
+    ) -> Result<ArticleResult> {
+        let trace = Rc::new(RefCell::new(TraceBuilder::new()));
+        trace.borrow_mut().push(
+            format!("{law_id} (stage {stage_name})"),
+            PathNodeType::Article,
+        );
+        let result = self.execute_stage_traced(
+            law_id,
+            article_number,
+            stage_name,
+            outputs,
+            parameters,
+            call,
+            calculation_date,
+            Some(Rc::clone(&trace)),
+        );
+        let mut tb = trace.borrow_mut();
+        match result {
+            Ok(mut result) => {
+                result.trace = tb.pop();
+                Ok(result)
+            }
+            Err(e) => {
+                tb.set_message(format!("Execution failed: {e}"));
+                let partial_trace = tb.pop();
+                Err(EngineError::TracedError {
+                    source: Box::new(e),
+                    trace: partial_trace.map(Box::new),
+                })
+            }
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn execute_stage_traced<'a>(
+        &self,
+        law_id: &str,
+        article_number: &str,
+        stage_name: &str,
+        outputs: Option<&[&str]>,
+        parameters: BTreeMap<String, Value>,
+        call: Call<'a>,
+        calculation_date: &'a str,
+        trace: Option<Rc<RefCell<TraceBuilder>>>,
+    ) -> Result<ArticleResult> {
         let (law, article) = self.article_in_force(law_id, article_number, calculation_date)?;
         let ref_date = Some(parse_calculation_date(calculation_date)?);
         let (procedure, stage) = self.stage_of(law_id, article, stage_name, ref_date)?;
@@ -3806,7 +3897,10 @@ impl LawExecutionService {
                 missing.join(", ")
             )));
         }
-        let mut res_ctx = ResolutionContext::new(calculation_date)?;
+        let mut res_ctx = match trace {
+            Some(trace) => ResolutionContext::with_trace(calculation_date, trace)?,
+            None => ResolutionContext::new(calculation_date)?,
+        };
         res_ctx.contextual_law_id = Some(law_id.to_string());
         res_ctx.staged_article = Some((law.id.clone(), article.number.clone()));
         res_ctx.take_call(call);
@@ -3822,7 +3916,7 @@ impl LawExecutionService {
             law,
             parameters,
             Wanted::Run(outputs.as_deref()),
-            &stage.name,
+            RunAt::Stage(&stage.name),
             &mut res_ctx,
         )?;
         res_ctx.check_findings_asked()?;
@@ -4147,7 +4241,7 @@ impl LawExecutionService {
             law,
             stage_params,
             Wanted::Run(stage_outputs.as_deref()),
-            &stage.name,
+            RunAt::Stage(&stage.name),
             &mut res_ctx,
         )?;
 
@@ -4412,7 +4506,7 @@ impl LawExecutionService {
             law,
             parameters,
             Wanted::Run(Some(output_names)),
-            "BESLUIT",
+            RunAt::Unstaged,
             res_ctx,
         )?;
         if !cacheable {
@@ -4459,11 +4553,11 @@ impl LawExecutionService {
         hook_point: HookPoint,
         article: &Article,
         law: &ArticleBasedLaw,
-        stage: &str,
+        run_at: RunAt<'_>,
         staged: bool,
         ref_date: Option<NaiveDate>,
     ) -> Result<Vec<HookOnAct<'_>>> {
-        let acts = self.acts_performed(article, law, stage, staged, ref_date)?;
+        let acts = self.acts_performed(article, law, run_at, staged, ref_date)?;
         self.hooks_on_acts(hook_point, &acts, ref_date)
     }
 
@@ -4516,7 +4610,8 @@ impl LawExecutionService {
             Vec<std::result::Result<FireableHook<'s>, DeclarationNotInForce>>,
         )>,
     > {
-        let stage = scope.stage;
+        let run_at = scope.run_at;
+        let stage = run_at.label();
         let roles = self
             .resolver
             .article_roles(law, article, res_ctx.reference_date())?;
@@ -4525,7 +4620,11 @@ impl LawExecutionService {
         // What the hooks fire on, as the trace names it ("BESCHIKKING stage
         // BESLUIT") and as the record of a hook not in force names it
         // ("... at stage BESLUIT").
-        let (trace_label, on) = match (fact_act_of(stage), legal_character, kind) {
+        let fact_act = match run_at {
+            RunAt::FactAct(kind) => Some(kind),
+            _ => None,
+        };
+        let (trace_label, on) = match (fact_act, legal_character, kind) {
             // A required fact recorded as an act of a kind fires the hooks
             // on that kind, whatever the article produces.
             (Some(act), _, _) => (format!("fact {act}"), format!("fact {act}")),
@@ -4548,7 +4647,7 @@ impl LawExecutionService {
             hook_point,
             article,
             law,
-            stage,
+            run_at,
             staged,
             res_ctx.reference_date(),
         )?;
@@ -4967,7 +5066,7 @@ impl LawExecutionService {
                 hook_law,
                 hook_params,
                 Wanted::Run(None), // hooks produce all their outputs
-                "BESLUIT",         // hook articles themselves are not procedure-aware
+                RunAt::Unstaged,   // hook articles themselves are not procedure-aware
                 res_ctx,
             );
 
@@ -5401,7 +5500,7 @@ impl LawExecutionService {
             ovr_law,
             ovr_params,
             Wanted::Run(Some(&[output_name])),
-            "BESLUIT", // override articles are not procedure-aware
+            RunAt::Unstaged, // override articles are not procedure-aware
             res_ctx,
         );
 
@@ -5450,7 +5549,7 @@ impl LawExecutionService {
         law: &ArticleBasedLaw,
         parameters: BTreeMap<String, Value>,
         wanted: Wanted<'_>,
-        stage: &str,
+        run_at: RunAt<'_>,
         res_ctx: &mut ResolutionContext<'_>,
     ) -> Result<ArticleResult> {
         let parameters = with_played_state(article, &law.id, parameters, res_ctx)?;
@@ -5460,7 +5559,7 @@ impl LawExecutionService {
         }
         let outer_anchor =
             res_ctx.enter_anchor(Some(Arc::new(LegalAnchor::from_article(law, article))));
-        let result = self.evaluate_article_body(article, law, parameters, wanted, stage, res_ctx);
+        let result = self.evaluate_article_body(article, law, parameters, wanted, run_at, res_ctx);
         // Restored before the `?`: an error must not leave the caller anchored
         // to the article that failed.
         res_ctx.enter_anchor(outer_anchor);
@@ -5473,12 +5572,12 @@ impl LawExecutionService {
         law: &ArticleBasedLaw,
         parameters: BTreeMap<String, Value>,
         wanted: Wanted<'_>,
-        stage: &str,
+        run_at: RunAt<'_>,
         res_ctx: &mut ResolutionContext<'_>,
     ) -> Result<ArticleResult> {
         let requested_outputs = wanted.outputs();
         let scope = HookScope {
-            stage,
+            run_at,
             producing: wanted.producing(),
         };
         // RFC-012: check what the article flags as beyond its expression —
@@ -6380,7 +6479,7 @@ impl LawExecutionService {
                 impl_law,
                 impl_params,
                 Wanted::Read(&[term.id.as_str()]),
-                "BESLUIT",
+                RunAt::Unstaged,
                 res_ctx,
             ) {
                 Ok(r) => r,
@@ -7147,7 +7246,7 @@ impl LawExecutionService {
                 law,
                 ref_params,
                 Wanted::Run(Some(std::slice::from_ref(&output_name))),
-                "BESLUIT",
+                RunAt::Unstaged,
                 res_ctx,
             );
             for held in newly_held {
@@ -7780,8 +7879,8 @@ impl LawExecutionService {
         // call runs outside the procedure, so no hook fires (RFC-062); in an
         // older one at BESLUIT, as before.
         let stage = match self.procedure_of(&target_law.id, article, res_ctx.reference_date())? {
-            Some(procedure) if procedure.stages.iter().any(|s| s.act.is_some()) => NO_STAGE,
-            _ => DEFAULT_STAGE,
+            Some(procedure) if procedure.stages.iter().any(|s| s.act.is_some()) => RunAt::Outside,
+            _ => RunAt::Unstaged,
         };
         res_ctx.enter(article_key.clone());
         for key in &output_keys {
@@ -14436,7 +14535,7 @@ articles:
                     HookPoint::PostActions,
                     article,
                     law,
-                    "BESLUIT",
+                    RunAt::Unstaged,
                     false,
                     ref_date,
                 )

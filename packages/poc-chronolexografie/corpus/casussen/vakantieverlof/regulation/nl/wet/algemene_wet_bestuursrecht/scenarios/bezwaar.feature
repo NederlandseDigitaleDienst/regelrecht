@@ -61,6 +61,7 @@ Feature: Het bezwaar en de beslissing erop
       | naam_indiener                             | J. Jansen                |
       | adres_indiener                            | Voorbeeldstraat 1        |
       | dagtekening_bezwaar_of_beroepschrift      | 2026-11-01               |
+      | datum_ontvangst                           | 2026-11-02               |
       | omschrijving_bestreden_besluit            | weigering vakantieverlof |
       | gronden_bezwaar_of_beroep                 | verklaring werkgever     |
       | termijn_einddatum                         | 2026-12-01               |
@@ -74,6 +75,25 @@ Feature: Het bezwaar en de beslissing erop
     Then output "bezwaar_ontvankelijk" is true
     Then output "heroverweging_geeft_aanleiding" is true
     Then output "bestreden_besluit_herroepen" is true
+
+  Scenario: Een bezwaarschrift dat 6:5 volgt, krijgt zijn beslistermijn bij ontvangst
+    # De hooks op het bezwaar (6:5 en 7:10) draaien wanneer het bezwaar wordt
+    # vastgelegd, niet bij de beslissing erop (RFC-062).
+    Given the following parameters:
+      | bezwaar_of_beroepschrift_ondertekend      | true                     |
+      | naam_indiener                             | J. Jansen                |
+      | adres_indiener                            | Voorbeeldstraat 1        |
+      | dagtekening_bezwaar_of_beroepschrift      | 2026-11-01               |
+      | datum_ontvangst                           | 2026-11-02               |
+      | omschrijving_bestreden_besluit            | weigering vakantieverlof |
+      | gronden_bezwaar_of_beroep                 | verklaring werkgever     |
+      | termijn_einddatum                         | 2026-12-01               |
+      | bezwaar_of_beroepschrift_tijdig_ingediend | true                     |
+      | bestreden_besluit | {"basis": "leerplichtwet_1969#13a", "taken_on": "leerplichtwet_1969#13a", "fields": {"bsn_jongere": "999990019", "eerste_verlofdag": "2027-02-01", "laatste_verlofdag": "2027-02-05"}, "findings": {"verlof_al_verleend_in_schooljaar_volgens_hoofd": false, "specifieke_aard_beroep_ouder": false, "verlof_valt_buiten_schoolvakanties_volgens_hoofd": true}, "outputs": {"verlofdagen": 5, "verlof_raakt_eerste_twee_lesweken": false, "verlof_verleend": false}} |
+    Given the following findings:
+      | indiener_bezwaarschrift_is_belanghebbende | true |
+    When I perform the act "BEZWAAR" of "bestreden_besluit_herroepen" of "algemene_wet_bestuursrecht"
+    Then the execution succeeds
     Then output "bezwaar_of_beroepschrift_bevat_wat_artikel_6_5_eist" is true
     Then output "beslistermijn_bezwaar_einddatum" equals "2027-01-12"
 

@@ -1993,8 +1993,27 @@ impl Cell {
             )
             .taking_on(Some(&submission.basis))
             .call(findings);
-        let result =
-            service.evaluate_law_with_trace_in(law_id, &outputs, parameters, call, &date)?;
+        // A decision of a rulework on schema v0.10.0 is taken again at the
+        // stage that performed it, so the hooks on that act run as they
+        // did: a bare evaluation performs no act (RFC-062).
+        let staged = service
+            .resolver()
+            .get_law_for_date(law_id, Some(on))
+            .is_some_and(|law| law.derives_roles());
+        let result = match shape.stages.first().filter(|_| staged) {
+            Some(stage) => service.execute_stage_with_trace_in(
+                law_id,
+                article,
+                &stage.stage,
+                Some(&outputs),
+                parameters,
+                call,
+                &date,
+            )?,
+            None => {
+                service.evaluate_law_with_trace_in(law_id, &outputs, parameters, call, &date)?
+            }
+        };
         for name in &shape.outputs {
             let recorded = decision.outputs.get(name);
             let again = result

@@ -2,9 +2,8 @@ Feature: De aanvraag om een gehandicaptenparkeerkaart, met de Awb erop
   Artikel 49 vestigt een aanvraag, zoals artikel 13a van de Leerplichtwet 1969
   (RFC-045). De Awb haakt op elke aanvraag: artikel 4:2 zegt wat de aanvraag
   ten minste bevat, artikel 4:13 wanneer de redelijke beslistermijn in ieder
-  geval is verstreken. Buiten de procedure van de Awb voert de engine het
-  artikel in één keer uit, met het besluit erop (RFC-045). Daarom staan de
-  oordelen van het college erbij.
+  geval is verstreken. Die hooks draaien alleen wanneer de handeling
+  AANVRAAG wordt verricht (RFC-062); de scenario's voeren die handeling uit.
 
   Background:
     Given the calculation date is "2026-10-13"
@@ -27,7 +26,7 @@ Feature: De aanvraag om een gehandicaptenparkeerkaart, met de Awb erop
       | continu_afhankelijk_van_hulp_bestuurder_volgens_college         | false |
       | permanent_rolstoelgebonden_volgens_college                      | false |
       | ernstige_beperkingen_andere_dan_loopbeperkingen_volgens_college | false |
-    When I evaluate "gehandicaptenparkeerkaart_verstrekt" of "besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw"
+    When I perform the act "AANVRAAG" of "gehandicaptenparkeerkaart_verstrekt" of "besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw"
     Then the execution succeeds
     Then output "aanvraag_bevat_wat_artikel_4_2_eist" is true
     Then output "aanvraag_bevat_wat_artikel_4_2_eist" has reactive provenance
@@ -51,6 +50,6 @@ Feature: De aanvraag om een gehandicaptenparkeerkaart, met de Awb erop
       | continu_afhankelijk_van_hulp_bestuurder_volgens_college         | false |
       | permanent_rolstoelgebonden_volgens_college                      | false |
       | ernstige_beperkingen_andere_dan_loopbeperkingen_volgens_college | false |
-    When I evaluate "gehandicaptenparkeerkaart_verstrekt" of "besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw"
+    When I perform the act "AANVRAAG" of "gehandicaptenparkeerkaart_verstrekt" of "besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw"
     Then the execution succeeds
     Then output "aanvraag_bevat_wat_artikel_4_2_eist" is false

@@ -34,25 +34,38 @@ pub(crate) fn named_stage_act<'a>(name: &'a str, decision: Option<&'a str>) -> O
     }
 }
 
-/// The stage of a run outside the procedure: no stage of any procedure is
-/// called this, so a run at it performs no act and fires no hook in a
-/// procedure whose stages name their act.
-pub(crate) const NO_STAGE: &str = "\u{0}outside the procedure";
-
-/// The prefix of the stage of a run that records a required fact as an act
-/// of a kind (`requires[].kind`, schema v0.10.0): no stage of any procedure
-/// is called this, and the rest of the name is the kind.
-const FACT_ACT_STAGE: &str = "\u{0}fact act ";
-
-/// The stage of a run that records a required fact as an act of `kind`.
-pub(crate) fn fact_act_stage(kind: &str) -> String {
-    format!("{FACT_ACT_STAGE}{kind}")
+/// Where a run of an article stands, which decides the acts it performs and
+/// so the hooks that fire on it (RFC-062).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum RunAt<'a> {
+    /// At the stage of this name of the article's procedure, as a cell
+    /// records it or a run through the procedure simulates it.
+    Stage(&'a str),
+    /// Not through a procedure: a bare evaluation, a cross-law call, a hook,
+    /// an override, an open term. A rulework on schema v0.10.0 or later
+    /// performs no act there. One written before stands at the stage
+    /// BESLUIT, as it did (RFC-045, RFC-062 Migration).
+    Unstaged,
+    /// Outside the procedure even for a rulework written before schema
+    /// v0.10.0: a cross-law call into an article whose procedure names its
+    /// acts. No act is performed.
+    Outside,
+    /// The recording of a required fact as an act of this kind
+    /// (`requires[].kind`, schema v0.10.0).
+    FactAct(&'a str),
 }
 
-/// The kind of act a run at `stage` records a required fact as, if `stage`
-/// is such a run ([`fact_act_stage`]).
-pub(crate) fn fact_act_of(stage: &str) -> Option<&str> {
-    stage.strip_prefix(FACT_ACT_STAGE)
+impl RunAt<'_> {
+    /// The stage as a trace names it: BESLUIT for a run not through a
+    /// procedure, as before schema v0.10.0.
+    pub(crate) fn label(&self) -> &str {
+        match self {
+            RunAt::Stage(name) => name,
+            RunAt::Unstaged => DEFAULT_STAGE,
+            RunAt::Outside => "outside the procedure",
+            RunAt::FactAct(kind) => kind,
+        }
+    }
 }
 
 /// The act `stage` of `procedure` performs: its `act` in a procedure whose
