@@ -541,9 +541,15 @@ impl Cell {
             fields.insert(field.name.clone(), value);
         }
         // The date of the act is a field of the act: the cell records it,
-        // so a decision on the application reads it there (RFC-062).
+        // so a decision on the application reads it there (RFC-062). The day
+        // of recording, unless the submitter gave an earlier one.
+        let mut supplied_dates = Vec::new();
         for name in &shape.dated {
-            fields.insert(name.clone(), serde_json::Value::String(on.to_string()));
+            let (value, given) = act_date(name, &shape.basis(), supplied.get(name), on)?;
+            if given {
+                supplied_dates.push(name.clone());
+            }
+            fields.insert(name.clone(), value);
         }
         let moment = shape.moment.as_ref().map(|m| GramMoment {
             parameter: m.parameter.clone(),
@@ -585,6 +591,7 @@ impl Cell {
             missing,
             outputs: BTreeMap::new(),
             law_versions,
+            supplied_dates,
         };
         Ok(self.chronicle.append(gram)?.clone())
     }
@@ -811,12 +818,13 @@ impl Cell {
             }
         }
         let what = format!("executogram of {fact}");
-        let fields = whole(&declared, supplied, &what)?;
+        let (dates, rest) = split_act_dates(service, fact, supplied, on)?;
+        let fields = whole(&declared, &rest, &what)?;
         self.append_fact(
             service,
             sphere,
             fact,
-            fields,
+            (fields, dates),
             refers_to.map(str::to_string),
             None,
             on,
@@ -837,8 +845,17 @@ impl Cell {
         on: NaiveDate,
     ) -> Result<Gram> {
         let declared = shape::fact_fields(service, fact, on, Some(&self.authority))?;
-        let fields = whole(&declared, supplied, &format!("executogram of {fact}"))?;
-        self.append_fact(service, sphere, fact, fields, None, Some(received), on)
+        let (dates, rest) = split_act_dates(service, fact, supplied, on)?;
+        let fields = whole(&declared, &rest, &format!("executogram of {fact}"))?;
+        self.append_fact(
+            service,
+            sphere,
+            fact,
+            (fields, dates),
+            None,
+            Some(received),
+            on,
+        )
     }
 
     /// Append the fact `fact` with `fields`, already whole. A fact whose
@@ -854,7 +871,7 @@ impl Cell {
         service: &LawExecutionService,
         sphere: &[&dyn SphereCell],
         fact: &str,
-        mut fields: Values,
+        (mut fields, supplied): (Values, Map<String, serde_json::Value>),
         refers_to: Option<String>,
         received: Option<Received>,
         on: NaiveDate,
@@ -869,8 +886,13 @@ impl Cell {
             )));
         };
         let date = on.to_string();
+        let mut supplied_dates = Vec::new();
         for field in dated {
-            fields.insert(field, serde_json::Value::String(date.clone()));
+            let (value, given) = act_date(&field, fact, supplied.get(&field), on)?;
+            if given {
+                supplied_dates.push(field.clone());
+            }
+            fields.insert(field, value);
         }
         let parameters: BTreeMap<String, Value> = fields
             .iter()
@@ -903,6 +925,7 @@ impl Cell {
             missing: Vec::new(),
             outputs,
             law_versions,
+            supplied_dates,
         };
         Ok(self.chronicle.append(gram)?.clone())
     }
@@ -935,6 +958,7 @@ impl Cell {
             missing: Vec::new(),
             outputs: BTreeMap::new(),
             law_versions: Vec::new(),
+            supplied_dates: Vec::new(),
         };
         Ok(self.chronicle.append(gram)?.clone())
     }
@@ -1100,6 +1124,7 @@ impl Cell {
             missing: Vec::new(),
             outputs: BTreeMap::new(),
             law_versions: Vec::new(),
+            supplied_dates: Vec::new(),
         };
         Ok(self.chronicle.append(gram)?.clone())
     }
@@ -1515,6 +1540,7 @@ impl Cell {
             outputs,
             law_versions,
             sources: cited.take(),
+            supplied_dates: Vec::new(),
         }];
         revokes_only_what_it_is_about(service, self.chronicle.grams(), &grams)?;
         Ok(self.chronicle.append_all(grams)?.to_vec())
@@ -3262,6 +3288,11 @@ fn check_supplied(
                 shape.kind
             )));
         }
+        // The date of the act the cell fills by default; the submitter may
+        // give an earlier day ([`act_date`]).
+        if shape.dated.contains(name) {
+            continue;
+        }
         if let Some(moment) = shape.moment.as_ref().filter(|_| shape.is_moment(name)) {
             return Err(refused(format!(
                 "'{name}' is the moment that counts ({}); the cell records it",
@@ -3298,6 +3329,59 @@ fn check_supplied(
         }
     }
     Ok(())
+}
+
+/// The date of the act in the field `name` of a record of `what`
+/// (`act_date: true` under `act_kinds`, RFC-062): the day the recorder
+/// `supplied`, which may not be after `on`, or else `on`, the day the cell
+/// records the act. Whether the recorder supplied it.
+fn act_date(
+    name: &str,
+    what: &str,
+    supplied: Option<&serde_json::Value>,
+    on: NaiveDate,
+) -> Result<(serde_json::Value, bool)> {
+    let Some(value) = supplied.filter(|v| !v.is_null()) else {
+        return Ok((serde_json::Value::String(on.to_string()), false));
+    };
+    let day = value
+        .as_str()
+        .and_then(|s| NaiveDate::parse_from_str(s, "%Y-%m-%d").ok())
+        .ok_or_else(|| {
+            geweigerd(
+                Weigeringsoort::PastNiet,
+                name,
+                what,
+                format!("'{name}' is {value}, which is no date ({what})"),
+            )
+        })?;
+    if day > on {
+        return Err(refused(format!(
+            "'{name}' of {what} is {day}, after {on}, the day the act is recorded; the date \
+             of an act is never later than its recording"
+        )));
+    }
+    Ok((value.clone(), true))
+}
+
+/// The dates of the act a recorder supplied for the fact `fact` (see
+/// [`act_date`]), apart from the rest of `supplied`. Empty for a fact that
+/// performs no act of a kind.
+fn split_act_dates(
+    service: &LawExecutionService,
+    fact: &str,
+    supplied: &Map<String, serde_json::Value>,
+    on: NaiveDate,
+) -> Result<(
+    Map<String, serde_json::Value>,
+    Map<String, serde_json::Value>,
+)> {
+    let dated = shape::fact_act(service, fact, on)?.map(|(_, dated)| dated);
+    let (dates, rest) = supplied
+        .clone()
+        .into_iter()
+        .partition(|(name, _)| dated.as_ref().is_some_and(|d| d.contains(name)));
+    Ok((dates, rest))
 }
 
 /// Refuse a supplied value that holds a key the chronicle writes a number
@@ -3426,6 +3510,7 @@ mod tests {
             fields: serde_json::from_value(fields).unwrap(),
             missing: Vec::new(),
             outputs: BTreeMap::new(),
+            supplied_dates: Vec::new(),
         }
     }
 

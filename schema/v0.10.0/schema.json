@@ -3967,7 +3967,7 @@
                     },
                     "act_date": {
                       "type": "boolean",
-                      "description": "Whether this field holds the date of the act: the day the cell records an act of this kind, such as `datum_ontvangst` of an application (Awb 4:13) or `bekendmaking_datum` of an announcement. The cell fills it whenever it records an act of the kind, at whichever stage performs it. The one way to say that a date comes from the day of recording; it takes the place of `produces.moment`. Mark only a field an article of the law names. Only on a field of type `date`; at most one field of a kind, which a check over the corpus verifies (issue #2271)."
+                      "description": "Whether this field holds the date of the act, such as `datum_ontvangst` of an application (Awb 4:13) or `bekendmaking_datum` of an announcement. It defaults to the day the cell records an act of this kind, at whichever stage performs it; whoever records the act may give an earlier day, never a later one, and the record notes that it was given. It takes the place of `produces.moment`. Mark only a field an article of the law names. Only on a field of type `date`; at most one field of a kind, which a check over the corpus verifies (issue #2271)."
                     }
                   },
                   "if": {

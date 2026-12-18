@@ -70,6 +70,7 @@ fn gram(
         fields: map(fields),
         missing: Vec::new(),
         outputs: map(outputs),
+        supplied_dates: Vec::new(),
     }
 }
 

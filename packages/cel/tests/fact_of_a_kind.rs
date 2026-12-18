@@ -110,17 +110,35 @@ fn a_hook_fires_on_a_required_fact_with_a_kind() {
     assert_eq!(gram.outputs["geldig_tot"], json!("2027-03-02"));
 }
 
+/// The date of the act is the day of recording by default; whoever
+/// records the act may give an earlier day, and the record says so (P14).
 #[test]
-fn a_required_fact_with_a_kind_refuses_a_supplied_act_date() {
+fn a_required_fact_with_a_kind_takes_an_earlier_act_date_from_the_recorder() {
     let service = service(LAW);
     let dir = cell_tempdir();
     let mut cell = Cell::in_memory(ACTOR, dir.path()).unwrap();
     let mut supplied = pass();
-    supplied.insert("dag_van_uitreiking".into(), json!("2026-01-01"));
+    supplied.insert("dag_van_uitreiking".into(), json!("2026-02-27"));
+    let gram = cell
+        .record_executogram(&service, HANDED_OUT, &supplied, day("2026-03-02"))
+        .unwrap();
+    assert_eq!(gram.fields["dag_van_uitreiking"], json!("2026-02-27"));
+    assert_eq!(gram.supplied_dates, ["dag_van_uitreiking"]);
+    assert_eq!(gram.outputs["geldig_tot"], json!("2027-02-27"));
+}
+
+/// An act is never dated after the day it is recorded.
+#[test]
+fn a_required_fact_with_a_kind_refuses_a_later_act_date() {
+    let service = service(LAW);
+    let dir = cell_tempdir();
+    let mut cell = Cell::in_memory(ACTOR, dir.path()).unwrap();
+    let mut supplied = pass();
+    supplied.insert("dag_van_uitreiking".into(), json!("2026-03-03"));
     let e = cell
         .record_executogram(&service, HANDED_OUT, &supplied, day("2026-03-02"))
         .unwrap_err();
-    assert!(e.to_string().contains("dag_van_uitreiking"), "{e}");
+    assert!(e.to_string().contains("after 2026-03-02"), "{e}");
 }
 
 #[test]

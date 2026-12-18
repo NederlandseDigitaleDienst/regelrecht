@@ -104,8 +104,8 @@ pub struct Shape {
     /// The fields of the act at [`Shape::stage`] that hold the date of the
     /// act (`act_date: true` under `act_kinds`, schema v0.10.0, RFC-062),
     /// such as `datum_ontvangst` of an application (Awb 4:13). The cell
-    /// records them with the day it records the submission; the applicant
-    /// gives none of them.
+    /// records them with the day it records the submission, unless the
+    /// submitter gives an earlier day.
     pub dated: Vec<String>,
     /// The articles that read one of [`Shape::dated`] as a parameter, such
     /// as Awb 6:9 the receipt of an objection: what counts from the date of

@@ -111,7 +111,7 @@ requires:
 
 With `after`, a fact is required for a record only once the other fact it names, which the same article requires, is recorded for that record (schema v0.8.27).
 
-A hook on an act can declare a parameter named after the field its kind of act marks with `act_date`, such as `datum_ontvangst` of the AANVRAAG (Awb 1:3). The cell fills it with the day it records the act, and the applicant does not supply it. Awb 4:13 and 6:9 read the day of receipt this way.
+A hook on an act can declare a parameter named after the field its kind of act marks with `act_date`, such as `datum_ontvangst` of the AANVRAAG (Awb 1:3). The cell fills it with the day it records the act, unless whoever records the act gives an earlier day. Awb 4:13 and 6:9 read the day of receipt this way.
 
 ## When two hooks give one output
 
