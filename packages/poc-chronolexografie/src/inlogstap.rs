@@ -16,7 +16,7 @@
 //! from it.
 
 use chrono::NaiveDate;
-use regelrecht_cel::{EXECUTOGRAM, Error, shape};
+use regelrecht_cel::{Error, shape};
 use regelrecht_engine::ArticleResult;
 use regelrecht_law_model::stored;
 use serde::Serialize;
@@ -106,7 +106,7 @@ pub fn aanbod(corpus: &Corpus, cellen: &Cellen, on: NaiveDate) -> Result<Value> 
     if let Some(middel) = &stap.middel {
         let (basis, feit) = shape::split_fact(middel)?;
         for g in cell.grams() {
-            let van_middel = g.kind == EXECUTOGRAM
+            let van_middel = g.is_fact()
                 && g.basis == basis
                 && g.fact.as_deref() == Some(feit)
                 && g.recorded_on <= on;

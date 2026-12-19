@@ -353,6 +353,28 @@ fn article<'w>(world: &'w RegelrechtWorld, basis: &str) -> &'w Article {
         .unwrap_or_else(|| panic!("no article {basis} on {}", world.calculation_date))
 }
 
+/// The kind of submission article `basis` establishes, as the loaded
+/// templates say (RFC-062).
+fn submission_kind(world: &RegelrechtWorld, basis: &str) -> String {
+    let law = basis.split_once('#').expect("<law>#<article>").0;
+    world
+        .service
+        .article_roles(law, article(world, basis), Some(today(world)))
+        .unwrap_or_else(|e| panic!("the roles of {basis}: {e}"))
+        .submission_kind_of_article()
+        .unwrap_or_else(|| panic!("article {basis} establishes no submission"))
+        .to_string()
+}
+
+/// The article whose decision the submission under `basis` asks for.
+fn requested(world: &RegelrechtWorld, basis: &str) -> Option<String> {
+    let (law, number) = basis.split_once('#').expect("<law>#<article>");
+    world
+        .service
+        .requested_decision(law, number, &world.calculation_date)
+        .unwrap_or_else(|e| panic!("the decision {basis} asks for: {e}"))
+}
+
 fn record_submission(
     world: &mut RegelrechtWorld,
     id: &str,
@@ -373,11 +395,7 @@ fn record_submission_referring(
     fields: BTreeMap<String, Value>,
 ) {
     let basis = format!("{law}#{number}");
-    let kind = article(world, &basis)
-        .get_submission()
-        .and_then(|s| s.submission_kind())
-        .unwrap_or_else(|| panic!("article {basis} establishes no submission"))
-        .to_string();
+    let kind = submission_kind(world, &basis);
     let moment = moment(world, law, number);
     // As the cell does, refuse the moment as a field: the cell fills it.
     if let Some(name) = moment.as_ref().and_then(|m| m.parameter.as_ref()) {
@@ -421,11 +439,8 @@ fn decide_on_submission(
         .find(|g| g.id == submission)
         .unwrap_or_else(|| panic!("no submission '{submission}' in the chronicle"))
         .clone();
-    let requests = article(world, &gram.basis)
-        .get_submission()
-        .and_then(|s| s.requests())
-        .unwrap_or_else(|| panic!("submission '{submission}' asks for no decision"))
-        .to_string();
+    let requests = requested(world, &gram.basis)
+        .unwrap_or_else(|| panic!("submission '{submission}' asks for no decision"));
     let mut parameters: BTreeMap<String, Value> = gram
         .fields
         .iter()
@@ -486,12 +501,19 @@ fn decided(
     parameters: BTreeMap<String, Value>,
 ) -> Decided {
     let deciding = article(world, basis);
-    let decision = deciding
-        .get_decision()
-        .unwrap_or_else(|| panic!("article {basis} takes no decision"));
-    let kind = decision.legal_character().expect("a decision").to_string();
-    let outputs: Vec<&str> = deciding.outputs_of(decision);
     let law = basis.split_once('#').expect("<law>#<article>").0;
+    let roles = world
+        .service
+        .article_roles(law, deciding, None)
+        .unwrap_or_else(|e| panic!("the roles of {basis}: {e}"));
+    let decision = roles
+        .decision()
+        .unwrap_or_else(|| panic!("article {basis} takes no decision"));
+    let kind = roles
+        .legal_character(decision)
+        .expect("a decision")
+        .to_string();
+    let outputs: Vec<&str> = roles.outputs_of(decision);
     let result = world
         .service
         .evaluate_law(law, &outputs, parameters.clone(), &world.calculation_date)
@@ -544,6 +566,7 @@ fn gram(
         fields: to_stored(fields),
         missing: Vec::new(),
         outputs: to_stored(outputs),
+        supplied_dates: Vec::new(),
     }
 }
 
@@ -600,11 +623,7 @@ fn court_records_appeal(
     fields: BTreeMap<String, Value>,
 ) {
     let basis = format!("{law}#{number}");
-    let kind = article(world, &basis)
-        .get_submission()
-        .and_then(|s| s.submission_kind())
-        .unwrap_or_else(|| panic!("article {basis} establishes no submission"))
-        .to_string();
+    let kind = submission_kind(world, &basis);
     let mut gram = gram(world, id, kind, basis, None, fields, BTreeMap::new());
     gram.recording_actor = COURT.to_string();
     world
@@ -630,11 +649,8 @@ fn court_rules(
         .find(|g| g.id == appeal)
         .unwrap_or_else(|| panic!("no appeal '{appeal}' in the court's chronicle"))
         .clone();
-    let basis = article(world, &appeal.basis)
-        .get_submission()
-        .and_then(|s| s.requests())
-        .unwrap_or_else(|| panic!("appeal '{}' asks for no ruling", appeal.id))
-        .to_string();
+    let basis = requested(world, &appeal.basis)
+        .unwrap_or_else(|| panic!("appeal '{}' asks for no ruling", appeal.id));
     let mut parameters: BTreeMap<String, Value> = appeal
         .fields
         .iter()
@@ -696,6 +712,7 @@ fn cell_receives_ruling(
             from: CELL.to_string(),
             id: contested.clone(),
         }),
+        announcement: None,
     };
     let mut cell = cell(world);
     let receipt = cell

@@ -226,9 +226,10 @@ xmlns:bwb="http://www.overheid.nl/2011/BWB"
 
 ### Step 7: Generate YAML File
 
-**Target Structure:**
+**Target Structure.** `{SCHEMA_URL}` is `SCHEMA_URL` in
+`packages/shared/src/schema_version.rs`, the URL the harvester stamps:
 ```yaml
-$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.9.0/schema/v0.9.0/schema.json
+$schema: {SCHEMA_URL}
 $id: "{LAW_SLUG}"
 name: "{LAW_TITLE}"
 regulatory_layer: "{MAPPED_LAYER}"

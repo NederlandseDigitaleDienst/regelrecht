@@ -288,7 +288,7 @@ const indieningVelden = computed(() => {
   if (!t || !state.vormen) return [];
   // Het bestreden besluit en wat het al bevat (de termijn, Awb 6:8) vult de
   // cel zelf.
-  return tegenBesluit(state.vormen[t.soort].velden, t.besluit);
+  return tegenBesluit(state.vormen[t.soort].velden, t.besluit, state.grammen);
 });
 
 function start(soort, besluit) {

@@ -101,6 +101,16 @@ pub struct Shape {
     /// A parameter of that name is no field; a decision takes it from the
     /// chronolexogram's `outputs` (RFC-046).
     pub given: Vec<String>,
+    /// The fields of the act at [`Shape::stage`] that hold the date of the
+    /// act (`act_date: true` under `act_kinds`, schema v0.10.0, RFC-062),
+    /// such as `datum_ontvangst` of an application (Awb 4:13). The cell
+    /// records them with the day it records the submission, unless the
+    /// submitter gives an earlier day.
+    pub dated: Vec<String>,
+    /// The articles that read one of [`Shape::dated`] as a parameter, such
+    /// as Awb 6:9 the receipt of an objection: what counts from the date of
+    /// the act.
+    pub dated_by: Vec<String>,
 }
 
 impl Shape {
@@ -131,13 +141,14 @@ pub fn derive(
     day: NaiveDate,
 ) -> Result<Shape> {
     let reference = format!("{law_id}#{article}");
-    let submission = service
-        .submission(law_id, article, &day.to_string())?
-        .ok_or_else(|| {
+    let submission = match service.submission(law_id, article, &day.to_string())? {
+        Some(submission) => submission,
+        None => alone(service, law_id, article, day)?.ok_or_else(|| {
             refused(format!(
-                "{reference} establishes no submission (produces.submission)"
+                "{reference} establishes no submission and no record on its own"
             ))
-        })?;
+        })?,
+    };
     let mut shape = Shape {
         kind: submission.kind,
         law_id: law_id.to_string(),
@@ -148,6 +159,8 @@ pub fn derive(
         moment: None,
         requests: service.requested_decision(law_id, article, &day.to_string())?,
         given: Vec::new(),
+        dated: Vec::new(),
+        dated_by: Vec::new(),
     };
     for part in &submission.articles {
         let declared_by = format!("{}#{}", part.law_id, part.article_number);
@@ -165,9 +178,13 @@ pub fn derive(
         // contains: in the list form of `produces` the item's own
         // `parameters`, in the object form every parameter (RFC-045 §1). A
         // hook contributes every parameter it declares.
-        let item = found.get_submission().filter(|_| part.hook_point.is_none());
+        let roles = service.article_roles(&part.law_id, found, Some(day))?;
+        let item = roles
+            .submission()
+            .or_else(|| lone_item(&roles))
+            .filter(|_| part.hook_point.is_none());
         if let Some(item) = item.filter(|_| shape.stage.is_none()) {
-            shape.outputs = found
+            shape.outputs = roles
                 .outputs_of(item)
                 .into_iter()
                 .map(str::to_string)
@@ -231,6 +248,20 @@ pub fn derive(
     // fires on by declaring a parameter of that name (RFC-060).
     if let Some(stage) = &shape.stage {
         let dated = stage_dates(service, law_id, article, stage, day)?;
+        shape.dated = service
+            .procedure_stage(law_id, article, stage, &day.to_string())?
+            .act_date;
+        for f in shape
+            .fields
+            .iter()
+            .filter(|f| shape.dated.contains(&f.name))
+        {
+            for by in &f.declared_by {
+                if !shape.dated_by.contains(by) {
+                    shape.dated_by.push(by.clone());
+                }
+            }
+        }
         shape.fields.retain(|f| !dated.contains(&f.name));
     }
     let given = std::mem::take(&mut shape.given);
@@ -348,14 +379,68 @@ pub fn split_fact(fact: &str) -> Result<(&str, &str)> {
 /// (`<regulation>#<article>#<fact>`, schema v0.8.7, RFC-051), in the law in
 /// force on `day`: the parameters the article's `requires` entry for that
 /// fact lists, with their types, as the fields of an application are the
-/// parameters its item lists. Refused when the article has no version in
-/// force on `day` or does not require that fact.
+/// parameters its item lists. A field that holds the date of the act of a
+/// fact with a kind ([`fact_act`]) is not among them: the cell fills it.
 ///
-/// With `recorder`, the cell of that authority is about to record an
-/// instance: refused first when the fact names who establishes it
-/// (`competent_authority`, schema v0.8.8, RFC-051) and does not name this
+/// # Errors
+///
+/// Refused when the article has no version in force on `day` or does not
+/// require that fact. With `recorder`, the cell of that authority is about
+/// to record an instance: refused first when the fact names who establishes
+/// it (`competent_authority`, schema v0.8.8, RFC-051) and does not name this
 /// cell. A fact without one may be recorded by any cell.
 pub fn fact_fields(
+    service: &LawExecutionService,
+    fact: &str,
+    day: NaiveDate,
+    recorder: Option<&Authority>,
+) -> Result<Vec<Field>> {
+    let dated = fact_act(service, fact, day)?.map(|(_, dated)| dated);
+    Ok(fact_record_fields(service, fact, day, recorder)?
+        .into_iter()
+        .filter(|f| !dated.as_ref().is_some_and(|d| d.contains(&f.name)))
+        .collect())
+}
+
+/// The kind of act the fact `fact` is an instance of (`requires[].kind`,
+/// schema v0.10.0, RFC-062), with the fields of that kind that hold the
+/// date of the act: the cell fills those with the day it records the fact,
+/// so [`fact_fields`] does not list them. `None` for a fact that names no
+/// kind, and for any fact in a regelwerk below v0.10.0, which records it as
+/// an executogram.
+///
+/// # Errors
+///
+/// Refused as [`fact_fields`] is.
+pub fn fact_act(
+    service: &LawExecutionService,
+    fact: &str,
+    day: NaiveDate,
+) -> Result<Option<(String, Vec<String>)>> {
+    let (basis, _) = split_fact(fact)?;
+    let (_, required) = required_fact(service, fact, day)?;
+    let law_id = basis.split_once('#').map_or(basis, |(law, _)| law);
+    let typed = service
+        .resolver()
+        .get_law_for_date(law_id, Some(day))
+        .is_some_and(|law| law.derives_roles());
+    let Some(kind) = required.kind.clone().filter(|_| typed) else {
+        return Ok(None);
+    };
+    let dated = service
+        .act_date_of_kind(&kind, &day.to_string())
+        .map_err(|e| setup(format!("{fact}: {e}")))?;
+    Ok(Some((kind, dated)))
+}
+
+/// Every field a record of the fact `fact` holds: what [`fact_fields`]
+/// asks, and the fields of its kind of act that hold the date of the act
+/// ([`fact_act`]).
+///
+/// # Errors
+///
+/// Refused as [`fact_fields`] is.
+fn fact_record_fields(
     service: &LawExecutionService,
     fact: &str,
     day: NaiveDate,
@@ -503,6 +588,64 @@ fn refuse_incompetent_fact(
             .map(|c| format!(" ({c})"))
             .unwrap_or_default()
     )))
+}
+
+/// The item of `roles` that stands on its own in its procedure, such as the
+/// withdrawal of an application, when the article takes no decision
+/// (RFC-062): it is recorded as a record of its own kind.
+fn lone_item<'a>(
+    roles: &regelrecht_law_model::ArticleRoles<'a>,
+) -> Option<regelrecht_law_model::Produced<'a>> {
+    if roles.decision().is_some() {
+        return None;
+    }
+    roles.alone().into_iter().next()
+}
+
+/// The record on its own that `article` of `law_id` establishes on `day`,
+/// in the terms of a submission: its kind, and the article itself as the
+/// one article that takes part. No stage performs it, so no hook fires on
+/// it. `None` when the article has no such item.
+fn alone(
+    service: &LawExecutionService,
+    law_id: &str,
+    article: &str,
+    day: NaiveDate,
+) -> Result<Option<regelrecht_engine::Submission>> {
+    let Some(found) = article_on(service, law_id, article, day) else {
+        return Ok(None);
+    };
+    let roles = service.article_roles(law_id, found, Some(day))?;
+    let Some(kind) = lone_item(&roles).and_then(|i| i.kind()) else {
+        return Ok(None);
+    };
+    Ok(Some(regelrecht_engine::Submission {
+        kind: kind.to_string(),
+        articles: vec![regelrecht_engine::SubmissionArticle {
+            law_id: law_id.to_string(),
+            article_number: article.to_string(),
+            hook_point: None,
+        }],
+        stage: None,
+    }))
+}
+
+/// The kind of the decision article `number` of `law_id` takes, in the law
+/// in force on `day`, as the template of its procedure says (RFC-062);
+/// `None` when it takes none or what it produces is not established.
+pub(crate) fn decision_kind_on(
+    service: &LawExecutionService,
+    law_id: &str,
+    number: &str,
+    day: NaiveDate,
+) -> Result<Option<String>> {
+    let Some(article) = article_on(service, law_id, number, day) else {
+        return Ok(None);
+    };
+    Ok(service
+        .article_roles(law_id, article, Some(day))?
+        .decision_kind()
+        .map(str::to_string))
 }
 
 pub(crate) fn article_on<'s>(

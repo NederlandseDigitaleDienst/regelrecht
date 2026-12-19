@@ -203,6 +203,14 @@ pub const NOT_MUTATED: &[(&str, &str)] = &[
     ),
     ("machineReadableSection.declares", "no mutation yet"),
     (
+        "machineReadableSection.act_kinds",
+        "declares kinds for the corpus check (#2271); the engine does not read it",
+    ),
+    (
+        "machineReadableSection.act_variants",
+        "declares variants for the corpus check (#2271); the engine does not read it",
+    ),
+    (
         "execution.produces",
         "no mutation yet: selects hooks and procedures",
     ),
@@ -221,14 +229,13 @@ pub const NOT_MUTATED: &[(&str, &str)] = &[
     ("parameterField.columns", "no mutation yet"),
     ("outputField.columns", "no mutation yet"),
     ("producedItem.type", "no mutation yet"),
-    ("producedItem.requests", "no mutation yet"),
+    ("producedItem.procedure", "no mutation yet"),
+    ("producedItem.template", "no mutation yet"),
     ("producedItem.parameters", "no mutation yet"),
     ("producedItem.outputs", "no mutation yet"),
     ("producedItem.derived", "no mutation yet"),
     ("producedItem.effects", "no mutation yet"),
-    ("producedItem.decision_type", "no mutation yet"),
-    ("producedItem.procedure_id", "no mutation yet"),
-    ("producedItem.moment", "no mutation yet"),
+    ("producedItem.variant", "no mutation yet"),
 ];
 
 const fn op(from: &'static str, to: &'static str) -> Construct {

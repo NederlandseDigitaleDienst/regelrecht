@@ -87,7 +87,7 @@ function regels(h) {
       naam: 'Nieuw besluit',
       waarde: toegewezen(nieuw) ? 'toegewezen' : 'afgewezen',
       toelichting:
-        'in de plaats van het herroepen besluit; het hoort bij deze beslissing en vervalt met haar',
+        'in de plaats van het herroepen besluit; een besluit van zichzelf, dat vervalt met deze beslissing',
     });
   }
   // Wat een feit van een andere cel opleverde, leest de cel van de casus

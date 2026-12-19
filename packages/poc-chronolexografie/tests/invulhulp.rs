@@ -183,7 +183,7 @@ fn a_binding_the_law_gives_no_ground_for_is_named() {
         - id: twee
           article: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#51
           fill:
-            datum_afgifte: {{from: {CRITERIA}#bestaat_niet}}
+            dag_van_afgifte: {{from: {CRITERIA}#bestaat_niet}}
             niet_gevraagd: {{from: {CRITERIA}#komt_in_aanmerking_als_bestuurder}}
 "
     );

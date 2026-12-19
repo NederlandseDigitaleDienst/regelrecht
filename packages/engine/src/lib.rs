@@ -37,9 +37,11 @@ mod demand;
 pub mod diagnostic;
 pub mod engine;
 pub mod error;
+mod hook_act;
 mod load_check;
 pub mod operations;
 pub mod priority;
+mod procedure_group;
 pub mod projection;
 pub mod receipt;
 pub mod resolver;
@@ -80,6 +82,7 @@ pub use engine::{
     Unanswered,
 };
 pub use error::{EngineError, ExternalError, Result};
+pub use hook_act::{Concerning, FactAct};
 pub use load_check::{HookCouplingWarning, hook_coupling_warnings};
 pub use operations::{ValueResolver, evaluate_value, execute_operation};
 pub use projection::{

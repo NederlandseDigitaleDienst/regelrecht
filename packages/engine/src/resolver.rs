@@ -24,6 +24,7 @@ use crate::article::{
 };
 use crate::config;
 use crate::error::{EngineError, Result};
+use crate::hook_act;
 use crate::priority::{self, Candidate};
 use crate::types::{RegulatoryLayer, Value};
 use chrono::NaiveDate;
@@ -342,13 +343,11 @@ impl HookEntry {
     }
 }
 
-/// What a hook is filed under in the hooks index: the legal character of a
-/// decision (RFC-007) or the kind of a submission (RFC-045).
+/// What a hook is filed under in the hooks index: the kind of act it fires
+/// on (RFC-062), for a filter written before schema v0.10.0 the act its stage
+/// or submission comes to ([`hook_act::act_of_filter`]).
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-enum HookTarget {
-    Decision(String),
-    Submission(String),
-}
+struct HookTarget(String);
 
 /// Resolves cross-law references and provides law registry functionality.
 ///
@@ -394,9 +393,9 @@ pub struct RuleResolver {
     output_index: HashMap<String, String>,
     /// IoC index: (law_id, article, open_term_id) -> list of implementing articles
     implements_index: HashMap<(String, String, String), Vec<ImplementsEntry>>,
-    /// Hook index: (hook_point, legal character or submission kind) -> list of
-    /// (law_id, article_number, filter). Enables O(1) lookup of hooks that
-    /// should fire for a given lifecycle event or submission.
+    /// Hook index: (hook_point, kind of act) -> list of (law_id,
+    /// article_number, filter). Enables O(1) lookup of the hooks that may
+    /// fire on an act.
     hooks_index: HashMap<(HookPoint, HookTarget), Vec<HookEntry>>,
     /// Override index: (target_law, target_article, output) -> the articles
     /// that override it in any version of their law. Whether the version in
@@ -409,6 +408,15 @@ pub struct RuleResolver {
     /// legal_character -> the laws of which a version declares the default
     /// procedure for that character.
     procedure_defaults: HashMap<String, Vec<String>>,
+    /// Kind of act -> the laws of which a version declares it under
+    /// `act_kinds` (schema v0.10.0, RFC-062).
+    act_kind_index: HashMap<String, Vec<String>>,
+    /// Procedure -> the articles `(law, number)` of which a version has an
+    /// item that belongs to it while it is not in the article's own
+    /// procedure: a labelled item, and below schema v0.10.0 a submission
+    /// that names another article with `requests` (RFC-062,
+    /// `procedure_group`).
+    group_index: HashMap<crate::procedure_group::GroupKey, Vec<(String, String)>>,
 }
 
 impl Default for RuleResolver {
@@ -449,6 +457,8 @@ impl RuleResolver {
             overrides_index: HashMap::new(),
             procedure_index: HashMap::new(),
             procedure_defaults: HashMap::new(),
+            act_kind_index: HashMap::new(),
+            group_index: HashMap::new(),
         }
     }
 
@@ -490,6 +500,7 @@ impl RuleResolver {
         // RFC-045: a law that produces several things in one article divides
         // its outputs over them without ambiguity.
         crate::load_check::reject_ambiguous_produces(&law)?;
+        crate::load_check::reject_moment_on_produces(&law)?;
         // RFC-051: a fact an article requires holds parameters it declares.
         crate::load_check::reject_malformed_facts(&law)?;
         // Schema v0.8.20: a parameter that declares columns is a table.
@@ -754,34 +765,16 @@ impl RuleResolver {
     /// in [`Self::matches_delegation`], it is a safety net a schema-conformant
     /// corpus never trips.
     fn check_hook_filters(law: &ArticleBasedLaw) -> Result<()> {
+        // From schema v0.10.0 every hook names its act (RFC-062). A regelwerk
+        // that declares no version is read as one written before it: until
+        // the corpus moves, that is how most of it and the fixtures load.
+        let act_required = law.derives_roles();
         for article in &law.articles {
             let Some(hooks) = article.get_hooks() else {
                 continue;
             };
             for decl in hooks {
-                let f = &decl.applies_to;
-                let problem = match (&f.legal_character, &f.submission) {
-                    (None, None) => Some(
-                        "hook declares neither applies_to.legal_character nor \
-                         applies_to.submission, so it can never fire",
-                    ),
-                    (Some(_), Some(_)) => Some(
-                        "hook declares both applies_to.legal_character and applies_to.submission; \
-                         a hook applies to a decision or to a submission (RFC-045)",
-                    ),
-                    (Some(_), None) if f.established_by.is_some() => {
-                        Some("applies_to.established_by only narrows a hook on a submission")
-                    }
-                    (None, Some(_)) if f.basis.is_some() => {
-                        Some("applies_to.basis only narrows a hook on a decision")
-                    }
-                    (None, Some(_)) if f.stage.is_some() || f.decision_type.is_some() => Some(
-                        "a hook on a submission takes no stage or decision_type; \
-                         established_by narrows it",
-                    ),
-                    _ => None,
-                };
-                if let Some(problem) = problem {
+                if let Some(problem) = hook_act::filter_problem(&decl.applies_to, act_required) {
                     return Err(EngineError::LoadError(format!(
                         "law '{}' article {}: {problem}",
                         law.id, article.number
@@ -1663,7 +1656,8 @@ impl RuleResolver {
             return;
         };
         for law in versions {
-            for proc_def in law.procedure.iter().flatten() {
+            Self::index_groups_of(&mut self.group_index, law_id, law);
+            for proc_def in law.templates() {
                 let character = &proc_def.applies_to.legal_character;
                 let declarers = self
                     .procedure_index
@@ -1677,6 +1671,17 @@ impl RuleResolver {
                         .or_default();
                     push_once(declarers, law_id.to_string());
                 }
+            }
+            for kind in law
+                .articles
+                .iter()
+                .filter_map(|a| a.machine_readable.as_ref()?.act_kinds.as_ref())
+                .flatten()
+            {
+                push_once(
+                    self.act_kind_index.entry(kind.kind.clone()).or_default(),
+                    law_id.to_string(),
+                );
             }
             for article in &law.articles {
                 for decl in article.get_overrides().into_iter().flatten() {
@@ -1726,8 +1731,8 @@ impl RuleResolver {
         }
     }
 
-    /// File the hooks `article` of a version of `law_id` declares. A hook
-    /// with neither a legal_character nor a submission never gets here:
+    /// File the hooks `article` of a version of `law_id` declares, under the
+    /// kind of act each fires on. A hook without one never gets here:
     /// `load_law` refuses the law, because there is no honest key to file it
     /// under (see `check_hook_filters`).
     fn index_hooks_of(
@@ -1737,11 +1742,10 @@ impl RuleResolver {
     ) {
         for decl in article.get_hooks().into_iter().flatten() {
             let f = &decl.applies_to;
-            let target = match (&f.legal_character, &f.submission) {
-                (Some(lc), _) => HookTarget::Decision(lc.clone()),
-                (None, Some(kind)) => HookTarget::Submission(kind.clone()),
-                (None, None) => continue,
+            let Some(act) = hook_act::act_of_filter(f) else {
+                continue;
             };
+            let target = HookTarget(short_kind(act).to_string());
             push_once(
                 hooks_index.entry((decl.hook_point, target)).or_default(),
                 HookEntry {
@@ -1782,75 +1786,140 @@ impl RuleResolver {
             .procedure_index
             .values_mut()
             .chain(self.procedure_defaults.values_mut())
+            .chain(self.act_kind_index.values_mut())
         {
             declarers.retain(|declarer| declarer != law_id);
         }
         self.procedure_index.retain(|_, v| !v.is_empty());
         self.procedure_defaults.retain(|_, v| !v.is_empty());
+        self.act_kind_index.retain(|_, v| !v.is_empty());
+
+        // Remove this law's items from the procedures they belong to
+        for articles in self.group_index.values_mut() {
+            articles.retain(|(l, _)| l != law_id);
+        }
+        self.group_index.retain(|_, v| !v.is_empty());
     }
 
-    /// Find hooks that match a given lifecycle event on the decision that
-    /// article `article_number` of `law_id` takes.
+    /// The articles `(law, number)` of which a version has an item in the
+    /// procedure `key` that is not the procedure of its own article
+    /// (`procedure_group`).
+    pub(crate) fn group_index_entries(
+        &self,
+        key: &crate::procedure_group::GroupKey,
+    ) -> impl Iterator<Item = &(String, String)> {
+        self.group_index.get(key).into_iter().flatten()
+    }
+
+    /// The legal characters a template named `id` applies to, in any loaded
+    /// law.
+    pub(crate) fn characters_of_template(&self, id: &str) -> Vec<String> {
+        let mut found: Vec<String> = self
+            .procedure_index
+            .keys()
+            .filter(|(_, template)| template == short_kind(id))
+            .map(|(character, _)| character.clone())
+            .collect();
+        found.sort();
+        found
+    }
+
+    /// The hooks at `hook_point` that fire on `performed`, an act in the run
+    /// of an article (RFC-062), by [`hook_act::hook_admits`]. Index entries
+    /// only; whether a hook is in force on the date is for the caller.
     ///
-    /// Returns matching (law_id, article_number, filter) entries, filtered by
-    /// [`hook_filter_admits`]: stage (absent means "BESLUIT"), decision type
-    /// and `basis`.
-    pub(crate) fn find_hooks(
+    /// # Errors
+    ///
+    /// When a hook narrows to the decision a submission requests and that
+    /// decision cannot be found.
+    pub(crate) fn hooks_on_act(
         &self,
         hook_point: HookPoint,
-        legal_character: &str,
-        decision_type: Option<&str>,
-        stage: &str,
-        (law_id, article_number): (&str, &str),
-    ) -> Vec<&HookEntry> {
+        performed: &hook_act::ActPerformed<'_>,
+        reference_date: Option<NaiveDate>,
+    ) -> Result<Vec<&HookEntry>> {
         let key = (
             hook_point,
-            HookTarget::Decision(legal_character.to_string()),
+            HookTarget(short_kind(performed.act).to_string()),
         );
-        let Some(entries) = self.hooks_index.get(&key) else {
-            return Vec::new();
-        };
-
-        entries
-            .iter()
-            .filter(|entry| {
-                hook_filter_admits(&entry.filter, decision_type, stage, law_id, article_number)
-            })
-            .collect()
-    }
-
-    /// Find the hooks at `hook_point` on a submission of `kind` that article
-    /// `article_number` of `law_id` establishes (RFC-045), such as Awb 4:2 on
-    /// every `AANVRAAG`. A hook with `established_by` only fires on the
-    /// submission of that one article. Public so that a runtime can ask which
-    /// articles take part in a submission by the same rule the engine fires
-    /// them. Each hook article comes back once.
-    pub fn find_submission_hooks(
-        &self,
-        hook_point: HookPoint,
-        kind: &str,
-        law_id: &str,
-        article_number: &str,
-    ) -> Vec<&HookEntry> {
-        let key = (hook_point, HookTarget::Submission(kind.to_string()));
-        let Some(entries) = self.hooks_index.get(&key) else {
-            return Vec::new();
-        };
-        let mut hooks: Vec<&HookEntry> = Vec::new();
-        for e in entries
-            .iter()
-            .filter(|e| submission_filter_admits(&e.filter, law_id, article_number))
-        {
-            // An article with two matching hooks at this point (one on every
-            // application, one on this article's) fires once.
-            if !hooks
-                .iter()
-                .any(|h| h.law_id == e.law_id && h.article_number == e.article_number)
-            {
-                hooks.push(e);
+        let mut hooks = Vec::new();
+        let mut performed_kind = None;
+        for entry in self.hooks_index.get(&key).into_iter().flatten() {
+            // A hook fires on the kind of its owner only: two regelwerken
+            // that declare a kind of one short name declare two kinds.
+            let Some(act) = hook_act::act_of_filter(&entry.filter) else {
+                continue;
+            };
+            let performed_kind = match &performed_kind {
+                Some(kind) => kind,
+                None => performed_kind.insert(self.qualify_kind(performed.act, reference_date)?),
+            };
+            if self.qualify_kind(act, reference_date)? != *performed_kind {
+                continue;
+            }
+            if hook_act::hook_admits(&entry.filter, performed)? {
+                hooks.push(entry);
             }
         }
-        hooks
+        Ok(hooks)
+    }
+
+    /// The regelwerk that declares the kind of act `kind` under `act_kinds`
+    /// in the version in force on `reference_date` (RFC-062): the owner a
+    /// full name `<law>#<KIND>` gives, or the one regelwerk that declares a
+    /// short name. `None` for a short name no regelwerk declares.
+    ///
+    /// # Errors
+    ///
+    /// When two regelwerken declare the short name: it is then ambiguous,
+    /// and only the full name says which kind is meant.
+    pub fn kind_owner(
+        &self,
+        kind: &str,
+        reference_date: Option<NaiveDate>,
+    ) -> Result<Option<String>> {
+        if let Some((owner, _)) = kind.split_once('#') {
+            return Ok(Some(owner.to_string()));
+        }
+        let owners: Vec<&String> = self
+            .act_kind_index
+            .get(kind)
+            .into_iter()
+            .flatten()
+            .filter(|law_id| {
+                self.get_law_for_date(law_id, reference_date)
+                    .is_some_and(|law| {
+                        law.articles
+                            .iter()
+                            .filter_map(|a| a.machine_readable.as_ref()?.act_kinds.as_ref())
+                            .flatten()
+                            .any(|k| k.kind == kind)
+                    })
+            })
+            .collect();
+        match owners.as_slice() {
+            [] => Ok(None),
+            [owner] => Ok(Some((*owner).clone())),
+            [first, second, ..] => Err(EngineError::InvalidOperation(format!(
+                "the kind of act {kind} is declared by both {first} and {second}; name it in \
+                 full, as {first}#{kind} or {second}#{kind}"
+            ))),
+        }
+    }
+
+    /// The full name `<law>#<KIND>` of the kind of act `kind`
+    /// ([`Self::kind_owner`]), or `kind` itself when no regelwerk declares
+    /// it.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::kind_owner`].
+    pub fn qualify_kind(&self, kind: &str, reference_date: Option<NaiveDate>) -> Result<String> {
+        let short = short_kind(kind);
+        Ok(match self.kind_owner(kind, reference_date)? {
+            Some(owner) => format!("{owner}#{short}"),
+            None => short.to_string(),
+        })
     }
 
     /// Find overrides for a specific article output, as any version of the
@@ -1892,6 +1961,47 @@ impl RuleResolver {
             .ok()
     }
 
+    /// The fields of the kind of act `kind` that get the date of the act
+    /// (`act_date: true`, schema v0.10.0, RFC-062), as the laws in force on
+    /// `reference_date` that declare the kind give them, such as
+    /// `bekendmaking_datum` for BEKENDMAKING. Empty for a kind no loaded law
+    /// in force declares.
+    ///
+    /// # Errors
+    ///
+    /// When the short name `kind` is declared by two regelwerken in force,
+    /// so it does not say which kind is meant.
+    pub fn act_date_fields(
+        &self,
+        kind: &str,
+        reference_date: Option<NaiveDate>,
+    ) -> Result<Vec<String>> {
+        let mut fields = Vec::new();
+        let Some(owner) = self.kind_owner(kind, reference_date)? else {
+            return Ok(fields);
+        };
+        let kind = short_kind(kind);
+        {
+            let Some(law) = self.get_law_for_date(&owner, reference_date) else {
+                return Ok(fields);
+            };
+            let declared = law
+                .articles
+                .iter()
+                .filter_map(|a| a.machine_readable.as_ref()?.act_kinds.as_ref())
+                .flatten()
+                .filter(|k| k.kind == kind)
+                .flat_map(|k| k.fields.iter().flatten())
+                .filter(|f| f.act_date);
+            for field in declared {
+                if !fields.contains(&field.name) {
+                    fields.push(field.name.clone());
+                }
+            }
+        }
+        Ok(fields)
+    }
+
     /// Like [`Self::find_procedure`], but says *why* no procedure was found.
     ///
     /// The distinction is the whole point. "This legal character has no
@@ -1919,6 +2029,12 @@ impl RuleResolver {
         procedure_id: Option<&str>,
         reference_date: Option<NaiveDate>,
     ) -> std::result::Result<&ProcedureDefinition, ProcedureMiss> {
+        // A template belongs to the regelwerk that defines it: `<$id>#<id>`
+        // names it in full (RFC-062).
+        let owner = procedure_id
+            .and_then(|id| id.rsplit_once('#'))
+            .map(|(law, _)| law);
+        let procedure_id = procedure_id.map(short_kind);
         let declarers = match procedure_id {
             Some(id) => self
                 .procedure_index
@@ -1936,10 +2052,15 @@ impl RuleResolver {
         let mut answered = false;
         // The law loaded last speaks first, as it did when the index kept
         // one definition per key.
-        for law_id in declarers.into_iter().flatten().rev() {
+        for law_id in declarers
+            .into_iter()
+            .flatten()
+            .rev()
+            .filter(|l| owner.is_none_or(|o| o == l.as_str()))
+        {
             match self.get_law_for_date_reported(law_id, reference_date) {
                 Ok(law) => {
-                    if let Some(def) = law.procedure.iter().flatten().find(asked_for) {
+                    if let Some(def) = law.templates().find(asked_for) {
                         return Ok(def);
                     }
                     answered = true;
@@ -2045,30 +2166,6 @@ impl RuleResolver {
     }
 }
 
-/// Whether a hook filter admits the decision that article `article_number`
-/// of `law_id` takes at this stage, apart from its legal character (which the
-/// hooks index is keyed on).
-///
-/// An absent stage means BESLUIT (backward compatibility per RFC-008); an
-/// absent decision type admits every decision type; an absent `basis` admits
-/// the decision of every article.
-pub(crate) fn hook_filter_admits(
-    filter: &HookFilter,
-    decision_type: Option<&str>,
-    stage: &str,
-    law_id: &str,
-    article_number: &str,
-) -> bool {
-    if filter.stage.as_deref().unwrap_or("BESLUIT") != stage {
-        return false;
-    }
-    let decision_type_admits = match filter.decision_type.as_deref() {
-        Some(filter_dt) => decision_type == Some(filter_dt),
-        None => true,
-    };
-    decision_type_admits && names_or_absent(filter.basis.as_deref(), law_id, article_number)
-}
-
 /// Whether `reference` (`<regulation>#<article>`) is absent or names article
 /// `article_number` of `law_id`: how `applies_to.basis` and
 /// `applies_to.established_by` narrow a hook. Public so that a runtime that
@@ -2084,13 +2181,22 @@ pub fn names_or_absent(reference: Option<&str>, law_id: &str, article_number: &s
 /// Whether a hook filter on a submission admits the submission that article
 /// `article_number` of `law_id` establishes, apart from its kind (which the
 /// hooks index is keyed on): without `established_by` every submission of the
-/// kind, with it only the submission of that article (RFC-045).
+/// kind, with it only the submission of that article (RFC-045). A filter
+/// that names its act (schema v0.10.0) narrows the same way with `basis`.
+/// An old filter on a decision is filed under an act too, at the stage it
+/// names, and fires on no submission.
 pub(crate) fn submission_filter_admits(
     filter: &HookFilter,
     law_id: &str,
     article_number: &str,
 ) -> bool {
-    names_or_absent(filter.established_by.as_deref(), law_id, article_number)
+    match (&filter.act, &filter.submission) {
+        (Some(_), _) => names_or_absent(filter.basis.as_deref(), law_id, article_number),
+        (None, Some(_)) => {
+            names_or_absent(filter.established_by.as_deref(), law_id, article_number)
+        }
+        (None, None) => false,
+    }
 }
 
 /// Whether a `valid_from` is an internal reference rather than a date.
@@ -2183,6 +2289,13 @@ fn push_once<T: PartialEq>(items: &mut Vec<T>, item: T) {
 fn parse_date(s: &str) -> Result<NaiveDate> {
     NaiveDate::parse_from_str(s, "%Y-%m-%d")
         .map_err(|e| EngineError::InvalidOperation(format!("Failed to parse date '{}': {}", s, e)))
+}
+
+/// The short name of the kind of act `kind`: `AFGIFTE` for
+/// `besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#AFGIFTE`
+/// and for `AFGIFTE` itself (RFC-062).
+pub fn short_kind(kind: &str) -> &str {
+    kind.split_once('#').map_or(kind, |(_, short)| short)
 }
 
 #[cfg(test)]
@@ -5909,10 +6022,91 @@ articles:
         assert_eq!(about, expected, "{whole:#?}");
     }
 
+    impl RuleResolver {
+        /// The hooks at `hook_point` on the decision of `legal_character` and
+        /// `decision_type` that article `article_number` of `law_id` takes at
+        /// stage `stage` of a procedure whose stages name no act: what the
+        /// engine fired before RFC-062, through [`Self::hooks_on_act`].
+        fn find_hooks(
+            &self,
+            hook_point: HookPoint,
+            legal_character: &str,
+            decision_type: Option<&str>,
+            stage: &str,
+            (law_id, article_number): (&str, &str),
+        ) -> Vec<&HookEntry> {
+            let article = decision_article(legal_character, decision_type, article_number);
+            let Some(act) = hook_act::named_stage_act(stage, Some(legal_character)) else {
+                return Vec::new();
+            };
+            let performed = hook_act::ActPerformed {
+                act,
+                by: hook_act::PerformedBy::NamedStage(stage),
+                law_id,
+                article: &article,
+                roles: regelrecht_law_model::ArticleRoles::new(&article, |_| {
+                    regelrecht_law_model::Role::Alone
+                }),
+                precedes_outcome: false,
+                concerns: hook_act::Concerns::Nothing,
+                outputs: None,
+            };
+            self.hooks_on_act(hook_point, &performed, None)
+                .unwrap_or_else(|e| panic!("{e}"))
+        }
+    }
+
+    /// An article that takes a decision of `legal_character` and
+    /// `decision_type`.
+    fn decision_article(
+        legal_character: &str,
+        decision_type: Option<&str>,
+        article_number: &str,
+    ) -> Article {
+        let produces = match decision_type {
+            Some(dt) => format!("{{legal_character: {legal_character}, decision_type: {dt}}}"),
+            None => format!("{{legal_character: {legal_character}}}"),
+        };
+        let yaml = format!(
+            "number: '{article_number}'\ntext: Het besluit.\nmachine_readable:\n  execution:\n    produces: {produces}\n"
+        );
+        serde_yaml_ng::from_str(&yaml).unwrap_or_else(|e| panic!("{e}"))
+    }
+
+    /// Whether `filter` admits the decision of article `article_number` of
+    /// `law_id`, a BESCHIKKING of `decision_type`, at stage `stage` of a
+    /// procedure whose stages name no act: the rule a hook filter written
+    /// before schema v0.10.0 keeps (RFC-062).
+    fn hook_filter_admits(
+        filter: &HookFilter,
+        decision_type: Option<&str>,
+        stage: &str,
+        law_id: &str,
+        article_number: &str,
+    ) -> bool {
+        let article = decision_article("BESCHIKKING", decision_type, article_number);
+        let performed = hook_act::ActPerformed {
+            act: hook_act::named_stage_act(stage, Some("BESCHIKKING")).unwrap_or(stage),
+            by: hook_act::PerformedBy::NamedStage(stage),
+            law_id,
+            article: &article,
+            roles: regelrecht_law_model::ArticleRoles::new(&article, |_| {
+                regelrecht_law_model::Role::Alone
+            }),
+            precedes_outcome: false,
+            concerns: hook_act::Concerns::Nothing,
+            outputs: None,
+        };
+        hook_act::act_of_filter(filter) == Some(performed.act)
+            && hook_act::hook_admits(filter, &performed).unwrap_or_else(|e| panic!("{e}"))
+    }
+
     fn filter(decision_type: Option<&str>, basis: Option<&str>) -> HookFilter {
         HookFilter {
+            act: None,
             legal_character: Some("BESCHIKKING".to_string()),
             decision_type: decision_type.map(str::to_string),
+            variant: None,
             stage: None,
             submission: None,
             established_by: None,

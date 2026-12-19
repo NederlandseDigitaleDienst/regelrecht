@@ -3,7 +3,7 @@ title: "Applications, Decisions and Objections"
 description: "How the law format models an Awb procedure: what an article establishes, the hooks on an application, the stages of a decision, an objection that takes a decision again, and the appeal to the court."
 ---
 
-A specific law says that someone may apply for something. The procedure around that application comes from the Algemene wet bestuursrecht (Awb), from what the application must contain up to the objection against the decision. The rulework of the specific law does not have to name the Awb. The Awb articles attach themselves to every application through hooks.
+A specific law says that someone may apply for something. The procedure around that application comes from the Algemene wet bestuursrecht (Awb), from what the application must contain up to the objection against the decision. The rulework of the specific law does not have to name the Awb. The Awb articles attach themselves to the application and the decision through hooks.
 
 [RFC-045](/rfcs/rfc-045) gives the design and its reasons. [Chronolexography](/concepts/chronolexography) shows how a cell, the organization that keeps a chronicle of its legal facts, records the procedure.
 
@@ -14,57 +14,93 @@ An article that establishes an application and decides on it lists both under `p
 ```yaml
 produces:
   - type: AANVRAAG
-    requests: wet_voorbeeld#3          # the decision this application asks for
     parameters: [bsn_aanvrager, gevraagde_datum]
   - type: BESCHIKKING
     outputs: [vergunning_verleend]
     derived: [vergunning_geldig_tot]
 ```
 
-- The application lists what it contains and names the decision it asks for (Awb 4:2 lid 1 onder c).
+- The application lists what it contains. Both items belong to the procedure of their article, so the application asks for the decision beside it (Awb 4:2 lid 1 onder c).
 - The decision lists its `outputs`. `derived` holds values that follow from the decision but are not part of it, such as the end date of a permit.
 - [Law Format](/concepts/law-format#what-the-article-produces) gives the rules for the list. An article that produces only one thing keeps the single-object form.
 
-## The Awb hooks onto every application
+### Items of one procedure in several articles
+
+When a law puts the application in one article and the decision in another, both items carry the same label under `procedure` (schema v0.10.0, [RFC-062](/rfcs/rfc-062)):
+
+```yaml
+# article 4
+produces:
+  - type: AANVRAAG
+    procedure: vergunning
+    parameters: [adres]
+# article 6
+produces:
+  - type: BESCHIKKING
+    procedure: vergunning
+    outputs: [vergunning_verleend]
+```
+
+The label only groups. It names one procedure within its law, and `other_law#label` joins a procedure of another law. An item without a label belongs to the procedure of its article. A law with two beschikkingen gives each its own label. An item is one by its `type`, `variant` and label, so one article may hold two beschikkingen under two labels.
+
+What an item is to its procedure follows from the template that procedure follows, and from no list of kinds. The item whose `type` is the template's `applies_to.legal_character` is a decision of the procedure. An item whose `type` is the act of a stage fills that stage, as the AANVRAAG does in the stage AANVRAAG. Any other item stands on its own. An item may name the template with `template`, by its `id` or in full as `<$id>#<id>`: a template belongs to the rulework that defines it, which may be any rulework. Two items of one procedure that name different templates are an error when the procedure runs. A role is therefore known only once the template is loaded. The checks that depend on it, such as at most one decision per procedure, run when an article runs, not when a rulework loads. An article that holds only an application runs through its procedure's AANVRAAG stage: the application gets its date (`act_date`), and the hooks on the application fire.
+
+A template may take more than one decision: each stage whose `act` is the template's `applies_to.legal_character` is one, set apart by its `variant`, such as an advance and a final decision (`{name: VOORSCHOT, act: BESCHIKKING, variant: VOORSCHOT}`). The schema allows it; the engine loads such a template and refuses to run a procedure that follows it, naming the decision stages.
+
+A rulework on schema v0.9.0 or earlier keeps `requests`: an item that names another article with it joins the procedure of that article, or of the label the decision there carries. Where no template applies to such a rulework, as on a date before the Awb version that holds the templates, its kinds still say the role: AANVRAAG, BEZWAAR and BEROEP fill a stage, any other kind is the outcome.
+
+## The Awb hooks onto the application
 
 ```yaml
 # Awb 4:2
 hooks:
   - hook_point: pre_actions
     applies_to:
-      submission: AANVRAAG
+      act: AANVRAAG
+      legal_character: BESCHIKKING
 ```
 
-- Every application gets the requirements of Awb 4:2 (name, address, date, signature) and the decision period of Awb 4:13.
-- `established_by` limits a hook to the application of one article.
-- Awb 4:13 marks the day of receipt as the moment the period counts from (`produces.moment`).
+- A hook names the act it fires on (`act`, [RFC-062](/rfcs/rfc-062)). Awb 4:2 and 4:13 narrow it to an application for a *beschikking*, which is what titel 4.1 covers: the engine looks at the outcome of the application's procedure. Such an application gets the requirements of 4:2 (name, address, date, signature) and the decision period of 4:13.
+- `basis` limits a hook to the act of one article.
+- Awb 4:13 counts the period from the day of receipt. That day is the field `datum_ontvangst` of the application, which Awb 1:3 marks as the date of the act (`act_date: true`). The cell fills it with the day it records the application, unless whoever records it gives an earlier day, such as the Friday the application came in. Before v0.10.0, 4:13 named it with `produces.moment`.
 
 [Hooks and Reactive Execution](/concepts/hooks-and-reactive-execution) covers hooks in general.
 
 ## Stages
 
-A procedure has stages ([RFC-008](/rfcs/rfc-008)). When the engine runs an article at one stage, it computes only that stage:
+A procedure has stages ([RFC-008](/rfcs/rfc-008)). A stage that performs an act names its kind with `act`, and every hook on that kind fires there ([RFC-062](/rfcs/rfc-062)). A stage without `act` is a period: no act is performed and no hook fires. The stage names are private to the procedure. When the engine runs an article at one stage, it computes only that stage.
 
-| Stage | What runs |
-|---|---|
-| AANVRAAG, BEZWAAR, BEROEP | The hooks on that kind of submission: Awb 4:2 and 4:13 on an application, 6:5 and 6:9 on an objection and an appeal, and 7:10 on an objection. The decision computes no output yet |
-| BESLUIT | The decision, with Awb 3:46 and 6:7. Awb 3:41 gives the day the decision is made known |
-| BEKENDMAKING | The decision is made known on that day and the period for objection or appeal starts: 3:45, 3:47 and 10:10 say what the announcement states, and on a decision on an objection 6:23 and 7:12 too |
-| UITSPRAAK, TOEZENDING | In the procedure `beroep`: the judgment on an appeal, and sending a copy of it to the parties (Awb 8:79) |
+The Awb declares four templates under `procedure_templates`. `beschikking` is the default for a decision of that kind:
 
-Without a procedure, as in a scenario or the editor, every hook fires at once.
+| Stage | Act | What runs |
+|---|---|---|
+| AANVRAAG | AANVRAAG | The hooks on an application: Awb 4:2 and 4:13. The decision computes no output yet |
+| BEHANDELING | none | Nothing; the authority examines the application |
+| BESLUIT | BESCHIKKING | The decision, with Awb 3:46 and 6:7 |
+| BEKENDMAKING | BEKENDMAKING | The decision is made known and the period for objection or appeal starts: 3:45, 3:47 and 10:10 say what the announcement states |
+| BEZWAARTERMIJN | none | The period for objection (Awb 6:7, 6:8) |
+
+A *beschikking* nobody applied for, such as a subsidy the authority sets of its own accord (Awb 4:44 lid 4, 4:47), names the template `ambtshalve` with `template`. It starts at BESLUIT and has the last three stages of `beschikking`, so no hook on an application fires in its run.
+
+`bezwaar`, which the decision on an objection follows (see [Objection](#objection)), has the stages BEZWAAR, BESLUIT and BEKENDMAKING. The hooks of 6:5, 6:9 and 7:10 fire on the objection, and at its announcement 6:23 and 7:12 add to 3:45 and 3:47. `beroep` has the stages BEROEP, UITSPRAAK and TOEZENDING: the appeal, the judgment, and making a copy of it available to the parties (Awb 8:79).
+
+The Awb declares these kinds under `act_kinds`: BESLUIT_VAN_ALGEMENE_STREKKING, BESCHIKKING and AANVRAAG in 1:3, BEZWAAR in 1:5, BEROEP in 8:1, BEKENDMAKING in 3:41, UITSPRAAK in 8:70 and TOEZENDING in 8:79. Where an article does not define its kind, as 8:1 and 8:70 do not, a comment says where the term comes from. A kind carries a date field only where an article counts from that date, and that field is marked `act_date: true`: `datum_ontvangst` of the application (4:13), the objection and the appeal (6:9), `bekendmaking_datum` (6:8) and the `dagtekening` of the judgment (8:79). The marked field defaults to the day the cell records an act of the kind; whoever records it may give an earlier day, never a later one, and the record notes that. The variants are under `act_variants`: BELEIDSREGEL and AFWIJZING in 1:3, GOEDKEURING in 10:25. An article that both grants and refuses takes its variant from an output: `variant: {output, cases}` maps each value of the output to a variant, as BABW article 49 does with TOEKENNING and AFWIJZING, and `variant: $<output>` names a string output that holds it. A hook narrowed by `variant` then fires only on a decision of that variant. A rulework on schema v0.9.0 or earlier that follows these procedures keeps its old hooks; [Hooks and Reactive Execution](/concepts/hooks-and-reactive-execution#hooks-on-acts-schema-v0100) says how they match.
+
+Without a procedure, as in a scenario or the editor, the hooks on the decision and on the article's own submission fire at once.
+
+An act need not be a stage of a procedure. A fact an article requires may name the kind of act it is, with `kind` on its `requires` entry: issuing a disabled parking card is an act of the kind AFGIFTE, which BABW 51 declares. The cell then records the fact as an act of that kind and not as an executogram. It fills the field of the kind marked `act_date` with the day it records the fact, so the form does not ask it, and the hooks on that kind fire. BABW 51 hooks on AFGIFTE and computes the end of the card's validity from the day of issue, so that date is on the record of the issue and not on the decision that grants the card. Article 2 of the Regeling gehandicaptenparkeerkaart hooks on AFGIFTE as well: whether the card may be issued without a medical examination is checked at the issue. Whoever records the act supplies the other fields the fact names, such as the judgments of that article; the decision does not ask them. A hook on the act may ask a finding of the deciding authority (`decided_per_case_by`); whoever records the act gives it, as for a decision, and the record holds it with its fields. A value that is no field of the fact and no finding a hook asks is refused. A fact without `kind`, and any fact in a rulework on schema v0.9.0 or earlier, stays an executogram. Whether the kind is declared somewhere is checked over the corpus, not when a rulework loads ([#2271](https://github.com/NederlandseDigitaleDienst/regelrecht/issues/2271)).
 
 ### The day a decision is made known
 
-Awb 3:41 says how a decision is made known (by sending or handing it to those concerned), not on which day. The day is an open term of 3:41, `dag_van_bekendmaking`. The executor fills it in a policy for the decisions of its own articles, and names each article as the `host` of the filling ([RFC-058](/rfcs/rfc-058)). The hook on 3:41 fires at stage `BESLUIT` and gives the term as `bekendmaking_datum`, the date stage `BEKENDMAKING` requires. A staged run takes the date from that output.
+Awb 3:41 says how a decision is made known (by sending or handing it to those concerned), not on which day. It declares the kind BEKENDMAKING with the field `bekendmaking_datum`, marked as the date of the act (`act_date: true`). A decision and its announcement are two acts, and a cell records them as two records. `Cell::decide` records the decision; `Cell::announce` records the announcement, of kind BEKENDMAKING, with the same `basis` and with `refers_to` the decision. The stages from the one that performs the announcement on are the announcement's, so the hooks on BEKENDMAKING (3:45, 3:47, 6:23, 7:12, 10:10) fire on it and their outputs are on its record. Its day is the day the cell records it; whoever records it may give an earlier day, never a later one. The chronolexografie PoC and RegelHet announce a decision on the day they record it. In a run without a cell, the caller gives the date, as for any input a stage requires. A decision whose procedure follows a template that names no acts keeps its announcement inside the decision.
 
-Without a filling the term is `null`, and a null is not a date. Stage `BEKENDMAKING` then still asks for `bekendmaking_datum`, and a cell does not take the decision.
+Neither the engine nor the cell decides what an unannounced decision is worth. Awb 3:40 says a decision takes effect only once it is announced, and that rule is in the reductions that count decisions: a step on the decision keeps what it decided, and a step on its announcement makes that count (`reductie_geldige_gehandicaptenparkeerkaart` in the chronolexografie PoC). An objection lodged before the period starts is likewise recorded and not refused: Awb 6:10 makes it admissible if the decision existed by then, and that belongs in the regelwerk.
 
-3:41 has no open term for the channel. Its first paragraph fixes the manner (sending or handing over) and names no channel. A policy that chooses one gives it as its own output. Electronic sending is allowed only within Awb 2:8.
+3:41 says nothing about the channel. Its first paragraph fixes the manner (sending or handing over) and names no channel. A policy that chooses one gives it as its own output. Electronic sending is allowed only within Awb 2:8.
 
 ### What the announcement states
 
-Every output of a hook at stage `BEKENDMAKING` is something the announcement of a *beschikking* states. Awb 3:45 gives the remedy that is open (`rechtsmiddel`), by whom (`rechtsmiddel_door`), with which body (`rechtsmiddel_bij`), and the last day of the period (`termijn_einddatum`), which it takes from 6:8 with `source`. The hook reads the decision it fires on and asks Awb 7:1 whether objection comes first. If it does not, the remedy, by whom and with which body are `null`. Whether appeal is open follows from 8:1 with the exceptions in 8:4 and 8:5, which are not modeled.
+Every output of a hook on the act BEKENDMAKING is something the announcement of a decision states. Awb 3:45 gives the remedy that is open (`rechtsmiddel`), by whom (`rechtsmiddel_door`), with which body (`rechtsmiddel_bij`), and the last day of the period (`termijn_einddatum`), which it takes from 6:8 with `source`. The hook reads the decision it fires on and asks Awb 7:1 whether objection comes first. If it does not, the remedy, by whom and with which body are `null`. Whether appeal is open follows from 8:1 with the exceptions in 8:3, 8:4 and 8:5, which are not modeled. Against a besluit van algemene strekking that holds a generally binding rule or a policy rule, 8:3 opens no appeal, and the hook still states objection.
 
 3:47 gives the article the decision was taken on (`wettelijk_voorschrift`). 10:10 gives on whose behalf a decision under mandate is taken (`namens_bestuursorgaan`), an open term a mandate decision fills.
 
@@ -90,9 +126,9 @@ An objection is a second submission. Awb 7:11 establishes it and also decides on
 # Awb 7:11
 produces:
   - type: BEZWAAR
-    requests: algemene_wet_bestuursrecht#7:11
     parameters: [bestreden_besluit]
   - type: BESCHIKKING
+    template: bezwaar
     outputs: [bezwaar_ontvankelijk, heroverweging_geeft_aanleiding,
               bestreden_besluit_herroepen, nieuw_besluit]
 input:
@@ -103,7 +139,7 @@ input:
       article: $bestreden_besluit
 ```
 
-This call runs on the day of the decision on the objection. It uses the fields and findings of the contested decision, plus any new findings of the authority. [Cross-Law References](/concepts/cross-law-references#calling-the-decision-of-an-article) describes the decision value.
+The decision on the objection names the template `bezwaar` with `template`. The objection is in the same procedure, the one of 7:11, and fills its stage BEZWAAR. This call runs on the day of the decision on the objection. It uses the fields and findings of the contested decision, plus any new findings of the authority. [Cross-Law References](/concepts/cross-law-references#calling-the-decision-of-an-article) describes the decision value.
 
 The authority judges two questions of admissibility case by case, as open terms of 7:11 with `decided_per_case_by`. Is the objector an interested party (Awb 7:1 lid 1 with 8:1 and 1:2)? And for an objection that came in late, can the objector reasonably not be held at fault (Awb 6:11)? 7:11 tests the period first, then the contested decision, then the interested party, and the engine stops at the first test that fails. The cell still refuses a decision without a required finding of the deciding article, also one the engine would not reach. So the authority gives both findings on every objection, and the one under 6:11 only counts when the objection is late.
 
@@ -114,11 +150,13 @@ The authority judges two questions of admissibility case by case, as open terms 
 | Against a decision on objection (Awb 7:1 lid 1 onder a) | Not admissible. The engine sees this because the contested decision's `taken_on` is 7:11 |
 | The authority finds the objector no interested party (Awb 7:1 lid 1 with 8:1) | Not admissible; no reconsideration |
 | Admissible, and the outputs are the same | Unfounded; the decision stands |
-| Admissible, and an output differs | The decision is revoked; `nieuw_besluit` holds the new decision, which is part of the decision on the objection and has no record of its own |
+| Admissible, and an output differs | The decision is revoked; `nieuw_besluit` holds the new decision, which the cell also records as a decision of its own |
 
 Only `outputs` count. A `derived` end date that shifts because the day is later does not make the objection founded.
 
 In the Awb in `corpus/regulation`, 7:11 declares the effect `revokes: bestreden_besluit` when `bestreden_besluit_herroepen` is true. A reduction that plays the chronicle then no longer counts the contested decision ([Which records count](/concepts/chronolexography#which-records-count)).
+
+The new decision is a decision of its own. The cell records it with the kind its article takes and the variant its outputs give, with `basis` the article whose power it rests on (BABW 49 for a disabled parking card) and with `refers_to` the decision on the objection. Its act fires the hooks on that kind like any decision, so a policy that orders and issues a granted card does so for a card granted on objection too. It is made known with the decision on the objection (Awb 7:12): when the cell records that announcement, it records one for the new decision on the same day.
 
 ## Appeal
 
@@ -130,7 +168,6 @@ The judgment has the kind `UITSPRAAK`. A court is not an administrative body (Aw
 # Awb 8:70
 produces:
   - type: BEROEP
-    requests: algemene_wet_bestuursrecht#8:70
     parameters: [bestreden_besluit]
   - type: UITSPRAAK
     outputs: [beroep_ontvankelijk, beroep_gegrond, uitspraak_strekt_tot,
@@ -171,10 +208,8 @@ A question is listed only when a choice is still to be made, when it needs inves
 
 | Question | Why open |
 |---|---|
-| Stages are an Awb detail built into the format. The schema calls `procedure` Awb-defined, and the `stage` of a hook defaults to `BESLUIT`. The engine uses `BESLUIT` and the submission kinds (`AANVRAAG`, `BEZWAAR`, `BEROEP`) as stages. The cell runs two pairs of stages by name: `BESLUIT` and `BEKENDMAKING`, or `UITSPRAAK` and `TOEZENDING` ([RFC-053](/rfcs/rfc-053)). Should stages stay, as a free field whose values come from the law that defines the procedure? A run without a stage, such as a scenario, counts as `BESLUIT`. A procedure without that stage, such as `beroep` (UITSPRAAK, TOEZENDING), then fires no stage hooks. No such hooks exist yet. | Choice; breaking schema change |
-| `decision_type` is fixed per article, while one article can both grant and refuse. The value says nothing about the outcome, and no hook in the corpus filters on it. [RFC-022](/rfcs/rfc-022) proposes an open vocabulary. Should the field go, be derived from the outcome, or stay as a free field? | Choice; breaking schema change |
 | Awb 8:72 lid 4 says the court "kan" (may) order a new decision. The model always orders one when the court annuls, does not keep the legal effects and does not decide the case itself. It does not model the court's instructions. Should the order be a finding of the court instead? | Choice |
-| The court can decide the case itself and grant a parking card. The municipality's reduction then counts that card as an earlier card. But the reduction is silent on whether the card is still valid, so the college judges that. The row of the decision the court set in place holds `kaart_geldig_tot` as null, because only the college derives that date when it decides. Should the court's decision value carry the derived data too? | Choice |
+| The court can decide the case itself and grant a parking card. The municipality's reduction then counts that card as an earlier card. But the reduction is silent on whether the card is still valid, so the college judges that. The row of the decision the court set in place holds no end of validity, because that runs from the issue of the card, and only the municipality records an issue. Should the court's decision value carry the derived data too? | Choice |
 | An appeal against the judgment (*hoger beroep*, Awb 8:104 and 8:105) is recorded as text only. How the judgment of a higher court would reach the cells of the lower court and the administrative body is not designed yet. | Investigation |
 | Which article 7:11 calls is known only at run time. So the dependency graph, the editor and the type checker do not see that link. | Large refactor |
 | Of the motivation requirements in Awb 3:46 to 3:50, 3:46 is modeled as a flag that the decision needs a motivation, and 3:47 as a hook that gives the statutory basis when the decision is made known ([What the announcement states](#what-the-announcement-states)). That the motivation itself is stated is a duty without an output. These are not modeled: 3:48 (when the motivation may be omitted), 3:49 and 3:50 (referring to an advice and departing from one). The engine already knows much of a motivation: the legal basis, who filled each open term, and the trace. Should that go into the decision record? The answer bears on the Awb 4:84 question in [Open Questions in Chronolexography](/concepts/chronolexography/open-questions), because a departure from policy must be motivated. | Choice |

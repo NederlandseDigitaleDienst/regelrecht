@@ -1,0 +1,186 @@
+---
+# Tier C: kinds of act and their variants, declared by the rulework that
+# defines them, and a procedure whose stages say which act each performs
+# (schema v0.10.0, RFC-062), kept under `procedure_templates`. The
+# announcement marks its field that holds the date of the act (`act_date`). A
+# hook fires on the announcement of a decision of one variant. Articles 4
+# and 5 share a procedure through a label (`procedure`): the application in
+# article 4, the decision in article 5, which names its template. Article 6
+# requires a fact that is an act of a declared kind (`requires[].kind`).
+# Article 5 takes its variant from an output (`variant: {output, cases}`),
+# and so does article 7, in the object form of `produces`.
+# The template `voorschot` has two decision stages, each with its own
+# `variant`, and article 8 names it in full (`<$id>#<id>`).
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
+$id: test_conformance_acts
+regulatory_layer: WET
+publication_date: '2026-12-15'
+valid_from: '2026-12-15'
+bwb_id: BWBR0099990
+name: Testwet handelingen
+url: https://example.invalid/acts
+procedure_templates:
+  - id: beschikking
+    default: true
+    applies_to:
+      legal_character: BESCHIKKING
+    stages:
+      - name: AANVRAAG
+        act: AANVRAAG
+      - name: BEHANDELING
+        requires:
+          - name: behandeling_start
+            type: date
+      - name: BESLUIT
+        act: BESCHIKKING
+      - name: BEKENDMAKING
+        act: BEKENDMAKING
+  - id: voorschot
+    applies_to:
+      legal_character: BESCHIKKING
+    stages:
+      - name: VOORSCHOT
+        act: BESCHIKKING
+        variant: VOORSCHOT
+      - name: VASTSTELLING
+        act: BESCHIKKING
+        variant: VASTSTELLING
+articles:
+  - number: '1'
+    url: https://example.invalid/acts/1
+    text: >-
+      In deze wet wordt verstaan onder beschikking een besluit dat niet van
+      algemene strekking is, onder aanvraag een verzoek om een besluit te nemen,
+      en onder toekenning een beschikking die een aanvraag inwilligt.
+    machine_readable:
+      act_kinds:
+        - kind: BESCHIKKING
+        - kind: AANVRAAG
+      act_variants:
+        - kind: BESCHIKKING
+          variant: TOEKENNING
+        - kind: BESCHIKKING
+          variant: AFWIJZING
+  - number: '2'
+    url: https://example.invalid/acts/2
+    text: Een besluit wordt bekendgemaakt door toezending aan de aanvrager.
+    machine_readable:
+      act_kinds:
+        - kind: BEKENDMAKING
+          fields:
+            - name: bekendmaking_datum
+              type: date
+              act_date: true
+  - number: '3'
+    url: https://example.invalid/acts/3
+    text: De bekendmaking van een toekenning vermeldt de termijn voor bezwaar.
+    machine_readable:
+      hooks:
+        - hook_point: post_actions
+          applies_to:
+            act: BEKENDMAKING
+            variant: TOEKENNING
+      execution:
+        output:
+          - name: termijn_vermeld
+            type: boolean
+        actions:
+          - output: termijn_vermeld
+            value: true
+  - number: '4'
+    url: https://example.invalid/acts/4
+    text: Een vergunning wordt aangevraagd bij het college.
+    machine_readable:
+      execution:
+        produces:
+          - type: AANVRAAG
+            procedure: vergunning
+            parameters:
+              - adres
+        parameters:
+          - name: adres
+            type: string
+        output:
+          - name: aanvraag_ontvangen
+            type: boolean
+        actions:
+          - output: aanvraag_ontvangen
+            value: true
+  - number: '5'
+    url: https://example.invalid/acts/5
+    text: Het college beslist op de aanvraag om een vergunning.
+    machine_readable:
+      execution:
+        produces:
+          - type: BESCHIKKING
+            procedure: vergunning
+            template: beschikking
+            variant:
+              output: vergunning_verleend
+              cases:
+                'true': TOEKENNING
+                'false': AFWIJZING
+            outputs:
+              - vergunning_verleend
+        output:
+          - name: vergunning_verleend
+            type: boolean
+        actions:
+          - output: vergunning_verleend
+            value: true
+  - number: '6'
+    url: https://example.invalid/acts/6
+    text: Het college reikt de vergunning uit.
+    machine_readable:
+      act_kinds:
+        - kind: UITREIKING
+          fields:
+            - name: dag_van_uitreiking
+              type: date
+              act_date: true
+      requires:
+        - fact: vergunning_uitgereikt
+          kind: UITREIKING
+          parameters:
+            - dag_van_uitreiking
+      execution:
+        parameters:
+          - name: dag_van_uitreiking
+            type: date
+  - number: '7'
+    url: https://example.invalid/acts/7
+    text: Het college stelt de soort van de ontheffing vast.
+    machine_readable:
+      execution:
+        produces:
+          legal_character: BESCHIKKING
+          variant:
+            output: verleend
+            cases:
+              'true': TOEKENNING
+              'false': AFWIJZING
+        output:
+          - name: verleend
+            type: boolean
+        actions:
+          - output: verleend
+            value: true
+  - number: '8'
+    url: https://example.invalid/acts/8
+    text: Het college verleent een voorschot en stelt de subsidie later vast.
+    machine_readable:
+      execution:
+        produces:
+          - type: BESCHIKKING
+            procedure: subsidie
+            template: test_conformance_acts#voorschot
+            variant: VOORSCHOT
+          - type: BESCHIKKING
+            procedure: subsidie
+            variant: VASTSTELLING
+        output:
+          - name: voorschot_verleend
+            type: boolean
+        actions:
+          - output: voorschot_verleend
+            value: true

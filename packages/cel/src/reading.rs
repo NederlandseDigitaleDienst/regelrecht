@@ -59,7 +59,6 @@ use regelrecht_engine::{
 use serde::Serialize;
 use serde_json::Map;
 
-use crate::chronicle::EXECUTOGRAM;
 use crate::chronicle::Gram;
 use crate::error::{Result, refused, setup};
 use crate::shape::{self, article_on};
@@ -163,7 +162,7 @@ pub fn executogram_rows(
     let (basis, name) = crate::shape::split_fact(fact)?;
     let grams: Vec<Gram> = grams
         .iter()
-        .filter(|g| g.kind == EXECUTOGRAM && g.basis == basis && g.fact.as_deref() == Some(name))
+        .filter(|g| g.is_fact() && g.basis == basis && g.fact.as_deref() == Some(name))
         .map(|g| {
             let mut row = g.clone();
             row.fields.insert(
@@ -346,13 +345,11 @@ pub fn decision_kind(
     reference: &str,
     day: NaiveDate,
 ) -> Result<String> {
-    reference
-        .split_once('#')
-        .and_then(|(law_id, article)| article_on(service, law_id, article, day))
-        .and_then(|article| article.get_decision())
-        .and_then(|decision| decision.legal_character())
-        .map(str::to_string)
-        .ok_or_else(|| setup(format!("{reference} takes no decision in force on {day}")))
+    let kind = match reference.split_once('#') {
+        Some((law_id, article)) => crate::shape::decision_kind_on(service, law_id, article, day)?,
+        None => None,
+    };
+    kind.ok_or_else(|| setup(format!("{reference} takes no decision in force on {day}")))
 }
 
 /// One answer the cell gave the engine ([`Reader`]).
@@ -738,6 +735,7 @@ fn last_sequence(grams: &[Gram]) -> Option<u64> {
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod tests {
     use super::*;
+    use crate::chronicle::EXECUTOGRAM;
     use regelrecht_engine::{PathNode, PathNodeType};
     use serde_json::json;
 
@@ -763,6 +761,7 @@ mod tests {
             fields: [("eerste_verlofdag".to_string(), json!("2027-02-01"))].into(),
             missing: Vec::new(),
             outputs: [("verlof_verleend".to_string(), json!(true))].into(),
+            supplied_dates: Vec::new(),
         }
     }
 

@@ -18,12 +18,8 @@ corpus:
   - regulation/nl/wet/algemene_wet_bestuursrecht
   - regulation/nl/wet/leerplichtwet_1969
   - regulation/nl/ministeriele_regeling/regeling_vaststelling_schoolvakanties_20252030
-# De uitvoer die zegt of het besluit het gevraagde toewijst. De wet merkt die
-# niet aan: decision_type TOEKENNING zegt wat voor besluit het is, niet welke
-# van zijn uitvoer de toewijzing is.
-uitkomst: verlof_verleend
 # Welke uitvoer van de beslissing op bezwaar zegt of het bezwaar ontvankelijk
-# en gegrond was (Awb 7:11): de wet merkt ze niet aan, net als `uitkomst`.
+# en gegrond was (Awb 7:11): de wet merkt ze niet aan.
 oordelen:
   algemene_wet_bestuursrecht#7:11:
     ontvankelijk: bezwaar_ontvankelijk

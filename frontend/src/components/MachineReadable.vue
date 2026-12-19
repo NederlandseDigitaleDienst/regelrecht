@@ -14,6 +14,7 @@ import { findingsAt, findingsTextBySeverity, worstSeverity, type EngineDiagnosti
 import type { LinkedFragment } from '../regelrijm/regelrijmLinks';
 import type { Path } from '@regelrecht/frontend-shared/regelrijm/index';
 import { useFeatureFlagsStore } from '../stores/featureFlags';
+import { schemaVersionAtLeast } from '../utils/operationTree';
 
 // Law-format shapes (schema/latest/schema.json), only the fields read here.
 
@@ -223,14 +224,32 @@ const hasDecision = computed(() => {
   return !Array.isArray(raw) || decisionOf(raw) != null;
 });
 
-// Enum values copied from the law schema. Keep in sync with
-// schema/latest/schema.json → execution.produces.legal_character.enum
-// and .decision_type.enum. If the schema adds a value here, add it here
-// too or the dropdown silently can't set it.
-//
-// That is not hypothetical: RECHTSPOSITIE was added to legal_character in
-// schema v0.5.9 (RFC-038) and this list was not updated, so the editor could
-// not set it on a law for the whole of that release. Current as of v0.9.0.
+// The field that holds the decision's variant: `variant` from schema v0.10.0
+// (RFC-062), `decision_type` in a law on an earlier version, whose schema
+// does not know `variant`. A law without a recognised `$schema` counts as
+// older, so the editor never writes a field its schema refuses.
+const variantKey = computed(() => {
+  const schema = props.law?.$schema;
+  return schemaVersionAtLeast(typeof schema === 'string' ? schema : null, [0, 10, 0])
+    ? 'variant'
+    : 'decision_type';
+});
+// Read-only, shown under either name, also where no law says which version
+// it is (the library view). Editable, shown from the field an edit writes,
+// so a change never lands beside a value that stays on screen.
+const variant = computed(() => {
+  const item = produces.value as Record<string, unknown> | null;
+  const value = props.editable ? item?.[variantKey.value] : (item?.variant ?? item?.decision_type);
+  return typeof value === 'string' ? value : '';
+});
+
+// Values offered in the dropdowns. Up to schema v0.9.0 these were the enums
+// of execution.produces.legal_character and .decision_type, and a value the
+// schema added had to be added here too or the dropdown silently could not
+// set it: RECHTSPOSITIE was added in schema v0.5.9 (RFC-038) and this list
+// was not updated for that whole release. From v0.10.0 both are free strings
+// (a kind declared under `act_kinds`, and its `variant`); the lists are the
+// common values, and the dropdown keeps any other value a law holds.
 const LEGAL_CHARACTERS = [
   'BESCHIKKING', 'TOETS', 'WAARDEBEPALING', 'BESLUIT_VAN_ALGEMENE_STREKKING', 'INFORMATIEF',
   'RECHTSPOSITIE', 'UITSPRAAK',
@@ -472,7 +491,7 @@ function addOutput() {
         </nldd-cell>
         <nldd-text-cell v-else horizontal-alignment="right" :text="humanize(produces.legal_character)"></nldd-text-cell>
       </nldd-list-item>
-      <nldd-list-item v-if="hasDecision && (produces.decision_type || editable)" size="md">
+      <nldd-list-item v-if="hasDecision && (variant || editable)" size="md">
         <nldd-text-cell text="Besluit-type" min-width="120px"></nldd-text-cell>
         <nldd-spacer-cell size="8"></nldd-spacer-cell>
         <nldd-cell v-if="editable" width="full" min-width="120px" max-width="280px">
@@ -480,21 +499,21 @@ function addOutput() {
             <select
               :key="`dt-${article?.number}`"
               aria-label="Besluit-type"
-              :value="produces.decision_type || ''"
-              @change="onProducesChange('decision_type', $event)"
+              :value="variant"
+              @change="onProducesChange(variantKey, $event)"
             >
               <option value="">(geen)</option>
               <!-- Same as legal_character: keep an out-of-enum value
                    visible/selected so it isn't silently cleared. -->
               <option
-                v-if="produces.decision_type && !DECISION_TYPES.includes(produces.decision_type)"
-                :value="produces.decision_type"
-              >{{ humanize(produces.decision_type) }}</option>
+                v-if="variant && !DECISION_TYPES.includes(variant)"
+                :value="variant"
+              >{{ humanize(variant) }}</option>
               <option v-for="v in DECISION_TYPES" :key="v" :value="v">{{ humanize(v) }}</option>
             </select>
           </nldd-dropdown>
         </nldd-cell>
-        <nldd-text-cell v-else horizontal-alignment="right" :text="humanize(produces.decision_type)"></nldd-text-cell>
+        <nldd-text-cell v-else horizontal-alignment="right" :text="humanize(variant)"></nldd-text-cell>
       </nldd-list-item>
     </nldd-list>
 

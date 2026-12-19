@@ -206,10 +206,18 @@ fn the_engine_names_the_articles_that_take_part_in_a_submission() {
         ]
     );
     assert_eq!(s.submission("wet_verlof", "3", "2026-06-01").unwrap(), None);
-    let hooks =
-        s.resolver()
-            .find_submission_hooks(HookPoint::PostActions, "AANVRAAG", "wet_verlof", "2");
-    assert!(hooks.is_empty(), "established_by leaves out article 2");
+    let other = s
+        .submission("wet_verlof", "2", "2026-06-01")
+        .unwrap()
+        .unwrap();
+    assert!(
+        other
+            .articles
+            .iter()
+            .all(|a| a.hook_point != Some(HookPoint::PostActions)),
+        "established_by leaves out article 2: {:?}",
+        other.articles
+    );
 }
 
 #[test]
@@ -350,11 +358,15 @@ fn hooks_of_other_articles_or_other_laws_on_an_application_all_fire() {
     service.load_law(&general).unwrap();
     service.load_law(&other).unwrap();
 
-    let mut hooks: Vec<(&str, &str)> = service
-        .resolver()
-        .find_submission_hooks(HookPoint::PreActions, "AANVRAAG", "wet_verlof", "1")
-        .into_iter()
-        .map(|h| (h.law_id(), h.article_number()))
+    let submission = service
+        .submission("wet_verlof", "1", "2026-06-01")
+        .unwrap()
+        .unwrap();
+    let mut hooks: Vec<(&str, &str)> = submission
+        .articles
+        .iter()
+        .filter(|a| a.hook_point == Some(HookPoint::PreActions))
+        .map(|a| (a.law_id.as_str(), a.article_number.as_str()))
         .collect();
     hooks.sort_unstable();
     assert_eq!(

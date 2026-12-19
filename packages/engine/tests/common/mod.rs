@@ -30,3 +30,12 @@ pub fn paths_from_env(var: &str) -> Option<Vec<PathBuf>> {
     }
     Some(std::env::split_paths(&value).collect())
 }
+
+/// The small fictional regelwerk that holds the templates of the procedures
+/// the tests run (`fixtures/templates/wet_procedures_fictief.yaml`). What an
+/// item an article produces is to its procedure follows from the templates
+/// that are loaded, and from no list of kinds (RFC-062): a test whose
+/// regelwerk produces an application beside a decision loads this beside it.
+#[allow(dead_code)] // not every test that includes `common` runs a procedure
+pub const PROCEDURE_TEMPLATES: &str =
+    include_str!("../fixtures/templates/wet_procedures_fictief.yaml");

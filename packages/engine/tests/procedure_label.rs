@@ -1,0 +1,526 @@
+//! The items of a procedure share a label (schema v0.10.0, RFC-062).
+//!
+//! `procedure: <label>` on a `produces` item puts it in a procedure, keyed as
+//! `<law $id>#<label>`; a qualified label, `other_law#label`, joins one in
+//! another law. Without a label an item belongs to the procedure of its
+//! article. `template` chooses the stages, and what each item is to the
+//! procedure follows from the template: the outcome, an item that fills a
+//! stage, or an item on its own.
+//!
+//! The regelwerken here are fictional and written for the engine.
+
+// Allowed crate-wide: test helpers outside a `#[test]` fn may unwrap, expect and
+// panic too, because that is how a failing fixture reports itself.
+// `allow-*-in-tests` in clippy.toml only reaches `#[test]` fns.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use regelrecht_engine::{LawExecutionService, Value};
+use std::collections::BTreeMap;
+
+const DAY: &str = "2026-06-01";
+
+const V0_10_0: &str = "$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json";
+
+/// The templates, as a general law declares them: an application, a
+/// decision and its announcement, and a second template for a decision
+/// nobody applied for. An article declares the kinds of act, the
+/// application and the announcement with the date of the act. `hooks` are
+/// articles beside it.
+fn templates(hooks: &str) -> String {
+    format!(
+        r#"{V0_10_0}
+$id: wet_procedures
+regulatory_layer: WET
+publication_date: '2026-01-01'
+valid_from: '2026-01-01'
+procedure_templates:
+  - id: beschikking
+    default: true
+    applies_to: {{legal_character: BESCHIKKING}}
+    stages:
+      - {{name: AANVRAAG, act: AANVRAAG}}
+      - {{name: BESLUIT, act: BESCHIKKING}}
+      - {{name: BEKENDMAKING, act: BEKENDMAKING}}
+  - id: ambtshalve
+    applies_to: {{legal_character: BESCHIKKING}}
+    stages:
+      - {{name: BESLUIT, act: BESCHIKKING}}
+articles:
+  - number: soorten
+    text: De soorten handeling.
+    machine_readable:
+      act_kinds:
+        - kind: BESCHIKKING
+        - kind: AANVRAAG
+          fields:
+            - {{name: datum_ontvangst, type: date, act_date: true}}
+        - kind: BEKENDMAKING
+          fields:
+            - {{name: bekendmaking_datum, type: date, act_date: true}}
+{hooks}"#
+    )
+}
+
+/// One article of `wet_vergunning` producing `items`, with one output.
+fn article(number: &str, items: &str, output: &str) -> String {
+    format!(
+        r#"  - number: '{number}'
+    text: Een artikel over een vergunning.
+    machine_readable:
+      execution:
+        produces:
+{items}
+        output:
+          - {{name: {output}, type: boolean}}
+        actions:
+          - {{output: {output}, value: true}}
+"#
+    )
+}
+
+/// `wet_vergunning` with `articles`.
+fn law(id: &str, articles: &[String]) -> String {
+    format!(
+        "{V0_10_0}\n$id: {id}\nregulatory_layer: WET\npublication_date: '2026-01-01'\n\
+         valid_from: '2026-01-01'\narticles:\n{}",
+        articles.concat()
+    )
+}
+
+fn service(laws: &[&str]) -> LawExecutionService {
+    let mut service = LawExecutionService::new();
+    for law in laws {
+        service.load_law(law).unwrap();
+    }
+    service
+}
+
+/// Article 4 establishes the application, article 6 takes the decision;
+/// the label puts them in one procedure.
+fn application_and_decision_apart() -> String {
+    law(
+        "wet_vergunning",
+        &[
+            article(
+                "4",
+                "          - {type: AANVRAAG, procedure: vergunning, outputs: [aangevraagd]}",
+                "aangevraagd",
+            ),
+            article(
+                "6",
+                "          - {type: BESCHIKKING, procedure: vergunning, variant: TOEKENNING}",
+                "verleend",
+            ),
+        ],
+    )
+}
+
+/// An application in one article and the decision on it in another share a
+/// label: the application requests that decision, and the decision finds
+/// the application.
+#[test]
+fn a_label_joins_an_application_and_a_decision_in_two_articles() {
+    let service = service(&[&templates(""), &application_and_decision_apart()]);
+    assert_eq!(
+        service
+            .requested_decision("wet_vergunning", "4", DAY)
+            .unwrap()
+            .as_deref(),
+        Some("wet_vergunning#6")
+    );
+    assert_eq!(
+        service
+            .applications_for("wet_vergunning", "6", DAY)
+            .unwrap(),
+        ["wet_vergunning#4"]
+    );
+    let submission = service.submission("wet_vergunning", "4", DAY).unwrap();
+    assert_eq!(submission.map(|s| s.kind).as_deref(), Some("AANVRAAG"));
+}
+
+/// Two beschikkingen in one law each have their own label, so each
+/// application requests its own decision and not the other.
+#[test]
+fn two_labels_keep_two_procedures_of_one_law_apart() {
+    // An application lists the output it yields; a decision yields the rest.
+    let articles: Vec<String> = [
+        ("1", "AANVRAAG", "standplaats", "standplaats_gevraagd"),
+        ("2", "BESCHIKKING", "standplaats", "standplaats_verleend"),
+        ("3", "AANVRAAG", "terras", "terras_gevraagd"),
+        ("4", "BESCHIKKING", "terras", "terras_verleend"),
+    ]
+    .into_iter()
+    .map(|(number, ty, label, output)| {
+        let outputs = if ty == "AANVRAAG" {
+            format!(", outputs: [{output}]")
+        } else {
+            String::new()
+        };
+        let items = format!("          - {{type: {ty}, procedure: {label}{outputs}}}");
+        article(number, &items, output)
+    })
+    .collect();
+    let vergunning = law("wet_vergunning", &articles);
+    let service = service(&[&templates(""), &vergunning]);
+    let requested = |article: &str| {
+        service
+            .requested_decision("wet_vergunning", article, DAY)
+            .unwrap()
+    };
+    assert_eq!(requested("1").as_deref(), Some("wet_vergunning#2"));
+    assert_eq!(requested("3").as_deref(), Some("wet_vergunning#4"));
+    let applications = |article: &str| {
+        service
+            .applications_for("wet_vergunning", article, DAY)
+            .unwrap()
+    };
+    assert_eq!(applications("2"), ["wet_vergunning#1"]);
+    assert_eq!(applications("4"), ["wet_vergunning#3"]);
+}
+
+/// A hook narrowed to an application for a beschikking, as Awb 4:2 is,
+/// fires on an application whose label leads to a beschikking, also when
+/// that beschikking is taken in another article.
+#[test]
+fn a_narrowing_on_an_application_follows_its_label() {
+    let hook = r#"  - number: '1'
+    text: Een aanvraag om een beschikking is ondertekend.
+    machine_readable:
+      hooks:
+        - hook_point: post_actions
+          applies_to: {act: AANVRAAG, legal_character: BESCHIKKING}
+      execution:
+        output:
+          - {name: ondertekend, type: boolean}
+        actions:
+          - {output: ondertekend, value: true}
+"#;
+    let service = service(&[&templates(hook), &application_and_decision_apart()]);
+    let result = service
+        .execute_act(
+            "wet_vergunning",
+            "4",
+            "AANVRAAG",
+            None,
+            BTreeMap::from([("datum_ontvangst".to_string(), Value::String(DAY.into()))]),
+            DAY,
+        )
+        .unwrap();
+    assert_eq!(
+        result.outputs.get("ondertekend"),
+        Some(&Value::Bool(true)),
+        "{:?}",
+        result.outputs
+    );
+}
+
+/// An article that holds only an application runs through the procedure of
+/// its label: its AANVRAAG stage, with the date of the application.
+#[test]
+fn an_article_with_only_an_application_runs_its_stage_of_the_procedure() {
+    let service = service(&[&templates(""), &application_and_decision_apart()]);
+    let stage = service
+        .procedure_stage("wet_vergunning", "4", "AANVRAAG", DAY)
+        .unwrap();
+    assert_eq!(stage.procedure_id, "beschikking");
+    assert_eq!(stage.act_date, ["datum_ontvangst"]);
+    assert!(
+        stage.requires.iter().any(|r| r.name == "datum_ontvangst"),
+        "{:?}",
+        stage.requires
+    );
+}
+
+/// A qualified label joins a procedure in another law: the application in
+/// `wet_aanvraag` requests the decision `wet_vergunning` takes.
+#[test]
+fn a_qualified_label_joins_a_procedure_of_another_law() {
+    let asking = law(
+        "wet_aanvraag",
+        &[article(
+            "1",
+            "          - {type: AANVRAAG, procedure: 'wet_vergunning#vergunning', outputs: [gevraagd]}",
+            "gevraagd",
+        )],
+    );
+    let service = service(&[&templates(""), &application_and_decision_apart(), &asking]);
+    assert_eq!(
+        service
+            .requested_decision("wet_aanvraag", "1", DAY)
+            .unwrap()
+            .as_deref(),
+        Some("wet_vergunning#6")
+    );
+    // The deciding law first, then the others.
+    assert_eq!(
+        service
+            .applications_for("wet_vergunning", "6", DAY)
+            .unwrap(),
+        ["wet_vergunning#4", "wet_aanvraag#1"]
+    );
+}
+
+/// Two items of one procedure that name different templates are an error
+/// when the procedure runs, with a message that names both.
+#[test]
+fn two_templates_in_one_procedure_are_an_error() {
+    let conflicting = law(
+        "wet_vergunning",
+        &[
+            article(
+                "4",
+                "          - {type: AANVRAAG, procedure: vergunning, template: beschikking, outputs: [aangevraagd]}",
+                "aangevraagd",
+            ),
+            article(
+                "6",
+                "          - {type: BESCHIKKING, procedure: vergunning, template: ambtshalve}",
+                "verleend",
+            ),
+        ],
+    );
+    // Loading does not depend on the templates: the regelwerk loads.
+    let service = service(&[&templates(""), &conflicting]);
+    let error = service
+        .requested_decision("wet_vergunning", "4", DAY)
+        .unwrap_err()
+        .to_string();
+    assert!(
+        error.contains("beschikking") && error.contains("ambtshalve"),
+        "{error}"
+    );
+}
+
+/// Whether a regelwerk loads, and what its items are, does not depend on
+/// the order the regelwerken load in: the roles follow from the templates
+/// that are loaded when the article runs.
+#[test]
+fn the_order_of_loading_does_not_matter() {
+    let templates = templates("");
+    let law = application_and_decision_apart();
+    for order in [[&templates, &law], [&law, &templates]] {
+        let service = service(&[order[0].as_str(), order[1].as_str()]);
+        assert_eq!(
+            service
+                .requested_decision("wet_vergunning", "4", DAY)
+                .unwrap()
+                .as_deref(),
+            Some("wet_vergunning#6")
+        );
+    }
+}
+
+/// A label that no loaded regelwerk gives an outcome cannot be resolved:
+/// running the article is an error that names the label.
+#[test]
+fn a_label_without_an_outcome_is_an_error() {
+    let alone = law(
+        "wet_vergunning",
+        &[article(
+            "4",
+            "          - {type: AANVRAAG, procedure: vergunning, outputs: [aangevraagd]}",
+            "aangevraagd",
+        )],
+    );
+    let service = service(&[&templates(""), &alone]);
+    let error = service
+        .requested_decision("wet_vergunning", "4", DAY)
+        .unwrap_err()
+        .to_string();
+    assert!(
+        error.contains("the procedure 'vergunning' of wet_vergunning"),
+        "{error}"
+    );
+}
+
+/// An item without a label stays in the procedure of its article, also
+/// beside an item of the same article that carries a label.
+#[test]
+fn an_item_without_a_label_stays_in_its_article() {
+    let beside = law(
+        "wet_vergunning",
+        &[
+            article(
+                "4",
+                "          - {type: AANVRAAG, procedure: vergunning, outputs: [aangevraagd]}\n          - {type: BESCHIKKING, variant: AFWIJZING}",
+                "aangevraagd",
+            ),
+            article(
+                "6",
+                "          - {type: BESCHIKKING, procedure: vergunning, variant: TOEKENNING}",
+                "verleend",
+            ),
+        ],
+    );
+    let service = service(&[&templates(""), &beside]);
+    // The application belongs to the label, the decision beside it to
+    // article 4 alone: each procedure has its own outcome.
+    assert_eq!(
+        service
+            .requested_decision("wet_vergunning", "4", DAY)
+            .unwrap()
+            .as_deref(),
+        Some("wet_vergunning#6")
+    );
+    assert!(
+        service
+            .applications_for("wet_vergunning", "4", DAY)
+            .unwrap()
+            .is_empty()
+    );
+}
+
+/// A regelwerk below schema v0.10.0 that names an article with `requests`
+/// joins the procedure of that article, and where the decision there
+/// carries a label, the procedure of the label: found from either side.
+#[test]
+fn an_old_request_joins_the_label_of_the_article_it_names() {
+    let old = r#"
+$id: wet_oud
+regulatory_layer: WET
+publication_date: '2026-01-01'
+valid_from: '2026-01-01'
+articles:
+  - number: '1'
+    text: Een aanvraag bij een andere wet.
+    machine_readable:
+      execution:
+        produces:
+          - {type: AANVRAAG, requests: 'wet_vergunning#6', outputs: [gevraagd]}
+        output:
+          - {name: gevraagd, type: boolean}
+        actions:
+          - {output: gevraagd, value: true}
+"#;
+    let service = service(&[&templates(""), &application_and_decision_apart(), old]);
+    assert_eq!(
+        service
+            .requested_decision("wet_oud", "1", DAY)
+            .unwrap()
+            .as_deref(),
+        Some("wet_vergunning#6")
+    );
+    assert_eq!(
+        service
+            .applications_for("wet_vergunning", "6", DAY)
+            .unwrap(),
+        ["wet_vergunning#4", "wet_oud#1"]
+    );
+}
+
+/// On schema v0.10.0 an item that no loaded template gives a role stands on
+/// its own and is no decision (RFC-062): an article with two such items
+/// runs, takes no decision, and no hook on a decision fires.
+#[test]
+fn items_on_their_own_take_no_decision() {
+    let two = law(
+        "wet_vergunning",
+        &[article(
+            "1",
+            "          - {type: BESCHIKKING}\n          - {type: TOETS}",
+            "verleend",
+        )],
+    );
+    let service = service(&[&two]);
+    let result = service
+        .evaluate_law_output("wet_vergunning", "verleend", BTreeMap::new(), DAY)
+        .unwrap();
+    assert_eq!(result.outputs["verleend"], Value::Bool(true));
+    let law = service
+        .resolver()
+        .get_law_for_date("wet_vergunning", None)
+        .unwrap();
+    let roles = service
+        .article_roles(
+            "wet_vergunning",
+            law.find_article_by_number("1").unwrap(),
+            None,
+        )
+        .unwrap();
+    assert_eq!(roles.decision(), None);
+    assert_eq!(roles.alone().len(), 2);
+}
+
+/// An item is one by its type, its variant and its procedure (RFC-062):
+/// one article may take two beschikkingen under two labels, and refuses two
+/// with the same type, variant and label.
+#[test]
+fn an_item_is_one_by_its_type_variant_and_procedure() {
+    let two = law(
+        "wet_vergunning",
+        &[article(
+            "6",
+            "          - {type: BESCHIKKING, procedure: vergunning}\n          - {type: BESCHIKKING, procedure: ontheffing}",
+            "verleend",
+        )],
+    );
+    service(&[&templates(""), &two]);
+
+    let same = law(
+        "wet_vergunning",
+        &[article(
+            "6",
+            "          - {type: BESCHIKKING, procedure: vergunning, variant: TOEKENNING}\n          - {type: BESCHIKKING, procedure: vergunning, variant: TOEKENNING}",
+            "verleend",
+        )],
+    );
+    let mut service = LawExecutionService::new();
+    let e = service.load_law(&same).unwrap_err().to_string();
+    assert!(e.contains("same variant and procedure"), "{e}");
+}
+
+/// A template belongs to the regelwerk that defines it: an item names it
+/// in full, `<$id>#<id>` (RFC-062).
+#[test]
+fn an_item_names_a_template_in_full() {
+    let decision = law(
+        "wet_vergunning",
+        &[article(
+            "6",
+            "          - {type: BESCHIKKING, template: 'wet_procedures#ambtshalve'}",
+            "verleend",
+        )],
+    );
+    let service = service(&[&templates(""), &decision]);
+    let law = service
+        .resolver()
+        .get_law_for_date("wet_vergunning", None)
+        .unwrap();
+    let article = law.find_article_by_number("6").unwrap();
+    let template = service
+        .procedure_of("wet_vergunning", article, None)
+        .unwrap()
+        .unwrap();
+    assert_eq!(template.id, "ambtshalve");
+}
+
+/// A template with two stages that take a decision, each of its own
+/// variant (`stages[].variant`, RFC-062), loads; the engine refuses to run
+/// it, naming the stages.
+#[test]
+fn a_template_with_two_decisions_loads_and_is_not_executed() {
+    let two = templates("").replace(
+        "  - id: ambtshalve\n",
+        "  - id: voorschot\n    applies_to: {legal_character: BESCHIKKING}\n    stages:\n      - {name: VOORSCHOT, act: BESCHIKKING, variant: VOORSCHOT}\n      - {name: VASTSTELLING, act: BESCHIKKING, variant: VASTSTELLING}\n  - id: ambtshalve\n",
+    );
+    let decision = law(
+        "wet_vergunning",
+        &[article(
+            "6",
+            "          - {type: BESCHIKKING, template: voorschot}",
+            "verleend",
+        )],
+    );
+    let service = service(&[&two, &decision]);
+    let law = service
+        .resolver()
+        .get_law_for_date("wet_vergunning", None)
+        .unwrap();
+    let article = law.find_article_by_number("6").unwrap();
+    let e = service
+        .procedure_of("wet_vergunning", article, None)
+        .unwrap_err()
+        .to_string();
+    assert!(e.contains("VOORSCHOT, VASTSTELLING"), "{e}");
+    assert!(e.contains("one decision stage only"), "{e}");
+}

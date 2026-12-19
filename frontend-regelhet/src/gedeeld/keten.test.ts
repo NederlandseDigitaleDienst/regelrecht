@@ -155,6 +155,7 @@ describe('omschrijving of a decision of another cell', () => {
     expect(omschrijving({ ...gram('g', 'UITSPRAAK', 'awb#8:70', 'f'), recording_actor: 'rechtbank' }, casus, 'besluit')).toBe('Uitspraak');
     expect(omschrijving(besluit, casus, 'besluit')).toBe('Besluit (beschikking)');
     expect(omschrijving(bezwaar, casus, 'indiening')).toBe('Bezwaar');
+    expect(omschrijving(gram('k', 'BEKENDMAKING', 'awb#1', 'b'), casus, 'handeling')).toBe('Bekendmaking');
   });
 
   it('hang a receipt under what it refers to when what it received is not in the list', () => {

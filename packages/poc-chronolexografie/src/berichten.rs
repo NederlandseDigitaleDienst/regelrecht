@@ -569,13 +569,20 @@ pub fn bekendmakingen(service: &LawExecutionService, on: NaiveDate) -> Bekendmak
     let mut uit = Vec::new();
     for wet in versies(service, on) {
         for artikel in &wet.articles {
-            let Some(besluit) = artikel.get_decision() else {
+            let id = format!("{}#{}", wet.id, artikel.number);
+            let rollen = match service.article_roles(&wet.id, artikel, Some(on)) {
+                Ok(r) => r,
+                Err(e) => {
+                    onbepaald.push(format!("the decision of {id}: {e}"));
+                    continue;
+                }
+            };
+            let Some(besluit) = rollen.decision() else {
                 continue;
             };
-            if besluit.legal_character().is_none() {
+            if rollen.legal_character(besluit).is_none() {
                 continue;
             }
-            let id = format!("{}#{}", wet.id, artikel.number);
             // A procedure the engine cannot establish on this day refuses
             // the decision there, so it is no silent "not made known" here.
             let haken = match haken(service, &wet.id, artikel, on) {
@@ -588,7 +595,7 @@ pub fn bekendmakingen(service: &LawExecutionService, on: NaiveDate) -> Bekendmak
             if !haken.iter().any(|h| h.stage == BEKENDMAKING) {
                 continue;
             }
-            let mut verplicht: BTreeMap<String, String> = artikel
+            let mut verplicht: BTreeMap<String, String> = rollen
                 .outputs_of(besluit)
                 .into_iter()
                 .map(|o| (o.to_string(), id.clone()))
@@ -802,14 +809,21 @@ fn eigen_namen(
     }
     if let Some(a) = &t.indiening {
         let artikel = artikel_op(service, a, on)?;
-        let kind = artikel.get_submission()?.submission_kind()?;
+        // Only an article that establishes a submission has such a record.
+        let (wet, _) = a.split_once('#')?;
+        service
+            .article_roles(wet, artikel, Some(on))
+            .ok()?
+            .submission_kind_of_article()?;
+        // Why the engine cannot name the hooks, [`indiening`] reports.
+        let hooks = hook_outputs_on_submission(service, on, a).ok()?;
         let mut namen: BTreeSet<String> = artikel
             .get_outputs()
             .iter()
             .map(|o| o.name.clone())
             .chain(artikel.get_parameters().iter().map(|p| p.name.clone()))
             .collect();
-        namen.extend(hook_outputs_on_submission(service, on, kind, a));
+        namen.extend(hooks);
         return Some(namen);
     }
     let (artikel, naam) = t.feit.as_deref()?.rsplit_once('#')?;
@@ -817,28 +831,43 @@ fn eigen_namen(
     Some(feit.parameters.iter().flatten().cloned().collect())
 }
 
-/// The outputs of every hook on the submission of `kind` that article `a`
-/// establishes, in the law on `on`.
+/// The outputs of every hook on the submission that article `a`
+/// (`<regulation>#<article>`) establishes, in the law on `on`: the hooks the
+/// engine fires on it ([`LawExecutionService::submission`]), so a hook on
+/// the act (schema v0.10.0, RFC-062) counts as one on the kind of
+/// submission. Empty when `a` establishes none.
+///
+/// # Errors
+///
+/// Why the engine cannot say which hooks fire, such as a procedure without
+/// a stage for the submission or a requested decision it cannot find.
 fn hook_outputs_on_submission(
     service: &LawExecutionService,
     on: NaiveDate,
-    kind: &str,
     a: &str,
-) -> BTreeSet<String> {
-    versies(service, on)
-        .into_iter()
-        .flat_map(|w| &w.articles)
-        .filter(|h| {
-            h.get_hooks().into_iter().flatten().any(|h| {
-                h.applies_to.submission.as_deref() == Some(kind)
-                    && h.applies_to
-                        .established_by
-                        .as_deref()
-                        .is_none_or(|e| e == a)
-            })
+) -> Result<BTreeSet<String>, String> {
+    let Some((wet, nummer)) = a.split_once('#') else {
+        return Ok(BTreeSet::new());
+    };
+    let Some(indiening) = service
+        .submission(wet, nummer, &on.to_string())
+        .map_err(|e| e.to_string())?
+    else {
+        return Ok(BTreeSet::new());
+    };
+    Ok(indiening
+        .articles
+        .iter()
+        .filter(|deel| deel.hook_point.is_some())
+        .filter_map(|deel| {
+            artikel_op(
+                service,
+                &format!("{}#{}", deel.law_id, deel.article_number),
+                on,
+            )
         })
         .flat_map(|h| h.get_outputs().iter().map(|o| o.name.clone()))
-        .collect()
+        .collect())
 }
 
 /// The article `<regulation>#<article>` in its version on `on`.
@@ -855,19 +884,27 @@ pub(crate) fn artikel_op<'s>(
 }
 
 /// What does not hold for the template `t` about the submission of `a`:
-/// the article establishes none, or no hook on it gives the output that
-/// says the message goes.
+/// the article establishes none, the engine cannot say which hooks fire on
+/// it, or no hook on it gives the output that says the message goes.
 fn indiening(t: &Template, a: &str, service: &LawExecutionService, on: NaiveDate) -> Vec<String> {
-    let Some(kind) = artikel_op(service, a, on)
-        .and_then(Article::get_submission)
-        .and_then(|s| s.submission_kind())
-    else {
+    let vestigt = a
+        .split_once('#')
+        .zip(artikel_op(service, a, on))
+        .is_some_and(|((wet, _), artikel)| {
+            service
+                .article_roles(wet, artikel, Some(on))
+                .is_ok_and(|r| r.submission_kind_of_article().is_some())
+        });
+    if !vestigt {
         return vec![format!(
             "{}: {a} establishes no submission on {on}",
             t.record()
         )];
+    }
+    let gegeven = match hook_outputs_on_submission(service, on, a) {
+        Ok(g) => g,
+        Err(e) => return vec![format!("{}: the hooks on {a}: {e}", t.record())],
     };
-    let gegeven = hook_outputs_on_submission(service, on, kind, a);
     t.volgt_uit
         .iter()
         .filter(|v| !gegeven.contains(*v))

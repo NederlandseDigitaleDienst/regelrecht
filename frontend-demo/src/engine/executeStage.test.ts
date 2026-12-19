@@ -31,7 +31,7 @@ describe('executeStage', () => {
     // De engine leest beide als "deze zaak is nog niet begonnen", maar de demo
     // hoort er niet op te vertrouwen dat `undefined` de grens overleeft: door
     // serde-wasm-bindgen zijn dat niet dezelfde dingen.
-    const engine = fakeEngine({ complete: false, outputs: {}, pending_inputs: ['aanvraag_datum'], current_stage: 'AANVRAAG', state: {} });
+    const engine = fakeEngine({ complete: false, outputs: {}, pending_inputs: ['datum_ontvangst'], current_stage: 'AANVRAAG', state: {} });
     executeStage(engine, law, 'subsidiebedrag', undefined, { bsn: '999' }, '2026-03-12');
     expect(engine.calls[0]?.[2]).toBeNull();
   });

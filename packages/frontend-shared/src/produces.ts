@@ -8,20 +8,43 @@
  * helpers so neither form is missed.
  */
 
-/** The submission kinds a list item's `type` can name; any other is a legal character. */
+/**
+ * The kinds a list item's `type` names that this module reads as a
+ * submission; any other is read as a legal character. In the engine the role
+ * of an item follows from the template of its procedure (schema v0.10.0,
+ * RFC-062), and no list says it. These helpers read YAML without an engine,
+ * to show and edit it, so they keep this reading of the kinds the Awb uses.
+ */
 export const SUBMISSION_KINDS: readonly string[] = ['AANVRAAG', 'BEZWAAR', 'BEROEP'];
 
 /**
  * One produced item, in either form. The list form names what it is with
  * `type`; the object form with `legal_character` and `submission.kind`. The
- * other fields (`decision_type`, `procedure_id`, ...) are carried as written.
+ * other fields (`variant`, `procedure`, `template`, ...) are carried as
+ * written. Schema v0.10.0 renames two (RFC-062): `variant` says what
+ * `decision_type` says in an earlier version, and `template` what
+ * `procedure_id` says there. `procedure` is the label that puts items of
+ * several articles in one procedure.
  * Read from YAML, so nothing here is validated beyond what the helpers check.
  */
+/**
+ * A variant that follows from an output (schema v0.10.0, RFC-062): each
+ * value of `output`, written as text, maps to a variant.
+ */
+export interface VariantCases {
+  output: string;
+  cases: Record<string, string>;
+}
+
 export interface ProducedItem {
   type?: string;
   legal_character?: string;
   submission?: { kind?: string };
+  /** A name, `$<output>`, or the cases of an output. */
+  variant?: string | VariantCases;
   decision_type?: string;
+  procedure?: string;
+  template?: string;
   procedure_id?: string;
   [field: string]: unknown;
 }
@@ -32,8 +55,15 @@ export type Produces = ProducedItem | ProducedItem[] | null | undefined;
 /** The decision in the object form's terms, as `decisionOf` returns it. */
 export interface Decision {
   legal_character: string;
+  /**
+   * The variant, as `variant` (schema v0.10.0) or `decision_type` says it.
+   * A variant that follows from an output gives its variants joined with
+   * " / ", or nothing for `$<output>`, whose variants are not written down.
+   */
+  variant: string | undefined;
   decision_type: string | undefined;
-  procedure_id: string | undefined;
+  /** The template, as `template` (schema v0.10.0) or `procedure_id` says it. */
+  template: string | undefined;
 }
 
 /** Every produced item, in the order written: one for the object form. */
@@ -79,7 +109,7 @@ export function producedSubmission(produces: Produces): ProducedItem | null {
 
 /**
  * The decision in the object form's terms, whatever form it was written in:
- * `{ legal_character, decision_type, procedure_id }`, or `null` when the
+ * `{ legal_character, variant, decision_type, template }`, or `null` when the
  * article takes no decision. For readers that show or test the decision.
  */
 export function decisionOf(produces: Produces): Decision | null {
@@ -88,8 +118,9 @@ export function decisionOf(produces: Produces): Decision | null {
   if (decision == null || legalCharacter == null) return null;
   return {
     legal_character: legalCharacter,
+    variant: variantName(decision.variant) ?? decision.decision_type,
     decision_type: decision.decision_type,
-    procedure_id: decision.procedure_id,
+    template: decision.template ?? decision.procedure_id,
   };
 }
 
@@ -128,4 +159,16 @@ export function withDecisionField(
   else target[field] = data;
   const kept = target.type == null ? list.filter((item) => item !== target) : list;
   return kept.length > 0 ? kept : undefined;
+}
+
+/**
+ * The variant of an item as text: its name; for one that follows from an
+ * output with cases, the variants those give, joined with " / "; and
+ * `undefined` for `$<output>` or none.
+ */
+export function variantName(variant: ProducedItem['variant']): string | undefined {
+  if (variant == null) return undefined;
+  if (typeof variant === 'string') return variant.startsWith('$') ? undefined : variant;
+  const names = [...new Set(Object.values(variant.cases ?? {}))];
+  return names.length > 0 ? names.join(' / ') : undefined;
 }

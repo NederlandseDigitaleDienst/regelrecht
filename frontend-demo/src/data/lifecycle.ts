@@ -61,7 +61,7 @@ export interface AwbOutcomes {
  */
 export function canBeApplied(produces: Produces): boolean {
   const decision = decisionOf(produces);
-  return decision?.legal_character === 'BESCHIKKING' && decision?.decision_type !== 'AANSLAG';
+  return decision?.legal_character === 'BESCHIKKING' && decision?.variant !== 'AANSLAG';
 }
 
 /**
@@ -81,7 +81,7 @@ export function reviewedByCaseworker(
 }
 
 /** De fasen van de beschikkingsprocedure, in de volgorde van de Awb. */
-export const STAGES: readonly string[] = ['AANVRAAG', 'BEHANDELING', 'BESLUIT', 'BEKENDMAKING', 'BEZWAAR'];
+export const STAGES: readonly string[] = ['AANVRAAG', 'BEHANDELING', 'BESLUIT', 'BEKENDMAKING', 'BEZWAARTERMIJN'];
 
 /**
  * Welke fase eerder komt dan welke. Alleen voor "is deze zaak al voorbij X",
@@ -114,8 +114,9 @@ export function statusOf(caseRecord: LifecycleCase | null | undefined): string {
   // `current_stage` is de fase waar de levensloop vóór staat, niet de fase die
   // hij heeft afgerond: de engine zet hem op de volgende fase en kijkt dán pas
   // of hij de gegevens daarvan heeft (`execute_stage_internal`). Een zaak die
-  // op BESLUIT staat wacht dus nog op de besluitdatum — de haken van artikel
-  // 3:46 en 6:7 hebben niet gevuurd, en er ís nog geen besluit.
+  // op BESLUIT staat, heeft dus nog geen besluit: de haken van artikel 3:46 en
+  // 6:7 hebben niet gevuurd. Een zaak die op een behandelaar wacht, heeft nog
+  // geen levensloop en houdt haar status (zie `decideCase`).
   //
   // Dat verschil verkeerd lezen draait de demo om: elke aanvraag die naar een
   // behandelaar gaat, zou meteen als besloten op het portaal staan.
@@ -135,7 +136,7 @@ export function statusOf(caseRecord: LifecycleCase | null | undefined): string {
  * niet eens meegedeeld.
  */
 export function objectionOpen(caseRecord: LifecycleCase | null | undefined): boolean {
-  return reachedStage(caseRecord, 'BEZWAAR') && !caseRecord?.objection;
+  return reachedStage(caseRecord, 'BEZWAARTERMIJN') && !caseRecord?.objection;
 }
 
 /**

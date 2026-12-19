@@ -256,14 +256,17 @@ export const besluitOp = (id) =>
 
 /**
  * Het nieuwe besluit dat beslissing op bezwaar `b` in de plaats van het
- * herroepen besluit nam (Awb 7:11, tweede lid), of null. Het is geen eigen
- * chronolexogram: de beslissing houdt het als waarde in haar uitvoer
- * (`nieuw_besluit`), want één handeling is één record. Het krijgt de dag van
- * de beslissing mee.
+ * herroepen besluit nam (Awb 7:11, tweede lid), of null. De cel legt het vast
+ * als een besluit van zichzelf, dat naar de beslissing verwijst; de
+ * beslissing houdt het ook als waarde in haar uitvoer (`nieuw_besluit`).
+ * Ontbreekt het eigen record, zoals in een kroniek van vóór RFC-062, dan is
+ * het die waarde, met de dag van de beslissing.
  */
 export const nieuwBesluit = (b) => {
   const v = b?.outputs?.nieuw_besluit;
-  return isBesluitwaarde(v) ? { ...v, recorded_on: b.recorded_on } : null;
+  if (!isBesluitwaarde(v)) return null;
+  const record = state.grammen.find((g) => g.refers_to === b.id && !g.fact && g.basis === v.basis);
+  return record ?? { ...v, recorded_on: b.recorded_on };
 };
 
 export const bezwarenTegen = (id) => verwijstNaar(id).filter((g) => g.kind === 'BEZWAAR');
@@ -302,6 +305,8 @@ export function rol(g) {
   if (g.kind === 'BEROEP') return 'Beroep';
   if (g.kind === 'UITSPRAAK') return 'Uitspraak';
   if (g.kind === 'BEZWAAR') return 'Bezwaar';
+  if (g.kind === 'BEKENDMAKING') return 'Bekendmaking';
+  if (g.kind === 'TOEZENDING') return 'Toezending';
   if (g.basis === bezwaarBasis()) return 'Beslissing op bezwaar';
   return 'Besluit';
 }
@@ -423,8 +428,17 @@ export function samenvatting(aanvraag) {
  */
 export const isBesluit = (g) => !!g.refers_to && isBesluitSoort(g);
 
-/** Whether a chronolexogram is a decision by its kind: no submission and no executogram. */
-export const isBesluitSoort = (g) => !['AANVRAAG', 'BEZWAAR', 'EXECUTOGRAM'].includes(g.kind);
+/**
+ * Whether a chronolexogram is a decision by its kind: no submission, no
+ * executogram, no other fact, such as the issue of a card (an act of a kind
+ * a required fact names), and no act of a later stage of a decision's
+ * procedure, such as its announcement (RFC-062). The kinds of those acts
+ * are the ones the Awb templates of the poc's cases name; the kern derives
+ * the same from the law (`stand::rol`, `Rol::Handeling`), which RegelHet
+ * reads. A case with another act kind needs it here as well.
+ */
+export const isBesluitSoort = (g) =>
+  !g.fact && !['AANVRAAG', 'BEZWAAR', 'EXECUTOGRAM', 'BEKENDMAKING', 'TOEZENDING'].includes(g.kind);
 
 /** The decisions of the case's cell under `artikel`, also one that concerns no record (taken ex officio). */
 export const besluitenOnder = (artikel) =>

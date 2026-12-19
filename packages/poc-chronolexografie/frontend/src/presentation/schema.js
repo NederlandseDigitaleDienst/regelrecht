@@ -16,6 +16,7 @@
  * more versions, the one valid on the first day of the case shows.
  */
 import { load } from 'js-yaml';
+import { legalCharacterOf } from '@regelrecht/frontend-shared/produces';
 import { CORPUS, REGELRECHT } from '../corpus.js';
 
 /** What a box is, after its place in the corpus; the order is the column. */
@@ -249,12 +250,13 @@ export function keten(alle, id, { law, article, naam }) {
   /**
    * A source in the chronicle, whose form article `artikel` of `w` gives:
    * the fact `feit` it requires, or else the decisions under it, named after
-   * what it decides (its `produces` that request nothing).
+   * what it decides (its `produces` items that are no submission).
    */
   function bron(w, artikel, feit) {
     const besluit = (artikelVan(w.doc, artikel)?.machine_readable?.execution?.produces ?? [])
-      .filter((p) => !p.requests && p.type)
-      .map((p) => String(p.type).toLowerCase());
+      .map((p) => legalCharacterOf(p))
+      .filter((lc) => lc != null)
+      .map((lc) => String(lc).toLowerCase());
     return {
       naam: feit ?? ([...new Set(besluit)].join(', ') || 'besluiten'),
       rol: 'kroniek',

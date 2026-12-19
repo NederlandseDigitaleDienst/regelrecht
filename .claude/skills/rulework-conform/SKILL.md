@@ -118,8 +118,10 @@ Either move the file, or write it without the construct (an older file keeps
 `MULTIPLY` with the share as a `ratio`). To move a file, do all of these in one
 edit, then `just validate` it:
 
-1. Set `$schema` to
-   `https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.9.0/schema/v0.9.0/schema.json`.
+1. Set `$schema` to the v0.9.0 URL,
+   `https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-vX.Y.Z/schema/vX.Y.Z/schema.json`
+   with `X.Y.Z` = `0.9.0`. Not v0.10.0: that version also rewrites every hook
+   (RFC-062), which these steps do not cover.
 2. Drop `unit: eurocent` from every `type: amount`. An amount declares no unit
    in v0.9.0. A `number` with `unit: eurocent` (read as an amount on older
    versions) becomes `type: amount` without a unit.

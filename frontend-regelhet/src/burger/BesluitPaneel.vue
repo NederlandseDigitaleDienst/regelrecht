@@ -109,7 +109,7 @@ const waarden = ref<Record<string, unknown>>({});
 const { bezig, fout: melding, voer, nieuweActie } = useActie();
 const velden = computed(() => {
   const vorm = keuze.value && props.vormen?.indieningen[keuze.value.artikel];
-  return vorm && besluit.value ? tegenBesluitVelden(vorm, besluit.value, props.vormen?.teksten) : [];
+  return vorm && besluit.value ? tegenBesluitVelden(vorm, besluit.value, props.vormen?.teksten, props.dossier) : [];
 });
 const soortNaam = (i: Rechtsmiddel) => hoofdletter(i.soort.toLowerCase());
 

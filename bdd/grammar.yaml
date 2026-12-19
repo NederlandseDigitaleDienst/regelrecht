@@ -207,6 +207,17 @@ steps:
     text: output "{output}" contains "{value}"
     args: [{name: output, type: string}, {name: value, type: string}]
 
+  # ---------- tier: procedure ----------
+  # A bare evaluation performs no act, so no hook fires on it (RFC-062). This
+  # runs the article that gives "{output}" at the stage of its procedure that
+  # performs an act of kind "{act}", with the hooks on that act.
+  - id: perform_act
+    action: perform_act
+    keyword: when
+    tier: procedure
+    text: I perform the act "{act}" of "{output}" of "{law}"
+    args: [{name: act, type: string}, {name: output, type: string}, {name: law, type: string}]
+
   # ---------- tier: provenance / multi-output ----------
   - id: evaluate_outputs
     action: evaluate_outputs

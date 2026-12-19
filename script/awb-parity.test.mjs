@@ -38,13 +38,14 @@ const DEMO = path.join(
 );
 
 /**
- * De beschikkingsprocedure: het blok van `procedure:` tot aan de volgende
- * procedure of `articles:`. Het hoofdcorpus kent daarnaast de procedure voor
- * het beroep bij de bestuursrechter (hoofdstuk 8); de demo heeft die niet
- * nodig, dus alleen deze ene procedure moet gelijk zijn.
+ * Het template van de beschikkingsprocedure: het blok van
+ * `procedure_templates:` (vóór schema v0.10.0 `procedure:`) tot aan het
+ * volgende template of `articles:`. Het hoofdcorpus kent daarnaast andere
+ * templates, zoals dat voor het beroep bij de bestuursrechter (hoofdstuk 8);
+ * de demo heeft die niet nodig, dus alleen dit ene template moet gelijk zijn.
  */
 function procedureBlock(text) {
-  const from = text.indexOf('\nprocedure:');
+  const from = text.indexOf('\nprocedure_templates:');
   const to = text.indexOf('\narticles:', from);
   assert.ok(from !== -1, 'geen procedure-blok gevonden');
   assert.ok(to !== -1, 'geen articles-sleutel gevonden na de procedure');

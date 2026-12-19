@@ -10,7 +10,7 @@ vi.mock('./api.js', () => ({
 // state.js first, as the app loads it: awb.js and beroep.js import each
 // other through it.
 await import('./state.js');
-const { eerdereOordelen, eigenOordelen } = await import('./oordelen.js');
+const { eerdereOordelen, eigenOordelen, handelingWaarden } = await import('./oordelen.js');
 const { awb } = await import('./awb.js');
 
 // The judgements the article of the decision on objection asks itself, as
@@ -78,5 +78,25 @@ describe('the judgements the deciding article asks itself', () => {
       refersTo: bezwaar.id,
       after: ontvangst.id,
     });
+  });
+});
+
+describe('handelingWaarden', () => {
+  it('gives the findings the hooks on an act ask beside its fields', () => {
+    const uitreiking = {
+      velden: [
+        { naam: 'bsn_aanvrager', type: 'string', mag_leeg: false },
+        { naam: 'dagtekening', type: 'date', mag_leeg: true },
+      ],
+      bevindingen: [{ naam: 'eerder_verstrekt_volgens_college', type: 'boolean', mag_leeg: false }],
+    };
+    expect(handelingWaarden(uitreiking, { bsn_aanvrager: '999990019' })).toEqual({
+      bsn_aanvrager: '999990019',
+      eerder_verstrekt_volgens_college: false,
+    });
+    expect(
+      handelingWaarden(uitreiking, { bsn_aanvrager: '999990019', eerder_verstrekt_volgens_college: true }),
+    ).toEqual({ bsn_aanvrager: '999990019', eerder_verstrekt_volgens_college: true });
+    expect(handelingWaarden({ velden: uitreiking.velden }, {})).toEqual({});
   });
 });

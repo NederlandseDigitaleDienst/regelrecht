@@ -632,6 +632,16 @@ mod tests {
     /// Play the case `id` as its example says: apply, and decide with the
     /// example findings; the decision's outputs.
     fn speel(spel: &mut crate::spel::Spel, id: &str) -> serde_json::Value {
+        speel_besluit(spel, id)["outputs"].clone()
+    }
+
+    /// The decision `speel` records, whole: its fields as well as its outputs.
+    fn speel_besluit(spel: &mut crate::spel::Spel, id: &str) -> serde_json::Value {
+        speel_besluit_met_bekendmaking(spel, id)["besluit"].clone()
+    }
+
+    /// [`speel_besluit`], with the announcement beside the decision.
+    fn speel_besluit_met_bekendmaking(spel: &mut crate::spel::Spel, id: &str) -> serde_json::Value {
         let casus = spel.kiezen(id).unwrap();
         let map = |v: &serde_json::Value| v.as_object().cloned().unwrap_or_default();
         let dag = casus["speeldatum"].as_str().unwrap().parse().unwrap();
@@ -645,16 +655,14 @@ mod tests {
                 dag,
             )
             .unwrap();
-        let besluit = spel
-            .record(
-                Recording::requested(
-                    Some(gram["id"].as_str().unwrap()),
-                    &map(&casus["voorbeeld"]["besluiten"][casus["besluit"].as_str().unwrap()]),
-                ),
-                dag,
-            )
-            .unwrap();
-        besluit["besluit"]["outputs"].clone()
+        spel.record(
+            Recording::requested(
+                Some(gram["id"].as_str().unwrap()),
+                &map(&casus["voorbeeld"]["besluiten"][casus["besluit"].as_str().unwrap()]),
+            ),
+            dag,
+        )
+        .unwrap()
     }
 
     #[test]
@@ -1611,12 +1619,12 @@ articles:
             );
             assert_ne!(tekst, bron.bestanden[casus]);
             bron.bestanden.insert(casus.into(), tekst);
-            // The policy on the day of announcement names the article that
-            // decides as its host (Awb 3:41, RFC-058).
+            // The policy on the manner of sending hooks on the announcement
+            // of the article that decides (`basis`).
             let beleid = BEKENDMAKING_BELEID;
             let tekst = bron.bestanden[beleid].replace(
-                "            law: voorbeeld_bron_subsidie\n            article: '1'",
-                "            law: voorbeeld_bron_subsidie\n            article: '2'",
+                "basis: voorbeeld_bron_subsidie#1",
+                "basis: voorbeeld_bron_subsidie#2",
             );
             assert_ne!(tekst, bron.bestanden[beleid]);
             bron.bestanden.insert(beleid.into(), tekst);
@@ -1628,29 +1636,28 @@ articles:
     const BEKENDMAKING_BELEID: &str =
         "regulation/nl/uitvoeringsbeleid/voorbeeld_bekendmaking_subsidie/2026-01-01.yaml";
 
-    /// The day of announcement is what the executor's policy says (Awb 3:41),
-    /// not the day of the decision: the period to object runs from the day
-    /// after it (Awb 6:8).
+    /// The day of announcement is the day the cell records the announcement
+    /// (RFC-062: the kind BEKENDMAKING marks it with `act_date: true`), and the
+    /// period to object runs from the day after it (Awb 6:8). The
+    /// announcement is a record of its own that refers to the decision
+    /// (Awb 3:40); the poc announces on the day it decides.
     #[test]
-    fn the_period_runs_from_the_day_of_announcement_the_policy_sets() {
-        let mut bron = voorbeeld();
-        let tekst = bron.bestanden[BEKENDMAKING_BELEID].replace(
-            "            value: $besluit_datum",
-            "            value:\n              operation: DATE_ADD\n              date: $besluit_datum\n              days: 3",
-        );
-        assert_ne!(tekst, bron.bestanden[BEKENDMAKING_BELEID]);
-        bron.bestanden.insert(BEKENDMAKING_BELEID.into(), tekst);
-        let (alle, standen) = met_bronnen(gebundeld(), vec![bron]).unwrap();
+    fn the_period_runs_from_the_day_the_announcement_is_recorded() {
+        let (alle, standen) = met_bronnen(gebundeld(), vec![voorbeeld()]).unwrap();
         let mut spel = crate::spel::Spel::met_bronnen(alle, standen);
-        let outputs = speel(&mut spel, "voorbeeld_subsidie");
-        // The case decides on 21 October 2026; the policy announces three days later.
+        let genomen = speel_besluit_met_bekendmaking(&mut spel, "voorbeeld_subsidie");
+        let (besluit, bekendmaking) = (&genomen["besluit"], &genomen["bekendmaking"]);
+        assert_eq!(bekendmaking["kind"], "BEKENDMAKING");
+        assert_eq!(bekendmaking["refers_to"], besluit["id"]);
+        assert!(besluit["fields"].get("bekendmaking_datum").is_none());
+        // The case decides on 21 October 2026.
         assert_eq!(
-            outputs["bekendmaking_datum"],
-            serde_json::json!("2026-10-24")
+            bekendmaking["fields"]["bekendmaking_datum"],
+            serde_json::json!("2026-10-21")
         );
         assert_eq!(
-            outputs["termijn_einddatum"],
-            serde_json::json!("2026-12-05")
+            bekendmaking["outputs"]["termijn_einddatum"],
+            serde_json::json!("2026-12-02")
         );
     }
 
@@ -1715,14 +1722,17 @@ articles:
             let (alle, standen) = met_bronnen(gebundeld(), vec![bron]).unwrap();
             assert!(standen[0].fouten.is_empty(), "{:?}", standen[0]);
             let mut spel = crate::spel::Spel::met_bronnen(alle, standen);
-            let outputs = speel(&mut spel, "voorbeeld_subsidie");
+            let genomen = speel_besluit_met_bekendmaking(&mut spel, "voorbeeld_subsidie");
+            // The hook at the stage of the decision gives the manner of
+            // sending; the announcement holds its day.
+            let (besluit, bekendmaking) = (&genomen["besluit"], &genomen["bekendmaking"]);
             assert_eq!(
-                outputs["wijze_van_toezending"],
+                besluit["outputs"]["wijze_van_toezending"],
                 serde_json::json!(weg),
                 "{kenbaar}"
             );
             assert_eq!(
-                outputs["bekendmaking_datum"],
+                bekendmaking["fields"]["bekendmaking_datum"],
                 serde_json::json!("2026-10-21"),
                 "{kenbaar}"
             );
@@ -1800,7 +1810,8 @@ articles:
         );
         let fout = fouten_met(&wet, "artikel: voorbeeld_bron_subsidie#1");
         assert!(
-            fout.contains("asks for the decision of voorbeeld_bron_subsidie#9"),
+            fout.contains("requests the decision of 'voorbeeld_bron_subsidie#9'")
+                && fout.contains("has no article 9"),
             "{fout}"
         );
     }
@@ -1824,9 +1835,10 @@ articles:
         );
         let fout = fouten_met(&wet, "artikel: voorbeeld_bron_subsidie#1");
         assert!(
+            // The article of the application is its procedure, and it takes
+            // no decision: the application asks for none (RFC-062).
             fout.contains(
-                "asks for the decision of voorbeeld_bron_subsidie#1, which its corpus does not \
-                 hold as an article that takes a decision"
+                "voorbeeld_bron_subsidie#1 establishes no application that asks for a decision"
             ),
             "{fout}"
         );

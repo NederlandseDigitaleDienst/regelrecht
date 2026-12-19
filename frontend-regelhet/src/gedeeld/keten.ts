@@ -323,10 +323,13 @@ export function uitkomstTag(t: boolean | undefined): { tekst: string; kleur: 'su
   return t ? { tekst: 'Toegewezen', kleur: 'success' } : { tekst: 'Afgewezen', kleur: 'critical' };
 }
 
-/** What a record is, in words, by its role (`rol`): its kind of submission, the fact it records, or a decision. */
+/**
+ * What a record is, in words, by its role (`rol`): its kind of submission or
+ * of act, the fact it records, or a decision.
+ */
 export function omschrijving(g: Gram, casus: Casus, rol: Rol | undefined): string {
   if (rol === 'vastlegging') return hoofdletter(leesbaar(g.fact ?? 'vastlegging'));
-  if (rol === 'indiening') return hoofdletter(leesbaar(g.kind.toLowerCase()));
+  if (rol === 'indiening' || rol === 'handeling') return hoofdletter(leesbaar(g.kind.toLowerCase()));
   // A decision of another cell goes by its own name, such as a court's ruling.
   return g.recording_actor === casus.cel ? `Besluit (${leesbaar(g.kind.toLowerCase())})` : besluitNaam(g, casus);
 }

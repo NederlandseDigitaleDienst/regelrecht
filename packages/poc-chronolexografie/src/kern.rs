@@ -324,7 +324,7 @@ impl Corpus {
         files: Arc<dyn Files>,
         roots: &[PathBuf],
         regelwerken: &Regelwerken,
-        casus: Casus,
+        mut casus: Casus,
     ) -> Result<Self> {
         casus.verwijzingen_kloppen()?;
         let cell_dir = cel_dir(&*files, roots, &casus.cel);
@@ -343,6 +343,7 @@ impl Corpus {
         let cells: Vec<&Cell> = std::iter::once(&cell).chain(&andere).collect();
         let regelwerken = &regelwerken.voor(&casus)?;
         let afleiding = afleiden(regelwerken, &casus, &cells)?;
+        casus.uitkomst = crate::casus::uitkomst(regelwerken, &casus, &afleiding)?;
         casus.voorbeeld.klopt(&casus.id, &afleiding)?;
         let mut versies = Vec::new();
         let mut geschreven = BTreeMap::new();
@@ -833,11 +834,12 @@ fn beleid_laat_oordelen(
 /// Awb 6:8, nor the data derived for a decision. Empty when its article is
 /// not in the corpus or does not produce it.
 fn eigen_velden(service: &LawExecutionService, gram: &Gram) -> Vec<String> {
-    let Some(article) = gram.basis.split_once('#').and_then(|(law_id, number)| {
-        service
+    let Some((law_id, article)) = gram.basis.split_once('#').and_then(|(law_id, number)| {
+        let article = service
             .resolver()
             .get_law_for_date(law_id, Some(gram.recorded_on))?
-            .find_article_by_number(number)
+            .find_article_by_number(number)?;
+        Some((law_id, article))
     }) else {
         return Vec::new();
     };
@@ -848,16 +850,19 @@ fn eigen_velden(service: &LawExecutionService, gram: &Gram) -> Vec<String> {
             .unwrap_or_default();
     }
     let kind = Some(gram.kind.as_str());
+    let Ok(rollen) = service.article_roles(law_id, article, Some(gram.recorded_on)) else {
+        return Vec::new();
+    };
     let items = article.get_produced();
-    if let Some(item) = items.iter().find(|p| p.submission_kind() == kind) {
+    if let Some(item) = items.iter().find(|p| rollen.submission_kind(**p) == kind) {
         let eigen = article.parameters_of(*item).into_iter();
         let uit = item.listed_outputs().into_iter().flatten();
         return eigen.map(str::to_string).chain(uit.cloned()).collect();
     }
     items
         .iter()
-        .find(|p| p.legal_character() == kind)
-        .map(|item| article.outputs_of(*item))
+        .find(|p| rollen.legal_character(**p) == kind)
+        .map(|item| rollen.outputs_of(*item))
         .unwrap_or_default()
         .into_iter()
         .map(str::to_string)
@@ -1388,10 +1393,14 @@ fn besluit_vorm(
             .collect();
         // Not one the policy fills, nor one by the name of a finding: the
         // cell refuses those as a value of the authority.
+        // The poc announces the decision when it takes it, so the form asks
+        // what the announcement asks of the authority too.
+        let bekendmaking = besluit.announcement.iter().flat_map(|a| &a.inputs);
         eigen.extend(
             besluit
                 .inputs
                 .iter()
+                .chain(bekendmaking)
                 .filter(|i| {
                     i.source == Source::Supplied
                         && i.field.type_ != ParameterType::Decision
@@ -2049,17 +2058,23 @@ pub fn opzoekingen_zonder_veld(corpus: &Corpus, on: NaiveDate) -> Result<Vec<Str
 }
 
 /// The field of the submission `vorm` that holds the last day to make it
-/// in time: the date the article that names its moment declares beside it,
-/// as Awb 6:9 names the receipt of an objection and reads it against the end
-/// of the period. A submission against a decision takes that field from the
-/// decision, so a screen reads the deadline of a decision from it. `None`
-/// when the law names no moment, or not exactly one such date.
+/// in time: the date the article that reads the date of the act declares
+/// beside it, as Awb 6:9 reads the receipt of an objection
+/// (`datum_ontvangst`, `act_date`) against the end of the period. Below
+/// schema v0.10.0 that article names the moment instead
+/// (`produces.moment`). A submission against a decision takes that field
+/// from the decision, so a screen reads the deadline of a decision from it.
+/// `None` when no article reads such a date, or not exactly one such date.
 pub(crate) fn termijnveld(vorm: &shape::Shape) -> Option<&str> {
-    let moment = vorm.moment.as_ref()?;
+    let lezers: Vec<&str> = match vorm.moment.as_ref() {
+        Some(moment) => vec![moment.declared_by.as_str()],
+        None => vorm.dated_by.iter().map(String::as_str).collect(),
+    };
+    let moment = vorm.moment.as_ref().and_then(|m| m.parameter.as_ref());
     let mut velden = vorm.fields.iter().filter(|f| {
         f.type_ == ParameterType::Date
-            && f.declared_by.contains(&moment.declared_by)
-            && Some(&f.name) != moment.parameter.as_ref()
+            && f.declared_by.iter().any(|d| lezers.contains(&d.as_str()))
+            && Some(&f.name) != moment
     });
     match (velden.next(), velden.next()) {
         (Some(veld), None) => Some(veld.name.as_str()),
@@ -2149,7 +2164,7 @@ fn inloggen(
         .chain(&cellen.andere)
         .flat_map(|cel| cel.grams().iter().map(move |g| (cel, g)))
         .filter(|(_, g)| {
-            g.kind == EXECUTOGRAM
+            g.is_fact()
                 && g.basis == basis
                 && g.fact.as_deref() == Some(feit)
                 && g.recorded_on <= on
@@ -2393,7 +2408,10 @@ fn eigen_handelingen(
 
 /// The open work of the cell `cell` ([`crate::open_work::open_work`]), each
 /// as a form: the fields of the fact without what the fact takes from the
-/// record it is required for (`given`), which the form shows instead.
+/// record it is required for (`given`), which the form shows instead, and
+/// for an act of a kind the findings the hooks on it ask of the cell's
+/// authority (`bevindingen`, [`Cell::act_findings`]), such as the college's
+/// own judgment at the issue of a card.
 fn open_work_forms(
     service: &LawExecutionService,
     corpus: &Corpus,
@@ -2401,6 +2419,7 @@ fn open_work_forms(
     cell: &str,
     on: NaiveDate,
 ) -> Result<Vec<Value>> {
+    let (vastlegger, _) = cells.voor(cell)?;
     crate::open_work::open_work(service, cells, cell)?
         .into_iter()
         .map(|open| {
@@ -2414,6 +2433,12 @@ fn open_work_forms(
                         .is_none_or(|name| !open.given.contains_key(name))
                 });
             }
+            let bevindingen: Vec<Value> = vastlegger
+                .act_findings(service, &open.fact, Some(&open.record), on)?
+                .iter()
+                .map(veld)
+                .collect();
+            form["bevindingen"] = json!(bevindingen);
             form["record"] = json!(open.record);
             form["from"] = json!(open.from);
             form["given"] = Value::Object(open.given);
@@ -2671,7 +2696,10 @@ fn feiten_van_record(
         .find_article_by_number(nummer)?;
     // A fact named by name (schema v0.8.18) is that fact alone.
     let genoemd = kind.filter(|k| regelrecht_law_model::names_fact(k));
-    if genoemd.is_none() && kind != Some(EXECUTOGRAM) && article.get_decision().is_some() {
+    let besluit = service
+        .article_roles(law, article, Some(on))
+        .is_ok_and(|r| r.decision().is_some());
+    if genoemd.is_none() && kind != Some(EXECUTOGRAM) && besluit {
         return Some(Vec::new());
     }
     Some(
@@ -2816,16 +2844,16 @@ impl std::fmt::Display for Establishes {
 #[serde(untagged)]
 pub enum Recorded {
     /// A submission, a fact, or a decision taken ex officio.
-    Gram(Gram),
+    Gram(Box<Gram>),
     /// A decision on a submission.
-    Decision(Besluit),
+    Decision(Box<Besluit>),
 }
 
 impl Recorded {
     /// The record the cell made.
     pub fn into_gram(self) -> Gram {
         match self {
-            Self::Gram(gram) => gram,
+            Self::Gram(gram) => *gram,
             Self::Decision(decision) => decision.besluit,
         }
     }
@@ -2833,7 +2861,7 @@ impl Recorded {
     /// The decision on a submission, with why; none for any other record.
     pub fn into_decision(self) -> Option<Besluit> {
         match self {
-            Self::Decision(decision) => Some(decision),
+            Self::Decision(decision) => Some(*decision),
             Self::Gram(_) => None,
         }
     }
@@ -2934,13 +2962,13 @@ pub fn record(
             // (`after`) follows now. Another cell is not written to: a step
             // records in one chronicle.
             systeemfeiten_vastleggen(service, cells, &cell, on)?;
-            Ok(Recorded::Gram(gram))
+            Ok(Recorded::Gram(Box::new(gram)))
         }
         Establishes::Submission => {
             no_later_record(reference, after)?;
             same_cell(cell, &corpus.indiening(reference)?.cel, reference)?;
             let gram = record_as_submission(corpus, cells, reference, refers_to, fields, on)?;
-            Ok(Recorded::Gram(gram))
+            Ok(Recorded::Gram(Box::new(gram)))
         }
         Establishes::ExOfficioDecision => {
             no_later_record(reference, after)?;
@@ -2953,7 +2981,7 @@ pub fn record(
                 same_cell(cell, &a.cel, reference)?;
             }
             let gram = record_as_ex_officio(corpus, cells, reference, refers_to, fields, on)?;
-            Ok(Recorded::Gram(gram))
+            Ok(Recorded::Gram(Box::new(gram)))
         }
         Establishes::Decision => {
             let submission = refers_to.ok_or_else(|| {
@@ -2997,7 +3025,7 @@ fn decide_on_reference(
         on,
         recording.explanation,
     )?;
-    Ok(Recorded::Decision(decision))
+    Ok(Recorded::Decision(Box::new(decision)))
 }
 
 /// The request of another cell that `cell` records `fact` for its record
@@ -3964,10 +3992,11 @@ fn uitkomst(node: &PathNode) -> Result<(Value, Vec<String>)> {
 
 /// One action in the log: a chronolexogram as the cell recorded it. Its
 /// reason is what it refers to (`refers_to`); `leidde_tot` are the later
-/// ones that refer to it. A new decision in the place of a revoked one is
-/// no action of its own: the decision on the objection that took it holds
-/// it. For a decision, why it came out so ([`waarom`]), from the decision
-/// taken again.
+/// ones that refer to it. A new decision in the place of a revoked one is a
+/// decision of its own that refers to the decision on the objection that
+/// took it, and an announcement refers to the decision it makes known. For
+/// a decision, why it came out so ([`waarom`]), from the decision taken
+/// again.
 #[derive(Debug, serde::Serialize)]
 pub struct Handeling {
     pub gram: Gram,
@@ -3994,7 +4023,7 @@ pub fn logboek(corpus: &Corpus, cell: &Cellen) -> Result<Vec<Handeling>> {
     // shows it, puts the case's own step of that day above the fact.
     let mut alle: Vec<&Gram> = Vec::new();
     for andere in &cell.andere {
-        alle.extend(andere.grams().iter().filter(|g| g.kind == EXECUTOGRAM));
+        alle.extend(andere.grams().iter().filter(|g| g.is_fact()));
     }
     alle.extend(grams.iter());
     alle.sort_by_key(|g| g.recorded_on);
@@ -4352,6 +4381,11 @@ pub fn hoe_beantwoord(corpus: &Corpus, cell: &Cellen, id: &str, antwoord: &str) 
 #[derive(Debug, serde::Serialize)]
 pub struct Besluit {
     pub besluit: Gram,
+    /// Its announcement, a record of its own that refers to it (Awb 3:40,
+    /// RFC-062), where its procedure records one: the poc announces a
+    /// decision on the day it is taken.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bekendmaking: Option<Gram>,
     /// Per output of type `decision` that holds a decision: that decision,
     /// with the day of the decision that holds it, as a decision of its own
     /// would have. Such as the new decision a decision on objection puts in
@@ -4397,15 +4431,45 @@ fn decide(
     gegeven: &Map<String, Value>,
     on: NaiveDate,
 ) -> Result<Vec<Gram>> {
-    let (supplied, findings) = decision::derive(service, law_id, article, on)?.split(gegeven);
-    Ok(match after {
+    let shape = decision::derive(service, law_id, article, on)?;
+    let (gegeven, bekendmaking) = shape.split_announcement(gegeven);
+    // Checked before the decision is recorded: a decision whose announcement
+    // the cell refuses would stay in the chronicle and never count.
+    shape.refuse_announcement_supplied(&bekendmaking, on, on)?;
+    let (supplied, findings) = shape.split(&gegeven);
+    let mut grams = match after {
         None => cell.decide(
             service, sfeer, law_id, article, op, &supplied, &findings, on,
         )?,
         Some(after) => cell.decide_after(
             service, sfeer, law_id, article, op, after, &supplied, &findings, on,
         )?,
-    })
+    };
+    bekendmaken(cell, service, sfeer, &shape, &mut grams, &bekendmaking, on)?;
+    Ok(grams)
+}
+
+/// Announce the decision first in `grams` on the day it is taken, where
+/// its procedure records the announcement apart ([`Cell::announce`]), and
+/// add the announcement to `grams`. The poc announces on the same day.
+fn bekendmaken(
+    cell: &mut Cell,
+    service: &LawExecutionService,
+    sfeer: &[&dyn SphereCell],
+    shape: &decision::DecisionShape,
+    grams: &mut Vec<Gram>,
+    gegeven: &Map<String, Value>,
+    on: NaiveDate,
+) -> Result<()> {
+    if shape.announcement.is_none() {
+        return Ok(());
+    }
+    let Some(besluit) = grams.first() else {
+        return Ok(());
+    };
+    let bekendmaking = cell.announce(service, sfeer, &besluit.id, gegeven, on)?;
+    grams.push(bekendmaking);
+    Ok(())
 }
 
 /// The cell that holds the submission `op` decides on it, under the article
@@ -4457,9 +4521,17 @@ fn record_as_decision(
             on,
         );
         match genomen {
-            Ok(mut genomen) => {
+            Ok(genomen) => {
                 systeemfeiten_vastleggen(corpus.service()?, cellen, &cel, on)?;
-                break genomen.remove(0);
+                let mut genomen = genomen.into_iter();
+                let besluit = genomen.next().ok_or_else(|| {
+                    Error::Refused(format!("the cell recorded no decision on '{op}'"))
+                })?;
+                // Its announcement, apart from a decision it took in turn.
+                let bekendmaking = genomen.find(|g| {
+                    g.refers_to.as_deref() == Some(besluit.id.as_str()) && g.basis == besluit.basis
+                });
+                break (besluit, bekendmaking);
             }
             Err(Error::Engine(EngineError::FindingsNotAsked { findings })) if laat_weg => {
                 let voor = gegeven.len();
@@ -4478,6 +4550,7 @@ fn record_as_decision(
         .filter(|k| !gegeven.contains_key(*k))
         .cloned()
         .collect();
+    let (besluit, bekendmaking) = besluit;
     let in_de_plaats = in_de_plaats(corpus.service()?, &besluit)?;
     let waarom = match uitleg {
         Uitleg::Zonder => None,
@@ -4486,6 +4559,7 @@ fn record_as_decision(
     };
     Ok(Besluit {
         besluit,
+        bekendmaking,
         in_de_plaats,
         niet_gevraagd,
         waarom,
@@ -4493,8 +4567,8 @@ fn record_as_decision(
 }
 
 /// The decisions `besluit` took in turn: per output its article declares of
-/// type `decision`, the decision it holds, with the day of `besluit`. One
-/// act is one record, so these are no records of their own (`Cell::decide`).
+/// type `decision`, the decision it holds, with the day of `besluit`. The
+/// cell records each also as a decision of its own (`Cell::decide`).
 pub(crate) fn in_de_plaats(
     service: &LawExecutionService,
     besluit: &Gram,
@@ -4561,32 +4635,44 @@ fn record_as_ex_officio(
     let service = corpus.service()?;
     let mut gegeven = gegeven.clone();
     if let Some(over) = over {
-        for parameter in herroept(service, law, article, on) {
+        for parameter in herroept(service, law, article, on)? {
             gegeven.entry(parameter).or_insert_with(|| json!(over));
         }
     }
-    let (supplied, findings) =
-        decision::derive_ex_officio(service, law, article, on)?.split(&gegeven);
+    let shape = decision::derive_ex_officio(service, law, article, on)?;
+    let (gegeven, bekendmaking) = shape.split_announcement(&gegeven);
+    shape.refuse_announcement_supplied(&bekendmaking, on, on)?;
+    let (supplied, findings) = shape.split(&gegeven);
     let (cell, sfeer) = cellen.splits_voor(&cel)?;
-    let besluit = cell
-        .decide_ex_officio(
-            service, &sfeer, law, article, over, &supplied, &findings, on,
-        )?
-        .remove(0);
+    let mut grams = cell.decide_ex_officio(
+        service, &sfeer, law, article, over, &supplied, &findings, on,
+    )?;
+    bekendmaken(cell, service, &sfeer, &shape, &mut grams, &bekendmaking, on)?;
+    let besluit = grams.remove(0);
     systeemfeiten_vastleggen(service, cellen, &cel, on)?;
     Ok(besluit)
 }
 
 /// The parameters whose record the decision of `law#article` revokes
 /// (`effects`, `revokes`), in the law in force on `on`.
-fn herroept(service: &LawExecutionService, law: &str, article: &str, on: NaiveDate) -> Vec<String> {
-    service
+fn herroept(
+    service: &LawExecutionService,
+    law: &str,
+    article: &str,
+    on: NaiveDate,
+) -> Result<Vec<String>> {
+    let Some(a) = service
         .resolver()
         .get_law_for_date(law, Some(on))
         .and_then(|l| l.find_article_by_number(article))
-        .and_then(|a| a.get_decision())
+    else {
+        return Ok(Vec::new());
+    };
+    Ok(service
+        .article_roles(law, a, Some(on))?
+        .decision()
         .map(|d| d.effects().iter().map(|e| e.parameter.clone()).collect())
-        .unwrap_or_default()
+        .unwrap_or_default())
 }
 
 /// Before the cell that holds the submission `op` decides on it, after `na`
@@ -5467,6 +5553,8 @@ mod tests {
             }),
             requests: None,
             given: Vec::new(),
+            dated: Vec::new(),
+            dated_by: Vec::new(),
         }
     }
 
@@ -6079,9 +6167,9 @@ mod tests {
             .map(|b| (b["naam"].as_str().unwrap(), b["eerder"].clone()))
             .collect();
         assert_eq!(gevraagd, [("specifieke_aard_beroep_ouder", json!(false))]);
-        // The school's vestiging, the application, the refusal and the
-        // objection.
-        assert_eq!(cell.grams().len(), 4);
+        // The school's vestiging, the application, the refusal, its
+        // announcement and the objection.
+        assert_eq!(cell.grams().len(), 5);
 
         // The head finds the profession anew: gegrond, and a new decision.
         let beslist = beslissen_op_bezwaar(
@@ -6160,15 +6248,10 @@ mod tests {
                 .unwrap()
                 .len()
         };
-        // Lid 2 plays the decisions under 13a and the decisions on objection
-        // under 7:11, the articles its steps name: the refusal, and the
-        // decision on the objection that holds the grant in its place.
+        // Lid 2 plays the decisions under 13a: the refusal and the grant
+        // taken in its place, a decision of its own.
         let lid_2 = "reductie_verlof_al_verleend_in_schooljaar";
-        assert_eq!(rijen(lid_2, "besluiten_onder", "leerplichtwet_1969#13a"), 1);
-        assert_eq!(
-            rijen(lid_2, "besluiten_onder", "algemene_wet_bestuursrecht#7:11"),
-            1
-        );
+        assert_eq!(rijen(lid_2, "besluiten_onder", "leerplichtwet_1969#13a"), 2);
         // And the receipts of judgments, for a decision the court put in
         // place (Awb 8:72 lid 3 onder b): none here.
         assert_eq!(reductie(lid_2)["invoer"].as_array().unwrap().len(), 3);
@@ -6211,7 +6294,6 @@ mod tests {
             reductie(lid_2)["normen"],
             json!([
                 { "regelwerk": beleid, "laag": "UITVOERINGSBELEID", "artikel": "1" },
-                { "regelwerk": beleid, "laag": "UITVOERINGSBELEID", "artikel": "3" },
                 { "regelwerk": beleid, "laag": "UITVOERINGSBELEID", "artikel": "2" }
             ])
         );
@@ -6221,7 +6303,10 @@ mod tests {
                 .unwrap()
                 .contains("chronolexografische reductie")
         );
-        assert_eq!(cell.grams().len(), 5);
+        // The vestiging, the application, the refusal, the objection, the
+        // decision on it and the grant it took, and the announcement of each
+        // decision.
+        assert_eq!(cell.grams().len(), 9);
     }
 
     #[test]
@@ -6741,9 +6826,8 @@ mod tests {
         // How the school answered: the reduction reads the aggregates up to
         // the objection against B, without B. A does not count: the decision
         // on the objection against it revokes it (Awb 7:11 lid 2, as an
-        // effect), so its step never runs. The refusal in its place is part
-        // of that decision, whose step lands it in A's aggregate: it grants
-        // no leave.
+        // effect), so its step never runs. The refusal in its place is a
+        // decision of its own, an aggregate of its own: it grants no leave.
         let hoe = hoe_beantwoord(
             &corpus,
             &cell,
@@ -6762,12 +6846,22 @@ mod tests {
             spoor.contains(&format!("{}: revoked by {herroepen_door}", a.id)),
             "{spoor}"
         );
-        // The refusal in A's place lands in A's aggregate, through the step
-        // on the decision on the objection, and grants no leave.
+        let in_de_plaats_van = |door: &str| {
+            cell.grams()
+                .iter()
+                .find(|g| g.refers_to.as_deref() == Some(door) && g.basis == a.basis)
+                .map(|g| g.id.clone())
+                .unwrap()
+        };
+        let weigering = in_de_plaats_van(herroepen_door);
+        assert!(
+            spoor.contains(&format!("the aggregate of {weigering}")),
+            "{spoor}"
+        );
         assert!(
             spoor.contains(&format!(
-                "{herroepen_door}: fictief_beleid_verleend_verlof_obs_de_klimop#3: \
-                 eerste_verlofdag: null -> 2027-02-01, verlof_verleend: false -> false"
+                "{weigering}: besloten_verleend: false -> false, eerste_verlofdag: null -> \
+                 2027-02-01"
             )),
             "{spoor}"
         );
@@ -6776,15 +6870,26 @@ mod tests {
         let log = serde_json::to_value(logboek(&corpus, &cell).unwrap()).unwrap();
         let log = log.as_array().unwrap();
         assert_eq!(log.len(), cell.grams().len());
-        let laatste = &log[0];
+        // Newest are the announcements: of the decision on the objection,
+        // and with it of the grant it took in B's place (Awb 7:12).
+        let verlening = in_de_plaats_van(beslissing);
+        assert_eq!(log[0]["gram"]["kind"], json!("BEKENDMAKING"));
+        assert_eq!(log[0]["gram"]["refers_to"], json!(verlening));
+        assert_eq!(log[1]["gram"]["kind"], json!("BEKENDMAKING"));
+        assert_eq!(log[1]["gram"]["refers_to"], json!(beslissing));
+        assert_eq!(log[2]["gram"]["id"], json!(verlening));
+        let laatste = &log[3];
         assert_eq!(laatste["gram"]["id"], json!(beslissing));
         // Its reason is the objection against B, which led to the decision
-        // on it; that decision holds the new one, which is no action of its
-        // own.
+        // on it; that decision led to the grant in B's place and to its
+        // announcement.
         assert_eq!(laatste["gram"]["refers_to"], json!(tegen_b.id));
         let handeling = |id: &str| log.iter().find(|h| h["gram"]["id"] == json!(id)).unwrap();
         assert_eq!(handeling(&tegen_b.id)["leidde_tot"], json!([beslissing]));
-        assert_eq!(handeling(beslissing)["leidde_tot"], json!([]));
+        assert_eq!(
+            handeling(beslissing)["leidde_tot"],
+            json!([verlening, log[1]["gram"]["id"]])
+        );
         // An application is no decision, and has no chain.
         assert!(handeling(&eerste.id)["waarom"].is_null());
 
@@ -6907,7 +7012,8 @@ mod tests {
         // In the log's chain: art. 13a runs, and the term is one step,
         // filled in by the head's policy.
         let log = serde_json::to_value(logboek(&corpus, &cell).unwrap()).unwrap();
-        let keten = &log[0]["waarom"]["keten"];
+        // The newest entry is the decision's announcement, then the decision.
+        let keten = &log[1]["waarom"]["keten"];
         assert_eq!(keten[0]["artikel"], json!(ARTICLE));
         let stap = vind(keten, &|s| {
             s["naam"] == json!("verlof_valt_buiten_schoolvakanties")
@@ -7099,7 +7205,6 @@ mod tests {
             ids,
             [
                 "algemene_wet_bestuursrecht",
-                "fictief_beleid_bekendmaking_obs_de_klimop",
                 "fictief_beleid_schooljaar_obs_de_klimop",
                 "fictief_beleid_schooljaargrenzen_obs_de_klimop",
                 ROOSTER,
@@ -7238,7 +7343,8 @@ mod tests {
             serde_json::to_value(&voorlopig.waarom.unwrap().keten).unwrap(),
             serde_json::to_value(&genomen.waarom.unwrap().keten).unwrap()
         );
-        assert_eq!(cell.grams().len(), vastgelegd + 1);
+        // The decision and its announcement.
+        assert_eq!(cell.grams().len(), vastgelegd + 2);
     }
 
     #[test]
@@ -7289,7 +7395,9 @@ mod tests {
         let herroepen = "/beslissing/outputs/bestreden_besluit_herroepen";
         assert_eq!(voorlopig.pointer(herroepen), Some(&json!(true)));
         assert_eq!(voorlopig.pointer(herroepen), genomen.pointer(herroepen));
-        assert_eq!(cell.grams().len(), vastgelegd + 1);
+        // The decision on the objection, the grant it took in the refusal's
+        // place, and the announcement of each (Awb 7:12).
+        assert_eq!(cell.grams().len(), vastgelegd + 4);
     }
 
     /// Leave from 20 to 22 December 2027, applied for on 14 October 2026:
@@ -7702,6 +7810,42 @@ mod tests {
         besluiten(corpus, cell, &app.id, &bevindingen, day(besloten)).unwrap()
     }
 
+    /// The fact that the college handed out a card (the policy on issued
+    /// cards, art. 5): an act of the kind AFGIFTE (BABW art. 51, RFC-062).
+    const UITGEREIKT: &str =
+        "beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#5#kaart_uitgereikt";
+
+    /// The judgments of art. 2 lid 2 of the Regeling, which whoever hands
+    /// out the card records with it.
+    const OORDELEN: [&str; 3] = [
+        "geneeskundig_onderzoek_achterwege_gelaten",
+        "bekend_dat_aanvrager_nog_steeds_voldoet",
+        "keurende_instantie_oordeelt_dat_aanvrager_nog_steeds_voldoet",
+    ];
+
+    /// The college hands out the card `besluit` granted, on `op`, with the
+    /// judgments of [`OORDELEN`] named in `waar` true and the others false.
+    /// The hooks on AFGIFTE give its outputs: whether the card may be
+    /// issued (Regeling art. 2) and the end of its validity (BABW art. 51).
+    fn uitreiken(
+        corpus: &Corpus,
+        cell: &mut Cellen,
+        besluit: &str,
+        op: &str,
+        waar: &[&str],
+    ) -> Gram {
+        let velden: Map<String, Value> = OORDELEN
+            .iter()
+            .map(|o| ((*o).to_string(), json!(waar.contains(o))))
+            .collect();
+        let recording = Recording::of(UITGEREIKT, &velden)
+            .by(Some("gemeente_wilgendaal"))
+            .referring_to(Some(besluit));
+        record(corpus, cell, recording, day(op))
+            .map(Recorded::into_gram)
+            .unwrap()
+    }
+
     fn kaart_bezwaar(corpus: &Corpus, cell: &mut Cellen, besluit: &str, op: &str) -> Gram {
         let mut velden = vb_indiening(corpus, "BEZWAAR");
         velden.insert("dagtekening_bezwaar_of_beroepschrift".into(), json!(op));
@@ -7902,10 +8046,9 @@ mod tests {
                     panic!("{begrip}: {:#?}", kaart.waarom.as_ref().unwrap().antwoorden)
                 })
         };
-        // Whether he was examined, the GGD answers from its own chronicle:
-        // the Regeling gives that question to whoever examines (art. 3).
+        // What the advice says, the GGD answers from its own chronicle.
         assert_eq!(
-            antwoord("geneeskundig_onderzoek_heeft_plaatsgehad")["door"],
+            antwoord("advies_langdurige_loopbeperking")["door"],
             json!("ggd_wilgendaal")
         );
         assert_eq!(
@@ -7913,43 +8056,53 @@ mod tests {
             json!("gemeente_wilgendaal")
         );
 
-        // Five years on the card has expired; the college leaves the
-        // examination out under lid 2 onder a, since its own cell answers
-        // that it issued a card before.
+        // Whether he was examined, the GGD answers from its own chronicle
+        // as well, at the issue of the card: the Regeling gives that
+        // question to whoever examines (art. 3), and checks it at the issue
+        // (art. 2 lid 1).
+        let afgifte = uitreiken(&corpus, &mut cell, &kaart.besluit.id, "2026-10-20", &[]);
+        assert_eq!(
+            afgifte.outputs["gehandicaptenparkeerkaart_mag_worden_afgegeven"],
+            json!(true)
+        );
+        assert_eq!(
+            afgifte.outputs["einde_geldigheidsduur"],
+            json!("2031-10-19")
+        );
+
+        // Five years on the card has expired; at the issue of the next one
+        // the college leaves the examination out under lid 2 onder a, since
+        // its own cell answers that it issued a card before.
         let mut later = vb_aanvraag(&corpus);
         later.insert("dagtekening".into(), json!("2031-10-20"));
         let app = aanvragen(&corpus, &mut cell, &later, day("2031-10-20")).unwrap();
-        let mut bevindingen = vb_bevindingen(&corpus);
-        bevindingen.insert(
-            "geneeskundig_onderzoek_achterwege_gelaten".into(),
-            json!(true),
-        );
-        bevindingen.insert(
-            "bekend_dat_aanvrager_nog_steeds_voldoet".into(),
-            json!(true),
-        );
-        let tweede =
-            besluiten(&corpus, &mut cell, &app.id, &bevindingen, day("2031-10-20")).unwrap();
+        let tweede = besluiten(
+            &corpus,
+            &mut cell,
+            &app.id,
+            &vb_bevindingen(&corpus),
+            day("2031-10-20"),
+        )
+        .unwrap();
         assert_eq!(
             tweede.besluit.outputs["gehandicaptenparkeerkaart_verstrekt"],
             json!(true)
         );
-        let FilledBy::Answer { answers, .. } = tweede
-            .waarom
-            .as_ref()
-            .unwrap()
-            .ingevuld
-            .iter()
-            .find(|f| f.term == "aanvrager_eerder_gehandicaptenparkeerkaart_verstrekt")
-            .map(|f| f.filled_by.clone())
-            .unwrap()
-        else {
-            panic!("one answer")
-        };
-        let [by] = answers.as_slice() else {
-            panic!("one answer: {answers:?}")
-        };
-        assert_eq!(by.answerer, "gemeente_wilgendaal");
+        let afgifte = uitreiken(
+            &corpus,
+            &mut cell,
+            &tweede.besluit.id,
+            "2031-10-20",
+            &OORDELEN[..2],
+        );
+        assert_eq!(
+            afgifte.outputs["gehandicaptenparkeerkaart_mag_worden_afgegeven"],
+            json!(true)
+        );
+        assert_eq!(
+            afgifte.outputs["einde_geldigheidsduur"],
+            json!("2036-10-19")
+        );
     }
 
     /// The fact of the examination itself (art. 3 of the Regeling), which
@@ -7982,53 +8135,64 @@ mod tests {
         // The GGD's reduction answers from the recorded examination alone:
         // without an advice the policy leaves the criteria to the college
         // (art. 6 lid 2), and the card follows from its finding.
+        // The card may then be issued: the Regeling checks it at the issue
+        // (art. 2 lid 1).
         let (corpus, mut cell) = kaart_onderzoek_zonder_advies("2026-10-09");
         let kaart = kaart_besluit(&corpus, &mut cell, "2026-10-13", "2026-10-20", true);
         assert_eq!(
             kaart.besluit.outputs["gehandicaptenparkeerkaart_verstrekt"],
             json!(true)
         );
-        let antwoorden = &kaart.waarom.as_ref().unwrap().antwoorden;
-        let antwoord = antwoorden
-            .iter()
-            .find(|a| a["begrip"] == json!("geneeskundig_onderzoek_heeft_plaatsgehad"))
-            .unwrap_or_else(|| panic!("{antwoorden:#?}"));
-        assert_eq!(antwoord["door"], json!("ggd_wilgendaal"));
+        let afgifte = uitreiken(&corpus, &mut cell, &kaart.besluit.id, "2026-10-20", &[]);
         assert_eq!(
-            antwoord["reductie"],
-            json!("reductie_geneeskundig_onderzoek")
+            afgifte.outputs["gehandicaptenparkeerkaart_mag_worden_afgegeven"],
+            json!(true)
         );
-        assert_eq!(antwoord["waarde"], json!(true));
+        // The issue cites the answer of the GGD it took, as a decision
+        // does (P20).
+        assert!(!afgifte.sources.is_empty(), "{:?}", afgifte.sources);
     }
 
     #[test]
     fn examination_recorded_before_the_application_does_not_count() {
         // The example application is dated 5 October; an examination on 1
         // October is not one for this application, so the GGD gives no
-        // answer and the policy (art. 4) refuses the card.
+        // answer and the policy (art. 4) makes that no examination. The
+        // decision grants the card on the college's own finding; at the
+        // issue the Regeling finds that it may not be issued (art. 2 lid 1).
         let (corpus, mut cell) = kaart_onderzoek_zonder_advies("2026-10-01");
         let kaart = kaart_besluit(&corpus, &mut cell, "2026-10-13", "2026-10-20", true);
         assert_eq!(
             kaart.besluit.outputs["gehandicaptenparkeerkaart_verstrekt"],
+            json!(true)
+        );
+        let afgifte = uitreiken(&corpus, &mut cell, &kaart.besluit.id, "2026-10-20", &[]);
+        assert_eq!(
+            afgifte.outputs["gehandicaptenparkeerkaart_mag_worden_afgegeven"],
             json!(false)
         );
     }
 
     #[test]
     fn parkeerkaart_a_second_card_next_to_a_valid_one_the_cell_answers() {
-        // Scenario 3 of the case: a card is granted, and a second application
-        // while it is valid is refused, because the municipality's policy
-        // gives no second card. Whether there is a valid one, the cell
-        // answers from its chronicle.
+        // Scenario 3 of the case: a card is granted and handed out, and a
+        // second application while it is valid is refused, because the
+        // municipality's policy gives no second card. Whether there is a
+        // valid one, the cell answers from its chronicle.
         let (corpus, mut cell) = kaart_onderzocht();
         let eerste = kaart_besluit(&corpus, &mut cell, "2026-10-13", "2026-10-20", true).besluit;
         assert_eq!(eerste.outputs[corpus.casus.uitkomst.as_str()], json!(true));
-        assert_eq!(eerste.outputs["kaart_geldig_tot"], json!("2031-10-19"));
+        let afgifte = uitreiken(&corpus, &mut cell, &eerste.id, "2026-10-20", &[]);
+        assert_eq!(
+            afgifte.outputs["einde_geldigheidsduur"],
+            json!("2031-10-19")
+        );
 
-        // The college is asked the three of art. 2 lid 2 of the Regeling,
-        // not the valid card, the earlier card or the examination. Nor the
-        // four criteria: the policy fills them from the GGD's advice, and
-        // asks the college only where there is none (the preview).
+        // The college is asked nothing: not the valid card, the earlier
+        // card or the examination, and not the three of art. 2 lid 2 of the
+        // Regeling, which it records at the issue. Nor the four criteria:
+        // the policy fills them from the GGD's advice, and asks the college
+        // only where there is none (the preview).
         let vormen = vormen(&corpus, &cell, day("2027-03-01")).unwrap();
         let gevraagd: Vec<&str> = vormen["besluit"]["bevindingen"]
             .as_array()
@@ -8036,8 +8200,7 @@ mod tests {
             .iter()
             .map(|b| b["naam"].as_str().unwrap())
             .collect();
-        assert_eq!(gevraagd.len(), 3, "{gevraagd:?}");
-        assert!(gevraagd.contains(&"geneeskundig_onderzoek_achterwege_gelaten"));
+        assert!(gevraagd.is_empty(), "{gevraagd:?}");
 
         let tweede = kaart_besluit(&corpus, &mut cell, "2027-03-01", "2027-03-01", true);
         assert_eq!(
@@ -8065,11 +8228,12 @@ mod tests {
         // The log, newest first: art. 49 runs, the policy fills its term,
         // and in it the cell answers. The GGD's advices are in the GGD's own
         // chronicle only. The first card was ordered by the municipality's
-        // system once it was granted (the policy on issued cards, art. 5):
-        // five entries of the municipality and two executograms of the GGD.
+        // system once it was granted, and handed out (the policy on issued
+        // cards, art. 5): six entries of the municipality, the announcement
+        // of each of its two decisions, and two executograms of the GGD.
         let log = serde_json::to_value(logboek(&corpus, &cell).unwrap()).unwrap();
         let stappen = log.as_array().unwrap();
-        assert_eq!(stappen.len(), 7);
+        assert_eq!(stappen.len(), 10);
         assert!(
             stappen
                 .iter()
@@ -8082,8 +8246,8 @@ mod tests {
             .filter(|h| h["gram"]["recording_actor"] == json!("ggd_wilgendaal"))
             .count();
         assert_eq!(ggd, 2);
-        assert_eq!(log[0]["gram"]["id"], json!(tweede.besluit.id));
-        let keten = &log[0]["waarom"]["keten"];
+        assert_eq!(log[1]["gram"]["id"], json!(tweede.besluit.id));
+        let keten = &log[1]["waarom"]["keten"];
         assert_eq!(keten[0]["artikel"], json!("49"));
         let cel = vind(keten, &|s| s["naam"] == json!(begrip)).unwrap();
         assert_eq!(cel["soort"], json!("begrip"));
@@ -8097,13 +8261,12 @@ mod tests {
     fn parkeerkaart_without_a_report_no_card_and_lid_2_without_a_new_one() {
         // An applicant the GGD did not examine: the GGD gives no answer, and
         // the municipality's fictitious policy (art. 4) makes that no
-        // examination, so the decision is a refusal (Regeling art. 2 lid 1).
-        // The advices about the others do not count for him.
-        // The corpus BABW asks art. 2 of the Regeling only after the
-        // criteria (art. 49, letter-faithful: a missing examination stops a
-        // grant, it is no ground to refuse). Without an advice the policy
-        // leaves the criteria to the college (art. 6 lid 2), so the preview
-        // asks the college a criterion and nothing about the examination.
+        // examination, so the card may not be issued (Regeling art. 2 lid
+        // 1). The advices about the others do not count for him. The
+        // Regeling checks that at the issue, not at the decision. Without an
+        // advice the policy leaves the criteria to the college (art. 6 lid
+        // 2), so the preview asks the college a criterion and nothing about
+        // the examination.
         let (corpus, mut cell) = kaart_onderzocht();
         let mut aanvraag = vb_aanvraag(&corpus);
         aanvraag.insert("bsn_aanvrager".into(), json!("999990032"));
@@ -8128,24 +8291,38 @@ mod tests {
         .unwrap();
         assert_eq!(
             besluit.besluit.outputs["gehandicaptenparkeerkaart_verstrekt"],
+            json!(true)
+        );
+        let afgifte = uitreiken(&corpus, &mut cell, &besluit.besluit.id, "2026-10-20", &[]);
+        assert_eq!(
+            afgifte.outputs["gehandicaptenparkeerkaart_mag_worden_afgegeven"],
             json!(false)
         );
 
         // The other way round: the college leaves the examination out, but
-        // no card of 2026 is in the chronicle. Then nobody can say a card was
-        // issued before, and the college is asked.
+        // no card of 2026 is in the chronicle. The decision that grants the
+        // new card is, but it is no card issued before: nobody can say one
+        // was, and the college is asked.
         let (corpus, mut cell) = kaart();
         let mut aanvraag = vb_aanvraag(&corpus);
         aanvraag.insert("dagtekening".into(), json!("2031-10-20"));
         let app = aanvragen(&corpus, &mut cell, &aanvraag, day("2031-10-20")).unwrap();
-        let mut bevindingen = vb_bevindingen(&corpus);
-        for term in [
-            "geneeskundig_onderzoek_achterwege_gelaten",
-            "bekend_dat_aanvrager_nog_steeds_voldoet",
-        ] {
-            bevindingen.insert(term.into(), json!(true));
-        }
-        let e = besluiten(&corpus, &mut cell, &app.id, &bevindingen, day("2031-10-20"))
+        let besluit = besluiten(
+            &corpus,
+            &mut cell,
+            &app.id,
+            &vb_bevindingen(&corpus),
+            day("2031-10-20"),
+        )
+        .unwrap();
+        let velden: Map<String, Value> = OORDELEN
+            .iter()
+            .map(|o| ((*o).to_string(), json!(OORDELEN[..2].contains(o))))
+            .collect();
+        let recording = Recording::of(UITGEREIKT, &velden)
+            .by(Some("gemeente_wilgendaal"))
+            .referring_to(Some(&besluit.besluit.id));
+        let e = record(&corpus, &mut cell, recording, day("2031-10-20"))
             .unwrap_err()
             .to_string();
         assert!(
@@ -8155,51 +8332,43 @@ mod tests {
 
         // After the card of 2026 expired, the college leaves the
         // examination out for an applicant it knows still qualifies (lid 2
-        // onder a); the cell answers that a card was issued before.
+        // onder a); the cell answers that a card was issued before, so the
+        // new card may be issued.
         let (corpus, mut cell) = kaart_onderzocht();
-        kaart_besluit(&corpus, &mut cell, "2026-10-13", "2026-10-20", true);
+        let eerste = kaart_besluit(&corpus, &mut cell, "2026-10-13", "2026-10-20", true);
+        uitreiken(&corpus, &mut cell, &eerste.besluit.id, "2026-10-20", &[]);
         let mut aanvraag = vb_aanvraag(&corpus);
         aanvraag.insert("dagtekening".into(), json!("2031-10-20"));
         let app = aanvragen(&corpus, &mut cell, &aanvraag, day("2031-10-20")).unwrap();
-        let mut bevindingen = vb_bevindingen(&corpus);
-        bevindingen.insert(
-            "geneeskundig_onderzoek_achterwege_gelaten".into(),
-            json!(true),
-        );
-        bevindingen.insert(
-            "bekend_dat_aanvrager_nog_steeds_voldoet".into(),
-            json!(true),
-        );
-        let besluit =
-            besluiten(&corpus, &mut cell, &app.id, &bevindingen, day("2031-10-20")).unwrap();
+        let besluit = besluiten(
+            &corpus,
+            &mut cell,
+            &app.id,
+            &vb_bevindingen(&corpus),
+            day("2031-10-20"),
+        )
+        .unwrap();
         assert_eq!(
             besluit.besluit.outputs["gehandicaptenparkeerkaart_verstrekt"],
             json!(true)
         );
-        let begrippen: Vec<&Value> = besluit
-            .waarom
-            .as_ref()
-            .unwrap()
-            .antwoorden
-            .iter()
-            .map(|a| &a["begrip"])
-            .collect();
-        assert!(
-            begrippen.contains(&&json!(
-                "aanvrager_eerder_gehandicaptenparkeerkaart_verstrekt"
-            )),
-            "{begrippen:?}"
+        let afgifte = uitreiken(
+            &corpus,
+            &mut cell,
+            &besluit.besluit.id,
+            "2031-10-20",
+            &OORDELEN[..2],
         );
-        assert!(
-            !begrippen.contains(&&json!("geneeskundig_onderzoek_heeft_plaatsgehad")),
-            "{begrippen:?}"
+        assert_eq!(
+            afgifte.outputs["gehandicaptenparkeerkaart_mag_worden_afgegeven"],
+            json!(true)
         );
     }
 
     #[test]
     fn parkeerkaart_objections_ongegrond_keeps_the_validity_gegrond_grants() {
         // Scenario 4: an unfounded objection against a grant leaves it
-        // standing with its own validity.
+        // standing.
         let (corpus, mut cell) = kaart_onderzocht();
         let verstrekt = kaart_besluit(&corpus, &mut cell, "2026-10-13", "2026-10-20", true).besluit;
         let bezwaar = kaart_bezwaar(&corpus, &mut cell, &verstrekt.id, "2026-11-01");
@@ -8212,9 +8381,10 @@ mod tests {
         )
         .unwrap();
         assert_eq!(toets["ontvankelijk"], json!(true));
-        // The three of art. 2 lid 2 of the Regeling; the four criteria came
-        // from the advice, so they were no findings of the college.
-        assert_eq!(toets["bevindingen"].as_array().unwrap().len(), 3);
+        // Nothing: the four criteria came from the advice, so they were no
+        // findings of the college, and the three of art. 2 lid 2 of the
+        // Regeling belong to the issue.
+        assert_eq!(toets["bevindingen"], json!([]));
         let beslist = beslissen_op_bezwaar(
             &corpus,
             &mut cell,
@@ -8228,12 +8398,19 @@ mod tests {
             json!(false)
         );
         assert!(beslist["nieuw_besluit"].is_null());
-        let bewaard = cell.grams().iter().find(|g| g.id == verstrekt.id).unwrap();
-        assert_eq!(bewaard.outputs["kaart_geldig_tot"], json!("2031-10-19"));
-        // The policy of the municipality sends the grant on paper. The law
-        // names an objection against the grant, with its last day, and
-        // nothing against the decision on that objection.
-        assert_eq!(verstrekt.outputs["wijze_van_toezending"], json!("papier"));
+        // The policy of the municipality sends the grant on paper: the
+        // sending is the announcement (Awb 3:41), so its record holds the
+        // way. The law names an objection against the grant, with its last
+        // day, and nothing against the decision on that objection.
+        let bekendmaking = cell
+            .grams()
+            .iter()
+            .find(|g| g.kind == "BEKENDMAKING" && g.refers_to.as_deref() == Some(&verstrekt.id))
+            .unwrap();
+        assert_eq!(
+            bekendmaking.outputs["wijze_van_toezending"],
+            json!("papier")
+        );
         let op_bezwaar = beslist["beslissing"]["id"].as_str().unwrap();
         let s = corpus.stand(cell.grams()).unwrap();
         let middelen = &s.rechtsmiddelen[&verstrekt.id];
@@ -8245,8 +8422,8 @@ mod tests {
         // Scenario 5: the advice of the GGD finds no criterion, and the card
         // is refused. On objection the GGD examines again and finds the
         // walking limitation; at the heroverweging the new advice counts,
-        // the refusal is revoked and a card valid from the new decision
-        // takes its place.
+        // and the refusal is revoked and a grant takes its place. How long
+        // the card holds follows from its issue, not from the decision.
         let (corpus, mut cell) = kaart_onderzocht();
         let mut aanvraag = vb_aanvraag(&corpus);
         aanvraag.insert("bsn_aanvrager".into(), json!(ZONDER_CRITERIUM));
@@ -8288,7 +8465,7 @@ mod tests {
         );
         let nieuw = &beslist["nieuw_besluit"]["outputs"];
         assert_eq!(nieuw["gehandicaptenparkeerkaart_verstrekt"], json!(true));
-        assert_eq!(nieuw["kaart_geldig_tot"], json!("2031-11-19"));
+        assert!(nieuw.get("kaart_geldig_tot").is_none(), "{nieuw}");
     }
 
     #[test]
@@ -8596,16 +8773,21 @@ mod tests {
         let nieuw = &opnieuw["nieuw_besluit"];
         assert_eq!(nieuw["outputs"]["verlof_verleend"], json!(true));
         assert_eq!(nieuw["fields"]["eerste_verlofdag"], json!("2027-02-01"));
-        // The school: its vestiging, the application, the refusal, the
-        // objection, the decision on it, the receipt, and the decision taken
-        // again, which holds the new one. The court: the appeal and the
-        // judgment.
-        assert_eq!(cell.grams().len(), 7);
-        assert_eq!(rechtbank(&cell).grams().len(), 2);
-        // The school's reduction for lid 2 plays the decision under 13a, the
-        // refusal, and the decisions on the objection under 7:11, each with
-        // the decision it took in the refusal's place. The effects in the Awb
-        // decide which of them count.
+        // The school: its vestiging, the application, the refusal and its
+        // announcement, the objection, the decision on it and its
+        // announcement, the receipt, and the decision taken again, the new
+        // decision it took and the announcement of each. The court: the
+        // appeal, the judgment and the sending of it.
+        assert_eq!(cell.grams().len(), 12);
+        let rechter: Vec<&str> = rechtbank(&cell)
+            .grams()
+            .iter()
+            .map(|g| g.kind.as_str())
+            .collect();
+        assert_eq!(rechter, ["BEROEP", "UITSPRAAK", "TOEZENDING"]);
+        // The school's reduction for lid 2 plays the decisions under 13a, the
+        // refusal and the grant taken again in its place. The effects in the
+        // Awb decide which of them count.
         let stand = reducties(&corpus, &cell, day("2027-01-18")).unwrap();
         let lid_2 = stand["reducties"]
             .as_array()
@@ -8619,14 +8801,8 @@ mod tests {
             .iter()
             .find(|i| i["besluiten_onder"] == json!("leerplichtwet_1969#13a"))
             .unwrap();
-        assert_eq!(besluiten["rijen"].as_array().unwrap().len(), 1);
-        let op_bezwaar = lid_2["invoer"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|i| i["besluiten_onder"] == json!("algemene_wet_bestuursrecht#7:11"))
-            .unwrap();
-        assert_eq!(op_bezwaar["rijen"].as_array().unwrap().len(), 2);
+        // The refusal, and the grant taken again in its place.
+        assert_eq!(besluiten["rijen"].as_array().unwrap().len(), 2);
     }
 
     /// What answers each submission ([`crate::stand`]) through objection,
@@ -8666,6 +8842,18 @@ mod tests {
         let s = stand(service, &corpus.afleiding.indieningen, cell.grams()).unwrap();
         assert!(s.is(&app.id, Rol::Indiening) && s.is(&bezwaar.id, Rol::Indiening));
         assert!(s.is(&geweigerd.id, Rol::Besluit) && s.is(&op_bezwaar, Rol::Besluit));
+        // The announcement of each decision is an act of its procedure,
+        // and no decision (RFC-062).
+        for besluit in [&geweigerd.id, &op_bezwaar] {
+            let bekendmaking = cell
+                .grams()
+                .iter()
+                .find(|g| {
+                    g.kind == "BEKENDMAKING" && g.refers_to.as_deref() == Some(besluit.as_str())
+                })
+                .unwrap();
+            assert!(s.is(&bekendmaking.id, Rol::Handeling), "{besluit}");
+        }
         let besloten = |id: &str| Antwoord::Besloten { besluit: id.into() };
         assert_eq!(s.antwoorden[&app.id], besloten(&geweigerd.id));
         assert_eq!(s.antwoorden[&bezwaar.id], besloten(&op_bezwaar));
@@ -9170,6 +9358,7 @@ mod tests {
             fields: fields.as_object().unwrap().clone().into_iter().collect(),
             missing: Vec::new(),
             outputs: outputs.as_object().unwrap().clone().into_iter().collect(),
+            supplied_dates: Vec::new(),
         };
         let grams = vec![
             gram(
@@ -9257,7 +9446,7 @@ mod tests {
             BTreeMap::from([
                 bsn.clone(),
                 (
-                    "besluit_datum".to_string(),
+                    "peildatum".to_string(),
                     regelrecht_engine::Value::String("2027-03-01".into()),
                 ),
             ]),
@@ -9327,6 +9516,56 @@ mod tests {
             kaart_na_uitspraak(Value::Null, Value::Null),
             (V::Bool(false), V::Null)
         );
+    }
+
+    #[test]
+    fn a_decision_counts_only_once_it_is_announced() {
+        // Awb 3:40: a decision does not take effect before it is announced.
+        // The reduction says so, not the cell: a granted leave without its
+        // announcement in the chronicle is no leave already granted.
+        let corpus = corpus();
+        let mut cell = corpus.cell().unwrap();
+        let eerste = aanvragen(
+            &corpus,
+            &mut cell,
+            &aanvraag("2027-02-05"),
+            day("2026-10-14"),
+        )
+        .unwrap();
+        let a = besluiten(
+            &corpus,
+            &mut cell,
+            &eerste.id,
+            &bevindingen(),
+            day("2026-10-14"),
+        )
+        .unwrap()
+        .besluit;
+        assert_eq!(a.outputs["verlof_verleend"], json!(true));
+        let tweede_in = |cell: &mut Cellen| {
+            let mut later = aanvraag("2027-05-14");
+            later.insert("eerste_verlofdag".into(), json!("2027-05-10"));
+            let tweede = aanvragen(&corpus, cell, &later, day("2026-10-20")).unwrap();
+            besluiten(&corpus, cell, &tweede.id, &bevindingen(), day("2026-10-20"))
+                .unwrap()
+                .besluit
+        };
+        let zonder: Vec<Vec<Gram>> = cell
+            .kronieken()
+            .into_iter()
+            .map(|k| {
+                k.into_iter()
+                    .filter(|g| {
+                        !(g.kind == "BEKENDMAKING" && g.refers_to.as_deref() == Some(&a.id))
+                    })
+                    .collect()
+            })
+            .collect();
+        let mut niet_bekend = corpus.herstellen(zonder).unwrap();
+        let b = tweede_in(&mut niet_bekend);
+        assert_eq!(b.fields["verlof_al_verleend_in_schooljaar"], json!(false));
+        let b = tweede_in(&mut cell);
+        assert_eq!(b.fields["verlof_al_verleend_in_schooljaar"], json!(true));
     }
 
     #[test]

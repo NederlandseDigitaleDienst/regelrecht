@@ -60,6 +60,21 @@ fn voorbeeld_bsn(casus: &Value) -> &str {
         .unwrap()
 }
 
+/// The college hands out the card the decision `besluit` granted, on
+/// `datum`, with the judgments of art. 2 lid 2 of the Regeling all false.
+/// An act of the kind AFGIFTE (BABW art. 51, RFC-062).
+fn uitreiken(spel: &mut Spel, besluit: &str, datum: &str) -> Value {
+    let oordelen = map(&json!({
+        "geneeskundig_onderzoek_achterwege_gelaten": false,
+        "bekend_dat_aanvrager_nog_steeds_voldoet": false,
+        "keurende_instantie_oordeelt_dat_aanvrager_nog_steeds_voldoet": false,
+    }));
+    let recording = Recording::of(HANDED_OUT, &oordelen)
+        .by(Some("gemeente_wilgendaal"))
+        .referring_to(Some(besluit));
+    spel.record(recording, dag(datum)).unwrap()
+}
+
 #[test]
 fn the_forms_come_from_the_chosen_case() {
     let mut spel = spel_met("vakantieverlof");
@@ -220,10 +235,10 @@ fn a_saved_game_plays_on_where_it_was() {
     kapot["kronieken"][0][0]["recording_actor"] = json!("iemand_anders");
     let e = terug.herstellen(kapot).unwrap_err();
     assert!(e.to_string().contains("was recorded by"), "{e}");
-    // The application, the decision, and that the card the decision granted
-    // was ordered (the policy on issued cards, art. 5). The advice is in the
-    // GGD's chronicle only.
-    assert_eq!(soorten(&terug.kroniek().unwrap()).len(), 3);
+    // The application, the decision, its announcement, and that the card
+    // the decision granted was ordered (the policy on issued cards, art. 5).
+    // The advice is in the GGD's chronicle only.
+    assert_eq!(soorten(&terug.kroniek().unwrap()).len(), 4);
     let mut te_weinig = bewaard;
     te_weinig["kronieken"] = json!([[]]);
     assert!(terug.herstellen(te_weinig).is_err());
@@ -330,11 +345,13 @@ fn the_appeal_from_the_objection_to_the_decision_taken_again() {
     // Both chronicles: the court's is that of another cell of the case. A
     // reset empties it too.
     let kroniek = spel.kroniek().unwrap();
-    assert_eq!(kroniek["grammen"].as_array().unwrap().len(), 7);
+    // The school's twelve: each decision with its announcement, and the
+    // grant taken again in the refusal's place as a decision of its own.
+    assert_eq!(kroniek["grammen"].as_array().unwrap().len(), 12);
     let rechter = &kroniek["andere"][0];
     assert_eq!(rechter["cel"], json!("rechtbank_wilgendaal"));
     assert_eq!(rechter["cel_naam"], json!("Rechtbank Wilgendaal"));
-    assert_eq!(soorten(rechter), ["BEROEP", "UITSPRAAK"]);
+    assert_eq!(soorten(rechter), ["BEROEP", "UITSPRAAK", "TOEZENDING"]);
     spel.reset().unwrap();
     assert_eq!(spel.kroniek().unwrap()["andere"][0]["grammen"], json!([]));
 
@@ -377,6 +394,11 @@ fn parkeerkaart_a_second_card_next_to_a_valid_one() {
         let besluit = spel
             .besluiten(gram["id"].as_str().unwrap(), &bevindingen, dag(datum))
             .unwrap();
+        // The first card is handed out the day it is granted; from then on
+        // it is valid (BABW art. 51).
+        if besluiten.is_empty() {
+            uitreiken(&mut spel, besluit["besluit"]["id"].as_str().unwrap(), datum);
+        }
         besluiten.push(besluit);
     }
     assert_eq!(besluiten[0]["besluit"]["outputs"][&uitkomst], json!(true));
@@ -427,21 +449,34 @@ fn the_preview_answers_a_refusal_as_a_state_and_records_nothing() {
     assert!(voorlopig["voorlopig"]["waarom"]["keten"].is_array());
     assert_eq!(voorlopig["stil"], json!([]));
 
-    // A finding of the wrong type: the cell refuses it.
+    // A finding of the wrong type: the cell refuses it. Without an advice
+    // the policy asks the college the criteria (art. 6 lid 2), so an
+    // applicant the GGD did not examine is asked one.
+    let mut zonder_advies = map(common::voorbeeld(&casus, "aanvraag"));
+    zonder_advies.insert("bsn_aanvrager".into(), json!("999990032"));
+    let zonder_advies = spel.aanvragen(&zonder_advies, datum).unwrap();
     let geweigerd = spel
         .voorvertoning_besluit(
-            op,
-            &map(&json!({ "geneeskundig_onderzoek_achterwege_gelaten": "ja" })),
+            zonder_advies["id"].as_str().unwrap(),
+            &map(&json!({
+                "langdurige_loopbeperking_volgens_college": "ja",
+                "continu_afhankelijk_van_hulp_bestuurder_volgens_college": false,
+                "permanent_rolstoelgebonden_volgens_college": false,
+                "ernstige_beperkingen_andere_dan_loopbeperkingen_volgens_college": false,
+            })),
             datum,
         )
         .unwrap();
-    assert!(geweigerd["geweigerd"].as_str().unwrap().contains("refused"));
+    assert!(
+        geweigerd["geweigerd"].as_str().unwrap().contains("refused"),
+        "{geweigerd}"
+    );
     assert!(geweigerd.get("voorlopig").is_none());
 
     let kroniek = spel.kroniek().unwrap();
-    // The application; the advice is in the GGD's own chronicle, and in no
+    // The applications; the advice is in the GGD's own chronicle, and in no
     // other.
-    assert_eq!(soorten(&kroniek), ["AANVRAAG"]);
+    assert_eq!(soorten(&kroniek), ["AANVRAAG", "AANVRAAG"]);
     let ggd = &kroniek["andere"][0];
     assert_eq!(ggd["cel"], json!("ggd_wilgendaal"));
     assert_eq!(ggd["grammen"][0]["kind"], json!("EXECUTOGRAM"));
@@ -512,12 +547,14 @@ fn the_ggd_records_an_examination_and_the_card_follows() {
 }
 
 #[test]
-fn parkeerkaart_a_card_granted_on_objection_counts_at_the_next_application() {
-    // The scenario "Een kaart na bezwaar telt bij de volgende aanvraag", as
-    // the app plays it. The refusal is revoked on objection and a card takes
-    // its place (Awb 7:11). At the second application the municipality's
-    // reduction plays that card, while the revoked refusal does not count:
-    // the effect of Awb 7:11 says so.
+fn parkeerkaart_a_card_granted_on_objection_is_ordered_and_issued() {
+    // The refusal is revoked on objection and a grant takes its place (Awb
+    // 7:11, second paragraph). The cell records that grant as a decision of
+    // its own under BABW article 49, so the hook of article 5 of the policy
+    // on issued cards fires on it as on any grant: the system orders the
+    // card, and handing it out is work. Announced with the decision on the
+    // objection (Awb 7:12) and handed out, the card is valid, and a second
+    // application is refused.
     const BSN: &str = "999990068";
     let mut spel = spel_met("gehandicaptenparkeerkaart");
     let casus = spel.casus().unwrap();
@@ -527,6 +564,8 @@ fn parkeerkaart_a_card_granted_on_objection_counts_at_the_next_application() {
     let bevindingen = map(common::voorbeeld(&casus, "bevindingen"));
 
     let eerste = spel.aanvragen(&aanvraag, dag("2026-10-13")).unwrap();
+    // The advice finds no criterion, so the card is refused.
+    advies(&mut spel, BSN, "2026-10-16", false);
     let geweigerd = spel
         .besluiten(
             eerste["id"].as_str().unwrap(),
@@ -557,7 +596,51 @@ fn parkeerkaart_a_card_granted_on_objection_counts_at_the_next_application() {
         gegrond["beslissing"]["outputs"]["bestreden_besluit_herroepen"],
         json!(true)
     );
-    let beslissing = gegrond["beslissing"]["id"].as_str().unwrap().to_string();
+    let beslissing = gegrond["beslissing"]["id"].as_str().unwrap();
+    let grammen = spel.kroniek().unwrap()["grammen"].clone();
+    let verstrekking = grammen
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|g| g["refers_to"] == json!(beslissing) && g["kind"] == json!("BESCHIKKING"))
+        .unwrap()
+        .clone();
+    assert_eq!(verstrekking["basis"], geweigerd["besluit"]["basis"]);
+    assert_eq!(verstrekking["outputs"][&uitkomst], json!(true));
+    let verstrekking = verstrekking["id"].as_str().unwrap();
+    // Announced together with the decision on the objection.
+    assert!(
+        grammen.as_array().unwrap().iter().any(|g| {
+            g["refers_to"] == json!(verstrekking) && g["kind"] == json!("BEKENDMAKING")
+        })
+    );
+    let ordered = records_fact(&mut spel, ORDERED).unwrap();
+    assert_eq!(ordered["refers_to"], json!(verstrekking));
+    let work = open_work(
+        &spel.vormen(dag("2026-11-20")).unwrap(),
+        "gemeente_wilgendaal",
+    );
+    let issue = work
+        .iter()
+        .find(|w| w["feit"] == json!(HANDED_OUT))
+        .unwrap_or_else(|| panic!("{work:?}"));
+    // The form asks what the hooks on the issue ask of the college: article
+    // 2 of the Regeling leaves whether a card was issued before to the
+    // college's policy, which leaves it to the college's own finding where
+    // the chronicle does not say.
+    let asked: Vec<&Value> = issue["bevindingen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|b| &b["naam"])
+        .collect();
+    assert_eq!(
+        asked,
+        [&json!(
+            "aanvrager_eerder_gehandicaptenparkeerkaart_verstrekt_volgens_college"
+        )]
+    );
+    uitreiken(&mut spel, verstrekking, "2026-11-25");
 
     let tweede = spel.aanvragen(&aanvraag, dag("2027-03-01")).unwrap();
     let besluit = spel
@@ -568,34 +651,6 @@ fn parkeerkaart_a_card_granted_on_objection_counts_at_the_next_application() {
         )
         .unwrap();
     assert_eq!(besluit["besluit"]["outputs"][&uitkomst], json!(false));
-    let antwoord = besluit["waarom"]["antwoorden"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|a| a["begrip"] == json!("aanvrager_heeft_geldige_gehandicaptenparkeerkaart"))
-        .unwrap();
-    assert_eq!(antwoord["waarde"], json!(true));
-
-    // The reduction explains itself in its trace. The decision on the
-    // objection revokes the refusal (Awb 7:11 lid 2, as an effect), so the
-    // refusal does not count. The decision it put in its place is part of
-    // it, and its step gives the card the cell counted, in the aggregate of
-    // the refusal.
-    let refusal = geweigerd["besluit"]["id"].as_str().unwrap();
-    let id = besluit["besluit"]["id"].as_str().unwrap();
-    let hoe = spel
-        .hoe_beantwoord(id, "aanvrager_heeft_geldige_gehandicaptenparkeerkaart")
-        .unwrap();
-    let spoor = hoe["antwoorden"][0]["spoor"].as_str().unwrap();
-    assert!(spoor.contains(&format!("{refusal}: revoked by")), "{spoor}");
-    assert!(
-        spoor.contains(&format!("the aggregate of {refusal}")),
-        "{spoor}"
-    );
-    assert!(
-        spoor.contains(&format!("{beslissing}: beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#4: kaart_geldig_tot: null -> ")),
-        "{spoor}"
-    );
 }
 
 #[test]
@@ -621,14 +676,15 @@ fn parkeerkaart_the_ggd_examines_after_the_application_and_the_card_follows() {
         )
         .unwrap();
     assert_eq!(besluit["besluit"]["outputs"][&uitkomst], json!(true));
-    // The decision is in the municipality's chronicle, after the
-    // application; its system ordered the card the decision grants (the
-    // policy on issued cards, art. 5). The advice stays in the GGD's
-    // chronicle: the decision asked the GGD's cell for it.
+    // The decision and its announcement are in the municipality's
+    // chronicle, after the application; its system ordered the card the
+    // decision grants (the policy on issued cards, art. 5). The advice
+    // stays in the GGD's chronicle: the decision asked the GGD's cell for
+    // it.
     let kroniek = spel.kroniek().unwrap();
     assert_eq!(
         soorten(&kroniek),
-        ["AANVRAAG", "BESCHIKKING", "EXECUTOGRAM"]
+        ["AANVRAAG", "BESCHIKKING", "BEKENDMAKING", "EXECUTOGRAM"]
     );
 }
 
@@ -715,7 +771,10 @@ fn bedrijfsparkeervergunning_a_company_in_the_city_centre_gets_a_permit() {
     // The registration is in the Chamber's own chronicle (RFC-051 §2),
     // beside the others of its begin and the correction of one of them.
     let kroniek = spel.kroniek().unwrap();
-    assert_eq!(soorten(&kroniek), ["AANVRAAG", "BESCHIKKING"]);
+    assert_eq!(
+        soorten(&kroniek),
+        ["AANVRAAG", "BESCHIKKING", "BEKENDMAKING"]
+    );
     assert_eq!(kroniek["andere"][0]["cel"], json!("kamer_van_koophandel"));
     assert_eq!(soorten(&kroniek["andere"][0]), ["EXECUTOGRAM"; 8]);
 }
@@ -816,34 +875,39 @@ fn bedrijfsparkeervergunning_the_maximum_in_the_ring_and_a_permit_on_objection()
         )
         .unwrap();
     // The refusal does not count: the decision on the objection revokes it.
-    // The decision it put in the refusal's place is part of it, and lands in
-    // the refusal's aggregate through the step on the decision on the
-    // objection. The first permit is an aggregate of its own. Each has its
-    // last valid day.
+    // The decision it put in the refusal's place is a decision of its own,
+    // an aggregate of its own that rests on the decision on the objection.
+    // The first permit is an aggregate of its own. Each has its last valid
+    // day.
     let spoor = hoe["antwoorden"][0]["spoor"].as_str().unwrap();
     let refusal = geweigerd["besluit"]["id"].as_str().unwrap();
     let eerste = eerste["besluit"]["id"].as_str().unwrap();
-    for aggregaat in [refusal, eerste] {
+    let verlening = spel.kroniek().unwrap()["grammen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|g| g["refers_to"] == json!(beslissing) && g["kind"] == json!("BESCHIKKING"))
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    for aggregaat in [refusal, eerste, verlening.as_str()] {
         assert!(
             spoor.contains(&format!("the aggregate of {aggregaat}")),
             "{aggregaat}: {spoor}"
         );
     }
     assert!(spoor.contains(&format!("{refusal}: revoked by")), "{spoor}");
-    // Each aggregate holds which of its decisions grants the permit now:
-    // the first permit itself, and the decision on the objection that took
-    // a new decision in the refusal's place ($record.id, schema v0.8.18).
+    // Each aggregate holds its decision and the record it rests on: the
+    // application for the first permit, the decision on the objection for
+    // the permit in the refusal's place ($record.refers_to, schema
+    // v0.8.17), so a suspension of that decision reaches it.
     assert!(
-        spoor.contains(&format!(
-            "{eerste}: besluit_dat_verleent: null -> {eerste}, besluit_datum: null -> "
-        )),
+        spoor.contains(&format!("besluit_dat_verleent: null -> {eerste}")),
         "{spoor}"
     );
     assert!(
-        spoor.contains(&format!(
-            "{beslissing}: beleid_verleende_bedrijfsparkeervergunningen_gemeente_wilgendaal#3: \
-             besluit_dat_verleent: null -> {beslissing}, besluit_datum: null -> "
-        )),
+        spoor.contains(&format!("{verlening}: berust_op: null -> {beslissing}")),
         "{spoor}"
     );
 }
@@ -1268,7 +1332,12 @@ fn the_log_holds_the_facts_the_other_cells_recorded() {
         "erkende_dienst_inlogmiddel".to_string(),
         "EXECUTOGRAM".to_string(),
     );
-    let mut verwacht = vec![kvk.clone(), eigen("BESCHIKKING"), eigen("AANVRAAG")];
+    let mut verwacht = vec![
+        kvk.clone(),
+        eigen("BEKENDMAKING"),
+        eigen("BESCHIKKING"),
+        eigen("AANVRAAG"),
+    ];
     verwacht.extend(std::iter::repeat_n(dienst, 8));
     verwacht.extend(std::iter::repeat_n(kvk, 8));
     assert_eq!(stappen, verwacht);

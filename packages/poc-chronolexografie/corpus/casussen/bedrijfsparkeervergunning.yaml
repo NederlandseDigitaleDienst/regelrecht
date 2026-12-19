@@ -19,12 +19,8 @@ corpus:
   - regulation/nl/wet/algemene_wet_bestuursrecht
   - regulation/nl/uitvoeringsbeleid/beleid_bekendmaking_gemeente_wilgendaal
   - regulation/nl/wet/wet_digitale_overheid
-# De uitvoer die zegt of het besluit het gevraagde toewijst. De verordening
-# merkt die niet aan: decision_type TOEKENNING zegt wat voor besluit het is,
-# niet welke van zijn uitvoer de toewijzing is.
-uitkomst: bedrijfsparkeervergunning_verleend
 # Welke uitvoer van de beslissing op bezwaar zegt of het bezwaar ontvankelijk
-# en gegrond was (Awb 7:11): de wet merkt ze niet aan, net als `uitkomst`.
+# en gegrond was (Awb 7:11): de wet merkt ze niet aan.
 oordelen:
   algemene_wet_bestuursrecht#7:11:
     ontvankelijk: bezwaar_ontvankelijk

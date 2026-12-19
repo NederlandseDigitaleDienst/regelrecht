@@ -59,10 +59,13 @@ machine_readable:
 
   hooks:                        # Reactive execution (optional, RFC-007)
     - hook_point: pre_actions   # pre_actions | post_actions
-      applies_to:
-        legal_character: BESCHIKKING  # required
-        decision_type: TOEKENNING     # optional
-        stage: BESLUIT                # optional (default: BESLUIT)
+      applies_to:               # $schema v0.10.0 or later (RFC-062):
+        act: BESCHIKKING              # required: the kind of act
+        legal_character: BESCHIKKING  # optional
+        variant: TOEKENNING           # optional
+        basis: 'wet#1'                # optional
+      # before v0.10.0 instead: legal_character (required),
+      # decision_type (optional), stage (optional, default BESLUIT)
 
   overrides:                    # Lex specialis declarations (optional, RFC-007)
     - law: algemene_wet_bestuursrecht   # omit for an article of this same law
@@ -75,11 +78,14 @@ machine_readable:
     produces:                   # Legal character (optional)
       legal_character: BESCHIKKING  # BESCHIKKING | TOETS | WAARDEBEPALING |
                                     # BESLUIT_VAN_ALGEMENE_STREKKING | INFORMATIEF
-      decision_type: TOEKENNING     # TOEKENNING | AFWIJZING | GOEDKEURING |
+      variant: TOEKENNING           # $schema v0.10.0 or later, a free string;
+                                    # before v0.10.0 `decision_type`, one of
+                                    # TOEKENNING | AFWIJZING | GOEDKEURING |
                                     # GEEN_BESLUIT | ALGEMEEN_VERBINDEND_VOORSCHRIFT |
                                     # BELEIDSREGEL | VOORBEREIDINGSBESLUIT |
                                     # ANDERE_HANDELING | AANSLAG
-      procedure_id: beschikking     # optional: selects specific AWB procedure variant
+      template: beschikking         # optional: selects the template of the procedure
+                                    # (before v0.10.0 `procedure_id`)
 
     parameters:                 # Caller-provided inputs
       - name: "bsn"
@@ -109,41 +115,76 @@ machine_readable:
           article: "2"
 ```
 
-## Procedures (top-level)
+## Procedure templates (top-level)
 
-Procedures define AWB lifecycle stages for administrative decisions. Declared at the
-**top level** of the YAML file (same level as `articles`), typically in the AWB itself.
+Procedure templates define the Awb stages of administrative decisions. They are
+declared at the **top level** of the YAML file (same level as `articles`),
+typically in the Awb itself, under `procedure_templates` (before v0.10.0
+`procedure`). A stage names the act it performs with `act`. The field of a
+kind of act whose value is the day the act is recorded carries `act_date: true`
+in the declaration of the kind (`act_kinds`), not on the stage; the cell fills
+it wherever an act of that kind is recorded, unless the recorder gives an
+earlier day. `requires` holds only input that
+does not come from that day.
+
+A kind of act declares a date field only when an article of the law names that
+date, such as the receipt of an application (Awb 4:13) or of an objection (Awb
+6:9). Name it after the wording of the law (`datum_ontvangst`) and cite the
+article in a comment. Do not add a field no article names, such as a
+`besluit_datum`: a reader that needs the day of a decision uses the day the
+record was made. At most one field of a kind carries `act_date`, and it is of
+type `date`. From v0.10.0 `act_date` also replaces `produces.moment`.
+
+An act outside a procedure, such as issuing a card, is a fact the article
+requires with the kind it is: `requires: [{fact: kaart_uitgereikt, kind:
+AFGIFTE, parameters: [dag_van_afgifte]}]`. List the `act_date` field of the
+kind among the fact's `parameters` and declare it as a nullable parameter of
+the article; the cell fills it, and the hooks on `{act: AFGIFTE}` fire when the
+fact is recorded. A nullable parameter of a hook that only such a fact names
+is not asked at the decision: whoever records the act supplies it. Without
+`kind` the fact is an executogram.
 
 ```yaml
-procedure:
+procedure_templates:
   - id: beschikking
-    default: true               # Default procedure for this legal_character
+    default: true               # Default template for this legal_character
     applies_to:
       legal_character: BESCHIKKING
     stages:
       - name: AANVRAAG
+        act: AANVRAAG
         description: Belanghebbende dient aanvraag in (AWB 4:1)
-        requires:
-          - name: aanvraag_datum
-            type: date
       - name: BEHANDELING
         description: Bestuursorgaan onderzoekt de aanvraag (AWB 3:2)
-        requires:
-          - name: beslistermijn_start
-            type: date
       - name: BESLUIT
+        act: BESCHIKKING
         description: Bestuursorgaan neemt besluit (AWB 1:3)
-        requires:
-          - name: besluit_datum
-            type: date
       - name: BEKENDMAKING
+        act: BEKENDMAKING
         description: Besluit wordt bekendgemaakt (AWB 3:41)
-        requires:
-          - name: bekendmaking_datum
-            type: date
-      - name: BEZWAAR
-        description: Bezwaarperiode (AWB 6:4 e.v.)
 ```
+
+The kinds are declared in the article that defines them, with the date field
+marked:
+
+```yaml
+  - number: '1:3'
+    machine_readable:
+      act_kinds:
+        - kind: BESCHIKKING
+        - kind: AANVRAAG
+          fields:
+            - name: datum_ontvangst   # Awb 4:13 lid 1: "na ontvangst van de aanvraag"
+              type: date
+              act_date: true
+```
+
+The items of one procedure belong to the procedure of their article. When the
+application and the decision are in different articles, both carry the same
+label under `procedure` (`procedure: vergunning`, or `other_law#vergunning` for
+a procedure of another law). The template says which item is the outcome (the
+item whose `type` is its `applies_to.legal_character`) and which fill a stage.
+`requests` is gone from schema v0.10.0.
 
 ## Markings and Open Terms
 
@@ -556,6 +597,23 @@ machine_readable:
         stage: BEKENDMAKING
   execution:
     # Normal execution section, output, actions, etc.
+```
+
+That is the form before schema v0.10.0. From v0.10.0 (RFC-062) a hook names
+the kind of act and no stage; a stage of the procedure says which act it
+performs with `act`, and the kind of act marks with `act_date: true` which of
+its fields gets the day the act is recorded:
+
+```yaml
+machine_readable:
+  hooks:
+    - hook_point: pre_actions
+      applies_to:
+        act: BESCHIKKING               # Required
+        variant: TOEKENNING            # Optional
+    - hook_point: post_actions
+      applies_to:
+        act: BEKENDMAKING
 ```
 
 Valid `hook_point` values: `pre_actions`, `post_actions`

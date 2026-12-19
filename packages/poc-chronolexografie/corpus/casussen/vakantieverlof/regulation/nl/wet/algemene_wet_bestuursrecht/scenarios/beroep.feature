@@ -40,7 +40,7 @@ Feature: Het beroep bij de bestuursrechter en de uitspraak erop
       | dagtekening_bezwaar_of_beroepschrift | 2026-12-20 |
       | omschrijving_bestreden_besluit | beslissing op bezwaar tegen de weigering van vakantieverlof |
       | gronden_bezwaar_of_beroep | de weigering is niet deugdelijk gemotiveerd |
-      | datum_ontvangst_bezwaar_of_beroepschrift | 2026-12-27 |
+      | datum_ontvangst                          | 2026-12-27 |
       | termijn_einddatum | 2026-12-27 |
       | bezwaar_of_beroepschrift_tijdig_ingediend | true |
       | bestreden_besluit | {"basis": "algemene_wet_bestuursrecht#7:11", "taken_on": "algemene_wet_bestuursrecht#7:11", "fields": {"bezwaar_of_beroepschrift_tijdig_ingediend": true}, "findings": {}, "outputs": {"bezwaar_ontvankelijk": true, "heroverweging_geeft_aanleiding": false, "bestreden_besluit_herroepen": false, "nieuw_besluit": null}} |
@@ -49,10 +49,11 @@ Feature: Het beroep bij de bestuursrechter en de uitspraak erop
       | rechtsregel_geschonden | false |
     When I evaluate outputs "uitspraak_strekt_tot, geschonden_geoordeelde_rechtsregel, bestreden_besluit_vernietigd, rechtsgevolgen_vernietigd, opdracht_nieuw_besluit, termijn_nieuw_besluit_einddatum, uitspraak_in_de_plaats" of "algemene_wet_bestuursrecht"
     Then the execution succeeds
-    Then output "bezwaar_of_beroepschrift_tijdig_ingediend" is true
-    Then output "bezwaar_of_beroepschrift_bevat_wat_artikel_6_5_eist" is true
     Then output "beroep_ontvankelijk" is true
     Then output "uitspraak_strekt_tot" equals "ongegrondverklaring van het beroep"
+    When I perform the act "BEROEP" of "uitspraak_strekt_tot" of "algemene_wet_bestuursrecht"
+    Then output "bezwaar_of_beroepschrift_tijdig_ingediend" is true
+    Then output "bezwaar_of_beroepschrift_bevat_wat_artikel_6_5_eist" is true
 
   Scenario: Een beroepschrift ontvangen na het einde van de termijn is niet-ontvankelijk
     # De bestuursrechter oordeelt dat de indiener in verzuim is geweest, dus
@@ -60,7 +61,7 @@ Feature: Het beroep bij de bestuursrechter en de uitspraak erop
     # niet-ontvankelijk beroep oordeelt de bestuursrechter niet over de
     # gronden, dus hij stelt verder niets vast.
     Given the following parameters:
-      | datum_ontvangst_bezwaar_of_beroepschrift | 2026-12-28 |
+      | datum_ontvangst                          | 2026-12-28 |
       | termijn_einddatum | 2026-12-27 |
       | bezwaar_of_beroepschrift_tijdig_ingediend | false |
       | bestreden_besluit | {"basis": "algemene_wet_bestuursrecht#7:11", "taken_on": "algemene_wet_bestuursrecht#7:11", "fields": {"bezwaar_of_beroepschrift_tijdig_ingediend": true}, "findings": {}, "outputs": {"bezwaar_ontvankelijk": true, "heroverweging_geeft_aanleiding": false, "bestreden_besluit_herroepen": false, "nieuw_besluit": null}} |
@@ -68,12 +69,13 @@ Feature: Het beroep bij de bestuursrechter en de uitspraak erop
       | indiener_beroepschrift_niet_in_verzuim | false |
     When I evaluate outputs "uitspraak_strekt_tot, geschonden_geoordeelde_rechtsregel, bestreden_besluit_vernietigd, rechtsgevolgen_vernietigd, opdracht_nieuw_besluit, termijn_nieuw_besluit_einddatum, uitspraak_in_de_plaats" of "algemene_wet_bestuursrecht"
     Then the execution succeeds
-    Then output "bezwaar_of_beroepschrift_tijdig_ingediend" is false
     Then output "beroep_ontvankelijk" is false
     Then output "beroep_gegrond" is absent
     Then output "uitspraak_strekt_tot" equals "niet-ontvankelijkverklaring van het beroep"
     Then output "bestreden_besluit_vernietigd" is false
     Then output "opdracht_nieuw_besluit" is false
+    When I perform the act "BEROEP" of "uitspraak_strekt_tot" of "algemene_wet_bestuursrecht"
+    Then output "bezwaar_of_beroepschrift_tijdig_ingediend" is false
 
   Scenario: Een te laat beroepschrift is ontvankelijk als de indiener niet in verzuim is geweest
     # Artikel 6:11: redelijkerwijs kan niet worden geoordeeld dat de indiener
