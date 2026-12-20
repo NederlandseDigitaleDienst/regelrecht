@@ -46,6 +46,7 @@
 //! holds only what its own chronolexogram holds: whether another decision
 //! revoked it, a reduction reads from the rows of that other decision.
 
+use regelrecht_law_model::same_kind;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -145,7 +146,7 @@ pub fn rows(
         service,
         grams
             .iter()
-            .filter(|g| g.refers_to.is_some() && g.kind == kind && g.basis == basis),
+            .filter(|g| g.refers_to.is_some() && same_kind(&g.kind, kind) && g.basis == basis),
     )
 }
 

@@ -320,6 +320,11 @@ impl Corpus {
     /// whose regelwerken are `regelwerken`: its cell at `<root>/cells/<cel>`
     /// of the first root that has it, and what follows from the law within
     /// its corpus ([`afleiden`], [`Regelwerken::voor`]).
+    ///
+    /// # Errors
+    ///
+    /// When the case's references do not resolve, its cell cannot be read,
+    /// or what follows from the law cannot be derived from its regelwerken.
     pub fn load(
         files: Arc<dyn Files>,
         roots: &[PathBuf],
@@ -861,7 +866,7 @@ fn eigen_velden(service: &LawExecutionService, gram: &Gram) -> Vec<String> {
     }
     items
         .iter()
-        .find(|p| rollen.legal_character(**p) == kind)
+        .find(|p| rollen.submission_kind(**p).is_none() && rollen.kind(**p) == kind)
         .map(|item| rollen.outputs_of(*item))
         .unwrap_or_default()
         .into_iter()
@@ -2698,7 +2703,7 @@ fn feiten_van_record(
     let genoemd = kind.filter(|k| regelrecht_law_model::names_fact(k));
     let besluit = service
         .article_roles(law, article, Some(on))
-        .is_ok_and(|r| r.decision().is_some());
+        .is_ok_and(|r| r.concluding().is_some());
     if genoemd.is_none() && kind != Some(EXECUTOGRAM) && besluit {
         return Some(Vec::new());
     }
@@ -4670,7 +4675,7 @@ fn herroept(
     };
     Ok(service
         .article_roles(law, a, Some(on))?
-        .decision()
+        .concluding()
         .map(|d| d.effects().iter().map(|e| e.parameter.clone()).collect())
         .unwrap_or_default())
 }
@@ -6531,11 +6536,12 @@ mod tests {
     }
 
     #[test]
-    fn a_second_objection_against_a_replaced_decision_is_refused() {
+    fn a_second_objection_against_a_replaced_decision_is_recorded_too() {
         // Two objections against one grant. On the first, the head finds the
         // profession anew and a refusal takes the grant's place. On the
-        // second, the same finding would replace the grant once more: the
-        // cell refuses that, and records nothing.
+        // second, the same finding replaces the grant once more. The cell
+        // records that as well (RFC-062): which replacement stands is for
+        // whoever reads the chronicle.
         let corpus = corpus();
         let mut cell = corpus.cell().unwrap();
         let app = aanvragen(
@@ -6573,7 +6579,7 @@ mod tests {
             json!(false)
         );
         let vastgelegd = cell.grams().len();
-        // The second is admissible; the finding anew is what the cell refuses.
+        // The second is admissible, and so is the decision on it.
         let toets = heroverweging(
             &corpus,
             &cell,
@@ -6583,19 +6589,19 @@ mod tests {
         )
         .unwrap();
         assert_eq!(toets["ontvankelijk"], json!(true));
-        let e = beslissen_op_bezwaar(
+        let opnieuw = beslissen_op_bezwaar(
             &corpus,
             &mut cell,
             &tweede.id,
             &ontvankelijk(&beroep(false)),
             day("2026-11-16"),
         )
-        .unwrap_err();
-        assert!(
-            matches!(&e, Error::Refused(m) if m.contains("already replaces")),
-            "{e}"
+        .unwrap();
+        assert_eq!(
+            opnieuw["nieuw_besluit"]["outputs"]["verlof_verleend"],
+            json!(false)
         );
-        assert_eq!(cell.grams().len(), vastgelegd);
+        assert!(cell.grams().len() > vastgelegd);
     }
 
     #[test]
@@ -9373,7 +9379,7 @@ mod tests {
             ),
             gram(
                 "weigering",
-                "BESCHIKKING",
+                "BESLUIT",
                 babw,
                 None,
                 Some("aanvraag"),
@@ -9393,7 +9399,7 @@ mod tests {
             ),
             gram(
                 "ongegrond",
-                "BESCHIKKING",
+                "BESLUIT",
                 "algemene_wet_bestuursrecht#7:11",
                 None,
                 Some("bezwaar"),

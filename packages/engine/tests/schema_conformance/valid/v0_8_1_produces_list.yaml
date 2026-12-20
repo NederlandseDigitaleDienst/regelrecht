@@ -22,9 +22,9 @@ articles:
           - type: AANVRAAG
             parameters:
               - dagen
-          - type: BESCHIKKING
+          - type: BESLUIT
+            legal_character: BESCHIKKING
             variant: TOEKENNING
-            template: beschikking
             outputs:
               - verlof_verleend
         parameters:

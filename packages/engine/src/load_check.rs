@@ -1326,7 +1326,12 @@ fn reject_ambiguous_produces(law: &ArticleBasedLaw, articles: &[Article]) -> Res
     // on the order of loading. Here every item is read as on its own.
     for article in articles.iter().filter(|a| a.produces_list()) {
         let produced = article.get_produced();
-        let roles = ArticleRoles::new(article, |_| Role::Alone);
+        let roles = ArticleRoles::new(article, !law.derives_roles(), |_| {
+            regelrecht_law_model::Place {
+                role: Role::Alone,
+                leads_on: false,
+            }
+        });
         let refuse = |why: String| {
             Err(EngineError::refused_at(
                 &article.number,
@@ -1522,23 +1527,24 @@ pub(crate) fn check_roles(law_id: &str, roles: &ArticleRoles<'_>) -> Result<()> 
             ),
         ))
     };
-    // On the outcome of a procedure an effect's `when` reads an output; on
-    // any other item a parameter the item lists (RFC-062, section 4). At
-    // load every item is read as on its own, so this waits for the roles.
+    // An effect's `when` reads a boolean the item holds: a parameter it
+    // lists or an output it holds (RFC-062, section 4). Which outputs an
+    // item holds follows from the transitions, so this waits for them.
     for &item in &produced {
-        if roles.role(item).is_none_or(|r| r == Role::Outcome) {
+        if roles.role(item).is_none() {
             continue;
         }
         let parameters = article.parameters_of(item);
+        let outputs = roles.outputs_of(item);
         if let Some(when) = item
             .effects()
             .iter()
             .filter_map(|e| e.when.as_deref())
-            .find(|when| !parameters.contains(when))
+            .find(|when| !parameters.contains(when) && !outputs.contains(when))
         {
             return refuse(format!(
-                "makes an effect depend on '{when}', but its item is no outcome of a \
-                 procedure, so the condition must be a parameter the item lists"
+                "makes an effect depend on '{when}', which its item neither lists as a \
+                 parameter nor holds as an output"
             ));
         }
     }
@@ -1556,7 +1562,7 @@ pub(crate) fn check_roles(law_id: &str, roles: &ArticleRoles<'_>) -> Result<()> 
     // nothing the article produces: refused, so a forgotten or misspelt
     // output fails. Beside a decision that lists its outputs, it belongs to
     // no item (RFC-045 §1).
-    if roles.decision().is_none()
+    if roles.concluding().is_none()
         && let Some(name) = article
             .get_outputs()
             .iter()
@@ -3418,20 +3424,17 @@ articles:
         let law: ArticleBasedLaw = serde_yaml_ng::from_str(&yaml).expect("parses");
         let roles = by_template(&law.articles[0]);
         let submission = roles.submission().expect("a submission");
-        let decision = roles.decision().expect("a decision");
+        let decision = roles.concluding().expect("a decision");
         assert!(roles.outputs_of(submission).is_empty());
         assert_eq!(roles.outputs_of(decision), ["x"]);
     }
 
-    /// The roles a template gives the items of `article`: an AANVRAAG fills
-    /// a stage, any other kind is the outcome (RFC-062).
+    /// The places transitions give the items of `article`: an AANVRAAG
+    /// leads on to the other item, which concludes (RFC-062).
     fn by_template(article: &Article) -> ArticleRoles<'_> {
-        ArticleRoles::new(article, |i| {
-            if i.item_type == "AANVRAAG" {
-                Role::Stage
-            } else {
-                Role::Outcome
-            }
+        ArticleRoles::new(article, false, |i| regelrecht_law_model::Place {
+            role: Role::Node,
+            leads_on: i.item_type == "AANVRAAG",
         })
     }
 
@@ -3464,9 +3467,9 @@ articles:
             service.load_law(&yaml).expect("derived data loads");
             let law: ArticleBasedLaw = serde_yaml_ng::from_str(&yaml).expect("parses");
             let roles = by_template(&law.articles[0]);
-            let decision = roles.decision().expect("a decision");
+            let decision = roles.concluding().expect("a decision");
             assert_eq!(roles.outputs_of(decision), ["x"]);
-            assert_eq!(roles.derived_outputs(), ["afgeleid"]);
+            assert_eq!(roles.derived_of(decision), ["afgeleid"]);
         }
     }
 
@@ -3484,9 +3487,9 @@ articles:
             .expect("an output beside the decision loads");
         let law: ArticleBasedLaw = serde_yaml_ng::from_str(&yaml).expect("parses");
         let roles = by_template(&law.articles[0]);
-        let decision = roles.decision().expect("a decision");
+        let decision = roles.concluding().expect("a decision");
         assert_eq!(roles.outputs_of(decision), ["x"]);
-        assert!(roles.derived_outputs().is_empty());
+        assert!(roles.derived_of(decision).is_empty());
     }
 
     /// Derived data is listed, never inferred: `derived` names an output,

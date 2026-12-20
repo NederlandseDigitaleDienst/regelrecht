@@ -77,10 +77,15 @@ export function isListItem(item: ProducedItem | null | undefined): item is Produ
   return item != null && typeof item.type === 'string';
 }
 
-/** The legal character of `item`, or `null` when it is no decision. */
+/**
+ * The legal character of `item`, or `null` when it is no decision. From
+ * schema v0.10.0 a list item gives it beside its kind (`type: BESLUIT`,
+ * `legal_character: BESCHIKKING`, RFC-062); an item without one, and every
+ * item of an earlier version, is read by its `type`.
+ */
 export function legalCharacterOf(item: ProducedItem | null | undefined): string | null {
   if (item == null) return null;
-  if (isListItem(item)) return SUBMISSION_KINDS.includes(item.type) ? null : item.type;
+  if (isListItem(item)) return SUBMISSION_KINDS.includes(item.type) ? null : (item.legal_character ?? item.type);
   return item.legal_character ?? null;
 }
 

@@ -602,7 +602,7 @@ fn parkeerkaart_a_card_granted_on_objection_is_ordered_and_issued() {
         .as_array()
         .unwrap()
         .iter()
-        .find(|g| g["refers_to"] == json!(beslissing) && g["kind"] == json!("BESCHIKKING"))
+        .find(|g| g["refers_to"] == json!(beslissing) && g["kind"] == json!("BESLUIT"))
         .unwrap()
         .clone();
     assert_eq!(verstrekking["basis"], geweigerd["besluit"]["basis"]);
@@ -684,7 +684,7 @@ fn parkeerkaart_the_ggd_examines_after_the_application_and_the_card_follows() {
     let kroniek = spel.kroniek().unwrap();
     assert_eq!(
         soorten(&kroniek),
-        ["AANVRAAG", "BESCHIKKING", "BEKENDMAKING", "EXECUTOGRAM"]
+        ["AANVRAAG", "BESLUIT", "BEKENDMAKING", "EXECUTOGRAM"]
     );
 }
 
@@ -771,10 +771,7 @@ fn bedrijfsparkeervergunning_a_company_in_the_city_centre_gets_a_permit() {
     // The registration is in the Chamber's own chronicle (RFC-051 §2),
     // beside the others of its begin and the correction of one of them.
     let kroniek = spel.kroniek().unwrap();
-    assert_eq!(
-        soorten(&kroniek),
-        ["AANVRAAG", "BESCHIKKING", "BEKENDMAKING"]
-    );
+    assert_eq!(soorten(&kroniek), ["AANVRAAG", "BESLUIT", "BEKENDMAKING"]);
     assert_eq!(kroniek["andere"][0]["cel"], json!("kamer_van_koophandel"));
     assert_eq!(soorten(&kroniek["andere"][0]), ["EXECUTOGRAM"; 8]);
 }
@@ -886,7 +883,7 @@ fn bedrijfsparkeervergunning_the_maximum_in_the_ring_and_a_permit_on_objection()
         .as_array()
         .unwrap()
         .iter()
-        .find(|g| g["refers_to"] == json!(beslissing) && g["kind"] == json!("BESCHIKKING"))
+        .find(|g| g["refers_to"] == json!(beslissing) && g["kind"] == json!("BESLUIT"))
         .unwrap()["id"]
         .as_str()
         .unwrap()
@@ -1335,7 +1332,7 @@ fn the_log_holds_the_facts_the_other_cells_recorded() {
     let mut verwacht = vec![
         kvk.clone(),
         eigen("BEKENDMAKING"),
-        eigen("BESCHIKKING"),
+        eigen("BESLUIT"),
         eigen("AANVRAAG"),
     ];
     verwacht.extend(std::iter::repeat_n(dienst, 8));

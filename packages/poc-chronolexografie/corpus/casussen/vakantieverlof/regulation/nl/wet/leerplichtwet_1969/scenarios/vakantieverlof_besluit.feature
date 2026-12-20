@@ -29,7 +29,7 @@ Feature: Het besluit op de aanvraag om vakantieverlof
     Then output "verlof_verleend" is true
     Then output "verlofdagen" equals 5
     Then output "verlof_raakt_eerste_twee_lesweken" is false
-    When I perform the act "BESCHIKKING" of "verlof_verleend" of "leerplichtwet_1969"
+    When I perform the act "BESLUIT" of "verlof_verleend" of "leerplichtwet_1969"
     Then output "verlof_verleend" is true
     Then output "motivering_vereist" is true
     Then output "motivering_vereist" has reactive provenance

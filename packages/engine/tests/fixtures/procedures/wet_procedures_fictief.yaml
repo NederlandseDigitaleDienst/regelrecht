@@ -1,0 +1,39 @@
+# A small fictional general law that holds the kinds of act and the
+# transitions between them that the engine tests run (RFC-062). Where an item
+# an article produces stands in its procedure follows from these transitions,
+# and from no list of kinds: a test whose regelwerk produces an application
+# beside a decision loads this one, as a regelwerk in the corpus is loaded
+# beside the Awb. The date of an act comes from the kind that declares it
+# (`act_date`).
+---
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
+$id: wet_procedures_fictief
+regulatory_layer: WET
+publication_date: '2020-01-01'
+valid_from: '2020-01-01'
+articles:
+  - number: '1'
+    text: Een bestuursorgaan beslist op een aanvraag en maakt het besluit bekend.
+    machine_readable:
+      act_kinds:
+        - kind: AANVRAAG
+        - kind: BESLUIT
+        - kind: BEKENDMAKING
+      procedure_transitions:
+        - {from: AANVRAAG, to: BESLUIT}
+        - {from: BESLUIT, to: BEKENDMAKING}
+  - number: '2'
+    text: Op een bezwaar beslist het bestuursorgaan opnieuw.
+    machine_readable:
+      act_kinds:
+        - kind: BEZWAAR
+      procedure_transitions:
+        - {from: BEZWAAR, to: BESLUIT}
+  - number: '3'
+    text: Op een beroep doet de rechter uitspraak.
+    machine_readable:
+      act_kinds:
+        - kind: BEROEP
+        - kind: UITSPRAAK
+      procedure_transitions:
+        - {from: BEROEP, to: UITSPRAAK}

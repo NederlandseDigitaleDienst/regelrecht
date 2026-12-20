@@ -36,6 +36,7 @@
 //! `after` is pending only once the fact it names is recorded for the same
 //! record.
 
+use regelrecht_law_model::same_kind;
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::NaiveDate;
@@ -692,7 +693,7 @@ impl Cell {
         let date = gram.recorded_on.to_string();
         let submission = service
             .submission(law_id, article, &date)?
-            .filter(|s| s.kind == gram.kind);
+            .filter(|s| same_kind(&s.kind, &gram.kind));
         let Some(submission) = submission else {
             return self.fired_on_decision(service, gram, law_id, article);
         };
@@ -733,7 +734,7 @@ impl Cell {
     ) -> Result<Option<Fired<'g>>> {
         let on = gram.recorded_on;
         let decides = shape::decision_kind_on(service, law_id, article, on)?
-            .is_some_and(|character| character == gram.kind);
+            .is_some_and(|character| same_kind(&character, &gram.kind));
         if !decides {
             return Ok(None);
         }

@@ -43,6 +43,7 @@ use regelrecht_engine::{
     Authority, DecisionTerm, LawExecutionService, ParameterType, ProcedureDefinition,
     ProcedureStage,
 };
+use regelrecht_law_model::same_kind;
 use regelrecht_law_model::{Article, legacy_submission_kind};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -103,7 +104,7 @@ fn decision_stages(
     let at = procedure
         .stages
         .iter()
-        .position(|s| s.act.as_deref() == Some(kind))
+        .position(|s| s.act.as_deref().is_some_and(|act| same_kind(act, kind)))
         .ok_or_else(|| {
             setup(format!(
                 "{reference} follows procedure '{}', which has no stage that performs \
@@ -408,11 +409,18 @@ fn derive_shape(
     let deciding = article_on(service, law_id, article, day)
         .ok_or_else(|| refused(format!("{reference} has no version in force on {day}")))?;
     let roles = service.article_roles(law_id, deciding, Some(day))?;
-    let decision = roles.decision();
+    // The item the article concludes with is the decision; its kind of act,
+    // such as BESLUIT, is the kind of the record (RFC-062).
+    let decision = roles.concluding();
+    if decision.is_none() {
+        // An article whose items do not compose into a procedure, such as
+        // one with two starts, says why (RFC-062).
+        service.decision_requested_by(law_id, deciding, Some(day))?;
+    }
     let kind = decision
-        .and_then(|p| roles.legal_character(p))
+        .and_then(|p| roles.kind(p))
         .map(str::to_string)
-        .ok_or_else(|| refused(format!("{reference} takes no decision (legal_character)")))?;
+        .ok_or_else(|| refused(format!("{reference} takes no decision")))?;
     // The application it decides on: the submission that asks for this
     // decision with `requests` (RFC-045 §1), in this article or another.
     let date = day.to_string();
@@ -442,12 +450,12 @@ fn derive_shape(
         None
     };
     let procedure = service.procedure_of(law_id, deciding, Some(day))?;
-    let by_act = names_acts(procedure);
+    let by_act = names_acts(procedure.as_ref());
     let legacy = service
         .resolver()
         .get_law_for_date(law_id, Some(day))
         .is_some_and(|law| !law.derives_roles());
-    let (names, deciding_stages) = decision_stages(procedure, &kind, &reference, legacy)?;
+    let (names, deciding_stages) = decision_stages(procedure.as_ref(), &kind, &reference, legacy)?;
     let mut stages = names
         .iter()
         .map(|stage| service.procedure_stage(law_id, article, stage, &date))
@@ -460,11 +468,7 @@ fn derive_shape(
     let computed: Vec<&str> = outputs
         .iter()
         .copied()
-        .chain(
-            decision
-                .map(|_| roles.derived_outputs())
-                .unwrap_or_default(),
-        )
+        .chain(decision.map(|d| roles.derived_of(d)).unwrap_or_default())
         .collect();
 
     let mut fields: Vec<Field> = Vec::new();

@@ -2,10 +2,11 @@
  * De levensloop van een besluit, zoals de Awb die geeft (RFC-008).
  *
  * De Awb bepaalt dat een beschikking niet op één moment ontstaat maar door
- * fasen loopt: een aanvraag, de behandeling ervan, het besluit, de
- * bekendmaking, en daarna de bezwaartermijn. De fasen staan niet hier maar in
- * de wet (`procedure:` in de Awb-YAML); de engine loopt ze af en zegt bij elke
- * fase welk gegeven hij nog niet heeft.
+ * fasen loopt: een aanvraag, het besluit, de bekendmaking, en daarna de
+ * bezwaartermijn. De fasen staan niet hier maar in de wet: de overgangen
+ * tussen de soorten handeling (`procedure_transitions` in de Awb-YAML,
+ * RFC-062). De engine loopt ze af en zegt bij elke fase welk gegeven hij nog
+ * niet heeft.
  *
  * Dit bestand is de kant van de demo: hoe een zaak in het scherm zich verhoudt
  * tot die levensloop. RFC-008 zegt daarover twee dingen die hier alles bepalen.
@@ -80,7 +81,12 @@ export function reviewedByCaseworker(
   );
 }
 
-/** De fasen van de beschikkingsprocedure, in de volgorde van de Awb. */
+/**
+ * De fasen van de beschikkingsprocedure, in de volgorde van de Awb.
+ * BEHANDELING komt sinds schema v0.10.0 (RFC-062) niet meer uit de engine,
+ * maar blijft staan voor een zaak uit opgeslagen staat van daarvoor.
+ * BEZWAARTERMIJN zet de demo zelf als de levensloop klaar is.
+ */
 export const STAGES: readonly string[] = ['AANVRAAG', 'BEHANDELING', 'BESLUIT', 'BEKENDMAKING', 'BEZWAARTERMIJN'];
 
 /**

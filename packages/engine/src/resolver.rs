@@ -418,6 +418,9 @@ pub struct RuleResolver {
     /// that names another article with `requests` (RFC-062,
     /// `procedure_group`).
     group_index: HashMap<crate::procedure_group::GroupKey, Vec<(String, String)>>,
+    /// The laws of which a version grounds transitions between acts
+    /// (`procedure_transitions`, schema v0.10.0, RFC-062).
+    transition_laws: Vec<String>,
 }
 
 impl Default for RuleResolver {
@@ -460,6 +463,7 @@ impl RuleResolver {
             procedure_defaults: HashMap::new(),
             act_kind_index: HashMap::new(),
             group_index: HashMap::new(),
+            transition_laws: Vec::new(),
         }
     }
 
@@ -1651,6 +1655,9 @@ impl RuleResolver {
         };
         for law in versions {
             Self::index_groups_of(&mut self.group_index, law_id, law);
+            if law.transitions().next().is_some() {
+                push_once(&mut self.transition_laws, law_id.to_string());
+            }
             for proc_def in law.templates() {
                 let character = &proc_def.applies_to.legal_character;
                 let declarers = self
@@ -1793,6 +1800,7 @@ impl RuleResolver {
             articles.retain(|(l, _)| l != law_id);
         }
         self.group_index.retain(|_, v| !v.is_empty());
+        self.transition_laws.retain(|l| l != law_id);
     }
 
     /// The articles `(law, number)` of which a version has an item in the
@@ -1805,17 +1813,9 @@ impl RuleResolver {
         self.group_index.get(key).into_iter().flatten()
     }
 
-    /// The legal characters a template named `id` applies to, in any loaded
-    /// law.
-    pub(crate) fn characters_of_template(&self, id: &str) -> Vec<String> {
-        let mut found: Vec<String> = self
-            .procedure_index
-            .keys()
-            .filter(|(_, template)| template == short_kind(id))
-            .map(|(character, _)| character.clone())
-            .collect();
-        found.sort();
-        found
+    /// The laws of which a version grounds transitions between acts.
+    pub(crate) fn transition_laws(&self) -> impl Iterator<Item = &String> {
+        self.transition_laws.iter()
     }
 
     /// The hooks at `hook_point` that fire on `performed`, an act in the run
@@ -6038,12 +6038,14 @@ articles:
                 by: hook_act::PerformedBy::NamedStage(stage),
                 law_id,
                 article: &article,
-                roles: regelrecht_law_model::ArticleRoles::new(&article, |_| {
-                    regelrecht_law_model::Role::Alone
+                roles: regelrecht_law_model::ArticleRoles::new(&article, true, |_| {
+                    regelrecht_law_model::Place {
+                        role: regelrecht_law_model::Role::Alone,
+                        leads_on: false,
+                    }
                 }),
-                precedes_outcome: false,
+                submission: false,
                 concerns: hook_act::Concerns::Nothing,
-                outputs: None,
             };
             self.hooks_on_act(hook_point, &performed, None)
                 .unwrap_or_else(|e| panic!("{e}"))
@@ -6084,12 +6086,14 @@ articles:
             by: hook_act::PerformedBy::NamedStage(stage),
             law_id,
             article: &article,
-            roles: regelrecht_law_model::ArticleRoles::new(&article, |_| {
-                regelrecht_law_model::Role::Alone
+            roles: regelrecht_law_model::ArticleRoles::new(&article, true, |_| {
+                regelrecht_law_model::Place {
+                    role: regelrecht_law_model::Role::Alone,
+                    leads_on: false,
+                }
             }),
-            precedes_outcome: false,
+            submission: false,
             concerns: hook_act::Concerns::Nothing,
-            outputs: None,
         };
         hook_act::act_of_filter(filter) == Some(performed.act)
             && hook_act::hook_admits(filter, &performed).unwrap_or_else(|e| panic!("{e}"))

@@ -1505,6 +1505,11 @@ pub fn afleiden(regelwerken: &Regelwerken, casus: &Casus, cells: &[&Cell]) -> Re
 /// text output (`$<output>`), or a regelwerk before v0.10.0. A case that
 /// names it beside a variant that already does is refused, so the two
 /// cannot drift apart.
+///
+/// # Errors
+///
+/// When the regelwerken have no article `afleiding` names, or the case
+/// names an outcome beside a variant that already gives it.
 pub fn uitkomst(regelwerken: &Regelwerken, casus: &Casus, afleiding: &Afleiding) -> Result<String> {
     let besluit = format!("{}#{}", afleiding.decision_law, afleiding.decision);
     let article = artikel(regelwerken, &besluit)
@@ -1685,15 +1690,8 @@ fn ambtshalve(
             }
         }
     }
-    // A decision follows the stages of the procedure for its legal
-    // character (RFC-045 §5); one without is taken only within another.
-    let met_procedure: BTreeSet<&str> = gevonden
-        .iter()
-        .filter_map(|id| regelwerken.get(id))
-        .flat_map(|w| &w.versies)
-        .flat_map(|(_, law)| law.templates())
-        .map(|p| p.applies_to.legal_character.as_str())
-        .collect();
+    // A decision runs in a procedure that transitions compose (RFC-062);
+    // one outside any is taken only within another.
     let mut uit = Vec::new();
     for id in gevonden {
         let Some(werk) = regelwerken.get(id) else {
@@ -1705,16 +1703,14 @@ fn ambtshalve(
         for a in werk.nieuwste().articles.iter() {
             let artikel = format!("{id}#{}", a.number);
             let rollen = dienst.article_roles(id, a, None)?;
-            let Some(besluit) = rollen.decision() else {
+            let Some(besluit) = rollen.concluding() else {
                 continue;
             };
             let neemt_in_de_plaats = rollen.outputs_of(besluit).iter().any(|o| {
                 a.find_output(o)
                     .is_some_and(|o| o.output_type == regelrecht_law_model::ParameterType::Decision)
             });
-            let zonder_procedure = rollen
-                .legal_character(besluit)
-                .is_none_or(|lc| !met_procedure.contains(lc));
+            let zonder_procedure = dienst.procedure_of(id, a, None).ok().flatten().is_none();
             if gevraagd.contains(&artikel)
                 || gelezen.contains(&artikel)
                 || neemt_in_de_plaats
@@ -1775,23 +1771,26 @@ fn gevraagd_besluit(
     })
 }
 
-/// The inputs the stages of the procedures of `law` require for the legal
-/// character of the decision of `artikelen`, and the fields of the acts they
-/// perform that get the date of the act (`act_date: true` under
-/// `act_kinds`), such as `dagtekening` for a judgment: the decision records
-/// them among its fields. It takes the union over every version and
-/// procedure of the law, and over every regelwerk that declares the kind of
-/// act, not only those in force as the cell does: the names only widen the
-/// set a receipt fact may match.
-fn fasen<'r>(regelwerken: &'r Regelwerken, karakters: &BTreeSet<&str>, law: &str) -> Vec<&'r str> {
-    let stages: Vec<_> = regelwerken
-        .get(law)
-        .into_iter()
-        .flat_map(|w| &w.versies)
-        .flat_map(|(_, versie)| versie.templates())
-        .filter(|p| karakters.contains(p.applies_to.legal_character.as_str()))
-        .flat_map(|p| &p.stages)
-        .collect();
+/// The inputs the stages of the procedure of the decision of `artikel` of
+/// `law` require, and the fields of the acts they perform that get the date
+/// of the act (`act_date: true` under `act_kinds`), such as `dagtekening`
+/// for a judgment: the decision records them among its fields. It takes
+/// the procedure the engine composes from the transitions in force
+/// (RFC-062), and every regelwerk that declares the kind of act, not only
+/// those in force as the cell does: the names only widen the set a receipt
+/// fact may match.
+fn fasen(
+    regelwerken: &Regelwerken,
+    dienst: &LawExecutionService,
+    law: &str,
+    artikel: &Article,
+) -> Vec<String> {
+    let stages = dienst
+        .procedure_of(law, artikel, None)
+        .ok()
+        .flatten()
+        .map(|p| p.stages)
+        .unwrap_or_default();
     let acts: BTreeSet<&str> = stages.iter().filter_map(|s| s.act.as_deref()).collect();
     let act_date = regelwerken
         .werken
@@ -1802,10 +1801,10 @@ fn fasen<'r>(regelwerken: &'r Regelwerken, karakters: &BTreeSet<&str>, law: &str
         .filter(|k| acts.contains(k.kind.as_str()))
         .flat_map(|k| k.fields.iter().flatten())
         .filter(|f| f.act_date)
-        .map(|f| f.name.as_str());
+        .map(|f| f.name.clone());
     stages
         .iter()
-        .flat_map(|stage| stage.requires.iter().flatten().map(|r| r.name.as_str()))
+        .flat_map(|stage| stage.requires.iter().flatten().map(|r| r.name.clone()))
         .chain(act_date)
         .collect()
 }
@@ -1833,16 +1832,14 @@ fn ontvangst(
         .flat_map(|w| w.artikelen())
         .filter(|a| a.number == article)
         .collect();
-    let mut uitvoer: BTreeSet<&str> = BTreeSet::new();
-    let mut karakters: BTreeSet<&str> = BTreeSet::new();
+    let mut uitvoer: BTreeSet<String> = BTreeSet::new();
     for a in &artikelen {
         let rollen = dienst.article_roles(law, a, None)?;
-        if let Some(d) = rollen.decision() {
-            uitvoer.extend(rollen.outputs_of(d));
-            karakters.extend(rollen.legal_character(d));
+        if let Some(d) = rollen.concluding() {
+            uitvoer.extend(rollen.outputs_of(d).into_iter().map(str::to_string));
+            uitvoer.extend(fasen(regelwerken, dienst, law, a));
         }
     }
-    uitvoer.extend(fasen(regelwerken, &karakters, law));
     let mut feiten = BTreeSet::new();
     for id in gevonden {
         for a in regelwerken.get(id).into_iter().flat_map(|w| w.artikelen()) {

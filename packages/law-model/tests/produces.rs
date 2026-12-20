@@ -5,7 +5,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use regelrecht_law_model::{ArticleBasedLaw, ArticleRoles, Role};
+use regelrecht_law_model::{ArticleBasedLaw, ArticleRoles, Place, Role};
 
 fn law(produces: &str) -> Result<ArticleBasedLaw, serde_yaml_ng::Error> {
     serde_yaml_ng::from_str(&format!(
@@ -30,14 +30,20 @@ articles:
     ))
 }
 
-/// The roles a template gives these items: a submission kind fills a stage,
-/// any other kind is the outcome. In the engine the loaded templates say it
-/// (RFC-062); this test gives them as such a template would.
+/// The places transitions give these items: a submission kind leads on to
+/// the decision beside it. In the engine the loaded transitions say it
+/// (RFC-062); this test gives them as such transitions would. The
+/// regelwerk has no `$schema`, so it reads as one below schema v0.10.0.
 fn by_template(article: &regelrecht_law_model::Article) -> ArticleRoles<'_> {
-    ArticleRoles::new(article, |i| match i.item_type.as_str() {
-        "AANVRAAG" | "BEZWAAR" | "BEROEP" => Role::Stage,
-        _ => Role::Outcome,
+    ArticleRoles::new(article, true, |i| Place {
+        role: Role::Node,
+        leads_on: matches!(i.item_type.as_str(), "AANVRAAG" | "BEZWAAR" | "BEROEP"),
     })
+}
+
+/// The characteristic of the record the article concludes with.
+fn concluding_characteristic<'a>(roles: &ArticleRoles<'a>) -> Option<&'a str> {
+    roles.concluding().and_then(|d| roles.characteristic(d))
 }
 
 const LIST: &str = "          - type: AANVRAAG
@@ -55,13 +61,13 @@ fn a_list_item_says_what_it_is_with_type_and_owns_its_parameters_and_outputs() {
     assert!(article.produces_list());
     let submission = roles.submission().unwrap();
     assert_eq!(roles.submission_kind(submission), Some("AANVRAAG"));
-    assert_eq!(roles.legal_character(submission), None);
+    assert_eq!(roles.characteristic(submission), None);
     assert_eq!(submission.requests(), Some("wet_verlof#1"));
     assert_eq!(article.parameters_of(submission), ["dagen"]);
     // The submission lists no outputs, so it yields none.
     assert!(roles.outputs_of(submission).is_empty());
-    let decision = roles.decision().unwrap();
-    assert_eq!(roles.legal_character(decision), Some("BESCHIKKING"));
+    let decision = roles.concluding().unwrap();
+    assert_eq!(roles.characteristic(decision), Some("BESCHIKKING"));
     assert_eq!(decision.decision_type(), Some("TOEKENNING"));
     assert_eq!(roles.outputs_of(decision), ["verlof_verleend"]);
     assert!(article.parameters_of(decision).is_empty());
@@ -79,9 +85,9 @@ fn an_objection_is_a_submission_and_the_decision_on_it_the_decision() {
     let roles = by_template(article);
     let submission = roles.submission().unwrap();
     assert_eq!(roles.submission_kind(submission), Some("BEZWAAR"));
-    assert_eq!(roles.legal_character(submission), None);
-    let decision = roles.decision().unwrap();
-    assert_eq!(roles.legal_character(decision), Some("BESCHIKKING"));
+    assert_eq!(roles.characteristic(submission), None);
+    let decision = roles.concluding().unwrap();
+    assert_eq!(roles.characteristic(decision), Some("BESCHIKKING"));
     assert_eq!(roles.submission_kind(decision), None);
     assert_eq!(roles.outputs_of(decision), ["verlof_verleend"]);
 }
@@ -98,9 +104,9 @@ fn an_appeal_is_a_submission_and_the_judgment_on_it_the_decision() {
     let roles = by_template(article);
     let submission = roles.submission().unwrap();
     assert_eq!(roles.submission_kind(submission), Some("BEROEP"));
-    assert_eq!(roles.legal_character(submission), None);
-    let decision = roles.decision().unwrap();
-    assert_eq!(roles.legal_character(decision), Some("UITSPRAAK"));
+    assert_eq!(roles.characteristic(submission), None);
+    let decision = roles.concluding().unwrap();
+    assert_eq!(roles.characteristic(decision), Some("UITSPRAAK"));
     assert_eq!(roles.submission_kind(decision), None);
 }
 
@@ -115,7 +121,7 @@ fn the_decision_without_outputs_yields_every_output_no_item_lists() {
     let roles = by_template(article);
     let submission = roles.submission().unwrap();
     assert!(roles.outputs_of(submission).is_empty());
-    let decision = roles.decision().unwrap();
+    let decision = roles.concluding().unwrap();
     assert_eq!(roles.outputs_of(decision), ["verlof_verleend", "ontvangen"]);
 }
 
@@ -127,7 +133,7 @@ fn the_object_form_is_one_item_with_every_parameter_and_output() {
     let roles = by_template(article);
     assert!(!article.produces_list());
     let item = roles.submission().unwrap();
-    assert_eq!(roles.decision(), Some(item));
+    assert_eq!(roles.concluding(), Some(item));
     assert_eq!(article.parameters_of(item), ["dagen", "reden"]);
     assert_eq!(roles.outputs_of(item), ["verlof_verleend", "ontvangen"]);
     assert_eq!(item.requests(), None);
@@ -188,44 +194,49 @@ fn an_error_inside_either_form_is_reported_as_written() {
     }
 }
 
-/// From schema v0.10.0 the template of the procedure gives each item its
-/// role (RFC-062). The same items read as a decision on its own and as an
-/// application with the decision on it, as the roles say.
+/// From schema v0.10.0 the transitions give each item its place
+/// (RFC-062). The same items read as items on their own and as an
+/// application with the decision on it, as the places say.
 #[test]
-fn what_an_item_is_follows_from_the_role_it_is_given() {
+fn what_an_item_is_follows_from_the_place_it_is_given() {
     let law = law("          - type: AANVRAAG
             parameters: [dagen]
-          - type: BESCHIKKING
+          - type: BESLUIT
             outputs: [verlof_verleend]")
     .unwrap();
     let article = &law.articles[0];
-    let staged = ArticleRoles::new(article, |i| {
-        if i.item_type == "AANVRAAG" {
-            Role::Stage
-        } else {
-            Role::Outcome
-        }
+    let staged = ArticleRoles::new(article, false, |i| Place {
+        role: Role::Node,
+        leads_on: i.item_type == "AANVRAAG",
     });
     let submission = staged.submission().unwrap();
-    assert_eq!(staged.role(submission), Some(Role::Stage));
+    assert_eq!(staged.role(submission), Some(Role::Node));
     assert_eq!(staged.submission_kind(submission), Some("AANVRAAG"));
-    assert_eq!(staged.decision_kind(), Some("BESCHIKKING"));
+    let decision = staged.concluding().unwrap();
+    assert_eq!(staged.kind(decision), Some("BESLUIT"));
 
-    // An item on its own is neither a submission nor the decision.
-    let alone = ArticleRoles::new(article, |_| Role::Alone);
+    // An item on its own is no submission, and two of them without an
+    // order between them leave nothing the article concludes with.
+    let alone = ArticleRoles::new(article, false, |_| Place {
+        role: Role::Alone,
+        leads_on: false,
+    });
     assert_eq!(alone.submission(), None);
-    assert_eq!(alone.decision_kind(), None);
+    assert_eq!(alone.concluding(), None);
     assert_eq!(alone.alone().len(), 2);
 }
 
 /// The object form says its roles itself: `legal_character` is the decision
-/// and `submission` the submission, whatever roles the list form is given.
+/// and `submission` the submission, whatever places the list form is given.
 #[test]
 fn the_object_form_says_its_own_roles() {
     let law = law("          legal_character: BESCHIKKING\n          submission: {kind: AANVRAAG}")
         .unwrap();
     let article = &law.articles[0];
-    let roles = ArticleRoles::new(article, |_| Role::Alone);
-    assert_eq!(roles.decision_kind(), Some("BESCHIKKING"));
+    let roles = ArticleRoles::new(article, true, |_| Place {
+        role: Role::Alone,
+        leads_on: false,
+    });
+    assert_eq!(concluding_characteristic(&roles), Some("BESCHIKKING"));
     assert_eq!(roles.submission_kind_of_article(), Some("AANVRAAG"));
 }

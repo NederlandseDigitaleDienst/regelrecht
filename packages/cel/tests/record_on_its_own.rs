@@ -18,30 +18,26 @@ const ACTOR: &str = "gemeente_fictief";
 
 /// A fictional permit. Article 1 declares the kinds, article 2 establishes
 /// the application, article 3 decides on it, and article 4 lets the
-/// applicant withdraw it: an INTREKKING, which no stage of the template
-/// performs, so it stands on its own.
+/// applicant withdraw it: an INTREKKING, to and from which no transition
+/// leads, so it stands on its own.
 const LAW: &str = r#"
 $schema: https://regelrecht.rijks.app/schema/v0.10.0/schema.json
 $id: wet_vergunning_fictief
 regulatory_layer: WET
 publication_date: '2026-01-01'
 valid_from: '2026-01-01'
-procedure_templates:
-  - id: beschikking
-    default: true
-    applies_to: {legal_character: BESCHIKKING}
-    stages:
-      - {name: AANVRAAG, act: AANVRAAG}
-      - {name: BESLUIT, act: BESCHIKKING}
 articles:
   - number: '1'
     text: De soorten handeling.
     machine_readable:
       act_kinds:
-        - kind: BESCHIKKING
+        - kind: BESLUIT
+        - kind: INTREKKING
         - kind: AANVRAAG
           fields:
             - {name: datum_ontvangst, type: date, act_date: true}
+      procedure_transitions:
+        - {from: AANVRAAG, to: BESLUIT}
   - number: '2'
     text: Een vergunning wordt aangevraagd.
     machine_readable:
@@ -55,7 +51,7 @@ articles:
     machine_readable:
       execution:
         produces:
-          - {type: BESCHIKKING, procedure: vergunning}
+          - {type: BESLUIT, legal_character: BESCHIKKING, procedure: vergunning}
         output:
           - {name: verleend, type: boolean}
         actions:
@@ -126,5 +122,5 @@ fn a_record_on_its_own_may_refer_to_an_application_and_decides_nothing() {
             day("2026-03-04"),
         )
         .unwrap();
-    assert_eq!(decided[0].kind, "BESCHIKKING");
+    assert_eq!(decided[0].kind, "BESLUIT");
 }

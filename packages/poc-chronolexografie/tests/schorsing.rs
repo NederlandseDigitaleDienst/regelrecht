@@ -477,7 +477,7 @@ fn per_permit_withdrawing_the_appeal_ends_the_suspension() {
     });
     let beslissing = grams
         .iter()
-        .find(|g| g.basis == format!("{AWB}#7:11") && g.kind == "BESCHIKKING")
+        .find(|g| g.basis == format!("{AWB}#7:11") && g.kind == "BESLUIT")
         .map(|g| g.id.clone())
         .unwrap();
     let grams = met(

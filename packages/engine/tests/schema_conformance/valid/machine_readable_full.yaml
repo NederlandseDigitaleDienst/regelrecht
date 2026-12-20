@@ -67,9 +67,9 @@ articles:
           type: amount
       execution:
         produces:
+          type: BESLUIT
           legal_character: BESCHIKKING
           variant: TOEKENNING
-          template: beschikking
         parameters:
           - name: BSN
             type: string

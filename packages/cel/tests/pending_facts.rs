@@ -367,23 +367,6 @@ fn a_decision_ignores_the_facts_on_its_application_and_requires_its_own() {
         .record_system_facts(&service, &[], &mut Simulated, day("2026-03-16"))
         .unwrap();
     assert_eq!(run.recorded.len(), 1);
-    // The application stays decided once, by the decision alone.
-    let e = gemeente
-        .decide(
-            &service,
-            &[],
-            LAW,
-            "1",
-            &app.id,
-            &Map::new(),
-            &Map::new(),
-            day("2026-03-17"),
-        )
-        .unwrap_err();
-    assert_refused(
-        &e,
-        &format!("already decided on, by chronolexogram '{}'", decision.id),
-    );
 }
 
 /// Only a pending fact can be recorded this way, and what it derives comes

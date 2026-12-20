@@ -14,13 +14,12 @@
 
 use crate::article::{Article, HookFilter, ProcedureDefinition, Stage};
 use crate::error::{EngineError, Result};
-use crate::procedure_group::{GroupKey, Member, group_of};
+use crate::procedure_group::{Composed, GroupKey, Member, group_of};
 use crate::resolver::names_or_absent;
 use crate::service::LawExecutionService;
 use crate::types::Value;
 use chrono::NaiveDate;
-use regelrecht_law_model::ArticleBasedLaw;
-use regelrecht_law_model::ArticleRoles;
+use regelrecht_law_model::{ArticleBasedLaw, ArticleRoles, Produced, legacy_kind};
 use std::collections::BTreeMap;
 
 /// The stage a hook on a decision fires at when its filter names none, before
@@ -28,14 +27,14 @@ use std::collections::BTreeMap;
 /// at.
 pub(crate) const DEFAULT_STAGE: &str = "BESLUIT";
 
-/// The act a stage named `name` performs in a procedure whose stages name no
-/// act, written before schema v0.10.0 (RFC-062, Migration): BESLUIT and
+/// The act a stage named `name` performs in a stage list written before
+/// schema v0.10.0 (RFC-062, Migration): BESLUIT and
 /// UITSPRAAK perform the decision, of kind `decision`, and any other stage
 /// the act its name says, such as AANVRAAG or BEKENDMAKING. `None` for
 /// BESLUIT or UITSPRAAK when there is no decision.
 pub(crate) fn named_stage_act<'a>(name: &'a str, decision: Option<&'a str>) -> Option<&'a str> {
     match name {
-        "BESLUIT" | "UITSPRAAK" => decision,
+        "BESLUIT" | "UITSPRAAK" => decision.map(regelrecht_law_model::legacy_kind),
         other => Some(other),
     }
 }
@@ -97,11 +96,11 @@ impl RunAt<'_> {
     }
 }
 
-/// The act `stage` of `procedure` performs: its `act` in a procedure whose
-/// stages name their act (schema v0.10.0), none at a stage of such a
-/// procedure that names none, and in a procedure whose stages name no act
-/// the act the stage's name comes to ([`named_stage_act`]), where BESLUIT
-/// performs the decision the procedure is for.
+/// The act `stage` of `procedure` performs: the kind of its node in a
+/// procedure the transitions make up (schema v0.10.0), and in a stage list
+/// written before that version the act the stage's name comes to
+/// ([`named_stage_act`]), where BESLUIT performs the decision the list is
+/// for, a `BESCHIKKING` read as a `BESLUIT` ([`legacy_kind`]).
 pub(crate) fn stage_act<'a>(
     procedure: &'a ProcedureDefinition,
     stage: &'a Stage,
@@ -111,7 +110,7 @@ pub(crate) fn stage_act<'a>(
     } else {
         named_stage_act(
             &stage.name,
-            Some(procedure.applies_to.legal_character.as_str()),
+            Some(legacy_kind(&procedure.applies_to.legal_character)),
         )
     }
 }
@@ -124,9 +123,10 @@ pub(crate) fn stage_act<'a>(
 pub(crate) fn act_of_filter(filter: &HookFilter) -> Option<&str> {
     match (&filter.act, &filter.legal_character, &filter.submission) {
         (Some(act), _, _) => Some(act),
-        (None, Some(lc), _) => {
-            named_stage_act(filter.stage.as_deref().unwrap_or(DEFAULT_STAGE), Some(lc))
-        }
+        (None, Some(lc), _) => named_stage_act(
+            filter.stage.as_deref().unwrap_or(DEFAULT_STAGE),
+            Some(legacy_kind(lc)),
+        ),
         (None, None, Some(kind)) => Some(kind),
         (None, None, None) => None,
     }
@@ -184,11 +184,10 @@ pub(crate) fn filter_problem(filter: &HookFilter, act_required: bool) -> Option<
 /// How an act comes to be performed in the run of an article.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum PerformedBy<'a> {
-    /// A stage that names the act it performs (`stages[].act`, schema
-    /// v0.10.0).
+    /// A node of a procedure the transitions make up (schema v0.10.0).
     Stage,
-    /// A stage of a procedure whose stages name no act, by its name; also the
-    /// stage BESLUIT a run outside a procedure stands at.
+    /// A stage of a stage list written before schema v0.10.0, by its name;
+    /// also the stage BESLUIT a run outside a procedure stands at.
     NamedStage(&'a str),
     /// The submission the article establishes, in a run outside a procedure,
     /// where the hooks on a submission fire on every run (RFC-045).
@@ -248,42 +247,83 @@ impl VariantOf {
     }
 }
 
-/// The kind and variant of a decision.
+/// A record an act concerns, as a hook narrows on it: its kind, its
+/// characteristic and its variant.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct DecisionKind<'a> {
-    pub(crate) legal_character: &'a str,
+    pub(crate) kind: &'a str,
+    pub(crate) legal_character: Option<&'a str>,
     pub(crate) variant: VariantOf,
 }
 
 impl<'a> DecisionKind<'a> {
-    /// The decision the article of `roles` takes, if it takes one, with
-    /// what its actions gave in `outputs` once they ran.
+    /// The record `item` of the article of `roles` gives, with what its
+    /// actions gave in `outputs` once they ran.
+    pub(crate) fn of_item(
+        roles: &ArticleRoles<'a>,
+        item: Produced<'a>,
+        outputs: Option<&BTreeMap<String, Value>>,
+    ) -> Option<Self> {
+        Some(Self {
+            kind: roles.kind(item)?,
+            legal_character: roles.characteristic(item),
+            variant: VariantOf::of(item, outputs),
+        })
+    }
+
+    /// The record the article of `roles` concludes with
+    /// ([`ArticleRoles::concluding`]), if any.
     pub(crate) fn of(
         roles: &ArticleRoles<'a>,
         outputs: Option<&BTreeMap<String, Value>>,
     ) -> Option<Self> {
-        let decision = roles.decision()?;
+        Self::of_item(roles, roles.concluding()?, outputs)
+    }
+
+    /// The record `member` gives; its variant from `outputs` when it is an
+    /// item of `article`, and else as it names it.
+    pub(crate) fn of_member(
+        member: &Member<'a>,
+        article: &Article,
+        outputs: Option<&BTreeMap<String, Value>>,
+    ) -> Option<Self> {
+        let empty = BTreeMap::new();
+        let outputs = if std::ptr::eq(member.article, article) {
+            outputs
+        } else {
+            Some(&empty)
+        };
         Some(Self {
-            legal_character: roles.legal_character(decision)?,
-            variant: VariantOf::of(decision, outputs),
+            kind: member.kind()?,
+            legal_character: member.characteristic(),
+            variant: VariantOf::of(member.item, outputs),
         })
     }
 }
 
-/// The decision an act concerns (RFC-062): for a decision the decision
-/// itself, for a submission the decision of its procedure, for an
-/// announcement the decision announced, and for an act recorded as a fact
-/// the decision of the record it refers to.
+/// The records an act concerns (RFC-062): for a decision the decision
+/// itself, for an act that refers to nothing yet, such as an application,
+/// the items of its procedure it leads to, for an announcement the decision
+/// announced, and for an act recorded as a fact the record it refers to.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Concerns<'a> {
-    Decision(DecisionKind<'a>),
-    /// The act concerns no decision, such as a submission in a procedure
-    /// without one.
+    Records(Vec<DecisionKind<'a>>),
+    /// The act concerns no record, such as a submission in a procedure
+    /// that leads nowhere.
     Nothing,
-    /// The decision of the submission's procedure, or of the record a fact
-    /// refers to, cannot be found on the date: the error a hook narrowed to
-    /// that decision reports.
+    /// The record the act concerns cannot be found on the date: the error
+    /// a hook narrowed to it reports.
     Unresolved(String),
+}
+
+impl<'a> Concerns<'a> {
+    /// The first record concerned, if any.
+    pub(crate) fn first(&self) -> Option<&DecisionKind<'a>> {
+        match self {
+            Concerns::Records(records) => records.first(),
+            _ => None,
+        }
+    }
 }
 
 /// An act performed in the run of an article, as the hooks on it see it.
@@ -297,13 +337,11 @@ pub(crate) struct ActPerformed<'a> {
     pub(crate) article: &'a Article,
     /// What each item of the article is to its procedure (RFC-062).
     pub(crate) roles: ArticleRoles<'a>,
-    /// Whether the act is performed before the decision of its procedure,
-    /// as an application is: its record is one of its own kind.
-    pub(crate) precedes_outcome: bool,
+    /// Whether the act is a submission: its item leads on through the
+    /// transitions to another item of its procedure, as an application
+    /// does. Its record is one of its own kind.
+    pub(crate) submission: bool,
     pub(crate) concerns: Concerns<'a>,
-    /// What the actions of the run gave, once they ran: the variant of a
-    /// decision may follow from it ([`VariantOf`]).
-    pub(crate) outputs: Option<&'a BTreeMap<String, Value>>,
 }
 
 impl ActPerformed<'_> {
@@ -340,21 +378,23 @@ pub(crate) fn hook_admits(filter: &HookFilter, performed: &ActPerformed<'_>) -> 
             if filter.legal_character.is_none() && filter.variant.is_none() {
                 return Ok(true);
             }
-            let decision = match &performed.concerns {
-                Concerns::Decision(decision) => decision,
+            let records = match &performed.concerns {
+                Concerns::Records(records) => records,
                 Concerns::Nothing => return Ok(false),
                 Concerns::Unresolved(message) => {
                     return Err(EngineError::ResolutionError(message.clone()));
                 }
             };
-            Ok(filter
-                .legal_character
-                .as_deref()
-                .is_none_or(|lc| lc == decision.legal_character)
-                && filter
-                    .variant
+            Ok(records.iter().any(|record| {
+                filter
+                    .legal_character
                     .as_deref()
-                    .is_none_or(|v| decision.variant.admits(v)))
+                    .is_none_or(|lc| Some(lc) == record.legal_character)
+                    && filter
+                        .variant
+                        .as_deref()
+                        .is_none_or(|v| record.variant.admits(v))
+            }))
         }
         (None, Some(lc), _) => {
             let at_stage = match performed.by {
@@ -364,11 +404,11 @@ pub(crate) fn hook_admits(filter: &HookFilter, performed: &ActPerformed<'_>) -> 
                 }
                 PerformedBy::Submission | PerformedBy::Fact => false,
             };
-            let Some(decision) = performed.roles.decision() else {
+            let Some(decision) = performed.roles.concluding() else {
                 return Ok(false);
             };
             Ok(at_stage
-                && performed.roles.legal_character(decision) == Some(lc.as_str())
+                && performed.roles.characteristic(decision) == Some(lc.as_str())
                 && filter
                     .decision_type
                     .as_deref()
@@ -392,24 +432,32 @@ pub(crate) struct Run<'a> {
     pub(crate) outputs: Option<&'a BTreeMap<String, Value>>,
 }
 
-/// Whether the stage named `stage` of `procedure` comes before the stage
-/// that performs the decision it is for, as the stage of an application
-/// does: an act performed there is a record of its own kind, not one of the
-/// decision (RFC-062).
-pub(crate) fn precedes_outcome(procedure: &ProcedureDefinition, stage: &str) -> bool {
-    let outcome = procedure.applies_to.legal_character.as_str();
-    let at = procedure.stages.iter().position(|s| s.name == stage);
-    let decided = procedure
-        .stages
-        .iter()
-        .position(|s| stage_act(procedure, s).unwrap_or_default() == outcome);
-    matches!((at, decided), (Some(at), Some(decided)) if at < decided)
-}
-
-/// Which acts a run performs, and which decision they concern (RFC-062).
+/// Which acts a run performs, and which records they concern (RFC-062).
 impl LawExecutionService {
-    /// [`Self::requested_decision`] of `article` of `law`, whose items have
-    /// `roles`, as the item that is the outcome.
+    /// The procedure a run of `article` of `law`, whose items have `roles`,
+    /// goes through: the one of the item it concludes with, else of its
+    /// submission, else of its first item. `None` when it produces nothing.
+    pub(crate) fn procedure_key(
+        law: &ArticleBasedLaw,
+        article: &Article,
+        roles: &ArticleRoles<'_>,
+    ) -> Option<GroupKey> {
+        let item = roles
+            .concluding()
+            .or_else(|| roles.submission())
+            .or_else(|| article.get_produced().into_iter().next())?;
+        Some(group_of(law, article, item))
+    }
+
+    /// The item the submission of `article` of `law`, whose items have
+    /// `roles`, leads to through the transitions (Awb 1:3 lid 3): the
+    /// decision it asks for, the first in the order of its procedure where
+    /// it leads to more than one. `None` when the article establishes no
+    /// submission, or it leads to nothing.
+    ///
+    /// # Errors
+    ///
+    /// When its procedure cannot be composed ([`crate::resolver::RuleResolver::compose`]).
     pub(crate) fn requested_decision_of<'a>(
         &'a self,
         law: &'a ArticleBasedLaw,
@@ -417,80 +465,71 @@ impl LawExecutionService {
         roles: &ArticleRoles<'a>,
         ref_date: Option<NaiveDate>,
     ) -> Result<Option<Member<'a>>> {
-        let Some(submission) = roles.submission() else {
+        // Below schema v0.10.0 an application is a submission by its kind,
+        // also when no transition leads it on to a decision that is loaded.
+        let legacy_submission = || {
+            article.get_produced().into_iter().find(|p| {
+                p.kind()
+                    .is_some_and(regelrecht_law_model::legacy_submission_kind)
+            })
+        };
+        let Some(submission) = roles
+            .submission()
+            .or_else(|| roles.legacy().then(legacy_submission).flatten())
+        else {
             return Ok(None);
         };
         let key = group_of(law, article, submission);
-        let group = self.resolver().group(&key, ref_date)?;
-        if let Some(outcome) = group.outcome() {
-            return Ok(Some(*outcome));
+        // Below schema v0.10.0 an application asks for the decision it
+        // names with `requests`, or the one beside it, as it did.
+        if roles.legacy() {
+            return match self.resolver().legacy_decision_of(&key, ref_date) {
+                Some(member) => Ok(Some(member)),
+                None => self.requested_not_there(law, article, &key, ref_date),
+            };
         }
-        let asking = format!("{}#{}", law.id, article.number);
-        match &key {
-            GroupKey::Requested {
-                law_id,
-                article: number,
-            } => {
-                let target = format!("{law_id}#{number}");
-                let date = ref_date
-                    .map(|d| d.format("%Y-%m-%d").to_string())
-                    .unwrap_or_default();
-                self.article_in_force(law_id, number, &date).map_err(|e| {
-                    EngineError::ResolutionError(format!(
-                        "{asking} requests the decision of {target}: {e}"
-                    ))
-                })?;
-                Err(EngineError::ResolutionError(format!(
-                    "{asking} requests the decision of {target}, which takes no decision \
-                     (no legal_character)"
-                )))
-            }
-            GroupKey::Article { .. } => Ok(None),
-            GroupKey::Label { .. } => Err(EngineError::ResolutionError(format!(
-                "{asking} belongs to {key}, and no item of it is the outcome of a template in \
-                 force on this date"
-            ))),
-        }
+        Ok(self
+            .resolver()
+            .compose(&key, ref_date)?
+            .led_to_from(article)
+            .into_iter()
+            .next())
     }
 
-    /// The decision act `act` in the run of `article` concerns (RFC-062):
-    /// for the submission the article establishes the outcome of its
-    /// procedure ([`Self::requested_decision`]), or the article's own where
-    /// that has none; for every other act the decision the article takes.
-    pub(crate) fn concerned_decision<'a>(
-        &'a self,
-        law: &'a ArticleBasedLaw,
-        article: &'a Article,
-        roles: &ArticleRoles<'a>,
-        act: &str,
+    /// Below schema v0.10.0: an application that names an article with
+    /// `requests` that takes no decision, or that is not in force, cannot
+    /// say what it requests, and a hook narrowed to that decision cannot be
+    /// matched: an error. Any other application requests nothing.
+    fn requested_not_there<'a>(
+        &self,
+        law: &ArticleBasedLaw,
+        article: &Article,
+        key: &GroupKey,
         ref_date: Option<NaiveDate>,
-        outputs: Option<&BTreeMap<String, Value>>,
-    ) -> Concerns<'a> {
-        let own = || DecisionKind::of(roles, outputs).map_or(Concerns::Nothing, Concerns::Decision);
-        if roles.submission_kind_of_article() != Some(act) {
-            return own();
-        }
-        match self.requested_decision_of(law, article, roles, ref_date) {
-            Ok(Some(outcome)) => outcome
-                .item
-                .kind()
-                .map_or(Concerns::Nothing, |legal_character| {
-                    Concerns::Decision(DecisionKind {
-                        legal_character,
-                        variant: crate::hook_act::VariantOf::of(
-                            outcome.item,
-                            Some(&BTreeMap::new()),
-                        ),
-                    })
-                }),
-            Ok(None) => own(),
-            Err(e) => Concerns::Unresolved(e.to_string()),
-        }
+    ) -> Result<Option<Member<'a>>> {
+        let GroupKey::Requested {
+            law_id,
+            article: number,
+        } = key
+        else {
+            return Ok(None);
+        };
+        let asking = format!("{}#{}", law.id, article.number);
+        let target = format!("{law_id}#{number}");
+        let date = ref_date
+            .map(|d| d.format("%Y-%m-%d").to_string())
+            .unwrap_or_default();
+        self.article_in_force(law_id, number, &date).map_err(|e| {
+            EngineError::ResolutionError(format!("{asking} requests the decision of {target}: {e}"))
+        })?;
+        Err(EngineError::ResolutionError(format!(
+            "{asking} requests the decision of {target}, which takes no decision"
+        )))
     }
 
-    /// The decision the record `concerning` refers to holds: the kind and
-    /// variant of the decision of its article, the variant as its outputs
-    /// give it (RFC-062). Nothing when that article takes no decision, and
+    /// The record the record `concerning` refers to: what the article it
+    /// was taken under concludes with, the variant as its outputs give it
+    /// (RFC-062). Nothing when that article concludes with nothing, and
     /// unresolved when it is not in force on `ref_date`.
     pub(crate) fn concerned_record<'a>(
         &'a self,
@@ -512,18 +551,37 @@ impl LawExecutionService {
         };
         match self.resolver().article_roles(law, article, ref_date) {
             Ok(roles) => DecisionKind::of(&roles, Some(concerning.outputs))
-                .map_or(Concerns::Nothing, Concerns::Decision),
+                .map_or(Concerns::Nothing, |record| Concerns::Records(vec![record])),
+            Err(e) => Concerns::Unresolved(e.to_string()),
+        }
+    }
+
+    /// What the submission `article` of `law` establishes concerns, outside
+    /// a procedure: the items it leads to, or below schema v0.10.0 the
+    /// decision beside it.
+    pub(crate) fn concerned_by_submission<'a>(
+        &'a self,
+        law: &'a ArticleBasedLaw,
+        article: &'a Article,
+        roles: &ArticleRoles<'a>,
+        ref_date: Option<NaiveDate>,
+    ) -> Concerns<'a> {
+        match self.requested_decision_of(law, article, roles, ref_date) {
+            Ok(Some(member)) => DecisionKind::of_member(&member, article, Some(&BTreeMap::new()))
+                .map_or(Concerns::Nothing, |record| Concerns::Records(vec![record])),
+            Ok(None) => Concerns::Nothing,
             Err(e) => Concerns::Unresolved(e.to_string()),
         }
     }
 
     /// The acts the run of `article` of `law` at `stage` performs (RFC-062).
     ///
-    /// In a procedure (`staged`) whose stages name their act, the act of the
-    /// stage, and none at a stage without one. In a procedure whose stages
-    /// name no act, written before schema v0.10.0, the act the stage's name
-    /// comes to ([`named_stage_act`]). Outside a procedure the act of the
-    /// stage BESLUIT the run stands at, and the submission the article
+    /// In a procedure (`staged`) the act of the node the run stands at,
+    /// concerning the records that node concerns; in a stage list written
+    /// before schema v0.10.0 the act the stage's name comes to
+    /// ([`named_stage_act`]). Outside a procedure a rulework on schema
+    /// v0.10.0 or later performs no act; one written before performs the
+    /// act of the stage BESLUIT it stands at, and the submission the article
     /// establishes, whose hooks fire on every such run (RFC-045).
     pub(crate) fn acts_performed<'a>(
         &'a self,
@@ -537,76 +595,111 @@ impl LawExecutionService {
         ref_date: Option<NaiveDate>,
     ) -> Result<Vec<ActPerformed<'a>>> {
         let roles = self.resolver().article_roles(law, article, ref_date)?;
-        // A required fact recorded as an act of a kind is that act alone: it
-        // belongs to no procedure and concerns no decision the engine knows.
-        // Its record is one of its own kind.
         let stage = match run_at {
-            RunAt::FactAct(..) => "",
+            // A required fact recorded as an act of a kind is that act
+            // alone, concerning the record it refers to.
+            RunAt::FactAct(act, concerning) => {
+                return Ok(vec![ActPerformed {
+                    act,
+                    by: PerformedBy::Fact,
+                    law_id: &law.id,
+                    article,
+                    concerns: concerning
+                        .map_or(Concerns::Nothing, |c| self.concerned_record(c, ref_date)),
+                    roles,
+                    submission: true,
+                }]);
+            }
             RunAt::Stage(name) => name,
-            // A run not through a procedure performs no act in a rulework
-            // on schema v0.10.0 or later (RFC-062); one written before
-            // stands at the stage BESLUIT, as it did.
             RunAt::Outside => return Ok(Vec::new()),
             RunAt::Unstaged if law.derives_roles() => return Ok(Vec::new()),
             RunAt::Unstaged => DEFAULT_STAGE,
         };
-        if let RunAt::FactAct(act, concerning) = run_at {
-            return Ok(vec![ActPerformed {
-                act,
-                by: PerformedBy::Fact,
-                law_id: &law.id,
-                article,
-                concerns: concerning
-                    .map_or(Concerns::Nothing, |c| self.concerned_record(c, ref_date)),
-                roles,
-                precedes_outcome: true,
-                outputs,
-            }]);
-        }
-        let own = roles.decision_kind();
-        let mut acts: Vec<(&str, PerformedBy<'_>, bool)> = Vec::new();
-        // The run reached this stage through the procedure, so it is found
-        // again; an error there is passed on, not read as no procedure.
-        let procedure = if staged {
-            self.procedure_of(&law.id, article, ref_date)?
+        let mut acts: Vec<ActPerformed<'a>> = Vec::new();
+        if staged {
+            // The run reached this stage through the procedure, so it is
+            // found again; an error there is passed on.
+            let key = Self::procedure_key(law, article, &roles).ok_or_else(|| {
+                EngineError::InvalidOperation(format!(
+                    "{}#{} produces nothing, so it runs through no procedure",
+                    law.id, article.number
+                ))
+            })?;
+            let composed = self.resolver().compose(&key, ref_date)?;
+            if let Some(performed) =
+                self.act_at_node(&composed, stage, law, article, &roles, outputs)
+            {
+                acts.push(performed);
+            }
         } else {
-            None
-        };
-        let before = procedure.is_some_and(|p| precedes_outcome(p, stage));
-        match procedure.filter(|p| p.names_acts()) {
-            Some(procedure) => acts.extend(
-                procedure
-                    .stages
-                    .iter()
-                    .find(|s| s.name == stage)
-                    .map(|s| stage_act(procedure, s).unwrap_or_default())
-                    .filter(|act| !act.is_empty())
-                    .map(|act| (act, PerformedBy::Stage, before)),
-            ),
-            // A procedure whose stages name no act, as written before schema
-            // v0.10.0, is lifted as it was read: a stage named after a kind
-            // of submission records that submission, also after the decision.
-            None => acts.extend(named_stage_act(stage, own).map(|act| {
-                let submission = before || regelrecht_law_model::legacy_submission_kind(act);
-                (act, PerformedBy::NamedStage(stage), submission)
-            })),
+            // Below schema v0.10.0, outside a procedure: the stage BESLUIT
+            // the run stands at, then the submission the article
+            // establishes.
+            let own = roles.concluding().and_then(|item| roles.kind(item));
+            if let Some(act) = named_stage_act(stage, own) {
+                acts.push(ActPerformed {
+                    act,
+                    by: PerformedBy::NamedStage(stage),
+                    law_id: &law.id,
+                    article,
+                    concerns: DecisionKind::of(&roles, outputs)
+                        .map_or(Concerns::Nothing, |record| Concerns::Records(vec![record])),
+                    roles: roles.clone(),
+                    submission: regelrecht_law_model::legacy_submission_kind(act),
+                });
+            }
+            if let Some(kind) = roles.submission_kind_of_article() {
+                acts.push(ActPerformed {
+                    act: kind,
+                    by: PerformedBy::Submission,
+                    law_id: &law.id,
+                    article,
+                    concerns: self.concerned_by_submission(law, article, &roles, ref_date),
+                    roles: roles.clone(),
+                    submission: true,
+                });
+            }
         }
-        if !staged && let Some(kind) = roles.submission_kind_of_article() {
-            acts.push((kind, PerformedBy::Submission, true));
-        }
-        Ok(acts
-            .into_iter()
-            .map(|(act, by, precedes_outcome)| ActPerformed {
-                act,
-                by,
-                law_id: &law.id,
-                article,
-                concerns: self.concerned_decision(law, article, &roles, act, ref_date, outputs),
-                outputs,
-                roles: roles.clone(),
-                precedes_outcome,
-            })
-            .collect())
+        Ok(acts)
+    }
+
+    /// The act performed at the node named `stage` of `composed`, in the
+    /// run of `article` of `law`; `None` when it has no such node.
+    fn act_at_node<'a>(
+        &'a self,
+        composed: &Composed<'a>,
+        stage: &str,
+        law: &'a ArticleBasedLaw,
+        article: &'a Article,
+        roles: &ArticleRoles<'a>,
+        outputs: Option<&'a BTreeMap<String, Value>>,
+    ) -> Option<ActPerformed<'a>> {
+        let node = composed.node_at_stage(stage)?;
+        let legacy = composed.is_legacy();
+        let records: Vec<DecisionKind<'a>> = node
+            .concerns
+            .iter()
+            .filter_map(|m| DecisionKind::of_member(&composed.members[*m], article, outputs))
+            .collect();
+        let submission = node.filled_by.is_some_and(|m| composed.leads_on(m))
+            || (legacy && regelrecht_law_model::legacy_submission_kind(node.kind));
+        Some(ActPerformed {
+            act: node.kind,
+            by: if legacy {
+                PerformedBy::NamedStage(composed.stage_name(stage)?)
+            } else {
+                PerformedBy::Stage
+            },
+            law_id: &law.id,
+            article,
+            concerns: if records.is_empty() {
+                Concerns::Nothing
+            } else {
+                Concerns::Records(records)
+            },
+            roles: roles.clone(),
+            submission,
+        })
     }
 }
 
@@ -624,7 +717,7 @@ mod tests {
     fn an_old_filter_is_filed_under_the_act_its_stage_performs() {
         let cases = [
             ("{act: BEKENDMAKING}", Some("BEKENDMAKING")),
-            ("{legal_character: BESCHIKKING}", Some("BESCHIKKING")),
+            ("{legal_character: BESCHIKKING}", Some("BESLUIT")),
             (
                 "{legal_character: BESCHIKKING, stage: BEKENDMAKING}",
                 Some("BEKENDMAKING"),

@@ -596,7 +596,7 @@ fn refuse_incompetent_fact(
 fn lone_item<'a>(
     roles: &regelrecht_law_model::ArticleRoles<'a>,
 ) -> Option<regelrecht_law_model::Produced<'a>> {
-    if roles.decision().is_some() {
+    if roles.concluding().is_some() {
         return None;
     }
     roles.alone().into_iter().next()
@@ -642,9 +642,10 @@ pub(crate) fn decision_kind_on(
     let Some(article) = article_on(service, law_id, number, day) else {
         return Ok(None);
     };
-    Ok(service
-        .article_roles(law_id, article, Some(day))?
-        .decision_kind()
+    let roles = service.article_roles(law_id, article, Some(day))?;
+    Ok(roles
+        .concluding()
+        .and_then(|d| roles.kind(d))
         .map(str::to_string))
 }
 

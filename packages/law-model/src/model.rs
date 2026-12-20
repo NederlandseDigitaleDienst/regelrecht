@@ -518,12 +518,11 @@ pub struct ProducedItem {
     /// procedure of its article.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub procedure: Option<String>,
-    /// The template whose stages the procedure of this item follows (schema
-    /// v0.10.0, RFC-062), such as `bezwaar`; any one item of a procedure may
-    /// name it. Without it the default template for the procedure's outcome
-    /// applies.
+    /// The characteristic the law gives the record (schema v0.10.0,
+    /// RFC-062), such as `BESCHIKKING` on a `BESLUIT` (Awb 1:3 lid 2): a
+    /// hook or a transition may narrow on it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub template: Option<String>,
+    pub legal_character: Option<String>,
     /// The moment that counts in law for this item (RFC-045).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub moment: Option<Moment>,
@@ -599,21 +598,51 @@ impl<'a> Produced<'a> {
         match self {
             Self::Item(i) => Some(i.item_type.as_str()),
             Self::Object(p) => p
+                .item_type
+                .as_deref()
+                .or(p.legal_character.as_deref())
+                .or(p.submission.as_ref().map(|s| s.kind.as_str())),
+        }
+    }
+
+    /// The kind of act this item performs, read for a regelwerk on schema
+    /// v0.10.0 or later, or below it when `legacy`: there a `BESCHIKKING`
+    /// is a `BESLUIT` with that characteristic ([`legacy_kind`]).
+    pub fn act_kind(self, legacy: bool) -> Option<&'a str> {
+        let kind = self.kind()?;
+        Some(if legacy { legacy_kind(kind) } else { kind })
+    }
+
+    /// The characteristic of the record this item gives (RFC-062), such as
+    /// `BESCHIKKING`: its `legal_character`, and below schema v0.10.0
+    /// (`legacy`), where the kind was the legal character, its kind as
+    /// written.
+    pub fn characteristic(self, legacy: bool) -> Option<&'a str> {
+        match self {
+            Self::Item(i) => i
                 .legal_character
                 .as_deref()
-                .or(p.submission.as_ref().map(|s| s.kind.as_str())),
+                .or((legacy && !legacy_submission_kind(&i.item_type))
+                    .then_some(i.item_type.as_str())),
+            Self::Object(p) => p.legal_character.as_deref(),
         }
     }
 
     /// Whether this item gives records of `kind`: an item of the list form
     /// of that type, or the object form whose legal character or submission
-    /// it is.
+    /// it is. A kind written below schema v0.10.0 is read as it reads now
+    /// ([`legacy_kind`]), so a `BESCHIKKING` item gives `BESLUIT` records and
+    /// a record kept as a `BESCHIKKING` is one of a `BESLUIT` item.
     pub fn names_kind(self, kind: &str) -> bool {
+        let same = |own: &str| same_kind(own, kind);
         match self {
-            Self::Item(i) => i.item_type == kind,
+            Self::Item(i) => same(&i.item_type),
             Self::Object(p) => {
-                p.legal_character.as_deref() == Some(kind)
-                    || p.submission.as_ref().is_some_and(|s| s.kind == kind)
+                p.item_type
+                    .as_deref()
+                    .or(p.legal_character.as_deref())
+                    .is_some_and(same)
+                    || p.submission.as_ref().is_some_and(|s| same(&s.kind))
             }
         }
     }
@@ -658,13 +687,13 @@ impl<'a> Produced<'a> {
         }
     }
 
-    /// The template whose stages this item's procedure follows: `template`
-    /// (schema v0.10.0, RFC-062), or below that version `procedure_id`,
-    /// which it replaces.
-    pub fn template(self) -> Option<&'a str> {
+    /// Below schema v0.10.0: the procedure (`procedure[].id`) this item
+    /// follows, which a regelwerk on v0.10.0 no longer names (RFC-062,
+    /// Migration).
+    pub fn procedure_id(self) -> Option<&'a str> {
         match self {
-            Self::Object(p) => p.template.as_deref().or(p.procedure_id.as_deref()),
-            Self::Item(i) => i.template.as_deref().or(i.procedure_id.as_deref()),
+            Self::Object(p) => p.procedure_id.as_deref(),
+            Self::Item(i) => i.procedure_id.as_deref(),
         }
     }
 
@@ -724,65 +753,100 @@ impl<'a> Produced<'a> {
 
 /// The kinds of submission below schema v0.10.0, a local translation like
 /// the stage BESLUIT the old versions implied (RFC-062, Migration). It is
-/// used only to lift an old form: a procedure below v0.10.0 hands over to a
-/// new run at a stage named after a submission. What an item is to its
-/// procedure follows from the loaded templates, for every version.
+/// used only to lift an old form: a regelwerk below v0.10.0 run where no
+/// procedure applies still holds its application apart from its decision.
+/// From v0.10.0 the transitions say what an item is to its procedure.
 const LEGACY_SUBMISSION_KINDS: &[&str] = &["AANVRAAG", "BEZWAAR", "BEROEP"];
 
-/// The one lift of the v0.9.0 reading of a kind (RFC-062, Migration):
-/// whether a regelwerk below schema v0.10.0 meant `kind` as a submission,
-/// which fills a stage of its procedure, rather than the outcome. Every
-/// place that reads an old form asks this, and nothing else names the
-/// kinds.
+/// The one lift of the v0.9.0 reading of a submission (RFC-062,
+/// Migration): whether a regelwerk below schema v0.10.0 meant `kind` as a
+/// submission rather than a decision. Every place that reads an old form
+/// asks this, and nothing else names the kinds.
 pub fn legacy_submission_kind(kind: &str) -> bool {
     LEGACY_SUBMISSION_KINDS.contains(&kind)
 }
 
+/// Whether the kinds `a` and `b` name the same kind of act, each read as
+/// [`legacy_kind`] reads it: a record kept as a `BESCHIKKING` is a
+/// `BESLUIT`.
+pub fn same_kind(a: &str, b: &str) -> bool {
+    legacy_kind(a) == legacy_kind(b)
+}
+
+/// The kind of act a regelwerk below schema v0.10.0 meant by `kind`
+/// (RFC-062, Migration): a `BESCHIKKING` was a besluit that is a
+/// beschikking (Awb 1:3 lid 2), which from v0.10.0 is the kind `BESLUIT`
+/// with that characteristic. Every other kind stays as written.
+pub fn legacy_kind(kind: &str) -> &str {
+    if kind == "BESCHIKKING" {
+        "BESLUIT"
+    } else {
+        kind
+    }
+}
+
 /// What an item of `produces` is to its procedure (schema v0.10.0,
-/// RFC-062). The template of the procedure decides it: no list of kinds
-/// does.
+/// RFC-062): it fills a node, or stands on its own. The transitions decide
+/// it, no list of kinds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Role {
-    /// The item whose `type` is the kind the template applies to, such as
-    /// the BESCHIKKING of the template `beschikking`: the decision.
-    Outcome,
-    /// An item whose `type` is the act of another stage of the template,
-    /// such as the AANVRAAG that opens the template `beschikking`.
-    Stage,
-    /// An item in a procedure without a template, or whose `type` is the
-    /// act of no stage of it, such as a withdrawal with `effects`. It is no
-    /// decision and no submission; its kind is [`Produced::kind`]. Below
-    /// schema v0.10.0 such an item of a kind that was no submission is the
-    /// outcome instead, as it was read then.
+    /// The item fills a node of its procedure: its kind, and its variant
+    /// where it names one, is reachable from the start.
+    Node,
+    /// No node of its procedure takes the item, such as a withdrawal with
+    /// `effects`, or no procedure could be composed for it.
     Alone,
 }
 
-/// What each item of one article is to its procedure (RFC-062): which item
-/// is the decision, which the submission, and what their outputs are. The
-/// engine derives it from the templates it has loaded, for a regelwerk of
-/// any version: no list of kinds says it. The object form of `produces` says
-/// it itself: `legal_character` is the decision and `submission` the
-/// submission.
+/// Where an item stands in its procedure (RFC-062), as the transitions give
+/// it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Place {
+    pub role: Role,
+    /// Whether the transitions lead from this item to another item of its
+    /// procedure, as from an application to the decision on it (Awb 1:3
+    /// lid 3). Such an item is a submission: what it leads to is decided on
+    /// it.
+    pub leads_on: bool,
+}
+
+/// What each item of one article is to its procedure (RFC-062): whether it
+/// fills a node, whether it leads on to another item, and what it holds.
+/// The engine derives it from the transitions of the regelwerken it has
+/// loaded. The object form of `produces` says it itself: `submission` is a
+/// submission and its kind the act the article concludes with.
 #[derive(Debug, Clone)]
 pub struct ArticleRoles<'a> {
     article: &'a Article,
-    /// The items of the list form, with their roles, in the order written;
+    /// Whether the regelwerk is below schema v0.10.0, whose kinds are read
+    /// through [`legacy_kind`].
+    legacy: bool,
+    /// The items of the list form, with their places, in the order written;
     /// empty for the object form.
-    items: Vec<(&'a ProducedItem, Role)>,
+    items: Vec<(&'a ProducedItem, Place)>,
 }
 
 impl<'a> ArticleRoles<'a> {
-    /// The roles of the items of `article`, each as `role` gives it. `role`
-    /// is asked only for the items of the list form.
-    pub fn new(article: &'a Article, mut role: impl FnMut(&'a ProducedItem) -> Role) -> Self {
+    /// The places of the items of `article`, each as `place` gives it, for a
+    /// regelwerk below schema v0.10.0 when `legacy`. `place` is asked only
+    /// for the items of the list form.
+    pub fn new(
+        article: &'a Article,
+        legacy: bool,
+        mut place: impl FnMut(&'a ProducedItem) -> Place,
+    ) -> Self {
         let items = match article
             .get_execution_spec()
             .and_then(|exec| exec.produces.as_ref())
         {
-            Some(ProducesList::Many(items)) => items.iter().map(|i| (i, role(i))).collect(),
+            Some(ProducesList::Many(items)) => items.iter().map(|i| (i, place(i))).collect(),
             _ => Vec::new(),
         };
-        Self { article, items }
+        Self {
+            article,
+            legacy,
+            items,
+        }
     }
 
     /// The article whose items these are.
@@ -790,49 +854,90 @@ impl<'a> ArticleRoles<'a> {
         self.article
     }
 
-    /// The role of `item`, an item of this article; `None` for the object
+    /// Whether the regelwerk is below schema v0.10.0.
+    pub fn legacy(&self) -> bool {
+        self.legacy
+    }
+
+    /// The place of `item`, an item of this article; `None` for the object
     /// form and for an item of another article.
-    pub fn role(&self, item: Produced<'_>) -> Option<Role> {
+    pub fn place(&self, item: Produced<'_>) -> Option<Place> {
         match item {
             Produced::Object(_) => None,
             Produced::Item(i) => self
                 .items
                 .iter()
                 .find(|(own, _)| std::ptr::eq(*own, i))
-                .map(|(_, role)| *role),
+                .map(|(_, place)| *place),
         }
     }
 
-    /// The kind of `item` when it is a decision: its legal character, such as
-    /// `BESCHIKKING`. An item that fills a stage is no decision.
-    pub fn legal_character(&self, item: Produced<'a>) -> Option<&'a str> {
+    /// The role of `item`, an item of this article; `None` for the object
+    /// form and for an item of another article.
+    pub fn role(&self, item: Produced<'_>) -> Option<Role> {
+        self.place(item).map(|p| p.role)
+    }
+
+    /// The kind of act `item` performs, such as `BESLUIT`; for the object
+    /// form the act the article concludes with, its `type` or, below schema
+    /// v0.10.0, its legal character.
+    pub fn kind(&self, item: Produced<'a>) -> Option<&'a str> {
         match item {
-            Produced::Object(p) => p.legal_character.as_deref(),
-            Produced::Item(i) => {
-                (self.role(item) != Some(Role::Stage)).then_some(i.item_type.as_str())
-            }
+            Produced::Object(p) => p
+                .item_type
+                .as_deref()
+                .or(p.legal_character.as_deref())
+                .map(|k| if self.legacy { legacy_kind(k) } else { k }),
+            Produced::Item(_) => item.act_kind(self.legacy),
         }
     }
 
-    /// The kind of `item` when it fills a stage of its procedure other than
-    /// the outcome, such as `AANVRAAG`: a submission.
+    /// The characteristic of the record `item` gives, such as `BESCHIKKING`
+    /// ([`Produced::characteristic`]).
+    pub fn characteristic(&self, item: Produced<'a>) -> Option<&'a str> {
+        item.characteristic(self.legacy)
+    }
+
+    /// The kind of `item` when it is a submission, such as `AANVRAAG`: an
+    /// item from which the transitions lead to another item of its
+    /// procedure, or the object form's `submission`.
     pub fn submission_kind(&self, item: Produced<'a>) -> Option<&'a str> {
         match item {
             Produced::Object(p) => p.submission.as_ref().map(|s| s.kind.as_str()),
-            Produced::Item(i) => {
-                (self.role(item) == Some(Role::Stage)).then_some(i.item_type.as_str())
-            }
+            // Below schema v0.10.0 a kind that was a submission then stays
+            // one, also where no transition leads it on to a loaded decision.
+            Produced::Item(i) => (self.place(item).is_some_and(|p| p.leads_on)
+                || (self.legacy && legacy_submission_kind(&i.item_type)))
+            .then(|| self.kind(item))
+            .flatten(),
         }
     }
 
-    /// The decision this article takes: the outcome of its procedure, or
-    /// the object form's `legal_character`. An item on its own, such as a
-    /// withdrawal, is no decision; read its kind with [`Produced::kind`].
-    pub fn decision(&self) -> Option<Produced<'a>> {
-        self.article.get_produced().into_iter().find(|p| match p {
-            Produced::Object(o) => o.legal_character.is_some(),
-            Produced::Item(_) => self.role(*p) == Some(Role::Outcome),
-        })
+    /// The item this article concludes with: the one item of it that fills
+    /// a node of its procedure and from which the transitions lead to no
+    /// other item, such as the decision beside an application or a decision
+    /// in a procedure of its own, or the object form when it names a kind.
+    /// An item that stands on its own beside a procedure, such as a
+    /// withdrawal, is none. `None` when the article holds none, or more than
+    /// one, such as an advance and a grant without an order between them.
+    pub fn concluding(&self) -> Option<Produced<'a>> {
+        let mut found = self.article.get_produced().into_iter().filter(|p| match p {
+            Produced::Object(o) => o.item_type.is_some() || o.legal_character.is_some(),
+            Produced::Item(_) => {
+                self.role(*p) == Some(Role::Node) && self.submission_kind(*p).is_none()
+            }
+        });
+        let first = found.next()?;
+        found.next().is_none().then_some(first)
+    }
+
+    /// The item of this article that performs an act of `kind`, such as the
+    /// item a record of that kind was made from; the first when several do.
+    pub fn item_of_kind(&self, kind: &str) -> Option<Produced<'a>> {
+        self.article
+            .get_produced()
+            .into_iter()
+            .find(|p| self.kind(*p) == Some(kind) || self.submission_kind(*p) == Some(kind))
     }
 
     /// The items that stand on their own in their procedure (RFC-062), such
@@ -845,13 +950,8 @@ impl<'a> ArticleRoles<'a> {
             .collect()
     }
 
-    /// The legal character of [`Self::decision`].
-    pub fn decision_kind(&self) -> Option<&'a str> {
-        self.decision().and_then(|d| self.legal_character(d))
-    }
-
     /// The submission this article establishes (RFC-045): its first item
-    /// that fills a stage.
+    /// that leads on to another item of its procedure.
     pub fn submission(&self) -> Option<Produced<'a>> {
         self.article
             .get_produced()
@@ -866,9 +966,9 @@ impl<'a> ArticleRoles<'a> {
 
     /// The names of the outputs that belong to `item`: those it lists under
     /// `outputs`. An item that lists none yields nothing if it is a
-    /// submission, and if it is the decision every output of the article
-    /// that no other item lists and that it does not list as derived. For
-    /// the object form that is every output.
+    /// submission, and otherwise every output of the article that no other
+    /// item lists and that it does not list as derived. For the object form
+    /// that is every output.
     pub fn outputs_of(&self, item: Produced<'a>) -> Vec<&'a str> {
         if let Some(listed) = item.listed_outputs() {
             return listed.iter().map(String::as_str).collect();
@@ -891,12 +991,11 @@ impl<'a> ArticleRoles<'a> {
             .collect()
     }
 
-    /// The outputs the decision lists as data derived for it, `derived`
-    /// (schema v0.8.4, RFC-045): computed at the decision's stages and
-    /// recorded with it, but not among its outputs.
-    pub fn derived_outputs(&self) -> Vec<&'a str> {
-        self.decision()
-            .and_then(Produced::listed_derived)
+    /// The outputs `item` lists as data derived for it, `derived` (schema
+    /// v0.8.4, RFC-045): computed at its act and recorded with it, but not
+    /// among its outputs.
+    pub fn derived_of(&self, item: Produced<'a>) -> Vec<&'a str> {
+        item.listed_derived()
             .into_iter()
             .flatten()
             .map(String::as_str)
@@ -926,11 +1025,11 @@ pub struct Produces {
     /// used.
     #[serde(default)]
     pub procedure_id: Option<String>,
-    /// The template whose stages the article's procedure follows (schema
-    /// v0.10.0, RFC-062), in place of `procedure_id`. The object form is
-    /// always the procedure of its own article and takes no label.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub template: Option<String>,
+    /// The kind of act the article performs (schema v0.10.0, RFC-062), such
+    /// as `BESLUIT`, beside its characteristic in `legal_character`. Below
+    /// that version `legal_character` names the kind.
+    #[serde(rename = "type", default, skip_serializing_if = "Option::is_none")]
+    pub item_type: Option<String>,
     /// The article establishes something a belanghebbende submits, such as
     /// an application (Awb 1:3 lid 3), that the general law hooks onto with
     /// `applies_to.submission` (RFC-045). Next to the legal character of the
@@ -2321,6 +2420,102 @@ pub struct MachineReadable {
     /// v0.10.0, RFC-062), such as `BELEIDSREGEL` in Awb 1:3.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub act_variants: Option<Vec<ActVariant>>,
+    /// The acts this article's text places after other acts (schema
+    /// v0.10.0, RFC-062), such as the announcement after a besluit in Awb
+    /// 3:41: the edges of the procedures the acts are in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub procedure_transitions: Option<Vec<ProcedureTransition>>,
+}
+
+/// One act that can follow another (schema v0.10.0, RFC-062), grounded in
+/// the article that holds it. A possibility, not a duty: it orders two acts
+/// only when both happen.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ProcedureTransition {
+    /// The act, or acts, it follows.
+    pub from: ActPatterns,
+    /// The act, or acts, that can follow.
+    pub to: ActPatterns,
+}
+
+/// One act or a list of them, as a transition names them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum ActPatterns {
+    One(ActPattern),
+    Many(Vec<ActPattern>),
+}
+
+impl ActPatterns {
+    /// The acts named.
+    pub fn iter(&self) -> impl Iterator<Item = &ActPattern> {
+        match self {
+            Self::One(one) => std::slice::from_ref(one).iter(),
+            Self::Many(many) => many.iter(),
+        }
+    }
+}
+
+/// An act a transition names (schema v0.10.0, RFC-062): a kind, as a
+/// string, or a kind with the narrowings a hook has.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum ActPattern {
+    Kind(String),
+    Narrowed(ActNarrowing),
+}
+
+/// A kind of act with narrowings: the article whose run performs it, and
+/// the characteristic and variant of the record it concerns.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ActNarrowing {
+    pub act: String,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "optional_article_reference"
+    )]
+    pub basis: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub legal_character: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub variant: Option<String>,
+}
+
+impl ActPattern {
+    /// The kind of act.
+    pub fn act(&self) -> &str {
+        match self {
+            Self::Kind(kind) => kind,
+            Self::Narrowed(n) => &n.act,
+        }
+    }
+
+    /// The article whose run performs the act, if narrowed to one.
+    pub fn basis(&self) -> Option<&str> {
+        match self {
+            Self::Kind(_) => None,
+            Self::Narrowed(n) => n.basis.as_deref(),
+        }
+    }
+
+    /// The characteristic of the record the act concerns, if narrowed.
+    pub fn legal_character(&self) -> Option<&str> {
+        match self {
+            Self::Kind(_) => None,
+            Self::Narrowed(n) => n.legal_character.as_deref(),
+        }
+    }
+
+    /// The variant of the record the act concerns, if narrowed.
+    pub fn variant(&self) -> Option<&str> {
+        match self {
+            Self::Kind(_) => None,
+            Self::Narrowed(n) => n.variant.as_deref(),
+        }
+    }
 }
 
 /// A kind of act a rulework declares (schema v0.10.0, RFC-062).
@@ -2905,16 +3100,12 @@ pub struct ArticleBasedLaw {
     /// Legal basis references
     #[serde(default)]
     pub legal_basis: Option<Vec<LegalBasis>>,
-    /// AWB-defined procedure lifecycles (RFC-008), up to schema v0.9.0;
-    /// `procedure_templates` from v0.10.0. Read both through
-    /// [`Self::templates`].
+    /// AWB-defined procedure lifecycles (RFC-008), up to schema v0.9.0. From
+    /// v0.10.0 the transitions in the articles take their place
+    /// (`procedure_transitions`, RFC-062); a stage list of an older version
+    /// is still read, as a chain of acts.
     #[serde(default)]
     pub procedure: Option<Vec<ProcedureDefinition>>,
-    /// The templates of procedures this regelwerk defines (schema v0.10.0,
-    /// RFC-062), such as the Awb's `beschikking`: the block that was
-    /// `procedure` below that version.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub procedure_templates: Option<Vec<ProcedureDefinition>>,
     /// Aanhef preceding article 1. Carries the "Gelet op"-chain, and the schema
     /// allows it a `machine_readable` section of its own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2945,19 +3136,29 @@ impl ArticleBasedLaw {
             .unwrap_or_default()
     }
 
-    /// The templates of procedures this regelwerk defines: under
-    /// `procedure_templates` from schema v0.10.0, under `procedure` before
-    /// it (RFC-062).
+    /// The stage lists this regelwerk defines, below schema v0.10.0
+    /// (RFC-008).
     pub fn templates(&self) -> impl Iterator<Item = &ProcedureDefinition> {
-        self.procedure_templates
-            .iter()
-            .flatten()
-            .chain(self.procedure.iter().flatten())
+        self.procedure.iter().flatten()
+    }
+
+    /// The transitions the articles of this regelwerk ground (schema
+    /// v0.10.0, RFC-062), with the number of the article of each.
+    pub fn transitions(&self) -> impl Iterator<Item = (&str, &ProcedureTransition)> {
+        self.articles.iter().flat_map(|a| {
+            a.machine_readable
+                .as_ref()
+                .and_then(|mr| mr.procedure_transitions.as_ref())
+                .into_iter()
+                .flatten()
+                .map(move |t| (a.number.as_str(), t))
+        })
     }
 
     /// Whether this regelwerk declares schema v0.10.0 or later, from which
-    /// the role of an item follows from the template of its procedure and a
-    /// hook names its act (RFC-062).
+    /// the place of an item follows from the transitions and a hook names
+    /// its act (RFC-062). Below it the engine translates the old forms
+    /// where it reads them.
     pub fn derives_roles(&self) -> bool {
         self.schema_version()
             .and_then(crate::parse_schema_version)

@@ -33,17 +33,6 @@ preamble:
   url: https://example.invalid/law/aanhef
   machine_readable:
     endpoint: aanhef
-procedure_templates:
-  - id: beschikking
-    default: true
-    applies_to:
-      legal_character: BESCHIKKING
-    stages:
-      - name: AANVRAAG
-        description: Belanghebbende dient een aanvraag in.
-        requires:
-          - name: aanvraag_datum
-            type: date
 articles:
   - number: '1'
     text: 'Deze wet wordt aangehaald als: Testwet metagegevens.'

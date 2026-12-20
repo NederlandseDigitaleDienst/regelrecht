@@ -660,23 +660,11 @@ fn a_receipt_before_the_judgment_is_refused() {
 }
 
 #[test]
-fn a_decided_objection_is_not_decided_again_without_a_later_chronolexogram() {
+fn a_decided_objection_is_not_decided_again_after_a_chronolexogram_about_another() {
+    // A second decision on the objection is recorded as well (RFC-062);
+    // only `after` must name a chronolexogram that refers to the last
+    // decision on it.
     let mut case = case(&well_founded());
-    let err = case
-        .school
-        .decide(
-            &service(),
-            &[],
-            AWB,
-            OBJECTION,
-            &case.objection.id,
-            &Map::new(),
-            &common::on_objection(&Map::new()),
-            day("2027-01-18"),
-        )
-        .unwrap_err();
-    assert!(err.to_string().contains("already decided on"), "{err}");
-    // Nor after a chronolexogram that does not refer to the decision on it.
     let refused = case.refused.id.clone();
     let err = case
         .school

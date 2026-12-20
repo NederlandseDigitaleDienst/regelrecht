@@ -1,8 +1,8 @@
-//! A procedure whose stages name the act they perform (schema v0.10.0,
-//! RFC-062): the cell finds the stages of a decision by their act, not by
-//! their name, fills the field a kind of act marks with `act_date` (under
-//! `act_kinds`) with the day it records the decision, and leaves any other requirement to the deciding
-//! authority.
+//! A procedure composed from transitions (schema v0.10.0, RFC-062): the
+//! cell finds the stages of a decision by the kind of act of each node, fills
+//! the field a kind of act marks with `act_date` (under `act_kinds`) with the
+//! day it records the decision, and leaves any other requirement to the
+//! deciding authority.
 
 // Test helpers outside a `#[test]` fn may unwrap and panic too; that is how
 // a failing fixture reports itself.
@@ -13,52 +13,40 @@ mod common;
 use common::{bare_cell, object_map, service_of};
 
 use chrono::NaiveDate;
-use regelrecht_cel::{Cell, Error, Source, decision};
+use regelrecht_cel::{Cell, Source, decision};
 use serde_json::{Map, json};
 
-/// Stage names no hook or cell knows: only their acts say what they do.
+/// The kinds of act, the transitions between them, and a hook on each act.
 const GENERAL_LAW: &str = r#"
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: wet_algemeen_fictief
 regulatory_layer: WET
 publication_date: '2026-01-01'
 valid_from: '2026-01-01'
-procedure:
-  - id: beschikking
-    default: true
-    applies_to: {legal_character: BESCHIKKING}
-    stages:
-      - name: INDIENEN
-        act: AANVRAAG
-      - name: WACHTEN
-        requires: [{name: wachttijd_start, type: date}]
-      - name: BESLISSEN
-        act: BESCHIKKING
-      - name: VERZENDEN
-        act: BEKENDMAKING
-        requires: [{name: verzonden_door, type: string}]
-      - name: BEZWAAR_MAKEN
-        act: BEZWAAR
 articles:
   - number: '0'
-    text: De soorten handeling, elk met de dag waarop zij verricht is.
+    text: De soorten handeling, elk met de dag waarop zij verricht is, en hun volgorde.
     machine_readable:
       act_kinds:
         - kind: AANVRAAG
           fields:
             - {name: aanvraag_datum, type: date, act_date: true}
-        - kind: BESCHIKKING
+        - kind: BESLUIT
           fields:
             - {name: besluit_datum, type: date, act_date: true}
         - kind: BEKENDMAKING
           fields:
             - {name: bekendmaking_datum, type: date, act_date: true}
         - kind: BEZWAAR
+      procedure_transitions:
+        - {from: AANVRAAG, to: BESLUIT}
+        - {from: BESLUIT, to: BEKENDMAKING}
   - number: '1'
     text: Een besluit wordt gemotiveerd.
     machine_readable:
       hooks:
         - hook_point: post_actions
-          applies_to: {act: BESCHIKKING}
+          applies_to: {act: BESLUIT}
       execution:
         output:
           - {name: motivering_vereist, type: boolean}
@@ -78,9 +66,23 @@ articles:
         actions:
           - output: beslistermijn_einddatum
             value: {operation: DATE_ADD, date: $aanvraag_datum, weeks: 8}
+  - number: '3'
+    text: Wie het besluit verzendt, legt vast wie het verzond.
+    machine_readable:
+      hooks:
+        - hook_point: post_actions
+          applies_to: {act: BEKENDMAKING}
+      execution:
+        parameters:
+          - {name: verzonden_door, type: string}
+        output:
+          - {name: verzending_vastgelegd, type: boolean}
+        actions:
+          - {output: verzending_vastgelegd, value: true}
 "#;
 
 const SPECIAL_LAW: &str = r#"
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: wet_verlof_fictief
 regulatory_layer: WET
 publication_date: '2026-01-01'
@@ -92,9 +94,9 @@ articles:
       execution:
         produces:
           - type: AANVRAAG
-            requests: wet_verlof_fictief#1
             parameters: [dagen]
-          - type: BESCHIKKING
+          - type: BESLUIT
+            legal_character: BESCHIKKING
             outputs: [verlof_verleend]
         parameters:
           - {name: dagen, type: number}
@@ -117,9 +119,9 @@ fn the_stages_of_a_decision_are_found_by_their_act() {
     let service = service_of(&[GENERAL_LAW, SPECIAL_LAW]);
     let shape = decision::derive(&service, LAW, "1", day()).unwrap();
     let names: Vec<&str> = shape.stages.iter().map(|s| s.stage.as_str()).collect();
-    // The decision is the stage that performs it; the stages after it that
-    // perform an act, up to the next submission, are its announcement.
-    assert_eq!(names, ["BESLISSEN"]);
+    // The decision is the node of its kind; the nodes the transitions lead
+    // to from it are its announcement.
+    assert_eq!(names, ["BESLUIT"]);
     let announcement = shape.announcement.as_ref().unwrap();
     let announcing: Vec<&str> = announcement
         .stages
@@ -127,15 +129,15 @@ fn the_stages_of_a_decision_are_found_by_their_act() {
         .map(|s| s.stage.as_str())
         .collect();
     assert_eq!(announcement.kind, "BEKENDMAKING");
-    assert_eq!(announcing, ["VERZENDEN"]);
+    assert_eq!(announcing, ["BEKENDMAKING"]);
     let source = |name: &str| shape.input(name).map(|i| i.source.clone());
     let announced = |name: &str| announcement.input(name).map(|i| i.source.clone());
     assert_eq!(source("besluit_datum"), Some(Source::Cell));
     assert_eq!(source("bekendmaking_datum"), None);
     assert_eq!(announced("bekendmaking_datum"), Some(Source::Cell));
     assert_eq!(announced("verzonden_door"), Some(Source::Supplied));
-    // A stage before the decision is no part of it.
-    assert_eq!(source("wachttijd_start"), None);
+    // What a hook on the application asks is no part of the decision.
+    assert_eq!(source("aanvraag_datum"), None);
 }
 
 /// The decision and its announcement are two acts, recorded apart (Awb
@@ -300,18 +302,18 @@ fn a_decision_and_its_announcement_are_two_records() {
     );
 }
 
+/// Where the application leads on, but not to the decision, nothing orders
+/// the two: the procedure has two starts, an error that names them when the
+/// decision is derived (RFC-062).
 #[test]
-fn a_procedure_without_a_stage_for_the_decision_is_a_setup_error() {
-    let general = GENERAL_LAW.replace("act: BESCHIKKING", "act: ADVIES");
+fn a_procedure_with_two_starts_is_an_error() {
+    let general = GENERAL_LAW.replace(
+        "{from: AANVRAAG, to: BESLUIT}",
+        "{from: AANVRAAG, to: BEZWAAR}",
+    );
     let service = service_of(&[&general, SPECIAL_LAW]);
     let e = decision::derive(&service, LAW, "1", day()).unwrap_err();
-    let Error::Setup(message) = &e else {
-        panic!("not a setup error: {e}");
-    };
-    assert!(
-        message.contains("has no stage that performs an act of kind BESCHIKKING"),
-        "{message}"
-    );
+    assert!(e.to_string().contains("has two starts"), "{e}");
 }
 
 /// An application that came in on Friday and that the cell records on

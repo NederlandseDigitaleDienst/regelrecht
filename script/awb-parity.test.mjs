@@ -1,8 +1,9 @@
 /**
  * De Awb staat in twee corpora en moet daar hetzelfde zeggen.
  *
- * Het hoofdcorpus en het democorpus dragen allebei de beschikkingsprocedure en
- * de drie artikelen die eraan haken (3:46, 6:7, 6:8). Ze zijn met de hand
+ * Het hoofdcorpus en het democorpus dragen allebei de overgangen van de
+ * procedure van een besluit (artikelen 1:3 en 3:41) en de drie artikelen die
+ * eraan haken (3:46, 6:7, 6:8). Ze zijn met de hand
  * overgezet, en juist daar ging het twee keer mis: één keer viel de laatste
  * regel van artikel 6:8 weg (`weeks: $bezwaartermijn_weken`, nu `$termijn_weken`), waardoor de
  * einddatum van de bezwaartermijn gelijk werd aan de bekendmakingsdatum, en één
@@ -38,22 +39,6 @@ const DEMO = path.join(
 );
 
 /**
- * Het template van de beschikkingsprocedure: het blok van
- * `procedure_templates:` (vóór schema v0.10.0 `procedure:`) tot aan het
- * volgende template of `articles:`. Het hoofdcorpus kent daarnaast andere
- * templates, zoals dat voor het beroep bij de bestuursrechter (hoofdstuk 8);
- * de demo heeft die niet nodig, dus alleen dit ene template moet gelijk zijn.
- */
-function procedureBlock(text) {
-  const from = text.indexOf('\nprocedure_templates:');
-  const to = text.indexOf('\narticles:', from);
-  assert.ok(from !== -1, 'geen procedure-blok gevonden');
-  assert.ok(to !== -1, 'geen articles-sleutel gevonden na de procedure');
-  const next = text.indexOf('\n  - id:', text.indexOf('\n  - id:', from) + 1);
-  return text.slice(from, next !== -1 && next < to ? next : to).trimEnd();
-}
-
-/**
  * De machine_readable van één artikel, tot het volgende artikel of het eind.
  * Alleen die: het hoofdcorpus draagt de volledige geoogste tekst, de demo een
  * eigen weergave ervan. Het nummer staat in de ene met en in de andere zonder
@@ -73,9 +58,23 @@ function article(text, number) {
 const hoofd = fs.readFileSync(HOOFD, 'utf8');
 const demo = fs.readFileSync(DEMO, 'utf8');
 
-test('de beschikkingsprocedure is in beide corpora gelijk', () => {
-  assert.equal(procedureBlock(demo), procedureBlock(hoofd));
-});
+/**
+ * De overgangen die een artikel geeft (`procedure_transitions`), met hun
+ * commentaar, tot de volgende sleutel van `machine_readable`.
+ */
+function transitions(machineReadable) {
+  const from = machineReadable.indexOf('      procedure_transitions:');
+  assert.ok(from !== -1, 'geen procedure_transitions gevonden');
+  const rest = machineReadable.slice(from).split('\n');
+  const end = rest.findIndex((line, i) => i > 0 && /^ {6}[a-z_]+:/.test(line));
+  return (end === -1 ? rest : rest.slice(0, end)).join('\n').trimEnd();
+}
+
+for (const number of ['1:3', '3:41']) {
+  test(`de overgangen van artikel ${number} zijn in beide corpora gelijk`, () => {
+    assert.equal(transitions(article(demo, number)), transitions(article(hoofd, number)));
+  });
+}
 
 for (const number of ['3:46', '6:7']) {
   test(`artikel ${number} is in beide corpora gelijk`, () => {

@@ -230,22 +230,18 @@ fn a_kind_of_act_belongs_to_the_regelwerk_that_declares_it() {
 
 /// A pass whose article 6 grants or refuses it, the variant following from
 /// `verleend`, and whose article 7 hooks on a hand-out of a granted pass
-/// only (`variant: TOEKENNING`). Article 1 to 3 are those of [`LAW`]; a
-/// template makes the BESCHIKKING a decision.
+/// only (`variant: TOEKENNING`). Article 1 to 3 are those of [`LAW`].
 fn law_with_a_decision() -> String {
     format!(
         "$schema: https://regelrecht.rijks.app/schema/v0.10.0/schema.json\n{}{}",
-        LAW.trim_start().replacen(
-            "articles:\n",
-            "procedure_templates:\n  - id: beschikking\n    default: true\n    applies_to: {legal_character: BESCHIKKING}\n    stages:\n      - {name: BESLUIT, act: BESCHIKKING}\narticles:\n",
-            1,
-        ),
+        LAW.trim_start(),
         r#"  - number: '6'
     text: De pas wordt verleend of geweigerd.
     machine_readable:
       execution:
         produces:
-          - type: BESCHIKKING
+          - type: BESLUIT
+            legal_character: BESCHIKKING
             variant:
               output: verleend
               cases: {'true': TOEKENNING, 'false': AFWIJZING}

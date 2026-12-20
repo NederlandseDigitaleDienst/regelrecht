@@ -1134,10 +1134,16 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
             }
             return;
         }
-        let roles = regelrecht_law_model::ArticleRoles::new(target_article, |_| {
-            regelrecht_law_model::Role::Alone
+        // Which item the article concludes with follows from the
+        // transitions, which another regelwerk may hold; here an article of
+        // one item concludes with it (RFC-062).
+        let roles = regelrecht_law_model::ArticleRoles::new(target_article, false, |_| {
+            regelrecht_law_model::Place {
+                role: regelrecht_law_model::Role::Node,
+                leads_on: false,
+            }
         });
-        let Some(decision) = roles.decision() else {
+        let Some(decision) = roles.concluding() else {
             self.report(
                 Rule::T5,
                 format!("'{name}' calls the decision of {target}, which takes no decision"),

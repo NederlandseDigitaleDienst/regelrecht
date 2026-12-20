@@ -1445,8 +1445,16 @@ fn selects(selector: Option<&str>, record: &ChronicleRecord) -> bool {
     match selector {
         None => true,
         Some(fact) if names_fact(fact) => record.fact.as_deref() == Some(fact),
-        Some(kind) => kind == record.kind,
+        Some(kind) => same_kind(kind, &record.kind),
     }
+}
+
+/// Whether the kinds `a` and `b` name the same kind of record. A kind
+/// written below schema v0.10.0 is read as it reads now (RFC-062): a
+/// `BESCHIKKING` is a `BESLUIT`, so an address written before names the
+/// records the cell makes now.
+fn same_kind(a: &str, b: &str) -> bool {
+    regelrecht_law_model::same_kind(a, b)
 }
 
 /// `per` as the law writes it.
@@ -1938,7 +1946,7 @@ fn record_kind(
                 distinct.last().map_or("", String::as_str)
             ));
         }
-        Some(kind) if !kinds.iter().any(|k| k == kind) => {
+        Some(kind) if !kinds.iter().any(|k| same_kind(k, kind)) => {
             return Err(format!(
                 "the article gives no {kind}, only {}",
                 if distinct.is_empty() {
@@ -2237,22 +2245,18 @@ fn field_type(article: &Article, kind: Option<&str>, name: &str) -> Option<Param
         return executogram_field_type(article, None, name);
     }
     let item = item_of_kind(article, kind)?;
-    // Whether the item fills a stage before the decision follows from the
-    // template of its procedure, which another regelwerk may define
-    // (RFC-062). What the item lists decides here: an item that lists its
-    // parameters holds those, as a submission does, and one that lists none
-    // holds every parameter, as a decision does.
-    let roles = ArticleRoles::new(article, |i| {
-        if i.parameters.is_some() {
-            Role::Stage
-        } else {
-            Role::Outcome
-        }
+    // An item holds what it lists (RFC-062): one that lists its parameters
+    // holds those, as a submission does, and one that lists none holds every
+    // parameter, as a decision does. Outputs go the same way.
+    let lists = |i: &regelrecht_law_model::ProducedItem| i.parameters.is_some();
+    let roles = ArticleRoles::new(article, false, |i| regelrecht_law_model::Place {
+        role: Role::Node,
+        leads_on: lists(i),
     });
-    let decision = roles.legal_character(item).is_some();
-    let in_parameters = decision || article.parameters_of(item).contains(&name);
+    let holds_all = !matches!(item, regelrecht_law_model::Produced::Item(i) if lists(i));
+    let in_parameters = holds_all || article.parameters_of(item).contains(&name);
     let in_outputs = roles.outputs_of(item).contains(&name)
-        || (decision && roles.derived_outputs().contains(&name));
+        || (holds_all && roles.derived_of(item).contains(&name));
     in_parameters
         .then(parameter)
         .flatten()
@@ -3096,13 +3100,11 @@ articles:
         );
     }
 
-    /// An item that is no outcome of a procedure, such as a withdrawal,
-    /// makes its effect depend on a parameter it lists, never on an output
-    /// (RFC-062, section 4). At load every item is read as on its own, so
-    /// this is refused when the article runs, on the roles the loaded
-    /// templates give.
+    /// An item on its own, such as a withdrawal, may make its effect depend
+    /// on an output it holds as well as on a parameter it lists: there is no
+    /// outcome left to reserve outputs for (RFC-062, section 4).
     #[test]
-    fn an_effect_on_an_item_that_is_no_outcome_depends_on_a_parameter() {
+    fn an_effect_on_an_item_on_its_own_may_depend_on_an_output_it_holds() {
         let source = WITHDRAWAL.replace(
             "            parameters: [aanvraag, definitief]\n            effects: [{revokes: aanvraag, when: definitief}]\n        parameters: [{name: aanvraag, type: string}, {name: definitief, type: boolean}]",
             "            parameters: [aanvraag]\n            effects: [{revokes: aanvraag, when: definitief}]\n        parameters: [{name: aanvraag, type: string}]\n        output: [{name: definitief, type: boolean}]\n        actions: [{output: definitief, value: true}]",
@@ -3111,20 +3113,16 @@ articles:
         let mut service = LawExecutionService::new();
         service
             .load_law(&source)
-            .expect("the role of an item is no reason to refuse loading");
-        let err = service
+            .expect("an output the item holds loads");
+        let result = service
             .evaluate_law(
                 "wet_intrekking",
                 &["definitief"],
                 BTreeMap::from([("aanvraag".to_string(), Value::String("a".to_string()))]),
                 "2025-06-01",
             )
-            .expect_err("an output read by an effect of a withdrawal")
-            .to_string();
-        assert!(
-            err.contains("its item is no outcome of a procedure"),
-            "{err}"
-        );
+            .expect("the withdrawal runs");
+        assert_eq!(result.outputs["definitief"], Value::Bool(true));
     }
 
     #[test]

@@ -41,7 +41,7 @@ export const CORPUS_NAMES = Object.freeze([
 ]);
 
 const GRAM = `{
-  "kind": "BESCHIKKING",
+  "kind": "BESLUIT",
   "basis": "besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49",
   "recording_actor": "gemeente_wilgendaal",
   "recorded_on": "2026-10-20",
@@ -62,7 +62,7 @@ answers:
 
 const STAP = `# reductie_geldige_gehandicaptenparkeerkaart, artikel kaart
 projection:
-  per: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49#BESCHIKKING
+  per: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49#BESLUIT
   state:
     - name: besloten_verstrekt
       type: boolean
@@ -72,7 +72,7 @@ projection:
       type: date
     # …
   steps:
-    - record: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49#BESCHIKKING
+    - record: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49#BESLUIT
       actions:
         - output: besloten_verstrekt
           value: $record.gehandicaptenparkeerkaart_verstrekt
@@ -89,7 +89,7 @@ projection:
     # …`;
 
 const EFFECT = `# Algemene wet bestuursrecht, artikel 7:11
-- type: BESCHIKKING
+- type: BESLUIT
   # …
   effects:
     - revokes: bestreden_besluit

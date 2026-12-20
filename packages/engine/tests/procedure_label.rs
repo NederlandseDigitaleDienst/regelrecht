@@ -3,9 +3,9 @@
 //! `procedure: <label>` on a `produces` item puts it in a procedure, keyed as
 //! `<law $id>#<label>`; a qualified label, `other_law#label`, joins one in
 //! another law. Without a label an item belongs to the procedure of its
-//! article. `template` chooses the stages, and what each item is to the
-//! procedure follows from the template: the outcome, an item that fills a
-//! stage, or an item on its own.
+//! article. The transitions between kinds of act order the items: the start
+//! is the item no transition from another item leads to, and an item fills
+//! the node of its kind or stands on its own.
 //!
 //! The regelwerken here are fictional and written for the engine.
 
@@ -21,11 +21,10 @@ const DAY: &str = "2026-06-01";
 
 const V0_10_0: &str = "$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json";
 
-/// The templates, as a general law declares them: an application, a
-/// decision and its announcement, and a second template for a decision
-/// nobody applied for. An article declares the kinds of act, the
-/// application and the announcement with the date of the act. `hooks` are
-/// articles beside it.
+/// The kinds of act and the transitions between them, as a general law
+/// declares them: an application leads to a decision, and a decision to its
+/// announcement. The application and the announcement get the date of the
+/// act. `hooks` are articles beside it.
 fn templates(hooks: &str) -> String {
     format!(
         r#"{V0_10_0}
@@ -33,30 +32,22 @@ $id: wet_procedures
 regulatory_layer: WET
 publication_date: '2026-01-01'
 valid_from: '2026-01-01'
-procedure_templates:
-  - id: beschikking
-    default: true
-    applies_to: {{legal_character: BESCHIKKING}}
-    stages:
-      - {{name: AANVRAAG, act: AANVRAAG}}
-      - {{name: BESLUIT, act: BESCHIKKING}}
-      - {{name: BEKENDMAKING, act: BEKENDMAKING}}
-  - id: ambtshalve
-    applies_to: {{legal_character: BESCHIKKING}}
-    stages:
-      - {{name: BESLUIT, act: BESCHIKKING}}
 articles:
   - number: soorten
-    text: De soorten handeling.
+    text: De soorten handeling en de overgangen ertussen.
     machine_readable:
       act_kinds:
-        - kind: BESCHIKKING
+        - kind: BESLUIT
         - kind: AANVRAAG
           fields:
             - {{name: datum_ontvangst, type: date, act_date: true}}
         - kind: BEKENDMAKING
           fields:
             - {{name: bekendmaking_datum, type: date, act_date: true}}
+        - kind: BEZWAAR
+      procedure_transitions:
+        - {{from: AANVRAAG, to: BESLUIT}}
+        - {{from: BESLUIT, to: BEKENDMAKING}}
 {hooks}"#
     )
 }
@@ -108,7 +99,7 @@ fn application_and_decision_apart() -> String {
             ),
             article(
                 "6",
-                "          - {type: BESCHIKKING, procedure: vergunning, variant: TOEKENNING}",
+                "          - {type: BESLUIT, legal_character: BESCHIKKING, procedure: vergunning, variant: TOEKENNING}",
                 "verleend",
             ),
         ],
@@ -138,16 +129,16 @@ fn a_label_joins_an_application_and_a_decision_in_two_articles() {
     assert_eq!(submission.map(|s| s.kind).as_deref(), Some("AANVRAAG"));
 }
 
-/// Two beschikkingen in one law each have their own label, so each
+/// Two decisions in one law each have their own label, so each
 /// application requests its own decision and not the other.
 #[test]
 fn two_labels_keep_two_procedures_of_one_law_apart() {
     // An application lists the output it yields; a decision yields the rest.
     let articles: Vec<String> = [
         ("1", "AANVRAAG", "standplaats", "standplaats_gevraagd"),
-        ("2", "BESCHIKKING", "standplaats", "standplaats_verleend"),
+        ("2", "BESLUIT", "standplaats", "standplaats_verleend"),
         ("3", "AANVRAAG", "terras", "terras_gevraagd"),
-        ("4", "BESCHIKKING", "terras", "terras_verleend"),
+        ("4", "BESLUIT", "terras", "terras_verleend"),
     ]
     .into_iter()
     .map(|(number, ty, label, output)| {
@@ -179,8 +170,9 @@ fn two_labels_keep_two_procedures_of_one_law_apart() {
 }
 
 /// A hook narrowed to an application for a beschikking, as Awb 4:2 is,
-/// fires on an application whose label leads to a beschikking, also when
-/// that beschikking is taken in another article.
+/// fires on an application whose transitions lead to a decision with the
+/// legal character BESCHIKKING, also when that decision is taken in another
+/// article.
 #[test]
 fn a_narrowing_on_an_application_follows_its_label() {
     let hook = r#"  - number: '1'
@@ -215,14 +207,15 @@ fn a_narrowing_on_an_application_follows_its_label() {
 }
 
 /// An article that holds only an application runs through the procedure of
-/// its label: its AANVRAAG stage, with the date of the application.
+/// its label: its AANVRAAG node, with the date of the application. The
+/// procedure is named after its label.
 #[test]
 fn an_article_with_only_an_application_runs_its_stage_of_the_procedure() {
     let service = service(&[&templates(""), &application_and_decision_apart()]);
     let stage = service
         .procedure_stage("wet_vergunning", "4", "AANVRAAG", DAY)
         .unwrap();
-    assert_eq!(stage.procedure_id, "beschikking");
+    assert_eq!(stage.procedure_id, "wet_vergunning#vergunning");
     assert_eq!(stage.act_date, ["datum_ontvangst"]);
     assert!(
         stage.requires.iter().any(|r| r.name == "datum_ontvangst"),
@@ -260,40 +253,72 @@ fn a_qualified_label_joins_a_procedure_of_another_law() {
     );
 }
 
-/// Two items of one procedure that name different templates are an error
-/// when the procedure runs, with a message that names both.
+/// Two items of one procedure that each lead on, but that no transition
+/// orders, are two starts: an error when the procedure runs, with a message
+/// that names both. An item from and to which no transition leads stands on
+/// its own instead.
 #[test]
-fn two_templates_in_one_procedure_are_an_error() {
-    let conflicting = law(
+fn two_starts_in_one_procedure_are_an_error() {
+    let two = law(
         "wet_vergunning",
         &[
             article(
                 "4",
-                "          - {type: AANVRAAG, procedure: vergunning, template: beschikking, outputs: [aangevraagd]}",
+                "          - {type: AANVRAAG, procedure: vergunning, outputs: [aangevraagd]}",
                 "aangevraagd",
             ),
             article(
+                "5",
+                "          - {type: BEZWAAR, procedure: vergunning, outputs: [bezwaard]}",
+                "bezwaard",
+            ),
+            article(
                 "6",
-                "          - {type: BESCHIKKING, procedure: vergunning, template: ambtshalve}",
+                "          - {type: BESLUIT, procedure: vergunning}",
                 "verleend",
             ),
         ],
     );
-    // Loading does not depend on the templates: the regelwerk loads.
-    let service = service(&[&templates(""), &conflicting]);
+    // An objection leads on to the decision as well (the `hooks` slot of
+    // `templates` continues the list of transitions).
+    let general = templates("        - {from: BEZWAAR, to: BESLUIT}\n");
+    // Loading does not depend on the transitions: the regelwerk loads.
+    let service = service(&[&general, &two]);
     let error = service
         .requested_decision("wet_vergunning", "4", DAY)
         .unwrap_err()
         .to_string();
     assert!(
-        error.contains("beschikking") && error.contains("ambtshalve"),
+        error.contains("two starts")
+            && error.contains("wet_vergunning#4")
+            && error.contains("wet_vergunning#5"),
         "{error}"
     );
 }
 
+/// Transitions that lead back to where they started give a procedure
+/// without a start: an error that names the items.
+#[test]
+fn a_cycle_of_transitions_is_an_error() {
+    let cycle = templates(
+        r#"  - number: terug
+    text: Na het besluit weer een aanvraag.
+    machine_readable:
+      procedure_transitions:
+        - {from: BESLUIT, to: AANVRAAG}
+"#,
+    );
+    let service = service(&[&cycle, &application_and_decision_apart()]);
+    let error = service
+        .requested_decision("wet_vergunning", "4", DAY)
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("cycle"), "{error}");
+}
+
 /// Whether a regelwerk loads, and what its items are, does not depend on
-/// the order the regelwerken load in: the roles follow from the templates
-/// that are loaded when the article runs.
+/// the order the regelwerken load in: the places follow from the
+/// transitions that are loaded when the article runs.
 #[test]
 fn the_order_of_loading_does_not_matter() {
     let templates = templates("");
@@ -310,10 +335,11 @@ fn the_order_of_loading_does_not_matter() {
     }
 }
 
-/// A label that no loaded regelwerk gives an outcome cannot be resolved:
-/// running the article is an error that names the label.
+/// A label whose decision no loaded regelwerk takes requests none: the
+/// application starts the procedure, and the node of the decision stays
+/// unfilled.
 #[test]
-fn a_label_without_an_outcome_is_an_error() {
+fn a_label_without_a_decision_requests_none() {
     let alone = law(
         "wet_vergunning",
         &[article(
@@ -323,13 +349,11 @@ fn a_label_without_an_outcome_is_an_error() {
         )],
     );
     let service = service(&[&templates(""), &alone]);
-    let error = service
-        .requested_decision("wet_vergunning", "4", DAY)
-        .unwrap_err()
-        .to_string();
-    assert!(
-        error.contains("the procedure 'vergunning' of wet_vergunning"),
-        "{error}"
+    assert_eq!(
+        service
+            .requested_decision("wet_vergunning", "4", DAY)
+            .unwrap(),
+        None
     );
 }
 
@@ -342,19 +366,19 @@ fn an_item_without_a_label_stays_in_its_article() {
         &[
             article(
                 "4",
-                "          - {type: AANVRAAG, procedure: vergunning, outputs: [aangevraagd]}\n          - {type: BESCHIKKING, variant: AFWIJZING}",
+                "          - {type: AANVRAAG, procedure: vergunning, outputs: [aangevraagd]}\n          - {type: BESLUIT, variant: AFWIJZING}",
                 "aangevraagd",
             ),
             article(
                 "6",
-                "          - {type: BESCHIKKING, procedure: vergunning, variant: TOEKENNING}",
+                "          - {type: BESLUIT, legal_character: BESCHIKKING, procedure: vergunning, variant: TOEKENNING}",
                 "verleend",
             ),
         ],
     );
     let service = service(&[&templates(""), &beside]);
     // The application belongs to the label, the decision beside it to
-    // article 4 alone: each procedure has its own outcome.
+    // article 4 alone: each procedure has its own decision.
     assert_eq!(
         service
             .requested_decision("wet_vergunning", "4", DAY)
@@ -408,16 +432,16 @@ articles:
     );
 }
 
-/// On schema v0.10.0 an item that no loaded template gives a role stands on
-/// its own and is no decision (RFC-062): an article with two such items
-/// runs, takes no decision, and no hook on a decision fires.
+/// On schema v0.10.0 an item that no loaded transition orders stands on its
+/// own (RFC-062): an article with two such items runs, and concludes with
+/// neither, since nothing orders them.
 #[test]
 fn items_on_their_own_take_no_decision() {
     let two = law(
         "wet_vergunning",
         &[article(
             "1",
-            "          - {type: BESCHIKKING}\n          - {type: TOETS}",
+            "          - {type: BESLUIT}\n          - {type: TOETS}",
             "verleend",
         )],
     );
@@ -437,12 +461,12 @@ fn items_on_their_own_take_no_decision() {
             None,
         )
         .unwrap();
-    assert_eq!(roles.decision(), None);
+    assert_eq!(roles.concluding(), None);
     assert_eq!(roles.alone().len(), 2);
 }
 
 /// An item is one by its type, its variant and its procedure (RFC-062):
-/// one article may take two beschikkingen under two labels, and refuses two
+/// one article may take two decisions under two labels, and refuses two
 /// with the same type, variant and label.
 #[test]
 fn an_item_is_one_by_its_type_variant_and_procedure() {
@@ -450,7 +474,7 @@ fn an_item_is_one_by_its_type_variant_and_procedure() {
         "wet_vergunning",
         &[article(
             "6",
-            "          - {type: BESCHIKKING, procedure: vergunning}\n          - {type: BESCHIKKING, procedure: ontheffing}",
+            "          - {type: BESLUIT, procedure: vergunning}\n          - {type: BESLUIT, procedure: ontheffing}",
             "verleend",
         )],
     );
@@ -460,7 +484,7 @@ fn an_item_is_one_by_its_type_variant_and_procedure() {
         "wet_vergunning",
         &[article(
             "6",
-            "          - {type: BESCHIKKING, procedure: vergunning, variant: TOEKENNING}\n          - {type: BESCHIKKING, procedure: vergunning, variant: TOEKENNING}",
+            "          - {type: BESLUIT, legal_character: BESCHIKKING, procedure: vergunning, variant: TOEKENNING}\n          - {type: BESLUIT, legal_character: BESCHIKKING, procedure: vergunning, variant: TOEKENNING}",
             "verleend",
         )],
     );
@@ -469,58 +493,51 @@ fn an_item_is_one_by_its_type_variant_and_procedure() {
     assert!(e.contains("same variant and procedure"), "{e}");
 }
 
-/// A template belongs to the regelwerk that defines it: an item names it
-/// in full, `<$id>#<id>` (RFC-062).
+/// Without a label a procedure is named after the article of its start
+/// (RFC-062), and its nodes follow the transitions from there.
 #[test]
-fn an_item_names_a_template_in_full() {
-    let decision = law(
+fn a_procedure_without_a_label_is_named_after_its_start() {
+    let together = law(
         "wet_vergunning",
         &[article(
             "6",
-            "          - {type: BESCHIKKING, template: 'wet_procedures#ambtshalve'}",
-            "verleend",
+            "          - {type: AANVRAAG, outputs: [aangevraagd]}\n          - {type: BESLUIT}",
+            "aangevraagd",
         )],
     );
-    let service = service(&[&templates(""), &decision]);
+    let service = service(&[&templates(""), &together]);
     let law = service
         .resolver()
         .get_law_for_date("wet_vergunning", None)
         .unwrap();
     let article = law.find_article_by_number("6").unwrap();
-    let template = service
+    let procedure = service
         .procedure_of("wet_vergunning", article, None)
         .unwrap()
         .unwrap();
-    assert_eq!(template.id, "ambtshalve");
+    assert_eq!(procedure.id, "wet_vergunning#6");
+    let stages: Vec<&str> = procedure.stages.iter().map(|s| s.name.as_str()).collect();
+    assert_eq!(stages, ["AANVRAAG", "BESLUIT", "BEKENDMAKING"]);
 }
 
-/// A template with two stages that take a decision, each of its own
-/// variant (`stages[].variant`, RFC-062), loads; the engine refuses to run
-/// it, naming the stages.
+/// An item that no transition leads from or to, on its own, follows no
+/// procedure: it runs as an article.
 #[test]
-fn a_template_with_two_decisions_loads_and_is_not_executed() {
-    let two = templates("").replace(
-        "  - id: ambtshalve\n",
-        "  - id: voorschot\n    applies_to: {legal_character: BESCHIKKING}\n    stages:\n      - {name: VOORSCHOT, act: BESCHIKKING, variant: VOORSCHOT}\n      - {name: VASTSTELLING, act: BESCHIKKING, variant: VASTSTELLING}\n  - id: ambtshalve\n",
-    );
-    let decision = law(
+fn a_lone_item_follows_no_procedure() {
+    let alone = law(
         "wet_vergunning",
-        &[article(
-            "6",
-            "          - {type: BESCHIKKING, template: voorschot}",
-            "verleend",
-        )],
+        &[article("6", "          - {type: TOETS}", "verleend")],
     );
-    let service = service(&[&two, &decision]);
+    let service = service(&[&templates(""), &alone]);
     let law = service
         .resolver()
         .get_law_for_date("wet_vergunning", None)
         .unwrap();
     let article = law.find_article_by_number("6").unwrap();
-    let e = service
-        .procedure_of("wet_vergunning", article, None)
-        .unwrap_err()
-        .to_string();
-    assert!(e.contains("VOORSCHOT, VASTSTELLING"), "{e}");
-    assert!(e.contains("one decision stage only"), "{e}");
+    assert!(
+        service
+            .procedure_of("wet_vergunning", article, None)
+            .unwrap()
+            .is_none()
+    );
 }

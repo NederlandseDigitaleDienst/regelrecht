@@ -11,6 +11,7 @@
 //! append. The cell knows no article that does this; the law names it with
 //! the type.
 
+use regelrecht_law_model::same_kind;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -1344,12 +1345,9 @@ impl Cell {
     /// no article: whether the earlier decision still stands is for whoever
     /// reads the chronicle.
     ///
-    /// A decision taken in the place of another by an earlier decision on
-    /// the same submission does not count when the cell checks that a
-    /// decision is replaced once. Refused, besides what `decide`
-    /// refuses: a submission not decided on yet, and an `after` that is not
-    /// in the chronicle or refers to another chronolexogram than the last
-    /// decision on it.
+    /// Refused, besides what `decide` refuses: a submission not decided on
+    /// yet, and an `after` that is not in the chronicle or refers to another
+    /// chronolexogram than the last decision on it.
     #[allow(clippy::too_many_arguments)]
     pub fn decide_after(
         &mut self,
@@ -1765,17 +1763,6 @@ impl Cell {
             .and_then(|a| self.grams().iter().find(|g| g.id == a.id))
             .and_then(|g| g.refers_to.clone())
             .filter(|_| !replaces.is_empty());
-        // Taken again, the decision sets aside every earlier one on it.
-        let set_aside: Vec<String> = applied
-            .as_ref()
-            .map(|a| {
-                decisions_on(self.grams(), &a.id)
-                    .iter()
-                    .filter(|g| g.kind == shape.kind)
-                    .map(|g| g.id.clone())
-                    .collect()
-            })
-            .unwrap_or_default();
         // The decision values it gets, from replays of those decisions.
         let decisions = match &applied {
             Some(applied) => self.decision_values(service, sphere, &shape, applied, on)?,
@@ -1898,7 +1885,6 @@ impl Cell {
             fields.insert(name, serde_json::Value::String(id));
         }
         let id = uuid::Uuid::now_v7().to_string();
-        let mut took = false;
         let mut in_turn: Vec<Gram> = Vec::new();
         for name in replaces {
             let Some(value) = outputs.get(&name).filter(|v| !v.is_null()) else {
@@ -1929,20 +1915,11 @@ impl Cell {
             )?;
             in_turn.push(self.taken_in_turn(service, &id, &taken, on)?);
             outputs.insert(name, taken);
-            took = true;
         }
-        // A decision is replaced once: the cell does not record a second
-        // decision in the place of the same one.
+        // A decision may be replaced more than once (RFC-062): whether an
+        // earlier replacement still stands is for whoever reads the
+        // chronicle, as for a second decision on one application.
         drop(reader);
-        if let Some(contested) = except.as_deref().filter(|_| took)
-            && let Some(earlier) = self.replacement_of(contested, &set_aside)
-        {
-            return Err(refused(format!(
-                "the decision of {} would take a decision in the place of '{contested}', \
-                 which the decision '{earlier}' already replaces",
-                shape.basis()
-            )));
-        }
         let mut grams = vec![Gram {
             id,
             kind: shape.kind.clone(),
@@ -2592,29 +2569,6 @@ impl Cell {
             .collect()
     }
 
-    /// The decision that replaced the decision `id`, if the chronicle holds
-    /// one: a decision on a submission that refers to `id` and holds, as an
-    /// output, a decision it took in its place. A decision in `set_aside`
-    /// does not count.
-    fn replacement_of(&self, id: &str, set_aside: &[String]) -> Option<&str> {
-        let grams = self.grams();
-        grams
-            .iter()
-            .filter(|s| s.refers_to.as_deref() == Some(id))
-            .find_map(|submission| {
-                grams
-                    .iter()
-                    .filter(|g| g.refers_to.as_deref() == Some(submission.id.as_str()))
-                    .filter(|g| !set_aside.contains(&g.id))
-                    .find(|g| {
-                        g.outputs
-                            .values()
-                            .any(|v| v.as_object().is_some_and(shape::is_decision_value))
-                    })
-                    .map(|g| g.id.as_str())
-            })
-    }
-
     /// The decision value `{basis, taken_on, fields, findings,
     /// outputs}` of the decision `gram`, as the engine builds one (RFC-045 §6),
     /// in the law in force on the day it was recorded: of its outputs those
@@ -2658,7 +2612,7 @@ impl Cell {
         let (law_id, _) = gram.basis.split_once('#').unwrap_or_default();
         let roles = service.article_roles(law_id, found, Some(gram.recorded_on))?;
         let decided = roles
-            .decision()
+            .concluding()
             .map(|decision| roles.outputs_of(decision))
             .unwrap_or_default();
         let shape = decision_shape_of(service, gram, gram.recorded_on)?;
@@ -2972,13 +2926,12 @@ impl Cell {
         // (RFC-062).
         let last = decisions_on(self.grams(), id)
             .into_iter()
-            .rfind(|g| g.kind == shape.kind);
+            .rfind(|g| same_kind(&g.kind, &shape.kind));
         match (last, after) {
-            (None, None) => Ok(gram),
-            (Some(decided), None) => Err(refused(format!(
-                "the application '{id}' is already decided on, by chronolexogram '{}'",
-                decided.id
-            ))),
+            // A second decision on one application is recorded as well
+            // (RFC-062): which decision stands is for whoever reads the
+            // chronicle, not a refusal of the recording.
+            (_, None) => Ok(gram),
             (None, Some(after)) => Err(refused(format!(
                 "the application '{id}' is not decided on yet, so there is nothing to decide \
                  again after '{after}'"
@@ -3432,7 +3385,7 @@ fn of_another_kind(
         return Ok(false);
     };
     Ok(shape::decision_kind_on(service, law_id, article, on)?
-        .is_some_and(|character| character != kind))
+        .is_some_and(|character| !same_kind(&character, kind)))
 }
 
 /// The outputs of type `decision` of article `article` of `law_id`, in the
@@ -3602,10 +3555,11 @@ fn check_decision(service: &LawExecutionService, gram: &Gram) -> Result<()> {
             ))
         })?;
     let (law_id, _) = gram.basis.split_once('#').unwrap_or_default();
-    let takes = service
-        .article_roles(law_id, found, Some(gram.recorded_on))?
-        .decision_kind()
-        .is_some_and(|kind| kind == gram.kind);
+    let roles = service.article_roles(law_id, found, Some(gram.recorded_on))?;
+    let takes = roles
+        .concluding()
+        .and_then(|d| roles.kind(d))
+        .is_some_and(|kind| same_kind(kind, &gram.kind));
     if !takes || gram.refers_to.is_none() {
         return Err(refused(format!(
             "chronolexogram '{id}' is a {} under {}, not a decision",

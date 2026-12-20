@@ -152,24 +152,15 @@ describe('progress', () => {
     expect(progress(v3, counts()).warning).toMatch(/toe te wijzen/);
   });
 
-  it('counts a refusal of the cell as the last step of V5, until a reset', async () => {
+  it('finishes V5 once both objections are decided, since the cell refuses neither', () => {
     const grant = { ...weigering, outputs: { verlof_verleend: true } };
     const second = { ...bezwaar, id: id('00007777') };
     const upheld = { ...ongegrond, outputs: { bezwaar_ontvankelijk: true, bestreden_besluit_herroepen: true, nieuw_besluit: nieuw } };
-    globalThis.chronicle = [aanvraag, grant, bezwaar, second, upheld];
-    state.grammen = globalThis.chronicle;
+    const upheldAgain = { ...upheld, id: id('00008888'), refers_to: second.id };
     state.scenario = V5;
+    state.grammen = [aanvraag, grant, bezwaar, second, upheld];
     expect(progress(guide(V5), counts()).current).toBe(5);
-    await stap(async () => {
-      throw new Error("in the place of 'x', which the decision 'z' already replaces");
-    });
-    // The banner goes away; the refusal stays.
-    state.fout = '';
-    expect(state.refusals).toHaveLength(1);
+    state.grammen = [aanvraag, grant, bezwaar, second, upheld, upheldAgain];
     expect(progress(guide(V5), counts()).finished).toBe(true);
-    // A reset makes the chronicle shorter and forgets it.
-    globalThis.chronicle = [];
-    await stap(async () => ({}));
-    expect(state.refusals).toHaveLength(0);
   });
 });

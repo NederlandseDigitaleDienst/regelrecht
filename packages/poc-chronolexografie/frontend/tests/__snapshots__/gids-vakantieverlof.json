@@ -194,7 +194,7 @@
  },
  {
   "name": "Tweede bezwaar tegen een vervangen besluit",
-  "summary": "De ouder maakt twee keer bezwaar tegen hetzelfde besluit, en de cel vervangt een besluit maar één keer.",
+  "summary": "De ouder maakt twee keer bezwaar tegen hetzelfde besluit, en de cel legt beide beslissingen vast.",
   "steps": [
    {
     "title": "Aanvraag indienen",
@@ -257,8 +257,8 @@
     "values": [
      "specifieke aard beroep ouder: Nee"
     ],
-    "seen": "De beslissing staat onder Beslissingen op bezwaar.",
-    "expect": "hier hoort de cel de stap te weigeren"
+    "seen": "Gegrond: ook deze beslissing zet een weigering in de plaats van het besluit.",
+    "expect": "hier hoort het bezwaar gegrond te zijn"
    }
   ]
  },

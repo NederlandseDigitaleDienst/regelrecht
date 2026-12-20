@@ -7,7 +7,7 @@
 //! `EQUALS` on lists and records that compares two such values.
 //!
 //! The laws here are toys, written for the engine: no corpus, no Awb. The
-//! fictional templates of `common::PROCEDURE_TEMPLATES` say which item of a
+//! fictional transitions of `common::PROCEDURES` say which item of a
 //! list is the decision.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -339,7 +339,7 @@ fn decimal(text: &str) -> Number {
 
 fn service() -> LawExecutionService {
     let mut service = LawExecutionService::new();
-    service.load_law(common::PROCEDURE_TEMPLATES).unwrap();
+    service.load_law(common::PROCEDURES).unwrap();
     service.load_law(VERLOF).unwrap();
     service.load_law(LATER).unwrap();
     service.load_law(HEROVERWEGING).unwrap();
@@ -556,7 +556,7 @@ fn a_call_that_may_be_skipped_needs_a_nullable_input() {
             1,
         ));
         let mut service = LawExecutionService::new();
-        service.load_law(common::PROCEDURE_TEMPLATES).unwrap();
+        service.load_law(common::PROCEDURES).unwrap();
         service.load_law(VERLOF).unwrap();
         service
             .load_law(&nullable)
@@ -761,7 +761,7 @@ fn a_target_without_a_decision_is_refused() {
         json!({"besluit": besluit, "nieuwe_oordelen": null}),
     );
     assert!(
-        message.contains("calls the decision of wet_verlof#3, which takes no decision"),
+        message.contains("calls the decision of wet_verlof#3, which concludes with no single item"),
         "{message}"
     );
 }
@@ -771,7 +771,7 @@ fn a_target_without_a_decision_is_refused() {
 /// another type reaches the checks where the value is read.
 fn service_with_besluit_as_object() -> LawExecutionService {
     let mut service = LawExecutionService::new();
-    service.load_law(common::PROCEDURE_TEMPLATES).unwrap();
+    service.load_law(common::PROCEDURES).unwrap();
     service.load_law(VERLOF).unwrap();
     service.load_law(LATER).unwrap();
     service
@@ -828,7 +828,7 @@ fn an_unknown_merged_value_makes_the_input_unknown_without_a_call() {
     // `nieuwe_oordelen` is not passed: an optional parameter nobody passed
     // is unknown (RFC-036), so the call cannot be made yet.
     let mut service = LawExecutionService::new();
-    service.load_law(common::PROCEDURE_TEMPLATES).unwrap();
+    service.load_law(common::PROCEDURES).unwrap();
     service.load_law(VERLOF).unwrap();
     service
         .load_law(&HEROVERWEGING.replace(
@@ -970,7 +970,7 @@ articles:
             value: $zelf
 "#;
     let mut service = LawExecutionService::new();
-    service.load_law(common::PROCEDURE_TEMPLATES).unwrap();
+    service.load_law(common::PROCEDURES).unwrap();
     service.load_law(law).unwrap();
     let message = service
         .evaluate_law_output("wet_kring", "uitkomst", BTreeMap::new(), DATE)
@@ -1037,7 +1037,7 @@ articles:
             value: $a
 "#;
     let mut service = LawExecutionService::new();
-    service.load_law(common::PROCEDURE_TEMPLATES).unwrap();
+    service.load_law(common::PROCEDURES).unwrap();
     service.load_law(b).unwrap();
     service.load_law(a).unwrap();
     // The loop is closed on the first key it re-enters: from wet_a that is
@@ -1131,7 +1131,7 @@ articles:
             value: $terug
 "#;
     let mut service = LawExecutionService::new();
-    service.load_law(common::PROCEDURE_TEMPLATES).unwrap();
+    service.load_law(common::PROCEDURES).unwrap();
     for law in [r, q, p] {
         service.load_law(law).unwrap();
     }
@@ -1149,7 +1149,7 @@ articles:
 
 fn load_error(laws: &[&str]) -> String {
     let mut service = LawExecutionService::new();
-    service.load_law(common::PROCEDURE_TEMPLATES).unwrap();
+    service.load_law(common::PROCEDURES).unwrap();
     for (index, law) in laws.iter().enumerate() {
         match service.load_law(law) {
             Ok(_) if index + 1 < laws.len() => {}
@@ -1207,7 +1207,7 @@ fn a_value_target_is_only_known_to_yield_a_decision_value() {
     // Nothing is claimed about the fields of a decision value: the call
     // and `$x.outputs.y` load without findings.
     let mut service = LawExecutionService::new();
-    service.load_law(common::PROCEDURE_TEMPLATES).unwrap();
+    service.load_law(common::PROCEDURES).unwrap();
     service.load_law(HEROVERWEGING).unwrap();
 }
 
@@ -1269,7 +1269,7 @@ articles:
         "{message}"
     );
     let mut service = LawExecutionService::new();
-    service.load_law(common::PROCEDURE_TEMPLATES).unwrap();
+    service.load_law(common::PROCEDURES).unwrap();
     service.load_law(target).unwrap();
     service
         .load_law(&caller(&input.replace(
@@ -1300,7 +1300,7 @@ fn a_fixed_target_is_checked_against_the_loaded_law() {
         [not_of_the_decision.as_str(), VERLOF],
     ] {
         let mut service = LawExecutionService::new();
-        service.load_law(common::PROCEDURE_TEMPLATES).unwrap();
+        service.load_law(common::PROCEDURES).unwrap();
         for law in order {
             service.load_law(law).unwrap();
         }
@@ -1448,7 +1448,7 @@ articles:
               value: $b
 "#;
     let mut service = LawExecutionService::new();
-    service.load_law(common::PROCEDURE_TEMPLATES).unwrap();
+    service.load_law(common::PROCEDURES).unwrap();
     service.load_law(law).unwrap();
     let parameters = BTreeMap::from([
         ("a".to_string(), Value::Int(12)),
@@ -1546,7 +1546,7 @@ articles:
 
 fn hoofd(laws: &[&str], oordelen: serde_json::Value) -> (Value, String) {
     let mut service = LawExecutionService::new();
-    service.load_law(common::PROCEDURE_TEMPLATES).unwrap();
+    service.load_law(common::PROCEDURES).unwrap();
     for law in laws {
         service.load_law(law).unwrap();
     }
@@ -1612,7 +1612,7 @@ fn a_judgement_passed_on_a_term_an_implementation_fills_is_not_passed() {
 #[test]
 fn without_a_judgement_the_required_term_is_refused() {
     let mut service = LawExecutionService::new();
-    service.load_law(common::PROCEDURE_TEMPLATES).unwrap();
+    service.load_law(common::PROCEDURES).unwrap();
     service.load_law(HOOFD).unwrap();
     let error = service
         .evaluate_law_output(
@@ -1699,7 +1699,7 @@ articles:
 
 fn run_chain(n: usize) -> regelrecht_engine::Result<Value> {
     let mut service = LawExecutionService::new();
-    service.load_law(common::PROCEDURE_TEMPLATES).unwrap();
+    service.load_law(common::PROCEDURES).unwrap();
     for law in chain(n).iter().rev() {
         service.load_law(law).unwrap();
     }
@@ -1787,7 +1787,7 @@ fn hoofd_anew_besluit(grond: bool) -> serde_json::Value {
 
 fn anew_service() -> LawExecutionService {
     let mut service = LawExecutionService::new();
-    service.load_law(common::PROCEDURE_TEMPLATES).unwrap();
+    service.load_law(common::PROCEDURES).unwrap();
     service.load_law(&hoofd_anew()).unwrap();
     service
 }
@@ -1981,7 +1981,7 @@ articles:
 "#
         );
         let mut service = LawExecutionService::new();
-        service.load_law(common::PROCEDURE_TEMPLATES).unwrap();
+        service.load_law(common::PROCEDURES).unwrap();
         service.load_law(&law).unwrap();
         let run = |finding: &serde_json::Value| {
             service.evaluate_law_with_findings(
@@ -2004,7 +2004,7 @@ articles:
 #[test]
 fn a_finding_at_the_top_is_not_also_a_parameter() {
     let mut service = LawExecutionService::new();
-    service.load_law(common::PROCEDURE_TEMPLATES).unwrap();
+    service.load_law(common::PROCEDURES).unwrap();
     service.load_law(HOOFD).unwrap();
     let run = |parameters: serde_json::Value| {
         service.evaluate_law_with_findings(
@@ -2226,7 +2226,7 @@ articles:
             value: $verleend
 "#;
     let mut service = LawExecutionService::new();
-    service.load_law(common::PROCEDURE_TEMPLATES).unwrap();
+    service.load_law(common::PROCEDURES).unwrap();
     service.load_law(HOOFD).unwrap();
     service.load_law(caller).unwrap();
     for grond in [true, false] {
@@ -2249,7 +2249,7 @@ articles:
 /// `laws` loaded beside it: the open terms the execution reports filled.
 fn filled(laws: &[&str], findings: serde_json::Value) -> Vec<OpenTermFilled> {
     let mut service = LawExecutionService::new();
-    service.load_law(common::PROCEDURE_TEMPLATES).unwrap();
+    service.load_law(common::PROCEDURES).unwrap();
     service.load_law(HOOFD).unwrap();
     for law in laws {
         service.load_law(law).unwrap();
@@ -2303,7 +2303,7 @@ fn the_execution_reports_a_term_a_regulation_filled() {
 #[test]
 fn a_term_a_regulation_filled_serializes_both_articles() {
     let mut service = LawExecutionService::new();
-    service.load_law(common::PROCEDURE_TEMPLATES).unwrap();
+    service.load_law(common::PROCEDURES).unwrap();
     service.load_law(HOOFD).unwrap();
     service.load_law(HOOFD_BELEID).unwrap();
     let parameters = params(json!({"dagen": 5}));
@@ -2472,7 +2472,7 @@ fn kort_anew_result(
     findings: serde_json::Value,
 ) -> regelrecht_engine::Result<regelrecht_engine::ArticleResult> {
     let mut service = LawExecutionService::new();
-    service.load_law(common::PROCEDURE_TEMPLATES).unwrap();
+    service.load_law(common::PROCEDURES).unwrap();
     service.load_law(KORT).unwrap();
     service.load_law(KORT_BELEID).unwrap();
     service.evaluate_law_with_trace_and_findings(

@@ -43,7 +43,7 @@ articles:
     url: https://wetten.overheid.nl/BWBR0002628/2026-08-01#Artikel13a
     machine_readable:
       projection:
-        per: leerplichtwet_1969#13a#BESCHIKKING
+        per: leerplichtwet_1969#13a#BESLUIT
         state:
           - name: besloten_verleend
             type: boolean
@@ -58,7 +58,7 @@ articles:
         steps:
           # Het besluit: op de aanvraag, of in de plaats van een herroepen
           # besluit genomen op bezwaar (Awb 7:11, tweede lid).
-          - record: leerplichtwet_1969#13a#BESCHIKKING
+          - record: leerplichtwet_1969#13a#BESLUIT
             actions:
               - output: besloten_verleend
                 value: $record.verlof_verleend

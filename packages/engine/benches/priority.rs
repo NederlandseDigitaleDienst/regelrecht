@@ -31,7 +31,6 @@ fn make_law(id: &str, layer: RegulatoryLayer, valid_from: &str) -> ArticleBasedL
         jaar: None,
         legal_basis: None,
         procedure: None,
-        procedure_templates: None,
         preamble: None,
         articles: vec![],
         content_hash: None,

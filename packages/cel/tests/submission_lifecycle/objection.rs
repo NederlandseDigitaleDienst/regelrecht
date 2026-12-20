@@ -56,7 +56,7 @@ fn the_shape_of_the_objection_comes_from_its_article() {
 #[test]
 fn the_decision_on_the_objection_asks_the_contested_decision() {
     let shape = decision::derive(&service(), AWB, OBJECTION, day("2026-11-15")).unwrap();
-    assert_eq!(shape.kind, "BESCHIKKING");
+    assert_eq!(shape.kind, "BESLUIT");
     assert_eq!(shape.submission_kind.as_deref(), Some("BEZWAAR"));
     assert_eq!(shape.outputs, [ADMISSIBLE, CAUSE, REVOKED, NEW]);
     let source = |name: &str| shape.input(name).map(|i| &i.source);
@@ -198,7 +198,7 @@ fn a_refusal_the_reconsideration_repeats_stands() {
     assert_eq!(decided.len(), 1);
 
     let decision = &decided[0];
-    assert_eq!(decision.kind, "BESCHIKKING");
+    assert_eq!(decision.kind, "BESLUIT");
     assert_eq!(decision.basis, "test_general_administrative_act#7:11");
     assert_eq!(decision.refers_to.as_deref(), Some(bezwaar.id.as_str()));
     // The contested decision by its id; whether the objection came in on
@@ -217,13 +217,6 @@ fn a_refusal_the_reconsideration_repeats_stands() {
     assert_eq!(decision.outputs["motivering_vereist"], json!(true));
     assert_eq!(decision.outputs["termijn_einddatum"], json!("2027-05-13"));
     assert_eq!(cell.grams().len(), 6);
-
-    // Decided once.
-    let e = decide_objection(&mut cell, &bezwaar.id, "2027-04-02").unwrap_err();
-    assert!(
-        matches!(&e, Error::Refused(m) if m.contains("already decided on")),
-        "{e}"
-    );
 }
 
 #[test]
@@ -312,7 +305,7 @@ fn the_decision_taken_in_turn_is_a_record_of_its_own() {
     let bezwaar = object(&mut cell, &refused.id, &objection(&[]), "2026-11-15").unwrap();
     let decided = reconsider(&mut cell, &bezwaar.id, &profession(true), "2026-11-15").unwrap();
     let new = &decided[1];
-    assert_eq!(new.kind, "BESCHIKKING");
+    assert_eq!(new.kind, "BESLUIT");
     assert_eq!(new.basis, refused.basis);
     assert_eq!(new.refers_to.as_deref(), Some(decided[0].id.as_str()));
     assert_eq!(new.outputs, common::in_turn(&decided[0]).outputs);
@@ -411,12 +404,12 @@ fn a_chronicle_with_a_decision_recorded_in_turn_does_not_open() {
 }
 
 #[test]
-fn a_decision_already_replaced_on_objection_is_not_replaced_again() {
+fn a_decision_already_replaced_on_objection_is_replaced_again() {
     // Two objections against one grant, both on time. On the first, the
     // head judges the profession anew and a refusal takes the grant's place.
-    // The second, decided after it, would revoke the grant again and take a
-    // second refusal in its place: the cell refuses that decision, and
-    // appends nothing.
+    // The second, decided after it, revokes the grant again and takes a
+    // second refusal in its place. The cell records that too (RFC-062):
+    // which replacement stands is for whoever reads the chronicle.
     let mut cell = cell();
     let granted = apply_and_decide(&mut cell, "2027-02-01", "2027-02-05", "2026-10-20");
     assert_eq!(granted.outputs["verlof_verleend"], json!(true));
@@ -424,19 +417,12 @@ fn a_decision_already_replaced_on_objection_is_not_replaced_again() {
     let second = object(&mut cell, &granted.id, &objection(&[]), "2026-11-02").unwrap();
     let decided = reconsider(&mut cell, &first.id, &profession(false), "2026-11-15").unwrap();
     assert_eq!(decided[0].outputs[REVOKED], json!(true));
-    let replaced_by = &decided[0].id;
     let recorded = cell.grams().len();
 
-    let e = reconsider(&mut cell, &second.id, &profession(false), "2026-11-16").unwrap_err();
-    assert!(
-        matches!(&e, Error::Refused(m) if m.contains("already replaces") && m.contains(replaced_by.as_str()) && m.contains(&granted.id)),
-        "{e}"
-    );
-    assert_eq!(cell.grams().len(), recorded);
-    // Without cause, the second is decided on: the grant is not revoked again.
-    let decided = decide_objection(&mut cell, &second.id, "2026-11-16").unwrap();
-    assert_eq!(decided.len(), 1);
-    assert_eq!(decided[0].outputs[CAUSE], json!(false));
+    let again = reconsider(&mut cell, &second.id, &profession(false), "2026-11-16").unwrap();
+    assert_eq!(again[0].outputs[REVOKED], json!(true));
+    assert_eq!(again[0].refers_to.as_deref(), Some(second.id.as_str()));
+    assert!(cell.grams().len() > recorded);
 }
 
 #[test]

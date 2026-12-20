@@ -26,17 +26,19 @@ mod value;
 pub use date::{Date, ParseDateError};
 pub use header::{LawHeader, parse_law_header};
 pub use model::{
-    Action, ActionOperation, ActionValue, Article, ArticleBasedLaw, ArticleReference,
-    ArticleRequirement, ArticleRoles, AuthorityType, Case, Column, CombineOp, CompetentAuthority,
-    DEFAULT_FOREACH_AS, Declaration, DeclaredProperty, Definition, Execution, HookDeclaration,
-    HookFilter, HookHostReference, HookPoint, ImplementsDeclaration, Input, LegalBasis,
-    MachineReadable, Marking, MarkingResolution, Moment, NamedAuthority, OpenTerm, OpenTermDefault,
-    Output, OverrideDeclaration, Parameter, Placement, PlacementContainer, Preamble,
-    ProcedureAppliesTo, ProcedureDefinition, Produced, ProducedItem, Produces, ProducesList,
-    Projection, ProjectionStep, ProvisionReference, RecordEffect, ResolveSpec, Role, Source, Stage,
+    ActNarrowing, ActPattern, ActPatterns, Action, ActionOperation, ActionValue, Article,
+    ArticleBasedLaw, ArticleReference, ArticleRequirement, ArticleRoles, AuthorityType, Case,
+    Column, CombineOp, CompetentAuthority, DEFAULT_FOREACH_AS, Declaration, DeclaredProperty,
+    Definition, Execution, HookDeclaration, HookFilter, HookHostReference, HookPoint,
+    ImplementsDeclaration, Input, LegalBasis, MachineReadable, Marking, MarkingResolution, Moment,
+    NamedAuthority, OpenTerm, OpenTermDefault, Output, OverrideDeclaration, Parameter, Place,
+    Placement, PlacementContainer, Preamble, ProcedureAppliesTo, ProcedureDefinition,
+    ProcedureTransition, Produced, ProducedItem, Produces, ProducesList, Projection,
+    ProjectionStep, ProvisionReference, RecordEffect, ResolveSpec, Role, Source, Stage,
     StageRequirement, StateProperty, StepSource, Submission, Temporal, TypeSpec,
     UntranslatableEntry, Variant, foreach_binding, is_article_reference, is_fact_reference,
-    is_variable_reference, legacy_submission_kind, names_fact, split_projections,
+    is_variable_reference, legacy_kind, legacy_submission_kind, names_fact, same_kind,
+    split_projections,
 };
 pub use number::{Number, ParseNumberError, Rounding};
 /// The engine reads a version through the model, not from `regelrecht-shared`

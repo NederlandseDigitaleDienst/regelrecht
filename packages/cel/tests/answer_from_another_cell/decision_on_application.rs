@@ -68,7 +68,7 @@ fn an_application_is_recorded_with_the_deadline_its_hooks_give() {
 #[test]
 fn the_decision_takes_the_application_and_the_cell_and_the_policy_says_what_the_authority_finds() {
     let shape = decision::derive(&service(), LAW, ARTICLE, day("2026-10-20")).unwrap();
-    assert_eq!(shape.kind, "BESCHIKKING");
+    assert_eq!(shape.kind, "BESLUIT");
     // The outcome; the last day of validity is derived, no outcome (RFC-045 §1).
     assert_eq!(
         shape.outputs,
@@ -159,7 +159,7 @@ fn a_grant_records_its_outcome_its_derived_data_and_the_hooks_on_it() {
     reported(&mut cell, APPLICANT, "2026-10-16", "2026-10-19");
     let gram = decide(&mut cell, &app.id, true, "2026-10-20");
 
-    assert_eq!(gram.kind, "BESCHIKKING");
+    assert_eq!(gram.kind, "BESLUIT");
     assert_eq!(gram.refers_to.as_deref(), Some(app.id.as_str()));
     assert_eq!(
         gram.outputs["gehandicaptenparkeerkaart_verstrekt"],

@@ -63,7 +63,7 @@ articles:
     url: https://lokaleregelgeving.overheid.nl/CVDR642699
     machine_readable:
       projection:
-        per: parkeerverordening_gemeente_wilgendaal#2#BESCHIKKING
+        per: parkeerverordening_gemeente_wilgendaal#2#BESLUIT
         state:
           # Of het besluit een vergunning verleent. Telt het besluit niet
           # mee, dan zet zijn stap niets en blijft dit onwaar.
@@ -90,7 +90,7 @@ articles:
           - name: berust_op
             type: string
         steps:
-          - record: parkeerverordening_gemeente_wilgendaal#2#BESCHIKKING
+          - record: parkeerverordening_gemeente_wilgendaal#2#BESLUIT
             actions:
               - output: besloten_verleend
                 value: $record.bedrijfsparkeervergunning_verleend

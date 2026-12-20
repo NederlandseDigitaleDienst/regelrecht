@@ -577,12 +577,9 @@ pub fn bekendmakingen(service: &LawExecutionService, on: NaiveDate) -> Bekendmak
                     continue;
                 }
             };
-            let Some(besluit) = rollen.decision() else {
+            let Some(besluit) = rollen.concluding() else {
                 continue;
             };
-            if rollen.legal_character(besluit).is_none() {
-                continue;
-            }
             // A procedure the engine cannot establish on this day refuses
             // the decision there, so it is no silent "not made known" here.
             let haken = match haken(service, &wet.id, artikel, on) {

@@ -375,100 +375,6 @@
         },
         "additionalProperties": false
       }
-    },
-    "procedure_templates": {
-      "type": "array",
-      "description": "Since v0.10.0 (RFC-062): templates of procedures, each with its stages in order, which the procedure of an article follows (RFC-008). Below v0.10.0 this block is called `procedure`. A stage says which act it performs (`act`), and the engine assumes no stage names of its own. A template belongs to the rulework that defines it, which may be any rulework, and is named by its `id`, or in full as `<$id>#<id>`. Which template a procedure follows is named by `template` on one of its items, or is the default for the kind of its decisions. The decisions of the procedure are the stages whose `act` is `applies_to.legal_character`; a template may have more than one, each with its own `variant`, such as an advance and a final decision. What each item is to the procedure follows from that template: an item whose `type` is `applies_to.legal_character` is a decision of the procedure, an item whose `type` is the act of another stage fills that stage, and any other item stands on its own. An item is one by its `type`, `variant` and `procedure`.",
-      "items": {
-        "type": "object",
-        "required": [
-          "id",
-          "applies_to",
-          "stages"
-        ],
-        "properties": {
-          "id": {
-            "type": "string",
-            "description": "Identifier for this template, unique within its rulework (e.g., 'beschikking', 'bezwaar'), which an item names with `template`, by this id or in full as `<$id>#<id>`."
-          },
-          "default": {
-            "type": "boolean",
-            "description": "Whether this is the template a procedure follows when none of its items names one and its outcome is of this template's legal_character."
-          },
-          "applies_to": {
-            "type": "object",
-            "required": [
-              "legal_character"
-            ],
-            "properties": {
-              "legal_character": {
-                "type": "string",
-                "description": "The legal character this procedure governs, such as BESCHIKKING. Since v0.10.0 it names a kind a rulework declares under `act_kinds` (RFC-062). A check over the corpus reports an undeclared kind (issue #2271)."
-              }
-            },
-            "description": "The kind of outcome this template is for: the item of a procedure whose `type` is this legal character is its outcome."
-          },
-          "stages": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "required": [
-                "name"
-              ],
-              "properties": {
-                "name": {
-                  "type": "string",
-                  "description": "Stage name, chosen by the author of the rulework (e.g., AANVRAAG, BESLUIT, BEKENDMAKING). No hook names it, and the engine gives it no meaning of its own (RFC-062)."
-                },
-                "description": {
-                  "type": "string",
-                  "description": "Human-readable description."
-                },
-                "act": {
-                  "type": "string",
-                  "description": "Since v0.10.0 (RFC-062): the kind of act this stage performs, a kind a rulework declares under `act_kinds`, such as AANVRAAG, BESCHIKKING or BEKENDMAKING. In an execution the cell records the act here; in a simulation it is computed and not recorded. Every hook on this kind of act fires at this stage. An act that no stage performs, such as the issue of a card, is recorded as a required fact of its kind (`requires[].kind`) and fires the same hooks. A stage without it, such as a treatment period, performs no act: nothing is recorded there and no hook fires. A check over the corpus reports an undeclared kind (issue #2271). It names the kind by its short name or in full, `<$id>#<kind>` (see `act_kinds`)."
-                },
-                "variant": {
-                  "type": "string",
-                  "description": "Since v0.10.0 (RFC-062): the variant of the act this stage performs, a free string such as VOORSCHOT or VASTSTELLING. It sets apart the decisions of a template with more than one stage whose `act` is `applies_to.legal_character`; the item for such a stage has the same `variant`. A hook narrowed by `variant` fires at the stage of that variant."
-                },
-                "requires": {
-                  "type": "array",
-                  "description": "Input this stage needs before it runs that is not a field of the record it writes and does not come from the day of recording. The fields of the act a stage performs follow from its kind and are not listed here, also the field that gets the date of the act (`act_date` under `act_kinds`, RFC-062).",
-                  "items": {
-                    "type": "object",
-                    "required": [
-                      "name",
-                      "type"
-                    ],
-                    "properties": {
-                      "name": {
-                        "type": "string",
-                        "description": "Name of the value this stage needs before it can complete."
-                      },
-                      "type": {
-                        "type": "string",
-                        "enum": [
-                          "string",
-                          "number",
-                          "boolean",
-                          "date",
-                          "array",
-                          "object"
-                        ],
-                        "description": "Value type of the required input."
-                      }
-                    },
-                    "additionalProperties": false
-                  }
-                }
-              },
-              "additionalProperties": false
-            },
-            "description": "The stages in order. Each names itself, the act it performs, if any, and the input it needs before it runs."
-          }
-        }
-      }
     }
   },
   "allOf": [
@@ -3301,9 +3207,13 @@
                 {
                   "type": "object",
                   "properties": {
+                    "type": {
+                      "type": "string",
+                      "description": "Since v0.10.0 (RFC-062): the kind of act the article performs, such as BESLUIT, a free string. A value that a loaded rulework declares under `act_kinds` is a kind the engine acts on; any other value is a label."
+                    },
                     "legal_character": {
                       "type": "string",
-                      "description": "Legal character of the output. BESCHIKKING: a besluit not of general scope (Awb art. 1:3 lid 2). RECHTSPOSITIE: a legal position of a person that arises by operation of law, without a besluit and without an aanvraag (voting rights, majority, nationality). UITSPRAAK (since v0.8.10): the judgment of an administrative court on an appeal (Awb 8:70); no besluit, because a court is no bestuursorgaan (Awb 1:1 lid 2 onder c) (RFC-053). Since v0.10.0 a free string (RFC-062): a value that a loaded rulework declares under `act_kinds` is a kind the engine acts on, through hooks and procedures; any other value, such as TOETS, is a label the engine does not read."
+                      "description": "Legal character of the output. BESCHIKKING: a besluit not of general scope (Awb art. 1:3 lid 2). RECHTSPOSITIE: a legal position of a person that arises by operation of law, without a besluit and without an aanvraag (voting rights, majority, nationality). UITSPRAAK (since v0.8.10): the judgment of an administrative court on an appeal (Awb 8:70); no besluit, because a court is no bestuursorgaan (Awb 1:1 lid 2 onder c) (RFC-053). Since v0.10.0 a free string that names a characteristic of the record, beside its kind in `type` (RFC-062): a besluit that is a beschikking is `type: BESLUIT` with `legal_character: BESCHIKKING`. A hook or a transition may narrow on it; a value nothing narrows on, such as TOETS, is a label the engine does not read. Below v0.10.0 it named the kind, and the engine reads a BESCHIKKING of such a version as a BESLUIT with that characteristic."
                     },
                     "variant": {
                       "description": "Since v0.10.0 (RFC-062), in place of `decision_type`: the variant of the kind, a free string, such as TOEKENNING. It may follow from an output of the article (RFC-062): `$<output>` names a string output that holds the variant, and `{output, cases}` maps each value of an output, written as text (`'true'`, `'false'`, or the string), to a variant, such as a grant or a refusal under one article. Such a variant is known once the article's actions ran: a hook narrowed by `variant` then fires only on a decision of that variant, and does not fire before, such as on the application. An item whose variant follows from an output is one item, whatever the variant.",
@@ -3334,10 +3244,6 @@
                         }
                       ]
                     },
-                    "template": {
-                      "type": "string",
-                      "description": "Since v0.10.0 (RFC-062), in place of `procedure_id`: the template (`procedure_templates[].id`) the procedure of this article follows. The object form is always the procedure of its own article and takes no label; an article whose items belong to another procedure uses the list form. When absent, the default template for the legal_character is used."
-                    },
                     "submission": {
                       "type": "object",
                       "required": [
@@ -3347,7 +3253,7 @@
                       "properties": {
                         "kind": {
                           "type": "string",
-                          "description": "The kind of submission, such as AANVRAAG (Awb 1:3 lid 3), BEZWAAR (Awb 1:5) or BEROEP (Awb 8:1). Since v0.10.0 a free string (RFC-062). A hook fires on the submission through `applies_to.act` on the stage that performs it; its `legal_character` narrows on the decision of the submission's procedure, not on this kind."
+                          "description": "The kind of submission, such as AANVRAAG (Awb 1:3 lid 3), BEZWAAR (Awb 1:5) or BEROEP (Awb 8:1). Since v0.10.0 a free string (RFC-062). A hook fires on the submission through `applies_to.act` when the act is performed; its `legal_character` narrows on what the submission leads to, not on this kind."
                         }
                       },
                       "description": "The article establishes a submission, such as an application (RFC-045). An article that establishes the application and also decides on it may instead write produces as a list (RFC-047).",
@@ -3358,7 +3264,7 @@
                       ]
                     }
                   },
-                  "description": "What executing this article yields in legal terms: its legal character, the variant and the procedure that governs it. `legal_character` with `template` selects the template of its procedure, and a hook's `legal_character` and `variant` narrow on them; which hooks fire follows from the act a stage performs (RFC-062).",
+                  "description": "What executing this article yields in legal terms: the kind of act (`type`), its characteristic (`legal_character`) and its variant. A hook's `act`, `legal_character` and `variant` narrow on them; the transitions of the regelwerken in force order the acts (RFC-062). The object form is always the procedure of its own article.",
                   "additionalProperties": false
                 },
                 {
@@ -3367,12 +3273,13 @@
                     "$ref": "#/definitions/producedItem"
                   },
                   "minItems": 1,
-                  "description": "Several things the article yields, each its own item with a `type`, such as an application (AANVRAAG) and the decision on it (BESCHIKKING) (RFC-047)."
+                  "description": "Several things the article yields, each its own item with a `type`, such as an application (AANVRAAG) and the decision on it (BESLUIT) (RFC-047)."
                 }
               ],
               "description": "What executing this article yields in legal terms. One object for an article that yields one thing, the form most laws use. A list when the article yields more than one thing, such as an application and the decision on it, each item with its own type, parameters and outputs (RFC-047).",
               "examples": [
                 {
+                  "type": "BESLUIT",
                   "legal_character": "BESCHIKKING",
                   "variant": "TOEKENNING"
                 },
@@ -3384,7 +3291,8 @@
                     ]
                   },
                   {
-                    "type": "BESCHIKKING",
+                    "type": "BESLUIT",
+                    "legal_character": "BESCHIKKING",
                     "outputs": [
                       "verlof_verleend"
                     ]
@@ -3647,10 +3555,10 @@
                     "not": {
                       "pattern": " lid [0-9]"
                     },
-                    "description": "The article the record rests on (its `basis`), as `<regulation>#<article>`. When the article produces or requires more than one kind of record, a third segment names the kind: a kind of record or `EXECUTOGRAM`, such as `test_chronicle_effects#1#BESCHIKKING` for the decision of an article that also establishes an application. Without it the article must give one kind of record; with it, the kind must be one the article gives. A step on an article that requires a fact applies to the instances of that fact. Since v0.8.18 the third segment may instead be the name of a fact the article requires, in lower case, such as `test_chronicle_corrections#4#plaats_gehuurd`: the step applies to the instances of that fact alone, and `$record` reads the fields of that fact. An article that requires more than one fact has a step per fact, each by its name; without a name, or with `EXECUTOGRAM`, it cannot have a step. Since v0.8.16 the loader checks this when the reduction loads, against the newest version it holds of that law, and the engine again when it plays the projection, against the version in force on the calculation date.",
+                    "description": "The article the record rests on (its `basis`), as `<regulation>#<article>`. When the article produces or requires more than one kind of record, a third segment names the kind: a kind of record or `EXECUTOGRAM`, such as `test_chronicle_effects#1#BESLUIT` for the decision of an article that also establishes an application. Without it the article must give one kind of record; with it, the kind must be one the article gives. A step on an article that requires a fact applies to the instances of that fact. Since v0.8.18 the third segment may instead be the name of a fact the article requires, in lower case, such as `test_chronicle_corrections#4#plaats_gehuurd`: the step applies to the instances of that fact alone, and `$record` reads the fields of that fact. An article that requires more than one fact has a step per fact, each by its name; without a name, or with `EXECUTOGRAM`, it cannot have a step. Since v0.8.16 the loader checks this when the reduction loads, against the newest version it holds of that law, and the engine again when it plays the projection, against the version in force on the calculation date.",
                     "examples": [
                       "test_chronicle_effects#3",
-                      "test_chronicle_effects#1#BESCHIKKING",
+                      "test_chronicle_effects#1#BESLUIT",
                       "test_chronicle_corrections#4#plaats_gehuurd"
                     ]
                   },
@@ -3749,7 +3657,7 @@
               },
               "description": "Since v0.8.17: the projection plays one aggregate per record that rests on this article (`<regulation>#<article>`, with `#<KIND>` where the article gives more than one kind, or since v0.8.18 `#<fact>`, the name of a fact the article requires, for the instances of that fact alone; since v0.8.18 the loader holds `per` to its article as it holds a step), such as a decision that grants a permit or the copy of a ruling that suspends one. The aggregate holds that record, its root, and every record that refers to it through `refers_to`, directly or through another record of the aggregate. Another record of the root's kind that refers in is an aggregate of its own: in this one it counts for its effects only, so a decision in the place of the root revokes it here, while its step is not applied. A state property is not called `id`: a row of the aggregates holds the id of its root under that name.",
               "examples": [
-                "parkeerverordening_gemeente_wilgendaal#2#BESCHIKKING"
+                "parkeerverordening_gemeente_wilgendaal#2#BESLUIT"
               ]
             }
           }
@@ -3777,7 +3685,7 @@
                 "properties": {
                   "act": {
                     "type": "string",
-                    "description": "Since v0.10.0, required (RFC-062): the kind of act this hook fires on, such as AANVRAAG, BESCHIKKING or BEKENDMAKING, a kind a rulework declares under `act_kinds`. The hook fires at every stage whose `act` is this kind, whatever the stage is called, for a decision and for a submission alike, and when a cell records a required fact of this kind (`requires[].kind`), such as the issue of a card. A check over the corpus reports an undeclared kind (issue #2271). A misspelled kind matches no stage, so the hook never fires. It names the kind by its short name or in full, `<$id>#<kind>` (see `act_kinds`)."
+                    "description": "Since v0.10.0, required (RFC-062): the kind of act this hook fires on, such as AANVRAAG, BESLUIT or BEKENDMAKING, a kind a rulework declares under `act_kinds`. The hook fires wherever an act of this kind is performed: when a cell records it, or when a run through a procedure reaches the node of that kind, for a decision and for a submission alike, and when a cell records a required fact of this kind (`requires[].kind`), such as the issue of a card. A run outside a procedure performs no act and fires no hook. A check over the corpus reports an undeclared kind (issue #2271). A misspelled kind matches no act, so the hook never fires. It names the kind by its short name or in full, `<$id>#<kind>` (see `act_kinds`)."
                   },
                   "basis": {
                     "$ref": "#/definitions/articleReference",
@@ -3785,15 +3693,15 @@
                   },
                   "legal_character": {
                     "type": "string",
-                    "description": "Since v0.10.0 an optional narrowing (RFC-062): only an act that concerns a decision of this kind, such as an application for a BESCHIKKING (Awb 4:2, afdeling 4.1.1). For a decision, that is the decision itself; for a submission, the decision of its procedure, also when another article that shares its `procedure` label takes it; for an announcement, the decision announced, which is the decision of the article whose procedure performs the announcement. The kind of a decision is its `produces.legal_character` in the object form, or the `type` of its decision item in the list form."
+                    "description": "Since v0.10.0 an optional narrowing (RFC-062): only an act that concerns a record with this characteristic, such as BESCHIKKING (Awb 1:3 lid 2). For a BESLUIT that is its own `legal_character`. For an act that refers to a record, such as an announcement or a required fact of a kind, it is the characteristic of that record. For an act that refers to nothing yet, such as an application, it is the characteristic of an item of its procedure that the transitions lead to from it: Awb 4:2 narrows to an application for a beschikking (afdeling 4.1.1)."
                   },
                   "variant": {
                     "type": "string",
-                    "description": "Since v0.10.0 an optional narrowing (RFC-062), in place of `decision_type`: only an act that concerns a decision of this variant, the same decision `legal_character` reads (for a submission, the decision of its procedure). A check over the corpus reports a variant no rulework declares (issue #2271)."
+                    "description": "Since v0.10.0 an optional narrowing (RFC-062), in place of `decision_type`: only an act that concerns a record of this variant, the same record `legal_character` reads. A check over the corpus reports a variant no rulework declares (issue #2271)."
                   }
                 },
                 "additionalProperties": false,
-                "description": "On which act this hook fires (`act`), and optionally in the run of which article (`basis`) and on an act that concerns which kind or variant of decision (`legal_character`, `variant`). Whose act it is goes here; what holds legally, such as whether objection is open, goes in the hook's own logic (RFC-062).",
+                "description": "On which act this hook fires (`act`), and optionally in the run of which article (`basis`) and on an act that concerns a record of which characteristic or variant (`legal_character`, `variant`). Whose act it is goes here; what holds legally, such as whether objection is open, goes in the hook's own logic (RFC-062).",
                 "required": [
                   "act"
                 ]
@@ -3964,7 +3872,7 @@
             "properties": {
               "kind": {
                 "type": "string",
-                "description": "The name of the kind, such as BESCHIKKING (Awb 1:3) or BEKENDMAKING (Awb 3:41). The rulework that declares a kind owns it (RFC-062): its full name is `<$id>#<kind>`, such as `algemene_wet_bestuursrecht#BESCHIKKING`. Elsewhere the short name is enough where one rulework in force declares it; where two do, a use of the short name is an error and the full name says which kind is meant. Date fields and hooks belong to one owner and do not merge across two."
+                "description": "The name of the kind, such as BESLUIT (Awb 1:3 lid 1) or BEKENDMAKING (Awb 3:41). The rulework that declares a kind owns it (RFC-062): its full name is `<$id>#<kind>`, such as `algemene_wet_bestuursrecht#BESLUIT`. Elsewhere the short name is enough where one rulework in force declares it; where two do, a use of the short name is an error and the full name says which kind is meant. Date fields and hooks belong to one owner and do not merge across two."
               },
               "fields": {
                 "type": "array",
@@ -3996,7 +3904,7 @@
                     },
                     "act_date": {
                       "type": "boolean",
-                      "description": "Whether this field holds the date of the act, such as `datum_ontvangst` of an application (Awb 4:13) or `bekendmaking_datum` of an announcement. It defaults to the day the cell records an act of this kind, at whichever stage performs it; whoever records the act may give an earlier day, never a later one, and the record notes that it was given. It takes the place of `produces.moment`. Mark only a field an article of the law names. Only on a field of type `date`; at most one field of a kind, which a check over the corpus verifies (issue #2271)."
+                      "description": "Whether this field holds the date of the act, such as `datum_ontvangst` of an application (Awb 4:13) or `bekendmaking_datum` of an announcement. It defaults to the day the cell records an act of this kind; whoever records the act may give an earlier day, never a later one, and the record notes that it was given. It takes the place of `produces.moment`. Mark only a field an article of the law names. Only on a field of type `date`; at most one field of a kind, which a check over the corpus verifies (issue #2271)."
                     }
                   },
                   "if": {
@@ -4017,11 +3925,11 @@
                     }
                   }
                 },
-                "description": "The fields every record of this kind carries: a type of act has no optional properties (RFC-062). That each one is filled is checked over the corpus (issue #2271), not at run time: the check verifies that each stage that performs an act of the kind can fill every field, as the date of the act (`act_date`) or from a non-nullable output of the article or of a hook at that stage."
+                "description": "The fields every record of this kind carries: a type of act has no optional properties (RFC-062). That each one is filled is checked over the corpus (issue #2271), not at run time: the check verifies that every act of the kind can fill every field, as the date of the act (`act_date`) or from a non-nullable output of the article or of a hook on that act."
               }
             }
           },
-          "description": "Since v0.10.0 (RFC-062): the kinds of act this article's text defines, such as BESCHIKKING and AANVRAAG in Awb 1:3, or BEKENDMAKING in 3:41. A hook's `act`, a stage's `act`, a required fact's `kind` and the `legal_character` of a procedure name a declared kind, which a check over the corpus verifies (issue #2271); in `produces` an undeclared value is a label. The list is flat: a kind has no parent.",
+          "description": "Since v0.10.0 (RFC-062): the kinds of act this article's text defines, such as BESLUIT and AANVRAAG in Awb 1:3, or BEKENDMAKING in 3:41. A beschikking is no kind of its own: it is a BESLUIT with `legal_character: BESCHIKKING` (Awb 1:3 lid 2). A hook's `act`, a transition's `from` and `to`, and a required fact's `kind` name a declared kind, which a check over the corpus verifies (issue #2271); in `produces` an undeclared value is a label. The list is flat: a kind has no parent.",
           "examples": [
             [
               {
@@ -4050,7 +3958,7 @@
             "properties": {
               "kind": {
                 "type": "string",
-                "description": "The kind this is a variant of, declared by a rulework."
+                "description": "The kind this is a variant of, declared by a rulework, such as BESLUIT."
               },
               "variant": {
                 "type": "string",
@@ -4058,7 +3966,52 @@
               }
             }
           },
-          "description": "Since v0.10.0 (RFC-062): the variants of a kind of act this article's text defines. There is no central list: a variant no statute defines is declared by the rulework that uses it. Only a hook's `applies_to.variant` must name a declared variant; a check over the corpus reports one that does not (issue #2271)."
+          "description": "Since v0.10.0 (RFC-062): the variants of a kind of act this article's text defines, such as AFWIJZING of a BESLUIT (Awb 1:3 lid 2). There is no central list: a variant no statute defines is declared by the rulework that uses it. Only a hook's `applies_to.variant` must name a declared variant; a check over the corpus reports one that does not (issue #2271)."
+        },
+        "procedure_transitions": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": [
+              "from",
+              "to"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "from": {
+                "description": "The act, or acts, the act in `to` can follow.",
+                "oneOf": [
+                  {
+                    "$ref": "#/definitions/actPattern"
+                  },
+                  {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "$ref": "#/definitions/actPattern"
+                    }
+                  }
+                ]
+              },
+              "to": {
+                "description": "The act, or acts, that can follow the act in `from`. A `variant` here sets apart the nodes of one kind, such as an advance and a grant on one application.",
+                "oneOf": [
+                  {
+                    "$ref": "#/definitions/actPattern"
+                  },
+                  {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "$ref": "#/definitions/actPattern"
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "description": "Since v0.10.0 (RFC-062): the acts this article's text places after other acts, such as the announcement after a besluit (Awb 3:41) or the decision after an application (Awb 1:3 lid 3). A transition is a possibility, not a duty: it orders two acts only when both happen, and says nothing about whether either happens. It runs from act to act only; a period is no act and stays an output of a hook on the act it counts from. The transitions of every rulework in force make up the procedures: the start of a procedure is its item that no transition from another of its items leads to, and its nodes are the acts the transitions reach from there. An item fills the node of its kind and variant, or of its kind without a variant, or stands on its own. Two starts, a kind no rulework in force declares, and a cycle are errors when the procedure runs, with a message that names the articles. A policy or a special law adds transitions through its own articles. A comment beside each transition names the lid that grounds it."
         }
       },
       "additionalProperties": false,
@@ -4163,24 +4116,19 @@
       "properties": {
         "type": {
           "type": "string",
-          "description": "Since v0.10.0 a free string (RFC-062): the kind of this item, such as AANVRAAG or BESCHIKKING. A value that a loaded rulework declares under `act_kinds` is a kind the engine acts on; any other value is a label. What the item is to the engine follows from the template of its procedure: one of the decisions of the procedure when its type is the kind the template applies to, the act of a stage when another stage of the template performs it, and otherwise an item on its own, such as a withdrawal with `effects`. An item is one by its type, its `variant` and its `procedure` (RFC-062): an article lists at most one item with the same three, so it may take two decisions of one kind under two labels or two variants."
+          "description": "Since v0.10.0 a free string (RFC-062): the kind of act of this item, such as AANVRAAG or BESLUIT. A value that a loaded rulework declares under `act_kinds` is a kind the engine acts on; any other value is a label. What the item is to the engine follows from the transitions: it fills the node of its kind and variant, or of its kind, when that is reachable from the start of its procedure, and otherwise stands on its own, such as a withdrawal with `effects`. An item is one by its type, its `variant` and its `procedure` (RFC-062): an article lists at most one item with the same three."
+        },
+        "legal_character": {
+          "type": "string",
+          "description": "Since v0.10.0 (RFC-062): the characteristic the law gives the record, a free string, such as BESCHIKKING on a BESLUIT (Awb 1:3 lid 2). A hook or a transition may narrow on it with its own `legal_character`; a value nothing narrows on is a label."
         },
         "procedure": {
           "type": "string",
           "pattern": "^([a-z0-9_]+#)?[a-z0-9_]+$",
-          "description": "Since v0.10.0 (RFC-062): the procedure this item belongs to, a free label that only groups, such as `vergunning`: one label is one procedure in its rulework. Items with the same label are one procedure, also in different articles, such as an application in one article and the decision on it in another. `<law>#<label>` joins a procedure of another rulework. Without it the item belongs to the procedure of its own article. A label under which no item in force is a decision of the procedure is an error when the item is executed.",
+          "description": "Since v0.10.0 (RFC-062): the procedure this item belongs to, a free label that only groups, such as `vergunning`: one label is one procedure in its rulework. Items with the same label are one procedure, also in different articles, such as an application in one article and the decision on it in another. `<law>#<label>` joins a procedure of another rulework. Without it the item belongs to the procedure of its own article. A procedure is named in a trace or an error by its label, or else by `<law>#<article>` of its start. A label the engine cannot resolve, and a procedure with two starts, are errors when the item is executed.",
           "examples": [
             "vergunning",
             "wet_vergunning#vergunning"
-          ]
-        },
-        "template": {
-          "type": "string",
-          "description": "Since v0.10.0 (RFC-062), in place of `procedure_id`: the template (`procedure_templates[].id`) whose stages the procedure of this item follows, such as `bezwaar`, or in full `<$id>#<id>` for the template of that rulework. Any one item of a procedure may name it; two items of one procedure that name different templates are an error when executed. Without it the procedure follows the default template for the kind of its decisions.",
-          "examples": [
-            "bezwaar",
-            "ambtshalve",
-            "algemene_wet_bestuursrecht#bezwaar"
           ]
         },
         "parameters": {
@@ -4199,7 +4147,7 @@
           },
           "minItems": 1,
           "uniqueItems": true,
-          "description": "The names of this article's outputs that this item yields, such as the outputs of the decision. The outcome of the procedure without it yields every output that no other item lists and that it does not list under `derived`; any other item without it yields none. Which item is the outcome follows from the template its procedure follows (RFC-062). Every name must be an output of the article; the loader checks it. Every output belongs to exactly one item, under `outputs` or, for data derived for the outcome, under `derived` (RFC-047, RFC-050). In a staged execution, a stage computes the outputs of the item whose kind is the stage's `act`, and a stage whose act is no item of the article, or that performs no act, those of the outcome with the data derived for it (RFC-062)."
+          "description": "The names of this article's outputs that this item yields, such as the outputs of the decision. Without it, an item from which the transitions lead to another item of its procedure, such as an application, yields none, and any other item yields every output that no other item lists and that it does not list under `derived` (RFC-062). Every name must be an output of the article; the loader checks it. Every output belongs to exactly one item, under `outputs` or under `derived` (RFC-047, RFC-050). In a run through a procedure, the node of an item computes that item's outputs."
         },
         "derived": {
           "type": "array",
@@ -4208,7 +4156,7 @@
           },
           "minItems": 1,
           "uniqueItems": true,
-          "description": "Not on an item that fills a stage of its procedure, such as an application: the names of this article's outputs that are data derived for the item (RFC-050), such as an intermediate result the decision is recorded with. The engine refuses it on such an item when the article runs (RFC-062). They are computed at the item's stages and recorded with it, but are none of its outputs, so a call to the article (`source.article`) leaves them out of the decision value. Derived data is listed, never inferred: an output that no item lists under `outputs` or `derived` is refused, so a forgotten or misspelt output fails instead of turning into derived data. Every name must be an output of the article and belongs to no other item; the loader checks both."
+          "description": "Not on a submission, an item from which the transitions lead to another item of its procedure: the names of this article's outputs that are data derived for the item (RFC-050), such as an intermediate result the decision is recorded with. They are computed at the item's act and recorded with it, but are none of its outputs, so a call to the article (`source.article`) leaves them out of the decision value. Derived data is listed, never inferred: an output that no item lists under `outputs` or `derived` is refused, so a forgotten or misspelt output fails instead of turning into derived data. Every name must be an output of the article and belongs to no other item; the loader checks both."
         },
         "effects": {
           "type": "array",
@@ -4263,7 +4211,7 @@
           ]
         }
       },
-      "description": "One thing that executing this article yields, when produces is a list (RFC-047): an application with what it contains, a decision with the outputs that belong to it, or an item on its own such as a withdrawal. Items join a procedure by `procedure`, or belong to the procedure of their article; the template of that procedure says what each item is to it. Which hooks fire follows from the act a stage performs (`stages[].act`), not from `type` (RFC-062).",
+      "description": "One thing that executing this article yields, when produces is a list (RFC-047): an application with what it contains, a decision with the outputs that belong to it, or an item on its own such as a withdrawal. Items join a procedure by `procedure`, or belong to the procedure of their article; the transitions say what each item is to it, and the hooks on its kind fire on its act (RFC-062).",
       "examples": [
         {
           "type": "AANVRAAG",
@@ -4274,7 +4222,8 @@
           ]
         },
         {
-          "type": "BESCHIKKING",
+          "type": "BESLUIT",
+          "legal_character": "BESCHIKKING",
           "outputs": [
             "verlof_verleend"
           ],
@@ -4302,6 +4251,46 @@
           "description": "INSTANCE = specific organization (default), CATEGORY = must be resolved per context."
         }
       }
+    },
+    "actPattern": {
+      "description": "Since v0.10.0 (RFC-062): an act a transition names. A kind of act as a string, named by its short name or in full, `<$id>#<kind>` (see `act_kinds`), or an object with the kind and the narrowings a hook has.",
+      "oneOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "object",
+          "required": [
+            "act"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "act": {
+              "type": "string",
+              "description": "The kind of act, a kind a rulework declares under `act_kinds`."
+            },
+            "basis": {
+              "$ref": "#/definitions/articleReference",
+              "description": "Only the act performed in the run of this article. For an act without an item of its own, such as an announcement, that is the article of the act it follows: `algemene_wet_bestuursrecht#7:11` for the announcement of a decision on an objection."
+            },
+            "legal_character": {
+              "type": "string",
+              "description": "Only an act that concerns a record with this characteristic, such as BESCHIKKING."
+            },
+            "variant": {
+              "type": "string",
+              "description": "Only an act that concerns a record of this variant. In `to` it gives the node a variant of its own."
+            }
+          }
+        }
+      ],
+      "examples": [
+        "BEKENDMAKING",
+        {
+          "act": "BESLUIT",
+          "basis": "algemene_wet_bestuursrecht#7:11"
+        }
+      ]
     }
   }
 }

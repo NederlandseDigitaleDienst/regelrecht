@@ -98,6 +98,21 @@ describe('produces', () => {
   });
 });
 
+describe('legalCharacterOf in schema v0.10.0', () => {
+  it('reads the legal character beside the kind of a list item', () => {
+    expect(legalCharacterOf({ type: 'BESLUIT', legal_character: 'BESCHIKKING' })).toBe('BESCHIKKING');
+  });
+
+  it('reads the kind of a decision that gives no legal character', () => {
+    expect(legalCharacterOf({ type: 'BESLUIT' })).toBe('BESLUIT');
+  });
+
+  it('finds the decision of a list whose decision gives a legal character', () => {
+    const list = [{ type: 'AANVRAAG' }, { type: 'BESLUIT', legal_character: 'BESCHIKKING' }];
+    expect(decisionOf(list)?.legal_character).toBe('BESCHIKKING');
+  });
+});
+
 describe('variantName', () => {
   it('gives a named variant as written', () => {
     expect(variantName('TOEKENNING')).toBe('TOEKENNING');

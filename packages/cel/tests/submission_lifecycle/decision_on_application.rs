@@ -6,7 +6,7 @@ use super::*;
 #[test]
 fn the_decision_takes_the_application_and_the_cell_and_the_policy_says_what_the_authority_finds() {
     let shape = decision::derive(&service(), LAW, ARTICLE, day("2026-10-20")).unwrap();
-    assert_eq!(shape.kind, "BESCHIKKING");
+    assert_eq!(shape.kind, "BESLUIT");
     assert_eq!(shape.submission_kind.as_deref(), Some("AANVRAAG"));
     let asked: Vec<(&str, &Source)> = shape
         .inputs
@@ -54,7 +54,7 @@ fn a_decision_records_its_outcome_and_the_values_it_used_and_refers_to_its_appli
     let app = applied(&mut cell, "2027-02-01", "2027-02-05", "2026-10-13");
     let gram = decide(&mut cell, &app.id, &judgement(true, true), "2026-10-20").unwrap();
 
-    assert_eq!(gram.kind, "BESCHIKKING");
+    assert_eq!(gram.kind, "BESLUIT");
     assert_eq!(gram.basis, "test_school_leave_act#13a");
     assert_eq!(gram.refers_to.as_deref(), Some(app.id.as_str()));
     assert_eq!(gram.recorded_on, day("2026-10-20"));
@@ -215,18 +215,18 @@ fn a_decision_refers_to_an_application_of_this_cell_that_is_not_decided_yet() {
 
     let app = applied(&mut cell, "2027-02-01", "2027-02-05", "2026-10-13");
     let decided = decide(&mut cell, &app.id, &judgement(true, true), "2026-10-20").unwrap();
-    let e = decide(&mut cell, &app.id, &judgement(false, true), "2026-10-21").unwrap_err();
-    assert!(
-        matches!(&e, Error::Refused(m) if m.contains("already decided on")),
-        "{e}"
-    );
+    // A second decision on the application is recorded as well (RFC-062):
+    // which decision stands is for whoever reads the chronicle.
+    let again = decide(&mut cell, &app.id, &judgement(false, true), "2026-10-21").unwrap();
+    assert_eq!(again.refers_to.as_deref(), Some(app.id.as_str()));
+    let recorded = cell.grams().len();
     // A decision is no application to decide on.
     let e = decide(&mut cell, &decided.id, &judgement(true, true), "2026-10-21").unwrap_err();
     assert!(
-        matches!(&e, Error::Refused(m) if m.contains("is a BESCHIKKING")),
+        matches!(&e, Error::Refused(m) if m.contains("is a BESLUIT")),
         "{e}"
     );
-    assert_eq!(cell.grams().len(), 2);
+    assert_eq!(cell.grams().len(), recorded);
 }
 
 #[test]

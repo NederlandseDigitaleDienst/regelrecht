@@ -1,6 +1,6 @@
 test_allowance_act (2025-01-01 {bsn: 999993653} hoogte_toeslag)
 ╟──Evaluating rules for test_allowance_act (hoogte_toeslag)
-║   ╟──HOOK: Hook PreActions on BESCHIKKING stage BESLUIT → test_general_administrative_act:3:46
+║   ╟──HOOK: Hook PreActions on BESLUIT stage BESLUIT → test_general_administrative_act:3:46
 ║   ║   ╙──Computing motivering_vereist
 ║   ║       └──Result: motivering_vereist = True
 ║   ╟──Computing toetsingsinkomen_in_aanmerking
@@ -33,7 +33,7 @@ test_allowance_act (2025-01-01 {bsn: 999993653} hoogte_toeslag)
 ║   ║   │               ├──Resolving from OUTPUT: $TOETSINGSINKOMEN_IN_AANMERKING = 79547
 ║   ║   │               └──Resolving from DEFINITION: $PERCENTAGE_TOETSINGSINKOMEN = 0.137
 ║   ║   └──Result: hoogte_toeslag = 200302
-║   ╙──HOOK: Hook PostActions on BESCHIKKING stage BESLUIT → test_general_administrative_act:6:7
+║   ╙──HOOK: Hook PostActions on BESLUIT stage BESLUIT → test_general_administrative_act:6:7
 ║       ╙──Computing termijn_weken
 ║           └──Result: termijn_weken = 6
 ╙──Result: hoogte_toeslag = 200302

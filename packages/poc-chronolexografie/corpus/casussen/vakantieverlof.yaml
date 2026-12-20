@@ -273,7 +273,7 @@ scenarios:
   - naam: Tweede bezwaar tegen een vervangen besluit
     samenvatting: >-
       De ouder maakt twee keer bezwaar tegen hetzelfde besluit, en de cel
-      vervangt een besluit maar één keer.
+      legt beide beslissingen vast.
     stappen:
       - stap: indienen
         artikel: leerplichtwet_1969#13a
@@ -330,12 +330,16 @@ scenarios:
         datum: 2026-11-16
         invoer:
           specifieke_aard_beroep_ouder: false
-        uitkomst: geweigerd
+        uitkomst: gegrond
         tekst: >-
           Klik bij het tweede bezwaar op Ontvankelijkheid toetsen en dan op
           Beslissen op bezwaar.
+        gezien: >-
+          Gegrond: ook deze beslissing zet een weigering in de plaats van het
+          besluit.
     eind: >-
-      De cel weigert de stap: een besluit wordt maar één keer vervangen.
+      De cel legt beide beslissingen vast, en welke vervanging standhoudt
+      leest wie de kroniek leest.
   - naam: Een herroepen verlof telt niet meer mee
     samenvatting: >-
       Wordt het eerste verlof herroepen, dan telt het niet meer bij het

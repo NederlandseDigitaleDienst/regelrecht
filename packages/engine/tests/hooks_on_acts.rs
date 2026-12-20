@@ -1,9 +1,10 @@
 //! Hooks fire on acts (RFC-062).
 //!
-//! A stage names the act it performs (`stages[].act`); a hook names the kind
-//! of act it fires on (`applies_to.act`), narrowed by `basis` to the act of
-//! one article and by `legal_character` and `variant` to the decision the act
-//! concerns, which for a submission is the decision it requests. A hook that
+//! The transitions between kinds of act order a procedure; each node
+//! performs an act of its kind. A hook names the kind of act it fires on
+//! (`applies_to.act`), narrowed by `basis` to the act of one article and by
+//! `legal_character` and `variant` to the record the act concerns, which for
+//! an application is the decision the transitions lead it to. A hook that
 //! reads the act it fires on gets its record, with kind and variant (issue
 //! #2272). A hook written before schema v0.10.0 fires where it fired before.
 
@@ -19,10 +20,9 @@ const DATE: &str = "2026-06-01";
 
 const V0_10_0: &str = "$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json";
 
-/// A procedure whose stages name their act, as the general law declares it:
-/// the application, a period without an act, the decision, and its
-/// announcement. Beside it a procedure for a decision nobody applied for,
-/// which starts at the decision.
+/// The kinds of act and the transitions between them, as the general law
+/// declares them: an application leads to a decision, and a decision to
+/// its announcement. A decision nobody applied for starts at the decision.
 fn general_law(hooks: &str) -> String {
     format!(
         r#"{V0_10_0}
@@ -30,26 +30,18 @@ $id: wet_procedure
 regulatory_layer: WET
 publication_date: '2026-01-01'
 valid_from: '2026-01-01'
-procedure_templates:
-  - id: besluit
-    default: true
-    applies_to: {{legal_character: BESCHIKKING}}
-    stages:
-      - {{name: INDIENING, act: AANVRAAG}}
-      - {{name: BEHANDELING}}
-      - {{name: BESLUIT, act: BESCHIKKING}}
-      - {{name: BEKENDMAKING, act: BEKENDMAKING}}
-  - id: ambtshalve
-    applies_to: {{legal_character: BESCHIKKING}}
-    stages:
-      - {{name: BESLUIT, act: BESCHIKKING}}
-      - {{name: BEKENDMAKING, act: BEKENDMAKING}}
-articles:{articles}"#,
-        articles = if hooks.is_empty() {
-            " []\n".to_string()
-        } else {
-            format!("\n{hooks}")
-        }
+articles:
+  - number: soorten
+    text: De soorten handeling en de overgangen ertussen.
+    machine_readable:
+      act_kinds:
+        - kind: AANVRAAG
+        - kind: BESLUIT
+        - kind: BEKENDMAKING
+      procedure_transitions:
+        - {{from: AANVRAAG, to: BESLUIT}}
+        - {{from: BESLUIT, to: BEKENDMAKING}}
+{hooks}"#
     )
 }
 
@@ -83,7 +75,8 @@ fn hook(number: &str, applies_to: &str, output: &str) -> String {
 
 /// Article 4 establishes an application for the decision of article 6, a
 /// TOEKENNING; article 7 takes an AFWIJZING on an application of its own;
-/// article 8 decides without an application, in the procedure `ambtshalve`.
+/// article 8 decides without an application, so its procedure starts at the
+/// decision.
 const SPECIAL_LAW: &str = r#"
 $id: wet_vergunning
 regulatory_layer: WET
@@ -124,7 +117,7 @@ articles:
     text: Een heffing wordt ambtshalve opgelegd.
     machine_readable:
       execution:
-        produces: {legal_character: BESCHIKKING, procedure_id: ambtshalve}
+        produces: {legal_character: BESCHIKKING}
         output:
           - {name: opgelegd, type: boolean}
         actions:
@@ -169,12 +162,11 @@ fn string(result: &ArticleResult, output: &str) -> Value {
         .unwrap_or_else(|| panic!("no {output}: {:?}", result.outputs))
 }
 
-/// A hook on an act fires at the stage that performs it, whatever that stage
-/// is called, and at no other: not at a stage without an act.
+/// A hook on an act fires at the node that performs it, and at no other.
 #[test]
 fn a_hook_on_an_act_fires_at_the_stage_that_performs_it() {
     let service = service(&[
-        hook("1", "{act: BESCHIKKING}", "op_besluit"),
+        hook("1", "{act: BESLUIT}", "op_besluit"),
         hook("2", "{act: BEKENDMAKING}", "op_bekendmaking"),
     ]);
     let besluit = at_stage(&service, "6", "BESLUIT", Call::default());
@@ -184,21 +176,16 @@ fn a_hook_on_an_act_fires_at_the_stage_that_performs_it() {
     let bekendmaking = at_stage(&service, "6", "BEKENDMAKING", Call::default());
     assert!(fired(&bekendmaking, "op_bekendmaking"));
     assert!(!bekendmaking.outputs.contains_key("op_besluit"));
-
-    let behandeling = at_stage(&service, "6", "BEHANDELING", Call::default());
-    assert!(!behandeling.outputs.contains_key("op_besluit"));
-    assert!(!behandeling.outputs.contains_key("op_bekendmaking"));
 }
 
-/// A decision nobody applied for follows a procedure without an application
-/// stage (`procedure_id`), so no hook on an application fires in its run.
-/// The default procedure has that stage, and a decision that follows it
-/// fires the hook there.
+/// A decision nobody applied for starts its own procedure at the decision,
+/// so no hook on an application fires in its run. A decision an application
+/// leads to has that node, and fires the hook there.
 #[test]
 fn a_decision_in_a_procedure_without_an_application_fires_no_hook_on_one() {
     let service = service(&[
         hook("1", "{act: AANVRAAG}", "op_aanvraag"),
-        hook("2", "{act: BESCHIKKING}", "op_besluit"),
+        hook("2", "{act: BESLUIT}", "op_besluit"),
     ]);
     for stage in ["BESLUIT", "BEKENDMAKING"] {
         let result = at_stage(&service, "8", stage, Call::default());
@@ -215,17 +202,17 @@ fn a_decision_in_a_procedure_without_an_application_fires_no_hook_on_one() {
     let no_stage = service.execute_stage_in(
         "wet_vergunning",
         "8",
-        "INDIENING",
+        "AANVRAAG",
         None,
         BTreeMap::new(),
         Call::default(),
         DATE,
     );
     let error = no_stage.unwrap_err().to_string();
-    assert!(error.contains("INDIENING"), "{error}");
+    assert!(error.contains("AANVRAAG"), "{error}");
 
     assert!(fired(
-        &at_stage(&service, "6", "INDIENING", Call::default()),
+        &at_stage(&service, "6", "AANVRAAG", Call::default()),
         "op_aanvraag"
     ));
 }
@@ -235,7 +222,7 @@ fn a_decision_in_a_procedure_without_an_application_fires_no_hook_on_one() {
 fn basis_narrows_a_hook_to_the_act_of_one_article() {
     let service = service(&[hook(
         "1",
-        "{act: BESCHIKKING, basis: 'wet_vergunning#7'}",
+        "{act: BESLUIT, basis: 'wet_vergunning#7'}",
         "op_zeven",
     )]);
     assert!(
@@ -273,7 +260,7 @@ fn the_narrowing_of_a_submission_follows_what_it_requests() {
     );
     assert!(!requests_elsewhere.outputs.contains_key("voor_afwijzing"));
 
-    let in_its_own_article = at_stage(&service, "7", "INDIENING", Call::default());
+    let in_its_own_article = at_stage(&service, "7", "AANVRAAG", Call::default());
     assert!(
         fired(&in_its_own_article, "voor_afwijzing"),
         "{:?}",
@@ -332,13 +319,13 @@ articles:
 #[test]
 fn a_hook_on_an_act_reads_the_record_it_fires_on() {
     let service = service(&[
-        hook("1", "{act: BESCHIKKING}", "op_besluit"),
+        hook("1", "{act: BESLUIT}", "op_besluit"),
         hook("2", "{act: AANVRAAG}", "op_aanvraag"),
     ]);
     let besluit = at_stage(&service, "6", "BESLUIT", Call::default());
     assert_eq!(
         string(&besluit, "op_besluit_soort"),
-        Value::String("BESCHIKKING".into())
+        Value::String("BESLUIT".into())
     );
     assert_eq!(
         string(&besluit, "op_besluit_variant"),
@@ -349,7 +336,7 @@ fn a_hook_on_an_act_reads_the_record_it_fires_on() {
         Value::String("wet_vergunning#6".into())
     );
 
-    let aanvraag = at_stage(&service, "7", "INDIENING", Call::default());
+    let aanvraag = at_stage(&service, "7", "AANVRAAG", Call::default());
     assert_eq!(
         string(&aanvraag, "op_aanvraag_soort"),
         Value::String("AANVRAAG".into())
@@ -361,7 +348,7 @@ fn a_hook_on_an_act_reads_the_record_it_fires_on() {
     );
     // At the stage of the application in a run of an article that only
     // decides, the act is still an application, not the decision.
-    let alleen_besluit = at_stage(&service, "6", "INDIENING", Call::default());
+    let alleen_besluit = at_stage(&service, "6", "AANVRAAG", Call::default());
     assert_eq!(
         string(&alleen_besluit, "op_aanvraag_soort"),
         Value::String("AANVRAAG".into())
@@ -391,7 +378,7 @@ fn a_record_names_the_submission_a_decision_is_taken_on() {
 "#
         )
     };
-    let service = service(&[reads_taken_on("1", "BESCHIKKING", "genomen_op")]);
+    let service = service(&[reads_taken_on("1", "BESLUIT", "genomen_op")]);
     let call = Call {
         taken_on: Some("wet_vergunning#4".into()),
         ..Call::default()
@@ -413,7 +400,7 @@ fn a_hook_of_schema_v0_10_0_names_its_act() {
             "hook names no act; give applies_to.act",
         ),
         (
-            "{act: BESCHIKKING, stage: BESLUIT}",
+            "{act: BESLUIT, stage: BESLUIT}",
             "takes no applies_to.stage",
         ),
     ] {
@@ -475,7 +462,7 @@ fn hooks_on_acts_and_old_hooks_fire_together_in_an_old_procedure() {
     service
         .load_law(&format!(
             "$id: wet_nieuw\nregulatory_layer: WET\npublication_date: '2026-01-01'\nvalid_from: '2026-01-01'\narticles:\n{}{}",
-            hook("1", "{act: BESCHIKKING}", "nieuw_op_besluit"),
+            hook("1", "{act: BESLUIT}", "nieuw_op_besluit"),
             hook("2", "{act: BEKENDMAKING}", "nieuw_op_bekendmaking"),
         ))
         .unwrap();
@@ -496,15 +483,13 @@ fn hooks_on_acts_and_old_hooks_fire_together_in_an_old_procedure() {
     assert!(!aanvraag.outputs.contains_key("nieuw_op_besluit"));
 }
 
-/// An old hook fires in a procedure whose stages name their act, at the
-/// stage that performs the act its own stage came to: a hook on a
-/// BESCHIKKING without a stage at the stage that performs the BESCHIKKING.
+/// An old hook fires in a procedure the transitions order, at the node that
+/// performs the act its own stage came to: a hook on an application at the
+/// application, one at the stage BEKENDMAKING at the announcement.
 #[test]
 fn an_old_hook_fires_at_the_stage_that_performs_its_act() {
     let mut service = LawExecutionService::new();
-    service
-        .load_law(&general_law("").replace(V0_10_0, ""))
-        .unwrap();
+    service.load_law(&general_law("")).unwrap();
     service
         .load_law(
             r#"
@@ -540,7 +525,7 @@ articles:
         .unwrap();
     service.load_law(SPECIAL_LAW).unwrap();
     assert!(fired(
-        &at_stage(&service, "7", "INDIENING", Call::default()),
+        &at_stage(&service, "7", "AANVRAAG", Call::default()),
         "oud_op_aanvraag"
     ));
     assert!(fired(
@@ -566,7 +551,7 @@ fn a_decision_called_from_another_article_fires_no_hook() {
     machine_readable:
       hooks:
         - hook_point: post_actions
-          applies_to: {act: BESCHIKKING}
+          applies_to: {act: BESLUIT}
       execution:
         parameters:
           - {name: niet_gegeven, type: number, required: true}
@@ -638,7 +623,7 @@ articles:
     machine_readable:
       execution:
         produces:
-          - {{type: BESCHIKKING, variant: TOEKENNING}}
+          - {{type: BESLUIT, variant: TOEKENNING}}
         output:
           - {{name: verleend, type: boolean}}
         actions:
@@ -667,7 +652,7 @@ articles:
 fn a_run_outside_the_procedure_fires_no_hook() {
     let mut service = LawExecutionService::new();
     service
-        .load_law(&general_law(&hook("1", "{act: BESCHIKKING}", "op_besluit")))
+        .load_law(&general_law(&hook("1", "{act: BESLUIT}", "op_besluit")))
         .unwrap();
     service.load_law(&new_special_law()).unwrap();
 
@@ -736,7 +721,7 @@ articles:
     machine_readable:
       execution:
         produces:
-          - type: BESCHIKKING
+          - type: BESLUIT
             variant:
               output: verleend
               cases: {{'true': TOEKENNING, 'false': AFWIJZING}}
@@ -751,7 +736,7 @@ articles:
     machine_readable:
       execution:
         produces:
-          - {{type: BESCHIKKING, variant: $soort}}
+          - {{type: BESLUIT, variant: $soort}}
         output:
           - {{name: soort, type: string}}
         actions:
@@ -769,7 +754,7 @@ fn the_variant_of_a_decision_may_follow_from_an_output() {
     service
         .load_law(&general_law(&hook(
             "1",
-            "{act: BESCHIKKING, variant: TOEKENNING}",
+            "{act: BESLUIT, variant: TOEKENNING}",
             "op_toekenning",
         )))
         .unwrap();

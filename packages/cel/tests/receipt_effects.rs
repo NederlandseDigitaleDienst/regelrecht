@@ -366,7 +366,7 @@ fn a_decision_ex_officio_refers_to_the_record_it_is_about() {
     let [intrekking] = &taken[..] else {
         panic!("one decision: {taken:?}");
     };
-    assert_eq!(intrekking.kind, "BESCHIKKING");
+    assert_eq!(intrekking.kind, "BESLUIT");
     assert_eq!(intrekking.basis, "test_chronicle_effects#4");
     assert_eq!(intrekking.refers_to.as_deref(), Some("verlening_x"));
     assert_eq!(intrekking.after, None);

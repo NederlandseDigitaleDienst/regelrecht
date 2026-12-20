@@ -3,7 +3,8 @@
 # the judgment on it as a legal character (schema v0.8.10, RFC-053). The
 # article that decides on the appeal establishes it, as a list item of type
 # BEROEP, and the judgment is an item of type UITSPRAAK. A hook applies to
-# every appeal, and a procedure governs the judgment.
+# every appeal, and a transition puts the judgment after the appeal
+# (`procedure_transitions`, schema v0.10.0).
 $schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: test_conformance_appeal
 regulatory_layer: WET
@@ -12,23 +13,14 @@ valid_from: '2026-10-20'
 bwb_id: BWBR0099994
 name: Testwet beroep
 url: https://example.invalid/appeal
-procedure_templates:
-  - id: beroep
-    applies_to:
-      legal_character: UITSPRAAK
-    stages:
-      - name: BEROEP
-        act: BEROEP
-      - name: UITSPRAAK
-        act: UITSPRAAK
-        requires:
-          - name: uitspraak_datum
-            type: date
 articles:
   - number: '1'
     url: https://example.invalid/appeal/1
     text: De bestuursrechter doet uitspraak op het beroep.
     machine_readable:
+      procedure_transitions:
+        - from: BEROEP
+          to: UITSPRAAK
       execution:
         produces:
           - type: BEROEP

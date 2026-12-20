@@ -1,16 +1,17 @@
 ---
 # Tier C: kinds of act and their variants, declared by the rulework that
-# defines them, and a procedure whose stages say which act each performs
-# (schema v0.10.0, RFC-062), kept under `procedure_templates`. The
-# announcement marks its field that holds the date of the act (`act_date`). A
-# hook fires on the announcement of a decision of one variant. Articles 4
-# and 5 share a procedure through a label (`procedure`): the application in
-# article 4, the decision in article 5, which names its template. Article 6
-# requires a fact that is an act of a declared kind (`requires[].kind`).
-# Article 5 takes its variant from an output (`variant: {output, cases}`),
-# and so does article 7, in the object form of `produces`.
-# The template `voorschot` has two decision stages, each with its own
-# `variant`, and article 8 names it in full (`<$id>#<id>`).
+# defines them, and the transitions between them that order a procedure
+# (`procedure_transitions`, schema v0.10.0, RFC-062): from a kind, from a kind
+# narrowed to one article (`basis`), a legal character or a variant, or from
+# a list. The announcement marks its field that holds the date of the act
+# (`act_date`). A hook fires on the announcement of a decision of one variant.
+# Articles 4 and 5 share a procedure through a label (`procedure`): the
+# application in article 4, the decision in article 5, which carries its
+# legal character beside its kind. Article 6 requires a fact that is an act
+# of a declared kind (`requires[].kind`). Article 5 takes its variant from an
+# output (`variant: {output, cases}`), and so does article 7, in the object
+# form of `produces`. Article 8 takes an advance and a settlement, each a
+# variant of the decision, which the transitions order.
 $schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: test_conformance_acts
 regulatory_layer: WET
@@ -19,32 +20,6 @@ valid_from: '2026-12-15'
 bwb_id: BWBR0099990
 name: Testwet handelingen
 url: https://example.invalid/acts
-procedure_templates:
-  - id: beschikking
-    default: true
-    applies_to:
-      legal_character: BESCHIKKING
-    stages:
-      - name: AANVRAAG
-        act: AANVRAAG
-      - name: BEHANDELING
-        requires:
-          - name: behandeling_start
-            type: date
-      - name: BESLUIT
-        act: BESCHIKKING
-      - name: BEKENDMAKING
-        act: BEKENDMAKING
-  - id: voorschot
-    applies_to:
-      legal_character: BESCHIKKING
-    stages:
-      - name: VOORSCHOT
-        act: BESCHIKKING
-        variant: VOORSCHOT
-      - name: VASTSTELLING
-        act: BESCHIKKING
-        variant: VASTSTELLING
 articles:
   - number: '1'
     url: https://example.invalid/acts/1
@@ -54,13 +29,26 @@ articles:
       en onder toekenning een beschikking die een aanvraag inwilligt.
     machine_readable:
       act_kinds:
-        - kind: BESCHIKKING
+        - kind: BESLUIT
         - kind: AANVRAAG
       act_variants:
-        - kind: BESCHIKKING
+        - kind: BESLUIT
           variant: TOEKENNING
-        - kind: BESCHIKKING
+        - kind: BESLUIT
           variant: AFWIJZING
+        - kind: BESLUIT
+          variant: VOORSCHOT
+        - kind: BESLUIT
+          variant: VASTSTELLING
+      procedure_transitions:
+        - from: AANVRAAG
+          to: BESLUIT
+        - from:
+            act: BESLUIT
+            variant: VOORSCHOT
+          to:
+            act: BESLUIT
+            variant: VASTSTELLING
   - number: '2'
     url: https://example.invalid/acts/2
     text: Een besluit wordt bekendgemaakt door toezending aan de aanvrager.
@@ -71,6 +59,13 @@ articles:
             - name: bekendmaking_datum
               type: date
               act_date: true
+      procedure_transitions:
+        - from:
+            - BESLUIT
+            - act: BESLUIT
+              legal_character: BESCHIKKING
+              basis: test_conformance_acts#5
+          to: BEKENDMAKING
   - number: '3'
     url: https://example.invalid/acts/3
     text: De bekendmaking van een toekenning vermeldt de termijn voor bezwaar.
@@ -112,9 +107,9 @@ articles:
     machine_readable:
       execution:
         produces:
-          - type: BESCHIKKING
+          - type: BESLUIT
+            legal_character: BESCHIKKING
             procedure: vergunning
-            template: beschikking
             variant:
               output: vergunning_verleend
               cases:
@@ -153,6 +148,7 @@ articles:
     machine_readable:
       execution:
         produces:
+          type: BESLUIT
           legal_character: BESCHIKKING
           variant:
             output: verleend
@@ -171,11 +167,10 @@ articles:
     machine_readable:
       execution:
         produces:
-          - type: BESCHIKKING
+          - type: BESLUIT
             procedure: subsidie
-            template: test_conformance_acts#voorschot
             variant: VOORSCHOT
-          - type: BESCHIKKING
+          - type: BESLUIT
             procedure: subsidie
             variant: VASTSTELLING
         output:

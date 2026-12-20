@@ -507,12 +507,9 @@ fn decided(
         .article_roles(law, deciding, None)
         .unwrap_or_else(|e| panic!("the roles of {basis}: {e}"));
     let decision = roles
-        .decision()
+        .concluding()
         .unwrap_or_else(|| panic!("article {basis} takes no decision"));
-    let kind = roles
-        .legal_character(decision)
-        .expect("a decision")
-        .to_string();
+    let kind = roles.kind(decision).expect("a decision").to_string();
     let outputs: Vec<&str> = roles.outputs_of(decision);
     let result = world
         .service
