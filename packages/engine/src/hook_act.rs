@@ -338,8 +338,8 @@ pub(crate) struct ActPerformed<'a> {
     /// What each item of the article is to its procedure (RFC-062).
     pub(crate) roles: ArticleRoles<'a>,
     /// Whether the act is a submission: its item leads on through the
-    /// transitions to another item of its procedure, as an application
-    /// does. Its record is one of its own kind.
+    /// transitions to an item of another kind in its procedure, as an
+    /// application does. Its record is one of its own kind.
     pub(crate) submission: bool,
     pub(crate) concerns: Concerns<'a>,
 }
@@ -347,7 +347,9 @@ pub(crate) struct ActPerformed<'a> {
 impl ActPerformed<'_> {
     /// Whether the act is the submission the running article establishes.
     pub(crate) fn is_own_submission(&self) -> bool {
-        self.roles.submission_kind_of_article() == Some(self.act)
+        self.roles.submission_kind_of_article().is_some_and(|k| {
+            crate::resolver::short_kind(k) == crate::resolver::short_kind(self.act)
+        })
     }
 }
 
@@ -398,7 +400,9 @@ pub(crate) fn hook_admits(filter: &HookFilter, performed: &ActPerformed<'_>) -> 
         }
         (None, Some(lc), _) => {
             let at_stage = match performed.by {
-                PerformedBy::Stage => act_of_filter(filter) == Some(performed.act),
+                PerformedBy::Stage => act_of_filter(filter).is_some_and(|a| {
+                    crate::resolver::short_kind(a) == crate::resolver::short_kind(performed.act)
+                }),
                 PerformedBy::NamedStage(name) => {
                     filter.stage.as_deref().unwrap_or(DEFAULT_STAGE) == name
                 }
@@ -415,7 +419,8 @@ pub(crate) fn hook_admits(filter: &HookFilter, performed: &ActPerformed<'_>) -> 
                     .is_none_or(|dt| decision.variant() == Some(dt))
                 && names_or_absent(filter.basis.as_deref(), performed.law_id, number))
         }
-        (None, None, Some(kind)) => Ok(*kind == performed.act
+        (None, None, Some(kind)) => Ok(crate::resolver::short_kind(kind)
+            == crate::resolver::short_kind(performed.act)
             && performed.is_own_submission()
             && names_or_absent(filter.established_by.as_deref(), performed.law_id, number)),
         (None, None, None) => Ok(false),

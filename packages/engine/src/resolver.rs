@@ -1860,8 +1860,9 @@ impl RuleResolver {
 
     /// The regelwerk that declares the kind of act `kind` under `act_kinds`
     /// in the version in force on `reference_date` (RFC-062): the owner a
-    /// full name `<law>#<KIND>` gives, or the one regelwerk that declares a
-    /// short name. `None` for a short name no regelwerk declares.
+    /// full name `<law>#<KIND>` gives, when that regelwerk is in force and
+    /// declares the kind, or the one regelwerk that declares a short name.
+    /// `None` when no regelwerk in force declares it.
     ///
     /// # Errors
     ///
@@ -1872,24 +1873,27 @@ impl RuleResolver {
         kind: &str,
         reference_date: Option<NaiveDate>,
     ) -> Result<Option<String>> {
-        if let Some((owner, _)) = kind.split_once('#') {
-            return Ok(Some(owner.to_string()));
+        let declares = |law_id: &str, short: &str| {
+            self.get_law_for_date(law_id, reference_date)
+                .is_some_and(|law| {
+                    law.articles
+                        .iter()
+                        .filter_map(|a| a.machine_readable.as_ref()?.act_kinds.as_ref())
+                        .flatten()
+                        .any(|k| k.kind == short)
+                })
+        };
+        // A full name gives its owner, which must be in force and declare
+        // the kind: a misspelt full name is no kind of act either.
+        if let Some((owner, short)) = kind.split_once('#') {
+            return Ok(declares(owner, short).then(|| owner.to_string()));
         }
         let owners: Vec<&String> = self
             .act_kind_index
             .get(kind)
             .into_iter()
             .flatten()
-            .filter(|law_id| {
-                self.get_law_for_date(law_id, reference_date)
-                    .is_some_and(|law| {
-                        law.articles
-                            .iter()
-                            .filter_map(|a| a.machine_readable.as_ref()?.act_kinds.as_ref())
-                            .flatten()
-                            .any(|k| k.kind == kind)
-                    })
-            })
+            .filter(|law_id| declares(law_id, kind))
             .collect();
         match owners.as_slice() {
             [] => Ok(None),
@@ -1912,6 +1916,9 @@ impl RuleResolver {
         let short = short_kind(kind);
         Ok(match self.kind_owner(kind, reference_date)? {
             Some(owner) => format!("{owner}#{short}"),
+            // A full name keeps its owner, also when that owner is not in
+            // force: it then names no kind a short name could match.
+            None if kind.contains('#') => kind.to_string(),
             None => short.to_string(),
         })
     }
@@ -6042,6 +6049,7 @@ articles:
                     regelrecht_law_model::Place {
                         role: regelrecht_law_model::Role::Alone,
                         leads_on: false,
+                        leads_to_own_kind: false,
                     }
                 }),
                 submission: false,
@@ -6090,6 +6098,7 @@ articles:
                 regelrecht_law_model::Place {
                     role: regelrecht_law_model::Role::Alone,
                     leads_on: false,
+                    leads_to_own_kind: false,
                 }
             }),
             submission: false,

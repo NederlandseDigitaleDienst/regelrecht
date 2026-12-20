@@ -315,7 +315,8 @@ impl<'a> Composed<'a> {
         self.legacy_template.is_some()
     }
 
-    /// Whether member `member` leads on to another item of the procedure.
+    /// Whether member `member` leads on to an item of another kind in the
+    /// procedure, as an application does.
     pub(crate) fn leads_on(&self, member: usize) -> bool {
         self.places.get(member).is_some_and(|p| p.leads_on)
     }
@@ -966,19 +967,30 @@ fn finish<'a>(
         Place {
             role: Role::Alone,
             leads_on: false,
+            leads_to_own_kind: false,
         };
         members.len()
     ];
     for (at, node) in graph.nodes.iter().enumerate() {
         if let Some(m) = node.filled_by {
             // An item leads on when the transitions reach an item of another
-            // kind: an application leads on to the decision, a decision on
-            // an advance does not lead on to the decision that settles it.
+            // kind: an application leads on to the decision. A decision on
+            // an advance reaches the decision that settles it, of its own
+            // kind: it stays a decision, but does not conclude its article
+            // when that article holds the settlement too. An advance in an
+            // article of its own still concludes that article.
+            let own_kind = |r: usize| short_kind(graph.nodes[r].kind) == short_kind(node.kind);
             places[m] = Place {
                 role: Role::Node,
-                leads_on: after[at].iter().any(|r| {
-                    graph.nodes[*r].filled_by.is_some()
-                        && short_kind(graph.nodes[*r].kind) != short_kind(node.kind)
+                leads_on: after[at]
+                    .iter()
+                    .any(|r| graph.nodes[*r].filled_by.is_some() && !own_kind(*r)),
+                leads_to_own_kind: after[at].iter().any(|r| {
+                    graph.nodes[*r].filled_by.is_some_and(|f| {
+                        own_kind(*r)
+                            && members[f].law.id == members[m].law.id
+                            && same_article(members[f].article, members[m].article)
+                    })
                 }),
             };
         }
@@ -1067,6 +1079,7 @@ fn legacy_place(item: &ProducedItem, others: usize) -> Place {
     Place {
         role: Role::Node,
         leads_on: others > 1 && regelrecht_law_model::legacy_submission_kind(&item.item_type),
+        leads_to_own_kind: false,
     }
 }
 
@@ -1106,6 +1119,7 @@ impl RuleResolver {
         let alone = Place {
             role: Role::Alone,
             leads_on: false,
+            leads_to_own_kind: false,
         };
         let roles = ArticleRoles::new(article, legacy, |item: &ProducedItem| {
             let key = group_of(law, article, Produced::Item(item));
@@ -1118,6 +1132,7 @@ impl RuleResolver {
                 Some(Composition::Single) => Place {
                     role: Role::Node,
                     leads_on: false,
+                    leads_to_own_kind: false,
                 },
                 _ if legacy => legacy_place(item, produced.len()),
                 _ => alone,

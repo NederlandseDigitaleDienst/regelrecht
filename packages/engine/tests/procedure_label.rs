@@ -595,4 +595,68 @@ fn a_decision_on_an_advance_leads_on_to_the_decision_that_settles_it() {
         .filter_map(|i| roles.submission_kind(i))
         .collect();
     assert_eq!(submissions, ["AANVRAAG"]);
+    let concluding = roles.concluding().expect("the article concludes");
+    assert_eq!(concluding.variant(), Some("VASTSTELLING"));
+}
+
+/// The advance and the settlement in two articles under one label: each
+/// article concludes with its own decision, and the advance still leads on
+/// to the settlement.
+#[test]
+fn an_advance_in_an_article_of_its_own_concludes_that_article() {
+    let general = general_law(
+        r#"  - number: voorschot
+    text: Na een besluit tot een voorschot volgt het besluit tot vaststelling.
+    machine_readable:
+      act_variants:
+        - {kind: BESLUIT, variant: VOORSCHOT}
+        - {kind: BESLUIT, variant: VASTSTELLING}
+      procedure_transitions:
+        - from: {act: BESLUIT, variant: VOORSCHOT}
+          to: {act: BESLUIT, variant: VASTSTELLING}
+"#,
+    );
+    let subsidy = law(
+        "wet_vergunning",
+        &[
+            article(
+                "4",
+                "          - {type: AANVRAAG, procedure: subsidie}",
+                "aangevraagd",
+            ),
+            article(
+                "8",
+                "          - {type: BESLUIT, procedure: subsidie, variant: VOORSCHOT}",
+                "voorschot_verleend",
+            ),
+            article(
+                "9",
+                "          - {type: BESLUIT, procedure: subsidie, variant: VASTSTELLING}",
+                "vastgesteld",
+            ),
+        ],
+    );
+    let service = service(&[&general, &subsidy]);
+    let law = service
+        .resolver()
+        .get_law_for_date("wet_vergunning", None)
+        .unwrap();
+    for (number, variant) in [("8", "VOORSCHOT"), ("9", "VASTSTELLING")] {
+        let article = law.find_article_by_number(number).unwrap();
+        let roles = service
+            .article_roles("wet_vergunning", article, None)
+            .unwrap();
+        let concluding = roles.concluding().expect("each article concludes");
+        assert_eq!(concluding.variant(), Some(variant));
+    }
+    let article = law.find_article_by_number("8").unwrap();
+    let procedure = service
+        .procedure_of("wet_vergunning", article, None)
+        .unwrap()
+        .expect("the items form a procedure");
+    let stages: Vec<&str> = procedure.stages.iter().map(|s| s.name.as_str()).collect();
+    assert!(
+        stages.starts_with(&["AANVRAAG", "BESLUIT/VOORSCHOT", "BESLUIT/VASTSTELLING"]),
+        "{stages:?}"
+    );
 }

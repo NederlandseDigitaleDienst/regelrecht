@@ -38,6 +38,7 @@ fn by_template(article: &regelrecht_law_model::Article) -> ArticleRoles<'_> {
     ArticleRoles::new(article, true, |i| Place {
         role: Role::Node,
         leads_on: matches!(i.item_type.as_str(), "AANVRAAG" | "BEZWAAR" | "BEROEP"),
+        leads_to_own_kind: false,
     })
 }
 
@@ -208,6 +209,7 @@ fn what_an_item_is_follows_from_the_place_it_is_given() {
     let staged = ArticleRoles::new(article, false, |i| Place {
         role: Role::Node,
         leads_on: i.item_type == "AANVRAAG",
+        leads_to_own_kind: false,
     });
     let submission = staged.submission().unwrap();
     assert_eq!(staged.role(submission), Some(Role::Node));
@@ -220,6 +222,7 @@ fn what_an_item_is_follows_from_the_place_it_is_given() {
     let alone = ArticleRoles::new(article, false, |_| Place {
         role: Role::Alone,
         leads_on: false,
+        leads_to_own_kind: false,
     });
     assert_eq!(alone.submission(), None);
     assert_eq!(alone.concluding(), None);
@@ -236,6 +239,7 @@ fn the_object_form_says_its_own_roles() {
     let roles = ArticleRoles::new(article, true, |_| Place {
         role: Role::Alone,
         leads_on: false,
+        leads_to_own_kind: false,
     });
     assert_eq!(concluding_characteristic(&roles), Some("BESCHIKKING"));
     assert_eq!(roles.submission_kind_of_article(), Some("AANVRAAG"));

@@ -42,6 +42,7 @@
 //! node in the engine's trace, with a `COUNTS` node for the first phase and
 //! a `FOLD` node for the second.
 
+use regelrecht_law_model::same_kind;
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::NaiveDate;
@@ -1449,14 +1450,6 @@ fn selects(selector: Option<&str>, record: &ChronicleRecord) -> bool {
     }
 }
 
-/// Whether the kinds `a` and `b` name the same kind of record. A kind
-/// written below schema v0.10.0 is read as it reads now (RFC-062): a
-/// `BESCHIKKING` is a `BESLUIT`, so an address written before names the
-/// records the cell makes now.
-fn same_kind(a: &str, b: &str) -> bool {
-    regelrecht_law_model::same_kind(a, b)
-}
-
 /// `per` as the law writes it.
 fn per_name(per: (&str, Option<&str>)) -> String {
     match per {
@@ -2252,6 +2245,7 @@ fn field_type(article: &Article, kind: Option<&str>, name: &str) -> Option<Param
     let roles = ArticleRoles::new(article, false, |i| regelrecht_law_model::Place {
         role: Role::Node,
         leads_on: lists(i),
+        leads_to_own_kind: false,
     });
     let holds_all = !matches!(item, regelrecht_law_model::Produced::Item(i) if lists(i));
     let in_parameters = holds_all || article.parameters_of(item).contains(&name);

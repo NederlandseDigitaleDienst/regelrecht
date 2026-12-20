@@ -1330,6 +1330,7 @@ fn reject_ambiguous_produces(law: &ArticleBasedLaw, articles: &[Article]) -> Res
             regelrecht_law_model::Place {
                 role: Role::Alone,
                 leads_on: false,
+                leads_to_own_kind: false,
             }
         });
         let refuse = |why: String| {
@@ -3435,6 +3436,7 @@ articles:
         ArticleRoles::new(article, false, |i| regelrecht_law_model::Place {
             role: Role::Node,
             leads_on: i.item_type == "AANVRAAG",
+            leads_to_own_kind: false,
         })
     }
 

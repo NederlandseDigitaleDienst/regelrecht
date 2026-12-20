@@ -803,15 +803,22 @@ pub enum Role {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Place {
     pub role: Role,
-    /// Whether the transitions lead from this item to another item of its
-    /// procedure, as from an application to the decision on it (Awb 1:3
-    /// lid 3). Such an item is a submission: what it leads to is decided on
-    /// it.
+    /// Whether the transitions lead from this item to an item of another
+    /// kind in its procedure, as from an application to the decision on it
+    /// (Awb 1:3 lid 3). Such an item is a submission: what it leads to is
+    /// decided on it.
     pub leads_on: bool,
+    /// Whether the transitions lead from this item to a later item of its
+    /// own kind in the same article, as from a decision on an advance to the
+    /// decision that settles it. Such an item is no submission, but its
+    /// article concludes with the later item. An advance in an article of
+    /// its own still concludes that article.
+    pub leads_to_own_kind: bool,
 }
 
 /// What each item of one article is to its procedure (RFC-062): whether it
-/// fills a node, whether it leads on to another item, and what it holds.
+/// fills a node, whether it leads on to an item of another kind, and what
+/// it holds.
 /// The engine derives it from the transitions of the regelwerken it has
 /// loaded. The object form of `produces` says it itself: `submission` is a
 /// submission and its kind the act the article concludes with.
@@ -899,8 +906,8 @@ impl<'a> ArticleRoles<'a> {
     }
 
     /// The kind of `item` when it is a submission, such as `AANVRAAG`: an
-    /// item from which the transitions lead to another item of its
-    /// procedure, or the object form's `submission`.
+    /// item from which the transitions lead to an item of another kind in
+    /// its procedure, or the object form's `submission`.
     pub fn submission_kind(&self, item: Produced<'a>) -> Option<&'a str> {
         match item {
             Produced::Object(p) => p.submission.as_ref().map(|s| s.kind.as_str()),
@@ -915,16 +922,20 @@ impl<'a> ArticleRoles<'a> {
 
     /// The item this article concludes with: the one item of it that fills
     /// a node of its procedure and from which the transitions lead to no
-    /// other item, such as the decision beside an application or a decision
-    /// in a procedure of its own, or the object form when it names a kind.
-    /// An item that stands on its own beside a procedure, such as a
-    /// withdrawal, is none. `None` when the article holds none, or more than
-    /// one, such as an advance and a grant without an order between them.
+    /// item of another kind, and to no later item of its own kind in this
+    /// article, such as the decision beside an application, a decision
+    /// in a procedure of its own, or the settlement after an advance; or the
+    /// object form when it names a kind. An item that stands on its own
+    /// beside a procedure, such as a withdrawal, is none. `None` when the
+    /// article holds none, or more than one, such as an advance and a grant
+    /// without an order between them.
     pub fn concluding(&self) -> Option<Produced<'a>> {
         let mut found = self.article.get_produced().into_iter().filter(|p| match p {
             Produced::Object(o) => o.item_type.is_some() || o.legal_character.is_some(),
             Produced::Item(_) => {
-                self.role(*p) == Some(Role::Node) && self.submission_kind(*p).is_none()
+                self.role(*p) == Some(Role::Node)
+                    && self.submission_kind(*p).is_none()
+                    && !self.place(*p).is_some_and(|pl| pl.leads_to_own_kind)
             }
         });
         let first = found.next()?;
@@ -951,7 +962,7 @@ impl<'a> ArticleRoles<'a> {
     }
 
     /// The submission this article establishes (RFC-045): its first item
-    /// that leads on to another item of its procedure.
+    /// that leads on to an item of another kind in its procedure.
     pub fn submission(&self) -> Option<Produced<'a>> {
         self.article
             .get_produced()

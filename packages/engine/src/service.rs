@@ -3264,11 +3264,12 @@ impl LawExecutionService {
         // submission (RFC-062); a procedure without one would never fire them.
         let stage = match self.procedure_of(law_id, article, ref_date)? {
             None => None,
-            Some(procedure) => match procedure
-                .stages
-                .iter()
-                .find(|s| stage_act(&procedure, s).unwrap_or_default() == kind.as_str())
-            {
+            Some(procedure) => match procedure.stages.iter().find(|s| {
+                // Within one procedure a kind has one owner, so the short
+                // name says which stage performs it.
+                crate::resolver::short_kind(stage_act(&procedure, s).unwrap_or_default())
+                    == crate::resolver::short_kind(&kind)
+            }) {
                 Some(stage) => Some(stage.name.clone()),
                 None => {
                     return Err(EngineError::InvalidOperation(format!(
@@ -8446,6 +8447,7 @@ articles:
         let roles = ArticleRoles::new(&law.articles[0], false, |i| regelrecht_law_model::Place {
             role: regelrecht_law_model::Role::Node,
             leads_on: i.item_type == "AANVRAAG",
+            leads_to_own_kind: false,
         });
         assert_eq!(outputs_at_stage(&roles, "AANVRAAG"), Some(vec!["compleet"]));
         assert_eq!(

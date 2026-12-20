@@ -1141,6 +1141,7 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
             regelrecht_law_model::Place {
                 role: regelrecht_law_model::Role::Node,
                 leads_on: false,
+                leads_to_own_kind: false,
             }
         });
         let Some(decision) = roles.concluding() else {

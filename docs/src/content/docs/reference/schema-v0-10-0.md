@@ -198,7 +198,7 @@ The engine composes the procedure from the transitions of every rulework in forc
 - Its nodes are the acts the transitions reach from the start. An item fills the node of its kind and variant, or of its kind. Any other item stands on its own, such as the withdrawal of an application. An item from and to which no transition leads is no start when another item leads on.
 - An item alone in its procedure, with no transitions to another item, fills its one node: a lone decision is still the decision its article concludes with.
 
-What an article concludes with is the one item that fills a node and from which the transitions lead to no other item of its procedure. In 13a that is the BESLUIT: the transition of 1:3 leads from the AANVRAAG to it, and the one of 3:41 leads on to an announcement, which is no item of 13a.
+What an article concludes with is the one item that fills a node and from which the transitions lead to no item of another kind, and to no later item of its own kind in the same article. In 13a that is the BESLUIT: the transition of 1:3 leads from the AANVRAAG to it, and the one of 3:41 leads on to an announcement, which is no item of 13a.
 
 A procedure is named by its label, or else by `<law>#<article>` of its start, in a trace and in an error. Two starts, a kind that no rulework in force declares and a cycle are errors when the procedure runs, with a message that names the articles. Loading checks none of them, because the transitions that are loaded decide them.
 
