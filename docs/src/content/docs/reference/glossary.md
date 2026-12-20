@@ -46,12 +46,12 @@ Note that *verordening* names four different things in this list. An EU-verorden
 
 ### Legal character
 
-The values of `legal_character`, the schema field saying what kind of thing an output is.
+The values of `legal_character`, the schema field saying what kind of thing an output is. From schema v0.10.0 ([RFC-062](/rfcs/rfc-062)) a decision is an item of the kind `BESLUIT` (Awb art. 1:3 lid 1), and `legal_character` says what it is beside that kind: `{type: BESLUIT, legal_character: BESCHIKKING}`. A regelwerk below v0.10.0 that names `BESCHIKKING` as its kind is read that way.
 
 | Value | Description |
 |-------|-------------|
 | `BESCHIKKING` | A besluit not of general scope (Awb art. 1:3 lid 2) |
-| `BESLUIT_VAN_ALGEMENE_STREKKING` | A besluit that is of general scope, addressed to an open group |
+| `BESLUIT_VAN_ALGEMENE_STREKKING` | A besluit that is of general scope, addressed to an open group. Up to schema v0.9.x; from v0.10.0 such a decision is a `BESLUIT` without `legal_character: BESCHIKKING` |
 | `RECHTSPOSITIE` | A legal position arising by operation of law, without a besluit and without an aanvraag (voting rights, majority, nationality) |
 | `TOETS` | An assessment against a norm that is not itself a decision |
 | `WAARDEBEPALING` | A determination of a value that other rules then use |
@@ -60,7 +60,7 @@ The values of `legal_character`, the schema field saying what kind of thing an o
 
 ### Decision type
 
-The values of `decision_type`, saying what kind of decision an output is within its legal character.
+The values of `decision_type`, saying what kind of decision an output is within its legal character. From schema v0.10.0 the field is `variant`, with the same values.
 
 | Value | Description |
 |-------|-------------|
