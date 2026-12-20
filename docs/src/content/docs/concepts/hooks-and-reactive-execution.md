@@ -17,7 +17,7 @@ machine_readable:
   hooks:
     - hook_point: post_actions
       applies_to:
-        act: BESCHIKKING
+        act: BESLUIT
   execution:
     output:
       - name: termijn_weken
@@ -31,7 +31,7 @@ When the Zorgtoeslagwet calculates a healthcare allowance and produces a *beschi
 
 ## Hooks on acts (schema v0.10.0)
 
-From schema v0.10.0 a hook names the kind of act it fires on, and no stage ([RFC-062](/rfcs/rfc-062)). A stage of a procedure says which act it performs with `act`, and every hook whose `applies_to.act` is that kind fires there, whatever the stage is called. In a procedure whose stages name their act, a stage without `act` performs nothing and fires no hook.
+From schema v0.10.0 a hook names the kind of act it fires on, and no stage ([RFC-062](/rfcs/rfc-062)). Every hook whose `applies_to.act` is that kind fires wherever such an act is performed: when a run through a procedure reaches the node of that kind, and when a cell records the act. The procedure itself follows from the transitions in the articles of the ruleworks in force ([Applications, Decisions and Objections](/concepts/administrative-procedures#stages)).
 
 ```yaml
 # Awb 7:12, on the announcement of the decision on an objection
@@ -42,15 +42,15 @@ hooks:
       basis: algemene_wet_bestuursrecht#7:11
 ```
 
-Three narrowings are optional. `basis` limits the hook to the act in the run of one article. `legal_character` and `variant` limit it to acts that concern a decision of that kind and variant. The decision an act concerns depends on the act. For a decision it is the decision itself, and for an announcement the decision announced. For a submission it is the outcome of its procedure, also when another article that shares its label takes it ([Applications, Decisions and Objections](/concepts/administrative-procedures#items-of-one-procedure-in-several-articles)). When no loaded rulework takes that outcome, the submission's procedure cannot be resolved and the run fails with that error.
+Three narrowings are optional. `basis` limits the hook to the act in the run of one article. `legal_character` and `variant` limit it to acts that concern a record with that characteristic and variant, such as a BESLUIT with `legal_character: BESCHIKKING`. The record an act concerns depends on the act. For a decision it is the decision itself, and for an announcement the decision announced. For a submission it is the item its transitions lead to, also when another article that shares its label takes it ([Applications, Decisions and Objections](/concepts/administrative-procedures#items-of-one-procedure-in-several-articles)). When no loaded rulework takes that item, the narrowed hook cannot be matched and the run fails with that error.
 
-An act that no stage performs, such as the issue of a parking card, is recorded as a required fact of its kind (`requires[].kind`), and the hooks on that kind fire when the cell records it. Such an act concerns the record it refers to: the issue of a card concerns the beschikking that granted it, so a hook on AFGIFTE can narrow by that decision's `variant`. `basis` still names the article whose run performs the act, which for such an act is the article that requires the fact, not the article of the decision.
+An act in no procedure, such as the issue of a parking card, is recorded as a required fact of its kind (`requires[].kind`), and the hooks on that kind fire when the cell records it. Such an act concerns the record it refers to: the issue of a card concerns the beschikking that granted it, so a hook on AFGIFTE can narrow by that decision's `variant`. `basis` still names the article whose run performs the act, which for such an act is the article that requires the fact, not the article of the decision.
 
 A hook on an act that declares a parameter of type `decision` the host does not pass gets the record of the act: `basis`, `kind`, `variant`, `fields`, `findings` and `outputs`, and `taken_on` when the record is the decision the run takes and the caller named its submission. The record of a submission has its kind and no `taken_on`. The engine records a decision and its announcement together, so a hook on the announcement reads the kind and variant of the decision.
 
-An article that reads a decision with `source.article` runs it outside the procedure, so no hook fires on it there; in a procedure whose stages name no act it still runs at BESLUIT, as before.
+An article that reads a decision with `source.article` runs it outside the procedure, so no hook fires on it there. A rulework below schema v0.10.0 that runs outside a procedure still stands at BESLUIT, as before.
 
-A rulework that declares schema v0.10.0 or later must give every hook an `act`; the loader refuses one without it. A hook in a rulework on an earlier version keeps firing as it did; the sections below describe that form. The engine reads its filter as the act its stage comes to: BESLUIT and UITSPRAAK perform the decision, any other stage the act it is named after. In a procedure whose stages name no act, the same rule tells which act a stage performs, so a hook on an act also fires in a procedure written before v0.10.0.
+A rulework that declares schema v0.10.0 or later must give every hook an `act`; the loader refuses one without it. A hook in a rulework on an earlier version keeps firing as it did; the sections below describe that form. The engine reads its filter as the act its stage comes to: BESLUIT and UITSPRAAK perform the decision, any other stage the act it is named after. A stage list written before v0.10.0 is read as a chain of acts by the same rule, so a hook on an act also fires in such a procedure.
 
 ## Hook points
 
@@ -71,13 +71,15 @@ execution:
       variant: TOEKENNING
 ```
 
+From schema v0.10.0 a beschikking is written `type: BESLUIT` with `legal_character: BESCHIKKING`; a rulework on an earlier version keeps the form above, and the engine reads it that way.
+
 The engine builds a hook index at load time. When it encounters an article with a `produces` annotation, it checks the index for matching hooks and fires them.
 
-A hook on a decision can be narrowed. `applies_to.variant` limits it to one variant, such as TOEKENNING; below schema v0.10.0 the field is `decision_type`. `applies_to.basis` (schema v0.8.25) names an article as `<regulation>#<article>` and limits the hook to the decision that article takes. A hook with `basis: algemene_wet_bestuursrecht#7:11` fires on the decision on an objection and leaves the primary decision alone, although both are a BESCHIKKING. Because the filter sits in `applies_to`, the coupling check at load time sees which decision a hook fires on. It does not check that the article `basis` names exists or takes such a decision.
+A hook on a decision can be narrowed. `applies_to.variant` limits it to one variant, such as TOEKENNING; below schema v0.10.0 the field is `decision_type`. `applies_to.basis` (schema v0.8.25) names an article as `<regulation>#<article>` and limits the hook to the decision that article takes. A hook with `basis: algemene_wet_bestuursrecht#7:11` fires on the decision on an objection and leaves the primary decision alone, although both are a BESLUIT. Because the filter sits in `applies_to`, the coupling check at load time sees which decision a hook fires on. It does not check that the article `basis` names exists or takes such a decision.
 
 A hook on a decision can read the decision it fires on. Give the hook a parameter of type `decision` that the host does not pass by name, and the engine fills it with a decision value: the deciding article as `basis`, the values of the parameters that article declares as `fields`, and as `taken_on` the article of the submission the decision is taken on. The engine knows the deciding article but not the submission, so `taken_on` comes from the caller (`Call::taken_on`). When the caller leaves it out, a `nullable` parameter is null and so is everything the hook reads from it; a parameter that is not `nullable` stays unknown. A hook filed under a submission gets no decision value, also when its article declares a hook on a decision as well, so what it reads from the parameter is unknown. A hook on an article the engine reaches below the top of the call, such as through a cross-law reference, gets null: the caller's submission belongs to the decision of the call, not to that article. The cell in `packages/cel` sets `taken_on` when it takes a decision ([Chronolexography](/concepts/chronolexography#recording-and-deciding)).
 
-A hook can also apply to an application instead of a decision: `applies_to.act: AANVRAAG` fires on every application. Below schema v0.10.0 the filter is `applies_to.submission: AANVRAAG`, which fires on every article whose `produces` says it establishes one ([RFC-045](/rfcs/rfc-045)). When that article also decides on the application, `produces` lists the two, and a hook matches the item whose `type` it names. A staged run then fires the hooks on the application at the stage named after the kind, AANVRAAG, and the hooks on the decision at their own stages ([RFC-045](/rfcs/rfc-045)).
+A hook can also apply to an application instead of a decision: `applies_to.act: AANVRAAG` fires on every application. Below schema v0.10.0 the filter is `applies_to.submission: AANVRAAG`, which fires on every article whose `produces` says it establishes one ([RFC-045](/rfcs/rfc-045)). When that article also decides on the application, `produces` lists the two, and a hook matches the item whose `type` it names. In a stage list written before v0.10.0, a staged run fires the hooks on the application at the stage named after the kind, AANVRAAG, and the hooks on the decision at their own stages ([RFC-045](/rfcs/rfc-045)).
 
 ## A fact the hook requires
 
@@ -124,9 +126,9 @@ Two hooks that give the same value agree, also when their priority is equal, as 
 
 Awb hooks compose into a chain:
 
-1. **Awb 3:46** (pre_actions hook on the BESCHIKKING) - sets `motivering_vereist: true`
+1. **Awb 3:46** (pre_actions hook on the BESLUIT) - sets `motivering_vereist: true`
 2. The target law's article runs and produces the decision
-3. **Awb 6:7** (post_actions hook on the BESCHIKKING) - sets `termijn_weken: 6`
+3. **Awb 6:7** (post_actions hook on the BESLUIT) - sets `termijn_weken: 6`
 4. Later, the decision is announced, an act of kind BEKENDMAKING:
 5. **Awb 3:45** (pre_actions hook on the BEKENDMAKING) - states the remedy and the last day of the period (`termijn_einddatum`), which it takes from Awb 6:8. 6:8 is not a hook: it counts the weeks of 6:7 from the notification date
 
@@ -240,9 +242,9 @@ A replacing override takes effect where the overridden article sets the output, 
 
 ## Administrative procedure stages
 
-A *beschikking* takes shape over time, moving through stages: application, review, decision, announcement, and the period for objection. A stage that performs an act names it with `act`, and a hook on that act fires there (see [Hooks on acts](#hooks-on-acts-schema-v0100)); a hook written before schema v0.10.0 binds to a stage name with `applies_to.stage`. The stages of the Awb procedures, with the act each performs and the hooks that fire on it, are in [Applications, Decisions and Objections](/concepts/administrative-procedures#stages).
+A *beschikking* takes shape over time, as one act after another: the application, the decision, its announcement. From schema v0.10.0 the articles that place one act after another say so in `procedure_transitions`, and a hook on an act fires at the node that performs it (see [Hooks on acts](#hooks-on-acts-schema-v0100)); a hook written before schema v0.10.0 binds to a stage name with `applies_to.stage`. The transitions of the Awb, and the hooks that fire on each act, are in [Applications, Decisions and Objections](/concepts/administrative-procedures#stages).
 
-The engine yields between stages, returning accumulated outputs and indicating what inputs are needed for the next stage. The engine itself stays stateless; the procedure state is managed externally.
+The engine yields between the nodes of a procedure, returning accumulated outputs and indicating what inputs are needed for the next node. The engine itself stays stateless; the procedure state is managed externally.
 
 ## Further reading
 

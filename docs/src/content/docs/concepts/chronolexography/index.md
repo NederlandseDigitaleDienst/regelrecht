@@ -45,13 +45,13 @@ A chronicle holds three kinds of entry. An executogram is a fact that an article
 | Kind | Recorded by | Where the fields come from |
 |---|---|---|
 | Submission (`AANVRAAG`, `BEZWAAR`, `BEROEP`) | `Cell::record_submission` | The submission item of the article, and the hooks on it |
-| Decision (`BESCHIKKING`, `UITSPRAAK`) | `Cell::decide`, `Cell::decide_after` | The inputs of the deciding article, including the findings |
+| Decision (`BESLUIT`, `UITSPRAAK`) | `Cell::decide`, `Cell::decide_after` | The inputs of the deciding article, including the findings |
 | Executogram (`EXECUTOGRAM`) | `Cell::record_executogram` | A fact that an article `requires` ([RFC-051](/rfcs/rfc-051)) |
 
 ```json
 {
   "id": "019a1b2d-…",
-  "kind": "BESCHIKKING",
+  "kind": "BESLUIT",
   "basis": "wet_voorbeeld#3",
   "recording_actor": "gemeente_voorbeeldstad",
   "sequence": 4,
@@ -78,8 +78,8 @@ A step records in exactly one chronicle. The position paper says that "elke vast
 
 ## Recording and deciding
 
-- `Cell::record_submission` runs the article that establishes the submission. It runs that article at the stage named after the kind of submission, so the hooks on the submission run too. A required field that is missing goes under `missing`, because an incomplete application is still an application (Awb 4:5). The moment the law counts from is the day the cell records the submission. A submission may refer to a decision (`refers_to`). An objection does, and holds that decision as a field of type `decision`. Such a submission takes over what the decision holds under the same names, such as the end of the period for objection. One without such a field, such as an application for a duplicate of what the decision granted, takes nothing over and holds its own values. The cell does not store what the article and its hooks give. `Cell::submission_outputs` computes it again from the fields, under the law in force on `recorded_on`. The cell itself answers each open term the article reaches, from its chronicle up to the submission. Another cell answers as it knew things on `recorded_on`, so a record it makes on a later day leaves the outcome as it was. A decision on the submission computes it the same way, for example whether an objection came in time (Awb 6:9).
-- `Cell::decide` takes the id of a submission in the chronicle that asks for this decision. It then runs the later stages. The engine gets the article of that submission as `taken_on`, so a hook on the decision can read what it was taken on ([Hooks](/concepts/hooks-and-reactive-execution)). A decision taken ex officio has no submission. It gets the article of the record it refers to, and no `taken_on` when it refers to none. A date a later stage requires is what a hook of an earlier stage gave under that name, such as a day of announcement set by policy. When such a hook gives no date, the later stage cannot run and the decision is not taken. Only where no hook of an earlier stage gives a date under that name does the cell take the day of the decision. On schema v0.10.0 the procedure says this itself ([RFC-062](/rfcs/rfc-062)). The stages of the decision are the one that performs its act and those after it. A field the kind of act of such a stage marks with `act_date` gets the day the cell records the decision. Any other date is the authority's to supply. When the decision is taken again, that date is computed again as well, so a date of the first decision never carries over. A finding is what the authority itself decides on an open norm in a single case. Findings are passed separately from the parameters. Some outputs have the type `decision`, such as a new decision taken on an objection. The cell checks each of those that is not null by taking it again under its own article, and keeps it as the value of that output. It also records it as a decision of its own, referring to the decision that took it, so the hooks on its act fire ([Objection](/concepts/administrative-procedures#objection)). Replaying that record replays the decision that took it, and a record that no longer holds what the value holds does not replay.
+- `Cell::record_submission` runs the article that establishes the submission. It runs that article at the node its submission fills (below schema v0.10.0, the stage named after the kind of submission), so the hooks on the submission run too. A required field that is missing goes under `missing`, because an incomplete application is still an application (Awb 4:5). The moment the law counts from is the day the cell records the submission. A submission may refer to a decision (`refers_to`). An objection does, and holds that decision as a field of type `decision`. Such a submission takes over what the decision holds under the same names, such as the end of the period for objection. One without such a field, such as an application for a duplicate of what the decision granted, takes nothing over and holds its own values. The cell does not store what the article and its hooks give. `Cell::submission_outputs` computes it again from the fields, under the law in force on `recorded_on`. The cell itself answers each open term the article reaches, from its chronicle up to the submission. Another cell answers as it knew things on `recorded_on`, so a record it makes on a later day leaves the outcome as it was. A decision on the submission computes it the same way, for example whether an objection came in time (Awb 6:9).
+- `Cell::decide` takes the id of a submission in the chronicle that asks for this decision. It then runs the later stages. The engine gets the article of that submission as `taken_on`, so a hook on the decision can read what it was taken on ([Hooks](/concepts/hooks-and-reactive-execution)). A decision taken ex officio has no submission. It gets the article of the record it refers to, and no `taken_on` when it refers to none. A date a later stage requires is what a hook of an earlier stage gave under that name, such as a day of announcement set by policy. When such a hook gives no date, the later stage cannot run and the decision is not taken. Only where no hook of an earlier stage gives a date under that name does the cell take the day of the decision. On schema v0.10.0 the transitions say this themselves ([RFC-062](/rfcs/rfc-062)). The decision runs the node its item fills. A field its kind of act marks with `act_date` gets the day the cell records the decision. Any other date is the authority's to supply. When the decision is taken again, that date is computed again as well, so a date of the first decision never carries over. A finding is what the authority itself decides on an open norm in a single case. Findings are passed separately from the parameters. Some outputs have the type `decision`, such as a new decision taken on an objection. The cell checks each of those that is not null by taking it again under its own article, and keeps it as the value of that output. It also records it as a decision of its own, referring to the decision that took it, so the hooks on its act fire ([Objection](/concepts/administrative-procedures#objection)). Replaying that record replays the decision that took it, and a record that no longer holds what the value holds does not replay.
 - `Cell::announce` records the announcement of a decision as a record of its own ([The day a decision is made known](/concepts/administrative-procedures#the-day-a-decision-is-made-known)). It runs the stages of the announcement, with the decision's values as what they read.
 - `Cell::record_executogram` records a fact completely or not at all. `Cell::record_executogram_referring` records one that refers to an earlier entry. To change a fact, the cell records a new executogram. The old one stays.
 
@@ -88,7 +88,6 @@ The code of the cell names no article of any law. Everything it checks comes fro
 - a field that the law does not give, and a field of the wrong type;
 - a `moment` that the submitter supplies;
 - a decision on an id that is not a submission asking for it;
-- a second decision on one submission, and a second replacement of the same decision;
 - in a decision, a value from the caller that the law takes from somewhere else;
 - a finding of the wrong type on a term of the deciding article;
 - a fact that the article does not require, or a fact under an article that is not in force that day;
@@ -155,7 +154,7 @@ state:
 
 The engine plays the chronicle forward, record by record, one aggregate per record of a kind (`per`, see [One aggregate per decision](#one-aggregate-per-decision-experimental)). A read model answers from their last states.
 
-A step names the article its records rest on, such as `test_chronicle_effects#3`. Where the article gives more than one kind of record, a third segment names the kind (`#BESCHIKKING`). Where it requires more than one fact, the third segment is the name of the fact in lower case (`#plaats_gehuurd`). `per` takes the same notation. The loader refuses a step that could apply to more than one of them. The rules per schema version are in the [version history](/reference/schema#version-history).
+A step names the article its records rest on, such as `test_chronicle_effects#3`. Where the article gives more than one kind of record, a third segment names the kind (`#BESLUIT`; in a reduction below schema v0.10.0 `#BESCHIKKING`, which names the same records). Where it requires more than one fact, the third segment is the name of the fact in lower case (`#plaats_gehuurd`). `per` takes the same notation. The loader refuses a step that could apply to more than one of them. The rules per schema version are in the [version history](/reference/schema#version-history).
 
 What a record does with the state is law, so a step does not compute it. It is written like an article: its `input` takes outputs of a law through `source.regulation`, with parameters from a field of the record (`$record.<field>`) or a property of the state (`$state.<property>`). Its `actions` give properties of the state their values. A value is a bare reference: an input of the step, a field of the record or a property of the state. A property no action names keeps its value. In the parking-card test, article 7 of the test law says that a grant gives the applicant a card, and article 8 says that a card handed in is gone:
 
@@ -192,7 +191,7 @@ When the reduction loads, the loader checks each step against the laws it alread
 
 #### Which records count
 
-What one record does with another stays in the law as well. An article declares it in `produces[].effects`, and a fact on its `requires` entry: `revokes`, optionally only `when` a boolean of the same record is true: an output of a decision, a non-nullable parameter of any other item, such as a withdrawal, or a field of a fact. That an item is no decision follows from the template of its procedure, so the engine refuses an output there when the article runs, not when it loads. A decision on a well-founded objection revokes the contested decision this way. The receipt of a copy of a court ruling ([RFC-053](/rfcs/rfc-053)) revokes the decision it refers to when the ruling annuls it:
+What one record does with another stays in the law as well. An article declares it in `produces[].effects`, and a fact on its `requires` entry: `revokes`, optionally only `when` a boolean of the same record is true: an output of a decision, a non-nullable parameter of any other item, such as a withdrawal, or a field of a fact. That an item is no decision follows from the transitions of its procedure, so the engine refuses an output there when the article runs, not when it loads. A decision on a well-founded objection revokes the contested decision this way. The receipt of a copy of a court ruling ([RFC-053](/rfcs/rfc-053)) revokes the decision it refers to when the ruling annuls it:
 
 ```yaml
 # test_chronicle_effects, article 11 (fictional)
@@ -221,12 +220,12 @@ A state holds one value per property. One state per person breaks down once a pe
 ```yaml
 # reductie_bedrijfsparkeervergunning (PoC), article vergunning
 projection:
-  per: parkeerverordening_gemeente_wilgendaal#2#BESCHIKKING
+  per: parkeerverordening_gemeente_wilgendaal#2#BESLUIT
   state:
     - {name: besluit_datum, type: date}
     - {name: vergunning_geldig_tot, type: date}
   steps:
-    - record: parkeerverordening_gemeente_wilgendaal#2#BESCHIKKING
+    - record: parkeerverordening_gemeente_wilgendaal#2#BESLUIT
       actions:
         - {output: besluit_datum, value: $record.dag_van_verlening}
         - {output: vergunning_geldig_tot, value: $record.vergunning_geldig_tot}
