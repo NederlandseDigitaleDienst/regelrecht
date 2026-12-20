@@ -1557,7 +1557,9 @@ pub struct Execution {
     pub output: Option<Vec<Output>>,
     pub actions: Option<Vec<Action>>,
     /// Whether the article wrote its acts as `acts` (schema v0.10.0), not
-    /// as `produces`.
+    /// as `produces`. Only a list is written as `acts`: code that sets this
+    /// beside the object form of `produces` gets that object written back as
+    /// `produces`.
     pub acts_form: bool,
 }
 

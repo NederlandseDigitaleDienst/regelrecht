@@ -331,7 +331,7 @@ A rulework on v0.9.0 or earlier keeps loading and runs as before. The engine rea
 - A hook without `act` is read as the act it comes to. `{legal_character: K, stage: S}` fires on the act stage S performs, with BESLUIT when no stage is named, and `{submission: K}` fires on that submission (`packages/engine/src/hook_act.rs`).
 - A stage list under `procedure` is read as a chain of transitions, each stage after the one before. A stage that names no act performs the act its name says, and BESLUIT and UITSPRAAK perform the decision. A later stage that performs a submission, such as BEZWAAR after BEKENDMAKING, starts a run of its own.
 - A kind BESCHIKKING is read as a BESLUIT with that legal character. A record kept as BESCHIKKING, and an address `<law>#<article>#BESCHIKKING` in a reduction, name BESLUIT records.
-- `produces` and the `type` of its items are read onto the same model as `acts` and `kind`, in the object form and in the list form.
+- `produces`, as one object or as a list whose items name their kind in `type`, is read onto the same model as `acts`.
 - `decision_type` counts as the variant. An application asks for the decision it names with `requests`, or else for the one beside it (`packages/engine/src/procedure_group.rs`).
 
 The rest of the corpus is still on v0.9.0 and works unchanged. A rulework moves when it needs what this version adds. The translation is local to the engine and goes once the corpus and the demo corpus are on v0.10.0.

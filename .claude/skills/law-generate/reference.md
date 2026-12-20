@@ -75,6 +75,9 @@ machine_readable:
       legal_text_excerpt: In afwijking van artikel 6:7 ...
 
   execution:
+    # From $schema v0.10.0 this is `acts`: a list, each act with `kind`
+    # (such as `kind: BESLUIT`) beside the fields below. Before v0.10.0 it is
+    # `produces`, shown here in its object form.
     produces:                   # Legal character (optional)
       legal_character: BESCHIKKING  # BESCHIKKING | TOETS | WAARDEBEPALING |
                                     # BESLUIT_VAN_ALGEMENE_STREKKING | INFORMATIEF

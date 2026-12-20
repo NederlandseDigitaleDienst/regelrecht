@@ -197,6 +197,23 @@ describe('MachineReadable', () => {
       ]);
     });
 
+    it('offers no variant in a law on schema v0.10.0 whose article has no acts', () => {
+      const article = createArticle();
+      delete article.machine_readable.execution.produces;
+      const law = { $schema: 'https://example.org/schema/v0.10.0/schema.json' };
+      const wrapper = mount(MachineReadable, { props: { article, law, editable: true } });
+      expect(wrapper.find('select[aria-label="Besluit-type"]').exists()).toBe(false);
+    });
+
+    it('offers no variant under `acts` without a decision', () => {
+      const article = createArticle();
+      delete article.machine_readable.execution.produces;
+      article.machine_readable.execution.acts = [{ kind: 'AANVRAAG' }];
+      const law = { $schema: 'https://example.org/schema/v0.10.0/schema.json' };
+      const wrapper = mount(MachineReadable, { props: { article, law, editable: true } });
+      expect(wrapper.find('select[aria-label="Besluit-type"]').exists()).toBe(false);
+    });
+
     it('shows a `variant` also without a law to read the version from', () => {
       const article = createArticle();
       article.machine_readable.execution.produces = { legal_character: 'BESCHIKKING', variant: 'AFWIJZING' };

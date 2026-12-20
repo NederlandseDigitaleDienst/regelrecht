@@ -74,6 +74,7 @@ execution:
       variant:
         output: verlof_verleend
         cases: {'true': TOEKENNING, 'false': AFWIJZING}
+      outputs: [verlofdagen, verlof_raakt_eerste_twee_lesweken, verlof_verleend]
 ```
 
 `acts` is from schema v0.10.0 and is always a list, also with one act. A rulework on an earlier version writes `produces`, as one object or as a list of items that name their kind in `type`, and a beschikking there is `type: BESCHIKKING`. The engine reads both onto the same model.

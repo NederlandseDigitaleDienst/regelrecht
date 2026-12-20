@@ -732,10 +732,13 @@ binds to nor names on an open term is a reference nobody acted on. Bind to the
 article the text names, or put the regulation in `expected_source` on the term it
 fills.
 
-## Hooks and produces
+## Hooks and acts
 
-Read the file's `$schema` first: the shape of a hook and of `produces` changed
-in v0.10.0 (RFC-062), and each version refuses the other's.
+Read the file's `$schema` first: the shape of a hook changed in v0.10.0
+(RFC-062), and so did the field that lists what an article does. From v0.10.0
+it is `execution.acts`, always a list, each act naming its `kind`; before it
+the field is `produces`, one object or a list of items with a `type`. The loader
+refuses `produces` on v0.10.0 and `acts` before it.
 
 On v0.10.0 or later a hook names the kind of act it fires on, never a stage,
 and the variant of a decision is `variant`:
@@ -745,15 +748,16 @@ machine_readable:
   hooks:
     - hook_point: pre_actions        # pre_actions | post_actions
       applies_to:
-        act: BESCHIKKING             # required: AANVRAAG | BESCHIKKING |
-                                     # BEKENDMAKING | BEZWAAR | ...
+        act: BESLUIT                 # required: a declared kind, such as
+                                     # AANVRAAG | BESLUIT | BEKENDMAKING | BEZWAAR
         legal_character: BESCHIKKING # optional: the decision the act concerns
         variant: TOEKENNING          # optional
         basis: 'algemene_wet_bestuursrecht#7:11'  # optional: one article's act
   execution:
-    produces:
-      legal_character: BESCHIKKING
-      variant: TOEKENNING
+    acts:
+      - kind: BESLUIT
+        legal_character: BESCHIKKING
+        variant: TOEKENNING
 ```
 
 A hook on an application that should fire only for applications for a

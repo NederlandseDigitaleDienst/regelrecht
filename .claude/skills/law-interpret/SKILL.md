@@ -116,7 +116,7 @@ Before the final report, scan the generated `machine_readable` sections for
 3. If present but lacking `machine_readable`, note it needs `/law-interpret`
 
 Additionally:
-- If the law declares `hooks`, verify that target laws with matching `produces.legal_character` exist in the corpus
+- If the law declares `hooks`, verify that target laws with matching acts exist in the corpus (`acts[].kind` from schema v0.10.0, `produces` before it)
 - If the law declares `overrides`, verify the target law/article/output exists
 - If `produces` has `template` (before v0.10.0 `procedure_id`), verify a loaded rulework defines that template under `procedure_templates`
 

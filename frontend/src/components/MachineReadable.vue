@@ -218,10 +218,13 @@ const produces = computed<ProducedItem | Decision | null>(() => {
 
 // Whether there is a decision to hold the decision-only fields. A list
 // without a decision item has none until a legal character adds one, so
-// its decision type is not offered before then.
+// its decision type is not offered before then. Under `acts` (schema
+// v0.10.0) there is no object form, so no acts at all means no decision
+// either.
 const hasDecision = computed(() => {
   const raw = actsOf(execution.value);
-  return !Array.isArray(raw) || decisionOf(raw) != null;
+  if (Array.isArray(raw)) return decisionOf(raw) != null;
+  return variantKey.value !== 'variant' || raw != null;
 });
 
 // The field that holds the decision's variant: `variant` from schema v0.10.0

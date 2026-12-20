@@ -229,9 +229,10 @@ acts:
     variant:
       output: verlof_verleend
       cases: {'true': TOEKENNING, 'false': AFWIJZING}
+    outputs: [verlofdagen, verlof_raakt_eerste_twee_lesweken, verlof_verleend]
 ```
 
-The application lists the parameters it contains under `parameters`; the decision gives no `outputs`, so it yields every output no other act lists. Which act is the decision follows from the transitions between kinds, and a label under `procedure` joins acts of several articles in one ([Applications, Decisions and Objections](/concepts/administrative-procedures#acts-of-one-procedure-in-several-articles)). [Schema v0.10.0](/reference/schema-v0-10-0#acts-in-place-of-produces) lists what changed against `produces`.
+The application lists the parameters it contains under `parameters`; the decision lists the outputs it yields under `outputs`. Which act is the decision follows from the transitions between kinds, and a label under `procedure` joins acts of several articles in one ([Applications, Decisions and Objections](/concepts/administrative-procedures#acts-of-one-procedure-in-several-articles)). [Schema v0.10.0](/reference/schema-v0-10-0#acts-in-place-of-produces) lists what changed against `produces`.
 
 #### Derived data
 
@@ -253,7 +254,7 @@ acts:
 
 The difference matters when a decision is compared with another, as on objection (Awb 7:11). The validity of the permit runs from the day it is granted. If the college takes the decision anew on another day, the end date differs, although the college decides the same thing. Only the outputs count.
 
-Every output of an article belongs to at most one act, under `outputs` or `derived`. A submission without `outputs` yields none; a decision without `outputs` yields every output no other act lists. An output that belongs to no item is not part of the decision; another article reads it through `source.regulation` ([RFC-045](/rfcs/rfc-045)).
+Every output of an article belongs to at most one act, under `outputs` or `derived`. A submission without `outputs` yields none; a decision without `outputs` yields every output no other act lists. An output that belongs to no act is not part of the decision; another article reads it through `source.regulation` ([RFC-045](/rfcs/rfc-045)).
 
 #### What the loader checks
 

@@ -1612,7 +1612,9 @@ fn reject_moment_on_produces(law: &ArticleBasedLaw, articles: &[Article]) -> Res
 /// Schema v0.10.0 lists the acts of an article under `acts`, each with its
 /// `kind`, where earlier versions wrote `produces` with a `type` (RFC-062).
 /// The model reads both keys in every version; the loader refuses the key
-/// that the declared version does not have.
+/// that the declared version does not have. It checks only that key: one
+/// item struct serves both forms and reads `type` and `kind` on every item,
+/// so `acts: [{type: ...}]` loads, and only the schema refuses it.
 fn reject_acts_of_other_version(law: &ArticleBasedLaw, parts: &[Part<'_>]) -> Result<()> {
     let current = law.derives_roles();
     for &(where_, section) in parts {
