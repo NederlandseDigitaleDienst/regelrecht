@@ -510,7 +510,7 @@ impl Cell {
             !g.is_fact()
                 && g.refers_to.as_deref() == Some(id)
                 && g.basis == decision.basis
-                && g.kind != decision.kind
+                && !same_kind(&g.kind, &decision.kind)
         })
     }
 
@@ -752,7 +752,7 @@ impl Cell {
             ))
         })?;
         let shape = shape::derive(service, law_id, article, gram.recorded_on)?;
-        if gram.kind != shape.kind || gram.fact.is_some() {
+        if !same_kind(&gram.kind, &shape.kind) || gram.fact.is_some() {
             return Err(refused(format!(
                 "chronolexogram '{}' is a {} under {}, not the {} it establishes",
                 gram.id, gram.kind, gram.basis, shape.kind
@@ -1629,7 +1629,7 @@ impl Cell {
             Ok(shape) => shape,
             Err(_) => decision::derive_ex_officio(service, law_id, article, on)?,
         };
-        if shape.kind != gram.kind {
+        if !same_kind(&shape.kind, &gram.kind) {
             return Err(refused(format!(
                 "chronolexogram '{decision}' is a {}, not the {} that {} takes",
                 gram.kind,

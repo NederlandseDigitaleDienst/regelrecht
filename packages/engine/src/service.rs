@@ -3964,7 +3964,19 @@ impl LawExecutionService {
                 Ok(Some(composed.definition()))
             }
             Ok(_) => Ok(None),
-            Err(_) if roles.legacy() => Ok(None),
+            // Below schema v0.10.0 an article without a stage list and
+            // without transitions in force runs on its own, as it did. Once
+            // transitions are in force, a procedure they cannot compose is
+            // an error, not a decision without its announcement.
+            Err(_)
+                if roles.legacy()
+                    && self
+                        .resolver
+                        .transitions_in_force(reference_date)
+                        .is_empty() =>
+            {
+                Ok(None)
+            }
             Err(e) => Err(e),
         }
     }

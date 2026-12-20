@@ -25,7 +25,7 @@ const V0_10_0: &str = "$schema: https://raw.githubusercontent.com/NederlandseDig
 /// declares them: an application leads to a decision, and a decision to its
 /// announcement. The application and the announcement get the date of the
 /// act. `hooks` are articles beside it.
-fn templates(hooks: &str) -> String {
+fn general_law(hooks: &str) -> String {
     format!(
         r#"{V0_10_0}
 $id: wet_procedures
@@ -111,7 +111,7 @@ fn application_and_decision_apart() -> String {
 /// the application.
 #[test]
 fn a_label_joins_an_application_and_a_decision_in_two_articles() {
-    let service = service(&[&templates(""), &application_and_decision_apart()]);
+    let service = service(&[&general_law(""), &application_and_decision_apart()]);
     assert_eq!(
         service
             .requested_decision("wet_vergunning", "4", DAY)
@@ -152,7 +152,7 @@ fn two_labels_keep_two_procedures_of_one_law_apart() {
     })
     .collect();
     let vergunning = law("wet_vergunning", &articles);
-    let service = service(&[&templates(""), &vergunning]);
+    let service = service(&[&general_law(""), &vergunning]);
     let requested = |article: &str| {
         service
             .requested_decision("wet_vergunning", article, DAY)
@@ -187,7 +187,7 @@ fn a_narrowing_on_an_application_follows_its_label() {
         actions:
           - {output: ondertekend, value: true}
 "#;
-    let service = service(&[&templates(hook), &application_and_decision_apart()]);
+    let service = service(&[&general_law(hook), &application_and_decision_apart()]);
     let result = service
         .execute_act(
             "wet_vergunning",
@@ -211,7 +211,7 @@ fn a_narrowing_on_an_application_follows_its_label() {
 /// procedure is named after its label.
 #[test]
 fn an_article_with_only_an_application_runs_its_stage_of_the_procedure() {
-    let service = service(&[&templates(""), &application_and_decision_apart()]);
+    let service = service(&[&general_law(""), &application_and_decision_apart()]);
     let stage = service
         .procedure_stage("wet_vergunning", "4", "AANVRAAG", DAY)
         .unwrap();
@@ -236,7 +236,7 @@ fn a_qualified_label_joins_a_procedure_of_another_law() {
             "gevraagd",
         )],
     );
-    let service = service(&[&templates(""), &application_and_decision_apart(), &asking]);
+    let service = service(&[&general_law(""), &application_and_decision_apart(), &asking]);
     assert_eq!(
         service
             .requested_decision("wet_aanvraag", "1", DAY)
@@ -281,7 +281,7 @@ fn two_starts_in_one_procedure_are_an_error() {
     );
     // An objection leads on to the decision as well (the `hooks` slot of
     // `templates` continues the list of transitions).
-    let general = templates("        - {from: BEZWAAR, to: BESLUIT}\n");
+    let general = general_law("        - {from: BEZWAAR, to: BESLUIT}\n");
     // Loading does not depend on the transitions: the regelwerk loads.
     let service = service(&[&general, &two]);
     let error = service
@@ -300,7 +300,7 @@ fn two_starts_in_one_procedure_are_an_error() {
 /// without a start: an error that names the items.
 #[test]
 fn a_cycle_of_transitions_is_an_error() {
-    let cycle = templates(
+    let cycle = general_law(
         r#"  - number: terug
     text: Na het besluit weer een aanvraag.
     machine_readable:
@@ -321,7 +321,7 @@ fn a_cycle_of_transitions_is_an_error() {
 /// transitions that are loaded when the article runs.
 #[test]
 fn the_order_of_loading_does_not_matter() {
-    let templates = templates("");
+    let templates = general_law("");
     let law = application_and_decision_apart();
     for order in [[&templates, &law], [&law, &templates]] {
         let service = service(&[order[0].as_str(), order[1].as_str()]);
@@ -348,7 +348,7 @@ fn a_label_without_a_decision_requests_none() {
             "aangevraagd",
         )],
     );
-    let service = service(&[&templates(""), &alone]);
+    let service = service(&[&general_law(""), &alone]);
     assert_eq!(
         service
             .requested_decision("wet_vergunning", "4", DAY)
@@ -376,7 +376,7 @@ fn an_item_without_a_label_stays_in_its_article() {
             ),
         ],
     );
-    let service = service(&[&templates(""), &beside]);
+    let service = service(&[&general_law(""), &beside]);
     // The application belongs to the label, the decision beside it to
     // article 4 alone: each procedure has its own decision.
     assert_eq!(
@@ -416,7 +416,7 @@ articles:
         actions:
           - {output: gevraagd, value: true}
 "#;
-    let service = service(&[&templates(""), &application_and_decision_apart(), old]);
+    let service = service(&[&general_law(""), &application_and_decision_apart(), old]);
     assert_eq!(
         service
             .requested_decision("wet_oud", "1", DAY)
@@ -478,7 +478,7 @@ fn an_item_is_one_by_its_type_variant_and_procedure() {
             "verleend",
         )],
     );
-    service(&[&templates(""), &two]);
+    service(&[&general_law(""), &two]);
 
     let same = law(
         "wet_vergunning",
@@ -505,7 +505,7 @@ fn a_procedure_without_a_label_is_named_after_its_start() {
             "aangevraagd",
         )],
     );
-    let service = service(&[&templates(""), &together]);
+    let service = service(&[&general_law(""), &together]);
     let law = service
         .resolver()
         .get_law_for_date("wet_vergunning", None)
@@ -528,7 +528,7 @@ fn a_lone_item_follows_no_procedure() {
         "wet_vergunning",
         &[article("6", "          - {type: TOETS}", "verleend")],
     );
-    let service = service(&[&templates(""), &alone]);
+    let service = service(&[&general_law(""), &alone]);
     let law = service
         .resolver()
         .get_law_for_date("wet_vergunning", None)
@@ -540,4 +540,59 @@ fn a_lone_item_follows_no_procedure() {
             .unwrap()
             .is_none()
     );
+}
+
+/// An application, an advance and the decision that settles it: the
+/// application leads to the advance, and a transition narrowed to the
+/// advance leads on to the final decision. The advance is a decision of the
+/// procedure, not a submission, because it leads on to a decision of its
+/// own kind.
+#[test]
+fn a_decision_on_an_advance_leads_on_to_the_decision_that_settles_it() {
+    let general = general_law(
+        r#"  - number: voorschot
+    text: Na een besluit tot een voorschot volgt het besluit tot vaststelling.
+    machine_readable:
+      act_variants:
+        - {kind: BESLUIT, variant: VOORSCHOT}
+        - {kind: BESLUIT, variant: VASTSTELLING}
+      procedure_transitions:
+        - from: {act: BESLUIT, variant: VOORSCHOT}
+          to: {act: BESLUIT, variant: VASTSTELLING}
+"#,
+    );
+    let subsidy = law(
+        "wet_vergunning",
+        &[article(
+            "8",
+            "          - {type: AANVRAAG, procedure: subsidie}\n          \
+             - {type: BESLUIT, procedure: subsidie, variant: VOORSCHOT}\n          \
+             - {type: BESLUIT, procedure: subsidie, variant: VASTSTELLING}",
+            "verleend",
+        )],
+    );
+    let service = service(&[&general, &subsidy]);
+    let law = service
+        .resolver()
+        .get_law_for_date("wet_vergunning", None)
+        .unwrap();
+    let article = law.find_article_by_number("8").unwrap();
+    let procedure = service
+        .procedure_of("wet_vergunning", article, None)
+        .unwrap()
+        .expect("the items form a procedure");
+    let stages: Vec<&str> = procedure.stages.iter().map(|s| s.name.as_str()).collect();
+    assert!(
+        stages.starts_with(&["AANVRAAG", "BESLUIT/VOORSCHOT", "BESLUIT/VASTSTELLING"]),
+        "{stages:?}"
+    );
+    let roles = service
+        .article_roles("wet_vergunning", article, None)
+        .unwrap();
+    let submissions: Vec<_> = article
+        .get_produced()
+        .into_iter()
+        .filter_map(|i| roles.submission_kind(i))
+        .collect();
+    assert_eq!(submissions, ["AANVRAAG"]);
 }

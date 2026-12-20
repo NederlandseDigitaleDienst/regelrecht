@@ -355,3 +355,56 @@ fn an_application_recorded_later_counts_from_the_day_it_came_in() {
     assert_eq!(later.fields["aanvraag_datum"], json!("2026-10-12"));
     assert!(later.supplied_dates.is_empty());
 }
+
+/// A chronicle kept before schema v0.10.0 holds a decision as a BESCHIKKING.
+/// The law now takes a BESLUIT with that legal character, and the cell
+/// still announces the old record: the two name the same kind (RFC-062).
+#[test]
+fn a_decision_recorded_as_a_beschikking_is_still_announced() {
+    let service = service_of(&[GENERAL_LAW, SPECIAL_LAW]);
+    let mut cell = bare_cell("fictieve_school");
+    let app = cell
+        .record_submission(
+            &service,
+            &[],
+            LAW,
+            "1",
+            None,
+            &object_map(json!({"dagen": 2})),
+            day(),
+        )
+        .unwrap();
+    let decided = cell
+        .decide(
+            &service,
+            &[],
+            LAW,
+            "1",
+            &app.id,
+            &Map::new(),
+            &Map::new(),
+            day(),
+        )
+        .unwrap()
+        .remove(0);
+    let mut grams = cell.grams().to_vec();
+    for gram in &mut grams {
+        if gram.id == decided.id {
+            gram.kind = "BESCHIKKING".to_string();
+        }
+    }
+    let dir = common::cell_tempdir();
+    let mut kept =
+        Cell::restore(&regelrecht_cel::Disk, "fictieve_school", dir.path(), grams).unwrap();
+    let announced = kept
+        .announce(
+            &service,
+            &[],
+            &decided.id,
+            &object_map(json!({"verzonden_door": "de administratie"})),
+            day(),
+        )
+        .unwrap();
+    assert_eq!(announced.kind, "BEKENDMAKING");
+    assert_eq!(announced.refers_to.as_deref(), Some(decided.id.as_str()));
+}

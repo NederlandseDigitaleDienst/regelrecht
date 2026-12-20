@@ -241,7 +241,7 @@ procedure_transitions:
       variant: VASTSTELLING
 ```
 
-The two items carry one label and their own variant (`{type: BESLUIT, procedure: subsidie, variant: VOORSCHOT}` and the same with `VASTSTELLING`), and each fills the node of its variant. Where a procedure runs through more than one node of a kind, a trace and an error name the node with its variant, as `BESLUIT/VOORSCHOT`.
+The two items carry one label and their own variant (`{type: BESLUIT, procedure: subsidie, variant: VOORSCHOT}` and the same with `VASTSTELLING`), and each fills the node of its variant. Where a procedure runs through more than one node of a kind, a trace and an error name the node with its variant, as `BESLUIT/VOORSCHOT`. The advance leads on to the settlement, but it stays a decision: an item counts as a submission only when it leads on to an item of another kind.
 
 ## `effects` on any item
 

@@ -718,28 +718,32 @@ impl RuleResolver {
                             to.act()
                         )));
                     }
-                    let variant = to.variant();
+                    let filler = members.iter().position(|m| {
+                        let Some(kind) = m.kind() else { return false };
+                        let own_variant = m.variant();
+                        short_kind(kind) == short_kind(to.act())
+                            && match to.variant() {
+                                Some(v) => own_variant == Some(v),
+                                None => own_variant.is_none_or(|v| {
+                                    !variant_nodes.contains(&(short_kind(kind), v))
+                                }),
+                            }
+                            && to.basis().is_none_or(|b| b == m.basis())
+                            && to
+                                .legal_character()
+                                .is_none_or(|lc| Some(lc) == m.characteristic())
+                    });
+                    // A node an item fills has the variant of that item, so
+                    // a transition narrowed to it leads on from there.
+                    let variant = to
+                        .variant()
+                        .or_else(|| filler.and_then(|m| members[m].variant()));
                     let existing = graph.nodes.iter().position(|n| {
                         short_kind(n.kind) == short_kind(to.act()) && n.variant == variant
                     });
                     let target = match existing {
                         Some(target) => target,
                         None => {
-                            let filler = members.iter().position(|m| {
-                                let Some(kind) = m.kind() else { return false };
-                                let own_variant = m.variant();
-                                short_kind(kind) == short_kind(to.act())
-                                    && match variant {
-                                        Some(v) => own_variant == Some(v),
-                                        None => own_variant.is_none_or(|v| {
-                                            !variant_nodes.contains(&(short_kind(kind), v))
-                                        }),
-                                    }
-                                    && to.basis().is_none_or(|b| b == m.basis())
-                                    && to
-                                        .legal_character()
-                                        .is_none_or(|lc| Some(lc) == m.characteristic())
-                            });
                             let node = match filler {
                                 Some(m) => Node {
                                     kind: to.act(),
@@ -967,11 +971,15 @@ fn finish<'a>(
     ];
     for (at, node) in graph.nodes.iter().enumerate() {
         if let Some(m) = node.filled_by {
+            // An item leads on when the transitions reach an item of another
+            // kind: an application leads on to the decision, a decision on
+            // an advance does not lead on to the decision that settles it.
             places[m] = Place {
                 role: Role::Node,
-                leads_on: after[at]
-                    .iter()
-                    .any(|r| graph.nodes[*r].filled_by.is_some()),
+                leads_on: after[at].iter().any(|r| {
+                    graph.nodes[*r].filled_by.is_some()
+                        && short_kind(graph.nodes[*r].kind) != short_kind(node.kind)
+                }),
             };
         }
     }
