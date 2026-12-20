@@ -216,7 +216,7 @@ The set is short on purpose. An operation earns its place when a real law needs 
 
 ### What the article produces
 
-`produces` states what executing the article yields in legal terms. Article 3 is a `TOETS`: it tests a condition, and its outcome feeds the decision article 2 takes. Article 2 declares a `BESCHIKKING`, and that difference matters to the engine. The legal character selects which procedural hooks fire, such as the objection period the Awb attaches to a beschikking, so an article's outcome and the procedure around it both depend on this declaration. [Hooks and Reactive Execution](/concepts/hooks-and-reactive-execution#the-acts-annotation) explains the mechanism, and the [glossary](/reference/glossary#legal-character) defines each value.
+`produces` states what executing the article yields in legal terms; from schema v0.10.0 the field is `acts`, described below. Article 3 is a `TOETS`: it tests a condition, and its outcome feeds the decision article 2 takes. Article 2 declares a `BESCHIKKING`, and that difference matters to the engine. The legal character selects which procedural hooks fire, such as the objection period the Awb attaches to a beschikking, so an article's outcome and the procedure around it both depend on this declaration. [Hooks and Reactive Execution](/concepts/hooks-and-reactive-execution#the-acts-annotation) explains the mechanism, and the [glossary](/reference/glossary#legal-character) defines each value.
 
 The Zorgtoeslagwet is on a schema before v0.10.0, where `produces` is one object or, from v0.8.1, a list with one item per thing the article yields, each naming its kind in `type`. From v0.10.0 the field is `acts`: always a list of the acts performed under the article, which have it as their `basis`, each naming its `kind`. Leerplichtwet 1969 art. 13a establishes the application for leave and decides on it:
 
@@ -264,12 +264,13 @@ Every output of an article belongs to at most one act, under `outputs` or `deriv
 - On schema v0.10.0, no `requests`, `procedure_id` or `moment`: `procedure` takes the place of `requests`.
 - On an earlier version, `requests` within the same law names an article that exists.
 
-Whether an item is the decision depends on a template another rulework may hold, so the checks on roles wait until the article runs. Whether a rulework loads therefore does not depend on which ruleworks were loaded before it. When the article runs, the engine checks:
+What an act is to its procedure follows from the transitions in force, and another rulework may hold those, so the checks on roles wait until the article runs. Whether a rulework loads therefore does not depend on which ruleworks were loaded before it. When the article runs, the engine composes the procedure of each act and refuses:
 
-- At most one outcome per procedure.
-- At most one item on its own in a list without an outcome.
-- No `derived` on an item that fills a stage.
-- No output that belongs to no item, unless a decision beside it lists its own outputs. A forgotten or misspelled output then fails instead of quietly becoming derived data.
+- A procedure with two starts, or whose transitions form a cycle.
+- A transition that leads to a kind no rulework in force declares.
+- `derived` on an act that leads on to another, such as an application: only a decision has derived data.
+- An effect whose `when` names neither a parameter the act lists nor an output it holds.
+- An output that no act yields, when the article concludes with no decision. A forgotten or misspelled output then fails instead of quietly becoming derived data.
 
 ## Type Specifications
 

@@ -1507,13 +1507,14 @@ fn check_effect_condition(
     ))
 }
 
-/// Refuse `roles`, what the items of an article of `law_id` are to their
+/// Refuse `roles`, what the acts of an article of `law_id` are to their
 /// procedures (RFC-062), where they do not fit together: data derived for
-/// an item that fills a stage, or, without a decision, an output that nothing the article produces yields. These
-/// depend on the template each procedure follows, which another regelwerk
-/// may define, so they run when the article is executed and never when a
-/// regelwerk loads. Two outcomes in one procedure are refused where the
-/// procedure is resolved (`RuleResolver::group`).
+/// an act that leads on, an effect whose `when` the act does not hold, or,
+/// without a concluding decision, an output that no act yields. These
+/// depend on the transitions in force, which another regelwerk may hold, so
+/// they run when the article is executed and never when a regelwerk loads.
+/// A procedure with two starts or a cycle is refused where it is composed
+/// (`procedure_group`).
 ///
 /// # Errors
 ///
