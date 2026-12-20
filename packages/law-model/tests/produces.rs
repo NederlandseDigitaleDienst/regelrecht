@@ -34,7 +34,7 @@ articles:
 /// the decision beside it. In the engine the loaded transitions say it
 /// (RFC-062); this test gives them as such transitions would. The
 /// regelwerk has no `$schema`, so it reads as one below schema v0.10.0.
-fn by_template(article: &regelrecht_law_model::Article) -> ArticleRoles<'_> {
+fn by_kind(article: &regelrecht_law_model::Article) -> ArticleRoles<'_> {
     ArticleRoles::new(article, true, |i| Place {
         role: Role::Node,
         leads_on: matches!(i.item_type.as_str(), "AANVRAAG" | "BEZWAAR" | "BEROEP"),
@@ -58,7 +58,7 @@ const LIST: &str = "          - type: AANVRAAG
 fn a_list_item_says_what_it_is_with_type_and_owns_its_parameters_and_outputs() {
     let law = law(LIST).unwrap();
     let article = &law.articles[0];
-    let roles = by_template(article);
+    let roles = by_kind(article);
     assert!(article.produces_list());
     let submission = roles.submission().unwrap();
     assert_eq!(roles.submission_kind(submission), Some("AANVRAAG"));
@@ -83,7 +83,7 @@ fn an_objection_is_a_submission_and_the_decision_on_it_the_decision() {
             outputs: [verlof_verleend]")
     .unwrap();
     let article = &law.articles[0];
-    let roles = by_template(article);
+    let roles = by_kind(article);
     let submission = roles.submission().unwrap();
     assert_eq!(roles.submission_kind(submission), Some("BEZWAAR"));
     assert_eq!(roles.characteristic(submission), None);
@@ -102,7 +102,7 @@ fn an_appeal_is_a_submission_and_the_judgment_on_it_the_decision() {
             outputs: [verlof_verleend]")
     .unwrap();
     let article = &law.articles[0];
-    let roles = by_template(article);
+    let roles = by_kind(article);
     let submission = roles.submission().unwrap();
     assert_eq!(roles.submission_kind(submission), Some("BEROEP"));
     assert_eq!(roles.characteristic(submission), None);
@@ -119,7 +119,7 @@ fn the_decision_without_outputs_yields_every_output_no_item_lists() {
           - type: BESCHIKKING")
     .unwrap();
     let article = &law.articles[0];
-    let roles = by_template(article);
+    let roles = by_kind(article);
     let submission = roles.submission().unwrap();
     assert!(roles.outputs_of(submission).is_empty());
     let decision = roles.concluding().unwrap();
@@ -131,7 +131,7 @@ fn the_object_form_is_one_item_with_every_parameter_and_output() {
     let law = law("          legal_character: BESCHIKKING\n          submission: {kind: AANVRAAG}")
         .unwrap();
     let article = &law.articles[0];
-    let roles = by_template(article);
+    let roles = by_kind(article);
     assert!(!article.produces_list());
     let item = roles.submission().unwrap();
     assert_eq!(roles.concluding(), Some(item));

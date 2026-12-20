@@ -3069,18 +3069,17 @@ impl LawExecutionService {
     }
 
     /// What each item `article` of `law_id` produces is to its procedure,
-    /// in the law in force on `reference_date` (RFC-062): from schema
-    /// v0.10.0 derived from the template that procedure follows, which the
-    /// loaded regelwerken define; below it from the kind of each item. Which
-    /// item is the decision and which the submission, and the outputs of
-    /// each, are read through it.
+    /// in the law in force on `reference_date` (RFC-062): from the place
+    /// each item has in the procedure the transitions of the loaded
+    /// regelwerken compose, or below schema v0.10.0 the stage list that
+    /// applies. Which item the article concludes with and which is the
+    /// submission, and the outputs of each, are read through it.
     ///
     /// # Errors
     ///
     /// When `law_id` has no version in force on that date, or the procedure
-    /// of one of the article's items cannot be resolved: a label that no
-    /// item in force resolves, two templates named in one procedure, or two
-    /// outcomes in one procedure.
+    /// of one of the article's items cannot be resolved, such as a label
+    /// that no item in force resolves.
     pub fn article_roles<'a>(
         &'a self,
         law_id: &str,
