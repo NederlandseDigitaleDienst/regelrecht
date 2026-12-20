@@ -216,17 +216,31 @@ The set is short on purpose. An operation earns its place when a real law needs 
 
 ### What the article produces
 
-`produces` states what executing the article yields in legal terms. Article 3 is a `TOETS`: it tests a condition, and its outcome feeds the decision article 2 takes. Article 2 declares a `BESCHIKKING`, and that difference matters to the engine. The legal character selects which procedural hooks fire, such as the objection period the Awb attaches to a beschikking, so an article's outcome and the procedure around it both depend on this declaration. [Hooks and Reactive Execution](/concepts/hooks-and-reactive-execution#the-produces-annotation) explains the mechanism, and the [glossary](/reference/glossary#legal-character) defines each value.
+`produces` states what executing the article yields in legal terms. Article 3 is a `TOETS`: it tests a condition, and its outcome feeds the decision article 2 takes. Article 2 declares a `BESCHIKKING`, and that difference matters to the engine. The legal character selects which procedural hooks fire, such as the objection period the Awb attaches to a beschikking, so an article's outcome and the procedure around it both depend on this declaration. [Hooks and Reactive Execution](/concepts/hooks-and-reactive-execution#the-acts-annotation) explains the mechanism, and the [glossary](/reference/glossary#legal-character) defines each value.
 
-An article that yields more than one thing writes `produces` as a list, one item per thing (schema v0.8.1). Each item says what kind of act it is with `type`. Leerplichtwet 1969 art. 13a establishes the application for leave and decides on it. The application lists the parameters it contains under `parameters`; the decision lists its outputs under `outputs`. [RFC-045](/rfcs/rfc-045) shows it and gives the rules. Which item is the decision follows from the template of the procedure the items belong to, and a label under `procedure` joins items of several articles in one ([Applications, Decisions and Objections](/concepts/administrative-procedures#items-of-one-procedure-in-several-articles)).
+The Zorgtoeslagwet is on a schema before v0.10.0, where `produces` is one object or, from v0.8.1, a list with one item per thing the article yields, each naming its kind in `type`. From v0.10.0 the field is `acts`: always a list of the acts performed under the article, which have it as their `basis`, each naming its `kind`. Leerplichtwet 1969 art. 13a establishes the application for leave and decides on it:
+
+```yaml
+acts:
+  - kind: AANVRAAG
+    parameters: [bsn_jongere, eerste_verlofdag, laatste_verlofdag]
+  - kind: BESLUIT
+    legal_character: BESCHIKKING
+    variant:
+      output: verlof_verleend
+      cases: {'true': TOEKENNING, 'false': AFWIJZING}
+```
+
+The application lists the parameters it contains under `parameters`; the decision gives no `outputs`, so it yields every output no other act lists. Which act is the decision follows from the transitions between kinds, and a label under `procedure` joins acts of several articles in one ([Applications, Decisions and Objections](/concepts/administrative-procedures#acts-of-one-procedure-in-several-articles)). [Schema v0.10.0](/reference/schema-v0-10-0#acts-in-place-of-produces) lists what changed against `produces`.
 
 #### Derived data
 
 Not every output of a deciding article is part of what it decides. The decision lists those under `derived` (schema v0.8.4). For example, a parking permit for a company, in a fictional municipal ordinance:
 
 ```yaml
-produces:
-  - type: BESCHIKKING
+acts:
+  - kind: BESLUIT
+    legal_character: BESCHIKKING
     outputs: [bedrijfsparkeervergunning_verleend]       # what the college decides
     derived: [vergunning_geldig_tot, dag_van_verlening] # what follows from it (art. 3)
 ```
@@ -239,13 +253,14 @@ produces:
 
 The difference matters when a decision is compared with another, as on objection (Awb 7:11). The validity of the permit runs from the day it is granted. If the college takes the decision anew on another day, the end date differs, although the college decides the same thing. Only the outputs count.
 
-Every output of an article belongs to at most one item, under `outputs` or `derived`. A submission without `outputs` yields none; a decision without `outputs` yields every output no other item lists. An output that belongs to no item is not part of the decision; another article reads it through `source.regulation` ([RFC-045](/rfcs/rfc-045)).
+Every output of an article belongs to at most one act, under `outputs` or `derived`. A submission without `outputs` yields none; a decision without `outputs` yields every output no other act lists. An output that belongs to no item is not part of the decision; another article reads it through `source.regulation` ([RFC-045](/rfcs/rfc-045)).
 
 #### What the loader checks
 
-- One item per `type`.
-- No parameter or output the article does not have, and no output given to two items.
-- On schema v0.10.0, no `requests` and no `procedure_id`: `procedure` and `template` take their place.
+- On schema v0.10.0, `acts` and no `produces`; on an earlier version, `produces` and no `acts`.
+- On schema v0.10.0, at most one act with the same `kind`, `variant` and `procedure`; on an earlier version, one item per `type`.
+- No parameter or output the article does not have, and no output given to two acts.
+- On schema v0.10.0, no `requests`, `procedure_id` or `moment`: `procedure` takes the place of `requests`.
 - On an earlier version, `requests` within the same law names an article that exists.
 
 Whether an item is the decision depends on a template another rulework may hold, so the checks on roles wait until the article runs. Whether a rulework loads therefore does not depend on which ruleworks were loaded before it. When the article runs, the engine checks:

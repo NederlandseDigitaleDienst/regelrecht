@@ -60,18 +60,55 @@ hooks:
 
 The concept is explained on [Hooks and Reactive Execution](/concepts/hooks-and-reactive-execution#hooks-on-acts-schema-v0100).
 
+## `acts` in place of `produces`
+
+**Before.** `execution.produces` was one object, such as `{legal_character: BESCHIKKING, decision_type: TOEKENNING}`, or a list of items that each named their kind in `type`:
+
+```yaml
+# leerplichtwet_1969, article 13a (before)
+produces:
+  - type: AANVRAAG
+    requests: leerplichtwet_1969#13a
+  - type: BESCHIKKING
+    decision_type: TOEKENNING
+```
+
+**After.** `execution.acts` lists the acts performed under the article, which have the article as their `basis`. Each act names its `kind`, the word `act_kinds[].kind` and `requires[].kind` use for the same thing. A hook and a transition keep `act: <KIND>`. `acts` is always a list, also with one act, and `kind` is required:
+
+```yaml
+# leerplichtwet_1969, article 13a
+acts:
+  - kind: AANVRAAG
+    parameters: [bsn_jongere, eerste_verlofdag, laatste_verlofdag]
+  - kind: BESLUIT
+    legal_character: BESCHIKKING
+    variant:
+      output: verlof_verleend
+      cases: {'true': TOEKENNING, 'false': AFWIJZING}
+
+# an article with one act
+acts:
+  - kind: BESLUIT
+    legal_character: BESCHIKKING
+    variant: TOEKENNING
+```
+
+**Why.** An article does not produce an act. It is the ground on which the act is performed, and the act cites it as its `basis`. With the object form gone there is one shape to read and to write. The object form had fields a list item lacked, such as a leftover `submission: {kind}`, and those go with it.
+
+**Migrate.** Rename `produces` to `acts` and `type` to `kind`. Write an object form as a list of one act and give it a `kind`. The loader refuses `produces` in a rulework on v0.10.0, and `acts` in one on an earlier version, so the key changes together with `$schema`.
+
 ## A beschikking is a besluit
 
 **Before.** BESCHIKKING was a kind of its own, in the `type` of an item and in `legal_character`, and a hook on a decision named it.
 
-**After.** Awb 1:3 declares one kind, BESLUIT (lid 1). A beschikking is a besluit "dat niet van algemene strekking is" (lid 2), so it is a BESLUIT that carries `legal_character: BESCHIKKING`. An item carries `legal_character` beside its `type`, in the list form and in the object form, which now has a `type` as well:
+**After.** Awb 1:3 declares one kind, BESLUIT (lid 1). A beschikking is a besluit "dat niet van algemene strekking is" (lid 2), so it is a BESLUIT that carries `legal_character: BESCHIKKING`. An act carries `legal_character` beside its `kind`:
 
 ```yaml
 # besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw, article 49
-produces:
-  - type: AANVRAAG
+acts:
+  - kind: AANVRAAG
     parameters: [bsn_aanvrager, kaart_als_bestuurder, kaart_als_passagier]
-  - type: BESLUIT
+  - kind: BESLUIT
     legal_character: BESCHIKKING
     variant:
       output: gehandicaptenparkeerkaart_verstrekt
@@ -82,7 +119,7 @@ The decision on an objection under 7:11 is a BESLUIT without `legal_character`: 
 
 **Why.** The Awb defines the besluit and then says which besluiten are beschikkingen. Two kinds side by side made a hook on "every besluit", such as 3:46, either fire on one of them or need two entries.
 
-**Migrate.** Write `type: BESCHIKKING` as `type: BESLUIT` with `legal_character: BESCHIKKING`, and an object form `{legal_character: BESCHIKKING}` as `{type: BESLUIT, legal_character: BESCHIKKING}`. Declare a variant of your own on BESLUIT. A record address in a reduction, such as `<law>#<article>#BESCHIKKING`, becomes `#BESLUIT`.
+**Migrate.** Write `type: BESCHIKKING` as `kind: BESLUIT` with `legal_character: BESCHIKKING`, and an object form `{legal_character: BESCHIKKING}` as an act `{kind: BESLUIT, legal_character: BESCHIKKING}` in `acts`. Declare a variant of your own on BESLUIT. A record address in a reduction, such as `<law>#<article>#BESCHIKKING`, becomes `#BESLUIT`.
 
 ## The rulework that defines a kind declares it
 
@@ -177,19 +214,7 @@ procedure_transitions:
 
 `from` and `to` each name a kind, or an object that narrows it by `basis`, `legal_character` or `variant` as a hook does, or a list of either. A transition runs from act to act. It has no `when`: it is a possibility, not a duty, and orders two acts only when both happen. A period is no act, so a deadline stays an output of a hook on the act it counts from. The Awb's other transitions are 7:11 lid 1 (BEZWAAR to the BESLUIT of 7:11), 7:12 lid 3 (the BEKENDMAKING of that decision to MEDEDELING), 8:70 (BEROEP to UITSPRAAK) and 8:79 (UITSPRAAK to TOEZENDING). A policy or a special law adds transitions through its own articles.
 
-The items of an article now need nothing more:
-
-```yaml
-# leerplichtwet_1969, article 13a
-produces:
-  - type: AANVRAAG
-    parameters: [bsn_jongere, eerste_verlofdag, laatste_verlofdag]
-  - type: BESLUIT
-    legal_character: BESCHIKKING
-    variant:
-      output: verlof_verleend
-      cases: {'true': TOEKENNING, 'false': AFWIJZING}
-```
+The acts of an article need nothing more, as article 13a shows under [`acts` in place of `produces`](#acts-in-place-of-produces).
 
 The engine composes the procedure from the transitions of every rulework in force when the procedure runs:
 
@@ -208,15 +233,15 @@ A procedure is named by its label, or else by `<law>#<article>` of its start, in
 
 ## `produces.moment` is gone
 
-`produces.moment` named the parameter that took the moment of the act. Its place is `act_date` on the field of the kind: the date of the act fills that field wherever the act is performed, so the article no longer says which of its parameters it is.
+`produces.moment` named the parameter that took the moment of the act. An act in `acts` has no `moment`, and the loader refuses one. Its place is `act_date` on the field of the kind: the date of the act fills that field wherever the act is performed, so the article no longer says which of its parameters it is.
 
-**Migrate.** Remove `moment` and make sure the kind of the item declares the field with `act_date: true`. A parameter the article reads under that name then gets the date of the act.
+**Migrate.** Remove `moment` when you move `produces` to `acts`, and make sure the kind of the act declares the field with `act_date: true`. A parameter the article reads under that name then gets the date of the act.
 
 ## Free kinds, and `variant` in place of `decision_type`
 
 **Before.** `legal_character`, the `type` of an item and the kind of a submission were enums, and a decision carried a fixed `decision_type`.
 
-**After.** They are free strings. A value that a loaded rulework declares under `act_kinds` is a kind the engine acts on; any other value in `type` is a label. A `legal_character` that no hook and no transition narrows on, such as TOETS, is a label too. `variant` takes the place of `decision_type`. It is a name, or it follows from an output of the article: `{output, cases}` maps each value of the output to a variant, as BABW 49 does above, and `$<output>` names a string output that holds the variant.
+**After.** They are free strings. A value that a loaded rulework declares under `act_kinds` is a kind the engine acts on; any other value in `kind` is a label. A `legal_character` that no hook and no transition narrows on, such as TOETS, is a label too. `variant` takes the place of `decision_type`. It is a name, or it follows from an output of the article: `{output, cases}` maps each value of the output to a variant, as BABW 49 does above, and `$<output>` names a string output that holds the variant.
 
 A variant that follows from an output is known once the article's actions ran. A hook narrowed by `variant` fires only on a decision of that variant, and not before, such as on the application.
 
@@ -241,17 +266,17 @@ procedure_transitions:
       variant: VASTSTELLING
 ```
 
-The two items carry one label and their own variant (`{type: BESLUIT, procedure: subsidie, variant: VOORSCHOT}` and the same with `VASTSTELLING`), and each fills the node of its variant. Where a procedure runs through more than one node of a kind, a trace and an error name the node with its variant, as `BESLUIT/VOORSCHOT`. The advance leads on to the settlement, but it stays a decision: an item counts as a submission only when it leads on to an item of another kind.
+The two items carry one label and their own variant (`{kind: BESLUIT, procedure: subsidie, variant: VOORSCHOT}` and the same with `VASTSTELLING`), and each fills the node of its variant. Where a procedure runs through more than one node of a kind, a trace and an error name the node with its variant, as `BESLUIT/VOORSCHOT`. The advance leads on to the settlement, but it stays a decision: an item counts as a submission only when it leads on to an item of another kind.
 
 ## `effects` on any item
 
 **Before.** Only a decision could revoke an earlier record, and its `when` read one of the decision's outputs.
 
-**After.** Any `produces` item may carry `effects`, such as a withdrawal that revokes the application it is about. `when` reads a boolean the item holds: an output it lists, or a non-nullable boolean parameter it lists.
+**After.** Any act in `acts` may carry `effects`, such as a withdrawal that revokes the application it is about. `when` reads a boolean the item holds: an output it lists, or a non-nullable boolean parameter it lists.
 
 ```yaml
 # algemene_wet_bestuursrecht, article 7:11
-- type: BESLUIT
+- kind: BESLUIT
   outputs: [bezwaar_ontvankelijk, heroverweging_geeft_aanleiding,
             bestreden_besluit_herroepen, nieuw_besluit]
   effects:
@@ -284,9 +309,9 @@ The issue of the card is in no procedure: no article places it after the decisio
 
 **Migrate.** Add `kind` only where a law names the date of that act. A fact without `kind`, such as a registration in the trade register, stays an executogram.
 
-## Item identity
+## Act identity
 
-An item is one by its `type`, its `variant` and its `procedure`. An article lists at most one item with the same three, so it may take two decisions of one kind under two labels or two variants. Before v0.10.0 an article listed at most one item per `type`.
+An act is one by its `kind`, its `variant` and its `procedure`. An article lists at most one act with the same three, so it may take two decisions of one kind under two labels or two variants. Before v0.10.0 an article listed at most one item per `type`.
 
 ## Behavior that changes with the version
 
@@ -306,6 +331,7 @@ A rulework on v0.9.0 or earlier keeps loading and runs as before. The engine rea
 - A hook without `act` is read as the act it comes to. `{legal_character: K, stage: S}` fires on the act stage S performs, with BESLUIT when no stage is named, and `{submission: K}` fires on that submission (`packages/engine/src/hook_act.rs`).
 - A stage list under `procedure` is read as a chain of transitions, each stage after the one before. A stage that names no act performs the act its name says, and BESLUIT and UITSPRAAK perform the decision. A later stage that performs a submission, such as BEZWAAR after BEKENDMAKING, starts a run of its own.
 - A kind BESCHIKKING is read as a BESLUIT with that legal character. A record kept as BESCHIKKING, and an address `<law>#<article>#BESCHIKKING` in a reduction, name BESLUIT records.
+- `produces` and the `type` of its items are read onto the same model as `acts` and `kind`, in the object form and in the list form.
 - `decision_type` counts as the variant. An application asks for the decision it names with `requests`, or else for the one beside it (`packages/engine/src/procedure_group.rs`).
 
 The rest of the corpus is still on v0.9.0 and works unchanged. A rulework moves when it needs what this version adds. The translation is local to the engine and goes once the corpus and the demo corpus are on v0.10.0.

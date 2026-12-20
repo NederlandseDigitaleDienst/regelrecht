@@ -9,42 +9,42 @@ A specific law says that someone may apply for something. The procedure around t
 
 ## What an article establishes
 
-An article that establishes an application and decides on it lists both under `produces`:
+An article that establishes an application and decides on it lists both under `acts` (schema v0.10.0; before it, `produces` with `type`):
 
 ```yaml
-produces:
-  - type: AANVRAAG
+acts:
+  - kind: AANVRAAG
     parameters: [bsn_aanvrager, gevraagde_datum]
-  - type: BESLUIT
+  - kind: BESLUIT
     legal_character: BESCHIKKING
     outputs: [vergunning_verleend]
     derived: [vergunning_geldig_tot]
 ```
 
-- The application lists what it contains. Both items belong to the procedure of their article, and Awb 1:3 lid 3 leads from an application to a besluit, so the application asks for the decision beside it (Awb 4:2 lid 1 onder c).
-- The decision is a BESLUIT, the one kind of besluit Awb 1:3 declares. That it is a beschikking (lid 2) is its `legal_character`, beside its `type`.
+- The application lists what it contains. Both acts belong to the procedure of their article, and Awb 1:3 lid 3 leads from an application to a besluit, so the application asks for the decision beside it (Awb 4:2 lid 1 onder c).
+- The decision is a BESLUIT, the one kind of besluit Awb 1:3 declares. That it is a beschikking (lid 2) is its `legal_character`, beside its `kind`.
 - The decision lists its `outputs`. `derived` holds values that follow from the decision but are not part of it, such as the end date of a permit.
-- [Law Format](/concepts/law-format#what-the-article-produces) gives the rules for the list. An article that produces only one thing keeps the single-object form.
+- [Law Format](/concepts/law-format#what-the-article-produces) gives the rules for the list. An article with one act lists that one act; `acts` has no object form.
 
-### Items of one procedure in several articles
+### Acts of one procedure in several articles
 
-When a law puts the application in one article and the decision in another, both items carry the same label under `procedure` (schema v0.10.0, [RFC-062](/rfcs/rfc-062)):
+When a law puts the application in one article and the decision in another, both acts carry the same label under `procedure` (schema v0.10.0, [RFC-062](/rfcs/rfc-062)):
 
 ```yaml
 # article 4
-produces:
-  - type: AANVRAAG
+acts:
+  - kind: AANVRAAG
     procedure: vergunning
     parameters: [adres]
 # article 6
-produces:
-  - type: BESLUIT
+acts:
+  - kind: BESLUIT
     legal_character: BESCHIKKING
     procedure: vergunning
     outputs: [vergunning_verleend]
 ```
 
-The label only groups. It names one procedure within its law, and `other_law#label` joins a procedure of another law. An item without a label belongs to the procedure of its article. A law with two beschikkingen gives each its own label. An item is one by its `type`, `variant` and label, so one article may hold two beschikkingen under two labels.
+The label only groups. It names one procedure within its law, and `other_law#label` joins a procedure of another law. An act without a label belongs to the procedure of its article. A law with two beschikkingen gives each its own label. An act is one by its `kind`, `variant` and label, so one article may hold two beschikkingen under two labels.
 
 What an item is to its procedure follows from the transitions of the ruleworks in force (see [Stages](#stages)), and from no list of kinds. The start is the item that no transition from another item leads to; several items of the same kind and variant, such as two applications, fill it together. The nodes are the acts the transitions reach from the start. An item fills the node of its kind and variant, or of its kind, and any other item stands on its own, such as the withdrawal of an application.
 
@@ -132,10 +132,10 @@ An objection is a second submission. Awb 7:11 establishes it and also decides on
 
 ```yaml
 # Awb 7:11
-produces:
-  - type: BEZWAAR
+acts:
+  - kind: BEZWAAR
     parameters: [bestreden_besluit]
-  - type: BESLUIT
+  - kind: BESLUIT
     outputs: [bezwaar_ontvankelijk, heroverweging_geeft_aanleiding,
               bestreden_besluit_herroepen, nieuw_besluit]
 input:
@@ -173,10 +173,10 @@ The judgment has the kind `UITSPRAAK`. A court is not an administrative body (Aw
 
 ```yaml
 # Awb 8:70
-produces:
-  - type: BEROEP
+acts:
+  - kind: BEROEP
     parameters: [bestreden_besluit]
-  - type: UITSPRAAK
+  - kind: UITSPRAAK
     outputs: [beroep_ontvankelijk, beroep_gegrond, uitspraak_strekt_tot,
               geschonden_geoordeelde_rechtsregel, bestreden_besluit_vernietigd,
               rechtsgevolgen_vernietigd, opdracht_nieuw_besluit,
@@ -220,4 +220,4 @@ A question is listed only when a choice is still to be made, when it needs inves
 | An appeal against the judgment (*hoger beroep*, Awb 8:104 and 8:105) is recorded as text only. How the judgment of a higher court would reach the cells of the lower court and the administrative body is not designed yet. | Investigation |
 | Which article 7:11 calls is known only at run time. So the dependency graph, the editor and the type checker do not see that link. | Large refactor |
 | Of the motivation requirements in Awb 3:46 to 3:50, 3:46 is modeled as a flag that the decision needs a motivation, and 3:47 as a hook that gives the statutory basis when the decision is made known ([What the announcement states](#what-the-announcement-states)). That the motivation itself is stated is a duty without an output. These are not modeled: 3:48 (when the motivation may be omitted), 3:49 and 3:50 (referring to an advice and departing from one). The engine already knows much of a motivation: the legal basis, who filled each open term, and the trace. Should that go into the decision record? The answer bears on the Awb 4:84 question in [Open Questions in Chronolexography](/concepts/chronolexography/open-questions), because a departure from policy must be motivated. | Choice |
-| Each substantive article establishes its own application (`produces: AANVRAAG`). Awb 4:1 says that an application for a *beschikking* goes to the competent body. So 4:1 could establish every such application once, and the substantive article would only say what is decided. The Awb would then say in one place what an application is. Awb 4:5 (not processing an incomplete application) would hook onto that one article. | Choice; breaking schema change |
+| Each substantive article establishes its own application (an act of kind AANVRAAG in its `acts`). Awb 4:1 says that an application for a *beschikking* goes to the competent body. So 4:1 could establish every such application once, and the substantive article would only say what is decided. The Awb would then say in one place what an application is. Awb 4:5 (not processing an incomplete application) would hook onto that one article. | Choice; breaking schema change |

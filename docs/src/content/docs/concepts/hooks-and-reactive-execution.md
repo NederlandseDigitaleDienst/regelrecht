@@ -42,7 +42,7 @@ hooks:
       basis: algemene_wet_bestuursrecht#7:11
 ```
 
-Three narrowings are optional. `basis` limits the hook to the act in the run of one article. `legal_character` and `variant` limit it to acts that concern a record with that characteristic and variant, such as a BESLUIT with `legal_character: BESCHIKKING`. The record an act concerns depends on the act. For a decision it is the decision itself, and for an announcement the decision announced. For a submission it is the item its transitions lead to, also when another article that shares its label takes it ([Applications, Decisions and Objections](/concepts/administrative-procedures#items-of-one-procedure-in-several-articles)). When no loaded rulework takes that item, the narrowed hook cannot be matched and the run fails with that error.
+Three narrowings are optional. `basis` limits the hook to the act in the run of one article. `legal_character` and `variant` limit it to acts that concern a record with that characteristic and variant, such as a BESLUIT with `legal_character: BESCHIKKING`. The record an act concerns depends on the act. For a decision it is the decision itself, and for an announcement the decision announced. For a submission it is the item its transitions lead to, also when another article that shares its label takes it ([Applications, Decisions and Objections](/concepts/administrative-procedures#acts-of-one-procedure-in-several-articles)). When no loaded rulework takes that item, the narrowed hook cannot be matched and the run fails with that error.
 
 An act in no procedure, such as the issue of a parking card, is recorded as a required fact of its kind (`requires[].kind`), and the hooks on that kind fire when the cell records it. Such an act concerns the record it refers to: the issue of a card concerns the beschikking that granted it, so a hook on AFGIFTE can narrow by that decision's `variant`. `basis` still names the article whose run performs the act, which for such an act is the article that requires the fact, not the article of the decision.
 
@@ -59,27 +59,32 @@ Hooks can fire at two moments during article execution:
 - **`pre_actions`** - after open term resolution, before the article's own logic runs. Used for prerequisites like the Awb reasoning requirement (3:46): the decision must include a motivation. Also used for what the announcement of a decision states (3:45, 3:47).
 - **`post_actions`** - after the article's logic completes. Used for consequences like the objection period (6:7).
 
-## The `produces` annotation
+## The `acts` annotation
 
-For hooks to fire, the target article must declare what kind of legal product it produces:
+For hooks to fire, the target article must declare the acts performed under it, each by its `kind`:
 
 ```yaml
-# Zorgtoeslagwet, article 2
+# leerplichtwet_1969, article 13a
 execution:
-  produces:
-    - type: BESCHIKKING
-      variant: TOEKENNING
+  acts:
+    - kind: AANVRAAG
+      parameters: [bsn_jongere, eerste_verlofdag, laatste_verlofdag]
+    - kind: BESLUIT
+      legal_character: BESCHIKKING
+      variant:
+        output: verlof_verleend
+        cases: {'true': TOEKENNING, 'false': AFWIJZING}
 ```
 
-From schema v0.10.0 a beschikking is written `type: BESLUIT` with `legal_character: BESCHIKKING`; a rulework on an earlier version keeps the form above, and the engine reads it that way.
+`acts` is from schema v0.10.0 and is always a list, also with one act. A rulework on an earlier version writes `produces`, as one object or as a list of items that name their kind in `type`, and a beschikking there is `type: BESCHIKKING`. The engine reads both onto the same model.
 
-The engine builds a hook index at load time. When it encounters an article with a `produces` annotation, it checks the index for matching hooks and fires them.
+The engine builds a hook index at load time. When it encounters an article with acts, it checks the index for matching hooks and fires them.
 
 A hook on a decision can be narrowed. `applies_to.variant` limits it to one variant, such as TOEKENNING; below schema v0.10.0 the field is `decision_type`. `applies_to.basis` (schema v0.8.25) names an article as `<regulation>#<article>` and limits the hook to the decision that article takes. A hook with `basis: algemene_wet_bestuursrecht#7:11` fires on the decision on an objection and leaves the primary decision alone, although both are a BESLUIT. Because the filter sits in `applies_to`, the coupling check at load time sees which decision a hook fires on. It does not check that the article `basis` names exists or takes such a decision.
 
 A hook on a decision can read the decision it fires on. Give the hook a parameter of type `decision` that the host does not pass by name, and the engine fills it with a decision value: the deciding article as `basis`, the values of the parameters that article declares as `fields`, and as `taken_on` the article of the submission the decision is taken on. The engine knows the deciding article but not the submission, so `taken_on` comes from the caller (`Call::taken_on`). When the caller leaves it out, a `nullable` parameter is null and so is everything the hook reads from it; a parameter that is not `nullable` stays unknown. A hook filed under a submission gets no decision value, also when its article declares a hook on a decision as well, so what it reads from the parameter is unknown. A hook on an article the engine reaches below the top of the call, such as through a cross-law reference, gets null: the caller's submission belongs to the decision of the call, not to that article. The cell in `packages/cel` sets `taken_on` when it takes a decision ([Chronolexography](/concepts/chronolexography#recording-and-deciding)).
 
-A hook can also apply to an application instead of a decision: `applies_to.act: AANVRAAG` fires on every application. Below schema v0.10.0 the filter is `applies_to.submission: AANVRAAG`, which fires on every article whose `produces` says it establishes one ([RFC-045](/rfcs/rfc-045)). When that article also decides on the application, `produces` lists the two, and a hook matches the item whose `type` it names. In a stage list written before v0.10.0, a staged run fires the hooks on the application at the stage named after the kind, AANVRAAG, and the hooks on the decision at their own stages ([RFC-045](/rfcs/rfc-045)).
+A hook can also apply to an application instead of a decision: `applies_to.act: AANVRAAG` fires on every application. Below schema v0.10.0 the filter is `applies_to.submission: AANVRAAG`, which fires on every article whose `produces` says it establishes one ([RFC-045](/rfcs/rfc-045)). When that article also decides on the application, `acts` (or `produces` before v0.10.0) lists the two, and a hook matches the act of the kind it names. In a stage list written before v0.10.0, a staged run fires the hooks on the application at the stage named after the kind, AANVRAAG, and the hooks on the decision at their own stages ([RFC-045](/rfcs/rfc-045)).
 
 ## A fact the hook requires
 
