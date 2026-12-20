@@ -131,8 +131,8 @@ articles:
         # artikel brengt twee dingen voort, zoals artikel 49 van het BABW
         # (RFC-045 §1): de aanvraag, waar de Awb op haakt, en het verlenen of
         # weigeren, een beschikking die de procedure van de Awb volgt.
-        produces:
-          - type: AANVRAAG
+        acts:
+          - kind: AANVRAAG
             parameters:
               - kvk_nummer
               - kenteken
@@ -146,7 +146,7 @@ articles:
           # college de vergunning verleent.
           # Het verlenen of weigeren is een besluit dat een beschikking is
           # (Awb 1:3, eerste en tweede lid).
-          - type: BESLUIT
+          - kind: BESLUIT
             legal_character: BESCHIKKING
             variant:
               output: bedrijfsparkeervergunning_verleend
@@ -157,7 +157,7 @@ articles:
               - vergunning_geldig_tot
               - dag_van_verlening
         parameters:
-          # De inhoud van de aanvraag (produces hierboven). Eigen keuze: het
+          # De inhoud van de aanvraag (acts hierboven). Eigen keuze: het
           # bedrijf noemt zich met het nummer dat de Kamer van Koophandel het
           # toekende (artikel 9, onder a, van de Handelsregisterwet 2007), en
           # het kenteken waarop de vergunning staat (artikel 5, tweede lid,

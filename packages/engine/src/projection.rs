@@ -3004,15 +3004,15 @@ articles:
     text: t
     machine_readable:
       execution:
-        produces:
-          - {type: AANVRAAG, parameters: [aanvrager]}
+        acts:
+          - {kind: AANVRAAG, parameters: [aanvrager]}
         parameters: [{name: aanvrager, type: string}]
   - number: '2'
     text: t
     machine_readable:
       execution:
-        produces:
-          - type: INTREKKING
+        acts:
+          - kind: INTREKKING
             parameters: [aanvraag]
             effects: [{revokes: aanvraag}]
         parameters: [{name: aanvraag, type: string}]
@@ -3020,8 +3020,8 @@ articles:
     text: t
     machine_readable:
       execution:
-        produces:
-          - type: INTREKKING
+        acts:
+          - kind: INTREKKING
             parameters: [aanvraag, definitief]
             effects: [{revokes: aanvraag, when: definitief}]
         parameters: [{name: aanvraag, type: string}, {name: definitief, type: boolean}]

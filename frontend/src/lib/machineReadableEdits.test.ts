@@ -35,6 +35,28 @@ describe('applySave', () => {
     expect(mr.definitions).toEqual({});
     expect(mr.execution?.parameters).toEqual([{ name: 'bsn' }]);
   });
+
+  // `section()` always has an execution, hence the `!` below.
+  it('patches the decision under the key the article holds its acts in', () => {
+    const acts = section();
+    acts.execution!.acts = [{ kind: 'AANVRAAG' }, { kind: 'BESLUIT' }];
+    applySave(acts, { section: 'produces', key: 'variant', data: 'TOEKENNING' });
+    expect(acts.execution?.acts).toEqual([{ kind: 'AANVRAAG' }, { kind: 'BESLUIT', variant: 'TOEKENNING' }]);
+    expect(acts.execution?.produces).toBeUndefined();
+
+    const old = section();
+    old.execution!.produces = { legal_character: 'BESCHIKKING' };
+    applySave(old, { section: 'produces', key: 'decision_type', data: 'TOEKENNING', acts: true });
+    expect(old.execution?.produces).toEqual({ legal_character: 'BESCHIKKING', decision_type: 'TOEKENNING' });
+    expect(old.execution?.acts).toBeUndefined();
+  });
+
+  it('writes a first decision under `acts` in a law on schema v0.10.0', () => {
+    const mr = section();
+    applySave(mr, { section: 'produces', key: 'legal_character', data: 'BESCHIKKING', acts: true });
+    expect(mr.execution?.acts).toEqual([{ kind: 'BESLUIT', legal_character: 'BESCHIKKING' }]);
+    expect(mr.execution?.produces).toBeUndefined();
+  });
 });
 
 describe('applyDelete', () => {

@@ -1,6 +1,6 @@
 //! The items of a procedure share a label (schema v0.10.0, RFC-062).
 //!
-//! `procedure: <label>` on a `produces` item puts it in a procedure, keyed as
+//! `procedure: <label>` on an act under `acts` puts it in a procedure, keyed as
 //! `<law $id>#<label>`; a qualified label, `other_law#label`, joins one in
 //! another law. Without a label an item belongs to the procedure of its
 //! article. The transitions between kinds of act order the items: the start
@@ -52,14 +52,14 @@ articles:
     )
 }
 
-/// One article of `wet_vergunning` producing `items`, with one output.
+/// One article of `wet_vergunning` under which the acts `items` are performed, with one output.
 fn article(number: &str, items: &str, output: &str) -> String {
     format!(
         r#"  - number: '{number}'
     text: Een artikel over een vergunning.
     machine_readable:
       execution:
-        produces:
+        acts:
 {items}
         output:
           - {{name: {output}, type: boolean}}
@@ -94,12 +94,12 @@ fn application_and_decision_apart() -> String {
         &[
             article(
                 "4",
-                "          - {type: AANVRAAG, procedure: vergunning, outputs: [aangevraagd]}",
+                "          - {kind: AANVRAAG, procedure: vergunning, outputs: [aangevraagd]}",
                 "aangevraagd",
             ),
             article(
                 "6",
-                "          - {type: BESLUIT, legal_character: BESCHIKKING, procedure: vergunning, variant: TOEKENNING}",
+                "          - {kind: BESLUIT, legal_character: BESCHIKKING, procedure: vergunning, variant: TOEKENNING}",
                 "verleend",
             ),
         ],
@@ -147,7 +147,7 @@ fn two_labels_keep_two_procedures_of_one_law_apart() {
         } else {
             String::new()
         };
-        let items = format!("          - {{type: {ty}, procedure: {label}{outputs}}}");
+        let items = format!("          - {{kind: {ty}, procedure: {label}{outputs}}}");
         article(number, &items, output)
     })
     .collect();
@@ -232,7 +232,7 @@ fn a_qualified_label_joins_a_procedure_of_another_law() {
         "wet_aanvraag",
         &[article(
             "1",
-            "          - {type: AANVRAAG, procedure: 'wet_vergunning#vergunning', outputs: [gevraagd]}",
+            "          - {kind: AANVRAAG, procedure: 'wet_vergunning#vergunning', outputs: [gevraagd]}",
             "gevraagd",
         )],
     );
@@ -264,17 +264,17 @@ fn two_starts_in_one_procedure_are_an_error() {
         &[
             article(
                 "4",
-                "          - {type: AANVRAAG, procedure: vergunning, outputs: [aangevraagd]}",
+                "          - {kind: AANVRAAG, procedure: vergunning, outputs: [aangevraagd]}",
                 "aangevraagd",
             ),
             article(
                 "5",
-                "          - {type: BEZWAAR, procedure: vergunning, outputs: [bezwaard]}",
+                "          - {kind: BEZWAAR, procedure: vergunning, outputs: [bezwaard]}",
                 "bezwaard",
             ),
             article(
                 "6",
-                "          - {type: BESLUIT, procedure: vergunning}",
+                "          - {kind: BESLUIT, procedure: vergunning}",
                 "verleend",
             ),
         ],
@@ -344,7 +344,7 @@ fn a_label_without_a_decision_requests_none() {
         "wet_vergunning",
         &[article(
             "4",
-            "          - {type: AANVRAAG, procedure: vergunning, outputs: [aangevraagd]}",
+            "          - {kind: AANVRAAG, procedure: vergunning, outputs: [aangevraagd]}",
             "aangevraagd",
         )],
     );
@@ -366,12 +366,12 @@ fn an_item_without_a_label_stays_in_its_article() {
         &[
             article(
                 "4",
-                "          - {type: AANVRAAG, procedure: vergunning, outputs: [aangevraagd]}\n          - {type: BESLUIT, variant: AFWIJZING}",
+                "          - {kind: AANVRAAG, procedure: vergunning, outputs: [aangevraagd]}\n          - {kind: BESLUIT, variant: AFWIJZING}",
                 "aangevraagd",
             ),
             article(
                 "6",
-                "          - {type: BESLUIT, legal_character: BESCHIKKING, procedure: vergunning, variant: TOEKENNING}",
+                "          - {kind: BESLUIT, legal_character: BESCHIKKING, procedure: vergunning, variant: TOEKENNING}",
                 "verleend",
             ),
         ],
@@ -441,7 +441,7 @@ fn items_on_their_own_take_no_decision() {
         "wet_vergunning",
         &[article(
             "1",
-            "          - {type: BESLUIT}\n          - {type: TOETS}",
+            "          - {kind: BESLUIT}\n          - {kind: TOETS}",
             "verleend",
         )],
     );
@@ -474,7 +474,7 @@ fn an_item_is_one_by_its_type_variant_and_procedure() {
         "wet_vergunning",
         &[article(
             "6",
-            "          - {type: BESLUIT, procedure: vergunning}\n          - {type: BESLUIT, procedure: ontheffing}",
+            "          - {kind: BESLUIT, procedure: vergunning}\n          - {kind: BESLUIT, procedure: ontheffing}",
             "verleend",
         )],
     );
@@ -484,7 +484,7 @@ fn an_item_is_one_by_its_type_variant_and_procedure() {
         "wet_vergunning",
         &[article(
             "6",
-            "          - {type: BESLUIT, legal_character: BESCHIKKING, procedure: vergunning, variant: TOEKENNING}\n          - {type: BESLUIT, legal_character: BESCHIKKING, procedure: vergunning, variant: TOEKENNING}",
+            "          - {kind: BESLUIT, legal_character: BESCHIKKING, procedure: vergunning, variant: TOEKENNING}\n          - {kind: BESLUIT, legal_character: BESCHIKKING, procedure: vergunning, variant: TOEKENNING}",
             "verleend",
         )],
     );
@@ -501,7 +501,7 @@ fn a_procedure_without_a_label_is_named_after_its_start() {
         "wet_vergunning",
         &[article(
             "6",
-            "          - {type: AANVRAAG, outputs: [aangevraagd]}\n          - {type: BESLUIT}",
+            "          - {kind: AANVRAAG, outputs: [aangevraagd]}\n          - {kind: BESLUIT}",
             "aangevraagd",
         )],
     );
@@ -526,7 +526,7 @@ fn a_procedure_without_a_label_is_named_after_its_start() {
 fn a_lone_item_follows_no_procedure() {
     let alone = law(
         "wet_vergunning",
-        &[article("6", "          - {type: TOETS}", "verleend")],
+        &[article("6", "          - {kind: TOETS}", "verleend")],
     );
     let service = service(&[&general_law(""), &alone]);
     let law = service
@@ -565,9 +565,9 @@ fn a_decision_on_an_advance_leads_on_to_the_decision_that_settles_it() {
         "wet_vergunning",
         &[article(
             "8",
-            "          - {type: AANVRAAG, procedure: subsidie}\n          \
-             - {type: BESLUIT, procedure: subsidie, variant: VOORSCHOT}\n          \
-             - {type: BESLUIT, procedure: subsidie, variant: VASTSTELLING}",
+            "          - {kind: AANVRAAG, procedure: subsidie}\n          \
+             - {kind: BESLUIT, procedure: subsidie, variant: VOORSCHOT}\n          \
+             - {kind: BESLUIT, procedure: subsidie, variant: VASTSTELLING}",
             "verleend",
         )],
     );
@@ -621,17 +621,17 @@ fn an_advance_in_an_article_of_its_own_concludes_that_article() {
         &[
             article(
                 "4",
-                "          - {type: AANVRAAG, procedure: subsidie}",
+                "          - {kind: AANVRAAG, procedure: subsidie}",
                 "aangevraagd",
             ),
             article(
                 "8",
-                "          - {type: BESLUIT, procedure: subsidie, variant: VOORSCHOT}",
+                "          - {kind: BESLUIT, procedure: subsidie, variant: VOORSCHOT}",
                 "voorschot_verleend",
             ),
             article(
                 "9",
-                "          - {type: BESLUIT, procedure: subsidie, variant: VASTSTELLING}",
+                "          - {kind: BESLUIT, procedure: subsidie, variant: VASTSTELLING}",
                 "vastgesteld",
             ),
         ],

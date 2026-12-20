@@ -22,7 +22,7 @@
 //! requires (`source.facts`); policy and law never do. A reduction does not
 //! act on law: it fills no open term (`implements`), hooks onto nothing
 //! (`hooks`), replaces no output (`overrides`), takes no decision
-//! (`execution.produces`) and delegates nothing (`open_terms`). It names no
+//! (`execution.acts`, `execution.produces` before schema v0.10.0) and delegates nothing (`open_terms`). It names no
 //! holder (`competent_authority`): it sits with its cell, or with none.
 //!
 //! The engine has no behavior per schema version: every file runs on one code
@@ -869,7 +869,12 @@ fn acts_on_law(section: &MachineReadable) -> Option<&'static str> {
         ("hooks", section.hooks.is_some()),
         ("overrides", section.overrides.is_some()),
         (
-            "produces",
+            // The key the section wrote its acts under (RFC-062).
+            if section.execution.as_ref().is_some_and(|e| e.acts_form) {
+                "acts"
+            } else {
+                "produces"
+            },
             section
                 .execution
                 .as_ref()
@@ -1092,6 +1097,7 @@ pub fn load_refusals(law: &ArticleBasedLaw) -> Vec<EngineError> {
     let own_facts = |id: &str| (id == law.id).then_some(law);
     let of_parts = sections(law).flat_map(|part| {
         [
+            reject_acts_of_other_version(law, &[part]),
             reject_malformed_columns(law, &[part]),
             reject_malformed_projection(law, &[part]),
             reject_unknown_state(law, &[part]),
@@ -1371,7 +1377,7 @@ fn reject_ambiguous_produces(law: &ArticleBasedLaw, articles: &[Article]) -> Res
                 && let Some(replaced) = replaced_field(*item)
             {
                 return refuse(format!(
-                    "gives {replaced} under produces, which schema v0.10.0 replaces: an item \
+                    "gives {replaced} on an act, which schema v0.10.0 replaces: an act \
                      joins a procedure with `procedure` and names its template with \
                      `template` (RFC-062)"
                 ));
@@ -1592,13 +1598,37 @@ fn reject_moment_on_produces(law: &ArticleBasedLaw, articles: &[Article]) -> Res
                 &article.number,
                 Place::Article,
                 format!(
-                    "law '{}': article {} gives moment under produces, which schema v0.10.0 \
+                    "law '{}': article {} gives moment on an act, which schema v0.10.0 \
                      replaces: the kind of act marks the field with `act_date: true` \
                      under `act_kinds` (RFC-062)",
                     law.id, article.number
                 ),
             ));
         }
+    }
+    Ok(())
+}
+
+/// Schema v0.10.0 lists the acts of an article under `acts`, each with its
+/// `kind`, where earlier versions wrote `produces` with a `type` (RFC-062).
+/// The model reads both keys in every version; the loader refuses the key
+/// that the declared version does not have.
+fn reject_acts_of_other_version(law: &ArticleBasedLaw, parts: &[Part<'_>]) -> Result<()> {
+    let current = law.derives_roles();
+    for &(where_, section) in parts {
+        let Some(execution) = &section.execution else {
+            continue;
+        };
+        if execution.produces.is_none() || execution.acts_form == current {
+            continue;
+        }
+        let why = if current {
+            "gives `produces`, which schema v0.10.0 replaces by `acts`: a list of the acts \
+             performed under the article, each naming its `kind` (RFC-062)"
+        } else {
+            "gives `acts`, which is from schema v0.10.0 on; this version writes `produces`"
+        };
+        return Err(where_.refuse(Place::Article, format!("law '{}' {where_}: {why}", law.id)));
     }
     Ok(())
 }

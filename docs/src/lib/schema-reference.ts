@@ -167,9 +167,9 @@ const CONCEPTS: Record<string, ConceptLink> = {
     href: '/concepts/hooks-and-reactive-execution#overrides-lex-specialis',
     label: 'Overrides (lex specialis)',
   },
-  produces: {
-    href: '/concepts/hooks-and-reactive-execution#the-produces-annotation',
-    label: 'The produces annotation',
+  acts: {
+    href: '/concepts/hooks-and-reactive-execution#the-acts-annotation',
+    label: 'The acts annotation',
   },
   procedure: {
     href: '/concepts/hooks-and-reactive-execution#administrative-procedure-stages',
@@ -606,19 +606,6 @@ export interface SubStructure {
  * Driven off the schema rather than a hand-written list: a new inline-object
  * field appears here on its own once the schema has it.
  */
-/**
- * The two forms of `execution.produces` (schema v0.8.1): the object most
- * laws write, and the list whose items each carry a `type`, under
- * `definitions.producedItem`. Before v0.8.1 `produces` was only the object.
- */
-function producesForms(): { object: SchemaNode; list: SchemaNode | null } {
-  const produces: SchemaNode =
-    defs.machineReadableSection?.properties?.execution?.properties?.produces ?? {};
-  const object = produces.oneOf?.find((n) => n.type === 'object') ?? produces;
-  const list = produces.oneOf?.find((n) => n.type === 'array') ?? null;
-  return { object, list };
-}
-
 function expandInline(
   owner: SchemaNode,
   pathPrefix: string,
@@ -696,30 +683,21 @@ export function otherSubStructures(): Record<string, SubStructure[]> {
       'enables[].',
       ['for', 'interface'],
     ),
-    // `produces` is one object or a list of items (schema v0.8.1): a table
-    // for each form.
-    execution: [
-      ...expandInline(
-        { properties: { produces: { ...producesForms().object, description: exec.properties?.produces?.description } } },
-        'execution.',
-        ['produces'],
-      ),
-      ...(producesForms().list
-        ? expandInline(
-            {
-              properties: {
-                produces: {
-                  type: 'array',
-                  items: defs.producedItem ?? {},
-                  description: producesForms().list?.description,
-                },
-              },
-            },
-            'execution.',
-            ['produces'],
-          ).map((sub) => ({ ...sub, slug: 'produces-list', title: 'produces (list)' }))
-        : []),
-    ],
+    // `acts` is a list of acts, each under `definitions.producedItem`
+    // (schema v0.10.0, RFC-062): one table for an act.
+    execution: expandInline(
+      {
+        properties: {
+          acts: {
+            type: 'array',
+            items: defs.producedItem ?? {},
+            description: exec.properties?.acts?.description,
+          },
+        },
+      },
+      'execution.',
+      ['acts'],
+    ),
     action: expandInline(defs.action ?? {}, 'action.', ['resolve']),
     hooks: expandInline(
       mrs.properties?.hooks?.items ?? {},
@@ -820,7 +798,7 @@ export function layerRules(): LayerRule[] {
 /**
  * The keys a `then` forbids on an article's `machine_readable`, from its
  * `not: { anyOf: [{ required: [...] }] }`. A branch that requires a key of a
- * nested object (`execution` with `produces`) reads as the dotted path.
+ * nested object (`execution` with `acts`) reads as the dotted path.
  */
 function forbiddenKeys(then: SchemaNode | undefined): string[] {
   const mr = then?.properties?.articles?.items?.properties?.machine_readable;
@@ -896,7 +874,7 @@ export function fieldKinds(): { name: string; slug: string; description: string;
         + 'that is the point: every output is callable from another law '
         + 'through `source`, which asks for it by `name` (RFC-007). Callable '
         + 'is not the same as presentable, and what a portal offers a citizen '
-        + 'is derived from `produces`, not from a flag on the output '
+        + 'is derived from `acts`, not from a flag on the output '
         + '(RFC-038).',
     };
     out.push({
@@ -978,16 +956,10 @@ export function enumBlocks(): EnumBlock[] {
       key: 'regulatory_layer',
     },
     {
-      path: 'machine_readable.execution.produces.legal_character',
+      path: 'machine_readable.execution.acts[].legal_character',
       title: 'Legal character',
-      node: producesForms().object.properties?.legal_character,
+      node: defs.producedItem?.properties?.legal_character,
       key: 'legal_character',
-    },
-    {
-      path: 'machine_readable.execution.produces.decision_type',
-      title: 'Decision type',
-      node: producesForms().object.properties?.decision_type,
-      key: 'decision_type',
     },
     {
       path: 'type / type_spec.unit',

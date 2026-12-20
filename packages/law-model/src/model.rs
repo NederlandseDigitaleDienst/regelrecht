@@ -471,8 +471,11 @@ impl From<Produces> for ProducesList {
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ProducedItem {
-    /// A submission kind (`AANVRAAG`) or a legal character (`BESCHIKKING`).
-    #[serde(rename = "type")]
+    /// The kind of act, such as `AANVRAAG` or `BESLUIT`: `kind` under
+    /// `acts` (schema v0.10.0, RFC-062), `type` under `produces` before it,
+    /// where it was a submission kind or a legal character. The model reads
+    /// both keys and writes the one its form takes ([`Execution`]).
+    #[serde(rename = "type", alias = "kind")]
     pub item_type: String,
     /// The article's parameters this item contains, such as the fields of
     /// an application.
@@ -1537,18 +1540,116 @@ pub struct ResolveSpec {
 }
 
 /// Execution specification within machine_readable section
+///
+/// The acts performed under the article are `acts` from schema v0.10.0
+/// (RFC-062): always a list, each act with its `kind`. Before it they are
+/// `produces`, one object or a list of items with a `type`. The model holds
+/// both in [`Self::produces`] and remembers which key the article used
+/// ([`Self::acts_form`]), so it writes the article back as it was written.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(try_from = "ExecutionRepr", into = "ExecutionRepr")]
 pub struct Execution {
-    #[serde(default)]
+    /// What is performed under the article: `acts` or `produces` as
+    /// written.
     pub produces: Option<ProducesList>,
-    #[serde(default)]
     pub parameters: Option<Vec<Parameter>>,
-    #[serde(default)]
     pub input: Option<Vec<Input>>,
-    #[serde(default)]
     pub output: Option<Vec<Output>>,
-    #[serde(default)]
     pub actions: Option<Vec<Action>>,
+    /// Whether the article wrote its acts as `acts` (schema v0.10.0), not
+    /// as `produces`.
+    pub acts_form: bool,
+}
+
+/// [`Execution`] as written: `acts` or `produces`, never both.
+#[derive(Serialize, Deserialize)]
+struct ExecutionRepr {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    acts: Option<ActsList>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    produces: Option<ProducesList>,
+    #[serde(default)]
+    parameters: Option<Vec<Parameter>>,
+    #[serde(default)]
+    input: Option<Vec<Input>>,
+    #[serde(default)]
+    output: Option<Vec<Output>>,
+    #[serde(default)]
+    actions: Option<Vec<Action>>,
+}
+
+/// `acts` as written: a list of acts, each writing its kind as `kind`.
+struct ActsList(Vec<ProducedItem>);
+
+impl Serialize for ActsList {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::{Error, SerializeSeq};
+        let mut seq = serializer.serialize_seq(Some(self.0.len()))?;
+        for item in &self.0 {
+            // A YAML mapping keeps the order of its keys, so the act writes
+            // `kind` where the item writes `type`: first.
+            let value = serde_yaml_ng::to_value(item).map_err(S::Error::custom)?;
+            let serde_yaml_ng::Value::Mapping(fields) = value else {
+                return Err(S::Error::custom("an act serializes as a mapping"));
+            };
+            let renamed: serde_yaml_ng::Mapping = fields
+                .into_iter()
+                .map(|(key, value)| match key {
+                    serde_yaml_ng::Value::String(name) if name == "type" => {
+                        (serde_yaml_ng::Value::String("kind".to_string()), value)
+                    }
+                    key => (key, value),
+                })
+                .collect();
+            seq.serialize_element(&renamed)?;
+        }
+        seq.end()
+    }
+}
+
+impl<'de> Deserialize<'de> for ActsList {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        Vec::<ProducedItem>::deserialize(deserializer).map(ActsList)
+    }
+}
+
+impl TryFrom<ExecutionRepr> for Execution {
+    type Error = String;
+
+    fn try_from(repr: ExecutionRepr) -> Result<Self, Self::Error> {
+        let (produces, acts_form) = match (repr.acts, repr.produces) {
+            (Some(_), Some(_)) => {
+                return Err("an execution has `acts` or `produces`, not both".to_string());
+            }
+            (Some(acts), None) => (Some(ProducesList::Many(acts.0)), true),
+            (None, produces) => (produces, false),
+        };
+        Ok(Self {
+            produces,
+            parameters: repr.parameters,
+            input: repr.input,
+            output: repr.output,
+            actions: repr.actions,
+            acts_form,
+        })
+    }
+}
+
+impl From<Execution> for ExecutionRepr {
+    fn from(execution: Execution) -> Self {
+        let (acts, produces) = match (execution.acts_form, execution.produces) {
+            (true, Some(ProducesList::Many(items))) => (Some(ActsList(items)), None),
+            (_, produces) => (None, produces),
+        };
+        Self {
+            acts,
+            produces,
+            parameters: execution.parameters,
+            input: execution.input,
+            output: execution.output,
+            actions: execution.actions,
+        }
+    }
 }
 
 /// Definition value in definitions section.

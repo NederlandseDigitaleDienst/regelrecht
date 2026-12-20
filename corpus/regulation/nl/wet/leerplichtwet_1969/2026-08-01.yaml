@@ -1055,15 +1055,15 @@ articles:
         # beschikking is (Awb 1:3, tweede lid: niet van algemene strekking),
         # met de uitvoer die daarbij hoort. Dat het besluit op de aanvraag
         # volgt, zegt Awb 1:3, derde lid.
-        produces:
-          - type: AANVRAAG
+        acts:
+          - kind: AANVRAAG
             parameters:
               - bsn_jongere
               - eerste_verlofdag
               - laatste_verlofdag
           # Of het een toekenning of een afwijzing is, volgt uit of het hoofd
           # het verlof verleent.
-          - type: BESLUIT
+          - kind: BESLUIT
             legal_character: BESCHIKKING
             variant:
               output: verlof_verleend
@@ -1073,7 +1073,7 @@ articles:
               - verlof_raakt_eerste_twee_lesweken
               - verlof_verleend
         parameters:
-          # De inhoud van de aanvraag (produces hierboven). Naam en adres van
+          # De inhoud van de aanvraag (acts hierboven). Naam en adres van
           # de aanvrager vraagt Awb 4:2 erbij. Wat het hoofd verder nodig heeft
           # om te beslissen, staat bij de open begrippen hierboven.
           - name: bsn_jongere

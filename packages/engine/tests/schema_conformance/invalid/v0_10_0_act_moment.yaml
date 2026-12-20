@@ -1,7 +1,7 @@
 ---
-# From schema v0.10.0 an item names no moment of its own: the kind of act
+# From schema v0.10.0 an act names no moment of its own: the kind of act
 # marks the field that holds the date of the act (`act_date`, RFC-062). The schema
-# refuses `produces.moment`, and so does the loader.
+# refuses `moment` on an item of `acts`, and so does the loader.
 $schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: test_conformance_moment_on_v0_10_0
 regulatory_layer: WET
@@ -16,17 +16,16 @@ articles:
     text: De ouder kan verlof aanvragen.
     machine_readable:
       execution:
-        produces:
-          legal_character: TOETS
-          submission:
-            kind: AANVRAAG
-          moment:
-            parameter: datum_ontvangst
-            legal_basis:
-              law: Testwet aanvraag
-              bwb_id: BWBR0099995
-              article: '1'
-              paragraph: '1'
+        acts:
+          - kind: AANVRAAG
+            legal_character: TOETS
+            moment:
+              parameter: datum_ontvangst
+              legal_basis:
+                law: Testwet aanvraag
+                bwb_id: BWBR0099995
+                article: '1'
+                paragraph: '1'
         parameters:
           - name: datum_ontvangst
             type: date

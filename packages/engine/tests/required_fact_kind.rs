@@ -239,8 +239,8 @@ fn law_with_a_decision() -> String {
     text: De pas wordt verleend of geweigerd.
     machine_readable:
       execution:
-        produces:
-          - type: BESLUIT
+        acts:
+          - kind: BESLUIT
             legal_character: BESCHIKKING
             variant:
               output: verleend

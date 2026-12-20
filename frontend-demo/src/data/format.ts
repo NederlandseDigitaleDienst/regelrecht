@@ -13,7 +13,7 @@
 import { isUnknown, missingFacts, moneyUnit } from '@regelrecht/frontend-shared';
 import { DEFAULT_LOCALE, currentLocale, localeDef, t } from '../i18n/index.js';
 import generatedGlossary from '../i18n/glossary.generated.js';
-import type { Produces } from '@regelrecht/frontend-shared/produces';
+import type { ProducedItem, Produces } from '@regelrecht/frontend-shared/produces';
 
 export { isUnknown, missingFacts };
 export type { MissingFact, UnknownValue } from '@regelrecht/frontend-shared';
@@ -37,6 +37,8 @@ export interface DeclaredField extends FieldSpec {
 
 /** The `execution` block of an article, only the parts the demo's helpers read. */
 export interface ExecutionLike {
+  /** The acts performed under the article (schema v0.10.0, RFC-062). */
+  acts?: ProducedItem[] | null;
   produces?: Produces;
   parameters?: DeclaredField[] | null;
   input?: DeclaredField[] | null;

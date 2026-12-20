@@ -22,7 +22,7 @@
  */
 import { ref, watch, type Ref } from 'vue';
 import * as yaml from 'js-yaml';
-import { decisionOf, type Produces } from '@regelrecht/frontend-shared/produces';
+import { actsOf, decisionOf, type ProducedItem, type Produces } from '@regelrecht/frontend-shared/produces';
 import { MarkerType, Position } from '@vue-flow/core';
 import { extractRegulationRefs } from './useDependencies';
 import { useLatest } from '../lib/useLatest';
@@ -44,6 +44,7 @@ interface LawSource {
         input?: { name: string; source?: { regulation?: string; output?: string } | null }[];
         parameters?: { name: string }[];
         output?: { name: string }[];
+        acts?: ProducedItem[];
         produces?: Produces;
       };
       implements?: { law: string; open_term: string }[];
@@ -180,7 +181,7 @@ function parseLawFromParsed(data: LawSource | null | undefined): GraphLaw | null
       overrides: (mr.overrides || []).map((o) => ({ law: o.law, article: o.article, output: o.output })),
       hooks: (mr.hooks || []).map((h) => h.applies_to?.legal_character || ''),
       open_terms: (mr.open_terms || []).map((ot) => ot.id),
-      produces_legal_character: decisionOf(ex.produces)?.legal_character,
+      produces_legal_character: decisionOf(actsOf(ex))?.legal_character,
       text: art.text || '',
     });
   }

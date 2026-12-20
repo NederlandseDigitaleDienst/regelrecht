@@ -87,8 +87,8 @@ articles:
     text: Een vergunning wordt aangevraagd bij het college.
     machine_readable:
       execution:
-        produces:
-          - type: AANVRAAG
+        acts:
+          - kind: AANVRAAG
             procedure: vergunning
             parameters:
               - adres
@@ -106,8 +106,8 @@ articles:
     text: Het college beslist op de aanvraag om een vergunning.
     machine_readable:
       execution:
-        produces:
-          - type: BESLUIT
+        acts:
+          - kind: BESLUIT
             legal_character: BESCHIKKING
             procedure: vergunning
             variant:
@@ -147,14 +147,14 @@ articles:
     text: Het college stelt de soort van de ontheffing vast.
     machine_readable:
       execution:
-        produces:
-          type: BESLUIT
-          legal_character: BESCHIKKING
-          variant:
-            output: verleend
-            cases:
-              'true': TOEKENNING
-              'false': AFWIJZING
+        acts:
+          - kind: BESLUIT
+            legal_character: BESCHIKKING
+            variant:
+              output: verleend
+              cases:
+                'true': TOEKENNING
+                'false': AFWIJZING
         output:
           - name: verleend
             type: boolean
@@ -166,11 +166,11 @@ articles:
     text: Het college verleent een voorschot en stelt de subsidie later vast.
     machine_readable:
       execution:
-        produces:
-          - type: BESLUIT
+        acts:
+          - kind: BESLUIT
             procedure: subsidie
             variant: VOORSCHOT
-          - type: BESLUIT
+          - kind: BESLUIT
             procedure: subsidie
             variant: VASTSTELLING
         output:

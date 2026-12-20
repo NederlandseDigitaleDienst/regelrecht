@@ -18,8 +18,8 @@ articles:
     text: Het bestuursorgaan herroept het bestreden besluit.
     machine_readable:
       execution:
-        produces:
-          - type: BESCHIKKING
+        acts:
+          - kind: BESCHIKKING
             outputs:
               - herroepen
             effects:
@@ -39,8 +39,8 @@ articles:
     text: Het bestuursorgaan neemt in de plaats daarvan een nieuw besluit.
     machine_readable:
       execution:
-        produces:
-          - type: BESCHIKKING
+        acts:
+          - kind: BESCHIKKING
             effects:
               - revokes: bestreden_besluit
         parameters:

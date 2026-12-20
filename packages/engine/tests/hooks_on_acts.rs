@@ -622,8 +622,8 @@ articles:
     text: De vergunning wordt verleend.
     machine_readable:
       execution:
-        produces:
-          - {{type: BESLUIT, variant: TOEKENNING}}
+        acts:
+          - {{kind: BESLUIT, variant: TOEKENNING}}
         output:
           - {{name: verleend, type: boolean}}
         actions:
@@ -720,8 +720,8 @@ articles:
     text: De vergunning wordt verleend of geweigerd.
     machine_readable:
       execution:
-        produces:
-          - type: BESLUIT
+        acts:
+          - kind: BESLUIT
             variant:
               output: verleend
               cases: {{'true': TOEKENNING, 'false': AFWIJZING}}
@@ -735,8 +735,8 @@ articles:
     text: De ontheffing wordt verleend.
     machine_readable:
       execution:
-        produces:
-          - {{type: BESLUIT, variant: $soort}}
+        acts:
+          - {{kind: BESLUIT, variant: $soort}}
         output:
           - {{name: soort, type: string}}
         actions:

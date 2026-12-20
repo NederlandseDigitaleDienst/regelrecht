@@ -17,10 +17,9 @@ articles:
     text: De ouder kan verlof aanvragen.
     machine_readable:
       execution:
-        produces:
-          legal_character: TOETS
-          submission:
-            kind: AANVRAAG
+        acts:
+          - kind: AANVRAAG
+            legal_character: TOETS
         parameters:
           - name: datum_ontvangst
             type: date

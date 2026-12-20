@@ -244,3 +244,70 @@ fn the_object_form_says_its_own_roles() {
     assert_eq!(concluding_characteristic(&roles), Some("BESCHIKKING"));
     assert_eq!(roles.submission_kind_of_article(), Some("AANVRAAG"));
 }
+
+/// The same article with `acts` in place of `produces` and `kind` in place
+/// of `type`, as schema v0.10.0 writes it (RFC-062).
+fn with_acts(acts: &str) -> Result<ArticleBasedLaw, serde_yaml_ng::Error> {
+    serde_yaml_ng::from_str(&format!(
+        r#"
+$id: wet_verlof
+regulatory_layer: WET
+publication_date: '2026-10-14'
+articles:
+  - number: '1'
+    text: Het hoofd verleent op aanvraag verlof.
+    machine_readable:
+      execution:
+        acts:
+{acts}
+        parameters:
+          - {{name: dagen, type: number}}
+"#
+    ))
+}
+
+const ACTS: &str = "          - kind: AANVRAAG
+            parameters: [dagen]
+          - kind: BESLUIT
+            legal_character: BESCHIKKING
+            variant: TOEKENNING";
+
+#[test]
+fn acts_read_as_the_items_of_a_list_with_their_kind() {
+    let law = with_acts(ACTS).unwrap();
+    let execution = law.articles[0]
+        .machine_readable
+        .as_ref()
+        .and_then(|m| m.execution.as_ref())
+        .unwrap();
+    assert!(execution.acts_form);
+    let kinds: Vec<_> = law.articles[0]
+        .get_produced()
+        .iter()
+        .map(|p| p.item_type().unwrap_or_default())
+        .collect();
+    assert_eq!(kinds, ["AANVRAAG", "BESLUIT"]);
+}
+
+#[test]
+fn acts_serialize_back_as_acts_with_the_kind_first() {
+    let law = with_acts(ACTS).unwrap();
+    let written = serde_yaml_ng::to_string(&law).unwrap();
+    assert!(written.contains("acts:\n"), "got: {written}");
+    assert!(!written.contains("produces"), "got: {written}");
+    assert!(written.contains("- kind: BESLUIT\n"), "got: {written}");
+    let again: ArticleBasedLaw = serde_yaml_ng::from_str(&written).unwrap();
+    assert_eq!(again, law);
+}
+
+#[test]
+fn acts_are_a_list_and_never_beside_produces() {
+    assert!(
+        with_acts("          kind: BESLUIT").is_err(),
+        "acts has no object form"
+    );
+    let both = with_acts("          - kind: BESLUIT\n        produces:\n          - type: BESLUIT")
+        .unwrap_err()
+        .to_string();
+    assert!(both.contains("not both"), "got: {both}");
+}

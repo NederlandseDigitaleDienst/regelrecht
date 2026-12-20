@@ -215,7 +215,7 @@ pub const NOT_MUTATED: &[(&str, &str)] = &[
         "no mutation yet: orders acts across regelwerken, so one drop has no single seam",
     ),
     (
-        "execution.produces",
+        "execution.acts",
         "no mutation yet: selects hooks and procedures",
     ),
     (
@@ -232,7 +232,7 @@ pub const NOT_MUTATED: &[(&str, &str)] = &[
     ("parameterField.required", "no mutation yet"),
     ("parameterField.columns", "no mutation yet"),
     ("outputField.columns", "no mutation yet"),
-    ("producedItem.type", "no mutation yet"),
+    ("producedItem.kind", "no mutation yet"),
     ("producedItem.procedure", "no mutation yet"),
     ("producedItem.legal_character", "no mutation yet"),
     ("producedItem.parameters", "no mutation yet"),

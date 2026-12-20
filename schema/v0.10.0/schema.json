@@ -54,7 +54,7 @@
         "WATERSCHAPS_VERORDENING",
         "REDUCTIE"
       ],
-      "description": "Type of legal instrument (regelgevingslaag). It fixes which identifier the file must carry, and it ranks candidates when several regulations implement the same open term. Which layer may implement a term is set by that term's `delegation_type`, not by this field alone. `REDUCTIE`: not a regulation but a cell's reduction over its own chronicle (RFC-022 §4, RFC-048). Since v0.8.12 it sits with its cell (`corpus/cells/<cell>/reductions/`), or with none (`corpus/cells/reductions/`), where every cell applies it to its own chronicle, and names no `competent_authority`: the directory is its holder. Its cell gives its outputs as named answers (the catalogue `answers` in `cel.yaml`). It is the only rulework that reads a chronicle. Since v0.8.19 each article with a `machine_readable` takes one of two forms, and one file may hold both: an aggregate, a `projection` with `per` and no `execution`, which plays the records of the chronicle, decisions and recorded facts alike; or a read model, whose every article with an `execution` reads the aggregates of another reduction (`source.projections`, since v0.8.17). Up to v0.8.16 it read decisions directly (`source.decisions`) and up to v0.8.18 the facts its cell recorded (`source.facts`, since v0.8.7; `source.executograms` in v0.8.6, RFC-051). A read model may call law or policy (`source.regulation`), passing what it reads from the aggregates as parameters. It fills no open term (no `implements`; v0.8.5 to v0.8.8 allowed it): the policy of the authority that decides binds a term to an answer (`source.reduction`). Beyond that it does not act on law (no `hooks` or `overrides`), takes no decisions (no `execution.produces`) and delegates nothing (no `open_terms`).",
+      "description": "Type of legal instrument (regelgevingslaag). It fixes which identifier the file must carry, and it ranks candidates when several regulations implement the same open term. Which layer may implement a term is set by that term's `delegation_type`, not by this field alone. `REDUCTIE`: not a regulation but a cell's reduction over its own chronicle (RFC-022 §4, RFC-048). Since v0.8.12 it sits with its cell (`corpus/cells/<cell>/reductions/`), or with none (`corpus/cells/reductions/`), where every cell applies it to its own chronicle, and names no `competent_authority`: the directory is its holder. Its cell gives its outputs as named answers (the catalogue `answers` in `cel.yaml`). It is the only rulework that reads a chronicle. Since v0.8.19 each article with a `machine_readable` takes one of two forms, and one file may hold both: an aggregate, a `projection` with `per` and no `execution`, which plays the records of the chronicle, decisions and recorded facts alike; or a read model, whose every article with an `execution` reads the aggregates of another reduction (`source.projections`, since v0.8.17). Up to v0.8.16 it read decisions directly (`source.decisions`) and up to v0.8.18 the facts its cell recorded (`source.facts`, since v0.8.7; `source.executograms` in v0.8.6, RFC-051). A read model may call law or policy (`source.regulation`), passing what it reads from the aggregates as parameters. It fills no open term (no `implements`; v0.8.5 to v0.8.8 allowed it): the policy of the authority that decides binds a term to an answer (`source.reduction`). Beyond that it does not act on law (no `hooks` or `overrides`), performs no acts (no `execution.acts`) and delegates nothing (no `open_terms`).",
       "examples": [
         "WET",
         "GEMEENTELIJKE_VERORDENING"
@@ -521,7 +521,7 @@
                         "properties": {
                           "execution": {
                             "required": [
-                              "produces"
+                              "acts"
                             ]
                           }
                         }
@@ -612,7 +612,7 @@
                       "properties": {
                         "execution": {
                           "required": [
-                            "produces"
+                            "acts"
                           ]
                         }
                       }
@@ -2571,7 +2571,7 @@
               "effects": {
                 "type": "array",
                 "minItems": 1,
-                "description": "Since v0.8.15, only with `fact`: what an instance of this fact does with the record it refers to, as an item does with `produces[].effects`. A fact is no decision, but the law can give a recorded fact a legal effect on a decision, such as the receipt of a copy of a ruling that annuls the decision (Awb 8:72 lid 1, 8:79). A fact revokes the record it refers to (`refers_to`, RFC-053), so which record the fact is about has one source: the receipt of a copy refers to the decision it concerns, and since v0.8.17 any fact may refer to the earlier record it is about; with effects, that is the record it revokes. `refers_to` names, on every record, the record this record is about. The record does not count, from the start (ex tunc). With `when` a boolean parameter the fact holds must be true for the effect to hold. The effect reads nothing but the fact, so whether a record counts never depends on the state or on the day asked about. The loader checks that `revokes` is `refers_to` and that `when` names a boolean parameter the fact holds that is not nullable.",
+                "description": "Since v0.8.15, only with `fact`: what an instance of this fact does with the record it refers to, as an act does with `acts[].effects`. A fact is no decision, but the law can give a recorded fact a legal effect on a decision, such as the receipt of a copy of a ruling that annuls the decision (Awb 8:72 lid 1, 8:79). A fact revokes the record it refers to (`refers_to`, RFC-053), so which record the fact is about has one source: the receipt of a copy refers to the decision it concerns, and since v0.8.17 any fact may refer to the earlier record it is about; with effects, that is the record it revokes. `refers_to` names, on every record, the record this record is about. The record does not count, from the start (ex tunc). With `when` a boolean parameter the fact holds must be true for the effect to hold. The effect reads nothing but the fact, so whether a record counts never depends on the state or on the day asked about. The loader checks that `revokes` is `refers_to` and that `when` names a boolean parameter the fact holds that is not nullable.",
                 "items": {
                   "type": "object",
                   "description": "Since v0.8.15: the fact revokes the record it refers to, optionally only `when` a boolean it holds is true.",
@@ -3202,96 +3202,30 @@
           "type": "object",
           "description": "The executable logic of this article: what it needs, what it computes and what it yields.",
           "properties": {
-            "produces": {
-              "oneOf": [
-                {
-                  "type": "object",
-                  "properties": {
-                    "type": {
-                      "type": "string",
-                      "description": "Since v0.10.0 (RFC-062): the kind of act the article performs, such as BESLUIT, a free string. A value that a loaded rulework declares under `act_kinds` is a kind the engine acts on; any other value is a label."
-                    },
-                    "legal_character": {
-                      "type": "string",
-                      "description": "Legal character of the output. BESCHIKKING: a besluit not of general scope (Awb art. 1:3 lid 2). RECHTSPOSITIE: a legal position of a person that arises by operation of law, without a besluit and without an aanvraag (voting rights, majority, nationality). UITSPRAAK (since v0.8.10): the judgment of an administrative court on an appeal (Awb 8:70); no besluit, because a court is no bestuursorgaan (Awb 1:1 lid 2 onder c) (RFC-053). Since v0.10.0 a free string that names a characteristic of the record, beside its kind in `type` (RFC-062): a besluit that is a beschikking is `type: BESLUIT` with `legal_character: BESCHIKKING`. A hook or a transition may narrow on it; a value nothing narrows on, such as TOETS, is a label the engine does not read. Below v0.10.0 it named the kind, and the engine reads a BESCHIKKING of such a version as a BESLUIT with that characteristic."
-                    },
-                    "variant": {
-                      "description": "Since v0.10.0 (RFC-062), in place of `decision_type`: the variant of the kind, a free string, such as TOEKENNING. It may follow from an output of the article (RFC-062): `$<output>` names a string output that holds the variant, and `{output, cases}` maps each value of an output, written as text (`'true'`, `'false'`, or the string), to a variant, such as a grant or a refusal under one article. Such a variant is known once the article's actions ran: a hook narrowed by `variant` then fires only on a decision of that variant, and does not fire before, such as on the application. An item whose variant follows from an output is one item, whatever the variant.",
-                      "oneOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "object",
-                          "additionalProperties": false,
-                          "required": [
-                            "output",
-                            "cases"
-                          ],
-                          "properties": {
-                            "output": {
-                              "type": "string",
-                              "description": "The output the variant follows from."
-                            },
-                            "cases": {
-                              "type": "object",
-                              "additionalProperties": {
-                                "type": "string"
-                              },
-                              "description": "The variant for each value of the output, the value written as text."
-                            }
-                          }
-                        }
-                      ]
-                    },
-                    "submission": {
-                      "type": "object",
-                      "required": [
-                        "kind"
-                      ],
-                      "additionalProperties": false,
-                      "properties": {
-                        "kind": {
-                          "type": "string",
-                          "description": "The kind of submission, such as AANVRAAG (Awb 1:3 lid 3), BEZWAAR (Awb 1:5) or BEROEP (Awb 8:1). Since v0.10.0 a free string (RFC-062). A hook fires on the submission through `applies_to.act` when the act is performed; its `legal_character` narrows on what the submission leads to, not on this kind."
-                        }
-                      },
-                      "description": "The article establishes a submission, such as an application (RFC-045). An article that establishes the application and also decides on it may instead write produces as a list (RFC-047).",
-                      "examples": [
-                        {
-                          "kind": "AANVRAAG"
-                        }
-                      ]
-                    }
-                  },
-                  "description": "What executing this article yields in legal terms: the kind of act (`type`), its characteristic (`legal_character`) and its variant. A hook's `act`, `legal_character` and `variant` narrow on them; the transitions of the regelwerken in force order the acts (RFC-062). The object form is always the procedure of its own article.",
-                  "additionalProperties": false
-                },
-                {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/definitions/producedItem"
-                  },
-                  "minItems": 1,
-                  "description": "Several things the article yields, each its own item with a `type`, such as an application (AANVRAAG) and the decision on it (BESLUIT) (RFC-047)."
-                }
-              ],
-              "description": "What executing this article yields in legal terms. One object for an article that yields one thing, the form most laws use. A list when the article yields more than one thing, such as an application and the decision on it, each item with its own type, parameters and outputs (RFC-047).",
+            "acts": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/producedItem"
+              },
+              "minItems": 1,
+              "description": "Since v0.10.0 (RFC-062), in place of `produces`: the acts performed under this article, which they have as their `basis`, such as an application (AANVRAAG) and the decision on it (BESLUIT). Always a list, also with one act, and each act names its `kind`. A hook's `act`, a transition's `from` and `to`, and a required fact's `kind` name the same kinds. Up to v0.9.0 the field was `produces`: one object, or a list of items that named their kind in `type`.",
               "examples": [
-                {
-                  "type": "BESLUIT",
-                  "legal_character": "BESCHIKKING",
-                  "variant": "TOEKENNING"
-                },
                 [
                   {
-                    "type": "AANVRAAG",
+                    "kind": "BESLUIT",
+                    "legal_character": "BESCHIKKING",
+                    "variant": "TOEKENNING"
+                  }
+                ],
+                [
+                  {
+                    "kind": "AANVRAAG",
                     "parameters": [
                       "bsn_jongere"
                     ]
                   },
                   {
-                    "type": "BESLUIT",
+                    "kind": "BESLUIT",
                     "legal_character": "BESCHIKKING",
                     "outputs": [
                       "verlof_verleend"
@@ -3333,7 +3267,7 @@
         },
         "projection": {
           "type": "object",
-          "description": "Since v0.8.14, only in a `REDUCTIE`. Since v0.8.17 a projection plays one aggregate per record of a kind (`per`): that record, the root, and every record that refers to it through `refers_to`, directly or through another record of the aggregate. Each record may change the state of its aggregate through the step this reduction gives for its article (`steps`): the step takes outputs of a law, with parameters from the record and the state, and its actions give properties their values from them. Which records count follows from the effects their laws give (`produces[].effects`, `requires[].effects`): a record counts unless a later record that itself counts revokes it. So a record that is revoked revokes nothing, and a record it alone revoked counts again. Only the records that count change the state, in the order the cell recorded them; a root that does not count applies no step, while the other records of its aggregate that count apply theirs. A revoked record is gone from the whole history (ex tunc); a change from a later day on is a step with a date property. The chronicle itself is never changed, and a record recorded after the calculation date is not played. A step is pure: the next state follows from the state before and the record alone, because each output a step takes depends only on what the step passes, and a step passes no parameter of a question. Purity holds per output a step reads, not per article: that output, and every output of its article it reads in turn, reads no `input` and no open term, while another output of the same article may. Since v0.8.16, when a reduction loads, the loader checks its steps against the laws it holds; a law never depends on a reduction that reads it, so a law that arrives later always loads, and the engine checks the steps again when it plays the projection. One version of this reduction, the one in force on the calculation date, gives every step; the effects of a record come from the version of its law in force on the day it was recorded. The engine records, per property, which record set it last. A projection answers no question of its own and the article has no `execution`: another reduction reads the last state of each aggregate with `source.projections`, and answers from those rows. Up to v0.8.16 a projection played the records of one `key`, answered from its own `execution`, and a step could pass a parameter of the question.",
+          "description": "Since v0.8.14, only in a `REDUCTIE`. Since v0.8.17 a projection plays one aggregate per record of a kind (`per`): that record, the root, and every record that refers to it through `refers_to`, directly or through another record of the aggregate. Each record may change the state of its aggregate through the step this reduction gives for its article (`steps`): the step takes outputs of a law, with parameters from the record and the state, and its actions give properties their values from them. Which records count follows from the effects their laws give (`acts[].effects`, `requires[].effects`): a record counts unless a later record that itself counts revokes it. So a record that is revoked revokes nothing, and a record it alone revoked counts again. Only the records that count change the state, in the order the cell recorded them; a root that does not count applies no step, while the other records of its aggregate that count apply theirs. A revoked record is gone from the whole history (ex tunc); a change from a later day on is a step with a date property. The chronicle itself is never changed, and a record recorded after the calculation date is not played. A step is pure: the next state follows from the state before and the record alone, because each output a step takes depends only on what the step passes, and a step passes no parameter of a question. Purity holds per output a step reads, not per article: that output, and every output of its article it reads in turn, reads no `input` and no open term, while another output of the same article may. Since v0.8.16, when a reduction loads, the loader checks its steps against the laws it holds; a law never depends on a reduction that reads it, so a law that arrives later always loads, and the engine checks the steps again when it plays the projection. One version of this reduction, the one in force on the calculation date, gives every step; the effects of a record come from the version of its law in force on the day it was recorded. The engine records, per property, which record set it last. A projection answers no question of its own and the article has no `execution`: another reduction reads the last state of each aggregate with `source.projections`, and answers from those rows. Up to v0.8.16 a projection played the records of one `key`, answered from its own `execution`, and a step could pass a parameter of the question.",
           "additionalProperties": false,
           "required": [
             "per",
@@ -3555,7 +3489,7 @@
                     "not": {
                       "pattern": " lid [0-9]"
                     },
-                    "description": "The article the record rests on (its `basis`), as `<regulation>#<article>`. When the article produces or requires more than one kind of record, a third segment names the kind: a kind of record or `EXECUTOGRAM`, such as `test_chronicle_effects#1#BESLUIT` for the decision of an article that also establishes an application. Without it the article must give one kind of record; with it, the kind must be one the article gives. A step on an article that requires a fact applies to the instances of that fact. Since v0.8.18 the third segment may instead be the name of a fact the article requires, in lower case, such as `test_chronicle_corrections#4#plaats_gehuurd`: the step applies to the instances of that fact alone, and `$record` reads the fields of that fact. An article that requires more than one fact has a step per fact, each by its name; without a name, or with `EXECUTOGRAM`, it cannot have a step. Since v0.8.16 the loader checks this when the reduction loads, against the newest version it holds of that law, and the engine again when it plays the projection, against the version in force on the calculation date.",
+                    "description": "The article the record rests on (its `basis`), as `<regulation>#<article>`. When the article performs or requires more than one kind of record, a third segment names the kind: a kind of record or `EXECUTOGRAM`, such as `test_chronicle_effects#1#BESLUIT` for the decision of an article that also establishes an application. Without it the article must give one kind of record; with it, the kind must be one the article gives. A step on an article that requires a fact applies to the instances of that fact. Since v0.8.18 the third segment may instead be the name of a fact the article requires, in lower case, such as `test_chronicle_corrections#4#plaats_gehuurd`: the step applies to the instances of that fact alone, and `$record` reads the fields of that fact. An article that requires more than one fact has a step per fact, each by its name; without a name, or with `EXECUTOGRAM`, it cannot have a step. Since v0.8.16 the loader checks this when the reduction loads, against the newest version it holds of that law, and the engine again when it plays the projection, against the version in force on the calculation date.",
                     "examples": [
                       "test_chronicle_effects#3",
                       "test_chronicle_effects#1#BESLUIT",
@@ -3904,7 +3838,7 @@
                     },
                     "act_date": {
                       "type": "boolean",
-                      "description": "Whether this field holds the date of the act, such as `datum_ontvangst` of an application (Awb 4:13) or `bekendmaking_datum` of an announcement. It defaults to the day the cell records an act of this kind; whoever records the act may give an earlier day, never a later one, and the record notes that it was given. It takes the place of `produces.moment`. Mark only a field an article of the law names. Only on a field of type `date`; at most one field of a kind, which a check over the corpus verifies (issue #2271)."
+                      "description": "Whether this field holds the date of the act, such as `datum_ontvangst` of an application (Awb 4:13) or `bekendmaking_datum` of an announcement. It defaults to the day the cell records an act of this kind; whoever records the act may give an earlier day, never a later one, and the record notes that it was given. It takes the place of `produces.moment` of earlier versions. Mark only a field an article of the law names. Only on a field of type `date`; at most one field of a kind, which a check over the corpus verifies (issue #2271)."
                     }
                   },
                   "if": {
@@ -3929,7 +3863,7 @@
               }
             }
           },
-          "description": "Since v0.10.0 (RFC-062): the kinds of act this article's text defines, such as BESLUIT and AANVRAAG in Awb 1:3, or BEKENDMAKING in 3:41. A beschikking is no kind of its own: it is a BESLUIT with `legal_character: BESCHIKKING` (Awb 1:3 lid 2). A hook's `act`, a transition's `from` and `to`, and a required fact's `kind` name a declared kind, which a check over the corpus verifies (issue #2271); in `produces` an undeclared value is a label. The list is flat: a kind has no parent.",
+          "description": "Since v0.10.0 (RFC-062): the kinds of act this article's text defines, such as BESLUIT and AANVRAAG in Awb 1:3, or BEKENDMAKING in 3:41. A beschikking is no kind of its own: it is a BESLUIT with `legal_character: BESCHIKKING` (Awb 1:3 lid 2). A hook's `act`, a transition's `from` and `to`, and a required fact's `kind` name a declared kind, which a check over the corpus verifies (issue #2271); in an act's `kind` under `acts` an undeclared value is a label. The list is flat: a kind has no parent.",
           "examples": [
             [
               {
@@ -4110,13 +4044,13 @@
     "producedItem": {
       "type": "object",
       "required": [
-        "type"
+        "kind"
       ],
       "additionalProperties": false,
       "properties": {
-        "type": {
+        "kind": {
           "type": "string",
-          "description": "Since v0.10.0 a free string (RFC-062): the kind of act of this item, such as AANVRAAG or BESLUIT. A value that a loaded rulework declares under `act_kinds` is a kind the engine acts on; any other value is a label. What the item is to the engine follows from the transitions: it fills the node of its kind and variant, or of its kind, when that is reachable from the start of its procedure, and otherwise stands on its own, such as a withdrawal with `effects`. An item is one by its type, its `variant` and its `procedure` (RFC-062): an article lists at most one item with the same three."
+          "description": "Since v0.10.0 (RFC-062), in place of `type`: the kind of act, such as AANVRAAG or BESLUIT, a free string. A value that a loaded rulework declares under `act_kinds` is a kind the engine acts on; any other value is a label. What the act is to the engine follows from the transitions: it fills the node of its kind and variant, or of its kind, when that is reachable from the start of its procedure, and otherwise stands on its own, such as a withdrawal with `effects`. An act is one by its kind, its `variant` and its `procedure`: an article lists at most one act with the same three."
         },
         "legal_character": {
           "type": "string",
@@ -4211,10 +4145,10 @@
           ]
         }
       },
-      "description": "One thing that executing this article yields, when produces is a list (RFC-047): an application with what it contains, a decision with the outputs that belong to it, or an item on its own such as a withdrawal. Items join a procedure by `procedure`, or belong to the procedure of their article; the transitions say what each item is to it, and the hooks on its kind fire on its act (RFC-062).",
+      "description": "One act performed under this article (RFC-047, RFC-062): an application with what it contains, a decision with the outputs that belong to it, or an act on its own such as a withdrawal. Acts join a procedure by `procedure`, or belong to the procedure of their article; the transitions say what each act is to it, and the hooks on its kind fire when it is performed.",
       "examples": [
         {
-          "type": "AANVRAAG",
+          "kind": "AANVRAAG",
           "parameters": [
             "bsn_jongere",
             "eerste_verlofdag",
@@ -4222,7 +4156,7 @@
           ]
         },
         {
-          "type": "BESLUIT",
+          "kind": "BESLUIT",
           "legal_character": "BESCHIKKING",
           "outputs": [
             "verlof_verleend"

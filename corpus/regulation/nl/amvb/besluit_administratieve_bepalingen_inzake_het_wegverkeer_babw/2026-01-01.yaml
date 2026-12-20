@@ -1050,8 +1050,8 @@ articles:
         # wat zij bevat en het besluit dat zij vraagt. En het verstrekken of
         # weigeren, een besluit dat een beschikking is (Awb 1:3, tweede lid).
         # Dat het besluit op de aanvraag volgt, zegt Awb 1:3, derde lid.
-        produces:
-          - type: AANVRAAG
+        acts:
+          - kind: AANVRAAG
             parameters:
               - bsn_aanvrager
               - kaart_als_bestuurder
@@ -1062,7 +1062,7 @@ articles:
           # afgifte is een handeling van haar eigen (AFGIFTE).
           # Of het een toekenning of een afwijzing is, volgt uit of het
           # college de kaart verstrekt.
-          - type: BESLUIT
+          - kind: BESLUIT
             legal_character: BESCHIKKING
             variant:
               output: gehandicaptenparkeerkaart_verstrekt
@@ -1072,7 +1072,7 @@ articles:
               - kaart_vermeldt_bestuurder
               - kaart_vermeldt_passagier
         parameters:
-          # De eerste drie zijn de inhoud van de aanvraag (produces hierboven).
+          # De eerste drie zijn de inhoud van de aanvraag (acts hierboven).
           # De kaart vermeldt of zij voor een bestuurder of een passagier is,
           # of voor beide (Regeling gehandicaptenparkeerkaart, artikel 1,
           # tweede lid). Eigen keuze: de aanvrager vraagt welke.

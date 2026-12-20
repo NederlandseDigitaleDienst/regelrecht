@@ -16,9 +16,9 @@ articles:
     text: Het bestuursorgaan beslist op het bezwaar.
     machine_readable:
       execution:
-        produces:
-          - type: BEZWAAR
-          - type: BESCHIKKING
+        acts:
+          - kind: BEZWAAR
+          - kind: BESCHIKKING
             outputs:
               - bestreden_besluit_herroepen
         output:

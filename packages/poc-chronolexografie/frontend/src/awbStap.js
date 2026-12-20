@@ -7,6 +7,8 @@
  * zonder de API kan lezen.
  */
 
+import { actsOf, kindOf, producedItems } from '@regelrecht/frontend-shared/produces';
+
 /**
  * De indiening van soort `soort` die de casus kent, of null. Vestigen twee
  * artikelen een indiening van dezelfde soort, dan neemt de app de eerste:
@@ -36,7 +38,7 @@ const BESLISSEN = { aanvraag: 'besluit', bezwaar: 'beslissing_op_bezwaar', beroe
  * met `eerder` per kenmerk de Awb-stap van een eerdere stap. Een scenario
  * noemt geen stap van de Awb: het dient in onder een artikel, beslist op de
  * indiening waar het naar verwijst, of stuurt een afschrift. Welke soort
- * indiening dat is, zegt de wet (`produces` van het artikel). Een beslissing
+ * indiening dat is, zegt de wet (de `acts` van het artikel). Een beslissing
  * op een bezwaar ná een afschrift van de uitspraak (`na`) is het opnieuw
  * beslissen. Null voor een stap die geen Awb-stap van deze pagina is.
  *
@@ -93,8 +95,8 @@ export function voorbeeldVan(casus, soort) {
 /**
  * De indieningen die de regelwerken `wetten` vestigen (elk een regelwerk
  * zoals zijn YAML het geeft), zoals het spel ze uit de wet afleidt: per
- * artikel dat een indiening voortbrengt (`produces` met een soort van het
- * schema) het artikel, de soort en het artikel waarop het om een besluit
+ * artikel waaronder een indiening wordt verricht (`acts`, of `produces` in
+ * een wet vóór schema v0.10.0, met een soort van het schema) het artikel, de soort en het artikel waarop het om een besluit
  * vraagt. Voor het keuzescherm, dat de casus leest voordat het spel haar
  * laadt.
  */
@@ -102,11 +104,10 @@ export function indieningenUitWet(wetten) {
   const soorten = Object.keys(INDIENEN);
   return wetten.flatMap((wet) =>
     (wet?.articles ?? []).flatMap((a) => {
-      const produces = a.machine_readable?.execution?.produces;
-      const items = Array.isArray(produces) ? produces : produces ? [produces] : [];
+      const items = producedItems(actsOf(a.machine_readable?.execution));
       return items
-        .filter((p) => soorten.includes(p.type))
-        .map((p) => ({ artikel: `${wet.$id}#${a.number}`, soort: p.type, besluit: p.requests ?? `${wet.$id}#${a.number}` }));
+        .filter((p) => soorten.includes(kindOf(p)))
+        .map((p) => ({ artikel: `${wet.$id}#${a.number}`, soort: kindOf(p), besluit: p.requests ?? `${wet.$id}#${a.number}` }));
     }),
   );
 }

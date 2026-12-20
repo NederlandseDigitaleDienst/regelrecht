@@ -5822,11 +5822,11 @@ articles:
         # "beslissing op het bezwaar", niet van een beschikking, dus draagt
         # het besluit geen `legal_character`. Het bezwaar begint de procedure;
         # de overgang hieronder leidt naar de beslissing.
-        produces:
-          - type: BEZWAAR
+        acts:
+          - kind: BEZWAAR
             parameters:
               - bestreden_besluit
-          - type: BESLUIT
+          - kind: BESLUIT
             outputs:
               - bezwaar_ontvankelijk
               - heroverweging_geeft_aanleiding
@@ -8799,11 +8799,11 @@ articles:
         # belast, is geen bestuursorgaan (artikel 1:1, tweede lid, onder c).
         # Daarom de soort UITSPRAAK. Het beroep begint de procedure; de
         # overgang hierboven leidt naar de uitspraak.
-        produces:
-          - type: BEROEP
+        acts:
+          - kind: BEROEP
             parameters:
               - bestreden_besluit
-          - type: UITSPRAAK
+          - kind: UITSPRAAK
             outputs:
               - beroep_ontvankelijk
               - beroep_gegrond

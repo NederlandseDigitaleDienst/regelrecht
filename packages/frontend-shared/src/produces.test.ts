@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  actsKeyOf,
+  actsOf,
   decisionOf,
   legalCharacterOf,
   producedDecision,
@@ -130,5 +132,52 @@ describe('variantName', () => {
       decisionOf([{ type: 'BESCHIKKING', variant: { output: 'v', cases: { true: 'TOEKENNING' } } }])
         ?.variant,
     ).toBe('TOEKENNING');
+  });
+});
+
+describe('acts in schema v0.10.0', () => {
+  const acts = [
+    { kind: 'AANVRAAG', parameters: ['bsn_jongere'] },
+    { kind: 'BESLUIT', legal_character: 'BESCHIKKING', variant: 'TOEKENNING' },
+  ];
+
+  it('reads the acts of an execution under either key', () => {
+    expect(actsOf({ acts })).toBe(acts);
+    expect(actsOf({ produces: list })).toBe(list);
+    expect(actsKeyOf({ acts })).toBe('acts');
+    expect(actsKeyOf({ produces: object })).toBe('produces');
+    expect(actsKeyOf({})).toBeNull();
+  });
+
+  it('reads an act by its kind', () => {
+    expect(producedSubmission(acts)).toBe(acts[0]);
+    expect(submissionKindOf(acts[0])).toBe('AANVRAAG');
+    expect(decisionOf(acts)).toEqual({
+      legal_character: 'BESCHIKKING',
+      variant: 'TOEKENNING',
+      decision_type: undefined,
+      template: undefined,
+    });
+  });
+
+  it('sets the legal character beside the kind, and keeps the act when it is cleared', () => {
+    expect(withDecisionField(acts, 'legal_character', 'TOETS', true)).toEqual([
+      acts[0],
+      { ...acts[1], legal_character: 'TOETS' },
+    ]);
+    expect(withDecisionField(acts, 'legal_character', null, true)).toEqual([
+      acts[0],
+      { kind: 'BESLUIT', variant: 'TOEKENNING' },
+    ]);
+  });
+
+  it('adds a decision for a legal character, and leaves other fields until there is one', () => {
+    const application = [acts[0]];
+    expect(withDecisionField(application, 'legal_character', 'BESCHIKKING', true)).toEqual([
+      acts[0],
+      { kind: 'BESLUIT', legal_character: 'BESCHIKKING' },
+    ]);
+    expect(withDecisionField(application, 'variant', 'TOEKENNING', true)).toEqual(application);
+    expect(withDecisionField(undefined, 'variant', 'TOEKENNING', true)).toBeUndefined();
   });
 });

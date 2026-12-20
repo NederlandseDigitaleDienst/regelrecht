@@ -42,16 +42,16 @@ articles:
     text: Een vergunning wordt aangevraagd.
     machine_readable:
       execution:
-        produces:
-          - {type: AANVRAAG, procedure: vergunning, parameters: [adres]}
+        acts:
+          - {kind: AANVRAAG, procedure: vergunning, parameters: [adres]}
         parameters:
           - {name: adres, type: string}
   - number: '3'
     text: Het college verleent de vergunning.
     machine_readable:
       execution:
-        produces:
-          - {type: BESLUIT, legal_character: BESCHIKKING, procedure: vergunning}
+        acts:
+          - {kind: BESLUIT, legal_character: BESCHIKKING, procedure: vergunning}
         output:
           - {name: verleend, type: boolean}
         actions:
@@ -60,8 +60,8 @@ articles:
     text: De aanvrager kan de aanvraag intrekken.
     machine_readable:
       execution:
-        produces:
-          - {type: INTREKKING, procedure: vergunning, parameters: [reden]}
+        acts:
+          - {kind: INTREKKING, procedure: vergunning, parameters: [reden]}
         parameters:
           - {name: reden, type: string}
         output:

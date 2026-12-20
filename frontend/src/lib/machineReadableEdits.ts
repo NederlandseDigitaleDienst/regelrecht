@@ -5,12 +5,20 @@
  * `useOpenLaw` hands each of these a fresh copy of the current section and
  * stores the result, so none of them has to clone or worry about reactivity.
  */
-import { withDecisionField } from '@regelrecht/frontend-shared/produces';
+import { actsKeyOf, actsOf, withDecisionField } from '@regelrecht/frontend-shared/produces';
+import type { ProducedItem } from '@regelrecht/frontend-shared/produces';
 import type { EditSheetSave } from '../components/EditSheet.vue';
 import type { ExecutionAction, ExecutionField, ExecutionSection, MachineReadableSection } from './lawFormat';
 
-/** A save from EditSheet, or a field patch from MachineReadable (`section: 'produces'`). */
-export type MachineReadableSave = EditSheetSave | { section: 'produces'; key: string; data: string | null };
+/**
+ * A save from EditSheet, or a field patch from MachineReadable on the
+ * decision among the article's acts (`section: 'produces'`). `acts` says the
+ * law is on schema v0.10.0 or later, where a new decision goes under `acts`
+ * (RFC-062); an article that already has acts or `produces` keeps its key.
+ */
+export type MachineReadableSave =
+  | EditSheetSave
+  | { section: 'produces'; key: string; data: string | null; acts?: boolean };
 
 /** A delete from MachineReadable: a definition by name, or a row by index. */
 export type MachineReadableDelete =
@@ -69,9 +77,11 @@ export function applySave(mr: MachineReadableSection, payload: MachineReadableSa
       execution.output.push(payload.data);
       break;
     case 'produces': {
-      const produces = withDecisionField(execution.produces, payload.key, payload.data);
-      if (produces === undefined) delete execution.produces;
-      else execution.produces = produces;
+      const key = actsKeyOf(execution) ?? (payload.acts ? 'acts' : 'produces');
+      const next = withDecisionField(actsOf(execution), payload.key, payload.data, key === 'acts');
+      if (next === undefined) delete execution[key];
+      else if (key === 'acts') execution.acts = next as ProducedItem[];
+      else execution.produces = next;
       break;
     }
   }

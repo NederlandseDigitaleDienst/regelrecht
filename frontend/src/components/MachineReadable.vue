@@ -3,7 +3,7 @@ import { isRawDefinition, type ExecutionAction, type ExecutionField, type Machin
 import { formatDefinitionValue } from '../lib/definitionForm';
 import { computed, inject, ref, watch, nextTick } from 'vue';
 import { humanize } from '../utils/outputFormat';
-import { decisionOf } from '@regelrecht/frontend-shared/produces';
+import { actsOf, decisionOf } from '@regelrecht/frontend-shared/produces';
 import type { Decision, ProducedItem } from '@regelrecht/frontend-shared/produces';
 import { useCorpus } from '../corpus';
 import BreakableName from './BreakableName.vue';
@@ -169,7 +169,7 @@ const emit = defineEmits<{
    * handleSave dispatches on - used for inline edits like the produces
    * dropdowns. Distinct from `save` (which is the law PUT).
    */
-  'patch': [payload: { section: 'produces'; key: string; data: string | null }];
+  'patch': [payload: { section: 'produces'; key: string; data: string | null; acts?: boolean }];
   /**
    * Delete a single item from the machine_readable. Payload shape mirrors
    * `open-edit` so the parent's `handleSave`/`handleDelete` can dispatch on
@@ -205,12 +205,12 @@ const definitions = computed(() => {
   });
 });
 
-// The decision the article produces, in the object form's terms: the object
-// itself, as written, or in a list (schema v0.8.1) the item with a decision
-// `type`. The fields below show and edit it; EditorView patches the same
-// item.
+// The decision among the article's acts, in the object form's terms: the
+// object itself, as written, or in a list (`produces` from schema v0.8.1,
+// `acts` from v0.10.0) the item with a decision kind. The fields below show
+// and edit it; EditorView patches the same item.
 const produces = computed<ProducedItem | Decision | null>(() => {
-  const raw = execution.value?.produces;
+  const raw = actsOf(execution.value);
   if (raw == null) return null;
   if (!Array.isArray(raw)) return raw;
   return decisionOf(raw) ?? {};
@@ -220,7 +220,7 @@ const produces = computed<ProducedItem | Decision | null>(() => {
 // without a decision item has none until a legal character adds one, so
 // its decision type is not offered before then.
 const hasDecision = computed(() => {
-  const raw = execution.value?.produces;
+  const raw = actsOf(execution.value);
   return !Array.isArray(raw) || decisionOf(raw) != null;
 });
 
@@ -263,7 +263,7 @@ const DECISION_TYPES = [
 // Mutations live in the parent; emit a save with the produces section.
 // An empty selection clears the key (data: null).
 function updateProduces(key: string, value: string) {
-  emit('patch', { section: 'produces', key, data: value === '' ? null : value });
+  emit('patch', { section: 'produces', key, data: value === '' ? null : value, acts: variantKey.value === 'variant' });
 }
 
 const parameters = computed(() =>

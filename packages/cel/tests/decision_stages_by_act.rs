@@ -92,10 +92,10 @@ articles:
     text: Het hoofd verleent op aanvraag verlof.
     machine_readable:
       execution:
-        produces:
-          - type: AANVRAAG
+        acts:
+          - kind: AANVRAAG
             parameters: [dagen]
-          - type: BESLUIT
+          - kind: BESLUIT
             legal_character: BESCHIKKING
             outputs: [verlof_verleend]
         parameters:

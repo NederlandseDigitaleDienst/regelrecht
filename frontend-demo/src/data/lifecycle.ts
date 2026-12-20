@@ -58,7 +58,7 @@ export interface AwbOutcomes {
  * is het een beschikking. Tegel en aanvraag vragen het hier, zodat niet de ene
  * knop het weet en de andere niet.
  *
- * @param produces `execution.produces`, in either form
+ * @param produces `execution.acts`, or `execution.produces` in either form
  */
 export function canBeApplied(produces: Produces): boolean {
   const decision = decisionOf(produces);

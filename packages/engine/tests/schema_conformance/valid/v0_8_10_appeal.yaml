@@ -22,9 +22,9 @@ articles:
         - from: BEROEP
           to: UITSPRAAK
       execution:
-        produces:
-          - type: BEROEP
-          - type: UITSPRAAK
+        acts:
+          - kind: BEROEP
+          - kind: UITSPRAAK
             outputs:
               - beroep_gegrond
         output:

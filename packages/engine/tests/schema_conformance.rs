@@ -79,7 +79,8 @@ const KNOWN_GAPS: &[&str] = &[
     "produces_list_effects_empty.yaml", // schema v0.8.14 wants at least one effect; the model reads an empty list as a decision that does nothing with another, which is what an absent `effects` means
     "v0_10_0_act_date_not_a_date.yaml", // schema v0.10.0 wants `act_date: true` only on a field of type date; the model reads the field as declared, and a check over the corpus reports it (issue #2271)
     "v0_10_0_kind_without_fact.yaml", // schema v0.10.0 wants `requires[].kind` only with `fact`; the model keeps it on any requirement, and only a fact reads it
-    "v0_10_0_produces_moment.yaml", // schema v0.10.0 has no `produces.moment`; the model keeps it for earlier versions, and the loader refuses it on v0.10.0 (`reject_moment_on_produces`)
+    "v0_10_0_act_moment.yaml", // schema v0.10.0 has no `moment` on an act; the model keeps it for earlier versions, and the loader refuses it on v0.10.0 (`reject_moment_on_produces`)
+    "v0_10_0_produces.yaml", // schema v0.10.0 has `acts` in place of `produces`; the model reads both keys in every version, and the loader refuses the one the declared version does not have (`reject_acts_of_other_version`)
     "produces_list_effects_on_submission.yaml", // schema v0.8.14 allows `effects` only on a decision; the model and the engine read them on any item, as schema v0.10.0 allows (RFC-062)
     "projection_state_type_array.yaml", // schema v0.8.14 allows five types for a state property; the model reads any ParameterType, and the loader refuses the others (`reject_malformed_projection`)
     "projection_state_empty.yaml", // schema v0.8.14 wants at least one state property; the model reads an empty list, and the loader refuses it

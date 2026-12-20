@@ -16,7 +16,7 @@
  * more versions, the one valid on the first day of the case shows.
  */
 import { load } from 'js-yaml';
-import { legalCharacterOf } from '@regelrecht/frontend-shared/produces';
+import { actsOf, legalCharacterOf, producedItems } from '@regelrecht/frontend-shared/produces';
 import { CORPUS, REGELRECHT } from '../corpus.js';
 
 /** What a box is, after its place in the corpus; the order is the column. */
@@ -175,15 +175,15 @@ function opzet(alle, id) {
   });
 
   // Every article in the case's files whose record revokes another
-  // (`produces[].effects`, `requires[].effects`): what decides which records
+  // (`acts[].effects`, `requires[].effects`): what decides which records
   // a reduction that plays the chronicle forward counts.
   const effecten = [];
   for (const [lawId] of wetten) {
     const w = wet(lawId);
     for (const a of w.doc.articles) {
       const mr = a.machine_readable ?? {};
-      // `produces` is a list of items, or one object without effects.
-      const items = Array.isArray(mr.execution?.produces) ? mr.execution.produces : [];
+      // `acts` is a list; `produces` a list of items, or one object without effects.
+      const items = producedItems(actsOf(mr.execution));
       if (items.some((p) => p?.effects?.length)) effecten.push({ w, artikel: String(a.number) });
       for (const req of mr.requires ?? []) if (req.fact && req.effects?.length) effecten.push({ w, artikel: String(a.number), feit: req.fact });
     }
@@ -250,10 +250,10 @@ export function keten(alle, id, { law, article, naam }) {
   /**
    * A source in the chronicle, whose form article `artikel` of `w` gives:
    * the fact `feit` it requires, or else the decisions under it, named after
-   * what it decides (its `produces` items that are no submission).
+   * what it decides (its acts that are no submission).
    */
   function bron(w, artikel, feit) {
-    const besluit = (artikelVan(w.doc, artikel)?.machine_readable?.execution?.produces ?? [])
+    const besluit = producedItems(actsOf(artikelVan(w.doc, artikel)?.machine_readable?.execution))
       .map((p) => legalCharacterOf(p))
       .filter((lc) => lc != null)
       .map((lc) => String(lc).toLowerCase());

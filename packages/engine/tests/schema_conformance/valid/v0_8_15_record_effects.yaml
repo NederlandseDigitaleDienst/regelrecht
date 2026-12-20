@@ -33,8 +33,8 @@ articles:
     text: FICTIEF. Het bestuursorgaan herroept het besluit.
     machine_readable:
       execution:
-        produces:
-          - type: BESCHIKKING
+        acts:
+          - kind: BESCHIKKING
             effects:
               - revokes: herroepen_besluit
         parameters:

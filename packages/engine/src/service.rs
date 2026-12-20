@@ -6648,6 +6648,7 @@ impl LawExecutionService {
                             input: None,
                             output: None,
                             actions: Some(actions.clone()),
+                            acts_form: false,
                         }),
                         ..Default::default()
                     }),

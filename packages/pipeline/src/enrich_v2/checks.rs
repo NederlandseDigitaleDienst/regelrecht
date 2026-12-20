@@ -1321,9 +1321,15 @@ pub fn dangling_bindings(doc: &Value) -> Vec<Finding> {
 /// Whether the engine may fire hooks on this entry: only when
 /// `execution.produces` carries a `legal_character` (a hook on a decision)
 /// or a `submission` (a hook on an application, RFC-045), or, when it is a
-/// list (schema v0.8.1), has an item, whose `type` is one of the two.
+/// list (schema v0.8.1), has an item, whose `type` is one of the two. From
+/// schema v0.10.0 the list is `execution.acts`, each act with its `kind`
+/// (RFC-062).
 fn receives_hook_outputs(mr: &Value) -> bool {
-    match mr.get("execution").and_then(|e| e.get("produces")) {
+    let execution = mr.get("execution");
+    if let Some(Value::Sequence(acts)) = execution.and_then(|e| e.get("acts")) {
+        return acts.iter().any(|a| a.get("kind").is_some());
+    }
+    match execution.and_then(|e| e.get("produces")) {
         // Every item has a `type`, a decision or a submission; either
         // receives hooks.
         Some(Value::Sequence(items)) => items.iter().any(|p| p.get("type").is_some()),
@@ -5928,6 +5934,29 @@ articles:
         produces:
           - type: AANVRAAG
           - type: BESCHIKKING
+            outputs: [volledig]
+        output:
+          - name: volledig
+        actions:
+          - output: volledig
+            value: $aanvraag_bevat_wat_artikel_4_2_eist
+"#;
+        let doc: Value = serde_yaml_ng::from_str(yaml).unwrap();
+        assert_eq!(dangling_bindings(&doc), Vec::<Finding>::new());
+    }
+
+    /// The same for the acts of schema v0.10.0, each naming its `kind`
+    /// (RFC-062).
+    #[test]
+    fn dangling_bindings_accepts_a_hook_output_on_acts() {
+        let yaml = r#"
+articles:
+  - number: '1'
+    machine_readable:
+      execution:
+        acts:
+          - kind: AANVRAAG
+          - kind: BESLUIT
             outputs: [volledig]
         output:
           - name: volledig

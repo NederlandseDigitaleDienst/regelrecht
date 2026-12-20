@@ -18,11 +18,11 @@ articles:
     text: Het hoofd verleent op aanvraag verlof.
     machine_readable:
       execution:
-        produces:
-          - type: AANVRAAG
+        acts:
+          - kind: AANVRAAG
             parameters:
               - dagen
-          - type: BESLUIT
+          - kind: BESLUIT
             legal_character: BESCHIKKING
             variant: TOEKENNING
             outputs:
@@ -41,8 +41,8 @@ articles:
     text: De aanvraag om een vergunning wordt ingediend bij de burgemeester.
     machine_readable:
       execution:
-        produces:
-          - type: AANVRAAG
+        acts:
+          - kind: AANVRAAG
             procedure: andere_wet#vergunning
             parameters:
               - adres

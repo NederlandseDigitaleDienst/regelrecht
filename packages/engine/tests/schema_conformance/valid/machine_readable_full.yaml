@@ -66,10 +66,10 @@ articles:
           value: 182100
           type: amount
       execution:
-        produces:
-          type: BESLUIT
-          legal_character: BESCHIKKING
-          variant: TOEKENNING
+        acts:
+          - kind: BESLUIT
+            legal_character: BESCHIKKING
+            variant: TOEKENNING
         parameters:
           - name: BSN
             type: string

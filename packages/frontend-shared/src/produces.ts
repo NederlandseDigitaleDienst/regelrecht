@@ -1,11 +1,13 @@
 /**
- * What a law article produces (`execution.produces`), in either form the
- * schema allows: one object, the form most laws use, or a list of produced
- * items, such as an application and the decision on it (schema v0.8.1,
- * RFC-045). A list item says what it is with `type`: a submission kind
- * (`AANVRAAG`) or a legal character (`BESCHIKKING`). The object form says it
- * with `submission.kind` and `legal_character`. Readers go through these
- * helpers so neither form is missed.
+ * The acts performed under a law article. From schema v0.10.0 they are
+ * `execution.acts`, always a list, each act naming its `kind` (RFC-062).
+ * Before it they are `execution.produces`, in either form that schema
+ * allows: one object, the form most laws use, or a list of produced items,
+ * such as an application and the decision on it (schema v0.8.1, RFC-045). A
+ * list item says what it is with `type`: a submission kind (`AANVRAAG`) or a
+ * legal character (`BESCHIKKING`). The object form says it with
+ * `submission.kind` and `legal_character`. Readers go through these helpers
+ * so no form is missed: `actsOf` reads either key.
  */
 
 /**
@@ -37,6 +39,9 @@ export interface VariantCases {
 }
 
 export interface ProducedItem {
+  /** The kind of act, under `acts` (schema v0.10.0, RFC-062). */
+  kind?: string;
+  /** The kind, under `produces` up to schema v0.9.0. */
   type?: string;
   legal_character?: string;
   submission?: { kind?: string };
@@ -49,8 +54,29 @@ export interface ProducedItem {
   [field: string]: unknown;
 }
 
-/** `execution.produces` as written: one object, a list, or absent. */
+/** `execution.acts` or `execution.produces` as written: one object, a list, or absent. */
 export type Produces = ProducedItem | ProducedItem[] | null | undefined;
+
+/** The part of an execution that holds its acts, under either key. */
+export interface ActsHolder {
+  acts?: ProducedItem[] | null;
+  produces?: Produces;
+}
+
+/**
+ * The acts of `execution` as written: `acts` from schema v0.10.0, or
+ * `produces` before it (RFC-062).
+ */
+export function actsOf(execution: ActsHolder | null | undefined): Produces {
+  return execution?.acts ?? execution?.produces;
+}
+
+/** The key `execution` holds its acts under, or `null` when it has none. */
+export function actsKeyOf(execution: ActsHolder | null | undefined): 'acts' | 'produces' | null {
+  if (execution?.acts != null) return 'acts';
+  if (execution?.produces != null) return 'produces';
+  return null;
+}
 
 /** The decision in the object form's terms, as `decisionOf` returns it. */
 export interface Decision {
@@ -72,9 +98,15 @@ export function producedItems(produces: Produces): ProducedItem[] {
   return Array.isArray(produces) ? produces : [produces];
 }
 
-/** Whether `item` is a list item (it has a `type`), not the object form. */
-export function isListItem(item: ProducedItem | null | undefined): item is ProducedItem & { type: string } {
-  return item != null && typeof item.type === 'string';
+/** The kind of a list item: `kind` under `acts`, `type` under `produces`. */
+export function kindOf(item: ProducedItem | null | undefined): string | undefined {
+  const kind = item?.kind ?? item?.type;
+  return typeof kind === 'string' ? kind : undefined;
+}
+
+/** Whether `item` is a list item (it has a `kind` or `type`), not the object form. */
+export function isListItem(item: ProducedItem | null | undefined): item is ProducedItem {
+  return kindOf(item) !== undefined;
 }
 
 /**
@@ -85,14 +117,16 @@ export function isListItem(item: ProducedItem | null | undefined): item is Produ
  */
 export function legalCharacterOf(item: ProducedItem | null | undefined): string | null {
   if (item == null) return null;
-  if (isListItem(item)) return SUBMISSION_KINDS.includes(item.type) ? null : (item.legal_character ?? item.type);
+  const kind = kindOf(item);
+  if (kind !== undefined) return SUBMISSION_KINDS.includes(kind) ? null : (item.legal_character ?? kind);
   return item.legal_character ?? null;
 }
 
 /** The kind of submission `item` establishes, or `null`. */
 export function submissionKindOf(item: ProducedItem | null | undefined): string | null {
   if (item == null) return null;
-  if (isListItem(item)) return SUBMISSION_KINDS.includes(item.type) ? item.type : null;
+  const kind = kindOf(item);
+  if (kind !== undefined) return SUBMISSION_KINDS.includes(kind) ? kind : null;
   return item.submission?.kind ?? null;
 }
 
@@ -135,17 +169,24 @@ export function decisionOf(produces: Produces): Decision | null {
  * nothing is left, so no bare `produces: {}` reaches the YAML. Does not
  * mutate `produces`.
  *
- * In a list the field belongs to the decision item, and `legal_character` is
- * that item's `type`. Setting a legal character on a list without a decision
- * adds one, and clearing it removes the item, which is nothing without a
- * type. Any other field of a list without a decision is left alone: there is
- * no decision to hold it yet.
+ * In a `produces` list the field belongs to the decision item, and
+ * `legal_character` is that item's `type`. Setting a legal character on a
+ * list without a decision adds one, and clearing it removes the item, which
+ * is nothing without a type. Any other field of a list without a decision is
+ * left alone: there is no decision to hold it yet.
+ *
+ * Under `acts` (schema v0.10.0, `asActs`) the list is the only form, and a
+ * legal character stands beside the kind (RFC-062): it is the decision's own
+ * `legal_character`, a new decision is a `BESLUIT`, and clearing the field
+ * leaves the act.
  */
 export function withDecisionField(
   produces: Produces,
   key: string,
   data: unknown,
+  asActs = false,
 ): ProducedItem | ProducedItem[] | undefined {
+  if (asActs) return withActField(producedItems(produces), key, data);
   if (!Array.isArray(produces)) {
     const next: ProducedItem = { ...(produces ?? {}) };
     if (data == null) delete next[key];
@@ -164,6 +205,20 @@ export function withDecisionField(
   else target[field] = data;
   const kept = target.type == null ? list.filter((item) => item !== target) : list;
   return kept.length > 0 ? kept : undefined;
+}
+
+/** As `withDecisionField`, for a list under `acts`. */
+function withActField(acts: ProducedItem[], key: string, data: unknown): ProducedItem[] | undefined {
+  const list = acts.map((item) => ({ ...item }));
+  let target = producedDecision(list);
+  if (!target) {
+    if (data == null || key !== 'legal_character') return acts.length > 0 ? acts : undefined;
+    target = { kind: 'BESLUIT' };
+    list.push(target);
+  }
+  if (data == null) delete target[key];
+  else target[key] = data;
+  return list;
 }
 
 /**

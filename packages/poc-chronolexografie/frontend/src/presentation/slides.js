@@ -89,7 +89,7 @@ projection:
     # …`;
 
 const EFFECT = `# Algemene wet bestuursrecht, artikel 7:11
-- type: BESLUIT
+- kind: BESLUIT
   # …
   effects:
     - revokes: bestreden_besluit

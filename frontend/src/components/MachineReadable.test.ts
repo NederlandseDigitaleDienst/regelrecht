@@ -186,14 +186,14 @@ describe('MachineReadable', () => {
 
     it('shows and sets the variant as `variant` in a law on schema v0.10.0', async () => {
       const article = createArticle();
-      article.machine_readable.execution.produces = { legal_character: 'BESCHIKKING', variant: 'AFWIJZING' };
+      article.machine_readable.execution.acts = [{ kind: 'BESLUIT', legal_character: 'BESCHIKKING', variant: 'AFWIJZING' }];
       const law = { $schema: 'https://example.org/schema/v0.10.0/schema.json' };
       const wrapper = mount(MachineReadable, { props: { article, law, editable: true } });
       const select = wrapper.find<HTMLSelectElement>('select[aria-label="Besluit-type"]');
       expect(select.element.value).toBe('AFWIJZING');
       await select.setValue('TOEKENNING');
       expect(wrapper.emitted('patch')?.at(-1)).toEqual([
-        { section: 'produces', key: 'variant', data: 'TOEKENNING' },
+        { section: 'produces', key: 'variant', data: 'TOEKENNING', acts: true },
       ]);
     });
 
@@ -211,7 +211,7 @@ describe('MachineReadable', () => {
       const wrapper = mount(MachineReadable, { props: { article, law, editable: true } });
       await wrapper.find<HTMLSelectElement>('select[aria-label="Besluit-type"]').setValue('TOEKENNING');
       expect(wrapper.emitted('patch')?.at(-1)).toEqual([
-        { section: 'produces', key: 'decision_type', data: 'TOEKENNING' },
+        { section: 'produces', key: 'decision_type', data: 'TOEKENNING', acts: false },
       ]);
     });
 
