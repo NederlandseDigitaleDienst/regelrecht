@@ -200,7 +200,10 @@ articles:
       gehandicaptenparkeerkaart, dan bestelt het die kaart.
 
       2 Is de kaart besteld, dan reikt het college haar uit aan de aanvrager.
-    url: https://wetten.overheid.nl/BWBR0004826/2026-01-01#Artikel49
+    # Fictief beleid heeft geen eigen vindplaats. De url wijst, zoals bij de
+    # andere artikelen van dit beleid, naar het artikel dat het uitwerkt: de
+    # afgifte van artikel 51 van het BABW, die lid 2 regelt.
+    url: https://wetten.overheid.nl/BWBR0004826/2026-01-01#Artikel51
     machine_readable:
       # Het artikel vuurt als hook op elke toekenning onder artikel 49 van
       # het BABW. Verstrekt het besluit een kaart, dan vereist
