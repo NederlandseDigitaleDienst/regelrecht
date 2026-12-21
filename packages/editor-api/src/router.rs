@@ -18,8 +18,8 @@ use axum::routing::get;
 use crate::state::AppState;
 use crate::{
     accounts, corpus_handlers, credentials, enrich_review, favorites, feature_flags, github_oauth,
-    harvest_proxy, health, middleware, task_requests, tasks_api, traject_integrity, traject_laws,
-    traject_repo_access, traject_runs, trajects, unedited_copy, user_notes, user_settings,
+    harvest_proxy, health, law_removal, middleware, task_requests, tasks_api, traject_integrity,
+    traject_laws, traject_repo_access, traject_runs, trajects, user_notes, user_settings,
 };
 
 /// Whether a route group's handlers need the caller's account row.
@@ -402,8 +402,8 @@ fn traject_reader_routes() -> Router<AppState> {
             get(corpus_handlers::get_traject_corpus_law),
         )
         .route(
-            "/api/trajects/{traject_ref}/corpus/laws/{law_id}/unedited-copy",
-            get(unedited_copy::status),
+            "/api/trajects/{traject_ref}/corpus/laws/{law_id}/removable",
+            get(law_removal::status),
         )
         .route(
             "/api/trajects/{traject_ref}/corpus/laws/{law_id}/versions",
@@ -518,6 +518,7 @@ fn traject_writer_routes() -> Router<AppState> {
         .route(
             "/api/trajects/{traject_ref}/corpus/laws/{law_id}",
             axum::routing::put(corpus_handlers::save_law)
+                .delete(law_removal::remove)
                 .layer(axum::extract::DefaultBodyLimit::max(MAX_LAW_BODY)),
         )
         .route(
@@ -552,11 +553,6 @@ fn traject_writer_routes() -> Router<AppState> {
             // repository (the same write path and authorization as save_law).
             "/api/trajects/{traject_ref}/corpus/laws/{law_id}/promote",
             axum::routing::post(corpus_handlers::promote_corpus_law),
-        )
-        .route(
-            // The reverse of a promote, as long as nobody edited the copy.
-            "/api/trajects/{traject_ref}/corpus/laws/{law_id}/unedited-copy",
-            axum::routing::delete(unedited_copy::remove),
         )
         .route(
             // Traject-scoped harvest through the task mechanism: the BWB

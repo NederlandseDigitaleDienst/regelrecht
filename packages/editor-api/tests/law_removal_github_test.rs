@@ -1,4 +1,4 @@
-//! `unedited_copy` on a traject repository read and written over the GitHub
+//! `law_removal` on a traject repository read and written over the GitHub
 //! API with the member's own token. The content rules are in
 //! `promote_law_test.rs`; here: files the branch inherited from its base are
 //! left alone, and the commits go out per file with the versions last.
@@ -21,7 +21,7 @@ use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use regelrecht_editor_api::accounts::AccountRecord;
 use regelrecht_editor_api::github_oauth::{self, GithubOAuth};
-use regelrecht_editor_api::unedited_copy;
+use regelrecht_editor_api::law_removal;
 
 use regelrecht_pipeline::test_utils::TestDb;
 
@@ -199,7 +199,7 @@ async fn status_and_remove(
     headers.insert(COOKIE, HeaderValue::from_str(&cookie).unwrap());
     let law = || Path((traject_ref(traject_id), LAW_ID.to_string()));
 
-    let status = unedited_copy::status(
+    let status = law_removal::status(
         State(state.clone()),
         Extension(account.clone()),
         session_for(&sub).await,
@@ -208,7 +208,7 @@ async fn status_and_remove(
     )
     .await
     .expect("the status is readable");
-    let removed = unedited_copy::remove(
+    let removed = law_removal::remove(
         State(state),
         Extension(account),
         session_for(&sub).await,
@@ -231,7 +231,7 @@ async fn status_and_remove(
                 .to_string()
         })
         .collect();
-    (status.0.unedited, removed, deleted)
+    (status.0.removable, removed, deleted)
 }
 
 #[tokio::test]

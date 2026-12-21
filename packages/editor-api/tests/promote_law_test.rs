@@ -26,8 +26,8 @@ use uuid::Uuid;
 use regelrecht_editor_api::accounts::AccountRecord;
 use regelrecht_editor_api::corpus_handlers::promote_corpus_law;
 use regelrecht_editor_api::error::HandlerError;
+use regelrecht_editor_api::law_removal;
 use regelrecht_editor_api::state::AppState;
-use regelrecht_editor_api::unedited_copy;
 
 use regelrecht_pipeline::test_utils::TestDb;
 
@@ -305,8 +305,8 @@ impl Promoted {
         self.state.trajects.invalidate(self.traject_id).await;
     }
 
-    async fn unedited(&self) -> bool {
-        unedited_copy::status(
+    async fn removable(&self) -> bool {
+        law_removal::status(
             State(self.state.clone()),
             Extension(test_account()),
             session_for(&self.sub).await,
@@ -316,11 +316,11 @@ impl Promoted {
         .await
         .unwrap()
         .0
-        .unedited
+        .removable
     }
 
     async fn remove(&self) -> Result<StatusCode, StatusCode> {
-        unedited_copy::remove(
+        law_removal::remove(
             State(self.state.clone()),
             Extension(test_account()),
             session_for(&self.sub).await,
@@ -346,7 +346,7 @@ impl Promoted {
 #[tokio::test]
 async fn an_unedited_copy_can_be_removed_and_promoted_again() {
     let traject = Promoted::new().await;
-    assert!(traject.unedited().await);
+    assert!(traject.removable().await);
 
     assert_eq!(traject.remove().await, Ok(StatusCode::NO_CONTENT));
     for file in [
@@ -357,7 +357,7 @@ async fn an_unedited_copy_can_be_removed_and_promoted_again() {
         assert!(!traject.law_dir().join(file).exists(), "{file} is left");
     }
     assert!(!traject.picked().await);
-    assert!(!traject.unedited().await, "nothing left to remove");
+    assert!(!traject.removable().await, "nothing left to remove");
     assert_eq!(traject.remove().await, Err(StatusCode::CONFLICT));
 
     let again = promote(
@@ -413,7 +413,7 @@ async fn a_copy_with_work_in_it_is_not_removed() {
         let traject = Promoted::new().await;
         traject.write(&path, &content).await;
 
-        assert!(!traject.unedited().await, "{what} reads as unedited");
+        assert!(!traject.removable().await, "{what} reads as removable");
         assert_eq!(traject.remove().await, Err(StatusCode::CONFLICT), "{what}");
         assert!(traject.law_dir().join("2024-01-01.yaml").exists(), "{what}");
         assert!(traject.picked().await, "{what}");

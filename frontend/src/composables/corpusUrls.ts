@@ -127,11 +127,10 @@ export function lawPromoteUrl(trajectRef: TrajectRef, lawId: string): string {
   return `${lawUrl(trajectRef, lawId)}/promote`;
 }
 
-// Whether the traject's copy of a central law is unedited (GET), and taking
-// such a copy out of the traject's repository again (DELETE).
-export function lawUneditedCopyUrl(trajectRef: TrajectRef, lawId: string): string {
-  requireTraject(trajectRef, 'unedited copy');
-  return `${lawUrl(trajectRef, lawId)}/unedited-copy`;
+// Whether a DELETE of the law takes it out of the traject's repository.
+export function lawRemovableUrl(trajectRef: TrajectRef, lawId: string): string {
+  requireTraject(trajectRef, 'law removal');
+  return `${lawUrl(trajectRef, lawId)}/removable`;
 }
 
 // Traject-scoped harvest via het taken-mechanisme: POST { bwb_id } start een

@@ -369,12 +369,12 @@ const ROUTES: &[Route] = &[
     ),
     route(
         Method::GET,
-        "/api/trajects/{traject_ref}/corpus/laws/{law_id}/unedited-copy",
+        "/api/trajects/{traject_ref}/corpus/laws/{law_id}/removable",
         RoleAndAccount(READER),
     ),
     route(
         Method::DELETE,
-        "/api/trajects/{traject_ref}/corpus/laws/{law_id}/unedited-copy",
+        "/api/trajects/{traject_ref}/corpus/laws/{law_id}",
         RoleAndAccount(WRITER),
     ),
     route(

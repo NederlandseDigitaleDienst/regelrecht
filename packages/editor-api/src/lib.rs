@@ -17,6 +17,7 @@ pub mod feature_flags;
 pub mod github_oauth;
 mod harvest_proxy;
 pub mod health;
+pub mod law_removal;
 mod law_search;
 pub mod middleware;
 mod router;
@@ -31,7 +32,6 @@ pub mod traject_laws;
 pub mod traject_repo_access;
 pub mod traject_runs;
 pub mod trajects;
-pub mod unedited_copy;
 pub mod user_notes;
 mod user_settings;
 

@@ -41,7 +41,7 @@ const { ApiErrorStub, apiFetch, apiFetchJson, backend } = vi.hoisted(() => {
     changed: [] as string[],
     pickedFails: false,
     changedFails: false,
-    unedited: false,
+    removable: false,
     validity: { status: 'in_force' } as { status: string; last_day?: string | null },
     validityFails: false,
     onPromote: () => {},
@@ -53,7 +53,7 @@ const { ApiErrorStub, apiFetch, apiFetchJson, backend } = vi.hoisted(() => {
       }
       backend.onPromote();
     }
-    if (String(url).endsWith('/unedited-copy')) return { unedited: backend.unedited };
+    if (String(url).endsWith('/removable')) return { removable: backend.removable };
     if (String(url).startsWith('/api/harvest/validity')) {
       if (backend.validityFails) throw new ApiErrorStub('BWB lookup failed', { status: 502 });
       return backend.validity;
@@ -70,7 +70,7 @@ const { ApiErrorStub, apiFetch, apiFetchJson, backend } = vi.hoisted(() => {
       if (init?.method === 'PUT' && !backend.picked.includes(id)) backend.picked.push(id);
       if (init?.method === 'DELETE') backend.picked = backend.picked.filter((p) => p !== id);
     }
-    if (String(url).endsWith('/unedited-copy') && init?.method === 'DELETE') {
+    if (/\/corpus\/laws\/[^/]+$/.test(String(url)) && init?.method === 'DELETE') {
       if (backend.listStatus !== 200) {
         throw new ApiErrorStub(`removing failed: ${backend.listStatus}`, { status: backend.listStatus });
       }
@@ -153,7 +153,7 @@ beforeEach(() => {
   backend.changed = [];
   backend.pickedFails = false;
   backend.changedFails = false;
-  backend.unedited = false;
+  backend.removable = false;
   backend.validity = { status: 'in_force' };
   backend.validityFails = false;
   lawYaml = '$id: wet_a\nname: Wet A\narticles: []\n';
@@ -351,14 +351,14 @@ describe('LibraryView - uit het traject halen vanaf het open regelwerk', () => {
 });
 
 describe('LibraryView - een ongewijzigde kopie uit het traject halen', () => {
-  const uneditedCopyWrites = () =>
-    apiFetch.mock.calls.filter(([url]) => String(url).endsWith('/unedited-copy')).map(([url, init]) => [url, init?.method]);
+  const fileDeletes = () =>
+    apiFetch.mock.calls.filter(([url]) => /\/corpus\/laws\/[^/]+$/.test(String(url))).map(([url, init]) => [url, init?.method]);
 
   beforeEach(() => {
     entries.list = [OWN_ENTRY];
     backend.picked = ['wet_a'];
     backend.changed = ['wet_a'];
-    backend.unedited = true;
+    backend.removable = true;
   });
 
   it('removes the copy and then shows the central rulework', async () => {
@@ -368,7 +368,7 @@ describe('LibraryView - een ongewijzigde kopie uit het traject halen', () => {
     await removeButton(wrapper).trigger('click');
     await settle();
 
-    expect(uneditedCopyWrites()).toEqual([[`/api/trajects/${TRAJECT}/corpus/laws/wet_a/unedited-copy`, 'DELETE']]);
+    expect(fileDeletes()).toEqual([[`/api/trajects/${TRAJECT}/corpus/laws/wet_a`, 'DELETE']]);
     expect(listWrites()).toEqual([]);
     expect(reads.body).toBe(before.body + 1);
     expect(removeButton(wrapper).exists()).toBe(false);

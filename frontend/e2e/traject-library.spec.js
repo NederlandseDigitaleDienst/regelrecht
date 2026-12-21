@@ -28,7 +28,7 @@ function lawYaml(law) {
  * by default), `picked` the ids on the traject's list. Returns the ids a
  * promote call was made for, and the list as it stands. With `validity` the
  * central rulework has a BWB id, about which BWB gives that answer. A copy made
- * by a promote reads as unedited.
+ * by a promote reads as removable.
  */
 async function mockTrajectLibrary(page, own, { changed = own.map((law) => law.law_id), picked = [], validity } = {}) {
   await mockAuthedEditor(page);
@@ -71,14 +71,14 @@ async function mockTrajectLibrary(page, own, { changed = own.map((law) => law.la
       picked.push(law.law_id);
       return route.fulfill(json({}));
     }
-    const copy = path.match(/^\/corpus\/laws\/([^/]+)\/unedited-copy$/);
-    if (copy && request.method() === 'DELETE') {
-      Object.assign(catalog.find((l) => l.law_id === copy[1]), CENTRAL);
-      for (const list of [changed, picked]) list.splice(0, list.length, ...list.filter((id) => id !== copy[1]));
+    const removable = path.match(/^\/corpus\/laws\/([^/]+)\/removable$/);
+    if (removable) return route.fulfill(json({ removable: promoted.includes(removable[1]) }));
+    const body = path.match(/^\/corpus\/laws\/([^/]+)$/);
+    if (body && request.method() === 'DELETE') {
+      Object.assign(catalog.find((l) => l.law_id === body[1]), CENTRAL);
+      for (const list of [changed, picked]) list.splice(0, list.length, ...list.filter((id) => id !== body[1]));
       return route.fulfill({ status: 204, body: '' });
     }
-    if (copy) return route.fulfill(json({ unedited: promoted.includes(copy[1]) }));
-    const body = path.match(/^\/corpus\/laws\/([^/]+)$/);
     if (body) {
       const law = catalog.find((l) => l.law_id === body[1]);
       if (!law) return route.fulfill({ status: 404, body: '' });

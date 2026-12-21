@@ -5,7 +5,7 @@
 //! branch (`corpus/changed-laws`), so the list only has to hold what the diff
 //! does not: a regelwerk nobody has edited yet, or one whose edits were undone.
 //! Taking a regelwerk off the list never touches its files; removing an
-//! unedited copy from the traject's repository is [`crate::unedited_copy`].
+//! unedited copy from the traject's repository is [`crate::law_removal`].
 
 use axum::Json;
 use axum::extract::{Path, State};

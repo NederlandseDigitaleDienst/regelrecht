@@ -11,7 +11,7 @@
 // Of een regelwerk al "in dit traject" staat (lijst plus diff) weet de
 // aanroeper: LibraryView houdt die set bij.
 import { ref, type Ref } from 'vue';
-import { lawPromoteUrl, lawUneditedCopyUrl, trajectLawUrl } from './corpusUrls';
+import { lawPromoteUrl, lawUrl, trajectLawUrl } from './corpusUrls';
 import { apiFetch, apiFetchJson, ApiError } from '../lib/apiFetch';
 
 export const PROMOTE_ERROR_TEXT =
@@ -93,20 +93,20 @@ export function useLawPromote(
 
   /**
    * Take the regelwerk off the traject's list. Its files stay as they are,
-   * unless `uneditedCopy`: then the backend deletes the copy too, or answers
-   * 409 when it is not one any more. Returns 'done' | 'error', or null
+   * unless `deleteFiles`: then the backend deletes them too, or answers
+   * 409 when they were edited. Returns 'done' | 'error', or null
    * when the call was a no-op.
    */
   async function removeFromTraject(
     lawId: string,
-    { uneditedCopy = false }: { uneditedCopy?: boolean } = {},
+    { deleteFiles = false }: { deleteFiles?: boolean } = {},
   ): Promise<PromoteOutcome> {
     const trajectRef = activeTrajectRef.value;
     if (!trajectRef || promoteState.value[lawId] === 'busy') return null;
     setState(lawId, 'busy');
     promoteError.value = null;
     try {
-      const url = uneditedCopy ? lawUneditedCopyUrl : trajectLawUrl;
+      const url = deleteFiles ? lawUrl : trajectLawUrl;
       await apiFetch(url(trajectRef, lawId), { method: 'DELETE' });
       setState(lawId, null);
       return 'done';

@@ -35,12 +35,12 @@ use crate::traject_laws::forget_pick;
 use crate::trajects::resolve_traject_ref;
 
 #[derive(Debug, Serialize)]
-pub struct CopyStatus {
-    /// The regelwerk is in the traject's repository as an unedited copy.
-    pub unedited: bool,
+pub struct RemovalStatus {
+    /// The regelwerk is in the traject's repository and [`remove`] takes it.
+    pub removable: bool,
 }
 
-/// GET /api/trajects/{traject_ref}/corpus/laws/{law_id}/unedited-copy: whether
+/// GET /api/trajects/{traject_ref}/corpus/laws/{law_id}/removable: whether
 /// [`remove`] would take the regelwerk out of the traject.
 ///
 /// # Errors
@@ -53,26 +53,26 @@ pub async fn status(
     session: Session,
     Path((traject_ref, law_id)): Path<(String, String)>,
     headers: HeaderMap,
-) -> Result<Json<CopyStatus>, HandlerError> {
+) -> Result<Json<RemovalStatus>, HandlerError> {
     let traject =
         require_traject_corpus_with_scan_token(&state, &session, &account, &headers, &traject_ref)
             .await?;
     let token = resolve_own_read_token(&state, account.id, &headers, &traject).await?;
     let Some(own) = traject.corpus.backends.get(&traject.writable_own_source_id) else {
-        return Ok(Json(CopyStatus { unedited: false }));
+        return Ok(Json(RemovalStatus { removable: false }));
     };
     let backend = own.backend.lock().await;
-    let files = unedited_copy_files(&traject, &**backend, &law_id, token.as_deref())
+    let files = removable_files(&traject, &**backend, &law_id, token.as_deref())
         .await
         .map_err(corpus_read_error("law"))?;
     drop(backend);
-    Ok(Json(CopyStatus {
-        unedited: files.is_some(),
+    Ok(Json(RemovalStatus {
+        removable: files.is_some(),
     }))
 }
 
-/// DELETE /api/trajects/{traject_ref}/corpus/laws/{law_id}/unedited-copy:
-/// delete the copy from the traject's repository and take the regelwerk off the
+/// DELETE /api/trajects/{traject_ref}/corpus/laws/{law_id}: delete the
+/// regelwerk's files from the traject's repository and take it off the
 /// traject's list.
 ///
 /// # Errors
@@ -98,7 +98,7 @@ pub async fn remove(
     let auth = TrajectCredentials::new(&state, account.id, &headers)
         .for_write(&**writer.backend, writer.writable)
         .await?;
-    let files = unedited_copy_files(&traject, &**writer.backend, &law_id, auth.read_token())
+    let files = removable_files(&traject, &**writer.backend, &law_id, auth.read_token())
         .await
         .map_err(corpus_read_error("law"))?
         .ok_or_else(|| {
@@ -141,7 +141,7 @@ pub async fn remove(
 ///
 /// `own` is the locked backend of the traject's own source. The other sources
 /// are locked one at a time while it is held, the one legal order.
-async fn unedited_copy_files(
+async fn removable_files(
     traject: &TrajectCorpus,
     own: &dyn RepoBackend,
     law_id: &str,

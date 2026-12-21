@@ -44,7 +44,7 @@ import { useEnrichState } from './composables/useEnrichState';
 import { useTrajectsStore } from './stores/trajects';
 import { useFeatureFlagsStore } from './stores/featureFlags';
 import { useScenarios } from './composables/useScenarios';
-import { lawUneditedCopyUrl, lawUploadUrl, favoritesUrl, favoriteUrl } from './composables/corpusUrls';
+import { lawRemovableUrl, lawUploadUrl, favoritesUrl, favoriteUrl } from './composables/corpusUrls';
 import {
   CORPUS_LOADING_SUPPORTING_TEXT,
   CORPUS_LOADING_TEXT,
@@ -501,7 +501,7 @@ const canRemoveOpenLawFromTraject = computed(() => {
   const lawId = selectedLawId.value;
   if (!activeTrajectRef.value || !lawId || !changedLawIds.value) return false;
   return changedLawIds.value.has(lawId)
-    ? openLawIsUneditedCopy.value
+    ? openLawIsRemovable.value
     : !!pickedLawIds.value?.has(lawId);
 });
 const openLawBusyInTraject = computed(
@@ -529,13 +529,13 @@ async function removeOpenLawFromTraject() {
   const lawId = selectedLawId.value;
   const trajectRef = activeTrajectRef.value;
   if (!lawId || !trajectRef) return;
-  const uneditedCopy = openLawIsUneditedCopy.value;
-  const outcome = await removeFromTraject(lawId, { uneditedCopy });
+  const deleteFiles = openLawIsRemovable.value;
+  const outcome = await removeFromTraject(lawId, { deleteFiles });
   const stillHere = selectedLawId.value === lawId && activeTrajectRef.value === trajectRef;
   if (outcome === 'error' && !stillHere) clearPromoteError();
   if (outcome !== 'done' || activeTrajectRef.value !== trajectRef) return;
   await loadIndex();
-  if (!uneditedCopy || selectedLawId.value !== lawId || activeTrajectRef.value !== trajectRef) return;
+  if (!deleteFiles || selectedLawId.value !== lawId || activeTrajectRef.value !== trajectRef) return;
   // The copy is gone: show the central rulework, and where it lives.
   refreshLawEntry();
   loadLaw(lawId);
@@ -1286,15 +1286,15 @@ watch([selectedLawId, activeTrajectRef], refreshLawEntry, { immediate: true });
 watch([selectedLawId, activeTrajectRef], () => clearPromoteError());
 // A copy from the central corpus counts as changed too, because its files are
 // new on the branch. As long as nobody edited it, it can go again.
-const openLawIsUneditedCopy = ref(false);
-const claimUneditedCopy = useLatest();
+const openLawIsRemovable = ref(false);
+const claimRemovable = useLatest();
 watch([selectedLawId, activeTrajectRef, changedLawIds], async ([lawId, trajectRef, changed]) => {
-  const isCurrent = claimUneditedCopy();
-  openLawIsUneditedCopy.value = false;
+  const isCurrent = claimRemovable();
+  openLawIsRemovable.value = false;
   if (!lawId || !trajectRef || !changed?.has(lawId)) return;
   try {
-    const { unedited } = await apiFetchJson<{ unedited: boolean }>(lawUneditedCopyUrl(trajectRef, lawId));
-    if (isCurrent()) openLawIsUneditedCopy.value = unedited;
+    const { removable } = await apiFetchJson<{ removable: boolean }>(lawRemovableUrl(trajectRef, lawId));
+    if (isCurrent()) openLawIsRemovable.value = removable;
   } catch {
     // Unknown, so not offered.
   }
