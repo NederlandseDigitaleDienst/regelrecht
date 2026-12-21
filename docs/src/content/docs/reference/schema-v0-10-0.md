@@ -109,7 +109,7 @@ A narrowing on `legal_character` compares strings; kinds have no hierarchy. A va
 
 ## `variant` follows from an output
 
-One article often decides both ways. BABW 49 grants the card or refuses it, and a fixed `decision_type: TOEKENNING` called the refusal a grant. `variant` takes its place and may follow from an output of the article, so a hook can fire on the grant alone. `{output, cases}` maps each value of the output to a variant; `$<output>` names a string output that holds it.
+One article often decides both ways. BABW 49 grants the card or refuses it, and a fixed `decision_type: TOEKENNING` called the refusal a grant. `variant` takes its place and may follow from an output of the article, so a hook or a transition can apply to the grant alone. `{output, cases}` maps each value of the output to a variant; `$<output>` names a string output that holds it.
 
 ```yaml
 # besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw, article 49 (v0.9.0)
@@ -134,13 +134,15 @@ One article often decides both ways. BABW 49 grants the card or refuses it, and 
     - kaart_vermeldt_passagier
 
 # beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal, article 5 (v0.10.0)
-applies_to:
-  act: BESLUIT
-  basis: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49
-  variant: TOEKENNING
+procedure_transitions:
+  - from:
+      act: BESLUIT
+      basis: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49
+      variant: TOEKENNING
+    to: BESTELLING
 ```
 
-A variant that follows from an output is known once the article's actions ran, so a hook narrowed by `variant` fires on the decision and not before. A variant is declared with its kind, as the next section shows: AFWIJZING in Awb 1:3, TOEKENNING in BABW 49 itself.
+A variant that follows from an output is known once the article's actions ran, so a hook narrowed by `variant` fires on the decision and not before. The transition says that the card can be ordered after a grant, and after no refusal. A variant is declared with its kind, as the next section shows: AFWIJZING in Awb 1:3, TOEKENNING in BABW 49 itself.
 
 **Migrate.** Rename `decision_type` to `variant`. Where the decision can go either way, read the variant from the output that says which way it went, as Leerplichtwet 13a does from `verlof_verleend`.
 
@@ -181,7 +183,7 @@ hooks:
       act: AFGIFTE
 ```
 
-Article 51 fires on every AFGIFTE and reads the day of issue from its record. The issue is in no procedure: no article places it after the decision, and 51 only counts from its day. A kind belongs to the rulework that declares it, with the full name `<$id>#<kind>`. The short name is enough while one rulework in force declares the kind; when two do, the short name is an error and the full name says which one is meant.
+Article 51 fires on every AFGIFTE and reads the day of issue from its record. Article 51 places the issue in no procedure and only counts from its day; the municipal policy places it after the order of the card. A kind belongs to the rulework that declares it, with the full name `<$id>#<kind>`. The short name is enough while one rulework in force declares the kind; when two do, the short name is an error and the full name says which one is meant.
 
 The date of an act is the day it is recorded, unless whoever records it gives an earlier day, never a later one, and the record notes that it was given ([section 3 of the RFC](/rfcs/rfc-062#3-the-cell-supplies-only-the-date-of-the-act)). An application received on Friday and recorded on Monday counts from Friday.
 
@@ -189,7 +191,7 @@ The date of an act is the day it is recorded, unless whoever records it gives an
 
 ## A required fact can be an act
 
-`requires[].kind` names the kind of act a required fact is. The cell records the fact as an act of that kind, fills its `act_date` field, and the hooks on that kind fire. The municipal policy requires that the college hands out the card it ordered; as an AFGIFTE, the hand-out fires BABW 51.
+`requires[].kind` names the kind of act a required fact is. The cell records the fact as an act of that kind, fills its `act_date` field, and the hooks on that kind fire. The municipal policy declares that the college can hand out the card it ordered, without `when`, so nothing requires it; as an AFGIFTE, the hand-out fires BABW 51.
 
 ```yaml
 # beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal, article 5 (v0.9.0)
@@ -209,7 +211,7 @@ The date of an act is the day it is recorded, unless whoever records it gives an
     - dag_van_afgifte
 ```
 
-**Migrate.** Add `kind` only where a law counts from the date of that act. A fact without `kind`, such as the order of the card, stays an executogram.
+**Migrate.** Add `kind` where a law counts from the date of that act, or where a transition names it, as the policy does for the order of the card (BESTELLING). A fact without `kind` stays an executogram.
 
 ## Transitions in place of a procedure block
 

@@ -8,8 +8,8 @@
 // (scenarioInvoer.js); die kun je zelf weer openen, tot de volgende stap.
 //
 // A form with `record` is work the law left open for one record (RFC-060,
-// RFC-061): a fact the cell records for a record of its own, such as
-// handing out a card after the decision, or one another cell (`from`) asks
+// RFC-061): a fact the cell records for a record of its own, such as one a
+// hook on its decision requires with `when`, or one another cell (`from`) asks
 // of it, such as the advice on an application. What the fact takes from
 // that record (`given`), the form does not ask. An act of a kind, such as
 // the issue of a card, also asks what the hooks on it leave to the cell's

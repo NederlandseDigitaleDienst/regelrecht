@@ -1199,10 +1199,12 @@ articles:
     url: https://wetten.overheid.nl/BWBR0004826/2026-01-01#Artikel51
     machine_readable:
       # De afgifte van de kaart, een soort handeling (RFC-062). Zij volgt op
-      # de beschikking die de kaart verstrekt (artikel 49), maar geen artikel
-      # plaatst haar in de procedure van die beschikking: dit artikel telt
-      # alleen vanaf haar dag. Daarom geen `procedure_transitions`. Lid 1 telt de geldigheidsduur "vanaf de dag
-      # van afgifte"; dat veld is de datum van de handeling (`act_date`).
+      # de beschikking die de kaart verstrekt (artikel 49), maar dit artikel
+      # plaatst haar niet in de procedure van die beschikking: het telt
+      # alleen vanaf haar dag. Daarom hier geen `procedure_transitions`; wie
+      # uitvoert, kan dat in zijn beleid doen. Lid 1 telt de geldigheidsduur
+      # "vanaf de dag van afgifte"; dat veld is de datum van de handeling
+      # (`act_date`).
       act_kinds:
         - kind: AFGIFTE
           fields:

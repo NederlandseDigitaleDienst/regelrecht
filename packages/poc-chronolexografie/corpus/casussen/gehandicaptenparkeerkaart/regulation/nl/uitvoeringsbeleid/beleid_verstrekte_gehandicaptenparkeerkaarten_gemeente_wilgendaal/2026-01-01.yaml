@@ -18,9 +18,8 @@ valid_from: '2026-01-01'
 # zichzelf en telt zoals een besluit op een aanvraag; een artikel 4 dat het
 # uit de beslissing op bezwaar las, is er niet meer. Het
 # staat los van het beleid gehandicaptenparkeerkaart, omdat dat beleid de
-# reductie aanroept. Artikel 5 zegt wat het college doet met een kaart die
-# het verstrekte: bestellen en daarna uitreiken (requires, when en after;
-# RFC-060 en RFC-061).
+# reductie aanroept. Artikel 5 zegt wanneer het college een kaart die het
+# verstrekte kan bestellen en uitreiken (procedure_transitions, RFC-062).
 url: https://wetten.overheid.nl/BWBR0004826/2026-01-01#Artikel49
 name: Verstrekte gehandicaptenparkeerkaarten in de gemeente Wilgendaal (fictief beleid)
 competent_authority:
@@ -196,44 +195,58 @@ articles:
     text: >-
       FICTIEF, eigen keuze in de modellering: geen bekendgemaakt beleid.
 
-      1 Verstrekt het college in een besluit op een aanvraag een
-      gehandicaptenparkeerkaart, dan bestelt het die kaart.
+      1 Heeft het college in een besluit op een aanvraag een
+      gehandicaptenparkeerkaart verstrekt, dan kan het die kaart bij de
+      drukker bestellen.
 
-      2 Is de kaart besteld, dan reikt het college haar uit aan de aanvrager.
+      2 Is de kaart besteld, dan kan het college haar aan de aanvrager
+      uitreiken.
     # Fictief beleid heeft geen eigen vindplaats. De url wijst, zoals bij de
     # andere artikelen van dit beleid, naar het artikel dat het uitwerkt: de
     # afgifte van artikel 51 van het BABW, die lid 2 regelt.
     url: https://wetten.overheid.nl/BWBR0004826/2026-01-01#Artikel51
     machine_readable:
-      # Het artikel vuurt als hook op elke toekenning onder artikel 49 van
-      # het BABW. Verstrekt het besluit een kaart, dan vereist
-      # het twee feiten die naar dat besluit verwijzen (requires, when,
-      # RFC-060): de bestelling (lid 1) en de uitreiking (lid 2), die pas
-      # openstaat als de bestelling is vastgelegd (after, RFC-061). Het
-      # college legt beide vast; wie het werk doet, een systeem of een mens,
-      # zegt de cel van de gemeente (executors in cel.yaml), niet dit beleid.
-      # De uitreiking is een afgifte in de zin van artikel 51 van het BABW
-      # (kind: AFGIFTE): de cel vult de dag van afgifte met de dag waarop zij
-      # de uitreiking vastlegt, en de hooks op AFGIFTE vuren. Artikel 51
-      # rekent dan de geldigheidsduur, en artikel 2 van de regeling toetst of
-      # de kaart mocht worden afgegeven. Daarvoor houdt de uitreiking ook de
-      # aanvrager, de dagtekening van de aanvraag en de oordelen van artikel
-      # 2, tweede lid, van de regeling, die wie uitreikt vastlegt.
-      # Wordt het besluit herroepen, dan vervalt wat nog openstond.
-      hooks:
-        - hook_point: post_actions
-          applies_to:
+      # Het artikel zegt wanneer bestellen en uitreiken kunnen, niet dat ze
+      # moeten: twee overgangen in de procedure van het besluit op de
+      # aanvraag (RFC-062), geen hook en geen `when`. Een overgang is een
+      # mogelijkheid, geen plicht. Welke kaarten nog besteld of uitgereikt
+      # kunnen worden, leidt de reductie van de gemeente af uit haar kroniek
+      # (reductie_openstaande_gehandicaptenparkeerkaarten).
+      #
+      # De bestelling bij de drukker is een soort handeling die dit beleid
+      # zelf invoert (lid 1); de uitreiking is de afgifte van artikel 51 van
+      # het BABW (lid 2). Het artikel noemt van de bestelling alleen dat ze
+      # gebeurt: haar enige veld is de dag ervan.
+      act_kinds:
+        - kind: BESTELLING
+          fields:
+            - name: dag_van_bestelling
+              type: date
+              act_date: true
+      procedure_transitions:
+        # Lid 1: na een besluit onder artikel 49 dat een kaart verstrekt.
+        - from:
             act: BESLUIT
             basis: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49
             variant: TOEKENNING
+          to: BESTELLING
+        # Lid 2: na de bestelling.
+        - from: BESTELLING
+          to: AFGIFTE
+      # Een handeling legt de cel alleen vast als feit dat een artikel
+      # noemt (`requires[].kind`). Zonder `when` vereist zo'n feit niets: het
+      # zegt alleen dat het college het kan vastleggen.
       requires:
         - fact: kaart_besteld
-          description: Dat het college de kaart bestelde die het besluit verstrekt (lid 1).
-          parameters: [bsn_aanvrager]
+          description: Dat het college de kaart bij de drukker bestelde (lid 1).
+          kind: BESTELLING
+          parameters: [dag_van_bestelling]
           competent_authority:
             - name: college van burgemeester en wethouders
               type: CATEGORY
-          when: $kaart_bestellen
+        # De uitreiking houdt wat artikel 2 van de regeling, dat op elke
+        # afgifte haakt, nodig heeft: de aanvrager, de dagtekening van de
+        # aanvraag en de oordelen van artikel 2, tweede lid.
         - fact: kaart_uitgereikt
           description: Dat het college de bestelde kaart aan de aanvrager uitreikte (lid 2).
           kind: AFGIFTE
@@ -247,10 +260,14 @@ articles:
           competent_authority:
             - name: college van burgemeester en wethouders
               type: CATEGORY
-          when: $kaart_bestellen
-          after: kaart_besteld
       execution:
         parameters:
+          # De cel vult de dag van bestelling en de dag van afgifte met de
+          # dag waarop zij de handeling vastlegt (`act_date`).
+          - name: dag_van_bestelling
+            type: date
+            nullable: true
+            description: De dag waarop het college de kaart bij de drukker bestelt.
           - name: bsn_aanvrager
             type: string
             description: Burgerservicenummer van de aanvrager.
@@ -258,8 +275,6 @@ articles:
             type: date
             nullable: true
             description: De dagtekening van de aanvraag.
-          # Het besluit vraagt haar niet; de cel vult de dag van afgifte
-          # wanneer zij de uitreiking vastlegt.
           - name: dag_van_afgifte
             type: date
             nullable: true
@@ -282,13 +297,3 @@ articles:
             description: >-
               Of de keurende instantie van oordeel is dat de aanvrager nog
               steeds voldoet (artikel 2, tweede lid, onder b, van de regeling).
-          - name: gehandicaptenparkeerkaart_verstrekt
-            type: boolean
-            description: Of het besluit een gehandicaptenparkeerkaart verstrekt.
-        output:
-          - name: kaart_bestellen
-            type: boolean
-            description: Of het college een kaart bestelt en daarna uitreikt.
-        actions:
-          - output: kaart_bestellen
-            value: $gehandicaptenparkeerkaart_verstrekt

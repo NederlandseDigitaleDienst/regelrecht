@@ -60,19 +60,81 @@ fn voorbeeld_bsn(casus: &Value) -> &str {
         .unwrap()
 }
 
-/// The college hands out the card the decision `besluit` granted, on
-/// `datum`, with the judgments of art. 2 lid 2 of the Regeling all false.
-/// An act of the kind AFGIFTE (BABW art. 51, RFC-062).
+/// The college orders the card the decision `besluit` granted on `datum`,
+/// and hands it out the same day, with the judgments of art. 2 lid 2 of the
+/// Regeling all false. Article 5 of the policy on issued cards says both can
+/// follow the grant (`procedure_transitions`); neither is required. The
+/// ordering is an act BESTELLING that refers to the decision, the handing
+/// out an act AFGIFTE (BABW art. 51, RFC-062) that refers to the ordering.
+/// The applicant and the date of the application come from the row of the
+/// reduction of open procedures, as a work view would show them.
 fn uitreiken(spel: &mut Spel, besluit: &str, datum: &str) -> Value {
-    let oordelen = map(&json!({
+    bestellen(spel, besluit, datum);
+    let rij = open_procedure(spel, TO_ISSUE, besluit, datum).unwrap();
+    afgeven(spel, &rij, datum)
+}
+
+/// The college records that it ordered the card the decision `besluit`
+/// granted.
+fn bestellen(spel: &mut Spel, besluit: &str, datum: &str) -> Value {
+    let geen = Map::new();
+    let recording = Recording::of(ORDERED, &geen)
+        .by(Some("gemeente_wilgendaal"))
+        .referring_to(Some(besluit));
+    spel.record(recording, dag(datum)).unwrap()
+}
+
+/// The college records that it handed out the ordered card of the open
+/// procedure `rij` (a row of [`TO_ISSUE`]).
+fn afgeven(spel: &mut Spel, rij: &Value, datum: &str) -> Value {
+    let mut velden = map(&json!({
+        "bsn_aanvrager": rij["bsn_aanvrager"],
+        "dagtekening": rij["dagtekening"],
         "geneeskundig_onderzoek_achterwege_gelaten": false,
         "bekend_dat_aanvrager_nog_steeds_voldoet": false,
         "keurende_instantie_oordeelt_dat_aanvrager_nog_steeds_voldoet": false,
     }));
-    let recording = Recording::of(HANDED_OUT, &oordelen)
+    velden.retain(|_, v| !v.is_null());
+    let recording = Recording::of(HANDED_OUT, &velden)
         .by(Some("gemeente_wilgendaal"))
-        .referring_to(Some(besluit));
+        .referring_to(rij["bestelling"].as_str());
     spel.record(recording, dag(datum)).unwrap()
+}
+
+/// The answer `answer` of the municipality's cell to `parameters` on
+/// `datum`, asked of the game as it stands (`Cell::give_answer`); null when
+/// the cell is silent.
+fn cel_antwoord(spel: &mut Spel, answer: &str, parameters: Value, datum: &str) -> Value {
+    let bewaard = spel.bewaren().unwrap();
+    let casussen = van_schijf(&repo()).unwrap();
+    let corpus = casussen
+        .iter()
+        .find(|c| c.casus.id == "gehandicaptenparkeerkaart")
+        .unwrap();
+    let kronieken = serde_json::from_value(bewaard["kronieken"].clone()).unwrap();
+    let cellen = corpus.herstellen(kronieken).unwrap();
+    let parameters = serde_json::from_value(parameters).unwrap();
+    cellen
+        .eigen
+        .give_answer(corpus.service().unwrap(), answer, &parameters, dag(datum))
+        .unwrap()
+        .map_or(Value::Null, |gegeven| gegeven.value.into())
+}
+
+/// The open procedures of `answer` on `datum`, from the reduction
+/// `reductie_openstaande_gehandicaptenparkeerkaarten`: one row per decision.
+fn open_procedures(spel: &mut Spel, answer: &str, datum: &str) -> Vec<Value> {
+    cel_antwoord(spel, answer, json!({}), datum)
+        .as_array()
+        .expect("the answer is a list")
+        .clone()
+}
+
+/// The row of the decision `besluit` among the open procedures of `answer`.
+fn open_procedure(spel: &mut Spel, answer: &str, besluit: &str, datum: &str) -> Option<Value> {
+    open_procedures(spel, answer, datum)
+        .into_iter()
+        .find(|rij| rij["id"] == json!(besluit))
 }
 
 #[test]
@@ -235,10 +297,10 @@ fn a_saved_game_plays_on_where_it_was() {
     kapot["kronieken"][0][0]["recording_actor"] = json!("iemand_anders");
     let e = terug.herstellen(kapot).unwrap_err();
     assert!(e.to_string().contains("was recorded by"), "{e}");
-    // The application, the decision, its announcement, and that the card
-    // the decision granted was ordered (the policy on issued cards, art. 5).
-    // The advice is in the GGD's chronicle only.
-    assert_eq!(soorten(&terug.kroniek().unwrap()).len(), 4);
+    // The application, the decision and its announcement. Ordering the card
+    // is possible now, not done by itself (the policy on issued cards, art.
+    // 5). The advice is in the GGD's chronicle only.
+    assert_eq!(soorten(&terug.kroniek().unwrap()).len(), 3);
     let mut te_weinig = bewaard;
     te_weinig["kronieken"] = json!([[]]);
     assert!(terug.herstellen(te_weinig).is_err());
@@ -550,11 +612,11 @@ fn the_ggd_records_an_examination_and_the_card_follows() {
 fn parkeerkaart_a_card_granted_on_objection_is_ordered_and_issued() {
     // The refusal is revoked on objection and a grant takes its place (Awb
     // 7:11, second paragraph). The cell records that grant as a decision of
-    // its own under BABW article 49, so the hook of article 5 of the policy
-    // on issued cards fires on it as on any grant: the system orders the
-    // card, and handing it out is work. Announced with the decision on the
-    // objection (Awb 7:12) and handed out, the card is valid, and a second
-    // application is refused.
+    // its own under BABW article 49, so article 5 of the policy on issued
+    // cards lets the card be ordered and handed out after it, as after any
+    // grant; the reduction of open procedures lists it. Announced with the
+    // decision on the objection (Awb 7:12), ordered and handed out, the card
+    // is valid, and a second application is refused.
     const BSN: &str = "999990068";
     let mut spel = spel_met("gehandicaptenparkeerkaart");
     let casus = spel.casus().unwrap();
@@ -614,32 +676,14 @@ fn parkeerkaart_a_card_granted_on_objection_is_ordered_and_issued() {
             g["refers_to"] == json!(verstrekking) && g["kind"] == json!("BEKENDMAKING")
         })
     );
-    let ordered = records_fact(&mut spel, ORDERED).unwrap();
-    assert_eq!(ordered["refers_to"], json!(verstrekking));
-    let work = open_work(
-        &spel.vormen(dag("2026-11-20")).unwrap(),
-        "gemeente_wilgendaal",
-    );
-    let issue = work
+    // The grant is open to be ordered; the refusal it replaced never was,
+    // and nothing ordered the card by itself.
+    assert!(records_fact(&mut spel, ORDERED).is_none());
+    let te_bestellen: Vec<Value> = open_procedures(&mut spel, TO_ORDER, "2026-11-20")
         .iter()
-        .find(|w| w["feit"] == json!(HANDED_OUT))
-        .unwrap_or_else(|| panic!("{work:?}"));
-    // The form asks what the hooks on the issue ask of the college: article
-    // 2 of the Regeling leaves whether a card was issued before to the
-    // college's policy, which leaves it to the college's own finding where
-    // the chronicle does not say.
-    let asked: Vec<&Value> = issue["bevindingen"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|b| &b["naam"])
+        .map(|rij| rij["id"].clone())
         .collect();
-    assert_eq!(
-        asked,
-        [&json!(
-            "aanvrager_eerder_gehandicaptenparkeerkaart_verstrekt_volgens_college"
-        )]
-    );
+    assert_eq!(te_bestellen, [json!(verstrekking)]);
     uitreiken(&mut spel, verstrekking, "2026-11-25");
 
     let tweede = spel.aanvragen(&aanvraag, dag("2027-03-01")).unwrap();
@@ -677,15 +721,12 @@ fn parkeerkaart_the_ggd_examines_after_the_application_and_the_card_follows() {
         .unwrap();
     assert_eq!(besluit["besluit"]["outputs"][&uitkomst], json!(true));
     // The decision and its announcement are in the municipality's
-    // chronicle, after the application; its system ordered the card the
-    // decision grants (the policy on issued cards, art. 5). The advice
-    // stays in the GGD's chronicle: the decision asked the GGD's cell for
-    // it.
+    // chronicle, after the application. Nothing orders the card by itself:
+    // the policy on issued cards (art. 5) says only that it can be ordered.
+    // The advice stays in the GGD's chronicle: the decision asked the GGD's
+    // cell for it.
     let kroniek = spel.kroniek().unwrap();
-    assert_eq!(
-        soorten(&kroniek),
-        ["AANVRAAG", "BESLUIT", "BEKENDMAKING", "EXECUTOGRAM"]
-    );
+    assert_eq!(soorten(&kroniek), ["AANVRAAG", "BESLUIT", "BEKENDMAKING"]);
 }
 
 /// The answer of the cell's sphere to `begrip` in the reasons of `besluit`.
@@ -1643,10 +1684,16 @@ fn a_prefill_from_a_source_that_is_no_output_of_its_article_leaves_its_field_emp
 /// application comes in (`requires[].when`, by reference to article 5).
 const ADVICE: &str =
     "beleid_gehandicaptenparkeerkaart_gemeente_wilgendaal#5#geneeskundig_advies_uitgebracht";
+/// Ordering and handing out a card, which article 5 of the policy on
+/// issued cards makes possible after a grant (`procedure_transitions`).
 const ORDERED: &str =
     "beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#5#kaart_besteld";
 const HANDED_OUT: &str =
     "beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#5#kaart_uitgereikt";
+/// The open procedures the municipality's reduction derives: a grant not
+/// yet ordered, and an ordered card not yet handed out.
+const TO_ORDER: &str = "te_bestellen_gehandicaptenparkeerkaarten";
+const TO_ISSUE: &str = "uit_te_reiken_gehandicaptenparkeerkaarten";
 
 /// The open work the forms offer `cell` (`vormen`).
 fn open_work(forms: &Value, cell: &str) -> Vec<Value> {
@@ -1766,7 +1813,11 @@ fn an_application_without_the_value_a_requirement_needs_requires_nothing() {
 }
 
 #[test]
-fn a_fact_the_system_records_lands_with_its_record_and_the_one_after_it_is_open() {
+fn a_granted_card_is_open_to_order_then_to_hand_out_until_it_is_handed_out() {
+    // Article 5 of the policy on issued cards says when the card can be
+    // ordered and handed out (`procedure_transitions`), and requires neither.
+    // What is still open, the reduction of open procedures derives from the
+    // chronicle: a grant without an order, an order without an issue.
     let mut spel = spel_met("gehandicaptenparkeerkaart");
     let casus = spel.casus().unwrap();
     let bsn = voorbeeld_bsn(&casus).to_string();
@@ -1776,11 +1827,8 @@ fn a_fact_the_system_records_lands_with_its_record_and_the_one_after_it_is_open(
             dag("2026-10-13"),
         )
         .unwrap();
-    // An advice about the applicant, recorded without naming the
-    // application, answers the one request for it.
     advies(&mut spel, &bsn, "2026-10-16", true);
-    let ggd = &spel.kroniek().unwrap()["andere"][0]["grammen"][0];
-    assert_eq!(ggd["received"]["id"], submitted["id"]);
+    assert!(open_procedures(&mut spel, TO_ORDER, "2026-10-16").is_empty());
     let decided = spel
         .besluiten(
             submitted["id"].as_str().unwrap(),
@@ -1790,34 +1838,55 @@ fn a_fact_the_system_records_lands_with_its_record_and_the_one_after_it_is_open(
         .unwrap();
     let decision = decided["besluit"]["id"].as_str().unwrap().to_string();
 
-    // The municipality's system ordered the card in the same step; handing
-    // it out waited for that and is a person's work now.
-    let ordered = records_fact(&mut spel, ORDERED).unwrap();
-    assert_eq!(ordered["refers_to"], json!(decision));
+    // After the grant the card is to be ordered, with the applicant from the
+    // decision. Nothing is required, so the forms hold no open work; the
+    // two acts are offered on their own.
+    let rij = open_procedure(&mut spel, TO_ORDER, &decision, "2026-10-20").unwrap();
+    assert_eq!(rij["bsn_aanvrager"], json!(bsn));
+    assert!(open_procedures(&mut spel, TO_ISSUE, "2026-10-20").is_empty());
     let forms = spel.vormen(dag("2026-10-20")).unwrap();
-    let work = open_work(&forms, "gemeente_wilgendaal");
-    assert_eq!(work.len(), 1, "{work:?}");
-    assert_eq!(work[0]["feit"], json!(HANDED_OUT));
-    assert_eq!(work[0]["record"], json!(decision));
-    // Neither fact is offered on its own, apart from the decision.
-    let loose: Vec<&Value> = forms["eigen"]["handelingen"]
+    assert!(open_work(&forms, "gemeente_wilgendaal").is_empty());
+    let offered: Vec<&Value> = forms["eigen"]["handelingen"]
         .as_array()
         .unwrap()
         .iter()
-        .filter(|h| h["feit"] == json!(ORDERED) || h["feit"] == json!(HANDED_OUT))
+        .map(|h| &h["feit"])
+        .filter(|f| **f == json!(ORDERED) || **f == json!(HANDED_OUT))
         .collect();
-    assert!(loose.is_empty(), "{loose:?}");
-    let none = Map::new();
-    let recording = Recording::of(HANDED_OUT, &none).by(Some("gemeente_wilgendaal"));
-    let e = spel.record(recording, dag("2026-10-22")).unwrap_err();
-    assert!(e.to_string().contains("records no fact"), "{e}");
+    assert_eq!(offered.len(), 2, "{offered:?}");
 
-    let recording = Recording::of(HANDED_OUT, &none)
-        .by(Some("gemeente_wilgendaal"))
-        .referring_to(Some(&decision));
-    spel.record(recording, dag("2026-10-22")).unwrap();
-    let forms = spel.vormen(dag("2026-10-22")).unwrap();
-    assert!(open_work(&forms, "gemeente_wilgendaal").is_empty());
+    // Ordering moves it on: an act BESTELLING that refers to the decision,
+    // dated the day it is recorded.
+    let order = bestellen(&mut spel, &decision, "2026-10-21");
+    assert_eq!(order["kind"], json!("BESTELLING"), "{order}");
+    assert_eq!(order["refers_to"], json!(decision));
+    assert!(open_procedures(&mut spel, TO_ORDER, "2026-10-21").is_empty());
+    let rij = open_procedure(&mut spel, TO_ISSUE, &decision, "2026-10-21").unwrap();
+    assert_eq!(rij["bestelling"], order["id"]);
+    // An ordered card is not handed out, so it is not valid yet (BABW art.
+    // 51 counts from the day of issue).
+    let geldig = cel_antwoord(
+        &mut spel,
+        "aanvrager_heeft_geldige_gehandicaptenparkeerkaart",
+        json!({"bsn_aanvrager": bsn, "peildatum": "2026-10-21"}),
+        "2026-10-21",
+    );
+    assert_eq!(geldig, json!(false));
+
+    // Handing it out closes it. It is an act AFGIFTE, on which article 51 of
+    // the BABW computes the end of the card's validity.
+    let issue = afgeven(&mut spel, &rij, "2026-10-22");
+    assert_eq!(issue["kind"], json!("AFGIFTE"), "{issue}");
+    assert_eq!(issue["refers_to"], order["id"]);
+    assert!(open_procedures(&mut spel, TO_ISSUE, "2026-10-22").is_empty());
+    assert!(open_procedures(&mut spel, TO_ORDER, "2026-10-22").is_empty());
+    let geldig = cel_antwoord(
+        &mut spel,
+        "aanvrager_heeft_geldige_gehandicaptenparkeerkaart",
+        json!({"bsn_aanvrager": bsn, "peildatum": "2027-10-22"}),
+        "2026-10-22",
+    );
+    assert_eq!(geldig, json!(true));
 }
 
 #[test]
@@ -1848,6 +1917,9 @@ fn a_decision_outside_the_condition_of_a_requirement_requires_nothing() {
     assert!(records_fact(&mut spel, ORDERED).is_none());
     let forms = spel.vormen(dag("2026-10-20")).unwrap();
     assert!(open_work(&forms, "gemeente_wilgendaal").is_empty());
+    // A refusal is never open to order or to hand out.
+    assert!(open_procedures(&mut spel, TO_ORDER, "2026-10-20").is_empty());
+    assert!(open_procedures(&mut spel, TO_ISSUE, "2026-10-20").is_empty());
 }
 
 #[test]

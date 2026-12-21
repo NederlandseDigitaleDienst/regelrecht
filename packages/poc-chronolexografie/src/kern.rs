@@ -3090,9 +3090,10 @@ impl OpenFact {
 }
 
 /// The fact `fact` that a record of `cell` itself requires and a person of
-/// that cell records, for its record `record` ([`Cell::pending_facts`]):
-/// handing out a card the decision granted. None when `record` is not given
-/// or requires no such fact, and the fact is then recorded as any other.
+/// that cell records, for its record `record` ([`Cell::pending_facts`]),
+/// such as a fact a hook on a decision requires with `when`. None when
+/// `record` is not given or requires no such fact, and the fact is then
+/// recorded as any other.
 fn pending_for(
     service: &LawExecutionService,
     cells: &Cellen,
@@ -3300,8 +3301,10 @@ pub(crate) fn leg_vast(
     refers_to: Option<&str>,
     on: NaiveDate,
 ) -> Result<Gram> {
-    let (cell, _) = cellen.splits_voor(cel)?;
-    cell.record_executogram_referring(service, feit, velden, refers_to, on)
+    // The other cells answer the hooks on a fact recorded as an act of a
+    // kind (`requires[].kind`), as they do for a fact the law required.
+    let (cell, sphere) = cellen.splits_voor(cel)?;
+    cell.record_fact_referring(service, &sphere, feit, velden, refers_to, on)
 }
 
 /// A submission under `artikel` (`<law>#<article>`), received on `on`, in
@@ -7258,6 +7261,7 @@ mod tests {
                 "reductie_geldige_gehandicaptenparkeerkaart",
                 "reductie_geneeskundig_advies",
                 "reductie_geneeskundig_onderzoek",
+                "reductie_openstaande_gehandicaptenparkeerkaarten",
                 "regeling_gehandicaptenparkeerkaart",
             ]
         );
@@ -7829,10 +7833,19 @@ mod tests {
         "keurende_instantie_oordeelt_dat_aanvrager_nog_steeds_voldoet",
     ];
 
-    /// The college hands out the card `besluit` granted, on `op`, with the
-    /// judgments of [`OORDELEN`] named in `waar` true and the others false.
-    /// The hooks on AFGIFTE give its outputs: whether the card may be
-    /// issued (Regeling art. 2) and the end of its validity (BABW art. 51).
+    /// The fact that the college ordered a card (the policy on issued
+    /// cards, art. 5): an act of the kind BESTELLING.
+    const BESTELD: &str =
+        "beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#5#kaart_besteld";
+
+    /// The college orders the card `besluit` granted and hands it out, both
+    /// on `op`, with the judgments of [`OORDELEN`] named in `waar` true and
+    /// the others false. Article 5 of the policy on issued cards makes both
+    /// possible after the grant and requires neither: the order refers to
+    /// the decision, the issue to the order, and the issue holds the
+    /// applicant and the date of the application from the decision. The
+    /// hooks on AFGIFTE give its outputs: whether the card may be issued
+    /// (Regeling art. 2) and the end of its validity (BABW art. 51).
     fn uitreiken(
         corpus: &Corpus,
         cell: &mut Cellen,
@@ -7840,13 +7853,26 @@ mod tests {
         op: &str,
         waar: &[&str],
     ) -> Gram {
-        let velden: Map<String, Value> = OORDELEN
+        let geen = Map::new();
+        let bestelling = Recording::of(BESTELD, &geen)
+            .by(Some("gemeente_wilgendaal"))
+            .referring_to(Some(besluit));
+        let bestelling = record(corpus, cell, bestelling, day(op))
+            .map(Recorded::into_gram)
+            .unwrap();
+        let besluit = cell.eigen.grams().iter().find(|g| g.id == besluit).unwrap();
+        let mut velden: Map<String, Value> = OORDELEN
             .iter()
             .map(|o| ((*o).to_string(), json!(waar.contains(o))))
             .collect();
+        for veld in ["bsn_aanvrager", "dagtekening"] {
+            if let Some(waarde) = besluit.fields.get(veld).filter(|w| !w.is_null()) {
+                velden.insert(veld.to_string(), waarde.clone());
+            }
+        }
         let recording = Recording::of(UITGEREIKT, &velden)
             .by(Some("gemeente_wilgendaal"))
-            .referring_to(Some(besluit));
+            .referring_to(Some(&bestelling.id));
         record(corpus, cell, recording, day(op))
             .map(Recorded::into_gram)
             .unwrap()
@@ -8233,9 +8259,9 @@ mod tests {
 
         // The log, newest first: art. 49 runs, the policy fills its term,
         // and in it the cell answers. The GGD's advices are in the GGD's own
-        // chronicle only. The first card was ordered by the municipality's
-        // system once it was granted, and handed out (the policy on issued
-        // cards, art. 5): six entries of the municipality, the announcement
+        // chronicle only. The first card was ordered once it was granted,
+        // and handed out (the policy on issued cards, art. 5): six entries of
+        // the municipality, the announcement
         // of each of its two decisions, and two executograms of the GGD.
         let log = serde_json::to_value(logboek(&corpus, &cell).unwrap()).unwrap();
         let stappen = log.as_array().unwrap();
@@ -8321,13 +8347,22 @@ mod tests {
             day("2031-10-20"),
         )
         .unwrap();
-        let velden: Map<String, Value> = OORDELEN
+        let geen = Map::new();
+        let bestelling = Recording::of(BESTELD, &geen)
+            .by(Some("gemeente_wilgendaal"))
+            .referring_to(Some(&besluit.besluit.id));
+        let bestelling = record(&corpus, &mut cell, bestelling, day("2031-10-20"))
+            .map(Recorded::into_gram)
+            .unwrap();
+        let mut velden: Map<String, Value> = OORDELEN
             .iter()
             .map(|o| ((*o).to_string(), json!(OORDELEN[..2].contains(o))))
             .collect();
+        velden.insert("bsn_aanvrager".into(), aanvraag["bsn_aanvrager"].clone());
+        velden.insert("dagtekening".into(), json!("2031-10-20"));
         let recording = Recording::of(UITGEREIKT, &velden)
             .by(Some("gemeente_wilgendaal"))
-            .referring_to(Some(&besluit.besluit.id));
+            .referring_to(Some(&bestelling.id));
         let e = record(&corpus, &mut cell, recording, day("2031-10-20"))
             .unwrap_err()
             .to_string();

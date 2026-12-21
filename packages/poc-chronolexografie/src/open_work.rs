@@ -2,8 +2,9 @@
 //! (`requires[].when`, RFC-060 and RFC-061), as the poc shows it.
 //!
 //! A cell has two kinds of open work. A fact the law requires for one of its
-//! own records and that it records itself by hand, such as handing out a card
-//! the municipality granted ([`Cell::pending_facts`], recorded by a person).
+//! own records and that it records itself by hand, such as a fact a hook on
+//! its decision requires with `when` ([`Cell::pending_facts`], recorded by a
+//! person).
 //! And a fact another cell requires for one of its records that this cell's
 //! authority establishes, such as the advice the GGD gives on an application
 //! to the municipality ([`Cell::requests_due`]). The first refers to the own

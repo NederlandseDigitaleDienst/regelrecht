@@ -1471,6 +1471,28 @@ pub fn afleiden(regelwerken: &Regelwerken, casus: &Casus, cells: &[&Cell]) -> Re
         }
         i += 1;
     }
+    // A reduction of a cell of the case that reads only records of
+    // regelwerken in the case is in the case too, even when no regelwerk
+    // reads its answers: a screen may, such as a list of the procedures
+    // that can still take a step.
+    loop {
+        let erbij: Vec<String> = cells
+            .iter()
+            .flat_map(|cell| cell.reductions())
+            .filter(|id| !gevonden.contains(id))
+            .filter(|id| {
+                regelwerken.get(id).is_some_and(|werk| {
+                    let leest = leest(werk.artikelen());
+                    !leest.is_empty() && leest.iter().all(|l| l == *id || gevonden.contains(l))
+                })
+            })
+            .cloned()
+            .collect();
+        if erbij.is_empty() {
+            break;
+        }
+        gevonden.extend(erbij);
+    }
 
     let besluit = format!("{decision_law}#{decision}");
     let indieningen = indieningen(regelwerken, &dienst, casus, &gevonden, cells, &besluit)?;

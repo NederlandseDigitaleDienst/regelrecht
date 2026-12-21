@@ -154,16 +154,30 @@ scenarios:
           Het college beslist op de aanvraag.
         datum: 2026-10-20
         uitkomst: toegewezen
-      - &afgifte
+      - &bestelling
         stap: vastleggen
+        kenmerk: bestelling
         verwijst_naar: besluit
         verhaal: >-
-          De gemeente bestelde de kaart bij het besluit; een medewerker reikt
-          haar uit.
+          Een medewerker bestelt de verstrekte kaart bij de drukker.
+        titel: Bestelling van de kaart
+        datum: 2026-10-20
+        feit: beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#5#kaart_besteld
+        tekst: >-
+          Klik bij "Kaart besteld" op Vastleggen.
+        gezien: >-
+          De bestelling staat in de kroniek en verwijst naar het besluit.
+      - &afgifte
+        stap: vastleggen
+        verwijst_naar: bestelling
+        verhaal: >-
+          Een medewerker reikt de bestelde kaart uit.
         titel: Uitreiking van de kaart
         datum: 2026-10-20
         feit: beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#5#kaart_uitgereikt
         invoer:
+          bsn_aanvrager: '999990020'
+          dagtekening: '2026-10-05'
           geneeskundig_onderzoek_achterwege_gelaten: false
           bekend_dat_aanvrager_nog_steeds_voldoet: false
           keurende_instantie_oordeelt_dat_aanvrager_nog_steeds_voldoet: false
@@ -232,6 +246,7 @@ scenarios:
           Het college beslist op de aanvraag.
         datum: 2026-10-20
         uitkomst: toegewezen
+      - *bestelling
       - *afgifte
       - stap: indienen
         artikel: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49
@@ -266,6 +281,7 @@ scenarios:
           Het college beslist op de aanvraag.
         datum: 2026-10-20
         uitkomst: toegewezen
+      - *bestelling
       - *afgifte
       - stap: indienen
         artikel: algemene_wet_bestuursrecht#7:11
@@ -363,8 +379,9 @@ scenarios:
           verstrekt de kaart.
         datum: 2026-10-20
         uitkomst: toegewezen
+      - *bestelling
       - stap: vastleggen
-        verwijst_naar: besluit
+        verwijst_naar: bestelling
         titel: Uitreiking van de kaart
         datum: 2026-10-20
         feit: beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#5#kaart_uitgereikt
@@ -374,6 +391,8 @@ scenarios:
           Een medewerker reikt de kaart uit, en artikel 2 van de regeling
           toetst bij de afgifte of er een geneeskundig onderzoek was.
         invoer:
+          bsn_aanvrager: '999990020'
+          dagtekening: '2026-10-05'
           geneeskundig_onderzoek_achterwege_gelaten: false
           bekend_dat_aanvrager_nog_steeds_voldoet: false
           keurende_instantie_oordeelt_dat_aanvrager_nog_steeds_voldoet: false
@@ -404,6 +423,7 @@ scenarios:
           Het college beslist op de aanvraag.
         datum: 2026-10-20
         uitkomst: toegewezen
+      - *bestelling
       - *afgifte
       - stap: indienen
         artikel: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49
@@ -420,7 +440,18 @@ scenarios:
           Het college beslist op de tweede aanvraag.
         uitkomst: toegewezen
       - stap: vastleggen
+        kenmerk: bestelling_2
         verwijst_naar: besluit_2
+        verhaal: >-
+          Een medewerker bestelt de verstrekte kaart bij de drukker.
+        titel: Bestelling van de kaart
+        feit: beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#5#kaart_besteld
+        tekst: >-
+          Klik bij "Kaart besteld" op Vastleggen.
+        gezien: >-
+          De bestelling staat in de kroniek en verwijst naar het besluit.
+      - stap: vastleggen
+        verwijst_naar: bestelling_2
         titel: Uitreiking van de nieuwe kaart
         feit: beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#5#kaart_uitgereikt
         tekst: >-
@@ -432,6 +463,8 @@ scenarios:
           steeds voldoet, en reikt de nieuwe kaart uit.
         datum: 2031-10-20
         invoer:
+          bsn_aanvrager: '999990020'
+          dagtekening: '2031-10-20'
           geneeskundig_onderzoek_achterwege_gelaten: true
           bekend_dat_aanvrager_nog_steeds_voldoet: true
           keurende_instantie_oordeelt_dat_aanvrager_nog_steeds_voldoet: false

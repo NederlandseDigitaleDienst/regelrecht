@@ -1,0 +1,142 @@
+---
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
+$id: reductie_openstaande_gehandicaptenparkeerkaarten
+regulatory_layer: REDUCTIE
+publication_date: '2025-12-01'
+valid_from: '2026-01-01'
+# Geen regelgeving: een reductie van het college van de (fictieve) gemeente
+# Wilgendaal over zijn eigen kroniek (RFC-048). Ze leidt af welke procedures
+# over een gehandicaptenparkeerkaart nog een stap kunnen zetten die het
+# beleid over verstrekte kaarten (artikel 5) mogelijk maakt: een besluit dat
+# een kaart verstrekte en nog geen bestelling heeft, en een bestelling die
+# nog geen uitreiking heeft. Het beleid zegt wanneer die stappen kunnen
+# (procedure_transitions); het vereist ze niet. Wat nog openstaat, is dus geen
+# vereist feit maar een stand die deze reductie uit de kroniek leest.
+#
+# Artikel procedure is een aggregaat per besluit onder artikel 49 van het
+# BABW: het besluit, de bestelling die ernaar verwijst en de uitreiking die
+# naar de bestelling verwijst. Een besluit dat een beslissing op bezwaar
+# herroept (Awb 7:11, tweede lid), telt niet: het verstrekt dan niets meer.
+# Een nieuw besluit dat die beslissing in de plaats nam, is een eigen
+# aggregaat. De twee andere artikelen lezen die aggregaten: welke kaarten
+# het college nog kan bestellen en welke het nog kan uitreiken.
+#
+# Niet generiek: dat een besluit een kaart verstrekt, leest de reductie uit
+# zijn uitvoer gehandicaptenparkeerkaart_verstrekt, want een stap leest de
+# variant van een record (TOEKENNING) niet. En de stappen noemen de feiten
+# van artikel 5 bij naam, niet de overgangen ernaartoe.
+url: https://wetten.overheid.nl/BWBR0004826/2026-01-01#Artikel49
+name: Openstaande gehandicaptenparkeerkaarten bij de gemeente Wilgendaal (reductie)
+articles:
+  - number: procedure
+    text: >-
+      Geen regelgeving. Het systeem van het college van de gemeente Wilgendaal
+      houdt per besluit op een aanvraag om een gehandicaptenparkeerkaart bij
+      of het een kaart verstrekt, of het college die kaart bestelde, en of het
+      haar uitreikte.
+    url: https://wetten.overheid.nl/BWBR0004826/2026-01-01#Artikel49
+    machine_readable:
+      projection:
+        per: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49#BESLUIT
+        state:
+          - name: bsn_aanvrager
+            type: string
+          - name: dagtekening
+            type: date
+          - name: verstrekt
+            type: boolean
+          # Het record van de bestelling en van de uitreiking, als die er
+          # zijn: een volgende stap verwijst ernaar.
+          - name: bestelling
+            type: string
+          - name: afgifte
+            type: string
+        steps:
+          - record: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49#BESLUIT
+            actions:
+              - output: bsn_aanvrager
+                value: $record.bsn_aanvrager
+              - output: dagtekening
+                value: $record.dagtekening
+              - output: verstrekt
+                value: $record.gehandicaptenparkeerkaart_verstrekt
+          - record: beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#5#kaart_besteld
+            actions:
+              - output: bestelling
+                value: $record.id
+          - record: beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#5#kaart_uitgereikt
+            actions:
+              - output: afgifte
+                value: $record.id
+  - number: te_bestellen
+    text: >-
+      Geen regelgeving. De besluiten waarin het college een kaart verstrekte
+      en die het nog niet bestelde (artikel 5, eerste lid, van het beleid
+      over verstrekte kaarten).
+    url: https://wetten.overheid.nl/BWBR0004826/2026-01-01#Artikel49
+    machine_readable:
+      execution:
+        input:
+          - name: procedures
+            type: array
+            source:
+              projections: reductie_openstaande_gehandicaptenparkeerkaarten#procedure
+        output:
+          - name: te_bestellen_gehandicaptenparkeerkaarten
+            type: array
+            description: >-
+              Per besluit dat een kaart verstrekte en nog geen bestelling
+              heeft: het besluit, de aanvrager en de dagtekening van de
+              aanvraag.
+        actions:
+          - output: te_bestellen_gehandicaptenparkeerkaarten
+            value:
+              operation: FOREACH
+              collection: $procedures
+              as: procedure
+              filter:
+                operation: AND
+                conditions:
+                  - $procedure.verstrekt
+                  - operation: EQUALS
+                    subject: $procedure.bestelling
+                    value: null
+              body: $procedure
+  - number: uit_te_reiken
+    text: >-
+      Geen regelgeving. De bestelde kaarten die het college nog niet
+      uitreikte (artikel 5, tweede lid, van het beleid over verstrekte
+      kaarten).
+    url: https://wetten.overheid.nl/BWBR0004826/2026-01-01#Artikel51
+    machine_readable:
+      execution:
+        input:
+          - name: procedures
+            type: array
+            source:
+              projections: reductie_openstaande_gehandicaptenparkeerkaarten#procedure
+        output:
+          - name: uit_te_reiken_gehandicaptenparkeerkaarten
+            type: array
+            description: >-
+              Per bestelde kaart die nog niet is uitgereikt: het besluit, de
+              bestelling, de aanvrager en de dagtekening van de aanvraag.
+        actions:
+          - output: uit_te_reiken_gehandicaptenparkeerkaarten
+            value:
+              operation: FOREACH
+              collection: $procedures
+              as: procedure
+              filter:
+                operation: AND
+                conditions:
+                  - $procedure.verstrekt
+                  - operation: NOT
+                    value:
+                      operation: EQUALS
+                      subject: $procedure.bestelling
+                      value: null
+                  - operation: EQUALS
+                    subject: $procedure.afgifte
+                    value: null
+              body: $procedure
