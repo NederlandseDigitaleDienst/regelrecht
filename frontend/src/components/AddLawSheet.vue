@@ -32,6 +32,8 @@ import { useBwbSearch, MIN_QUERY_LENGTH } from '../composables/useBwbSearch';
 import { useCorpus, type CorpusLaw } from '../corpus';
 import { useTrajectsStore } from '../stores/trajects';
 import { useLawPromote } from '../composables/useLawPromote';
+import { bwbValidity, corpusLawValidity, type LawValidity } from '../composables/lawValidity';
+import EndedLawDialog from './EndedLawDialog.vue';
 import { trajectHarvestUrl } from '../composables/corpusUrls';
 import { apiFetch, ApiError } from '../lib/apiFetch';
 import { useLatest } from '../lib/useLatest';
@@ -99,7 +101,18 @@ const searchFailedText = computed(() => {
 });
 
 // Shared add logic, also behind the button on the open rulework in LibraryView.
-const { promoteState, promoteError, clearPromoteError, addToTraject } = useLawPromote(activeTrajectRef);
+const { promoteState, promoteError, clearPromoteError, addToTraject } = useLawPromote(
+  activeTrajectRef,
+  async (lawId) => {
+    const law = centralLaws.value.find((l) => l.law_id === lawId);
+    const name = law ? displayName(law) : lawId;
+    return confirmAdd(name, await corpusLawValidity(corpus, lawId));
+  },
+);
+const endedLawDialog = ref<InstanceType<typeof EndedLawDialog> | null>(null);
+async function confirmAdd(name: string, validity: LawValidity) {
+  return (await endedLawDialog.value?.confirm(name, validity)) ?? false;
+}
 
 // Per bwb_id: 'busy' | 'requested' | 'conflict' | 'error'.
 const harvestState = ref<Record<string, HarvestRequestState>>({});
@@ -198,9 +211,15 @@ async function requestTrajectHarvest(bwbId: string, lawName?: string) {
   if (!activeTrajectRef.value) return;
   const state = harvestState.value[bwbId];
   if (state === 'busy' || state === 'requested') return;
+  const trajectRef = activeTrajectRef.value;
   harvestState.value = { ...harvestState.value, [bwbId]: 'busy' };
+  if (!(await confirmAdd(lawName || bwbId, await bwbValidity(bwbId)))) {
+    const { [bwbId]: _cancelled, ...rest } = harvestState.value;
+    harvestState.value = rest;
+    return;
+  }
   try {
-    await apiFetch(trajectHarvestUrl(activeTrajectRef.value), {
+    await apiFetch(trajectHarvestUrl(trajectRef), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ bwb_id: bwbId, law_name: lawName || undefined }),
@@ -453,4 +472,5 @@ defineExpose({ show });
         </nldd-simple-section>
       </nldd-page>
   </nldd-sheet>
+  <EndedLawDialog ref="endedLawDialog" />
 </template>

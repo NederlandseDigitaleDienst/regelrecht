@@ -4,7 +4,8 @@
 //! traject" shows it together with the regelwerken changed on the traject's
 //! branch (`corpus/changed-laws`), so the list only has to hold what the diff
 //! does not: a regelwerk nobody has edited yet, or one whose edits were undone.
-//! Taking a regelwerk off the list never touches its files.
+//! Taking a regelwerk off the list never touches its files; removing an
+//! unedited copy from the traject's repository is [`crate::unedited_copy`].
 
 use axum::Json;
 use axum::extract::{Path, State};
@@ -49,6 +50,25 @@ pub(crate) async fn record_pick<'e>(
     .execute(executor)
     .await?;
     Ok(result.rows_affected() > 0)
+}
+
+/// Take `law_id` off the list of `traject_id`; nothing happens when it is not
+/// on it.
+///
+/// # Errors
+///
+/// The database error, when the delete fails.
+pub(crate) async fn forget_pick<'e>(
+    executor: impl PgExecutor<'e>,
+    traject_id: Uuid,
+    law_id: &str,
+) -> sqlx::Result<()> {
+    sqlx::query("DELETE FROM traject_laws WHERE traject_id = $1 AND law_id = $2")
+        .bind(traject_id)
+        .bind(law_id)
+        .execute(executor)
+        .await?;
+    Ok(())
 }
 
 fn db_error(what: &'static str) -> impl FnOnce(sqlx::Error) -> StatusCode {
@@ -133,10 +153,7 @@ pub async fn remove(
 ) -> Result<StatusCode, HandlerError> {
     validate_law_id(&law_id)?;
     let traject_id = scope_traject(&state, &account, &traject_ref).await?;
-    sqlx::query("DELETE FROM traject_laws WHERE traject_id = $1 AND law_id = $2")
-        .bind(traject_id)
-        .bind(&law_id)
-        .execute(get_pool(&state)?)
+    forget_pick(get_pool(&state)?, traject_id, &law_id)
         .await
         .map_err(db_error("remove"))?;
     Ok(StatusCode::NO_CONTENT)

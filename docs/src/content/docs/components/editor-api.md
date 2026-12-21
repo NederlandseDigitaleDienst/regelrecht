@@ -151,6 +151,7 @@ The traject-scoped view of the corpus: the global corpus with the traject's own 
 | GET, PUT, DELETE | `.../corpus/laws/{law_id}/scenarios/{filename}` | Reader / Writer (1 MiB) |
 | GET, PUT | `.../corpus/laws/{law_id}/annotations` | Reader / Writer (1 MiB) |
 | POST | `.../corpus/laws/{law_id}/promote` | Writer; copy a law from the central corpus into the traject repo |
+| GET, DELETE | `.../corpus/laws/{law_id}/unedited-copy` | Reader / Writer; whether the law in the traject repo is still an unedited copy, and removing that copy. See below |
 | POST | `.../corpus/laws/{law_id}/enrich` | Writer; request an enrichment task. An optional body `{"provider": "opencode"}` picks the provider; without it the traject's `enrich_provider` decides, and without that `TASK_ENRICH_PROVIDER`. An unknown name in the body returns 400; a traject default the pipeline no longer knows is skipped with a warning in the log. With `"articles": ["3"]` in the body only those articles are enriched; an article the regelwerk does not have, an empty list and more than 15 articles return 400. With `"recipe": "verify"` the run only checks the model of those articles against the text (see [Requests and scope](/components/pipeline#requests-and-scope)); it returns 400 without `articles` and for an article without a model, and 422 for an unknown recipe. Enrichments of different articles of a regelwerk run side by side in a traject; a request for the whole regelwerk, or for an article a running enrichment already covers, returns 409 with a text that names what is in the way, whichever provider runs it (see [Requests and scope](/components/pipeline#requests-and-scope)). The request also hands the worker the articles elsewhere in the traject that read this regelwerk, when that lookup answers within five seconds (see [Readers in other laws](/components/pipeline#readers-in-other-laws)), and the proposals earlier runs wrote for entries of this regelwerk outside their request (see [Kept proposals](/components/pipeline#kept-proposals)) |
 | POST | `/api/trajects/{traject_ref}/corpus/harvest` | Writer; harvest a law into the traject via a task |
 | GET | `/api/trajects/{traject_ref}/corpus/documents` | Reader |
@@ -193,6 +194,14 @@ Review tasks produced by asynchronous jobs, scoped to the account that requested
 | POST | `/api/user/notes/{law_id}` | Writer + account (128 KiB) |
 | PUT, DELETE | `/api/user/notes/{law_id}/{note_id}` | Writer + account |
 
+A promoted law consists of new files on the traject's branch, so `changed-laws` lists it from the start. GET `unedited-copy` answers `{"unedited": true}` when nothing would be lost by removing it. That takes all of the following:
+
+- Every file in the law's directory was added on the branch, so none comes from the base branch.
+- Every file is equal to the file at the same path in a source the traject reads along with, as that source is now. A copy also counts as edited once the central file has changed.
+- The traject repository holds no notes on the law, and no other law in the same directory.
+
+DELETE checks this again, deletes the files and takes the law off the traject's list. It answers 204, or 409 when the law is not an unedited copy. A file edited between that check and its delete stays, and the answer is then also 409.
+
 Personal notes stay in Postgres and never reach a git repository.
 
 ### Harvesting and the harvester-admin proxy
@@ -201,11 +210,12 @@ Personal notes stay in Postgres and never reach a git repository.
 |--------|------|------|-------------|
 | GET | `/api/harvest/status` | Public | pipeline-api `/harvest/status` |
 | GET | `/api/harvest/search` | Reader | pipeline-api `/harvest/search` |
+| GET | `/api/harvest/validity` | Reader | pipeline-api `/harvest/validity` |
 | POST | `/api/harvest` | Writer | pipeline-api `/harvest` |
 | POST | `/api/harvest/batch` | Writer | pipeline-api `/harvest/batch` |
 | any | `/api/harvest-admin/{*rest}` | `harvester-reader` | harvester-admin `/api/{rest}` |
 
-The pipeline proxy strips `/api` and forwards only `content-type`. The search endpoint is behind a login because it makes outbound requests to zoekservice.overheid.nl.
+The pipeline proxy strips `/api` and forwards only `content-type`. The search and validity endpoints are behind a login because they make outbound requests to the BWB services.
 
 The harvester-admin proxy is how the editor's Corpusinwinning section reaches the [harvester-admin API](./admin); the browser never calls that API directly. It also forwards the session cookie. The two services share the Postgres session store, so harvester-admin resolves the same session and enforces its own `harvester-writer` and `harvester-admin` gates. The `harvester-reader` gate here is a first filter only.
 

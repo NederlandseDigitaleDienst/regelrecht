@@ -105,6 +105,7 @@ const ROUTES: &[Route] = &[
     route(Method::DELETE, "/api/favorites/{law_id}", Role(READER)),
     route(Method::GET, "/api/user/settings", Role(READER)),
     route(Method::GET, "/api/harvest/search", Role(READER)),
+    route(Method::GET, "/api/harvest/validity", Role(READER)),
     route(Method::PUT, "/api/user/settings/{key}", Role(WRITER)),
     route(Method::POST, "/api/harvest", Role(WRITER)),
     route(Method::POST, "/api/harvest/batch", Role(WRITER)),
@@ -364,6 +365,16 @@ const ROUTES: &[Route] = &[
     route(
         Method::POST,
         "/api/trajects/{traject_ref}/corpus/laws/{law_id}/promote",
+        RoleAndAccount(WRITER),
+    ),
+    route(
+        Method::GET,
+        "/api/trajects/{traject_ref}/corpus/laws/{law_id}/unedited-copy",
+        RoleAndAccount(READER),
+    ),
+    route(
+        Method::DELETE,
+        "/api/trajects/{traject_ref}/corpus/laws/{law_id}/unedited-copy",
         RoleAndAccount(WRITER),
     ),
     route(

@@ -31,6 +31,7 @@ pub mod traject_laws;
 pub mod traject_repo_access;
 pub mod traject_runs;
 pub mod trajects;
+pub mod unedited_copy;
 pub mod user_notes;
 mod user_settings;
 

@@ -127,6 +127,13 @@ export function lawPromoteUrl(trajectRef: TrajectRef, lawId: string): string {
   return `${lawUrl(trajectRef, lawId)}/promote`;
 }
 
+// Whether the traject's copy of a central law is unedited (GET), and taking
+// such a copy out of the traject's repository again (DELETE).
+export function lawUneditedCopyUrl(trajectRef: TrajectRef, lawId: string): string {
+  requireTraject(trajectRef, 'unedited copy');
+  return `${lawUrl(trajectRef, lawId)}/unedited-copy`;
+}
+
 // Traject-scoped harvest via het taken-mechanisme: POST { bwb_id } start een
 // async BWB-download + geketende enrich; het resultaat komt terug als
 // `law_create`-review-taak in het takenpaneel.

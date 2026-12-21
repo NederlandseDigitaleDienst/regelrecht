@@ -18,18 +18,21 @@ function ownLaws(n) {
 const CENTRAL_LAW = { law_id: 'centrale_wet', display_name: 'Centrale wet', ...CENTRAL };
 
 function lawYaml(law) {
-  return `$id: ${law.law_id}\nregulatory_layer: WET\npublication_date: '2025-01-01'\nvalid_from: '2025-01-01'\nname: ${law.display_name}\narticles:\n  - number: '1'\n    text: De tekst van artikel 1.\n`;
+  const bwbId = law.bwb_id ? `bwb_id: ${law.bwb_id}\n` : '';
+  return `$id: ${law.law_id}\n${bwbId}regulatory_layer: WET\npublication_date: '2025-01-01'\nvalid_from: '2025-01-01'\nname: ${law.display_name}\narticles:\n  - number: '1'\n    text: De tekst van artikel 1.\n`;
 }
 
 /**
  * Serve a traject whose own repository holds `own`, next to one rulework from
  * the central corpus. `changed` are the ids changed on the branch (all of `own`
  * by default), `picked` the ids on the traject's list. Returns the ids a
- * promote call was made for, and the list as it stands.
+ * promote call was made for, and the list as it stands. With `validity` the
+ * central rulework has a BWB id, about which BWB gives that answer. A copy made
+ * by a promote reads as unedited.
  */
-async function mockTrajectLibrary(page, own, { changed = own.map((law) => law.law_id), picked = [] } = {}) {
+async function mockTrajectLibrary(page, own, { changed = own.map((law) => law.law_id), picked = [], validity } = {}) {
   await mockAuthedEditor(page);
-  const catalog = [...own, CENTRAL_LAW];
+  const catalog = [...own, { ...CENTRAL_LAW, ...(validity && { bwb_id: 'BWBR0000001' }) }];
   const promoted = [];
   const json = (body, headers = {}) => ({
     status: 200,
@@ -38,6 +41,7 @@ async function mockTrajectLibrary(page, own, { changed = own.map((law) => law.la
     body: JSON.stringify(body),
   });
   const base = `/api/trajects/${TEST_TRAJECT_REF}`;
+  await page.route('**/api/harvest/validity?*', (route) => route.fulfill(json(validity)));
   await page.route(`**${base}/**`, (route, request) => {
     const url = new URL(request.url());
     const path = url.pathname.slice(base.length);
@@ -67,6 +71,13 @@ async function mockTrajectLibrary(page, own, { changed = own.map((law) => law.la
       picked.push(law.law_id);
       return route.fulfill(json({}));
     }
+    const copy = path.match(/^\/corpus\/laws\/([^/]+)\/unedited-copy$/);
+    if (copy && request.method() === 'DELETE') {
+      Object.assign(catalog.find((l) => l.law_id === copy[1]), CENTRAL);
+      for (const list of [changed, picked]) list.splice(0, list.length, ...list.filter((id) => id !== copy[1]));
+      return route.fulfill({ status: 204, body: '' });
+    }
+    if (copy) return route.fulfill(json({ unedited: promoted.includes(copy[1]) }));
     const body = path.match(/^\/corpus\/laws\/([^/]+)$/);
     if (body) {
       const law = catalog.find((l) => l.law_id === body[1]);
@@ -168,6 +179,50 @@ test('an open rulework from the central corpus can be added to the traject', asy
   expect(promoted).toEqual([CENTRAL_LAW.law_id]);
   await expect(sectionRows(page, 'traject')).toHaveCount(4);
   await expect(sectionRows(page, 'traject').filter({ hasText: 'Centrale wet' })).toHaveCount(1);
+});
+
+test('an ended rulework is added only after a yes, and its copy can go again', async ({ page }) => {
+  const validity = { status: 'ended', last_day: '2017-12-31' };
+  const { promoted, picked } = await mockTrajectLibrary(page, ownLaws(3), { validity });
+  await page.goto(`/trajecten/${TEST_TRAJECT_REF}/corpus/${CENTRAL_LAW.law_id}`);
+
+  const dialog = page.locator('[data-testid="ended-law-dialog"]');
+  await addButton(page).click();
+  await expect(dialog.getByText(/gold tot en met 31 december 2017/)).toBeVisible();
+  await dialog.getByRole('button', { name: 'Annuleer' }).click();
+  await expect(dialog.getByText(/gold tot en met/)).toBeHidden();
+  expect(promoted).toEqual([]);
+
+  await addButton(page).click();
+  await dialog.getByRole('button', { name: 'Toch toevoegen' }).click();
+  await expect(sectionRows(page, 'traject')).toHaveCount(4);
+  expect(promoted).toEqual([CENTRAL_LAW.law_id]);
+
+  await removeButton(page).click();
+  await expect(sectionRows(page, 'traject')).toHaveCount(3);
+  await expect(addButton(page)).toBeVisible();
+  expect(picked).toEqual([]);
+});
+
+test('the sheet asks too before it fetches an ended rulework', async ({ page }) => {
+  await mockTrajectLibrary(page, ownLaws(3), { validity: { status: 'ended', last_day: '2025-12-31' } });
+  await page.goto(`/trajecten/${TEST_TRAJECT_REF}`);
+  await page.getByRole('button', { name: 'Nieuw' }).first().click();
+  await page.getByRole('menuitem', { name: 'Regelwerk toevoegen' }).click();
+  await page.getByRole('textbox', { name: 'Zoek een regelwerk' }).fill('BWBR0000001');
+  const fetchButton = page.getByRole('button', { name: 'Ophalen naar traject' });
+  await fetchButton.click();
+
+  const dialog = page.locator('nldd-modal-dialog[text="Dit regelwerk geldt niet meer"]');
+  await expect(dialog.getByText(/BWBR0000001 gold tot en met 31 december 2025/)).toBeVisible();
+  // Escape closes the question only, not the sheet below it.
+  await page.keyboard.press('Escape');
+  await expect(dialog.getByText(/gold tot en met/)).toBeHidden();
+  await expect(fetchButton).toBeEnabled();
+
+  await fetchButton.click();
+  await dialog.getByRole('button', { name: 'Toch toevoegen' }).click();
+  await expect(page.getByText(/Aanvraag gestart/)).toBeVisible();
 });
 
 test('a rulework of the traject\'s own repository goes on the list without a copy', async ({ page }) => {

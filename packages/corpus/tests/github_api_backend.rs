@@ -470,6 +470,87 @@ async fn delete_path_resolves_sha_then_deletes() {
     b.persist(&ctx()).await.unwrap();
 }
 
+/// Read a file at sha `read`, delete it as read, and have GitHub answer the
+/// first DELETE with a 409 while the file is at sha `current` by then. Returns
+/// the outcome and the shas the DELETEs named.
+async fn delete_as_read_after_conflict(
+    current: &str,
+) -> (
+    Result<(), regelrecht_corpus::error::CorpusError>,
+    Vec<String>,
+) {
+    let server = MockServer::start().await;
+    mount_branch_exists(&server).await;
+    let file = |sha: &str| {
+        ResponseTemplate::new(200).set_body_json(json!({
+            "name": "y.yaml", "path": "laws/y.yaml", "sha": sha, "type": "file",
+            "content": b64("body"), "encoding": "base64",
+        }))
+    };
+    let at = "/repos/acme/corpus/contents/laws/y.yaml";
+    Mock::given(method("GET"))
+        .and(path(at))
+        .respond_with(file("read"))
+        .up_to_n_times(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path(at))
+        .respond_with(file(current))
+        .mount(&server)
+        .await;
+    Mock::given(method("DELETE"))
+        .and(path(at))
+        .respond_with(ResponseTemplate::new(409).set_body_json(json!({ "message": "moved" })))
+        .up_to_n_times(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("DELETE"))
+        .and(path(at))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
+        .mount(&server)
+        .await;
+
+    let b = backend(&server);
+    b.read_file(Path::new("laws/y.yaml")).await.unwrap();
+    b.delete_file_as_read(Path::new("laws/y.yaml"))
+        .await
+        .unwrap();
+    let outcome = b.persist(&ctx()).await.map(|_| ());
+    let shas = server
+        .received_requests()
+        .await
+        .unwrap()
+        .iter()
+        .filter(|r| r.method.as_str() == "DELETE")
+        .map(|r| {
+            let body: serde_json::Value = serde_json::from_slice(&r.body).unwrap();
+            body["sha"].as_str().unwrap().to_string()
+        })
+        .collect();
+    (outcome, shas)
+}
+
+#[tokio::test]
+async fn delete_as_read_leaves_a_file_that_changed_since() {
+    let (outcome, shas) = delete_as_read_after_conflict("edited").await;
+    assert!(
+        matches!(
+            outcome,
+            Err(regelrecht_corpus::error::CorpusError::Conflict(_))
+        ),
+        "got: {outcome:?}"
+    );
+    assert_eq!(shas, ["read"]);
+}
+
+#[tokio::test]
+async fn delete_as_read_retries_when_only_the_branch_moved() {
+    let (outcome, shas) = delete_as_read_after_conflict("read").await;
+    outcome.unwrap();
+    assert_eq!(shas, ["read", "read"]);
+}
+
 #[tokio::test]
 async fn delete_already_gone_is_no_op() {
     let server = MockServer::start().await;
@@ -653,6 +734,44 @@ async fn changed_files_maps_compare_to_source_relative_paths() {
         ],
         "sub_path prefix must be stripped and out-of-subtree files dropped"
     );
+}
+
+#[tokio::test]
+async fn added_files_leaves_out_what_the_base_has_too() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/repos/acme/corpus/compare/main...traject/abc"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "files": [
+                { "filename": "regulation/nl/wet/a/2025-01-01.yaml", "status": "added" },
+                { "filename": "regulation/nl/wet/b/2025-01-01.yaml", "status": "modified" },
+                { "filename": "README.md", "status": "added" },
+            ]
+        })))
+        .mount(&server)
+        .await;
+    let src = github_source("acme", "corpus", "traject/abc", Some("regulation/nl"));
+    let backend = |base: Option<&str>| {
+        GitHubApiBackend::new(
+            &src,
+            base.map(str::to_string),
+            None,
+            regelrecht_github::GithubClient::from_base(Some(&server.uri())).unwrap(),
+        )
+    };
+
+    let with_base = backend(Some("main"));
+    assert_eq!(
+        with_base.added_files_with_token(Some("t")).await.unwrap(),
+        Some(vec!["wet/a/2025-01-01.yaml".to_string()])
+    );
+    // What cannot be compared is not reported as added.
+    for (backend, token) in [(with_base, None), (backend(None), Some("t"))] {
+        assert_eq!(
+            backend.added_files_with_token(token).await.unwrap(),
+            Some(Vec::new())
+        );
+    }
 }
 
 #[tokio::test]

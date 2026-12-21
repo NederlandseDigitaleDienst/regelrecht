@@ -13,8 +13,10 @@ import YamlView from './components/YamlView.vue';
 import ActionSheet from './components/ActionSheet.vue';
 import SearchPopover from './components/SearchPopover.vue';
 import AddLawSheet from './components/AddLawSheet.vue';
+import EndedLawDialog from './components/EndedLawDialog.vue';
 import EnrichSheet from './components/EnrichSheet.vue';
 import { useLawPromote } from './composables/useLawPromote';
+import { corpusLawValidity } from './composables/lawValidity';
 import DocumentList from './components/DocumentList.vue';
 import DocumentEditor from './components/DocumentEditor.vue';
 import TrajectDetailsPane from './components/TrajectDetailsPane.vue';
@@ -42,7 +44,7 @@ import { useEnrichState } from './composables/useEnrichState';
 import { useTrajectsStore } from './stores/trajects';
 import { useFeatureFlagsStore } from './stores/featureFlags';
 import { useScenarios } from './composables/useScenarios';
-import { lawUploadUrl, favoritesUrl, favoriteUrl } from './composables/corpusUrls';
+import { lawUneditedCopyUrl, lawUploadUrl, favoritesUrl, favoriteUrl } from './composables/corpusUrls';
 import {
   CORPUS_LOADING_SUPPORTING_TEXT,
   CORPUS_LOADING_TEXT,
@@ -58,6 +60,7 @@ import { useAddActions } from './composables/useAddActions';
 import { useDocumentTaskReview } from './composables/useDocumentTaskReview';
 import { useVirtualRows } from './composables/useVirtualRows';
 import type { PageScroller } from './composables/useVirtualRows';
+import { formatLawDate } from './lib/lawDate';
 import { humanizeLawId, resolveLawName } from './lib/lawName';
 import { officialTextUrl } from './lib/searchResults';
 import { sameTraject } from './lib/taskReview';
@@ -476,7 +479,13 @@ const {
   addToTraject,
   removeFromTraject,
   clearPromoteError,
-} = useLawPromote(activeTrajectRef);
+} = useLawPromote(activeTrajectRef, async (lawId) => {
+  // Before the wait: the reader may open another rulework meanwhile.
+  const name = lawTitle.value;
+  const validity = await corpusLawValidity(corpus, lawId);
+  return (await endedLawDialog.value?.confirm(name, validity)) ?? false;
+});
+const endedLawDialog = ref<InstanceType<typeof EndedLawDialog> | null>(null);
 // Offered for any rulework not yet under "In dit traject". Until the entry and
 // the picked list are known both buttons stay away: the entry's
 // `source_priority` decides between only listing it (0, the traject's own
@@ -486,12 +495,14 @@ const canAddOpenLawToTraject = computed(() => {
   return !!activeTrajectRef.value && !!lawId && lawEntry.value?.source_priority != null
     && !!pickedLawIds.value && !trajectLawIds.value.has(lawId);
 });
-// Not offered for a rulework with changes, which the diff keeps in the section,
+// Not offered for a rulework with edits, which the diff keeps in the section,
 // nor while the diff is unknown.
 const canRemoveOpenLawFromTraject = computed(() => {
   const lawId = selectedLawId.value;
-  return !!activeTrajectRef.value && !!lawId && !!pickedLawIds.value?.has(lawId)
-    && !!changedLawIds.value && !changedLawIds.value.has(lawId);
+  if (!activeTrajectRef.value || !lawId || !changedLawIds.value) return false;
+  return changedLawIds.value.has(lawId)
+    ? openLawIsUneditedCopy.value
+    : !!pickedLawIds.value?.has(lawId);
 });
 const openLawBusyInTraject = computed(
   () => !!selectedLawId.value && promoteState.value[selectedLawId.value] === 'busy',
@@ -518,10 +529,16 @@ async function removeOpenLawFromTraject() {
   const lawId = selectedLawId.value;
   const trajectRef = activeTrajectRef.value;
   if (!lawId || !trajectRef) return;
-  const outcome = await removeFromTraject(lawId);
+  const uneditedCopy = openLawIsUneditedCopy.value;
+  const outcome = await removeFromTraject(lawId, { uneditedCopy });
   const stillHere = selectedLawId.value === lawId && activeTrajectRef.value === trajectRef;
   if (outcome === 'error' && !stillHere) clearPromoteError();
-  if (outcome === 'done' && activeTrajectRef.value === trajectRef) await loadIndex();
+  if (outcome !== 'done' || activeTrajectRef.value !== trajectRef) return;
+  await loadIndex();
+  if (!uneditedCopy || selectedLawId.value !== lawId || activeTrajectRef.value !== trajectRef) return;
+  // The copy is gone: show the central rulework, and where it lives.
+  refreshLawEntry();
+  loadLaw(lawId);
 }
 // Een gestarte traject-harvest is async: bevestig met dezelfde banner-vorm
 // als de document-upload dat de voortgang in het Taken-paneel verschijnt.
@@ -1267,6 +1284,21 @@ async function refreshLawEntry() {
 watch([selectedLawId, activeTrajectRef], refreshLawEntry, { immediate: true });
 // A failed "Toevoegen aan traject" is about the rulework it was tried on.
 watch([selectedLawId, activeTrajectRef], () => clearPromoteError());
+// A copy from the central corpus counts as changed too, because its files are
+// new on the branch. As long as nobody edited it, it can go again.
+const openLawIsUneditedCopy = ref(false);
+const claimUneditedCopy = useLatest();
+watch([selectedLawId, activeTrajectRef, changedLawIds], async ([lawId, trajectRef, changed]) => {
+  const isCurrent = claimUneditedCopy();
+  openLawIsUneditedCopy.value = false;
+  if (!lawId || !trajectRef || !changed?.has(lawId)) return;
+  try {
+    const { unedited } = await apiFetchJson<{ unedited: boolean }>(lawUneditedCopyUrl(trajectRef, lawId));
+    if (isCurrent()) openLawIsUneditedCopy.value = unedited;
+  } catch {
+    // Unknown, so not offered.
+  }
+});
 const showMachineViews = computed(() => !!activeTrajectRef.value || !!lawEntry.value?.enriched);
 // The view to render: a deep link to #machine on a text-only law shows the text.
 const shownDetailView = computed(() => (showMachineViews.value ? detailView.value : 'tekst'));
@@ -1611,24 +1643,6 @@ const REGULATORY_LAYER_LABELS: Record<string, string> = {
   WATERSCHAPS_VERORDENING: 'Waterschapsverordening',
   REDUCTIE: 'Reductie',
 };
-
-function formatLawDate(value: unknown): string | null {
-  if (!value || typeof value !== 'string' || value.startsWith('#')) return null;
-  // Parse the calendar date by hand: new Date('YYYY-MM-DD') means UTC
-  // midnight, and formatting that in a timezone behind UTC renders the day
-  // before the legal date. Anchoring both the parse and the formatting to UTC
-  // keeps the written date identical in every timezone.
-  const match = /^([0-9]{4})-([0-9]{2})-([0-9]{2})$/.exec(value);
-  if (!match) return value;
-  const parsed = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
-  if (Number.isNaN(parsed.getTime())) return value;
-  return parsed.toLocaleDateString('nl-NL', {
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-    timeZone: 'UTC',
-  });
-}
 
 const algemeenRows = computed(() => {
   const law = selectedLaw.value;
@@ -3459,6 +3473,7 @@ watch(activeTrajectRef, () => {
       @harvest-requested="onTrajectHarvestRequested"
       @upload-requested="onLawUpload"
     />
+    <EndedLawDialog ref="endedLawDialog" />
     <InviteMembersSheet ref="inviteMembersSheetRef" :traject-id="activeTraject?.id" />
     <EnrichSheet
       ref="enrichSheetRef"

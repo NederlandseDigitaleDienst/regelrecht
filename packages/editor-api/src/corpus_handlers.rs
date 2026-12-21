@@ -2160,13 +2160,13 @@ async fn resolve_backend_for_law(
 /// "law", …) so logs and the user-facing 500 body name the right thing
 /// regardless of which handler is on the stack. The `FnOnce` wrapper is a
 /// convenience for `.map_err(corpus_write_error("law"))` at call sites.
-fn corpus_write_error(kind: &'static str) -> impl FnOnce(CorpusError) -> HandlerError {
+pub(crate) fn corpus_write_error(kind: &'static str) -> impl FnOnce(CorpusError) -> HandlerError {
     move |e| corpus_failure(kind, RepoUse::Write, &e)
 }
 
 /// [`corpus_write_error`] for a read that serves a GET: a refused repository
 /// is worded for reading instead of saving.
-fn corpus_read_error(kind: &'static str) -> impl FnOnce(CorpusError) -> HandlerError {
+pub(crate) fn corpus_read_error(kind: &'static str) -> impl FnOnce(CorpusError) -> HandlerError {
     move |e| corpus_failure(kind, RepoUse::Read, &e)
 }
 
@@ -3590,7 +3590,7 @@ fn traject_documents_base(traject_ref: &str) -> PathBuf {
 /// previously this function inferred it from
 /// `write_target_for_source.values().next()`, which relied on every
 /// value being identical (true today, but unenforced).
-async fn resolve_traject_documents_writer(
+pub(crate) async fn resolve_traject_documents_writer(
     state: &AppState,
     traject: &Arc<TrajectCorpus>,
 ) -> Result<DocumentsWriter, HandlerError> {
@@ -3619,10 +3619,10 @@ async fn resolve_traject_documents_writer(
 /// writable-at-rest capability — the input
 /// [`TrajectCredentials::for_read`]/[`TrajectCredentials::for_write`] need to
 /// pick the token source.
-struct DocumentsWriter {
-    backend: tokio::sync::OwnedMutexGuard<Box<dyn RepoBackend>>,
+pub(crate) struct DocumentsWriter {
+    pub(crate) backend: tokio::sync::OwnedMutexGuard<Box<dyn RepoBackend>>,
     /// See [`TrajectLawWrite::write_source_writable`].
-    writable: bool,
+    pub(crate) writable: bool,
 }
 
 /// Read the `If-Match` header value, trimmed. `None` when absent or empty.

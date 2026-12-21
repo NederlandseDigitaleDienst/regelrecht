@@ -10,13 +10,17 @@ struct CompareResponse {
     #[serde(default)]
     files: Vec<CompareFile>,
 }
-#[derive(Debug, Deserialize)]
-struct CompareFile {
-    filename: String,
+/// One file that differs between two refs.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct CompareFile {
+    pub filename: String,
+    /// GitHub's word for the change: `added`, `modified`, `removed`, ...
+    #[serde(default)]
+    pub status: String,
 }
 
 impl GithubClient {
-    /// In-repo paths of files that differ between `base` and `head`, via the
+    /// The files (by in-repo path) that differ between `base` and `head`, via the
     /// Compare API (`{base}...{head}` — three-dot, so the result is what
     /// `head` introduced since the merge base).
     ///
@@ -27,6 +31,10 @@ impl GithubClient {
     /// NOTE: the Compare API caps `files` at 300 and paginates beyond that;
     /// this reads the first page only (a realistic traject edits a handful of
     /// laws).
+    ///
+    /// # Errors
+    ///
+    /// The transport, status or decoding error, for anything but that 404.
     #[tracing::instrument(name = "gh_http", skip_all, fields(method = "GET", kind = "compare", repo = %repo))]
     pub async fn compare_files(
         &self,
@@ -34,7 +42,7 @@ impl GithubClient {
         base: &str,
         head: &str,
         token: Option<&str>,
-    ) -> Result<Vec<String>> {
+    ) -> Result<Vec<CompareFile>> {
         let url = format!(
             "{}/repos/{}/compare/{}...{}",
             self.api_base, repo, base, head
@@ -65,6 +73,6 @@ impl GithubClient {
             .json()
             .await
             .map_err(|e| GithubError::Decode(format!("failed to parse compare response: {e}")))?;
-        Ok(parsed.files.into_iter().map(|f| f.filename).collect())
+        Ok(parsed.files)
     }
 }

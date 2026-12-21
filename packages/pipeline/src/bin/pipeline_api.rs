@@ -3,7 +3,7 @@ use axum::routing::{get, post};
 use tower_http::trace::TraceLayer;
 
 use regelrecht_pipeline::ApiState;
-use regelrecht_pipeline::api::{bwb_search, harvest, status};
+use regelrecht_pipeline::api::{bwb_search, harvest, status, validity};
 
 #[tokio::main]
 async fn main() {
@@ -47,6 +47,7 @@ async fn main() {
 
     let app = Router::new()
         .route("/harvest/search", get(bwb_search::search_bwb))
+        .route("/harvest/validity", get(validity::law_validity))
         .route("/harvest", post(harvest::request_harvest))
         .route("/harvest/batch", post(harvest::request_harvest_batch))
         .route("/harvest/status", get(status::harvest_status))
