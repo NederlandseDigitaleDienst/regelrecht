@@ -1,9 +1,5 @@
-use axum::Router;
-use axum::routing::{get, post};
-use tower_http::trace::TraceLayer;
-
 use regelrecht_pipeline::ApiState;
-use regelrecht_pipeline::api::{bwb_search, harvest, status, validity};
+use regelrecht_pipeline::api::router;
 
 #[tokio::main]
 async fn main() {
@@ -45,15 +41,7 @@ async fn main() {
 
     let state = ApiState { pool, http_client };
 
-    let app = Router::new()
-        .route("/harvest/search", get(bwb_search::search_bwb))
-        .route("/harvest/validity", get(validity::law_validity))
-        .route("/harvest", post(harvest::request_harvest))
-        .route("/harvest/batch", post(harvest::request_harvest_batch))
-        .route("/harvest/status", get(status::harvest_status))
-        .route("/health", get(health))
-        .layer(TraceLayer::new_for_http())
-        .with_state(state);
+    let app = router(state);
 
     let port = std::env::var("PORT").unwrap_or_else(|_| "8000".to_string());
     let addr = format!("0.0.0.0:{port}");
@@ -73,8 +61,4 @@ async fn main() {
         tracing::error!(error = %e, "server exited with error");
         std::process::exit(1);
     }
-}
-
-async fn health() -> &'static str {
-    "OK"
 }
