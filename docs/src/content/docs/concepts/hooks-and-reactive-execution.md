@@ -46,7 +46,13 @@ Three narrowings are optional. `basis` limits the hook to the act in the run of 
 
 An act in no procedure, such as the issue of a parking card, is recorded as a fact of its kind (`facts[].kind`), and the hooks on that kind fire when the cell records it. Such an act concerns the record it refers to: the issue of a card concerns the beschikking that granted it, so a hook on AFGIFTE can narrow by that decision's `variant`. `basis` still names the article whose run performs the act, which for such an act is the article that declares the fact, not the article of the decision.
 
-A hook on an act that declares a parameter of type `decision` the host does not pass gets the record of the act: `basis`, `kind`, `variant`, `fields`, `findings` and `outputs`, and `taken_on` when the record is the decision the run takes and the caller named its submission. The record of a submission has its kind and no `taken_on`. In a run of the engine, the record a hook on the announcement reads is the decision announced, so it has that decision's kind and variant. A cell records the announcement as a record of its own.
+A hook reads the act it fires on as `$act`, in the same form as a reduction reads a record as `$record`:
+
+- `$act.<field>` is a field of the act: a field its kind declares under `act_kinds`, such as `bekendmaking_datum`, or a parameter of the article that performs it. A field the act does not carry is unknown.
+- `$act.kind` is the kind of the act, `$act.basis` the article that performs it, and `$act.variant` the variant of a decision, or null.
+- `$act.refers_to` is the record the act refers to. For an announcement that is the decision announced, as a decision value with `basis`, `kind`, `variant`, `fields`, `findings` and `outputs`. For a decision it is the submission it is taken on, `{basis}`, when the caller named it (`Call::taken_on`). For a fact of a kind it is the record the fact refers to, with its `basis` and `outputs`. Otherwise it is null.
+
+A hook does not declare a field of the act as a parameter of its own, and a parameter of type `decision` is not filled with the decision the act concerns. What a hook asks of the act beyond its fields, such as what Awb 4:2 says an application contains, it declares as a parameter; the cell then records that parameter with the act. An override of the hook's output and a filling of one of its open terms run on the same act and read the same `$act`.
 
 An article that reads a decision with `source.article` runs it outside the procedure, so no hook fires on it there. A rulework below schema v0.10.0 that runs outside a procedure still stands at BESLUIT, as before.
 
@@ -81,9 +87,9 @@ The engine builds a hook index at load time. When it encounters an article with 
 
 A hook on a decision can be narrowed. `applies_to.variant` limits it to one variant, such as TOEKENNING; below schema v0.10.0 the field is `decision_type`. `applies_to.basis` (schema v0.8.25) names an article as `<regulation>#<article>` and limits the hook to the decision that article takes. A hook with `basis: algemene_wet_bestuursrecht#7:11` fires on the decision on an objection and leaves the primary decision alone, although both are a BESLUIT. Because the filter sits in `applies_to`, the coupling check at load time sees which decision a hook fires on. It does not check that the article `basis` names exists or takes such a decision.
 
-A hook on a decision can read the decision it fires on. Give the hook a parameter of type `decision` that the host does not pass by name, and the engine fills it with a decision value: the deciding article as `basis`, the values of the parameters that article declares as `fields`, and as `taken_on` the article of the submission the decision is taken on. The engine knows the deciding article but not the submission, so `taken_on` comes from the caller (`Call::taken_on`). When the caller leaves it out, a `nullable` parameter is null and so is everything the hook reads from it; a parameter that is not `nullable` stays unknown. A hook filed under a submission gets no decision value, also when its article declares a hook on a decision as well, so what it reads from the parameter is unknown. A hook on an article the engine reaches below the top of the call, such as through a cross-law reference, gets null: the caller's submission belongs to the decision of the call, not to that article. The cell in `packages/cel` sets `taken_on` when it takes a decision ([Chronolexography](/concepts/chronolexography#recording-and-deciding)).
+A hook in a rulework below schema v0.10.0 reads the decision it fires on differently. Give the hook a parameter of type `decision` that the host does not pass by name, and the engine fills it with a decision value: the deciding article as `basis`, the values of the parameters that article declares as `fields`, and as `taken_on` the article of the submission the decision is taken on. The engine knows the deciding article but not the submission, so `taken_on` comes from the caller (`Call::taken_on`). When the caller leaves it out, a `nullable` parameter is null and so is everything the hook reads from it; a parameter that is not `nullable` stays unknown. A hook filed under a submission gets no decision value, also when its article declares a hook on a decision as well, so what it reads from the parameter is unknown. A hook on an article the engine reaches below the top of the call, such as through a cross-law reference, gets null: the caller's submission belongs to the decision of the call, not to that article. The cell in `packages/cel` sets `taken_on` when it takes a decision ([Chronolexography](/concepts/chronolexography#recording-and-deciding)).
 
-A hook can also apply to an application instead of a decision: `applies_to.act: AANVRAAG` fires on every application. Below schema v0.10.0 the filter is `applies_to.submission: AANVRAAG`, which fires on every article whose `produces` says it establishes one ([RFC-045](/rfcs/rfc-045)). When that article also decides on the application, `acts` (or `produces` before v0.10.0) lists the two, and a hook matches the act of the kind it names. In a stage list written before v0.10.0, a staged run fires the hooks on the application at the stage named after the kind, AANVRAAG, and the hooks on the decision at their own stages ([RFC-045](/rfcs/rfc-045)).
+A hook can also apply to an application instead of a decision: `applies_to: AANVRAAG` fires on every application. Below schema v0.10.0 the filter is `applies_to.submission: AANVRAAG`, which fires on every article whose `produces` says it establishes one ([RFC-045](/rfcs/rfc-045)). When that article also decides on the application, `acts` (or `produces` before v0.10.0) lists the two, and a hook matches the act of the kind it names. In a stage list written before v0.10.0, a staged run fires the hooks on the application at the stage named after the kind, AANVRAAG, and the hooks on the decision at their own stages ([RFC-045](/rfcs/rfc-045)).
 
 ## A fact the hook requires
 
@@ -144,9 +150,6 @@ machine_readable:
       applies_to:
         kind: BEKENDMAKING
   execution:
-    parameters:
-      - name: bekendmaking_datum
-        type: date
     input:
       - name: einde_termijn
         type: date
@@ -155,7 +158,7 @@ machine_readable:
           regulation: algemene_wet_bestuursrecht
           output: laatste_dag_termijn   # Awb 6:8
           parameters:
-            bekendmaking_datum: $bekendmaking_datum
+            bekendmaking_datum: $act.bekendmaking_datum
     output:
       - name: termijn_einddatum
         type: date
@@ -165,7 +168,7 @@ machine_readable:
         value: $einde_termijn
 ```
 
-The hook also reads the decision it fires on and asks Awb 7:1 whether objection comes first ([What the announcement states](/concepts/administrative-procedures#what-the-announcement-states)).
+The day of the announcement is a field of the act (`$act.bekendmaking_datum`). The hook also reads the decision announced (`$act.refers_to`) and asks Awb 7:1 whether objection comes first ([What the announcement states](/concepts/administrative-procedures#what-the-announcement-states)).
 
 ## Overrides (lex specialis)
 

@@ -329,17 +329,13 @@ articles:
       # college. De uitvoer houdt de naam die de Awb haar geeft. Telling als
       # bij 4:13: de dag van ontvangst telt niet mee. Lid 2 (de verlenging met
       # vier weken, met een mededeling aan de aanvrager) is niet
-      # gemodelleerd.
+      # gemodelleerd. Zoals 4:13 leest het de dag van ontvangst uit de
+      # aanvraag (`$act.datum_ontvangst`).
       overrides:
         - law: algemene_wet_bestuursrecht
           article: '4:13'
           output: redelijke_beslistermijn_einddatum
       execution:
-        parameters:
-          - name: datum_ontvangst
-            type: date
-            required: false
-            description: De dag waarop het college de aanvraag ontving (lid 1).
         output:
           - name: redelijke_beslistermijn_einddatum
             type: date
@@ -348,7 +344,7 @@ articles:
           - output: redelijke_beslistermijn_einddatum
             value:
               operation: DATE_ADD
-              date: $datum_ontvangst
+              date: $act.datum_ontvangst
               weeks: 4
   - number: '5'
     text: >-

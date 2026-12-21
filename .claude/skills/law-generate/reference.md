@@ -628,7 +628,33 @@ machine_readable:
                                        # variant follows from an output
     - hook_point: post_actions
       applies_to: BEKENDMAKING         # the kind alone, without narrowings
+  execution:
+    input:
+      - name: einde_termijn
+        type: date
+        source:
+          regulation: algemene_wet_bestuursrecht
+          output: laatste_dag_termijn
+          parameters:
+            bekendmaking_datum: $act.bekendmaking_datum   # a field of the act
 ```
+
+From v0.10.0 the hook reads the act it fires on as `$act`, the way a reduction
+reads its record as `$record`:
+
+- `$act.<field>`: a field of the act's kind (`act_kinds[].fields`) or a
+  parameter of the article that performs the act. A field the act does not
+  carry is unknown.
+- `$act.kind`, `$act.variant`, `$act.basis`: the kind, the variant of a
+  decision, the article that performs the act.
+- `$act.refers_to`: the record the act refers to, such as the decision an
+  announcement makes known (a `decision` value), or null.
+
+Do not declare a field of the act as a hook parameter, and do not add a
+parameter of type `decision` to get the decision: read `$act.refers_to`. A
+hook declares as a parameter only what it asks of the act beyond its fields,
+such as the contents of an application under Awb 4:2. An override of the
+hook's output and a filling of one of its open terms read the same `$act`.
 
 Valid `hook_point` values: `pre_actions`, `post_actions`
 Valid `legal_character` values: `BESCHIKKING`, `TOETS`, `WAARDEBEPALING`,

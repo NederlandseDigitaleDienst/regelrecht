@@ -1653,18 +1653,26 @@ pub(crate) fn check_step<'l>(
                     .find(|i| &i.name == name)
                     .map(|i| i.input_type),
             ),
-            StepSource::Record(field) => record.as_ref().map(|(article, kind)| {
+            StepSource::Record(field) => record.as_ref().and_then(|(article, kind)| {
                 // `per` and `$record.refers_to` came with schema v0.8.17,
                 // `$record.id` as the record's own id with v0.8.19.
                 if (projection.per.is_some() && field == REFERS_TO)
                     || (own_id && field == RECORD_ID)
                     || (own_variant && field == RECORD_VARIANT)
                 {
-                    return Some(ParameterType::String);
+                    return Some(Some(ParameterType::String));
                 }
                 match fact {
-                    Some(fact) => executogram_field_type(article, Some(fact), field),
-                    None => field_type(article, kind.as_deref(), field),
+                    Some(fact) => match executogram_field_type(article, Some(fact), field) {
+                        // A fact recorded as an act of a kind also holds what
+                        // the hooks on that act gave (RFC-062), and which
+                        // hooks those are, other regelwerken say: the loader
+                        // cannot tell, and the engine refuses a field the
+                        // record does not hold when the projection plays.
+                        None if fact_of_kind(article, fact) => None,
+                        found => Some(found),
+                    },
+                    None => Some(field_type(article, kind.as_deref(), field)),
                 }
             }),
             StepSource::State(property) => Some(state_type(projection, property)),
@@ -2034,6 +2042,15 @@ fn facts_of(article: &Article) -> Vec<&str> {
 /// The type of the field `name` of an executogram under `article`: a
 /// parameter a fact the article requires holds, of the fact `fact` alone
 /// when one is named (schema v0.8.18), or `None`.
+/// Whether `article` records its fact `fact` as an act of a kind
+/// (`facts[].kind`, schema v0.10.0, RFC-062).
+fn fact_of_kind(article: &Article, fact: &str) -> bool {
+    article
+        .get_facts()
+        .iter()
+        .any(|r| r.fact.as_deref() == Some(fact) && r.kind.is_some())
+}
+
 fn executogram_field_type(
     article: &Article,
     fact: Option<&str>,

@@ -108,13 +108,13 @@ Neither the engine nor the cell decides what an unannounced decision is worth. A
 
 ### What the announcement states
 
-Every output of a hook on the act BEKENDMAKING is something the announcement of a decision states. Awb 3:45 gives the remedy that is open (`rechtsmiddel`), by whom (`rechtsmiddel_door`), with which body (`rechtsmiddel_bij`), and the last day of the period (`termijn_einddatum`), which it takes from 6:8 with `source`. The hook reads the decision it fires on and asks Awb 7:1 whether objection comes first. If it does not, the remedy, by whom and with which body are `null`. Whether appeal is open follows from 8:1 with the exceptions in 8:3, 8:4 and 8:5, which are not modeled. Against a besluit van algemene strekking that holds a generally binding rule or a policy rule, 8:3 opens no appeal, and the hook still states objection.
+Every output of a hook on the act BEKENDMAKING is something the announcement of a decision states. Awb 3:45 gives the remedy that is open (`rechtsmiddel`), by whom (`rechtsmiddel_door`), with which body (`rechtsmiddel_bij`), and the last day of the period (`termijn_einddatum`), which it takes from 6:8 with `source`, counting from the day of the announcement (`$act.bekendmaking_datum`). The hook reads the decision announced (`$act.refers_to`) and asks Awb 7:1 whether objection comes first. If it does not, the remedy, by whom and with which body are `null`. Whether appeal is open follows from 8:1 with the exceptions in 8:3, 8:4 and 8:5, which are not modeled. Against a besluit van algemene strekking that holds a generally binding rule or a policy rule, 8:3 opens no appeal, and the hook still states objection.
 
 3:47 gives the article the decision was taken on (`wettelijk_voorschrift`). 10:10 gives on whose behalf a decision under mandate is taken (`namens_bestuursorgaan`), an open term a mandate decision fills.
 
 On a decision on an objection (`basis: algemene_wet_bestuursrecht#7:11`), 7:12 adds the ground for not hearing the objector (7:3), and 6:23 gives the last day of the period for appeal under the same names as 3:45. Like 3:45 on that decision, 6:23 states no appeal. Both hooks give the same values under the same names; if they ever differed, the run would fail, because neither has priority.
 
-A hook gets the decision it fires on only when the caller says which submission it was taken on (`Call::taken_on`, see [Hooks and Reactive Execution](/concepts/hooks-and-reactive-execution)). The cell says so for every decision it records, so in a cell the hooks of 3:45 and 3:47 read the decision.
+Whether the decision announced was taken on an objection, which 7:1 asks, follows from its `taken_on`: the submission it was taken on, which the caller names (`Call::taken_on`, see [Hooks and Reactive Execution](/concepts/hooks-and-reactive-execution#hooks-on-acts-schema-v0100)). The cell names it for every decision it records.
 
 ## What the decision needs
 

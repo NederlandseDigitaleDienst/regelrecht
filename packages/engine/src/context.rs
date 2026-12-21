@@ -41,6 +41,10 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::rc::Rc;
 use std::sync::Arc;
 
+/// The name under which a hook reads the act it fires on (`$act`, schema
+/// v0.10.0, RFC-062).
+pub(crate) const ACT: &str = "act";
+
 /// Execution context for article evaluation.
 ///
 /// Holds all state needed during article execution including parameters,
@@ -443,6 +447,21 @@ impl<'l> RuleContext<'l> {
                 };
             }
             let base_value = self.resolve_variable(base)?;
+            // A field the act a hook fires on does not carry is unknown, as
+            // an optional parameter nobody passed is (RFC-036, RFC-062): the
+            // hook names what it reads of the act, and an act performed
+            // without that field leaves the answer open, not the run broken.
+            if base == ACT
+                && let Value::Object(fields) = &base_value
+                && !fields.contains_key(property.split('.').next().unwrap_or(property))
+            {
+                self.trace_set_resolve_type(ResolveType::Parameter);
+                return Ok(Value::unknown(
+                    self.law_id.as_ref(),
+                    path,
+                    MissingKind::NotPassed,
+                ));
+            }
             return get_property(&base_value, property, 0);
         }
 

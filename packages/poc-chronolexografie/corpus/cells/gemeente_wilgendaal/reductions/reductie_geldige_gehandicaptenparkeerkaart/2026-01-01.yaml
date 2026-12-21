@@ -81,21 +81,14 @@ articles:
                 value: $state.besloten_verstrekt
           # De afgifte van de kaart die het besluit verstrekt, een handeling
           # AFGIFTE. Vanaf de dag van afgifte rekent artikel 51 van het BABW
-          # de geldigheidsduur.
+          # de geldigheidsduur; dat artikel haakt op de afgifte, dus het
+          # einde ervan staat in het record van de afgifte.
           - record: beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#5#kaart_uitgereikt
-            input:
-              - name: einde_geldigheidsduur
-                type: date
-                source:
-                  regulation: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw
-                  output: einde_geldigheidsduur
-                  parameters:
-                    dag_van_afgifte: $record.dag_van_afgifte
             actions:
               - output: dag_van_afgifte
                 value: $record.dag_van_afgifte
               - output: kaart_geldig_tot
-                value: $einde_geldigheidsduur
+                value: $record.einde_geldigheidsduur
           # De ontvangst van een uitspraak (Awb 8:79) over dit besluit:
           # voorzag de bestuursrechter zelf in de zaak en verstrekte hij een
           # kaart (Awb 8:72, derde lid, onder b), dan heeft de aanvrager een

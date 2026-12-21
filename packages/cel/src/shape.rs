@@ -107,9 +107,9 @@ pub struct Shape {
     /// records them with the day it records the submission, unless the
     /// submitter gives an earlier day.
     pub dated: Vec<String>,
-    /// The articles that read one of [`Shape::dated`] as a parameter, such
-    /// as Awb 6:9 the receipt of an objection: what counts from the date of
-    /// the act.
+    /// The articles that read one of [`Shape::dated`], as a parameter or
+    /// from the act they hook onto (`$act.<field>`, RFC-062), such as Awb
+    /// 6:9 the receipt of an objection: what counts from the date of the act.
     pub dated_by: Vec<String>,
 }
 
@@ -162,10 +162,16 @@ pub fn derive(
         dated: Vec::new(),
         dated_by: Vec::new(),
     };
+    // Per hook on the submission, the fields of the act it reads
+    // (`$act.<field>`).
+    let mut reads_of_act: Vec<(String, Vec<String>)> = Vec::new();
     for part in &submission.articles {
         let declared_by = format!("{}#{}", part.law_id, part.article_number);
         let found = article_on(service, &part.law_id, &part.article_number, day)
             .ok_or_else(|| setup(format!("{declared_by} has no version in force on {day}")))?;
+        if part.hook_point.is_some() {
+            reads_of_act.push((declared_by.clone(), act_fields_read(found)));
+        }
         let Some(execution) = found.get_execution_spec() else {
             continue;
         };
@@ -251,15 +257,18 @@ pub fn derive(
         shape.dated = service
             .procedure_stage(law_id, article, stage, &day.to_string())?
             .act_date;
-        for f in shape
+        let declaring = shape
             .fields
             .iter()
             .filter(|f| shape.dated.contains(&f.name))
-        {
-            for by in &f.declared_by {
-                if !shape.dated_by.contains(by) {
-                    shape.dated_by.push(by.clone());
-                }
+            .flat_map(|f| f.declared_by.iter());
+        let reading = reads_of_act
+            .iter()
+            .filter(|(_, read)| read.iter().any(|f| shape.dated.contains(f)))
+            .map(|(by, _)| by);
+        for by in declaring.chain(reading) {
+            if !shape.dated_by.contains(by) {
+                shape.dated_by.push(by.clone());
             }
         }
         shape.fields.retain(|f| !dated.contains(&f.name));
@@ -273,6 +282,32 @@ pub fn derive(
         )));
     }
     Ok(shape)
+}
+
+/// The fields of the act that `article` reads as `$act.<field>` (RFC-062):
+/// every value in its machine-readable part that is such a reference, by
+/// the first name after `$act.`.
+fn act_fields_read(article: &Article) -> Vec<String> {
+    fn walk(value: &serde_json::Value, read: &mut Vec<String>) {
+        match value {
+            serde_json::Value::String(s) => {
+                if let Some(path) = s.strip_prefix("$act.") {
+                    let field = path.split('.').next().unwrap_or(path).to_string();
+                    if !read.contains(&field) {
+                        read.push(field);
+                    }
+                }
+            }
+            serde_json::Value::Array(items) => items.iter().for_each(|v| walk(v, read)),
+            serde_json::Value::Object(map) => map.values().for_each(|v| walk(v, read)),
+            _ => {}
+        }
+    }
+    let mut read = Vec::new();
+    if let Ok(value) = serde_json::to_value(&article.machine_readable) {
+        walk(&value, &mut read);
+    }
+    read
 }
 
 /// The names of the dates that stage `stage` of the procedure of article

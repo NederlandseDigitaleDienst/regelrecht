@@ -2020,27 +2020,42 @@ impl RuleResolver {
         kind: &str,
         reference_date: Option<NaiveDate>,
     ) -> Result<Vec<String>> {
+        self.kind_fields(kind, reference_date, true)
+    }
+
+    /// The fields the kind of act `kind` declares (`act_kinds[].fields`,
+    /// schema v0.10.0, RFC-062), as the law in force on `reference_date` that
+    /// declares the kind gives them; only those marked `act_date` when
+    /// `act_date_only`. Empty for a kind no loaded law in force declares.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::act_date_fields`].
+    pub fn kind_fields(
+        &self,
+        kind: &str,
+        reference_date: Option<NaiveDate>,
+        act_date_only: bool,
+    ) -> Result<Vec<String>> {
         let mut fields = Vec::new();
         let Some(owner) = self.kind_owner(kind, reference_date)? else {
             return Ok(fields);
         };
         let kind = short_kind(kind);
-        {
-            let Some(law) = self.get_law_for_date(&owner, reference_date) else {
-                return Ok(fields);
-            };
-            let declared = law
-                .articles
-                .iter()
-                .filter_map(|a| a.machine_readable.as_ref()?.act_kinds.as_ref())
-                .flatten()
-                .filter(|k| k.kind == kind)
-                .flat_map(|k| k.fields.iter().flatten())
-                .filter(|f| f.act_date);
-            for field in declared {
-                if !fields.contains(&field.name) {
-                    fields.push(field.name.clone());
-                }
+        let Some(law) = self.get_law_for_date(&owner, reference_date) else {
+            return Ok(fields);
+        };
+        let declared = law
+            .articles
+            .iter()
+            .filter_map(|a| a.machine_readable.as_ref()?.act_kinds.as_ref())
+            .flatten()
+            .filter(|k| k.kind == kind)
+            .flat_map(|k| k.fields.iter().flatten())
+            .filter(|f| f.act_date || !act_date_only);
+        for field in declared {
+            if !fields.contains(&field.name) {
+                fields.push(field.name.clone());
             }
         }
         Ok(fields)

@@ -20,9 +20,12 @@
  * Eén verschil is bedoeld. In het hoofdcorpus is 6:8 geen hook meer: de
  * artikelen die bij de bekendmaking de termijn vermelden (3:45 en 6:23), halen
  * de laatste dag er met `source` op, onder de naam `laatste_dag_termijn`. De
- * demo houdt 6:8 als hook met `termijn_einddatum`. Voor 6:8 vergelijkt de test
- * daarom alleen de berekening (`execution`), zonder commentaar en met die ene
- * naam gelijkgetrokken.
+ * demo houdt 6:8 als hook met `termijn_einddatum`. Als hook leest het daar de
+ * dag van bekendmaking uit de bekendmaking waarop het vuurt
+ * (`$act.bekendmaking_datum`, RFC-062), waar het in het hoofdcorpus een
+ * parameter is. Voor 6:8 vergelijkt de test daarom alleen de berekening
+ * (`execution`), zonder commentaar, met die ene naam gelijkgetrokken en
+ * zonder de parameter die in de demo het veld van de handeling is.
  */
 import { strict as assert } from 'node:assert';
 import fs from 'node:fs';
@@ -96,12 +99,25 @@ function execution(machineReadable) {
     .join('\n');
 }
 
+/** De parameter `bekendmaking_datum` van 6:8 in het hoofdcorpus. */
+const BEKENDMAKING_DATUM_PARAMETER = `        parameters:
+          - name: bekendmaking_datum
+            type: date
+            required: true
+            description: Datum waarop het besluit is bekendgemaakt
+`;
+
 test('artikel 6:8 rekent in beide corpora hetzelfde', () => {
-  const hoofdExecution = execution(article(hoofd, '6:8')).replaceAll(
-    'laatste_dag_termijn',
-    'termijn_einddatum',
+  const hoofdExecution = execution(article(hoofd, '6:8'));
+  assert.ok(
+    hoofdExecution.includes(BEKENDMAKING_DATUM_PARAMETER),
+    'artikel 6:8 van het hoofdcorpus neemt de dag van bekendmaking niet meer als parameter',
   );
-  assert.equal(execution(article(demo, '6:8')), hoofdExecution);
+  const gelijkgetrokken = hoofdExecution
+    .replace(BEKENDMAKING_DATUM_PARAMETER, '')
+    .replaceAll('laatste_dag_termijn', 'termijn_einddatum')
+    .replaceAll('$bekendmaking_datum', '$act.bekendmaking_datum');
+  assert.equal(execution(article(demo, '6:8')), gelijkgetrokken);
 });
 
 test('artikel 6:8 rekent de einddatum met een termijn en niet alleen met een datum', () => {

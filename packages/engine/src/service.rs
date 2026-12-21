@@ -1003,6 +1003,9 @@ struct ActRecord {
     kind: String,
     variant: Option<String>,
     decision: bool,
+    /// The kind of the act itself, such as BEKENDMAKING for the
+    /// announcement of a decision whose record is a BESLUIT.
+    act: String,
 }
 
 impl ActRecord {
@@ -1012,18 +1015,28 @@ impl ActRecord {
     /// at a stage of an article that only decides.
     fn of(performed: &ActPerformed<'_>) -> Self {
         let submission = performed.is_own_submission() || performed.submission;
+        let act = performed.act.to_string();
         match performed.concerns.first() {
             Some(record) if !submission => Self {
                 kind: record.kind.to_string(),
                 variant: record.variant.clone().known(),
                 decision: true,
+                act,
             },
             _ => Self {
                 kind: performed.act.to_string(),
                 variant: None,
                 decision: false,
+                act,
             },
         }
+    }
+
+    /// Whether the act is performed on the decision of its record, such as
+    /// its announcement, rather than being that decision.
+    fn on_decision(&self) -> bool {
+        self.decision
+            && crate::resolver::short_kind(&self.act) != crate::resolver::short_kind(&self.kind)
     }
 
     /// The record as a value of type `decision`, for a hook that reads the
@@ -1051,6 +1064,89 @@ impl ActRecord {
             self.variant.clone().map_or(Value::Null, Value::String),
         );
         Value::Object(entries)
+    }
+}
+
+/// The act a hook fires on, as it reads it with `$act` (schema v0.10.0,
+/// RFC-062): each field of the act, under its own name, and beside them
+/// `kind`, `variant`, `basis` and `refers_to`. The fields are the
+/// parameters the article that performs the act declares and the fields of
+/// the act's kind (`act_kinds[].fields`), as far as the run has a value for
+/// them; a field of one of the four names is hidden by it. `refers_to` is
+/// the record the act refers to: the decision an act on it concerns, such
+/// as the decision announced; the record a fact act refers to, with its
+/// `basis` and `outputs`; for a decision the submission it is taken on, as
+/// its `basis`, when the caller named it; null otherwise.
+struct ActValue<'a> {
+    record: &'a ActRecord,
+    kind_fields: &'a [String],
+    /// The record a fact act refers to (`RunAt::FactAct`).
+    concerning: Option<&'a crate::hook_act::Concerning<'a>>,
+}
+
+impl ActValue<'_> {
+    fn value(
+        &self,
+        law: &ArticleBasedLaw,
+        article: &Article,
+        parameters: &BTreeMap<String, Value>,
+        res_ctx: &ResolutionContext<'_>,
+    ) -> Value {
+        let declared = article.get_parameters().iter().map(|p| p.name.as_str());
+        let names = declared.chain(self.kind_fields.iter().map(String::as_str));
+        let mut entries: BTreeMap<String, Value> = names
+            .filter_map(|name| Some((name.to_string(), parameters.get(name)?.clone())))
+            .collect();
+        let record = self.record;
+        let refers_to = match self.concerning {
+            Some(concerning) => Value::Object(BTreeMap::from([
+                (
+                    "basis".to_string(),
+                    Value::String(concerning.basis.to_string()),
+                ),
+                (
+                    "outputs".to_string(),
+                    Value::Object(concerning.outputs.clone()),
+                ),
+            ])),
+            None if record.on_decision() => record.value(law, article, parameters, res_ctx),
+            // The decision itself refers to the submission it is taken on,
+            // when the caller said which; only at the top, as
+            // [`host_decision_value`] pairs it.
+            None if record.decision => res_ctx
+                .taken_on
+                .clone()
+                .filter(|_| res_ctx.depth == 0)
+                .map_or(Value::Null, |taken_on| {
+                    Value::Object(BTreeMap::from([(
+                        "basis".to_string(),
+                        Value::String(taken_on),
+                    )]))
+                }),
+            None => Value::Null,
+        };
+        let variant = if record.decision && !record.on_decision() {
+            record.variant.clone().map_or(Value::Null, Value::String)
+        } else {
+            Value::Null
+        };
+        entries.insert("kind".to_string(), Value::String(record.act.clone()));
+        entries.insert("variant".to_string(), variant);
+        entries.insert(
+            "basis".to_string(),
+            Value::String(format!("{}#{}", law.id, article.number)),
+        );
+        entries.insert("refers_to".to_string(), refers_to);
+        Value::Object(entries)
+    }
+}
+
+/// Hand the act a hook fires on (`$act`) from the hook's `parameters` on to
+/// `to`, the parameters of an article that runs in the hook's place or for
+/// it, such as an override or the filling of one of its terms (RFC-062).
+fn pass_on_act(parameters: &BTreeMap<String, Value>, to: &mut BTreeMap<String, Value>) {
+    if let Some(act) = parameters.get(crate::context::ACT) {
+        to.insert(crate::context::ACT.to_string(), act.clone());
     }
 }
 
@@ -4964,17 +5060,35 @@ impl LawExecutionService {
 
             // Filter parameters: only pass parameters declared by the hook article (least privilege)
             let mut hook_params = Self::filter_parameters_for_article(hook_article, parameters);
-            // A parameter of type `decision` that the host does not hand the
-            // hook by name is the record of the act the hook fires on. A hook
-            // that names its act gets it for every act, with its kind and
-            // variant, also without `taken_on` (RFC-062, #2272). A hook
-            // written before schema v0.10.0 gets what it got before: only a
-            // hook filed under a decision gets the decision, and only when
-            // the caller said on which submission it is taken; otherwise a
-            // nullable one is null (no decision) and another one stays not
-            // passed: a null its type rules out is never handed in.
+            // A hook that names its act reads that act as `$act`: its fields,
+            // its kind and variant, and the record it refers to (RFC-062).
+            // A hook written before schema v0.10.0 gets what it got before:
+            // a parameter of type `decision` that the host does not hand it
+            // by name is the decision, but only for a hook filed under a
+            // decision, and only when the caller said on which submission it
+            // is taken; otherwise a nullable one is null (no decision) and
+            // another one stays not passed: a null its type rules out is
+            // never handed in.
             let fired_on = match &record {
-                Some(record) => Some(Some(record.value(law, article, parameters, res_ctx))),
+                Some(record) => {
+                    let kind_fields =
+                        self.resolver
+                            .kind_fields(&record.act, res_ctx.reference_date(), false)?;
+                    let concerning = match &scope.run_at {
+                        RunAt::FactAct(_, concerning) => concerning.as_ref(),
+                        _ => None,
+                    };
+                    let act = ActValue {
+                        record,
+                        kind_fields: &kind_fields,
+                        concerning,
+                    };
+                    hook_params.insert(
+                        crate::context::ACT.to_string(),
+                        act.value(law, article, parameters, res_ctx),
+                    );
+                    None
+                }
                 None if hook_entry.filter().legal_character.is_some() => Some(
                     host_decision
                         .get_or_insert_with(|| {
@@ -5451,7 +5565,10 @@ impl LawExecutionService {
             }));
         }
 
-        let ovr_params = Self::filter_parameters_for_article(ovr_article, parameters);
+        let mut ovr_params = Self::filter_parameters_for_article(ovr_article, parameters);
+        // An override stands in for the hook it overrides, on the same act:
+        // it reads that act as `$act` too (RFC-062).
+        pass_on_act(parameters, &mut ovr_params);
         res_ctx.enter(ovr_key.clone());
 
         let ovr_result = self.evaluate_article_with_service(
@@ -6431,7 +6548,10 @@ impl LawExecutionService {
             // the article whose term it fills, so a parameter only the host
             // has is missing there, not filled in (RFC-058).
             let impl_scope = HookHost::scope_for(host.as_deref(), &lookup, position, parameters);
-            let impl_params = Self::filter_parameters_for_article(impl_article, impl_scope);
+            let mut impl_params = Self::filter_parameters_for_article(impl_article, impl_scope);
+            // A filling of a term of a hook runs on the act the hook fires
+            // on, and reads it as `$act` too (RFC-062).
+            pass_on_act(parameters, &mut impl_params);
             // The answers a binding takes while it runs (`source.reduction`).
             let bound_from = res_ctx.bound.len();
             let result = match self.evaluate_article_with_service(

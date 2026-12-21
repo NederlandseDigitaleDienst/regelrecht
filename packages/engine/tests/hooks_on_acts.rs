@@ -46,8 +46,8 @@ articles:
 }
 
 /// A hook article `number` on `applies_to` that gives `output` true, and
-/// reads the record it fires on into `<output>_soort`, `<output>_variant`
-/// and `<output>_grondslag`.
+/// reads the act it fires on (`$act`) into `<output>_soort`,
+/// `<output>_variant` and `<output>_grondslag`.
 fn hook(number: &str, applies_to: &str, output: &str) -> String {
     format!(
         r#"  - number: '{number}'
@@ -57,8 +57,6 @@ fn hook(number: &str, applies_to: &str, output: &str) -> String {
         - hook_point: post_actions
           applies_to: {applies_to}
       execution:
-        parameters:
-          - {{name: vastlegging, type: decision, required: false, nullable: true}}
         output:
           - {{name: {output}, type: boolean}}
           - {{name: {output}_soort, type: string, nullable: true}}
@@ -66,9 +64,9 @@ fn hook(number: &str, applies_to: &str, output: &str) -> String {
           - {{name: {output}_grondslag, type: string, nullable: true}}
         actions:
           - {{output: {output}, value: true}}
-          - {{output: {output}_soort, value: $vastlegging.kind}}
-          - {{output: {output}_variant, value: $vastlegging.variant}}
-          - {{output: {output}_grondslag, value: $vastlegging.basis}}
+          - {{output: {output}_soort, value: $act.kind}}
+          - {{output: {output}_variant, value: $act.variant}}
+          - {{output: {output}_grondslag, value: $act.basis}}
 "#
     )
 }
@@ -360,8 +358,8 @@ fn a_hook_on_an_act_reads_the_record_it_fires_on() {
     assert_eq!(string(&alleen_besluit, "op_aanvraag_variant"), Value::Null);
 }
 
-/// The record of a decision names the submission it is taken on, when the
-/// caller says which.
+/// A decision refers to the submission it is taken on (`$act.refers_to`),
+/// when the caller says which.
 #[test]
 fn a_record_names_the_submission_a_decision_is_taken_on() {
     let reads_taken_on = |number: &str, act: &str, output: &str| {
@@ -373,12 +371,10 @@ fn a_record_names_the_submission_a_decision_is_taken_on() {
         - hook_point: post_actions
           applies_to: {{kind: {act}}}
       execution:
-        parameters:
-          - {{name: vastlegging, type: decision, required: false, nullable: true}}
         output:
           - {{name: {output}, type: string, nullable: true}}
         actions:
-          - {{output: {output}, value: $vastlegging.taken_on}}
+          - {{output: {output}, value: $act.refers_to.basis}}
 "#
         )
     };
@@ -391,6 +387,42 @@ fn a_record_names_the_submission_a_decision_is_taken_on() {
     assert_eq!(
         string(&besluit, "genomen_op"),
         Value::String("wet_vergunning#4".into())
+    );
+}
+
+/// A hook reads the act it fires on only as `$act`: a field the act does
+/// not carry is unknown, and a parameter of type `decision` is no longer
+/// filled with the decision the act concerns (RFC-062).
+#[test]
+fn a_hook_reads_its_act_as_act_and_nothing_else_fills_it() {
+    let reads = r#"  - number: '1'
+    text: Een eis bij een handeling.
+    machine_readable:
+      hooks:
+        - hook_point: post_actions
+          applies_to: {kind: BESLUIT}
+      execution:
+        parameters:
+          - {name: vastlegging, type: decision, required: false, nullable: true}
+        output:
+          - {name: ontbrekend_veld, type: string, nullable: true}
+          - {name: vastlegging_gekregen, type: boolean}
+        actions:
+          - {output: ontbrekend_veld, value: $act.niet_vastgelegd}
+          - output: vastlegging_gekregen
+            value: {operation: NOT, value: {operation: EQUALS, subject: $vastlegging, value: null}}
+"#;
+    let service = service(&[reads.to_string()]);
+    let besluit = at_stage(&service, "6", "BESLUIT", Call::default());
+    assert!(
+        matches!(string(&besluit, "ontbrekend_veld"), Value::Unknown(_)),
+        "{:?}",
+        besluit.outputs
+    );
+    assert!(
+        !matches!(string(&besluit, "vastlegging_gekregen"), Value::Bool(true)),
+        "{:?}",
+        besluit.outputs
     );
 }
 

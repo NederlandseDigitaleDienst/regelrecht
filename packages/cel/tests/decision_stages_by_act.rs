@@ -59,13 +59,11 @@ articles:
         - hook_point: post_actions
           applies_to: {kind: AANVRAAG}
       execution:
-        parameters:
-          - {name: aanvraag_datum, type: date}
         output:
           - {name: beslistermijn_einddatum, type: date}
         actions:
           - output: beslistermijn_einddatum
-            value: {operation: DATE_ADD, date: $aanvraag_datum, weeks: 8}
+            value: {operation: DATE_ADD, date: $act.aanvraag_datum, weeks: 8}
   - number: '3'
     text: Wie het besluit verzendt, legt vast wie het verzond.
     machine_readable:
@@ -77,8 +75,16 @@ articles:
           - {name: verzonden_door, type: string}
         output:
           - {name: verzending_vastgelegd, type: boolean}
+          - {name: bekendgemaakt_op, type: date}
+          - {name: bekendgemaakt_besluit, type: string}
+          - {name: bekendgemaakt_door, type: string}
+          - {name: aangevraagde_dagen, type: number, nullable: true}
         actions:
           - {output: verzending_vastgelegd, value: true}
+          - {output: bekendgemaakt_op, value: $act.bekendmaking_datum}
+          - {output: bekendgemaakt_besluit, value: $act.refers_to.basis}
+          - {output: bekendgemaakt_door, value: $verzonden_door}
+          - {output: aangevraagde_dagen, value: $act.dagen}
 "#;
 
 const SPECIAL_LAW: &str = r#"
@@ -529,4 +535,62 @@ fn a_hook_on_the_announcement_of_a_variant_fires_on_that_variant_only() {
             refused.outputs
         );
     }
+}
+
+/// A hook reads the act it fires on as `$act`: a field of its kind, a
+/// parameter of the article that performs it, and the record it refers to
+/// (RFC-062). What the hook asks of the act beyond that, it declares as a
+/// parameter of its own.
+#[test]
+fn a_hook_reads_the_act_it_fires_on() {
+    let service = service_of(&[GENERAL_LAW, VARIANT_LAW]);
+    let mut cell = bare_cell("fictieve_gemeente");
+    let app = cell
+        .record_submission(
+            &service,
+            &[],
+            "wet_vergunning_fictief",
+            "1",
+            None,
+            &object_map(json!({"dagen": 2})),
+            day(),
+        )
+        .unwrap();
+    let outputs = cell.submission_outputs(&service, &[], &app.id).unwrap();
+    assert_eq!(outputs["beslistermijn_einddatum"], json!("2026-12-08"));
+    let decided = cell
+        .decide(
+            &service,
+            &[],
+            "wet_vergunning_fictief",
+            "1",
+            &app.id,
+            &Map::new(),
+            &Map::new(),
+            day(),
+        )
+        .unwrap()
+        .remove(0);
+    let announced = cell
+        .announce(
+            &service,
+            &[],
+            &decided.id,
+            &object_map(json!({"verzonden_door": "de administratie"})),
+            day(),
+        )
+        .unwrap();
+    assert_eq!(
+        announced.outputs.get("bekendgemaakt_op"),
+        Some(&json!(day().to_string()))
+    );
+    assert_eq!(
+        announced.outputs.get("bekendgemaakt_besluit"),
+        Some(&json!("wet_vergunning_fictief#1"))
+    );
+    assert_eq!(
+        announced.outputs.get("bekendgemaakt_door"),
+        Some(&json!("de administratie"))
+    );
+    assert_eq!(announced.outputs.get("aangevraagde_dagen"), Some(&json!(2)));
 }

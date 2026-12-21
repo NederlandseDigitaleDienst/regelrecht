@@ -86,6 +86,45 @@ A hook fires only when an act is performed. A bare evaluation, a question for on
 
 **Migrate.** Replace `{legal_character: K, stage: S}` with `{kind: <the act S performs>}`, `{submission: K}` with `{kind: K}` and `established_by: X` with `basis: X`. A hook on a decision without a stage gets `applies_to: BESLUIT`. Where the hook has no narrowing, the kind as a string is enough. Read the article again for each hook, because the mechanical rewrite keeps a filter the text may not have.
 
+## A hook reads its act as `$act`
+
+A hook reads the act it fires on as `$act`, as a step of a reduction reads its record as `$record`. `$act.<field>` is a field of the act: one its kind declares, or a parameter of the article that performs it. `$act.kind`, `$act.variant` and `$act.basis` are the act's kind, the variant of a decision and the article that performs it. `$act.refers_to` is the record the act refers to: the decision an announcement makes known, the submission a decision is taken on, or the record a fact refers to. A field the act does not carry is unknown. In v0.9.0 a hook declared each field it read as a parameter of its own, under the name the act gave it, and a parameter of type `decision` was filled with the decision.
+
+```yaml
+# algemene_wet_bestuursrecht, article 3:45 (v0.9.0)
+execution:
+  parameters:
+    - name: besluit
+      type: decision
+      required: false
+      nullable: true
+    - name: bekendmaking_datum
+      type: date
+  input:
+    - name: bezwaar_gaat_voor
+      source:
+        regulation: algemene_wet_bestuursrecht
+        output: bezwaar_gaat_voor
+        parameters:
+          besluit: $besluit
+```
+
+```yaml
+# algemene_wet_bestuursrecht, article 3:45 (v0.10.0)
+execution:
+  input:
+    - name: bezwaar_gaat_voor
+      source:
+        regulation: algemene_wet_bestuursrecht
+        output: bezwaar_gaat_voor
+        parameters:
+          besluit: $act.refers_to
+```
+
+What a hook asks of the act beyond its fields stays a parameter of its own, such as the contents of an application under 4:2: the cell records it with the act. An override of a hook's output and a filling of one of its open terms read the same `$act`.
+
+**Migrate.** Drop a hook parameter that repeats a field of the act's kind or a parameter of the article that performs the act, and read it as `$act.<field>`. Replace a parameter of type `decision` that the host did not pass with `$act.refers_to`, and `$besluit.taken_on` on a decision with `$act.refers_to.basis`. A scenario that evaluates such a hook directly passes the act as the parameter `act`.
+
 ## A beschikking is a BESLUIT with a `legal_character`
 
 Awb 1:3 defines the besluit and then says which besluiten are beschikkingen (lid 2), so there is one kind BESLUIT and `legal_character: BESCHIKKING` sits beside it. A hook on every besluit, such as 3:46, needs one entry instead of one per kind. The decision on an objection under 7:11 is a BESLUIT without `legal_character`, because the article speaks of a "beslissing op het bezwaar".
@@ -406,6 +445,7 @@ Any act may carry `effects`, not only a decision, such as a withdrawal that revo
 | `procedure` with `stages`, `default` and `applies_to`; `procedure_id` | `procedure_transitions` in the article that grounds the step |
 | `requests` | a transition from the submission to the decision, or a shared `procedure` label |
 | `produces.moment` | `act_date` on a field of the kind |
+| a hook parameter that repeats a field of the act; a parameter of type `decision` filled with the decision | `$act.<field>`; `$act.refers_to` |
 | the enums of `legal_character`, `type` and `submission` | kinds and variants declared in `act_kinds` and `act_variants` |
 
 `produces.moment` named the parameter that took the moment of the act. The date belongs to the kind now, so the article no longer says which parameter it is, and the loader refuses a `moment` in `acts`:
@@ -426,7 +466,7 @@ hooks:
       legal_character: BESCHIKKING
 ```
 
-Article 4:13 reads `datum_ontvangst`, the field 1:3 declares on AANVRAAG, under the same name.
+Article 4:13 reads `datum_ontvangst`, the field 1:3 declares on AANVRAAG, as `$act.datum_ontvangst`.
 
 ## One application in the chronicle
 

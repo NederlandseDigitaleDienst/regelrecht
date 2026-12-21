@@ -200,9 +200,6 @@ articles:
             type: date
             nullable: true
             description: De dagtekening van de aanvraag.
-          - name: dag_van_afgifte
-            type: date
-            description: De dag waarop de kaart wordt afgegeven.
           # Lid 2, aanhef: het onderzoek "kan achterwege worden gelaten". Dat
           # is een bevoegdheid, en de oordelen onder a en b zijn oordelen. Wie
           # de kaart afgeeft, legt ze bij de afgifte vast, als velden van die
@@ -235,7 +232,7 @@ articles:
               parameters:
                 bsn_aanvrager: $bsn_aanvrager
                 dagtekening_aanvraag: $dagtekening
-                dag_van_afgifte: $dag_van_afgifte
+                dag_van_afgifte: $act.dag_van_afgifte
         output:
           - name: gehandicaptenparkeerkaart_mag_worden_afgegeven
             type: boolean

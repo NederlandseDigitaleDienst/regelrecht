@@ -1532,25 +1532,18 @@ articles:
       # beroep openstelt wanneer het een algemeen verbindend voorschrift of
       # een beleidsregel inhoudt.
       #
-      # De hook vuurt op de bekendmaking (`act: BEKENDMAKING`), want daar
+      # De hook vuurt op de bekendmaking (`applies_to: BEKENDMAKING`), want daar
       # spreekt het artikel van, en op die van elk besluit: het artikel
       # beperkt zich niet tot de beschikking (RFC-062). Een procedure met een
       # bekendmaking volgt alleen een besluit, dus elke bekendmaking waarop
       # de hook vuurt, is die van een besluit. De vermelding bij de mededeling
-      # van het besluit (lid 1) is niet gemodelleerd.
+      # van het besluit (lid 1) is niet gemodelleerd. De hook leest de dag van
+      # bekendmaking (artikel 3:41) als `$act.bekendmaking_datum` en het
+      # besluit dat bekend wordt gemaakt als `$act.refers_to`.
       hooks:
         - hook_point: pre_actions
           applies_to: BEKENDMAKING
       execution:
-        parameters:
-          - name: besluit
-            type: decision
-            required: false
-            nullable: true
-            description: Het besluit waarop de hook vuurt.
-          - name: bekendmaking_datum
-            type: date
-            description: De dag waarop het besluit is bekendgemaakt (artikel 3:41).
         input:
           - name: bezwaar_gaat_voor
             type: boolean
@@ -1559,7 +1552,7 @@ articles:
               regulation: algemene_wet_bestuursrecht
               output: bezwaar_gaat_voor
               parameters:
-                besluit: $besluit
+                besluit: $act.refers_to
           # Het einde van de termijn (artikelen 6:7 en 6:8), vanaf de dag van
           # bekendmaking.
           - name: einde_termijn
@@ -1569,7 +1562,7 @@ articles:
               regulation: algemene_wet_bestuursrecht
               output: laatste_dag_termijn
               parameters:
-                bekendmaking_datum: $bekendmaking_datum
+                bekendmaking_datum: $act.bekendmaking_datum
         output:
           - name: rechtsmiddel
             type: string
@@ -1678,12 +1671,6 @@ articles:
         - hook_point: pre_actions
           applies_to: BEKENDMAKING
       execution:
-        parameters:
-          - name: besluit
-            type: decision
-            required: false
-            nullable: true
-            description: Het besluit waarop de hook vuurt.
         output:
           # Lid 2: het artikel waarop het besluit is genomen.
           - name: wettelijk_voorschrift
@@ -1691,7 +1678,7 @@ articles:
             nullable: true
         actions:
           - output: wettelijk_voorschrift
-            value: $besluit.basis
+            value: $act.refers_to.basis
   - number: '3:48'
     text: >-
       1 De vermelding van de motivering kan achterwege blijven indien redelijkerwijs kan worden aangenomen dat daaraan
@@ -2027,7 +2014,7 @@ articles:
       # Lid 1: de beslistermijn loopt vanaf de ontvangst van de aanvraag. Die
       # dag is het veld datum_ontvangst van de aanvraag (artikel 1:3, derde
       # lid); de aanvraag krijgt de datum van de handeling, en de hook leest
-      # het onder die naam, zoals 3:45 de dag van bekendmaking. De hook vuurt
+      # het als `$act.datum_ontvangst`, zoals 3:45 de dag van bekendmaking. De hook vuurt
       # alleen op een aanvraag om een beschikking, zoals 4:2: titel 4.1 gaat
       # over beschikkingen.
       hooks:
@@ -2054,14 +2041,9 @@ articles:
               - output: wettelijke_beslistermijn
                 value:
                   operation: DATE_ADD
-                  date: $datum_ontvangst
+                  date: $act.datum_ontvangst
                   weeks: 8
       execution:
-        parameters:
-          - name: datum_ontvangst
-            type: date
-            required: false
-            description: De dag waarop het bestuursorgaan de aanvraag ontving (lid 1), een veld van de aanvraag.
         output:
           - name: uiterste_beslisdatum
             type: date
@@ -2088,7 +2070,7 @@ articles:
           - output: redelijke_beslistermijn_einddatum
             value:
               operation: DATE_ADD
-              date: $datum_ontvangst
+              date: $act.datum_ontvangst
               weeks: 8
   - number: '4:14'
     text: >-
@@ -5115,7 +5097,7 @@ articles:
       # Lid 1: of het bezwaar- of beroepschrift op tijd is, hangt af van de
       # ontvangst. Die dag is het veld datum_ontvangst van het bezwaar of
       # beroep (artikelen 1:5 en 8:1); het bezwaar of beroep geeft het de
-      # datum van de handeling, en de hook leest het onder die naam. Lid 2
+      # datum van de handeling, en de hook leest het als `$act.datum_ontvangst`. Lid 2
       # (verzending per post) is niet gemodelleerd. Een te laat
       # bezwaar- of beroepschrift blijft een bezwaar- of beroepschrift; of
       # het daarom niet-ontvankelijk is, beslissen de artikelen 7:11 en 8:70,
@@ -5127,13 +5109,6 @@ articles:
           applies_to: BEROEP
       execution:
         parameters:
-          - name: datum_ontvangst
-            type: date
-            required: false
-            description: >-
-              De dag waarop het bestuursorgaan het bezwaarschrift of de
-              bestuursrechter het beroepschrift ontving (lid 1), een veld van
-              het bezwaar of beroep.
           - name: termijn_einddatum
             type: date
             required: false
@@ -5151,7 +5126,7 @@ articles:
               operation: GREATER_THAN_OR_EQUAL
               subject:
                 operation: DATE_DIFF
-                from: $datum_ontvangst
+                from: $act.datum_ontvangst
                 to: $termijn_einddatum
                 in: days
               value: 0
@@ -5367,10 +5342,6 @@ articles:
             kind: BEKENDMAKING
             basis: algemene_wet_bestuursrecht#7:11
       execution:
-        parameters:
-          - name: bekendmaking_datum
-            type: date
-            description: De dag waarop het besluit is bekendgemaakt (artikel 3:41).
         input:
           # Het einde van de termijn (artikelen 6:7 en 6:8), vanaf de dag van
           # bekendmaking.
@@ -5381,7 +5352,7 @@ articles:
               regulation: algemene_wet_bestuursrecht
               output: laatste_dag_termijn
               parameters:
-                bekendmaking_datum: $bekendmaking_datum
+                bekendmaking_datum: $act.bekendmaking_datum
         output:
           - name: rechtsmiddel
             type: string

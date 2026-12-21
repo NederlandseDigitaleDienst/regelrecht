@@ -1224,7 +1224,8 @@ articles:
               type: date
               act_date: true
       # Lid 1 rekent bij de afgifte zelf: dit artikel haakt in op elke
-      # handeling AFGIFTE en leest de dag van afgifte uit het record ervan.
+      # handeling AFGIFTE en leest de dag van afgifte uit die handeling
+      # (`$act.dag_van_afgifte`).
       # Wie een kaart afgeeft, legt die handeling vast als feit van die soort
       # (`facts[].kind`); het einde van de geldigheidsduur staat dan bij
       # die afgifte, niet bij het besluit dat de kaart verstrekt.
@@ -1235,10 +1236,6 @@ articles:
       # verwachting dat de gehandicapte korter in aanmerking komt) en lid 3
       # (tijdelijk verblijf in Nederland) zijn niet gemodelleerd.
       execution:
-        parameters:
-          - name: dag_van_afgifte
-            type: date
-            description: De dag waarop de gehandicaptenparkeerkaart is afgegeven.
         output:
           - name: einde_geldigheidsduur
             type: date
@@ -1262,24 +1259,24 @@ articles:
                       - operation: EQUALS
                         subject:
                           operation: DATE_PART
-                          date: $dag_van_afgifte
+                          date: $act.dag_van_afgifte
                           in: month
                         value: 2
                       - operation: EQUALS
                         subject:
                           operation: DATE_PART
-                          date: $dag_van_afgifte
+                          date: $act.dag_van_afgifte
                           in: day
                         value: 29
                   then:
                     operation: DATE_ADD
-                    date: $dag_van_afgifte
+                    date: $act.dag_van_afgifte
                     years: 5
               default:
                 operation: DATE_ADD
                 date:
                   operation: DATE_ADD
-                  date: $dag_van_afgifte
+                  date: $act.dag_van_afgifte
                   years: 5
                 days: -1
   - number: '52'

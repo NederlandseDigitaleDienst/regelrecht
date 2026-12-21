@@ -144,23 +144,23 @@ Feature: Het besluit op de aanvraag om een gehandicaptenparkeerkaart
 
   Scenario: De kaart is vijf jaar geldig vanaf de dag van afgifte
     # Artikel 51, eerste lid. Het artikel haakt in op de afgifte (AFGIFTE);
-    # hier rekent het los, met de dag van afgifte als parameter.
+    # hier rekent het los, met de afgifte als parameter `act`.
     Given the following parameters:
-      | dag_van_afgifte | 2026-10-20 |
+      | act | {"kind": "AFGIFTE", "dag_van_afgifte": "2026-10-20"} |
     When I evaluate "einde_geldigheidsduur" of "besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw"
     Then the execution succeeds
     Then output "einde_geldigheidsduur" equals "2031-10-19"
 
   Scenario: De geldigheidsduur loopt vijf jaar vanaf de dag van afgifte, ook over een schrikkeldag
     Given the following parameters:
-      | dag_van_afgifte | 2027-03-01 |
+      | act | {"kind": "AFGIFTE", "dag_van_afgifte": "2027-03-01"} |
     When I evaluate "einde_geldigheidsduur" of "besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw"
     Then the execution succeeds
     Then output "einde_geldigheidsduur" equals "2032-02-29"
 
   Scenario: Een kaart afgegeven op 29 februari is geldig tot en met 28 februari vijf jaar later
     Given the following parameters:
-      | dag_van_afgifte | 2028-02-29 |
+      | act | {"kind": "AFGIFTE", "dag_van_afgifte": "2028-02-29"} |
     When I evaluate "einde_geldigheidsduur" of "besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw"
     Then the execution succeeds
     Then output "einde_geldigheidsduur" equals "2033-02-28"

@@ -26,7 +26,7 @@ Feature: Het bezwaar en de beslissing erop
   belanghebbende is en of hij bij een te laat bezwaarschrift in verzuim was,
   oordeelt het hoofd per geval; ook dat geeft de uitvoering als bevinding mee.
   De eerste twee scenario's
-  rekenen artikel 6:9 zelf uit. De scenario's daarna geven artikel 7:11
+  rekenen artikel 6:9 zelf uit, met het bezwaar als `act`. De scenario's daarna geven artikel 7:11
   buiten een procedure de uitkomst van artikel 6:9 mee, niet de gegevens
   daarvan. De keten van bezwaarschrift naar beslissing, met het nieuwe
   besluit in de kroniek, staat in de tests van de cel (packages/cel).
@@ -39,7 +39,7 @@ Feature: Het bezwaar en de beslissing erop
     # Artikel 6:9, eerste lid: "voor het einde van de termijn" is uiterlijk op
     # de laatste dag.
     Given the following parameters:
-      | datum_ontvangst                          | 2026-12-01 |
+      | act                                      | {"kind": "BEZWAAR", "datum_ontvangst": "2026-12-01"} |
       | termijn_einddatum                        | 2026-12-01 |
     When I evaluate outputs "bezwaar_of_beroepschrift_tijdig_ingediend" of "algemene_wet_bestuursrecht"
     Then the execution succeeds
@@ -47,7 +47,7 @@ Feature: Het bezwaar en de beslissing erop
 
   Scenario: Een bezwaarschrift ontvangen op de dag na de termijn is niet tijdig
     Given the following parameters:
-      | datum_ontvangst                          | 2026-12-02 |
+      | act                                      | {"kind": "BEZWAAR", "datum_ontvangst": "2026-12-02"} |
       | termijn_einddatum                        | 2026-12-01 |
     When I evaluate outputs "bezwaar_of_beroepschrift_tijdig_ingediend" of "algemene_wet_bestuursrecht"
     Then the execution succeeds

@@ -24,6 +24,7 @@ Feature: Geen kaart voordat het geneeskundig onderzoek heeft plaatsgehad
       | bsn_aanvrager                                                | 999990020  |
       | dagtekening                                                  | 2026-10-12 |
       | dag_van_afgifte                                              | 2026-10-20 |
+      | act                                                          | {"kind": "AFGIFTE", "dag_van_afgifte": "2026-10-20"} |
       | geneeskundig_onderzoek_achterwege_gelaten                    | false      |
       | bekend_dat_aanvrager_nog_steeds_voldoet                      | false      |
       | keurende_instantie_oordeelt_dat_aanvrager_nog_steeds_voldoet | false      |
@@ -41,6 +42,7 @@ Feature: Geen kaart voordat het geneeskundig onderzoek heeft plaatsgehad
       | bsn_aanvrager                                                | 999990020  |
       | dagtekening                                                  | 2026-10-12 |
       | dag_van_afgifte                                              | 2026-10-20 |
+      | act                                                          | {"kind": "AFGIFTE", "dag_van_afgifte": "2026-10-20"} |
       | geneeskundig_onderzoek_achterwege_gelaten                    | false      |
       | bekend_dat_aanvrager_nog_steeds_voldoet                      | false      |
       | keurende_instantie_oordeelt_dat_aanvrager_nog_steeds_voldoet | false      |
@@ -54,6 +56,7 @@ Feature: Geen kaart voordat het geneeskundig onderzoek heeft plaatsgehad
       | bsn_aanvrager                                                | 999990020  |
       | dagtekening                                                  | 2026-10-12 |
       | dag_van_afgifte                                              | 2026-10-20 |
+      | act                                                          | {"kind": "AFGIFTE", "dag_van_afgifte": "2026-10-20"} |
       | geneeskundig_onderzoek_achterwege_gelaten                    | false      |
       | bekend_dat_aanvrager_nog_steeds_voldoet                      | false      |
       | keurende_instantie_oordeelt_dat_aanvrager_nog_steeds_voldoet | false      |
@@ -68,6 +71,7 @@ Feature: Geen kaart voordat het geneeskundig onderzoek heeft plaatsgehad
       | bsn_aanvrager                                                | 999990020  |
       | dagtekening                                                  | 2026-10-12 |
       | dag_van_afgifte                                              | 2026-10-20 |
+      | act                                                          | {"kind": "AFGIFTE", "dag_van_afgifte": "2026-10-20"} |
       | geneeskundig_onderzoek_achterwege_gelaten                    | true       |
       | bekend_dat_aanvrager_nog_steeds_voldoet                      | true       |
       | keurende_instantie_oordeelt_dat_aanvrager_nog_steeds_voldoet | false      |
@@ -82,6 +86,7 @@ Feature: Geen kaart voordat het geneeskundig onderzoek heeft plaatsgehad
       | bsn_aanvrager                                                | 999990020  |
       | dagtekening                                                  | 2026-10-12 |
       | dag_van_afgifte                                              | 2026-10-20 |
+      | act                                                          | {"kind": "AFGIFTE", "dag_van_afgifte": "2026-10-20"} |
       | geneeskundig_onderzoek_achterwege_gelaten                    | true       |
       | bekend_dat_aanvrager_nog_steeds_voldoet                      | false      |
       | keurende_instantie_oordeelt_dat_aanvrager_nog_steeds_voldoet | true       |
@@ -100,6 +105,7 @@ Feature: Geen kaart voordat het geneeskundig onderzoek heeft plaatsgehad
       | bsn_aanvrager                                                | 999990020  |
       | dagtekening                                                  | 2026-10-12 |
       | dag_van_afgifte                                              | 2026-10-20 |
+      | act                                                          | {"kind": "AFGIFTE", "dag_van_afgifte": "2026-10-20"} |
       | geneeskundig_onderzoek_achterwege_gelaten                    | true       |
       | bekend_dat_aanvrager_nog_steeds_voldoet                      | false      |
       | keurende_instantie_oordeelt_dat_aanvrager_nog_steeds_voldoet | false      |
@@ -114,6 +120,7 @@ Feature: Geen kaart voordat het geneeskundig onderzoek heeft plaatsgehad
       | bsn_aanvrager                                                | 999990020  |
       | dagtekening                                                  | 2026-10-12 |
       | dag_van_afgifte                                              | 2026-10-20 |
+      | act                                                          | {"kind": "AFGIFTE", "dag_van_afgifte": "2026-10-20"} |
       | geneeskundig_onderzoek_achterwege_gelaten                    | false      |
       | bekend_dat_aanvrager_nog_steeds_voldoet                      | true       |
       | keurende_instantie_oordeelt_dat_aanvrager_nog_steeds_voldoet | true       |

@@ -492,15 +492,12 @@ articles:
       bekendgemaakt.
     url: https://wetten.overheid.nl/BWBR0005537/2024-01-01#Artikel6:8
     machine_readable:
+      # De hook leest de dag van bekendmaking uit de bekendmaking waarop hij
+      # vuurt (`$act.bekendmaking_datum`, artikel 3:41).
       hooks:
         - hook_point: post_actions
           applies_to: BEKENDMAKING
       execution:
-        parameters:
-          - name: bekendmaking_datum
-            type: date
-            required: true
-            description: Datum waarop het besluit is bekendgemaakt
         input:
           - name: termijn_weken
             type: number
@@ -518,7 +515,7 @@ articles:
           - output: termijn_startdatum
             value:
               operation: DATE_ADD
-              date: $bekendmaking_datum
+              date: $act.bekendmaking_datum
               days: 1
           # einddatum = bekendmaking + termijn (NIET startdatum + termijn).
           # De startdatum is dag 1 van de termijn (inclusief), dus 6 weken
@@ -527,5 +524,5 @@ articles:
           - output: termijn_einddatum
             value:
               operation: DATE_ADD
-              date: $bekendmaking_datum
+              date: $act.bekendmaking_datum
               weeks: $termijn_weken
