@@ -137,10 +137,6 @@ pub const NOT_MUTATED: &[(&str, &str)] = &[
         "not executed: the engine calls by output name",
     ),
     (
-        "machineReadableSection.facts",
-        "not executed: read by law-model only",
-    ),
-    (
         "baseField.temporal",
         "not executed: declared, not read by the engine",
     ),
@@ -240,6 +236,12 @@ pub const NOT_MUTATED: &[(&str, &str)] = &[
     ("act.derived", "no mutation yet"),
     ("act.effects", "no mutation yet"),
     ("act.variant", "no mutation yet"),
+    (
+        "act.by",
+        "not executed: the cell checks who records an act, the engine does not",
+    ),
+    ("act.required_when", "no mutation yet"),
+    ("act.after", "no mutation yet"),
 ];
 
 const fn op(from: &'static str, to: &'static str) -> Construct {

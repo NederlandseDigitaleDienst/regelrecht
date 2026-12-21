@@ -663,7 +663,8 @@ fn an_advance_in_an_article_of_its_own_concludes_that_article() {
 
 /// The kinds, variants and transitions of [the variant tests]: after a
 /// grant the permit can be handed out (UITREIKING), and after that it can
-/// be registered (INSCHRIJVING). `facts` is added to article `uitreiking`.
+/// be registered (INSCHRIJVING). `facts` is added to article `uitreiking`:
+/// what it performs as a fact, if anything.
 fn handing_out_law(facts: &str) -> String {
     general_law(&format!(
         r#"  - number: uitreiking
@@ -737,14 +738,16 @@ fn a_transition_from_a_variant_leads_on_from_a_variant_that_follows_from_an_outp
     );
 }
 
-/// An act of a kind that a fact records (`facts[].kind`) is recorded apart,
-/// by the article of that fact: the run of the decision does not perform
+/// An act someone else performs (`by`) is a fact: a cell records it apart,
+/// with its article as the basis. The run of the decision does not perform
 /// it, nor the act that follows only it (RFC-062).
 #[test]
 fn an_act_recorded_as_a_fact_is_no_stage_of_the_run() {
-    let facts = "      facts:
-        - {fact: vergunning_uitgereikt, kind: UITREIKING, parameters: [vergunninghouder]}
-      execution:
+    let facts = "      execution:
+        acts:
+          - kind: UITREIKING
+            by: {name: college van burgemeester en wethouders}
+            parameters: [vergunninghouder]
         parameters:
           - {name: vergunninghouder, type: string}
 ";

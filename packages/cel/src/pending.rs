@@ -350,10 +350,8 @@ impl Cell {
         fact: &str,
         day: NaiveDate,
     ) -> Result<RecordedBy> {
-        let (_, declared) = shape::required_fact(service, fact, day)?;
-        let named = declared
-            .competent_authority
-            .as_ref()
+        let (article, declared) = shape::required_fact(service, fact, day)?;
+        let named = shape::fact_authority(service, article, declared, day)?
             .and_then(|competent| competent.named())
             .filter(|named| !self.authority().is_named_by(named));
         let Some(named) = named else {

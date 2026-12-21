@@ -165,7 +165,7 @@ scenarios:
           Een medewerker bestelt de verstrekte kaart bij de drukker.
         titel: Bestelling van de kaart
         datum: 2026-10-20
-        feit: beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#5#kaart_besteld
+        feit: beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#5#BESTELLING
         tekst: >-
           Klik bij "Kaart besteld" op Vastleggen.
         gezien: >-
@@ -177,7 +177,7 @@ scenarios:
           Een medewerker reikt de bestelde kaart uit.
         titel: Uitreiking van de kaart
         datum: 2026-10-20
-        feit: beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#5#kaart_uitgereikt
+        feit: beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#5#AFGIFTE
         invoer:
           bsn_aanvrager: '999990020'
           dagtekening: '2026-10-05'
@@ -387,7 +387,7 @@ scenarios:
         verwijst_naar: bestelling
         titel: Uitreiking van de kaart
         datum: 2026-10-20
-        feit: beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#5#kaart_uitgereikt
+        feit: beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#5#AFGIFTE
         tekst: >-
           Klik bij "Kaart uitgereikt" op Vastleggen.
         verhaal: >-
@@ -448,7 +448,7 @@ scenarios:
         verhaal: >-
           Een medewerker bestelt de verstrekte kaart bij de drukker.
         titel: Bestelling van de kaart
-        feit: beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#5#kaart_besteld
+        feit: beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#5#BESTELLING
         tekst: >-
           Klik bij "Kaart besteld" op Vastleggen.
         gezien: >-
@@ -456,7 +456,7 @@ scenarios:
       - stap: vastleggen
         verwijst_naar: bestelling_2
         titel: Uitreiking van de nieuwe kaart
-        feit: beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#5#kaart_uitgereikt
+        feit: beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#5#AFGIFTE
         tekst: >-
           Vul in dat het college het onderzoek achterwege liet en dat het
           bekend is dat de aanvrager nog steeds voldoet, en klik bij "Kaart

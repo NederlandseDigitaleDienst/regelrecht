@@ -13,17 +13,12 @@ machine_readable:
   # OR as internal reference:
   # competent_authority: "#bevoegd_gezag"
 
-  facts:                        # Facts the article declares (optional; `requires` before v0.10.0)
-    - fact: geneeskundig_onderzoek  # Recorded by someone, not computed by the engine
-      description: "Een geneeskundig onderzoek heeft plaatsgehad"
-      parameters: [bsn]         # Parameters of this article the fact holds
-      competent_authority:
-        - name: "Gemeentelijke Gezondheidsdienst"
-          type: CATEGORY
-      when: $onderzoek_nodig    # Optional: on a hook, the fact is required when true
-  # Another article is used through `source` on an input, never through
-  # `facts`. Before v0.10.0 `requires` also listed such dependencies
-  # (`law`, `article`, `values`); v0.10.0 dropped that form.
+  # A fact (recorded by someone, not computed by the engine) is an act of a
+  # declared kind from v0.10.0 (RFC-062); `requires` before it, and no
+  # version has `facts`. See "Facts" below.
+  # Another article is used through `source` on an input. Before v0.10.0
+  # `requires` also listed such dependencies (`law`, `article`, `values`);
+  # v0.10.0 dropped that form.
 
   definitions:                  # Constants (optional, arbitrary keys)
     standaardpremie_vast:       # Structured: value, type, and a unit for a quantity (RFC-023)
@@ -128,17 +123,40 @@ machine_readable:
           article: "2"
 ```
 
-## Procedure templates (top-level)
+## Kinds of act and transitions
 
-Procedure templates define the Awb stages of administrative decisions. They are
-declared at the **top level** of the YAML file (same level as `articles`),
-typically in the Awb itself, under `procedure_templates` (before v0.10.0
-`procedure`). A stage names the act it performs with `kind`. The field of a
-kind of act whose value is the day the act is recorded carries `act_date: true`
-in the declaration of the kind (`act_kinds`), not on the stage; the cell fills
-it wherever an act of that kind is recorded, unless the recorder gives an
-earlier day. `requires` holds only input that
-does not come from that day.
+From schema v0.10.0 there is no top-level `procedure` block and no template
+(RFC-062). Each article carries what its own text says:
+
+- `act_kinds`: the kinds of act the article defines, in the article whose
+  text defines them (the Awb declares BESLUIT and AANVRAAG in 1:3, BEZWAAR in
+  1:5, HOREN in 7:2, BEKENDMAKING in 3:41, and so on). A rulework that uses
+  the Awb's kinds declares nothing and names them.
+- `act_variants`: the variants of a kind the article defines (AFWIJZING on
+  BESLUIT). A variant the law names but does not define is declared by the
+  rulework that uses it, with a comment that this is your own choice.
+- `procedure_transitions`: that one act can follow another, in the article
+  whose text says so, with the lid in a comment. `from` and `to` are a kind,
+  or `from` an object that narrows it like a hook does (`kind`, `basis`,
+  `legal_character`, `variant`).
+- `execution.acts`: the acts performed under the article, each with `kind`;
+  a decision adds `legal_character` and `variant` (a name, or `$<output>`
+  when the decision can go either way).
+
+```yaml
+  - number: '1:3'
+    machine_readable:
+      act_kinds:
+        - kind: BESLUIT
+        - kind: AANVRAAG
+          fields:
+            - name: datum_ontvangst   # Awb 4:13 lid 1: "na ontvangst van de aanvraag"
+              type: date
+              act_date: true
+      procedure_transitions:
+        - from: AANVRAAG
+          to: BESLUIT
+```
 
 A kind of act declares a date field only when an article of the law names that
 date, such as the receipt of an application (Awb 4:13) or of an objection (Awb
@@ -146,58 +164,51 @@ date, such as the receipt of an application (Awb 4:13) or of an objection (Awb
 article in a comment. Do not add a field no article names, such as a
 `besluit_datum`: a reader that needs the day of a decision uses the day the
 record was made. At most one field of a kind carries `act_date`, and it is of
-type `date`. From v0.10.0 `act_date` also replaces `produces.moment`.
+type `date`; the cell fills it with the day the act is recorded, unless the
+recorder gives an earlier day. `act_date` replaces `produces.moment`.
 
-An act outside a procedure, such as issuing a card, is a fact the article
-declares with the kind it is: `facts: [{fact: kaart_uitgereikt, kind:
-AFGIFTE, parameters: [dag_van_afgifte]}]`. List the `act_date` field of the
-kind among the fact's `parameters` and declare it as a nullable parameter of
-the article; the cell fills it, and the hooks on `{kind: AFGIFTE}` fire when the
-fact is recorded. A nullable parameter of a hook that only such a fact names
-is not asked at the decision: whoever records the act supplies it. Without
-`kind` the fact is an executogram.
+When an application and its decision are in different articles, both items
+carry the same label under `procedure` (`procedure: vergunning`, or
+`other_law#vergunning` for a procedure of another law). `requests` and
+`procedure_id` are gone from schema v0.10.0.
+
+## Facts
+
+A fact is an act of a declared kind (v0.10.0, RFC-062). Declare the kind
+under `act_kinds` in the article whose text describes it, with `by` for who
+performs it and `fields` for what every act of the kind holds. Do not repeat
+those fields as parameters of an article or on an item; a run reads them as
+`$act.<field>`. The cell can record a declared kind by itself, with no item
+anywhere (a hearing, a mededeling).
+
+Add an item under `execution.acts` where an article says more about the act:
+
+- `parameters`: what an act under this article holds beyond the kind's fields;
+- `by`: a body the kind leaves open or names otherwise;
+- `required_when: $output`: on an article that fires as a hook, the act is a
+  duty for the record the hook fired on when that boolean output is true.
+  Without it the item is a possibility, and nothing waits for it;
+- `after: KIND`: a duty that waits for another required item of the article.
+
+A required act of a kind another regelwerk declares needs only `kind` (in
+full, `<law>#<KIND>`) and `required_when`. The address of a fact is
+`<law>#<article>#<KIND>`. Issuing a card is the kind AFGIFTE of BABW 51; the
+policy that lets the college issue it lists `{kind: AFGIFTE, by: college}`
+under `acts`, and the hooks on `{kind: AFGIFTE}` fire when it is recorded. A
+nullable parameter of a hook on such an act is not asked at the decision:
+whoever records the act supplies it.
 
 ```yaml
-procedure_templates:
-  - id: beschikking
-    default: true               # Default template for this legal_character
-    applies_to:
-      legal_character: BESCHIKKING
-    stages:
-      - name: AANVRAAG
-        kind: AANVRAAG
-        description: Belanghebbende dient aanvraag in (AWB 4:1)
-      - name: BEHANDELING
-        description: Bestuursorgaan onderzoekt de aanvraag (AWB 3:2)
-      - name: BESLUIT
-        kind: BESCHIKKING
-        description: Bestuursorgaan neemt besluit (AWB 1:3)
-      - name: BEKENDMAKING
-        kind: BEKENDMAKING
-        description: Besluit wordt bekendgemaakt (AWB 3:41)
+act_kinds:
+  - kind: GENEESKUNDIG_ONDERZOEK
+    by:
+      - name: Gemeentelijke Gezondheidsdienst
+        type: CATEGORY
+execution:
+  acts:
+    - kind: GENEESKUNDIG_ONDERZOEK
+      parameters: [bsn_aanvrager, datum_onderzoek]
 ```
-
-The kinds are declared in the article that defines them, with the date field
-marked:
-
-```yaml
-  - number: '1:3'
-    machine_readable:
-      act_kinds:
-        - kind: BESCHIKKING
-        - kind: AANVRAAG
-          fields:
-            - name: datum_ontvangst   # Awb 4:13 lid 1: "na ontvangst van de aanvraag"
-              type: date
-              act_date: true
-```
-
-The items of one procedure belong to the procedure of their article. When the
-application and the decision are in different articles, both carry the same
-label under `procedure` (`procedure: vergunning`, or `other_law#vergunning` for
-a procedure of another law). The template says which item is the outcome (the
-item whose `type` is its `applies_to.legal_character`) and which fill a stage.
-`requests` is gone from schema v0.10.0.
 
 ## Markings and Open Terms
 

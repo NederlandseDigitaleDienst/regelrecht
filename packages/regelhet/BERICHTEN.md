@@ -21,8 +21,8 @@ templates:
     besluit: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49
     titel: Besluit op uw aanvraag om een gehandicaptenparkeerkaart
     onderwerp:                          # een zin per waarde van een output
-      toont: gehandicaptenparkeerkaart_verstrekt
-      tekst: {'true': U krijgt een gehandicaptenparkeerkaart, 'false': U krijgt geen gehandicaptenparkeerkaart}
+      toont: soort_besluit
+      tekst: {TOEKENNING: U krijgt een gehandicaptenparkeerkaart, AFWIJZING: U krijgt geen gehandicaptenparkeerkaart}
     geadresseerde: [naam_aanvrager, adres_aanvrager]
     ondertekenaar: beslisser            # een rol uit de huisstijl
     kanaal: wijze_van_toezending        # de output die de weg noemt (gegeven door het beleid)

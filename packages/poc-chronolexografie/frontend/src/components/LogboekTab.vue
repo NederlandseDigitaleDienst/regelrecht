@@ -74,7 +74,7 @@ function regels(h) {
   const g = h.gram;
   const uit = [];
   if (g.refers_to) uit.push({ naam: 'Reden', waarde: naam(g.refers_to), naar: g.refers_to });
-  else if (g.kind === 'EXECUTOGRAM') {
+  else if (g.kind === 'EXECUTOGRAM' || g.fact) {
     uit.push({
       naam: 'Reden',
       waarde: 'geen',
@@ -99,7 +99,7 @@ function regels(h) {
   for (const f of h.waarom?.bevindingen ?? []) {
     uit.push({ naam: leesbaar(f), waarde: toon(g.fields[f]), toelichting: 'bevinding van het bestuursorgaan' });
   }
-  if (!h.waarom && g.kind !== 'EXECUTOGRAM') {
+  if (!h.waarom && g.kind !== 'EXECUTOGRAM' && !g.fact) {
     uit.push({
       naam: 'Geen besluit',
       toelichting: 'De cel legde vast wat de aanvrager indiende.',

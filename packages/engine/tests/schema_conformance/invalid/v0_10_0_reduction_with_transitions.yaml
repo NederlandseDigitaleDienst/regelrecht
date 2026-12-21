@@ -2,7 +2,7 @@
 # A REDUCTIE declares no transition (schema v0.10.0, RFC-062): the engine
 # takes `procedure_transitions` from every rulework it loads, so one in a
 # reduction would change every procedure. The same holds for `act_kinds`,
-# `act_variants` and `facts`.
+# `act_variants` and acts, a fact among them.
 $schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: test_conformance_reduction_with_transitions
 regulatory_layer: REDUCTIE

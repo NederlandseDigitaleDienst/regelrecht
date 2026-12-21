@@ -165,10 +165,7 @@ fn a_refusal_gives_the_reason_and_reset_starts_from_the_school() {
     )
     .unwrap();
     // The school's vestiging, and the application.
-    assert_eq!(
-        soorten(&spel.kroniek().unwrap()),
-        ["EXECUTOGRAM", "AANVRAAG"]
-    );
+    assert_eq!(soorten(&spel.kroniek().unwrap()), ["VESTIGING", "AANVRAAG"]);
     // The log has the application on top; it is no decision.
     let logboek = spel.logboek().unwrap();
     let handelingen = logboek["handelingen"].as_array().unwrap();
@@ -177,7 +174,7 @@ fn a_refusal_gives_the_reason_and_reset_starts_from_the_school() {
     assert!(handelingen[0]["waarom"].is_null());
     // A reset starts from what the school recorded before the scenarios.
     let terug = spel.reset().unwrap();
-    let vooraf = ["EXECUTOGRAM"];
+    let vooraf = ["VESTIGING"];
     assert_eq!(soorten(&terug), vooraf);
     assert_eq!(soorten(&spel.kroniek().unwrap()), vooraf);
 }
@@ -251,10 +248,10 @@ fn two_games_are_apart_and_a_reset_touches_only_its_own() {
         .unwrap();
 
     verlof.reset().unwrap();
-    assert_eq!(soorten(&verlof.kroniek().unwrap()), ["EXECUTOGRAM"]);
+    assert_eq!(soorten(&verlof.kroniek().unwrap()), ["VESTIGING"]);
     assert_eq!(
         soorten(&tweede_verlof.kroniek().unwrap()),
-        ["EXECUTOGRAM", "AANVRAAG"]
+        ["VESTIGING", "AANVRAAG"]
     );
     assert_eq!(soorten(&kaart.kroniek().unwrap()), ["AANVRAAG"]);
 }
@@ -317,7 +314,7 @@ fn the_appeal_from_the_objection_to_the_decision_taken_again() {
     assert_eq!(beroep["artikel"], json!("algemene_wet_bestuursrecht#8:70"));
     assert_eq!(
         beroep["ontvangst"],
-        json!("algemene_wet_bestuursrecht#8:79#afschrift_van_de_uitspraak")
+        json!("algemene_wet_bestuursrecht#8:79#TOEZENDING")
     );
     assert_eq!(beroep["cel"], json!("rechtbank_wilgendaal"));
     assert_eq!(beroep["cel_naam"], json!("Rechtbank Wilgendaal"));
@@ -814,10 +811,22 @@ fn bedrijfsparkeervergunning_a_company_in_the_city_centre_gets_a_permit() {
     let kroniek = spel.kroniek().unwrap();
     assert_eq!(soorten(&kroniek), ["AANVRAAG", "BESLUIT", "BEKENDMAKING"]);
     assert_eq!(kroniek["andere"][0]["cel"], json!("kamer_van_koophandel"));
-    assert_eq!(soorten(&kroniek["andere"][0]), ["EXECUTOGRAM"; 8]);
+    assert_eq!(
+        soorten(&kroniek["andere"][0]),
+        [
+            "INSCHRIJVING",
+            "INSCHRIJVING",
+            "INSCHRIJVING",
+            "INSCHRIJVING",
+            "INSCHRIJVING",
+            "CORRECTIE",
+            "INSCHRIJVING",
+            "INSCHRIJVING"
+        ]
+    );
 }
 
-const INSCHRIJVING: &str = "beleid_handelsregister_kamer_van_koophandel#1#vestiging_ingeschreven";
+const INSCHRIJVING: &str = "beleid_handelsregister_kamer_van_koophandel#1#INSCHRIJVING";
 
 /// The Chamber of Commerce registers the establishment of `kvk` anew on
 /// `datum`, under a trade name and a visiting address made up from them.
@@ -1361,28 +1370,27 @@ fn the_log_holds_the_facts_the_other_cells_recorded() {
             )
         })
         .collect();
-    let kvk = (
-        "kamer_van_koophandel".to_string(),
-        "EXECUTOGRAM".to_string(),
-    );
+    let kvk = |kind: &str| ("kamer_van_koophandel".to_string(), kind.to_string());
     let eigen = |kind: &str| ("gemeente_wilgendaal".to_string(), kind.to_string());
     let dienst = (
         "erkende_dienst_inlogmiddel".to_string(),
-        "EXECUTOGRAM".to_string(),
+        "AUTHENTICATIE".to_string(),
     );
     let mut verwacht = vec![
-        kvk.clone(),
+        kvk("INSCHRIJVING"),
         eigen("BEKENDMAKING"),
         eigen("BESLUIT"),
         eigen("AANVRAAG"),
     ];
     verwacht.extend(std::iter::repeat_n(dienst, 8));
-    verwacht.extend(std::iter::repeat_n(kvk, 8));
+    verwacht.extend(std::iter::repeat_n(kvk("INSCHRIJVING"), 2));
+    verwacht.push(kvk("CORRECTIE"));
+    verwacht.extend(std::iter::repeat_n(kvk("INSCHRIJVING"), 5));
     assert_eq!(stappen, verwacht);
 }
 
 const KVK: &str = "kamer_van_koophandel";
-const CORRECTIE: &str = "beleid_handelsregister_kamer_van_koophandel#2#inschrijving_gecorrigeerd";
+const CORRECTIE: &str = "beleid_handelsregister_kamer_van_koophandel#2#CORRECTIE";
 
 /// The chronicle of the Chamber of Commerce in the game.
 fn kroniek_kvk(spel: &mut Spel) -> Vec<Value> {
@@ -1410,7 +1418,7 @@ fn drukkerij(grammen: &[Value]) -> (&Value, &Value) {
     let inschrijving = van("99990066");
     let correctie = grammen
         .iter()
-        .find(|g| g["fact"] == json!("inschrijving_gecorrigeerd"))
+        .find(|g| g["fact"] == json!("CORRECTIE"))
         .unwrap();
     (inschrijving, correctie)
 }
@@ -1687,9 +1695,9 @@ const ADVICE: &str =
 /// Ordering and handing out a card, which article 5 of the policy on
 /// issued cards makes possible after a grant (`procedure_transitions`).
 const ORDERED: &str =
-    "beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#5#kaart_besteld";
+    "beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#5#BESTELLING";
 const HANDED_OUT: &str =
-    "beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#5#kaart_uitgereikt";
+    "beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#5#AFGIFTE";
 /// The open procedures the municipality's reduction derives: a grant not
 /// yet ordered, and an ordered card not yet handed out.
 const TO_ORDER: &str = "te_bestellen_gehandicaptenparkeerkaarten";

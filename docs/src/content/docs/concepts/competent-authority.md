@@ -40,7 +40,7 @@ On an article, the field names who decides. That is always one authority, in eit
 
 ## Who answers an open term
 
-Since schema v0.8.8, an open term and a fact (an entry of `facts`, `requires` before v0.10.0) can each have a `competent_authority` of their own. It takes the named form, or a list of named authorities. On an open term it says who may answer the term. On a fact it says who establishes the fact. An article with several open terms can name different authorities for each.
+Since schema v0.8.8, an open term and a fact (an entry of `requires`) can each have a `competent_authority` of their own; from v0.10.0 a fact is an act, and `by` on its kind or item names who performs it ([RFC-062](/rfcs/rfc-062#a-fact-is-an-act)). It takes the named form, or a list of named authorities. On an open term it says who may answer the term. On a fact it says who establishes the fact. An article with several open terms can name different authorities for each.
 
 BABW art. 49 lets the college issue a disabled parking card under lid 1 and 2, and lets the CBR issue one under lid 3. So any college, or the CBR, may answer whether an applicant had a card before:
 

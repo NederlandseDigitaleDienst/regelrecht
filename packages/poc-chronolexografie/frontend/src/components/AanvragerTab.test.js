@@ -31,14 +31,14 @@ const { default: AanvragerTab } = await import('./AanvragerTab.vue');
 const INLOGGEN = {
   veld: 'kvk_nummer',
   sleutel: 'kvk_nummer',
-  feit: 'wet_digitale_overheid#15#authenticatie_verricht',
+  feit: 'wet_digitale_overheid#15#AUTHENTICATIE',
   inlogstap: { cel: 'voorbeeld_erkende_dienst', cel_naam: 'Voorbeelddienst', wachtwoord: 'welkom' },
 };
 // FICTIEF: a case without a login step, where the applicant picks a record.
 const KEUZE = {
   veld: 'kvk_nummer',
   sleutel: 'kvk_nummer',
-  feit: 'wet_digitale_overheid#15#authenticatie_verricht',
+  feit: 'wet_digitale_overheid#15#AUTHENTICATIE',
   keuzes: [{ waarde: '99970011', cel: 'voorbeeld_erkende_dienst', vastgelegd_op: '2026-01-01', velden: {} }],
 };
 const casus = {

@@ -42,7 +42,7 @@ articles:
     url: https://wetten.overheid.nl/BWBR0049811/2025-08-01#Artikel2
     machine_readable:
       projection:
-        per: fictief_beleid_vestiging_obs_de_klimop#1#vestiging
+        per: fictief_beleid_vestiging_obs_de_klimop#1#VESTIGING
         state:
           - name: gemeente
             type: string
@@ -53,7 +53,7 @@ articles:
           - name: sinds
             type: date
         steps:
-          - record: fictief_beleid_vestiging_obs_de_klimop#1#vestiging
+          - record: fictief_beleid_vestiging_obs_de_klimop#1#VESTIGING
             actions:
               - output: gemeente
                 value: $record.gemeente

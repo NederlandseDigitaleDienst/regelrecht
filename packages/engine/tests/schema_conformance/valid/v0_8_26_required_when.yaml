@@ -16,12 +16,14 @@ articles:
       hooks:
         - hook_point: post_actions
           applies_to: AANVRAAG
-      facts:
-        - fact: advies_gevraagd
-          parameters:
-            - aanvraag_datum
-          when: $advies_vragen
+      act_kinds:
+        - kind: ADVIESAANVRAAG
       execution:
+        acts:
+          - kind: ADVIESAANVRAAG
+            parameters:
+              - aanvraag_datum
+            required_when: $advies_vragen
         parameters:
           - name: aanvraag_datum
             type: date

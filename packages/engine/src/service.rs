@@ -3731,6 +3731,52 @@ impl LawExecutionService {
         Ok(terms)
     }
 
+    /// The articles of the hooks a run of the act a record of `fact` of
+    /// article `article_number` of `law_id` is would fire (schema v0.10.0,
+    /// RFC-062), each as `(law_id, article_number)`: what such a hook
+    /// declares as a parameter, it asks of the act. `refers_to` is the record
+    /// the act concerns, or `None` where it is not known yet, which leaves
+    /// out a hook that narrows on that record.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::fact_act_terms`].
+    pub fn fact_act_hooks(
+        &self,
+        law_id: &str,
+        article_number: &str,
+        FactAct {
+            fact,
+            refers_to: concerning,
+        }: FactAct<'_>,
+        calculation_date: &str,
+    ) -> Result<Vec<(String, String)>> {
+        let (law, article) = self.article_in_force(law_id, article_number, calculation_date)?;
+        let ref_date = Some(parse_calculation_date(calculation_date)?);
+        let kind = kind_of_fact(article, law_id, fact)?;
+        let hooks = self.taking_part(law, article, ref_date, |hook_point| {
+            self.hooks_firing_on(
+                hook_point,
+                article,
+                law,
+                Run {
+                    at: RunAt::FactAct(&kind, concerning),
+                    staged: false,
+                    outputs: None,
+                },
+                ref_date,
+            )
+        })?;
+        let mut found: Vec<(String, String)> = Vec::new();
+        for hook in hooks.iter().filter(|h| h.hook_point.is_some()) {
+            let at = (hook.law_id.clone(), hook.article_number.clone());
+            if !found.contains(&at) {
+                found.push(at);
+            }
+        }
+        Ok(found)
+    }
+
     /// The fields of the kind of act `kind` that hold the date of the act
     /// (`act_date: true`), as the laws in force on `calculation_date`
     /// declare them.

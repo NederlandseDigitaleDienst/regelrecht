@@ -75,7 +75,7 @@ pub use config::{
     MAX_ARRAY_SIZE, MAX_ARTICLES, MAX_CROSS_LAW_DEPTH, MAX_LOADED_LAWS, MAX_OPERATION_DEPTH,
     MAX_PROPERTY_DEPTH, MAX_YAML_SIZE,
 };
-pub use context::RuleContext;
+pub use context::{ACT as ACT_PARAMETER, RuleContext};
 pub use data_source::{DataSource, DataSourceMatch, DataSourceRegistry, DictDataSource};
 pub use engine::{
     ArticleEngine, ArticleResult, FilledBy, OpenTermFilled, OutputProvenance, RegulationRead,

@@ -457,11 +457,12 @@ fn a_reduction_does_not_act_on_law() {
     );
 }
 
-/// The engine takes kinds, variants, transitions and declared facts from
-/// every rulework it loads (schema v0.10.0, RFC-062), so a reduction that
-/// declared one would change every procedure.
+/// The engine takes kinds, variants, transitions and acts from every
+/// rulework it loads (schema v0.10.0, RFC-062), so a reduction that
+/// declared one would change every procedure. A fact is an act, so a
+/// reduction declares no fact either; `facts` no version has at all.
 #[test]
-fn a_reduction_declares_no_kind_variant_transition_or_fact() {
+fn a_reduction_declares_no_kind_variant_transition_or_act() {
     for (key, yaml) in [
         ("act_kinds", "      act_kinds:\n        - kind: TELLING\n"),
         (
@@ -472,13 +473,20 @@ fn a_reduction_declares_no_kind_variant_transition_or_fact() {
             "procedure_transitions",
             "      procedure_transitions:\n        - {from: AANVRAAG, to: BESLUIT}\n",
         ),
-        (
-            "facts",
-            "      facts:\n        - fact: geteld\n          parameters: [dag]\n",
-        ),
     ] {
         refused(&acting(yaml), &format!("does not act on law ({key})"));
     }
+    refused(
+        &variant(
+            "      execution:\n        # Wat het antwoord",
+            "      execution:\n        acts:\n          - kind: TELLING\n        # Wat het antwoord",
+        ),
+        "does not act on law (acts)",
+    );
+    refused(
+        &acting("      facts:\n        - fact: geteld\n          parameters: [dag]\n"),
+        "does not act on law (facts)",
+    );
 }
 
 #[test]

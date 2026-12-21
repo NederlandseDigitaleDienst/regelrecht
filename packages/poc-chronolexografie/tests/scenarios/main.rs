@@ -311,7 +311,7 @@ fn authenticaties(spel: &mut Spel) -> usize {
         .iter()
         .filter(|c| c["cel"] == "voorbeeld_erkende_dienst")
         .flat_map(|c| c["grammen"].as_array().unwrap())
-        .filter(|g| g["fact"] == "authenticatie_verricht")
+        .filter(|g| g["fact"] == "AUTHENTICATIE")
         .count()
 }
 

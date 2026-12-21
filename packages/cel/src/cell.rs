@@ -1187,7 +1187,7 @@ impl Cell {
         // holds `received` and refers to nothing answers a request of the
         // other cell (`record_requested_fact`), and is no copy.
         if let Some(earlier) = self.chronicle.grams().iter().find(|g| {
-            g.kind == EXECUTOGRAM
+            (g.kind == EXECUTOGRAM || g.fact.is_some())
                 && g.refers_to.is_some()
                 && g.received
                     .as_ref()
@@ -1226,11 +1226,24 @@ impl Cell {
             .iter()
             .filter_map(|f| received.held(&f.name).map(|v| (f.name.clone(), v.clone())))
             .collect();
-        let fields = whole(&declared, &supplied, &what)?;
+        let mut fields = whole(&declared, &supplied, &what)?;
         let (basis, name) = shape::split_fact(fact)?;
+        // A fact of schema v0.10.0 is an act of its kind (RFC-062): the
+        // receipt is one, dated the day the cell receives the copy.
+        let kind = match shape::fact_act(service, fact, on)? {
+            Some((kind, dated)) => {
+                for field in dated {
+                    fields
+                        .entry(field)
+                        .or_insert_with(|| serde_json::Value::String(on.to_string()));
+                }
+                kind
+            }
+            None => EXECUTOGRAM.to_string(),
+        };
         let gram = Gram {
             id: uuid::Uuid::now_v7().to_string(),
-            kind: EXECUTOGRAM.to_string(),
+            kind,
             basis: basis.to_string(),
             fact: Some(name.to_string()),
             refers_to: Some(refers_to.to_string()),

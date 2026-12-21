@@ -1,9 +1,9 @@
 ---
-# Schema v0.10.0: every entry of `facts` names its fact (`fact` is
-# required), and the dependency form of `facts` (`law`, `values`) is
-# gone. The schema refuses this entry, which gives a `kind` and no `fact`.
+# Schema v0.10.0: `facts` is gone (RFC-062). A fact is an act of a declared
+# kind, an item under `execution.acts`, or a kind a cell records by its kind
+# alone. The schema refuses the old entry.
 $schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
-$id: test_conformance_kind_without_fact
+$id: test_conformance_facts
 regulatory_layer: WET
 publication_date: '2026-12-15'
 valid_from: '2026-12-15'
@@ -15,10 +15,12 @@ articles:
     url: https://example.invalid/acts/1
     text: Het college reikt de vergunning uit.
     machine_readable:
+      act_kinds:
+        - kind: UITREIKING
       facts:
-        - law: wet_vergunning_fictief
+        - fact: vergunning_uitgereikt
           kind: UITREIKING
-          values:
+          parameters:
             - dag_van_uitreiking
       execution:
         parameters:

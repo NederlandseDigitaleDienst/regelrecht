@@ -18,11 +18,9 @@ articles:
       competent_authority:
         name: college van burgemeester en wethouders
         type: CATEGORY
-      facts:
-        - fact: onderzoek
-          parameters:
-            - bsn
-          competent_authority:
+      act_kinds:
+        - kind: ONDERZOEK
+          by:
             name: Gemeentelijke Gezondheidsdienst
             type: CATEGORY
       open_terms:
@@ -35,6 +33,10 @@ articles:
           required: true
           decided_per_case_by: het college
       execution:
+        acts:
+          - kind: ONDERZOEK
+            parameters:
+              - bsn
         parameters:
           - name: bsn
             type: string

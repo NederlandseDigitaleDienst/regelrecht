@@ -1,8 +1,8 @@
-//! A required fact may name the kind of act an instance of it is
-//! (`facts[].kind`, schema v0.10.0, RFC-062). Recording it performs that
-//! act: the hooks on that kind fire, with the fields of the fact, which
-//! include the field of the kind that holds the date of the act. A fact that
-//! names no kind performs no act.
+//! A fact is an act of a declared kind (schema v0.10.0, RFC-062), named by
+//! that kind. Recording it performs that act: the hooks on that kind fire,
+//! with the fields of the act, which include the field of the kind that holds
+//! the date of the act. A name that is no kind of the article records
+//! nothing.
 
 // Allowed crate-wide: test helpers outside a `#[test]` fn may unwrap, expect and
 // panic too, because that is how a failing fixture reports itself.
@@ -15,9 +15,9 @@ use std::collections::BTreeMap;
 const DATE: &str = "2026-06-01";
 
 /// A fictional pass that is handed out after it is granted. Article 1
-/// declares the kind UITREIKING with its date field, article 2 requires the
-/// hand-out as a fact of that kind, article 3 hooks on that kind, and
-/// article 4 requires a fact that names no kind.
+/// declares the kind UITREIKING with its date field, article 2 has the
+/// college perform the hand-out as an act of that kind, and article 3 hooks
+/// on that kind.
 const LAW: &str = r#"
 $schema: https://regelrecht.rijks.app/schema/v0.10.0/schema.json
 $id: wet_pas_fictief
@@ -35,16 +35,10 @@ articles:
   - number: '2'
     text: Het college reikt de pas uit.
     machine_readable:
-      facts:
-        - fact: pas_uitgereikt
-          kind: UITREIKING
-          parameters: [dag_van_uitreiking]
-        - fact: pas_besteld
-          parameters: [besteld_op]
       execution:
-        parameters:
-          - {name: dag_van_uitreiking, type: date}
-          - {name: besteld_op, type: date}
+        acts:
+          - kind: UITREIKING
+            by: {name: college van burgemeester en wethouders}
   - number: '3'
     text: De pas is geldig tot een jaar na de uitreiking.
     machine_readable:
@@ -91,7 +85,7 @@ fn a_hook_fires_on_a_required_fact_with_a_kind() {
             "wet_pas_fictief",
             "2",
             regelrecht_engine::FactAct {
-                fact: "pas_uitgereikt",
+                fact: "UITREIKING",
                 refers_to: None,
             },
             parameters,
@@ -114,7 +108,7 @@ fn a_required_fact_with_a_kind_needs_its_act_date() {
             "wet_pas_fictief",
             "2",
             regelrecht_engine::FactAct {
-                fact: "pas_uitgereikt",
+                fact: "UITREIKING",
                 refers_to: None,
             },
             BTreeMap::new(),
@@ -126,14 +120,14 @@ fn a_required_fact_with_a_kind_needs_its_act_date() {
 }
 
 #[test]
-fn a_required_fact_without_a_kind_performs_no_act() {
+fn a_name_that_is_no_kind_of_the_article_performs_no_act() {
     let service = service();
     let e = service
         .execute_fact_act_in(
             "wet_pas_fictief",
             "2",
             regelrecht_engine::FactAct {
-                fact: "pas_besteld",
+                fact: "BESTELLING",
                 refers_to: None,
             },
             BTreeMap::new(),
@@ -141,7 +135,10 @@ fn a_required_fact_without_a_kind_performs_no_act() {
             DATE,
         )
         .unwrap_err();
-    assert!(e.to_string().contains("names no kind of act"), "{e}");
+    assert!(
+        e.to_string().contains("requires no fact 'BESTELLING'"),
+        "{e}"
+    );
 }
 
 /// Another fictional regelwerk that declares a kind of the same short name,
@@ -171,7 +168,7 @@ fn handed_out(service: &LawExecutionService) -> regelrecht_engine::Result<Value>
             "wet_pas_fictief",
             "2",
             regelrecht_engine::FactAct {
-                fact: "pas_uitgereikt",
+                fact: "UITREIKING",
                 refers_to: None,
             },
             parameters,
@@ -204,8 +201,8 @@ fn a_kind_of_act_belongs_to_the_regelwerk_that_declares_it() {
 
     let owned = LAW
         .replace(
-            "kind: UITREIKING\n          parameters",
-            "kind: wet_pas_fictief#UITREIKING\n          parameters",
+            "- kind: UITREIKING\n            by",
+            "- kind: wet_pas_fictief#UITREIKING\n            by",
         )
         .replace("{kind: UITREIKING}", "{kind: wet_pas_fictief#UITREIKING}");
     let mut service = LawExecutionService::new();
@@ -289,7 +286,7 @@ fn an_act_concerns_the_record_it_refers_to() {
                 "wet_pas_fictief",
                 "2",
                 regelrecht_engine::FactAct {
-                    fact: "pas_uitgereikt",
+                    fact: "UITREIKING",
                     refers_to: Some(regelrecht_engine::Concerning {
                         basis: "wet_pas_fictief#6",
                         outputs: &outputs,

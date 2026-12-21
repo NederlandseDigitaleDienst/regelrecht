@@ -1692,6 +1692,7 @@ impl RuleResolver {
                 .articles
                 .iter()
                 .flat_map(|a| a.get_facts())
+                .filter(|f| recorded_apart(f))
                 .filter_map(|f| f.kind.as_deref())
             {
                 push_once(
@@ -1944,6 +1945,7 @@ impl RuleResolver {
             .flatten()
             .filter_map(|law_id| self.get_law_for_date(law_id, reference_date))
             .flat_map(|law| law.articles.iter().flat_map(|a| a.get_facts()))
+            .filter(|f| recorded_apart(f))
             .filter_map(|f| f.kind.as_deref())
             .any(|k| short_kind(k) == short)
     }
@@ -2037,7 +2039,28 @@ impl RuleResolver {
         reference_date: Option<NaiveDate>,
         act_date_only: bool,
     ) -> Result<Vec<String>> {
-        let mut fields = Vec::new();
+        Ok(self
+            .kind_field_declarations(kind, reference_date)?
+            .into_iter()
+            .filter(|(_, f)| f.act_date || !act_date_only)
+            .map(|(_, f)| f.name.clone())
+            .collect())
+    }
+
+    /// The fields every record of the kind of act `kind` carries, as the
+    /// rulework in force on `reference_date` that owns the kind declares
+    /// them, each with the article that declares it (`<law>#<article>`).
+    /// Empty when no rulework declares the kind.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::kind_owner`].
+    pub fn kind_field_declarations(
+        &self,
+        kind: &str,
+        reference_date: Option<NaiveDate>,
+    ) -> Result<Vec<(String, &regelrecht_law_model::ActField)>> {
+        let mut fields: Vec<(String, &regelrecht_law_model::ActField)> = Vec::new();
         let Some(owner) = self.kind_owner(kind, reference_date)? else {
             return Ok(fields);
         };
@@ -2045,20 +2068,48 @@ impl RuleResolver {
         let Some(law) = self.get_law_for_date(&owner, reference_date) else {
             return Ok(fields);
         };
-        let declared = law
-            .articles
-            .iter()
-            .filter_map(|a| a.machine_readable.as_ref()?.act_kinds.as_ref())
-            .flatten()
-            .filter(|k| k.kind == kind)
-            .flat_map(|k| k.fields.iter().flatten())
-            .filter(|f| f.act_date || !act_date_only);
-        for field in declared {
-            if !fields.contains(&field.name) {
-                fields.push(field.name.clone());
+        for article in &law.articles {
+            let declared = article
+                .machine_readable
+                .as_ref()
+                .and_then(|mr| mr.act_kinds.as_ref())
+                .into_iter()
+                .flatten()
+                .filter(|k| k.kind == kind)
+                .flat_map(|k| k.fields.iter().flatten());
+            for field in declared {
+                if !fields.iter().any(|(_, f)| f.name == field.name) {
+                    fields.push((format!("{owner}#{}", article.number), field));
+                }
             }
         }
         Ok(fields)
+    }
+
+    /// Who performs an act of the kind `kind`, as the regelwerk that
+    /// declares it says with `by` on its `act_kinds` entry (RFC-062).
+    /// `None` when no regelwerk declares the kind or the kind names no one.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::kind_owner`].
+    pub fn kind_performer(
+        &self,
+        kind: &str,
+        reference_date: Option<NaiveDate>,
+    ) -> Result<Option<&regelrecht_law_model::CompetentAuthority>> {
+        let Some(owner) = self.kind_owner(kind, reference_date)? else {
+            return Ok(None);
+        };
+        let short = short_kind(kind);
+        Ok(self
+            .get_law_for_date(&owner, reference_date)
+            .into_iter()
+            .flat_map(|law| &law.articles)
+            .filter_map(|a| a.machine_readable.as_ref()?.act_kinds.as_ref())
+            .flatten()
+            .filter(|k| k.kind == short)
+            .find_map(|k| k.by.as_ref()))
     }
 
     /// Like [`Self::find_procedure`], but says *why* no procedure was found.
@@ -2348,6 +2399,19 @@ fn push_once<T: PartialEq>(items: &mut Vec<T>, item: T) {
 fn parse_date(s: &str) -> Result<NaiveDate> {
     NaiveDate::parse_from_str(s, "%Y-%m-%d")
         .map_err(|e| EngineError::InvalidOperation(format!("Failed to parse date '{}': {}", s, e)))
+}
+
+/// Whether a fact of a kind is recorded apart from the procedure its kind
+/// follows: a fact written under `requires` (before schema v0.10.0), or an act of schema
+/// v0.10.0 that is a duty (`required_when`, `after`) or names who performs
+/// it (`by`), such as the order and the issue of a parking card. An act of
+/// a kind that a run through a procedure performs, such as an announcement,
+/// is a fact only in that the cell can also record it by its kind.
+fn recorded_apart(fact: &regelrecht_law_model::ArticleFact) -> bool {
+    !fact.from_act
+        || fact.when.is_some()
+        || fact.after.is_some()
+        || fact.competent_authority.is_some()
 }
 
 /// The short name of the kind of act `kind`: `AFGIFTE` for

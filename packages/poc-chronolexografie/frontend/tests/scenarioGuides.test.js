@@ -380,7 +380,7 @@ describe('the guide of a case from a source', () => {
 
 describe('the guide of a case with a login step', () => {
   const c = bronCasus('bron-inlogstap', 'voorbeeld_inlogstap');
-  const feiten = (n) => ({ executogrammen: (f) => (f === 'authenticatie_verricht' ? n : 0), refusals: [] });
+  const feiten = (n) => ({ executogrammen: (f) => (f === 'AUTHENTICATIE' ? n : 0), refusals: [] });
 
   it('has a step on the tab Aanvrager for every login', () => {
     const g = guideFor(c, 'Inloggen lukt en de vergunning wordt verleend');

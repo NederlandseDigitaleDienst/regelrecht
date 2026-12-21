@@ -14,7 +14,7 @@ import {
 const INLOGGEN = {
   veld: 'kvk_nummer',
   sleutel: 'kvk_nummer',
-  feit: 'wet_digitale_overheid#15#authenticatie_verricht',
+  feit: 'wet_digitale_overheid#15#AUTHENTICATIE',
   inlogstap: {
     cel: 'voorbeeld_erkende_dienst',
     cel_naam: 'Erkende dienst voor bedrijfs- en organisatiemiddelen',

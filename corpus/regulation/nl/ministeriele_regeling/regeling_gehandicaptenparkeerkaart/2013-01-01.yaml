@@ -295,13 +295,24 @@ articles:
       [ref1]: https://wetten.overheid.nl/BWBR0004826#Artikel49
     url: https://wetten.overheid.nl/BWBR0012625/2013-01-01#Artikel3
     machine_readable:
+      act_kinds:
+        # Dat een geneeskundig onderzoek met betrekking tot de handicap van de
+        # aanvrager is verricht door de GGD of de aangewezen deskundige: voor wie,
+        # op welke dag en door wie. Het houdt geen uitkomst van het onderzoek.
+        - kind: GENEESKUNDIG_ONDERZOEK
+          by:
+            - name: Gemeentelijke Gezondheidsdienst
+              type: CATEGORY
+            - name: vanwege het gemeentelijk gezag aangewezen deskundige
+              type: CATEGORY
       # Lid 1 zegt wie het geneeskundig onderzoek verricht: de GGD of de
       # aangewezen deskundige. Besluit van de eigenaar (20-10): het onderzoek
-      # staat als feit (facts, fact) bij dit artikel, dat het omschrijft,
+      # staat als soort van handeling (act_kinds, RFC-062) bij dit artikel,
+      # dat het omschrijft,
       # en niet bij artikel 2, eerste lid, dat eist dat het heeft
       # plaatsgehad. Het feit is de handeling ("wordt het geneeskundig
       # onderzoek verricht door", lid 1), niet de uitkomst; daarom heet het
-      # geneeskundig_onderzoek_verricht. Wat het bevat: wiens handicap is
+      # GENEESKUNDIG_ONDERZOEK. Wat het bevat: wiens handicap is
       # onderzocht (artikel 2, eerste lid: "de handicap van de aanvrager"),
       # wanneer, en door wie
       # (lid 1 noemt de twee mogelijkheden; de naam van een aangewezen
@@ -309,8 +320,8 @@ articles:
       # ontstaat of wie het vastlegt, zegt de regeling niet. Lid 2 (de
       # Minister, met een arts) is niet gemodelleerd: de minister geeft hier
       # geen kaarten af.
-      # Wie het onderzoek verricht, stelt het vast (competent_authority op
-      # het feit, RFC-051), en alleen die antwoordt op de vraag of het
+      # Wie het onderzoek verricht, stelt het vast (by op de soort, RFC-062;
+      # competent_authority in RFC-051), en alleen die antwoordt op de vraag of het
       # plaatsvond (competent_authority op het begrip). Eigen keuze: het
       # begrip noemt zelf dezelfde twee, in plaats van ze af te leiden uit
       # het feit dat de reductie leest die het antwoord geeft (RFC-048); dat
@@ -347,23 +358,13 @@ articles:
             van afgifte een geneeskundig onderzoek heeft plaatsgehad met
             betrekking tot de handicap van de aanvrager (artikel 2, eerste
             lid).
-      facts:
-        - fact: geneeskundig_onderzoek_verricht
-          description: >-
-            Dat een geneeskundig onderzoek met betrekking tot de handicap van
-            de aanvrager is verricht door de GGD of de aangewezen deskundige:
-            voor wie, op welke dag en door wie. Het feit houdt geen uitkomst
-            van het onderzoek.
-          competent_authority:
-            - name: Gemeentelijke Gezondheidsdienst
-              type: CATEGORY
-            - name: vanwege het gemeentelijk gezag aangewezen deskundige
-              type: CATEGORY
-          parameters:
-            - bsn_aanvrager
-            - datum_onderzoek
-            - verricht_door
       execution:
+        acts:
+          - kind: GENEESKUNDIG_ONDERZOEK
+            parameters:
+              - bsn_aanvrager
+              - datum_onderzoek
+              - verricht_door
         parameters:
           - name: bsn_aanvrager
             type: string

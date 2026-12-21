@@ -47,11 +47,10 @@ export function counts() {
     beroepen: state.rechter.filter((g) => g.kind === 'BEROEP').length,
     uitspraken: state.rechter.filter((g) => g.kind === 'UITSPRAAK').length,
     ontvangsten: state.grammen.filter(isOntvangst).length,
-    /** Executograms of fact `fact` in every cell whose fields match `velden`. */
+    /** Records of fact `fact` in every cell whose fields match `velden`. */
     executogrammen: (fact, velden = {}) =>
       alle.filter(
         (g) =>
-          g.kind === 'EXECUTOGRAM' &&
           g.fact === fact &&
           Object.entries(velden).every(([k, v]) => g.fields?.[k] === v),
       ).length,

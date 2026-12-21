@@ -83,7 +83,7 @@ articles:
           # AFGIFTE. Vanaf de dag van afgifte rekent artikel 51 van het BABW
           # de geldigheidsduur; dat artikel haakt op de afgifte, dus het
           # einde ervan staat in het record van de afgifte.
-          - record: beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#5#kaart_uitgereikt
+          - record: beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#5#AFGIFTE
             actions:
               - output: dag_van_afgifte
                 value: $record.dag_van_afgifte
@@ -93,7 +93,7 @@ articles:
           # voorzag de bestuursrechter zelf in de zaak en verstrekte hij een
           # kaart (Awb 8:72, derde lid, onder b), dan heeft de aanvrager een
           # kaart van de rechter.
-          - record: algemene_wet_bestuursrecht#8:79#EXECUTOGRAM
+          - record: algemene_wet_bestuursrecht#8:79#TOEZENDING
             input:
               - name: kaart_van_de_rechter_na_uitspraak
                 type: boolean

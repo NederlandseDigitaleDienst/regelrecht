@@ -174,7 +174,7 @@ function recordVan(step) {
   if (step.soort !== 'vastleggen') return null;
   const cel = vastleggendeCel(step.stap, state.casus);
   const grammen = cel === state.casus.cel ? state.grammen : (state.andere.find((a) => a.cel === cel)?.grammen ?? []);
-  const vanFeit = grammen.filter((g) => g.kind === 'EXECUTOGRAM' && `${g.basis}#${g.fact}` === step.stap.feit);
+  const vanFeit = grammen.filter((g) => Boolean(g.fact) && `${g.basis}#${g.fact}` === step.stap.feit);
   return vanFeit[step.vooraf + step.keer - 1]?.id ?? null;
 }
 

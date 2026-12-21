@@ -535,6 +535,24 @@ pub struct ProducedItem {
     /// `projection` (`projection.rs`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub effects: Option<Vec<RecordEffect>>,
+    /// Who performs the act under this article (schema v0.10.0, RFC-062),
+    /// where the kind names no body or another one: one named authority or
+    /// a list. It takes the place of `competent_authority` on a fact.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<CompetentAuthority>,
+    /// On an article that fires as a hook (schema v0.10.0, RFC-062): a
+    /// `$`-reference to a boolean output. When the hook fires on a record
+    /// and the output is true, an act of this item's kind is required for
+    /// that record and stands open until it is recorded: the item is a duty.
+    /// Without it the item is a possibility. It takes the place of `when` on
+    /// a fact (RFC-060).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub required_when: Option<String>,
+    /// With `required_when` (schema v0.10.0): the kind of another item of
+    /// this article that is required; this act is required only once that
+    /// one is recorded for the same record (RFC-061).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after: Option<String>,
 }
 
 /// One thing a record does with an earlier record (schema v0.8.14): it
@@ -1851,6 +1869,14 @@ pub struct ArticleFact {
     /// is an executogram.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<String>,
+    /// Whether the fact is an act of schema v0.10.0, derived from an item
+    /// or a kind rather than written under `facts` or `requires`.
+    #[serde(skip)]
+    pub from_act: bool,
+    /// Whether the fact is a kind the article declares with no item for
+    /// it: an act recorded by its kind alone (schema v0.10.0, RFC-062).
+    #[serde(skip)]
+    pub by_kind_alone: bool,
 }
 
 impl ArticleFact {
@@ -2156,17 +2182,23 @@ pub fn split_projections(reference: &str) -> (&str, Option<&str>) {
 
 /// Whether `s` names a fact an article requires, `<regulation>#<article>#<fact>`
 /// (schema v0.8.7): an article reference, `#`, and a fact name in lowercase
-/// letters, digits and underscores. An article number holds no `#`, so the
-/// last one separates the fact.
+/// letters, digits and underscores, or from schema v0.10.0 the kind of the
+/// act in capitals (RFC-062). An article number holds no `#`, so the last one
+/// separates the fact.
 pub fn is_fact_reference(s: &str) -> bool {
     let Some((article, fact)) = s.rsplit_once('#') else {
         return false;
     };
-    is_article_reference(article)
-        && fact.starts_with(|c: char| c.is_ascii_lowercase())
-        && fact
+    is_article_reference(article) && (names_fact(fact) || names_kind(fact))
+}
+
+/// Whether `segment` is the name of a kind of act in capitals, such as
+/// `AFGIFTE`, by which schema v0.10.0 addresses a fact (RFC-062).
+pub fn names_kind(segment: &str) -> bool {
+    segment.starts_with(|c: char| c.is_ascii_uppercase())
+        && segment
             .chars()
-            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+            .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_')
 }
 
 /// Deserialize an optional string that, when present, must be a fact
@@ -2622,18 +2654,17 @@ pub struct MachineReadable {
     #[serde(default)]
     pub execution: Option<Execution>,
     /// Before schema v0.10.0: the provisions this article depends on and
-    /// the facts it declares. Schema v0.10.0 writes the facts as
-    /// [`Self::facts`] and drops the dependency form; read both through
-    /// [`Self::fact_entries`].
+    /// the facts it declares. Schema v0.10.0 drops it: a fact is an act of
+    /// a declared kind (RFC-062), which [`Self::fact_entries`] derives from
+    /// the acts and kinds. Read the facts of every version through that.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub requires: Option<Vec<ArticleFact>>,
-    /// The facts this article declares (schema v0.10.0, RFC-062): what
-    /// someone records and the engine cannot compute, such as a medical
-    /// examination by the GGD. With `when` the article also requires one.
-    /// Before v0.10.0 these were `requires`; the loader refuses the key the
-    /// declared version does not have.
+    /// A key no released version has: a draft of schema v0.10.0 wrote facts
+    /// under it, before a fact became an act (RFC-062). The model reads it
+    /// only so that the loader can refuse it, as the section takes unknown
+    /// keys without a word and the facts would otherwise vanish.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub facts: Option<Vec<ArticleFact>>,
+    pub facts: Option<serde_yaml_ng::Value>,
     #[serde(default)]
     pub competent_authority: Option<CompetentAuthority>,
     /// Open terms that can or must be filled by implementing regulations
@@ -2676,18 +2707,113 @@ pub struct MachineReadable {
     /// 3:41: the edges of the procedures the acts are in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub procedure_transitions: Option<Vec<ProcedureTransition>>,
+    /// The facts schema v0.10.0 writes as acts, derived once from
+    /// `act_kinds` and `execution.acts` ([`Self::fact_entries`]).
+    #[serde(skip)]
+    pub acts_as_facts: ActsAsFacts,
+}
+
+/// The facts of an article on schema v0.10.0, derived from its kinds and
+/// items on first use. Two sections are equal whatever either has derived.
+#[derive(Debug, Clone, Default)]
+pub struct ActsAsFacts(std::sync::OnceLock<Vec<ArticleFact>>);
+
+impl PartialEq for ActsAsFacts {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
 }
 
 impl MachineReadable {
-    /// The entries of `facts` (schema v0.10.0) or, before it, `requires`,
-    /// whichever the article wrote. An article that writes both gets the
-    /// entries of `facts`; the loader refuses it.
+    /// The facts this article declares: the entries of `requires` before
+    /// schema v0.10.0 (or of `facts`, which an article on v0.10.0 may not
+    /// write; the loader refuses it), and from v0.10.0 the acts that are
+    /// recorded rather than decided ([`Self::facts_from_acts`]).
     pub fn fact_entries(&self) -> &[ArticleFact] {
-        self.facts
-            .as_deref()
-            .or(self.requires.as_deref())
-            .unwrap_or_default()
+        if let Some(written) = self.requires.as_deref() {
+            return written;
+        }
+        if self.act_kinds.is_none() && !self.execution.as_ref().is_some_and(|e| e.acts_form) {
+            return &[];
+        }
+        self.acts_as_facts.0.get_or_init(|| self.facts_from_acts())
     }
+
+    /// A fact is an act (schema v0.10.0, RFC-062). Each is named by its
+    /// short kind, so its address is `<law>#<article>#<KIND>`:
+    ///
+    /// - an item that is a duty (`required_when`, `after`) or names who
+    ///   performs it (`by`, on the item or on its kind where this article
+    ///   declares it), and every item of an article that computes no
+    ///   output, such as the copy of a judgment under Awb 8:79: what it holds
+    ///   beyond the fields of its kind are its `parameters`;
+    /// - every kind the article declares that none of those items has: an
+    ///   act recorded by its kind alone, such as a hearing (Awb 7:2), who
+    ///   performs it the kind's `by`.
+    fn facts_from_acts(&self) -> Vec<ArticleFact> {
+        let items: &[ProducedItem] = match self.execution.as_ref().and_then(|e| e.produces.as_ref())
+        {
+            Some(ProducesList::Many(items)) => items,
+            _ => &[],
+        };
+        let computes = self
+            .execution
+            .as_ref()
+            .and_then(|e| e.output.as_ref())
+            .is_some_and(|o| !o.is_empty());
+        let declared = |kind: &str| {
+            self.act_kinds
+                .iter()
+                .flatten()
+                .find(|k| k.kind == short_kind_name(kind))
+        };
+        let mut facts: Vec<ArticleFact> = items
+            .iter()
+            .filter(|i| {
+                !computes
+                    || i.required_when.is_some()
+                    || i.after.is_some()
+                    || i.by.is_some()
+                    || declared(&i.item_type).is_some_and(|k| k.by.is_some())
+            })
+            .map(|i| ArticleFact {
+                fact: Some(short_kind_name(&i.item_type).to_string()),
+                kind: Some(i.item_type.clone()),
+                parameters: i.parameters.clone(),
+                competent_authority: i
+                    .by
+                    .clone()
+                    .or_else(|| declared(&i.item_type).and_then(|k| k.by.clone())),
+                effects: i.effects.clone(),
+                when: i.required_when.clone(),
+                after: i.after.as_deref().map(|k| short_kind_name(k).to_string()),
+                from_act: true,
+                ..ArticleFact::default()
+            })
+            .collect();
+        for kind in self.act_kinds.iter().flatten() {
+            if facts
+                .iter()
+                .any(|f| f.fact.as_deref() == Some(kind.kind.as_str()))
+            {
+                continue;
+            }
+            facts.push(ArticleFact {
+                fact: Some(kind.kind.clone()),
+                kind: Some(kind.kind.clone()),
+                competent_authority: kind.by.clone(),
+                from_act: true,
+                by_kind_alone: true,
+                ..ArticleFact::default()
+            });
+        }
+        facts
+    }
+}
+
+/// The short name of a kind of act, without the `<law>#` of its full name.
+fn short_kind_name(kind: &str) -> &str {
+    kind.rsplit_once('#').map_or(kind, |(_, short)| short)
 }
 
 /// One act that can follow another (schema v0.10.0, RFC-062), grounded in
@@ -2787,6 +2913,11 @@ impl ActPattern {
 pub struct ActKind {
     /// The name of the kind, such as `BESCHIKKING`.
     pub kind: String,
+    /// Who performs an act of this kind: one named authority or a list,
+    /// such as the GGD for a medical examination. An item may name another
+    /// body for the act under its article.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<CompetentAuthority>,
     /// The fields every record of this kind carries; each is required.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fields: Option<Vec<ActField>>,

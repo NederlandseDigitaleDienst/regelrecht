@@ -531,11 +531,6 @@
                       },
                       {
                         "required": [
-                          "facts"
-                        ]
-                      },
-                      {
-                        "required": [
                           "execution"
                         ],
                         "properties": {
@@ -638,11 +633,6 @@
                     {
                       "required": [
                         "procedure_transitions"
-                      ]
-                    },
-                    {
-                      "required": [
-                        "facts"
                       ]
                     },
                     {
@@ -2546,144 +2536,6 @@
             }
           ]
         },
-        "facts": {
-          "type": "array",
-          "description": "Since v0.10.0 (RFC-062), in place of `requires`: the facts this article declares. A fact is something someone records and the engine cannot compute, such as a medical examination by the GGD or the issue of a card. An entry says what the fact holds and who establishes it; with `when` the article also requires it, at the moment a hook on it fires, and it stands open until it is recorded. Without `when` the entry only declares the fact: whoever records it may, and nothing waits for it. An entry may require a fact another article declares, by reference, and may wait for another fact of the same article (`after`). Before v0.10.0 this was `requires`, which also named other provisions the article depended on (`article`, `law`, `regeling`, `koninklijk_besluit`, `values`); v0.10.0 drops that form, since an article uses another through `source` on an input.",
-          "items": {
-            "type": "object",
-            "properties": {
-              "fact": {
-                "type": "string",
-                "pattern": "^([a-z][a-z0-9_]*|[a-z0-9_]+#[A-Za-z0-9]([A-Za-z0-9:._ -]*[A-Za-z0-9])?#[a-z][a-z0-9_]*)$",
-                "description": "The fact, by a name unique within the article, such as `geneeskundig_onderzoek` for 'een geneeskundig onderzoek heeft plaatsgehad'. The law says what the fact holds (`parameters`), who establishes it (`competent_authority`) and, when an article that fires as a hook requires it, when (`when`). It never says who in a cell carries it out. Since v0.8.27 (RFC-061) `fact` may instead name a fact another article declares, as `<regulation>#<article>#<fact>`: what the fact holds, who establishes it and what it does to other records then come from that declaration, so the entry takes `when` and gives no `parameters`, `competent_authority` or `effects`. The loader refuses a reference to an article that does not declare the fact, as far as that regulation is loaded."
-              },
-              "parameters": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "minItems": 1,
-                "uniqueItems": true,
-                "description": "Since v0.8.7, only with `fact`: the names of this article's parameters that the fact holds, with their types. Every name must be a parameter of the article; the loader checks it."
-              },
-              "description": {
-                "type": "string",
-                "description": "Since v0.8.7, only with `fact`: what the fact is, in words."
-              },
-              "competent_authority": {
-                "description": "Since v0.8.8, only with `fact`: who establishes the fact (RFC-052), one named authority or a list, such as the GGD for a medical examination.",
-                "oneOf": [
-                  {
-                    "$ref": "#/definitions/namedAuthority"
-                  },
-                  {
-                    "type": "array",
-                    "minItems": 1,
-                    "items": {
-                      "$ref": "#/definitions/namedAuthority"
-                    }
-                  }
-                ]
-              },
-              "effects": {
-                "type": "array",
-                "minItems": 1,
-                "description": "Since v0.8.15, only with `fact`: what an instance of this fact does with the record it refers to, as an act does with `acts[].effects`. A fact is no decision, but the law can give a recorded fact a legal effect on a decision, such as the receipt of a copy of a ruling that annuls the decision (Awb 8:72 lid 1, 8:79). A fact revokes the record it refers to (`refers_to`, RFC-053), so which record the fact is about has one source: the receipt of a copy refers to the decision it concerns, and since v0.8.17 any fact may refer to the earlier record it is about; with effects, that is the record it revokes. `refers_to` names, on every record, the record this record is about. The record does not count, from the start (ex tunc). With `when` a boolean parameter the fact holds must be true for the effect to hold. The effect reads nothing but the fact, so whether a record counts never depends on the state or on the day asked about. The loader checks that `revokes` is `refers_to` and that `when` names a boolean parameter the fact holds that is not nullable.",
-                "items": {
-                  "type": "object",
-                  "description": "Since v0.8.15: the fact revokes the record it refers to, optionally only `when` a boolean it holds is true.",
-                  "additionalProperties": false,
-                  "properties": {
-                    "revokes": {
-                      "type": "string",
-                      "const": "refers_to",
-                      "description": "Always `refers_to`: the fact revokes the record it refers to. It does not count, from the start."
-                    },
-                    "when": {
-                      "type": "string",
-                      "description": "A boolean parameter the fact holds, not nullable; the effect holds only when the fact holds it as true, such as a ruling that annuls the decision. Without it the effect always holds."
-                    }
-                  },
-                  "required": [
-                    "revokes"
-                  ]
-                }
-              },
-              "when": {
-                "$ref": "#/definitions/variableReference",
-                "description": "Since v0.8.26 (RFC-060), only with `fact`, on an article that fires as a hook: a `$`-reference to a boolean output of this article. When the hook fires on a record and the output is true, the fact is required for that record: it stands open until the cell that establishes it records the fact, referring to that record. Without `when` the entry declares the fact and requires nothing to happen."
-              },
-              "after": {
-                "type": "string",
-                "pattern": "^([a-z][a-z0-9_]*|[a-z0-9_]+#[A-Za-z0-9]([A-Za-z0-9:._ -]*[A-Za-z0-9])?#[a-z][a-z0-9_]*)$",
-                "description": "Since v0.8.27 (RFC-061), only with `fact` and `when`: another fact of this article that is required `when`, as its `fact` names it. The fact is required for a record only once that other fact is recorded for the same record, such as handing out a card after it was ordered. The loader refuses a name that is no such fact and a cycle of `after`s."
-              },
-              "kind": {
-                "type": "string",
-                "description": "Since v0.10.0 (RFC-062), only with `fact`: the kind of act an instance of the fact is, a kind a rulework declares under `act_kinds`, such as AFGIFTE for the issue of a parking card. The cell records it as an act of that kind and not as an executogram, fills the field of the kind that holds the date of the act (`act_date`), and the hooks on that kind of act fire. Without it the fact is an executogram. A check over the corpus reports an undeclared kind (issue #2271). It names the kind by its short name or in full, `<$id>#<kind>` (see `act_kinds`)."
-              }
-            },
-            "additionalProperties": false,
-            "allOf": [
-              {
-                "if": {
-                  "required": [
-                    "fact"
-                  ],
-                  "properties": {
-                    "fact": {
-                      "pattern": "#"
-                    }
-                  }
-                },
-                "then": {
-                  "required": [
-                    "when"
-                  ],
-                  "not": {
-                    "anyOf": [
-                      {
-                        "required": [
-                          "parameters"
-                        ]
-                      },
-                      {
-                        "required": [
-                          "competent_authority"
-                        ]
-                      },
-                      {
-                        "required": [
-                          "effects"
-                        ]
-                      }
-                    ]
-                  }
-                },
-                "else": {
-                  "required": [
-                    "parameters"
-                  ]
-                }
-              },
-              {
-                "if": {
-                  "required": [
-                    "after"
-                  ]
-                },
-                "then": {
-                  "required": [
-                    "when"
-                  ]
-                }
-              }
-            ],
-            "required": [
-              "fact"
-            ]
-          }
-        },
         "open_terms": {
           "type": "array",
           "description": "Abstract values that this article leaves open and that an implementing regulation or implementing policy fills at a lower level. Any regulatory layer can declare open_terms; a law typically has required: true (no default), lower layers often provide defaults that can be refined further down. This is the single place for an open norm, whether the article names who fills it ('bij ministeriele regeling') or leaves that open ('redelijkerwijs'); in the second case delegated_to and delegation_type are simply absent and any competent authority may fill it through implementing policy. Whether the filling regulation is currently in the corpus is a state of the corpus and not a property of the law, so it is not recorded here.",
@@ -3135,7 +2987,7 @@
                 "$ref": "#/definitions/act"
               },
               "minItems": 1,
-              "description": "Since v0.10.0 (RFC-062), in place of `produces`: the acts performed under this article, which they have as their `basis`, such as an application (AANVRAAG) and the decision on it (BESLUIT). Always a list, also with one act, and each act names its `kind`. A hook's `applies_to`, a transition's `from` and `to`, and a required fact's `kind` name the same kinds. Up to v0.9.0 the field was `produces`: one object, or a list of items that named their kind in `type`.",
+              "description": "Since v0.10.0 (RFC-062), in place of `produces`: the acts performed under this article, which they have as their `basis`, such as an application (AANVRAAG) and the decision on it (BESLUIT). Always a list, also with one act, and each act names its `kind`. A hook's `applies_to`, a transition's `from` and `to`, name the same kinds. A fact is an item too: what someone records and the engine cannot compute, such as the copy of a ruling (Awb 8:79); `facts` up to v0.9.0. Up to v0.9.0 the field was `produces`: one object, or a list of items that named their kind in `type`.",
               "examples": [
                 [
                   {
@@ -3416,7 +3268,7 @@
                     "not": {
                       "pattern": " lid [0-9]"
                     },
-                    "description": "The article the record rests on (its `basis`), as `<regulation>#<article>`. When the article performs or requires more than one kind of record, a third segment names the kind: a kind of record or `EXECUTOGRAM`, such as `test_chronicle_effects#1#BESLUIT` for the decision of an article that also establishes an application. Without it the article must give one kind of record; with it, the kind must be one the article gives. A step on an article that requires a fact applies to the instances of that fact. Since v0.8.18 the third segment may instead be the name of a fact the article requires, in lower case, such as `test_chronicle_corrections#4#plaats_gehuurd`: the step applies to the instances of that fact alone, and `$record` reads the fields of that fact. An article that requires more than one fact has a step per fact, each by its name; without a name, or with `EXECUTOGRAM`, it cannot have a step. Since v0.8.16 the loader checks this when the reduction loads, against the newest version it holds of that law, and the engine again when it plays the projection, against the version in force on the calculation date.",
+                    "description": "The article the record rests on (its `basis`), as `<regulation>#<article>`. When the article performs or requires more than one kind of record, a third segment names the kind: a kind of record or `EXECUTOGRAM`, such as `test_chronicle_effects#1#BESLUIT` for the decision of an article that also establishes an application. Without it the article must give one kind of record; with it, the kind must be one the article gives. A step on an article that requires a fact applies to the instances of that fact. Since v0.8.18 the third segment may instead be the name of a fact the article requires, in lower case, such as `test_chronicle_corrections#4#plaats_gehuurd`: the step applies to the instances of that fact alone, and `$record` reads the fields of that fact. An article that requires more than one fact has a step per fact, each by its name; without a name, or with `EXECUTOGRAM`, it cannot have a step. Since v0.10.0 a fact is an act of a kind (RFC-062), so the third segment of a fact of a v0.10.0 rulework is its kind in upper case, such as `regeling_gehandicaptenparkeerkaart#3#GENEESKUNDIG_ONDERZOEK`; the lower-case name of a fact remains for a rulework of an earlier version. Since v0.8.16 the loader checks this when the reduction loads, against the newest version it holds of that law, and the engine again when it plays the projection, against the version in force on the calculation date.",
                     "examples": [
                       "test_chronicle_effects#3",
                       "test_chronicle_effects#1#BESLUIT",
@@ -3446,7 +3298,7 @@
                         }
                       ]
                     },
-                    "description": "The outputs of a law the step takes, each written as an article input with `source: {regulation, output, parameters}` and no other kind of source. A parameter is `$record.<field>` (since v0.8.16 a field of the kind of record the step is about, as its law declares it: for a fact the parameters it holds, and since v0.10.0 for a fact recorded as an act of a kind (`facts[].kind`) also the outputs of the hooks on that act, which the loader cannot check, for a decision the parameters of its article, its outputs and the data derived for it, for a submission what its item lists), or `$state.<property>` (the state before the record). `$record.refers_to` is the id of the record this record refers to, or null. Since v0.8.19 `$record.id` is the id of the record itself, so the state can keep which record set a property; in a projection with `per` it hides a field of the record named `id`. Since v0.10.0 (RFC-062) `$record.variant` is the variant of the record, such as TOEKENNING, as the article it rests on gives it (a name, or the name an output gives) and as a hook narrows on it with `applies_to.variant`; null for a fact and for an act without a variant. It hides a field of the record named `variant`. A step passes no parameter of a question. The step passes no parameter the called article does not declare, and since v0.8.16 every required parameter the output reads, directly or through another output of its article. The engine calls the law in the version in force on the day the record was recorded, not on the calculation date, the same rule as for effects. The output it takes reads nothing else: neither that output nor any output of its article it reads in turn may read an `input` or an open term; other outputs of the article may. An article that plays a projection itself cannot be called. Since v0.8.16 the loader checks this when the reduction loads, against the laws it holds, and the engine again when it plays the projection, against the versions in force on the calculation date, and nests the trace of the call under the step."
+                    "description": "The outputs of a law the step takes, each written as an article input with `source: {regulation, output, parameters}` and no other kind of source. A parameter is `$record.<field>` (since v0.8.16 a field of the kind of record the step is about, as its law declares it: for a fact the parameters it holds, and since v0.10.0 for an act a cell records as a fact the fields of its kind, the parameters its item lists and the outputs of the hooks on that act, which the loader cannot check, for a decision the parameters of its article, its outputs and the data derived for it, for a submission what its item lists), or `$state.<property>` (the state before the record). `$record.refers_to` is the id of the record this record refers to, or null. Since v0.8.19 `$record.id` is the id of the record itself, so the state can keep which record set a property; in a projection with `per` it hides a field of the record named `id`. Since v0.10.0 (RFC-062) `$record.variant` is the variant of the record, such as TOEKENNING, as the article it rests on gives it (a name, or the name an output gives) and as a hook narrows on it with `applies_to.variant`; null for a fact and for an act without a variant. It hides a field of the record named `variant`. A step passes no parameter of a question. The step passes no parameter the called article does not declare, and since v0.8.16 every required parameter the output reads, directly or through another output of its article. The engine calls the law in the version in force on the day the record was recorded, not on the calculation date, the same rule as for effects. The output it takes reads nothing else: neither that output nor any output of its article it reads in turn may read an `input` or an open term; other outputs of the article may. An article that plays a projection itself cannot be called. Since v0.8.16 the loader checks this when the reduction loads, against the laws it holds, and the engine again when it plays the projection, against the versions in force on the calculation date, and nests the trace of the call under the step."
                   },
                   "actions": {
                     "type": "array",
@@ -3516,7 +3368,7 @@
               "not": {
                 "pattern": " lid [0-9]"
               },
-              "description": "Since v0.8.17: the projection plays one aggregate per record that rests on this article (`<regulation>#<article>`, with `#<KIND>` where the article gives more than one kind, or since v0.8.18 `#<fact>`, the name of a fact the article requires, for the instances of that fact alone; since v0.8.18 the loader holds `per` to its article as it holds a step), such as a decision that grants a permit or the copy of a ruling that suspends one. The aggregate holds that record, its root, and every record that refers to it through `refers_to`, directly or through another record of the aggregate. Another record of the root's kind that refers in is an aggregate of its own: in this one it counts for its effects only, so a decision in the place of the root revokes it here, while its step is not applied. A state property is not called `id`: a row of the aggregates holds the id of its root under that name.",
+              "description": "Since v0.8.17: the projection plays one aggregate per record that rests on this article (`<regulation>#<article>`, with `#<KIND>` where the article gives more than one kind, or since v0.8.18 `#<fact>`, the name of a fact the article requires, for the instances of that fact alone, and since v0.10.0 the kind of a fact of a v0.10.0 rulework (RFC-062); since v0.8.18 the loader holds `per` to its article as it holds a step), such as a decision that grants a permit or the copy of a ruling that suspends one. The aggregate holds that record, its root, and every record that refers to it through `refers_to`, directly or through another record of the aggregate. Another record of the root's kind that refers in is an aggregate of its own: in this one it counts for its effects only, so a decision in the place of the root revokes it here, while its step is not applied. A state property is not called `id`: a row of the aggregates holds the id of its root under that name.",
               "examples": [
                 "parkeerverordening_gemeente_wilgendaal#2#BESLUIT"
               ]
@@ -3764,11 +3616,26 @@
                     }
                   }
                 },
-                "description": "The fields every record of this kind carries: a type of act has no optional properties (RFC-062). That each one is filled is checked over the corpus (issue #2271), not at run time: the check verifies that every act of the kind can fill every field, as the date of the act (`act_date`) or from a non-nullable output of the article or of a hook on that act."
+                "description": "The fields every record of this kind carries, declared once for the kind: a type of act has no optional properties (RFC-062), so a field is never null. A value that may be missing, or that only acts under one article hold, is a parameter the item lists under `parameters`. That each field is filled is checked over the corpus (issue #2271), not at run time: the check verifies that every act of the kind can fill every field, as the date of the act (`act_date`), from whoever records it, or from a non-nullable output of the article or of a hook on that act."
+              },
+              "by": {
+                "oneOf": [
+                  {
+                    "$ref": "#/definitions/namedAuthority"
+                  },
+                  {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "$ref": "#/definitions/namedAuthority"
+                    }
+                  }
+                ],
+                "description": "Since v0.10.0 (RFC-062): who performs an act of this kind, one named authority or a list, such as the college for an order of a card. The cell of another authority cannot record it. An item under `acts` may name its own `by` for the acts under its article, in place of this one. Without it the kind says nothing about who performs it: an AANVRAAG is filed by anyone, a BESLUIT is taken by the authority its article names."
               }
             }
           },
-          "description": "Since v0.10.0 (RFC-062): the kinds of act this article's text defines, such as BESLUIT and AANVRAAG in Awb 1:3, or BEKENDMAKING in 3:41. A beschikking is no kind of its own: it is a BESLUIT with `legal_character: BESCHIKKING` (Awb 1:3 lid 2). A hook's `act`, a transition's `from` and `to`, and a required fact's `kind` name a declared kind, which a check over the corpus verifies (issue #2271); in an act's `kind` under `acts` an undeclared value is a label. The list is flat: a kind has no parent.",
+          "description": "Since v0.10.0 (RFC-062): the kinds of act this article's text defines, such as BESLUIT and AANVRAAG in Awb 1:3, BEKENDMAKING in 3:41, or a medical examination a regulation has the GGD carry out. A beschikking is no kind of its own: it is a BESLUIT with `legal_character: BESCHIKKING` (Awb 1:3 lid 2). A kind is also what a fact is: something someone records and the engine cannot compute is an act of a declared kind. A cell may record an act of a kind with this article as its basis, without an item under `acts`; the kind then says what the act holds (`fields`) and who performs it (`by`). A hook's `applies_to`, a transition's `from` and `to`, and an act's `kind` under `acts` name a declared kind, which a check over the corpus verifies (issue #2271); in an act's `kind` an undeclared value is a label. The list is flat: a kind has no parent.",
           "examples": [
             [
               {
@@ -3955,7 +3822,7 @@
       "properties": {
         "kind": {
           "type": "string",
-          "description": "Since v0.10.0 (RFC-062), in place of `type`: the kind of act, such as AANVRAAG or BESLUIT, a free string. A value that a loaded rulework declares under `act_kinds` is a kind the engine acts on; any other value is a label. What the act is to the engine follows from the transitions: it fills the node of its kind and variant, or of its kind, when that is reachable from the start of its procedure, and otherwise stands on its own, such as a withdrawal with `effects`. An act is one by its kind, its `variant` and its `procedure`: an article lists at most one act with the same three."
+          "description": "Since v0.10.0 (RFC-062), in place of `type`: the kind of act, such as AANVRAAG or BESLUIT, a free string. A value that a loaded rulework declares under `act_kinds` is a kind the engine acts on; any other value is a label. What the act is to the engine follows from the transitions: it fills the node of its kind and variant, or of its kind, when that is reachable from the start of its procedure, and otherwise stands on its own, such as a withdrawal with `effects`. An act is one by its kind, its `variant` and its `procedure`: an article lists at most one act with the same three. Since v0.10.0 an item may also be a fact: an act the engine does not compute but someone records, such as a medical examination or the copy of a ruling the registrar sends. Its fields are those of its kind and the parameters it lists; `by` says who performs it and `required_when` makes it a duty."
         },
         "legal_character": {
           "type": "string",
@@ -3977,7 +3844,7 @@
           },
           "minItems": 1,
           "uniqueItems": true,
-          "description": "The names of this article's parameters that this item contains, such as the fields of an application. An item without it contains none of the article's parameters: the fields of an application are the parameters it lists and those of the hooks on it (RFC-046, RFC-047). Every name must be a parameter of the article; the loader checks it."
+          "description": "The names of this article's parameters that this item contains, such as the fields of an application. An item without it contains none of the article's parameters: the fields of an application are the parameters it lists and those of the hooks on it (RFC-046, RFC-047). Every name must be a parameter of the article; the loader checks it. On an act of a declared kind the item lists only what this article adds to the fields of the kind, such as what the copy of a ruling states; a field of the kind is not listed again."
         },
         "outputs": {
           "type": "array",
@@ -4001,16 +3868,16 @@
           "type": "array",
           "items": {
             "type": "object",
-            "description": "Since v0.8.14: an earlier record this item revokes, named by a parameter of the article whose value is the id of that record, and optionally `when`. Since v0.8.15 the record may be any earlier record, such as a fact.",
+            "description": "An earlier record this item revokes, `refers_to` or a parameter of the article that names it, and optionally `when`.",
             "additionalProperties": false,
             "properties": {
               "revokes": {
                 "type": "string",
-                "description": "A string or decision parameter (a decision counts by its id) that names the earlier record this item revokes: it does not count, from the start (ex tunc), such as the contested decision revoked on objection (`revokes: bestreden_besluit`, Awb 7:11 lid 2) or the application a withdrawal revokes. A decision in the place of another revokes it, and counts as a decision of its own. From v0.8.15 the loader refuses a parameter of another type or one that may be null. From v0.8.17 that record is one this item is about, through its `refers_to`."
+                "description": "The record this item revokes: it does not count, from the start (ex tunc). Either `refers_to`, the record this act is about, such as the decision a copy of a ruling annuls (Awb 8:72 lid 1, 8:79), or a string or decision parameter (a decision counts by its id) that names a record the `refers_to` chain of this act reaches, such as the contested decision revoked on objection (`revokes: bestreden_besluit`, Awb 7:11 lid 2) or the application a withdrawal revokes. The loader refuses a parameter of another type or one that may be null."
               },
               "when": {
                 "type": "string",
-                "description": "A boolean the item holds: one of its outputs (one its `outputs` lists, or without that list, one no other item lists), as a decision does, or since v0.10.0 a parameter the item lists that is not nullable, as a withdrawal of an application does. The effect holds only when the record holds it as true, such as a revocation that follows only from a well-founded objection (Awb 7:11 lid 2). Without it the effect always holds. It reads only what this same record holds, never the state or another record, so whether a record counts never depends on the state. The loader checks that it names such a boolean."
+                "description": "A boolean the item holds: one of its outputs (one its `outputs` lists, or without that list, one no other item lists), a parameter it lists that is not nullable, or a field of its kind, which is never null. The effect holds only when the record holds it as true, such as a revocation that follows only from a well-founded objection (Awb 7:11 lid 2), or a ruling that annuls the decision without keeping its legal effects. Without it the effect always holds. It reads only what this same record holds, never the state or another record, so whether a record counts never depends on the state. The loader checks that it names such a boolean."
               }
             },
             "required": [
@@ -4018,7 +3885,7 @@
             ]
           },
           "minItems": 1,
-          "description": "Since v0.8.14: the earlier records this item revokes, such as the decision on an objection that revokes the contested decision (Awb 7:11 lid 2), or a new decision in the place of the contested one, which revokes it and counts itself. Since v0.10.0 any item may carry effects, not only a decision, such as a withdrawal of an application, which revokes the application (RFC-062). Each effect names a parameter of this article that names the other record: a string that holds its id, or a decision, which counts by its id, and with `when` a boolean the item holds that must be true for the effect to hold: an output of the item, or a parameter it lists that is not nullable. From the effects a runtime that records acts and facts derives which records count: a record counts unless a later record that itself counts revokes it. A revoked record has no consequences and revokes nothing, so a record it alone revoked counts again; a new item that should keep a revocation in force declares that effect itself. A revocation takes a record out of the whole history (ex tunc). A change from a later day on (ex nunc), such as a suspension or a withdrawal with effect from a date, is no effect: it is a step of the reduction with a date property, and whether the record counts never depends on the day asked about. From v0.8.17 an item revokes only a record it is about: its `refers_to` names that record, or names a record that refers to it in turn, as a decision on an objection refers to the objection and the objection to the decision it contests. A decision taken on no submission, such as a withdrawal ex officio, refers to the decision it affects. The cell and the engine refuse an item that revokes a record it is not about; they count no fixed number of steps, so a decision on an objection (Awb 7:11) and one the court puts in place (Awb 8:72) follow the same rule. `refers_to` names, on every record, the record this record is about. A fact the article declares may have effects as well (`facts[].effects`; `requires[].effects` since v0.8.15). The engine carries the effects out when it plays a chronicle through a reduction with a `projection`; the loader checks that every named parameter is a parameter of the article (from v0.8.15 a string or decision parameter that is not nullable), and that every `when` names a boolean the item holds: one of its outputs, or a parameter it lists that is not nullable."
+          "description": "Since v0.8.14: the earlier records this item revokes, such as the decision on an objection that revokes the contested decision (Awb 7:11 lid 2), or a new decision in the place of the contested one, which revokes it and counts itself. Since v0.10.0 any item may carry effects, not only a decision, such as a withdrawal of an application, which revokes the application (RFC-062). Each effect names the other record: `refers_to`, or a parameter of this article, a string that holds its id or a decision, which counts by its id; and with `when` a boolean the item holds that must be true for the effect to hold: an output of the item, or a parameter it lists that is not nullable. From the effects a runtime that records acts and facts derives which records count: a record counts unless a later record that itself counts revokes it. A revoked record has no consequences and revokes nothing, so a record it alone revoked counts again; a new item that should keep a revocation in force declares that effect itself. A revocation takes a record out of the whole history (ex tunc). A change from a later day on (ex nunc), such as a suspension or a withdrawal with effect from a date, is no effect: it is a step of the reduction with a date property, and whether the record counts never depends on the day asked about. From v0.8.17 an item revokes only a record it is about: its `refers_to` names that record, or names a record that refers to it in turn, as a decision on an objection refers to the objection and the objection to the decision it contests. A decision taken on no submission, such as a withdrawal ex officio, refers to the decision it affects. The cell and the engine refuse an item that revokes a record it is not about; they count no fixed number of steps, so a decision on an objection (Awb 7:11) and one the court puts in place (Awb 8:72) follow the same rule. `refers_to` names, on every record, the record this record is about. Since v0.10.0 a fact is an item as well, so the effects of a fact are those of its item (`facts[].effects` up to v0.9.0). The engine carries the effects out when it plays a chronicle through a reduction with a `projection`; the loader checks that every named parameter is a parameter of the article (a string or decision parameter that is not nullable), and that every `when` names a boolean the item holds: one of its outputs, a parameter it lists that is not nullable, or a field of its kind."
         },
         "variant": {
           "type": "string",
@@ -4027,6 +3894,30 @@
             "TOEKENNING",
             "$soort_besluit"
           ]
+        },
+        "by": {
+          "oneOf": [
+            {
+              "$ref": "#/definitions/namedAuthority"
+            },
+            {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/definitions/namedAuthority"
+              }
+            }
+          ],
+          "description": "Since v0.10.0 (RFC-062): who performs this act, one named authority or a list, such as the college that hands out a card. It takes the place of the `by` of the kind for acts under this article, and of `competent_authority` on a fact up to v0.9.0. The cell of another authority cannot record the act."
+        },
+        "required_when": {
+          "$ref": "#/definitions/variableReference",
+          "description": "Since v0.10.0 (RFC-062), in place of `facts[].when`, only on an article that fires as a hook: a `$`-reference to a boolean output of this article. When the hook fires on a record and the output is true, the act is a duty for that record: it stands open until the cell that performs it records the act, referring to that record. Without it the act is a possibility: whoever performs it may record it, and nothing waits for it. An item that names a kind another rulework declares and fields nothing, such as a medical examination a decision requires, takes only `kind` and `required_when`."
+        },
+        "after": {
+          "type": "string",
+          "pattern": "^([A-Z][A-Z0-9_]*|[a-z0-9_]+#[A-Z][A-Z0-9_]*)$",
+          "description": "Since v0.10.0 (RFC-062), only with `required_when`: the kind of another item of this article that is required. The act is required for a record only once an act of that kind is recorded for the same record, such as handing out a card after it was ordered. The loader refuses a kind that is no such item and a cycle of `after`s."
         }
       },
       "description": "One act performed under this article (RFC-047, RFC-062): an application with what it contains, a decision with the outputs that belong to it, or an act on its own such as a withdrawal. Acts join a procedure by `procedure`, or belong to the procedure of their article; the transitions say what each act is to it, and the hooks on its kind fire when it is performed.",
@@ -4085,7 +3976,7 @@
           "properties": {
             "kind": {
               "type": "string",
-              "description": "The kind of act, a kind a rulework declares under `act_kinds`, by its short name or in full, `<$id>#<kind>`. Since v0.10.0 (RFC-062) a hook fires wherever an act of this kind is performed: when a cell records it, or when a run through a procedure reaches the node of that kind, for a decision and for a submission alike, and when a cell records a fact of this kind (`facts[].kind`), such as the issue of a card. A run outside a procedure performs no act and fires no hook. A check over the corpus reports an undeclared kind (issue #2271); a misspelled kind matches no act, so a hook on it never fires."
+              "description": "The kind of act, a kind a rulework declares under `act_kinds`, by its short name or in full, `<$id>#<kind>`. Since v0.10.0 (RFC-062) a hook fires wherever an act of this kind is performed: when a cell records it, or when a run through a procedure reaches the node of that kind, for a decision and for a submission alike, and when a cell records an act of this kind as a fact, such as the issue of a card. A run outside a procedure performs no act and fires no hook. A check over the corpus reports an undeclared kind (issue #2271); a misspelled kind matches no act, so a hook on it never fires."
             },
             "basis": {
               "$ref": "#/definitions/articleReference",
@@ -4093,7 +3984,7 @@
             },
             "legal_character": {
               "type": "string",
-              "description": "Only an act that concerns a record with this characteristic, such as BESCHIKKING (Awb 1:3 lid 2). For a BESLUIT that is its own `legal_character`. For an act that refers to a record, such as an announcement or a required fact of a kind, it is the characteristic of that record. For an act that refers to nothing yet, such as an application, it is the characteristic of an item of its procedure that the transitions lead to from it: Awb 4:2 narrows to an application for a beschikking (afdeling 4.1.1)."
+              "description": "Only an act that concerns a record with this characteristic, such as BESCHIKKING (Awb 1:3 lid 2). For a BESLUIT that is its own `legal_character`. For an act that refers to a record, such as an announcement or a medical examination a decision requires, it is the characteristic of that record. For an act that refers to nothing yet, such as an application, it is the characteristic of an item of its procedure that the transitions lead to from it: Awb 4:2 narrows to an application for a beschikking (afdeling 4.1.1)."
             },
             "variant": {
               "type": "string",

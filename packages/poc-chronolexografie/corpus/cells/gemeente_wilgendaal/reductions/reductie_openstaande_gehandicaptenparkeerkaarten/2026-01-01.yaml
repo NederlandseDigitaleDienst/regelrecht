@@ -62,11 +62,11 @@ articles:
                 value: $record.dagtekening
               - output: variant
                 value: $record.variant
-          - record: beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#5#kaart_besteld
+          - record: beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#5#BESTELLING
             actions:
               - output: bestelling
                 value: $record.id
-          - record: beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#5#kaart_uitgereikt
+          - record: beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#5#AFGIFTE
             actions:
               - output: afgifte
                 value: $record.id

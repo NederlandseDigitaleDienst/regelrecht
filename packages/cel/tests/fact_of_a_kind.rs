@@ -1,8 +1,8 @@
-//! A required fact that names a kind of act (`facts[].kind`, schema
-//! v0.10.0, RFC-062) is recorded as an act of that kind: the cell fills the
-//! field of the kind that holds the date of the act with the day it records
-//! the fact, and stores what the hooks on that kind give. A fact that names
-//! no kind stays an executogram, and so does any fact below v0.10.0.
+//! A fact is an act of a declared kind (schema v0.10.0, RFC-062): the cell
+//! records it as an act of that kind, fills the field of the kind that holds
+//! the date of the act with the day it records the act, and stores what the
+//! hooks on that kind give. A kind the article declares without an item is
+//! recorded by its kind alone. A fact below v0.10.0 stays an executogram.
 
 // Test helpers outside a `#[test]` fn may unwrap and panic too; that is how
 // a failing fixture reports itself.
@@ -18,9 +18,10 @@ use common::{cell_tempdir, day};
 const ACTOR: &str = "gemeente_fictief";
 
 /// A fictional pass, handed out by the municipality. Article 1 declares the
-/// kind UITREIKING with its date field, article 2 requires the hand-out as a
-/// fact of that kind and the order as a plain fact, and article 3 hooks on
-/// UITREIKING to say how long the pass holds.
+/// kind UITREIKING with its date field, article 2 has the hand-out as an act
+/// of that kind and declares the order as a kind of its own, recorded by its
+/// kind alone, and article 3 hooks on UITREIKING to say how long the pass
+/// holds.
 const LAW: &str = r#"
 $schema: https://regelrecht.rijks.app/schema/v0.10.0/schema.json
 $id: wet_pas_fictief
@@ -38,16 +39,16 @@ articles:
   - number: '2'
     text: Het college reikt de pas uit.
     machine_readable:
-      facts:
-        - fact: pas_uitgereikt
-          kind: UITREIKING
-          parameters: [pasnummer, dag_van_uitreiking]
-        - fact: pas_besteld
-          parameters: [pasnummer]
+      act_kinds:
+        - kind: BESTELLING
+          fields:
+            - {name: pasnummer, type: string}
       execution:
+        acts:
+          - kind: UITREIKING
+            parameters: [pasnummer]
         parameters:
           - {name: pasnummer, type: string}
-          - {name: dag_van_uitreiking, type: date}
   - number: '3'
     text: De pas is geldig tot een jaar na de uitreiking.
     machine_readable:
@@ -67,8 +68,8 @@ articles:
               years: 1
 "#;
 
-const HANDED_OUT: &str = "wet_pas_fictief#2#pas_uitgereikt";
-const ORDERED: &str = "wet_pas_fictief#2#pas_besteld";
+const HANDED_OUT: &str = "wet_pas_fictief#2#UITREIKING";
+const ORDERED: &str = "wet_pas_fictief#2#BESTELLING";
 
 fn service(law: &str) -> LawExecutionService {
     let mut service = LawExecutionService::new();
@@ -96,7 +97,7 @@ fn a_required_fact_with_a_kind_fills_its_act_date_field() {
         .record_executogram(&service, HANDED_OUT, &pass(), day("2026-03-02"))
         .unwrap();
     assert_eq!(gram.kind, "UITREIKING");
-    assert_eq!(gram.fact.as_deref(), Some("pas_uitgereikt"));
+    assert_eq!(gram.fact.as_deref(), Some("UITREIKING"));
     assert_eq!(gram.fields["dag_van_uitreiking"], json!("2026-03-02"));
 }
 
@@ -142,32 +143,61 @@ fn a_required_fact_with_a_kind_refuses_a_later_act_date() {
     assert!(e.to_string().contains("after 2026-03-02"), "{e}");
 }
 
+/// A kind the article declares without an item, such as a hearing or a
+/// notice, is recorded by its kind alone, with the fields of the kind and
+/// the article as its basis (#2303).
 #[test]
-fn a_required_fact_without_a_kind_stays_an_executogram() {
+fn a_kind_is_recorded_by_its_kind_alone() {
     let service = service(LAW);
     let dir = cell_tempdir();
     let mut cell = Cell::in_memory(ACTOR, dir.path()).unwrap();
+    let asked: Vec<String> = shape::fact_fields(&service, ORDERED, day("2026-03-02"), None)
+        .unwrap()
+        .into_iter()
+        .map(|f| f.name)
+        .collect();
+    assert_eq!(asked, ["pasnummer"]);
     let gram = cell
         .record_executogram(&service, ORDERED, &pass(), day("2026-03-02"))
         .unwrap();
-    assert_eq!(gram.kind, EXECUTOGRAM);
+    assert_eq!(gram.kind, "BESTELLING");
+    assert_eq!(gram.basis, "wet_pas_fictief#2");
+    assert_eq!(gram.fields["pasnummer"], json!("P-1"));
     assert!(gram.outputs.is_empty());
+}
+
+/// A field of the kind is never null: a record without it is refused.
+#[test]
+fn a_kind_field_is_required() {
+    let service = service(LAW);
+    let dir = cell_tempdir();
+    let mut cell = Cell::in_memory(ACTOR, dir.path()).unwrap();
+    let e = cell
+        .record_executogram(&service, ORDERED, &Map::new(), day("2026-03-02"))
+        .unwrap_err();
+    assert!(e.to_string().contains("pasnummer"), "{e}");
 }
 
 #[test]
 fn a_fact_with_a_kind_below_v0_10_0_stays_an_executogram() {
     // Below v0.10.0 a requirement names no kind of act; a `kind` the
     // regelwerk carries anyway does not make the fact an act.
-    let older = LAW
-        .replacen("schema/v0.10.0/", "schema/v0.9.0/", 1)
-        .replacen("      facts:\n", "      requires:\n", 1);
+    let older = LAW.replacen("schema/v0.10.0/", "schema/v0.9.0/", 1).replacen(
+        "      act_kinds:\n        - kind: BESTELLING\n          fields:\n            - {name: pasnummer, type: string}\n      execution:\n        acts:\n          - kind: UITREIKING\n            parameters: [pasnummer]\n",
+        "      requires:\n        - {fact: pas_uitgereikt, kind: UITREIKING, parameters: [pasnummer]}\n      execution:\n",
+        1,
+    );
+    assert_ne!(older, LAW, "the fixture must change");
     let service = service(&older);
     let dir = cell_tempdir();
     let mut cell = Cell::in_memory(ACTOR, dir.path()).unwrap();
-    let mut supplied = pass();
-    supplied.insert("dag_van_uitreiking".into(), json!("2026-03-02"));
     let gram = cell
-        .record_executogram(&service, HANDED_OUT, &supplied, day("2026-03-02"))
+        .record_executogram(
+            &service,
+            "wet_pas_fictief#2#pas_uitgereikt",
+            &pass(),
+            day("2026-03-02"),
+        )
         .unwrap();
     assert_eq!(gram.kind, EXECUTOGRAM);
 }

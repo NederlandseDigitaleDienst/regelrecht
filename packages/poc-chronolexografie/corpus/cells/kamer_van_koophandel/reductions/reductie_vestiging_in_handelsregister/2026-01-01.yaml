@@ -41,7 +41,7 @@ articles:
     url: https://wetten.overheid.nl/BWBR0021777/2025-07-16#Artikel11
     machine_readable:
       projection:
-        per: beleid_handelsregister_kamer_van_koophandel#1#vestiging_ingeschreven
+        per: beleid_handelsregister_kamer_van_koophandel#1#INSCHRIJVING
         state:
           - name: handelsnaam
             type: string
@@ -57,7 +57,7 @@ articles:
           - name: datum_inschrijving
             type: date
         steps:
-          - record: beleid_handelsregister_kamer_van_koophandel#1#vestiging_ingeschreven
+          - record: beleid_handelsregister_kamer_van_koophandel#1#INSCHRIJVING
             actions:
               - output: handelsnaam
                 value: $record.handelsnaam
@@ -69,7 +69,7 @@ articles:
                 value: $record.aantal_werkzame_personen
               - output: datum_inschrijving
                 value: $record.datum_inschrijving
-          - record: beleid_handelsregister_kamer_van_koophandel#2#inschrijving_gecorrigeerd
+          - record: beleid_handelsregister_kamer_van_koophandel#2#CORRECTIE
             actions:
               - output: postcode
                 value: $record.postcode

@@ -15,7 +15,7 @@
 
 use chrono::NaiveDate;
 use regelrecht_engine::{Article, Authority, LawExecutionService, ParameterType};
-use regelrecht_law_model::{ArticleFact, Column, Parameter, stored};
+use regelrecht_law_model::{ArticleFact, Column, CompetentAuthority, Parameter, stored};
 use serde::Serialize;
 
 use crate::error::{Result, refused, setup};
@@ -484,9 +484,11 @@ fn fact_record_fields(
     let (basis, _) = split_fact(fact)?;
     let (article, required) = required_fact(service, fact, day)?;
     if let Some(authority) = recorder {
-        refuse_incompetent_fact(required, fact, authority)?;
+        let competent = fact_authority(service, article, required, day)?;
+        refuse_incompetent_fact(competent, fact, authority)?;
     }
-    required
+    let mut fields = kind_fields_of(service, required, fact, day)?;
+    let held: Vec<Field> = required
         .parameters
         .iter()
         .flatten()
@@ -514,7 +516,92 @@ fn fact_record_fields(
                 })?;
             Ok(Field::of(p, basis.to_string()))
         })
-        .collect()
+        .collect::<Result<_>>()?;
+    for field in held
+        .into_iter()
+        .chain(asked_by_hooks(service, required, fact, day)?)
+    {
+        if !fields.iter().any(|f| f.name == field.name) {
+            fields.push(field);
+        }
+    }
+    Ok(fields)
+}
+
+/// What the hooks on the act a fact of schema v0.10.0 is ask of it: every
+/// parameter such a hook declares, such as the judgments on a medical
+/// examination that article 2 of the Regeling gehandicaptenparkeerkaart
+/// asks of an issue. A hook says what it asks, and the act holds it
+/// (RFC-062); the fields of the kind it reads as `$act.<field>`. A hook that
+/// narrows on the record the act concerns is left out: that record is not
+/// known before the act is recorded.
+fn asked_by_hooks(
+    service: &LawExecutionService,
+    required: &ArticleFact,
+    fact: &str,
+    day: NaiveDate,
+) -> Result<Vec<Field>> {
+    if !required.from_act {
+        return Ok(Vec::new());
+    }
+    let (law_id, number, name) = fact_parts(fact)?;
+    let fact_act = regelrecht_engine::FactAct {
+        fact: name,
+        refers_to: None,
+    };
+    let hooks = service
+        .fact_act_hooks(law_id, number, fact_act, &day.to_string())
+        .map_err(|e| setup(format!("{fact}: {e}")))?;
+    let mut fields = Vec::new();
+    for (hook_law, hook_article) in hooks {
+        let declared_by = format!("{hook_law}#{hook_article}");
+        let found = article_on(service, &hook_law, &hook_article, day)
+            .ok_or_else(|| setup(format!("{declared_by} has no version in force on {day}")))?;
+        for p in found.get_parameters() {
+            if p.name != regelrecht_engine::ACT_PARAMETER {
+                fields.push(Field::of(p, declared_by.clone()));
+            }
+        }
+    }
+    Ok(fields)
+}
+
+/// The law, the article number and the fact name of a fact reference.
+fn fact_parts(fact: &str) -> Result<(&str, &str, &str)> {
+    let (basis, name) = split_fact(fact)?;
+    let (law_id, number) = basis
+        .split_once('#')
+        .ok_or_else(|| refused(format!("'{basis}' is no <regulation>#<article>")))?;
+    Ok((law_id, number, name))
+}
+
+/// The fields of the kind of act a fact of schema v0.10.0 is (RFC-062): a
+/// fact is an act, and its kind declares its fields once. Each is required
+/// and never null. Empty for a fact written under `requires`, whose fields
+/// are the parameters it lists.
+fn kind_fields_of(
+    service: &LawExecutionService,
+    required: &ArticleFact,
+    fact: &str,
+    day: NaiveDate,
+) -> Result<Vec<Field>> {
+    let Some(kind) = required.kind.as_deref().filter(|_| required.from_act) else {
+        return Ok(Vec::new());
+    };
+    let declared = service
+        .resolver()
+        .kind_field_declarations(kind, Some(day))
+        .map_err(|e| setup(format!("{fact}: {e}")))?;
+    Ok(declared
+        .into_iter()
+        .map(|(declared_by, f)| Field {
+            name: f.name.clone(),
+            type_: f.field_type,
+            nullable: false,
+            declared_by: vec![declared_by],
+            columns: None,
+        })
+        .collect())
 }
 
 /// The article of `fact` in force on `day` and its `requires` entry for
@@ -574,39 +661,74 @@ pub fn required_by_article_of(
 }
 
 /// The facts of `article` of `law_id` that name `authority` as who
-/// establishes them (`competent_authority`), as `<law>#<article>#<fact>`.
-pub fn facts_established_by(law_id: &str, article: &Article, authority: &Authority) -> Vec<String> {
-    article
-        .get_facts()
-        .iter()
-        .filter(|r| names(r, authority))
-        .filter_map(|r| r.fact.as_ref())
-        .map(|fact| format!("{law_id}#{}#{fact}", article.number))
-        .collect()
+/// establishes them ([`fact_authority`]), as `<law>#<article>#<fact>`.
+///
+/// # Errors
+///
+/// As [`fact_authority`].
+pub fn facts_established_by(
+    service: &LawExecutionService,
+    law_id: &str,
+    article: &Article,
+    authority: &Authority,
+    day: NaiveDate,
+) -> Result<Vec<String>> {
+    let mut established = Vec::new();
+    for required in article.get_facts() {
+        let Some(fact) = required.fact.as_ref() else {
+            continue;
+        };
+        let named = fact_authority(service, article, required, day)?.and_then(|c| c.named());
+        if named.is_some_and(|named| authority.is_named_by(named)) {
+            established.push(format!("{law_id}#{}#{fact}", article.number));
+        }
+    }
+    Ok(established)
 }
 
-/// Whether the `requires` entry `required` names `authority` as who
-/// establishes its fact.
-fn names(required: &ArticleFact, authority: &Authority) -> bool {
-    required
-        .competent_authority
+/// Who establishes the fact `required` of `article`: the authority its
+/// declaration names (`competent_authority` up to schema v0.9.0, `by` from
+/// v0.10.0), or, for an act of a kind another article declares, the `by` of
+/// that kind (RFC-062). `None` when neither names one.
+///
+/// # Errors
+///
+/// When the kind is a short name two regelwerken declare.
+pub(crate) fn fact_authority<'s>(
+    service: &'s LawExecutionService,
+    article: &Article,
+    required: &'s ArticleFact,
+    day: NaiveDate,
+) -> Result<Option<&'s CompetentAuthority>> {
+    if let Some(named) = &required.competent_authority {
+        return Ok(Some(named));
+    }
+    let Some(kind) = required.kind.as_deref().filter(|_| required.from_act) else {
+        return Ok(None);
+    };
+    // A kind this article declares gave its `by` to the fact already.
+    let declared_here = article
+        .machine_readable
         .as_ref()
-        .and_then(|competent| competent.named())
-        .is_some_and(|named| authority.is_named_by(named))
+        .and_then(|mr| mr.act_kinds.as_ref())
+        .is_some_and(|kinds| kinds.iter().any(|k| k.kind == kind));
+    if declared_here {
+        return Ok(None);
+    }
+    service
+        .resolver()
+        .kind_performer(kind, Some(day))
+        .map_err(|e| setup(format!("{}: {e}", required.fact.as_deref().unwrap_or(kind))))
 }
 
-/// Refuse to record `fact` in the cell of `authority` when its `requires`
-/// entry names who establishes it and does not name this cell.
+/// Refuse to record `fact` in the cell of `authority` when the authority
+/// that establishes it ([`fact_authority`]) is named and is not this cell.
 fn refuse_incompetent_fact(
-    required: &ArticleFact,
+    competent: Option<&CompetentAuthority>,
     fact: &str,
     authority: &Authority,
 ) -> Result<()> {
-    let Some(named) = required
-        .competent_authority
-        .as_ref()
-        .and_then(|competent| competent.named())
-    else {
+    let Some(named) = competent.and_then(|competent| competent.named()) else {
         return Ok(());
     };
     if authority.is_named_by(named) {

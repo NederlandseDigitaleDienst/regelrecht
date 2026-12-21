@@ -43,7 +43,7 @@ use std::sync::Arc;
 
 /// The name under which a hook reads the act it fires on (`$act`, schema
 /// v0.10.0, RFC-062).
-pub(crate) const ACT: &str = "act";
+pub const ACT: &str = "act";
 
 /// Execution context for article evaluation.
 ///

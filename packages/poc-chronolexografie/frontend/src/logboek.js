@@ -113,7 +113,7 @@ export { genummerd };
 export function uitslag(g) {
   const o = g.outputs ?? {};
   if (g.kind === 'AANVRAAG' || g.kind === 'BEZWAAR') return { tekst: 'ontvangen', kleur: 'neutral' };
-  if (g.kind === 'EXECUTOGRAM') return { tekst: 'vastgelegd', kleur: 'neutral' };
+  if (g.kind === 'EXECUTOGRAM' || g.fact) return { tekst: 'vastgelegd', kleur: 'neutral' };
   if (g.basis === bezwaarBasis()) {
     if (o.bezwaar_ontvankelijk === false) return { tekst: 'niet-ontvankelijk', kleur: 'warning' };
     return o.bestreden_besluit_herroepen

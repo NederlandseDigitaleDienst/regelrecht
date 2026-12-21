@@ -183,9 +183,12 @@ function opzet(alle, id) {
     for (const a of w.doc.articles) {
       const mr = a.machine_readable ?? {};
       // `acts` is a list; `produces` a list of items, or one object without effects.
+      // From v0.10.0 a fact is an act (RFC-062): its effects are those of its
+      // item, shown once, under the fact.
       const items = producedItems(actsOf(mr.execution));
-      if (items.some((p) => p?.effects?.length)) effecten.push({ w, artikel: String(a.number) });
-      for (const req of factsOf(mr)) if (req.fact && req.effects?.length) effecten.push({ w, artikel: String(a.number), feit: req.fact });
+      const vanFeiten = factsOf(mr).filter((r) => r.fact && r.effects?.length);
+      if (vanFeiten.length === 0 && items.some((p) => p?.effects?.length)) effecten.push({ w, artikel: String(a.number) });
+      for (const req of vanFeiten) effecten.push({ w, artikel: String(a.number), feit: req.fact });
     }
   }
 
@@ -405,14 +408,16 @@ export function keten(alle, id, { law, article, naam }) {
       const { law: rLaw, article: rArt } = splits(stap.record);
       const r = wet(rLaw);
       // A step on the instances of a fact names that fact: by its name since
-      // schema v0.8.18 (`#<fact>`), or as `#EXECUTOGRAM` on an article with one.
+      // schema v0.8.18 (`#<fact>`), as `#EXECUTOGRAM` on an article with one,
+      // or from v0.10.0 by its kind (`#<KIND>`, RFC-062).
       const derde = stap.record.split('#')[2];
+      const feiten = r ? factsOf(artikelVan(r.doc, rArt)?.machine_readable) : [];
       const feit = !r
         ? undefined
-        : /^[a-z][a-z0-9_]*$/.test(derde ?? '')
+        : /^[a-z][a-z0-9_]*$/.test(derde ?? '') || feiten.some((q) => q.fact === derde)
           ? derde
           : derde === 'EXECUTOGRAM'
-            ? factsOf(artikelVan(r.doc, rArt)?.machine_readable).find((q) => q.fact)?.fact
+            ? feiten.find((q) => q.fact)?.fact
             : undefined;
       if (r) lijn('kroniek', kroniek(), bron(r, rArt, feit), box, uit.begrip, 'projection.steps');
     }
@@ -422,8 +427,11 @@ export function keten(alle, id, { law, article, naam }) {
     // of another law, such as an inscription in the trade register, no
     // objection or ruling reaches.
     const gespeeld = new Set([projection.per, ...(projection.steps ?? []).map((s) => s.record)].filter(Boolean).map((r) => splits(r).law));
-    const soort = projection.per && String(projection.per).split('#')[2];
-    const opBesluit = Boolean(projection.per) && soort !== 'EXECUTOGRAM' && !(soort && soort !== soort.toUpperCase());
+    const [perLaw, perArt, soort] = projection.per ? String(projection.per).split('#') : [];
+    const perWet = perLaw && wet(perLaw);
+    const perFeit = Boolean(soort) && Boolean(perWet) && factsOf(artikelVan(perWet.doc, perArt)?.machine_readable).some((q) => q.fact === soort);
+    const opBesluit =
+      Boolean(projection.per) && soort !== 'EXECUTOGRAM' && !perFeit && !(soort && soort !== soort.toUpperCase());
     for (const e of effecten) {
       if (opBesluit || gespeeld.has(e.w.doc.$id)) lijn('kroniek', kroniek(), bron(e.w, e.artikel, e.feit), box, uit.begrip, 'effects');
     }

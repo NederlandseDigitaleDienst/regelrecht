@@ -114,13 +114,13 @@ articles:
           # De intrekking van het bezwaar tegen dit besluit, of van het beroep
           # tegen de beslissing erop (6:21); de voorziening vervalt op die dag
           # (8:85, tweede lid, onder b).
-          - record: algemene_wet_bestuursrecht#6:21#EXECUTOGRAM
+          - record: algemene_wet_bestuursrecht#6:21#INTREKKING
             actions:
               - output: ingetrokken_op
                 value: $record.ingetrokken_op
           # De uitspraak in de hoofdzaak (8:79); de voorziening vervalt op de
           # dag ervan (8:85, tweede lid, onder c).
-          - record: algemene_wet_bestuursrecht#8:79#EXECUTOGRAM
+          - record: algemene_wet_bestuursrecht#8:79#TOEZENDING
             actions:
               - output: uitspraak_hoofdzaak_op
                 value: $record.dagtekening
@@ -134,7 +134,7 @@ articles:
     url: https://lokaleregelgeving.overheid.nl/CVDR642699
     machine_readable:
       projection:
-        per: algemene_wet_bestuursrecht#8:84#EXECUTOGRAM
+        per: algemene_wet_bestuursrecht#8:84#TOEZENDING
         state:
           - name: besluit
             type: string
@@ -147,7 +147,7 @@ articles:
           - name: voorziening_opgeheven_op
             type: date
         steps:
-          - record: algemene_wet_bestuursrecht#8:84#EXECUTOGRAM
+          - record: algemene_wet_bestuursrecht#8:84#TOEZENDING
             actions:
               - output: besluit
                 value: $record.refers_to
@@ -158,7 +158,7 @@ articles:
               - output: voorziening_vervalt_op
                 value: $record.voorziening_vervalt_op
           # De voorzieningenrechter heft de voorziening op (8:87).
-          - record: algemene_wet_bestuursrecht#8:87#EXECUTOGRAM
+          - record: algemene_wet_bestuursrecht#8:87#TOEZENDING
             actions:
               - output: voorziening_opgeheven_op
                 value: $record.voorziening_opgeheven_op

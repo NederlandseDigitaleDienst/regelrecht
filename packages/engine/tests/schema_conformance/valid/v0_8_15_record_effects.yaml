@@ -16,15 +16,18 @@ articles:
     url: https://example.invalid/record-effects/1
     text: FICTIEF. Het bestuursorgaan legt vast dat het een afschrift van de uitspraak heeft ontvangen.
     machine_readable:
-      facts:
-        - fact: afschrift_uitspraak_ontvangen
-          description: Het bestuursorgaan heeft een afschrift ontvangen van een uitspraak over zijn besluit.
-          parameters:
-            - vernietigd
-          effects:
-            - revokes: refers_to
-              when: vernietigd
+      act_kinds:
+        # Het bestuursorgaan heeft een afschrift ontvangen van een uitspraak
+        # over zijn besluit.
+        - kind: ONTVANGST_AFSCHRIFT
       execution:
+        acts:
+          - kind: ONTVANGST_AFSCHRIFT
+            parameters:
+              - vernietigd
+            effects:
+              - revokes: refers_to
+                when: vernietigd
         parameters:
           - name: vernietigd
             type: boolean

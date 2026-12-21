@@ -80,12 +80,12 @@ projection:
       actions:
         - output: verstrekt
           value: $state.besloten_verstrekt
-    - record: beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#5#kaart_uitgereikt
+    - record: beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#5#AFGIFTE
       # …
       actions:
         # …
         - output: kaart_geldig_tot
-          value: $einde_geldigheidsduur
+          value: $record.einde_geldigheidsduur
     # …`;
 
 const EFFECT = `# Algemene wet bestuursrecht, artikel 7:11
@@ -95,7 +95,7 @@ const EFFECT = `# Algemene wet bestuursrecht, artikel 7:11
     - revokes: bestreden_besluit
       when: bestreden_besluit_herroepen
 # Algemene wet bestuursrecht, artikel 8:79
-- fact: afschrift_van_de_uitspraak
+- kind: TOEZENDING
   # …
   effects:
     - revokes: refers_to

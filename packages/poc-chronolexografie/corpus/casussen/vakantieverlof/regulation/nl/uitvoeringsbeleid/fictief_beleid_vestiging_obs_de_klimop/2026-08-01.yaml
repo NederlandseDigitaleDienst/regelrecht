@@ -29,19 +29,22 @@ articles:
       nieuwe vestiging vast; de oude blijft vastgelegd.
     url: https://wetten.overheid.nl/BWBR0049811/2025-08-01#Artikel2
     machine_readable:
-      # De vestiging is een feit dat dit beleid vereist (facts, fact).
+      act_kinds:
+        # De gemeente waarin de school gevestigd is, en sinds welke dag.
+        - kind: VESTIGING
+      # De vestiging is een feit dat dit beleid vereist: een handeling van de
+      # soort VESTIGING (RFC-062).
       # Artikel 3 van de regeling deelt in naar provincie en gemeente, en vier
       # gemeenten naar een voormalige gemeente of een kern; daarom ook de
       # provincie en het deel van de gemeente.
-      facts:
-        - fact: vestiging
-          description: De gemeente waarin de school gevestigd is, en sinds welke dag.
-          parameters:
-            - gemeente
-            - provincie
-            - deel_van_gemeente
-            - sinds
       execution:
+        acts:
+          - kind: VESTIGING
+            parameters:
+              - gemeente
+              - provincie
+              - deel_van_gemeente
+              - sinds
         parameters:
           - name: gemeente
             type: string

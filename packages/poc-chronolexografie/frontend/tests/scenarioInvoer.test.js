@@ -42,7 +42,7 @@ describe('the record forms of the other cells', () => {
     { stap: 'vastleggen', cel: 'kamer_van_koophandel', feit, invoer: { postcode: '7711 AC' } },
     { stap: 'vastleggen', cel: 'x', feit: 'wet#1#ander_feit' },
   ];
-  const FEIT = 'beleid_handelsregister_kamer_van_koophandel#1#vestiging_ingeschreven';
+  const FEIT = 'beleid_handelsregister_kamer_van_koophandel#1#INSCHRIJVING';
   const cellen = [{ cel: 'kamer_van_koophandel', handelingen: [{ feit: FEIT }, { feit: 'wet#2#tweede' }] }, ANDERE];
   const metStappen = (lijst) => {
     Object.assign(state, {
@@ -66,7 +66,7 @@ describe('the record forms of the other cells', () => {
   it('follow the scenario to the form of the next step', () => {
     metStappen(stappen(FEIT));
     state.andere = [
-      { cel: 'kamer_van_koophandel', grammen: [{ kind: 'EXECUTOGRAM', fact: 'vestiging_ingeschreven' }] },
+      { cel: 'kamer_van_koophandel', grammen: [{ kind: 'INSCHRIJVING', fact: 'INSCHRIJVING' }] },
     ];
     expect(ingeklapt(cellen, 'x', 'wet#1#ander_feit')).toBe(false);
     expect(ingeklapt(cellen, 'kamer_van_koophandel', FEIT)).toBe(true);

@@ -69,7 +69,7 @@ A case can instead send the applicant through a simulated login step, in the man
 
 ```yaml
 inloggen:
-  feit: wet_digitale_overheid#15#authenticatie_verricht
+  feit: wet_digitale_overheid#15#AUTHENTICATIE
   sleutel: kvk_nummer
   veld: kvk_nummer
   inlogstap:
@@ -93,10 +93,10 @@ What another cell knew before the first scenario sits under its `begin`, as exec
 begin:
   datum: 2026-03-02
   executogrammen:
-    - feit: beleid_handelsregister_kamer_van_koophandel#1#vestiging_ingeschreven
+    - feit: beleid_handelsregister_kamer_van_koophandel#1#INSCHRIJVING
       kenmerk: inschrijving_drukkerij
       velden: {kvk_nummer: '99990066', postcode: 7713 AB, aantal_werkzame_personen: 1, datum_inschrijving: '2026-02-23'}
-    - feit: beleid_handelsregister_kamer_van_koophandel#2#inschrijving_gecorrigeerd
+    - feit: beleid_handelsregister_kamer_van_koophandel#2#CORRECTIE
       verwijst_naar: inschrijving_drukkerij
       velden: {postcode: 7713 AB, aantal_werkzame_personen: 2}
 ```
@@ -122,7 +122,7 @@ A `vastleggen` step of a scenario records a fact in the cell its `cel` names. Wi
 
 In free play the form has no field for the reference yet. When it loads the case, the app refuses a reference that names no earlier kenmerk or that names a submission or a record of another cell, and a step kenmerk that a `begin` already gives.
 
-Some facts the law requires only for one record: an article that fires as a hook says when it requires them (`facts[].when`, `requires[].when` before schema v0.10.0, [RFC-060](/rfcs/rfc-060)). The app derives these from the chronicles after every step. The cell's own system records what `executors` in its `cel.yaml` gives it, in the same step and through a simulated coupling: in the parking card case, ordering the card a decision grants. Work for a person comes first among that cell's forms, one form per record, without the fields the fact takes from the record. Handing out the card is such work, and it opens only once the card is recorded as ordered (`after`). The app never offers either fact apart from its record.
+Some facts the law requires only for one record: an article that fires as a hook says when it requires them (`required_when` on an item under `acts`, `requires[].when` before schema v0.10.0, [RFC-060](/rfcs/rfc-060)). The app derives these from the chronicles after every step. The cell's own system records what `executors` in its `cel.yaml` gives it, in the same step and through a simulated coupling: in the parking card case, ordering the card a decision grants. Work for a person comes first among that cell's forms, one form per record, without the fields the fact takes from the record. Handing out the card is such work, and it opens only once the card is recorded as ordered (`after`). The app never offers either fact apart from its record.
 
 A fact that another authority establishes is work for that authority's cell ([RFC-061](/rfcs/rfc-061)). When an application for a parking card comes in, the municipality's policy requires the advice of the GGD; the GGD's tab shows the request, and the authority's tab shows that it waits. The GGD records the advice in its own chronicle, holding the application as `received`, and nothing lands in the municipality's chronicle. When the municipality decides, it asks the GGD's cell what the advice says, and that cell answers from its own chronicle. While a request for a fact is open, the cell's tab shows that fact only as the request. A `vastleggen` step for the advice needs no reference. A fact that holds the values a single open request takes from its record answers that request; when two requests match, the app refuses the step and asks which record the fact is for.
 

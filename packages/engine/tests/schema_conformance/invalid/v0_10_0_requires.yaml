@@ -1,6 +1,6 @@
 ---
-# From schema v0.10.0 the facts an article declares are `facts`
-# (RFC-062). The schema refuses `requires` on v0.10.0, and so does the
+# From schema v0.10.0 a fact is an act of a declared kind (RFC-062), and
+# `requires` is gone. The schema refuses it on v0.10.0, and so does the
 # loader.
 $schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: test_conformance_requires_on_v0_10_0

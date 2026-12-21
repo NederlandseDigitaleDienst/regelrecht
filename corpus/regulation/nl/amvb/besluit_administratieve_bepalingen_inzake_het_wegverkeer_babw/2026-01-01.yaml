@@ -1226,8 +1226,8 @@ articles:
       # Lid 1 rekent bij de afgifte zelf: dit artikel haakt in op elke
       # handeling AFGIFTE en leest de dag van afgifte uit die handeling
       # (`$act.dag_van_afgifte`).
-      # Wie een kaart afgeeft, legt die handeling vast als feit van die soort
-      # (`facts[].kind`); het einde van de geldigheidsduur staat dan bij
+      # Wie een kaart afgeeft, legt die handeling vast als handeling van die
+      # soort (RFC-062); het einde van de geldigheidsduur staat dan bij
       # die afgifte, niet bij het besluit dat de kaart verstrekt.
       hooks:
         - hook_point: post_actions

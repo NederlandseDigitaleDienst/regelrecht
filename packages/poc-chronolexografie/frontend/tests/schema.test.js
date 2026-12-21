@@ -47,15 +47,15 @@ describe('the picture of one value', () => {
     // suspension by the voorzieningenrechter is an aggregate of its own.
     expect(heeft(k, 'kroniek', [KRONIEK, 'parkeerverordening_gemeente_wilgendaal#2#'], ['reductie_bedrijfsparkeervergunning', 'besluit_datum'])).toBe(true);
     expect(heeft(k, 'kroniek', [KRONIEK, 'algemene_wet_bestuursrecht#7:11#'], ['reductie_bedrijfsparkeervergunning', 'besluit_datum'])).toBe(true);
-    expect(heeft(k, 'kroniek', [KRONIEK, 'algemene_wet_bestuursrecht#8:84#afschrift_van_de_uitspraak_van_de_voorzieningenrechter'], ['reductie_bedrijfsparkeervergunning', 'geschorst_vanaf'])).toBe(true);
+    expect(heeft(k, 'kroniek', [KRONIEK, 'algemene_wet_bestuursrecht#8:84#TOEZENDING'], ['reductie_bedrijfsparkeervergunning', 'geschorst_vanaf'])).toBe(true);
     expect(heeft(k, 'vraagt', ['gemeente_wilgendaal', 'aantal_geldige_bedrijfsparkeervergunningen'], ['beleid_bedrijfsparkeervergunning_gemeente_wilgendaal', 'antwoord_aantal_geldig'])).toBe(true);
     // The maximum: where the firm is and how many work there, from the KvK:
     // one aggregate per registration, with the corrections that refer to it,
     // in the same file as the read model that reads it (schema v0.8.19).
     const red = 'reductie_vestiging_in_handelsregister';
     const toestand = (b, naam) => heeft(k, 'kroniek', [KRONIEK, b], [red, naam]);
-    expect(toestand('beleid_handelsregister_kamer_van_koophandel#1#vestiging_ingeschreven', 'postcode')).toBe(true);
-    expect(toestand('beleid_handelsregister_kamer_van_koophandel#2#inschrijving_gecorrigeerd', 'aantal_werkzame_personen')).toBe(true);
+    expect(toestand('beleid_handelsregister_kamer_van_koophandel#1#INSCHRIJVING', 'postcode')).toBe(true);
+    expect(toestand('beleid_handelsregister_kamer_van_koophandel#2#CORRECTIE', 'aantal_werkzame_personen')).toBe(true);
     expect(k.lijnen.some((l) => map(l.van.pad) === red && l.van.begrip === 'inschrijving#state#postcode' && map(l.naar.pad) === red && l.naar.begrip === 'vestiging_in_handelsregister#output#postcode_vestiging')).toBe(true);
     expect(heeft(k, 'rekent', ['uitvoeringsbesluit_parkeren_gemeente_wilgendaal', 'vergunninggebied_van_postcode'], ['uitvoeringsbesluit_parkeren_gemeente_wilgendaal', 'vergunninggebied_van_vestiging'])).toBe(true);
   });
@@ -300,14 +300,14 @@ describe('the picture of one value', () => {
         expect(k.bestanden.find((b) => b.pad === l.naar.pad).soort).toBe('reductie');
       }
       expect(kroniek.begrippen.map((g) => `${g.naam} · ${g.vorm}`).sort()).toEqual([
-        'afschrift_van_de_uitspraak · Algemene wet bestuursrecht art. 8:79',
-        'afschrift_van_de_uitspraak_tot_opheffing · Algemene wet bestuursrecht art. 8:87',
-        'afschrift_van_de_uitspraak_van_de_voorzieningenrechter · Algemene wet bestuursrecht art. 8:84',
+        'CORRECTIE · Inschrijving van een vestiging in het handelsregister (fictief beleid) art. 2',
+        'INSCHRIJVING · Inschrijving van een vestiging in het handelsregister (fictief beleid) art. 1',
+        'INTREKKING · Algemene wet bestuursrecht art. 6:21',
+        'TOEZENDING · Algemene wet bestuursrecht art. 8:79',
+        'TOEZENDING · Algemene wet bestuursrecht art. 8:84',
+        'TOEZENDING · Algemene wet bestuursrecht art. 8:87',
         'beschikking · Parkeerverordening Wilgendaal 2026 (fictief) art. 2',
         'besluit · Algemene wet bestuursrecht art. 7:11',
-        'inschrijving_gecorrigeerd · Inschrijving van een vestiging in het handelsregister (fictief beleid) art. 2',
-        'intrekking_van_het_bezwaar_of_beroep · Algemene wet bestuursrecht art. 6:21',
-        'vestiging_ingeschreven · Inschrijving van een vestiging in het handelsregister (fictief beleid) art. 1',
       ]);
     });
 

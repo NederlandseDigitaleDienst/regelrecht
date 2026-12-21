@@ -24,7 +24,7 @@ speeldatum: 2026-10-13
 # onthoudt de browser, niet de kroniek. `middel` is het feit waaruit het
 # inlogscherm de gebruikersnamen leest.
 inloggen:
-  feit: wet_digitale_overheid#15#authenticatie_verricht
+  feit: wet_digitale_overheid#15#AUTHENTICATIE
   sleutel: kvk_nummer
   veld: kvk_nummer
   inlogstap:

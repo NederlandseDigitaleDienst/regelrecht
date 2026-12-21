@@ -20,11 +20,9 @@ articles:
       competent_authority:
         name: Testdienst
         type: INSTANCE
-      facts:
-        - fact: aanvraag_ontvangen
-          description: De aanvraag van de toeslag is ontvangen.
-          parameters:
-            - BSN
+      act_kinds:
+        # De ontvangst van de aanvraag van de toeslag.
+        - kind: ONTVANGST
       open_terms:
         - id: standaardbedrag
           description: Het bij ministeriële regeling vastgestelde bedrag.
@@ -63,6 +61,9 @@ articles:
           type: amount
       execution:
         acts:
+          - kind: ONTVANGST
+            parameters:
+              - BSN
           - kind: BESLUIT
             legal_character: BESCHIKKING
             variant: TOEKENNING

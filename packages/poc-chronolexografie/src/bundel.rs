@@ -1201,10 +1201,7 @@ mod tests {
         let dag = casus["speeldatum"].as_str().unwrap().parse().unwrap();
         let vormen = aanvraagvorm(&mut spel, dag);
         let inloggen = &vormen["inloggen"];
-        assert_eq!(
-            inloggen["feit"],
-            "wet_digitale_overheid#15#authenticatie_verricht"
-        );
+        assert_eq!(inloggen["feit"], "wet_digitale_overheid#15#AUTHENTICATIE");
         assert_eq!(inloggen["veld"], "kvk_nummer");
         let kapsalon = inloggen["keuzes"]
             .as_array()
@@ -1265,7 +1262,7 @@ mod tests {
                 });
                 spel.record(
                     Recording::of(
-                        "wet_digitale_overheid#15#authenticatie_verricht",
+                        "wet_digitale_overheid#15#AUTHENTICATIE",
                         velden.as_object().unwrap(),
                     )
                     .by(Some("erkende_dienst_inlogmiddel")),

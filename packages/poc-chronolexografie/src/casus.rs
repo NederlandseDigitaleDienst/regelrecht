@@ -1817,7 +1817,7 @@ fn fasen(
 /// fact an article of the regelwerken `gevonden` requires whose parameters
 /// are all outputs of that decision or inputs a stage of the procedure for
 /// its legal character requires (such as the day of a judgment), so a copy
-/// holds each by name (Awb 8:79, `afschrift_van_de_uitspraak`). None when
+/// holds each by name (Awb 8:79, `TOEZENDING`). None when
 /// no fact does; two are an error.
 fn ontvangst(
     regelwerken: &Regelwerken,
@@ -2540,7 +2540,7 @@ articles:
     fn met_inlogstap(toegang: &str, cel: &str, stappen: &str) -> Casus {
         let mut c = casus("[]", stappen);
         c.inloggen = Some(Inloggen {
-            feit: "wdo#15#authenticatie_verricht".into(),
+            feit: "wdo#15#AUTHENTICATIE".into(),
             sleutel: "kvk_nummer".into(),
             veld: "kvk_nummer".into(),
             naam: None,

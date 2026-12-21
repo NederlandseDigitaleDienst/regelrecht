@@ -250,17 +250,27 @@ The date of an act is the day it is recorded, unless whoever records it gives an
 
 **Migrate.** Declare a kind or a variant only in the article whose text defines it, and give it a field only where an article of the law names that value. AANVRAAG has `datum_ontvangst` because 4:13 counts from it; BESLUIT has none, because no article counts from the day a decision is taken. A rulework that uses the Awb's kinds declares nothing and names them. A variant the statute names but does not define, such as TOEKENNING in BABW 49, is declared by the rulework that uses it, with a comment that says it is your own choice.
 
-A reduction declares none of these. The engine takes kinds, variants, transitions and facts from every rulework it loads, so one declared in a reduction would change every procedure. The schema and the loader refuse `act_kinds`, `act_variants`, `procedure_transitions` and `facts` in a `REDUCTIE`, as they already refused `hooks`, `overrides`, `acts` and `open_terms` there.
+A reduction declares none of these. The engine takes kinds, variants and transitions from every rulework it loads, so one declared in a reduction would change every procedure. The schema and the loader refuse `act_kinds`, `act_variants` and `procedure_transitions` in a `REDUCTIE`, as they already refused `hooks`, `overrides`, `acts` and `open_terms` there.
 
-## `facts` in place of `requires`
+## A fact is an act
 
-An entry under `requires` declared a fact: something someone records and the engine cannot compute, such as a medical examination or the order of a card at the printer. The name suggested a precondition, which is only one of the ways a fact is used. Version 0.10.0 calls the list `facts`. An entry says what the fact holds (`parameters`) and who establishes it (`competent_authority`); the article requires the fact only where the entry has `when`.
+An entry under `requires` declared a fact: something someone records and the engine cannot compute, such as a medical examination or the order of a card at the printer. Version 0.10.0 drops `requires`. A fact is an act of a declared kind, and what an entry said moves to the kind or to an item under `acts` ([A fact is an act in the RFC](/rfcs/rfc-062#a-fact-is-an-act)):
 
-A fact is used in one of three ways. The regeling declares the medical examination by the GGD. The GGD records it in its own chronicle and answers from there whether the examination took place. Unless the college may skip the examination, the decision on the card asks for that answer before it is taken:
+| An entry of `requires` | v0.10.0 |
+| --- | --- |
+| `fact`, a name unique in its article | the `kind` of the act; the address `<law>#<article>#<fact>` becomes `<law>#<article>#<KIND>` |
+| `parameters` | the `fields` of the kind, and `parameters` on an item for what an act under that article holds beyond them |
+| `competent_authority` | `by` on the kind, or on an item where the act under that article has a body the kind does not name |
+| `when` | `required_when` on an item |
+| `after` | `after` on an item, naming the kind of another required item of the article |
+| `effects` with `revokes: refers_to` | `effects` on the item, with `revokes` naming `refers_to` or a parameter |
+| an entry that names another provision | nothing; an article uses another through `source` on an input |
+
+The regeling declares the medical examination by the GGD as a kind, with who performs it. The GGD records it in its own chronicle and answers from there whether the examination took place:
 
 ```yaml
-# regeling_gehandicaptenparkeerkaart, article 3 (v0.10.0)
-facts:
+# regeling_gehandicaptenparkeerkaart, article 3 (v0.9.0)
+requires:
   - fact: geneeskundig_onderzoek_verricht
     competent_authority:
       - name: Gemeentelijke Gezondheidsdienst
@@ -268,52 +278,54 @@ facts:
     parameters: [bsn_aanvrager, datum_onderzoek, verricht_door]
 ```
 
-With `when`, an article that fires as a hook requires the fact after the act it fires on, and the fact stands open until it is recorded. The municipal policy on the card asks the GGD for its advice once an application comes in ([RFC-060](/rfcs/rfc-060)). That policy is still on v0.8.27, so its file says `requires`; on v0.10.0 the entry reads:
+```yaml
+# regeling_gehandicaptenparkeerkaart, article 3 (v0.10.0)
+act_kinds:
+  - kind: GENEESKUNDIG_ONDERZOEK
+    by:
+      - name: Gemeentelijke Gezondheidsdienst
+        type: CATEGORY
+execution:
+  acts:
+    - kind: GENEESKUNDIG_ONDERZOEK
+      parameters: [bsn_aanvrager, datum_onderzoek, verricht_door]
+```
+
+**A duty or a possibility.** An item with `required_when` is a duty: on an article that fires as a hook, when the output it names is true, an act of the item's kind is required for the record the hook fired on, and it stands open until it is recorded. An item without `required_when` is a possibility: whoever performs the act may record it, and nothing waits for it. The municipal policy on the card asks the GGD for its advice once an application comes in ([RFC-060](/rfcs/rfc-060)). That policy is still on v0.8.27, so its file says `requires` with `when`; on v0.10.0 the item reads:
 
 ```yaml
 # beleid_gehandicaptenparkeerkaart_gemeente_wilgendaal, article 9 (on v0.10.0)
-facts:
-  - fact: beleid_gehandicaptenparkeerkaart_gemeente_wilgendaal#5#geneeskundig_advies_uitgebracht
-    when: $geneeskundig_advies_vragen
+acts:
+  - kind: beleid_gehandicaptenparkeerkaart_gemeente_wilgendaal#GENEESKUNDIG_ADVIES
+    required_when: $geneeskundig_advies_vragen
 ```
 
-Without `when` the entry only declares the fact. Whoever establishes it may record it, and nothing waits for it. The college can order a granted card at the printer; whether it has done so is read from the chronicle, not demanded by the article:
+**A kind declares its fields once.** An article that performs an act of a kind does not declare the fields of that kind again, and its item does not list them. The municipal policy declares the order of the card and names the college that issues it; the day of the order belongs to the kind, and the day of issue to AFGIFTE, which BABW 51 declares:
 
 ```yaml
 # beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal, article 5 (v0.10.0)
-facts:
-  - fact: kaart_besteld
-    kind: BESTELLING
-    parameters: [dag_van_bestelling]
+act_kinds:
+  - kind: BESTELLING
+    by:
+      name: college van burgemeester en wethouders
+      type: CATEGORY
+    fields:
+      - name: dag_van_bestelling
+        type: date
+        act_date: true
+execution:
+  acts:
+    - kind: AFGIFTE
+      by:
+        name: college van burgemeester en wethouders
+        type: CATEGORY
 ```
 
-Before v0.10.0 an entry of `requires` could instead name another provision the article depended on (`article`, `law`, `regeling`, `koninklijk_besluit`, `values`). No rulework in the corpus used that form, and the engine never acted on it. An article uses another through `source` on an input, which is unchanged, so v0.10.0 drops the form and makes `fact` required.
+**An act is recorded by its kind.** A kind declared under `act_kinds` can be recorded without an item anywhere, such as a hearing (7:2) or a mededeling (7:12). The record holds the fields of the kind, its `basis` is the article that declares the kind, and the hooks on its kind fire. The order above is recorded that way.
 
-**Migrate.** Rename `requires` to `facts`. An entry without `fact` names a dependency; remove it, or write the dependency as an input with `source`. The loader refuses `requires` on v0.10.0, `facts` below it, and both keys on one article.
+**An executogram gets a kind.** The article that describes a fact without a kind declares one now: the withdrawal of an objection or appeal under 6:21 is an INTREKKING, and the copies of a judgment under 8:79, 8:84 and 8:87 are TOEZENDING records, each article with an item for what its copy holds.
 
-## A fact can be an act
-
-`facts[].kind` names the kind of act a fact is. The cell records the fact as an act of that kind, fills its `act_date` field, and the hooks on that kind fire. The municipal policy declares that the college can hand out the card it ordered, without `when`, so nothing requires it; as an AFGIFTE, the hand-out fires BABW 51.
-
-```yaml
-# beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal, article 5 (v0.9.0)
-- fact: kaart_uitgereikt
-  description: Dat het college de bestelde kaart aan de aanvrager uitreikte (lid 2).
-  parameters: [besluit_datum]
-```
-
-```yaml
-# beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal, article 5 (v0.10.0)
-- fact: kaart_uitgereikt
-  description: Dat het college de bestelde kaart aan de aanvrager uitreikte (lid 2).
-  kind: AFGIFTE
-  parameters:
-    - bsn_aanvrager
-    - dagtekening
-    - dag_van_afgifte
-```
-
-**Migrate.** Add `kind` where a law counts from the date of that act, or where a transition names it, as the policy does for the order of the card (BESTELLING). A fact without `kind` stays an executogram.
+**Migrate.** Give each fact a kind, declared under `act_kinds` in the article that describes it, with `by` for who performs it and `fields` for what every act of the kind holds. Where an article holds more than the kind, or names another body, add an item under `acts` with `parameters` or `by`. Write `when` as `required_when` on that item. Rename the address in a reduction from the name of the fact to its kind. An entry that names another provision goes; write the dependency as an input with `source`. The loader refuses `requires` on v0.10.0 and `facts` on every version.
 
 ## Transitions in place of a procedure block
 
@@ -439,7 +451,7 @@ Any act may carry `effects`, not only a decision, such as a withdrawal that revo
 | v0.9.0 | v0.10.0 |
 | --- | --- |
 | `produces`, `type` | `acts`, `kind` |
-| `requires`; its entries that name another provision | `facts`, every entry with `fact`; `source` on an input |
+| `requires`; its entries that name another provision | acts of a declared kind, with `by` and `required_when`; `source` on an input |
 | `applies_to.stage`, `submission`, `established_by` | `applies_to` as an act: a kind, or `kind` narrowed by `basis`, `legal_character` or `variant` |
 | `decision_type` | `variant` |
 | `procedure` with `stages`, `default` and `applies_to`; `procedure_id` | `procedure_transitions` in the article that grounds the step |
@@ -476,8 +488,8 @@ The records an application for a beschikking can lead to on v0.10.0, with what p
 AANVRAAG       start of the procedure
 BESLUIT        after AANVRAAG (Awb 1:3)
 BEKENDMAKING   after BESLUIT (Awb 3:41), refers to the decision
-BESTELLING     a fact a policy declares (facts[].kind), after a granting BESLUIT
-AFGIFTE        a fact a policy declares, after BESTELLING
+BESTELLING     a kind a policy declares, after a granting BESLUIT
+AFGIFTE        an act a policy lists, after BESTELLING
 
 BEZWAAR        start of a procedure of its own (Awb 1:5, 7:11)
 HOREN          after BEZWAAR (Awb 7:2), may be left out (7:3)
@@ -496,7 +508,7 @@ A rulework on v0.9.0 or earlier keeps loading and runs as before. The engine rea
 - A stage list under `procedure` is read as a chain of transitions, each stage after the one before. A stage that names no act performs the act its name says, and BESLUIT and UITSPRAAK perform the decision. A later stage that performs a submission, such as BEZWAAR after BEKENDMAKING, starts a run of its own.
 - A kind BESCHIKKING is read as a BESLUIT with that legal character. A record kept as BESCHIKKING, and an address `<law>#<article>#BESCHIKKING` in a reduction, name BESLUIT records.
 - `produces`, as one object or as a list whose items name their kind in `type`, is read onto the same model as `acts`.
-- `requires` is read onto the same model as `facts`, and its entries that name another provision still load.
+- `requires` is read onto the same facts the acts of v0.10.0 give, and its entries that name another provision still load. An executogram stays an executogram.
 - `decision_type` counts as the variant. An application asks for the decision it names with `requests`, or else for the one beside it (`packages/engine/src/procedure_group.rs`).
 
 The rest of the corpus is still on v0.9.0 and works unchanged. A rulework moves when it needs what this version adds. The translation is local to the engine and goes once the corpus and the demo corpus are on v0.10.0.

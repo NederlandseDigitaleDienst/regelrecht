@@ -99,7 +99,7 @@ voorbeeld:
 begin:
   datum: 2026-08-01
   executogrammen:
-    - feit: fictief_beleid_vestiging_obs_de_klimop#1#vestiging
+    - feit: fictief_beleid_vestiging_obs_de_klimop#1#VESTIGING
       velden:
         gemeente: Utrecht
         provincie: Utrecht

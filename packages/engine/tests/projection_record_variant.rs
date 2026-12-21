@@ -61,12 +61,10 @@ articles:
   - number: '2'
     text: Het college reikt de verleende pas uit.
     machine_readable:
-      facts:
-        - fact: pas_uitgereikt
-          parameters: [dag_van_uitreiking]
-      execution:
-        parameters:
-          - {{name: dag_van_uitreiking, type: date}}
+      act_kinds:
+        - kind: UITREIKING
+          fields:
+            - {{name: dag_van_uitreiking, type: date, act_date: true}}
 "#,
         schema("v0.10.0")
     )
@@ -155,9 +153,9 @@ fn decision(id: &str, verleend: bool) -> ChronicleRecord {
 fn handed_out(id: &str, of: &str) -> ChronicleRecord {
     ChronicleRecord {
         id: id.to_string(),
-        kind: "EXECUTOGRAM".to_string(),
+        kind: "UITREIKING".to_string(),
         basis: "wet_pas_fictief#2".to_string(),
-        fact: Some("pas_uitgereikt".to_string()),
+        fact: Some("UITREIKING".to_string()),
         recorded_on: day(),
         refers_to: Some(of.to_string()),
         fields: BTreeMap::from([(
@@ -234,6 +232,7 @@ fn a_read_model_narrows_on_the_variant() {
     assert_eq!(to_hand_out(&service, &handed), Value::Int(0));
 }
 
+/// The hand-out is an act of a kind without a variant (RFC-062).
 #[test]
 fn a_fact_has_no_variant() {
     let reads_fact_variant = reduction("v0.10.0").replace(

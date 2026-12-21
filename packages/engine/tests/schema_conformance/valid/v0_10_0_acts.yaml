@@ -135,19 +135,53 @@ articles:
     machine_readable:
       act_kinds:
         - kind: UITREIKING
+          by:
+            name: college van burgemeester en wethouders
+            type: CATEGORY
           fields:
             - name: dag_van_uitreiking
               type: date
               act_date: true
-      facts:
-        - fact: vergunning_uitgereikt
-          kind: UITREIKING
-          parameters:
-            - dag_van_uitreiking
+      # A fact is an act of a declared kind (RFC-062): the item names who
+      # performs it, which the kind may also say, and what this article adds
+      # to the fields of the kind.
       execution:
+        acts:
+          - kind: UITREIKING
+            by:
+              - name: college van burgemeester en wethouders
+                type: CATEGORY
+            parameters:
+              - kenmerk
         parameters:
-          - name: dag_van_uitreiking
-            type: date
+          - name: kenmerk
+            type: string
+  - number: '8'
+    url: https://example.invalid/acts/8
+    text: >-
+      Bij de aanvraag beslist het college of een keuring nodig is. Is die
+      nodig, dan reikt het college de vergunning pas uit na de keuring.
+    machine_readable:
+      act_kinds:
+        - kind: KEURING
+      hooks:
+        - hook_point: post_actions
+          applies_to: AANVRAAG
+      # A required act is a duty (`required_when`); one that waits for
+      # another names that act's kind (`after`).
+      execution:
+        acts:
+          - kind: KEURING
+            required_when: $keuring_nodig
+          - kind: UITREIKING
+            required_when: $keuring_nodig
+            after: KEURING
+        output:
+          - name: keuring_nodig
+            type: boolean
+        actions:
+          - output: keuring_nodig
+            value: true
   - number: '7'
     url: https://example.invalid/acts/7
     text: Het college stelt de soort van de ontheffing vast.

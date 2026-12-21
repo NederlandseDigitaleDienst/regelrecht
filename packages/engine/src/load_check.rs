@@ -875,6 +875,8 @@ fn acts_on_law(section: &MachineReadable) -> Option<&'static str> {
             "procedure_transitions",
             section.procedure_transitions.is_some(),
         ),
+        // No version has it, and a reduction is refused it before the
+        // loader refuses it everywhere (`reject_facts_of_other_version`).
         ("facts", section.facts.is_some()),
         (
             // The key the section wrote its acts under (RFC-062).
@@ -1203,7 +1205,9 @@ fn reject_malformed_facts(law: &ArticleBasedLaw, articles: &[Article]) -> Result
                 continue;
             }
             let parameters = requirement.parameters.as_deref().unwrap_or_default();
-            if parameters.is_empty() {
+            // An act of schema v0.10.0 holds the fields of its kind; its
+            // item lists only what it holds beyond them.
+            if parameters.is_empty() && !requirement.from_act {
                 return refuse(format!(
                     "requires the fact '{fact}', which holds no parameters"
                 ));
@@ -1226,7 +1230,14 @@ fn reject_malformed_facts(law: &ArticleBasedLaw, articles: &[Article]) -> Result
                     .then(|| article.get_parameters().iter().find(|p| p.name == name))
                     .flatten()
             };
-            for effect in requirement.effects() {
+            // The effects of an act are those of its item, which
+            // `reject_malformed_effects` checks as for any item.
+            let effects = if requirement.from_act {
+                &[][..]
+            } else {
+                requirement.effects()
+            };
+            for effect in effects {
                 let check = |name: &str, role: &str, types: &[ParameterType]| {
                     let what = |why: String| {
                         Err(format!(
@@ -1426,6 +1437,18 @@ fn reject_ambiguous_produces(law: &ArticleBasedLaw, articles: &[Article]) -> Res
         for &item in &produced {
             for effect in item.effects() {
                 let name = &effect.parameter;
+                // From schema v0.10.0 `revokes` names the record the act
+                // revokes in one way for every act: `refers_to`, the record
+                // it refers to, or a parameter that holds one its
+                // `refers_to` reaches (RFC-062).
+                if name == regelrecht_law_model::RecordEffect::REFERS_TO && law.derives_roles() {
+                    if let Some(when) = &effect.when
+                        && let Err(why) = check_effect_condition(article, &roles, item, when)
+                    {
+                        return refuse(why);
+                    }
+                    continue;
+                }
                 let Some(parameter) = article.get_parameters().iter().find(|p| &p.name == name)
                 else {
                     return refuse(format!(
@@ -1510,10 +1533,40 @@ fn check_effect_condition(
             _ => Ok(()),
         };
     }
+    if let Some(field) = kind_field(article, item, when) {
+        return if field.field_type == ParameterType::Boolean {
+            Ok(())
+        } else {
+            Err(format!(
+                "makes an effect depend on '{when}', which is not a boolean"
+            ))
+        };
+    }
     Err(format!(
         "makes an effect depend on '{when}', which is neither an output nor a parameter of \
-         the item"
+         the item, nor a field of its kind"
     ))
+}
+
+/// The field `name` of the kind of `item`, where `article` itself declares
+/// that kind (schema v0.10.0, RFC-062). A field of a kind another rulework
+/// declares is not known when one rulework loads.
+fn kind_field<'a>(
+    article: &'a Article,
+    item: Produced<'_>,
+    name: &str,
+) -> Option<&'a regelrecht_law_model::ActField> {
+    let kind = item.kind()?;
+    let short = kind.rsplit_once('#').map_or(kind, |(_, k)| k);
+    article
+        .machine_readable
+        .as_ref()?
+        .act_kinds
+        .iter()
+        .flatten()
+        .filter(|k| k.kind == short)
+        .flat_map(|k| k.fields.iter().flatten())
+        .find(|f| f.name == name)
 }
 
 /// Refuse `roles`, what the acts of an article of `law_id` are to their
@@ -1645,32 +1698,26 @@ fn reject_acts_of_other_version(law: &ArticleBasedLaw, parts: &[Part<'_>]) -> Re
     Ok(())
 }
 
-/// Schema v0.10.0 lists the facts an article declares under `facts`, where
-/// earlier versions wrote `requires` (RFC-062). The model reads both keys in
-/// every version; the loader refuses the key the declared version does not
-/// have, and an article that writes both. On v0.10.0 every entry names its
-/// fact: the dependency form of `requires` (`article`, `law`, `regeling`,
-/// `koninklijk_besluit`, `values`) is gone, as an article uses another
+/// Schema v0.10.0 writes a fact as an act, an item under `acts` or a kind
+/// under `act_kinds`, where earlier versions wrote `requires` (RFC-062). The
+/// model reads `requires` in every version, and the loader refuses it on
+/// v0.10.0. It refuses `facts`, which no released version has, everywhere.
+/// The dependency form of `requires` (`article`, `law`, `regeling`,
+/// `koninklijk_besluit`, `values`) goes with it, as an article uses another
 /// through `source` on an input.
 fn reject_facts_of_other_version(law: &ArticleBasedLaw, parts: &[Part<'_>]) -> Result<()> {
     let current = law.derives_roles();
     for &(where_, section) in parts {
         let why = match (&section.requires, &section.facts) {
-            (Some(_), Some(_)) => {
-                "gives both `requires` and `facts`; write `facts` from schema \
-                 v0.10.0 on, `requires` before it"
+            (Some(_), _) if current => {
+                "gives `requires`, which schema v0.10.0 drops: a fact is an act, an item \
+                 under `acts` or a kind under `act_kinds` (RFC-062)"
             }
-            (Some(_), None) if current => {
-                "gives `requires`, which schema v0.10.0 replaces by `facts`: the facts the \
-                 article declares, each naming its `fact` (RFC-062)"
+            (_, Some(_)) if current => {
+                "gives `facts`, which no version has; from schema v0.10.0 on a fact is an \
+                 act, an item under `acts` or a kind under `act_kinds` (RFC-062)"
             }
-            (None, Some(_)) if !current => {
-                "gives `facts`, which is from schema v0.10.0 on; this version writes `requires`"
-            }
-            (None, Some(facts)) if facts.iter().any(|f| f.fact.is_none()) => {
-                "gives an entry of `facts` without `fact`; from schema v0.10.0 on every entry \
-                 declares a fact, and an article uses another through `source` on an input"
-            }
+            (_, Some(_)) => "gives `facts`, which no version has; this version writes `requires`",
             _ => continue,
         };
         return Err(where_.refuse(Place::Article, format!("law '{}' {where_}: {why}", law.id)));

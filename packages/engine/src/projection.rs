@@ -1431,8 +1431,9 @@ pub(crate) fn check_where<'n>(
         return Ok(());
     }
     let (basis, selector) = per;
-    let fact = selector.filter(|k| names_fact(k));
-    let declares = |root: &Article, name: &str| match fact {
+    let declares = |root: &Article, name: &str| match selector
+        .filter(|k| names_fact(k) || fact_by_kind(root, k))
+    {
         // A fact the article does not require is the step checks' to report.
         Some(fact) => {
             !facts_of(root).contains(&fact)
@@ -1604,14 +1605,15 @@ pub(crate) fn check_step<'l>(
         }
     };
     let (basis, kind) = step.basis_and_kind();
-    // A step that names a fact (schema v0.8.18) reads the fields of that fact.
-    let fact = kind.filter(|k| names_fact(k));
     let (record_law, number) = basis.split_once('#').unwrap_or((basis, ""));
     let record_article = article(
         record_law,
         &|law| law.find_article_by_number(number),
         &|| format!("{basis} names no article {versions}"),
     )?;
+    // A step that names a fact (schema v0.8.18), or from v0.10.0 the kind of
+    // a fact (RFC-062), reads the fields of that fact.
+    let fact = kind.filter(|k| names_fact(k) || record_article.is_some_and(|a| fact_by_kind(a, k)));
     // A step may name an act the article performs at a stage of its
     // procedure without producing it, such as the announcement of its
     // decision (RFC-062): a record of its own that refers to the decision.
@@ -1777,10 +1779,14 @@ pub(crate) fn check_step<'l>(
             _ => {}
         }
         // A fact holds only its parameters; another record also its outputs.
-        // A step that names a fact has the kind EXECUTOGRAM too.
-        let holder = record
-            .as_ref()
-            .map(|(article, kind)| (*article, kind.as_deref() == Some(EXECUTOGRAM)));
+        // A step that names a fact has the kind EXECUTOGRAM too, or from
+        // schema v0.10.0 the kind of act the fact is (RFC-062).
+        let holder = record.as_ref().map(|(article, kind)| {
+            let fact = kind
+                .as_deref()
+                .is_some_and(|k| k == EXECUTOGRAM || fact_by_kind(article, k));
+            (*article, fact)
+        });
         check_filling(projection, step, holder, property, &source, since_v0_8_20)?;
         check_unit(projection, step, holder, property, &source)?;
     }
@@ -1961,6 +1967,9 @@ fn record_kind(
     kind: Option<&str>,
 ) -> std::result::Result<Option<String>, String> {
     let facts = facts_of(article);
+    if let Some(fact) = kind.filter(|k| fact_by_kind(article, k)) {
+        return Ok(Some(fact.to_string()));
+    }
     if let Some(fact) = kind.filter(|k| names_fact(k)) {
         if facts.contains(&fact) {
             return Ok(Some(EXECUTOGRAM.to_string()));
@@ -1975,8 +1984,12 @@ fn record_kind(
         });
     }
     let kinds = kinds_of(article);
-    let mut distinct = kinds.clone();
-    distinct.dedup();
+    let mut distinct: Vec<String> = Vec::new();
+    for kind in &kinds {
+        if !distinct.contains(kind) {
+            distinct.push(kind.clone());
+        }
+    }
     match kind {
         None if distinct.len() > 1 => {
             return Err(format!(
@@ -2083,8 +2096,9 @@ fn item_of_kind<'a>(article: &'a Article, kind: &str) -> Option<Produced<'a>> {
 }
 
 /// The kinds of record an article gives: per item it produces, its kind (a
-/// submission kind or a legal character), and `EXECUTOGRAM` per fact it
-/// requires.
+/// submission kind or a legal character), and per fact it requires
+/// `EXECUTOGRAM`, or from schema v0.10.0 the kind of act the fact is
+/// (RFC-062).
 fn kinds_of(article: &Article) -> Vec<String> {
     let produced = article.get_produced().into_iter().filter_map(|p| match p {
         Produced::Item(i) => Some(i.item_type.clone()),
@@ -2094,10 +2108,23 @@ fn kinds_of(article: &Article) -> Vec<String> {
             .map(|s| s.kind.clone())
             .or_else(|| o.legal_character.clone()),
     });
-    let facts = facts_of(article)
-        .into_iter()
-        .map(|_| EXECUTOGRAM.to_string());
+    let facts = facts_of(article).into_iter().map(|fact| {
+        if fact_by_kind(article, fact) {
+            fact.to_string()
+        } else {
+            EXECUTOGRAM.to_string()
+        }
+    });
     produced.chain(facts).collect()
+}
+
+/// Whether `name` is a fact of `article` that is an act of a declared kind
+/// and named by it (schema v0.10.0, RFC-062), such as `AFGIFTE`.
+fn fact_by_kind(article: &Article, name: &str) -> bool {
+    article
+        .get_facts()
+        .iter()
+        .any(|r| r.from_act && r.fact.as_deref() == Some(name))
 }
 
 /// The regulation, output and parameters an input of a step takes. A step

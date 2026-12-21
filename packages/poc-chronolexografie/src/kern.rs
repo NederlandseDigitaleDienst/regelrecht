@@ -2346,7 +2346,7 @@ fn handelingen(
     let mut uit = Vec::new();
     for (cell, andere) in cellen.andere.iter().zip(&corpus.casus.andere_cellen) {
         let mut feiten = gelezen_feiten(service, cell, on);
-        for f in benoemde_feiten(service, corpus, cell, on) {
+        for f in benoemde_feiten(service, corpus, cell, on)? {
             if !feiten.contains(&f) {
                 feiten.push(f);
             }
@@ -2396,7 +2396,7 @@ fn eigen_handelingen(
         .filter_map(|i| i.ontvangst.as_deref())
         .collect();
     let mut feiten = Vec::new();
-    for feit in benoemde_feiten(service, corpus, eigen, on) {
+    for feit in benoemde_feiten(service, corpus, eigen, on)? {
         if !afschriften.contains(&feit.as_str()) && !required_by_hook(service, &feit, on) {
             feiten.push(feit);
         }
@@ -2511,13 +2511,14 @@ fn gelezen_feiten(service: &LawExecutionService, cell: &Cell, on: NaiveDate) -> 
 }
 
 /// The facts of the regelwerken of the case in force on `on` that name
-/// `cell` as who establishes them (`competent_authority`).
+/// `cell` as who establishes them (`competent_authority`, or `by` from
+/// schema v0.10.0).
 fn benoemde_feiten(
     service: &LawExecutionService,
     corpus: &Corpus,
     cell: &Cell,
     on: NaiveDate,
-) -> Vec<String> {
+) -> Result<Vec<String>> {
     let mut feiten: Vec<String> = Vec::new();
     for (id, _, _) in &corpus.regelwerken {
         for article in service
@@ -2526,14 +2527,14 @@ fn benoemde_feiten(
             .iter()
             .flat_map(|w| &w.articles)
         {
-            for f in shape::facts_established_by(id, article, cell.authority()) {
+            for f in shape::facts_established_by(service, id, article, cell.authority(), on)? {
                 if !feiten.contains(&f) {
                     feiten.push(f);
                 }
             }
         }
     }
-    feiten
+    Ok(feiten)
 }
 
 /// Each fact of `feiten` with the fields the article that requires it lists.
@@ -2699,8 +2700,15 @@ fn feiten_van_record(
         .resolver()
         .get_law_for_date(law, Some(on))?
         .find_article_by_number(nummer)?;
-    // A fact named by name (schema v0.8.18) is that fact alone.
-    let genoemd = kind.filter(|k| regelrecht_law_model::names_fact(k));
+    // A fact named by name (schema v0.8.18), or from v0.10.0 by its kind
+    // (RFC-062), is that fact alone.
+    let genoemd = kind.filter(|k| {
+        regelrecht_law_model::names_fact(k)
+            || article
+                .get_facts()
+                .iter()
+                .any(|f| f.fact.as_deref() == Some(*k))
+    });
     let besluit = service
         .article_roles(law, article, Some(on))
         .is_ok_and(|r| r.concluding().is_some());
@@ -6267,7 +6275,7 @@ mod tests {
             rijen(
                 lid_2,
                 "executogrammen_van",
-                "algemene_wet_bestuursrecht#8:79#afschrift_van_de_uitspraak"
+                "algemene_wet_bestuursrecht#8:79#TOEZENDING"
             ),
             0
         );
@@ -6276,7 +6284,7 @@ mod tests {
             rijen(
                 "reductie_plaats_van_vestiging",
                 "executogrammen_van",
-                "fictief_beleid_vestiging_obs_de_klimop#1#vestiging"
+                "fictief_beleid_vestiging_obs_de_klimop#1#VESTIGING"
             ),
             1
         );
@@ -7057,10 +7065,10 @@ mod tests {
             gemeente_stap["ingevuld_door"]["answer"]["answers"][0]["answerer"],
             json!(SCHOOL)
         );
-        // The school's own executogram is the oldest in the log, without a
-        // chain.
+        // The school's own record of its establishment is the oldest in the
+        // log, without a chain.
         let n = log.as_array().unwrap().len();
-        assert_eq!(log[n - 1]["gram"]["kind"], json!("EXECUTOGRAM"));
+        assert_eq!(log[n - 1]["gram"]["kind"], json!("VESTIGING"));
         assert!(log[n - 1]["waarom"].is_null());
 
         // And how the cell answered where the school is: from the aggregate
@@ -7203,7 +7211,7 @@ mod tests {
                     "BEROEP",
                     "algemene_wet_bestuursrecht#8:70",
                     "rechtbank_wilgendaal",
-                    Some("algemene_wet_bestuursrecht#8:79#afschrift_van_de_uitspraak")
+                    Some("algemene_wet_bestuursrecht#8:79#TOEZENDING")
                 ),
             ]
         );
@@ -7243,7 +7251,7 @@ mod tests {
                 .unwrap()
                 .ontvangst
                 .as_deref(),
-            Some("algemene_wet_bestuursrecht#8:79#afschrift_van_de_uitspraak")
+            Some("algemene_wet_bestuursrecht#8:79#TOEZENDING")
         );
         // The authority BABW art. 49 names as the one who decides (RFC-002).
         assert_eq!(a.rol, "het college van burgemeester en wethouders");
@@ -7823,7 +7831,7 @@ mod tests {
     /// The fact that the college handed out a card (the policy on issued
     /// cards, art. 5): an act of the kind AFGIFTE (BABW art. 51, RFC-062).
     const UITGEREIKT: &str =
-        "beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#5#kaart_uitgereikt";
+        "beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#5#AFGIFTE";
 
     /// The judgments of art. 2 lid 2 of the Regeling, which whoever hands
     /// out the card records with it.
@@ -7836,7 +7844,7 @@ mod tests {
     /// The fact that the college ordered a card (the policy on issued
     /// cards, art. 5): an act of the kind BESTELLING.
     const BESTELD: &str =
-        "beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#5#kaart_besteld";
+        "beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#5#BESTELLING";
 
     /// The college orders the card `besluit` granted and hands it out, both
     /// on `op`, with the judgments of [`OORDELEN`] named in `waar` true and
@@ -8140,7 +8148,7 @@ mod tests {
 
     /// The fact of the examination itself (art. 3 of the Regeling), which
     /// the GGD can record without an advice.
-    const ONDERZOEK: &str = "regeling_gehandicaptenparkeerkaart#3#geneeskundig_onderzoek_verricht";
+    const ONDERZOEK: &str = "regeling_gehandicaptenparkeerkaart#3#GENEESKUNDIG_ONDERZOEK";
 
     /// The parking card case where the GGD recorded only that it examined
     /// the example applicant on `onderzocht`, and gave no advice.
@@ -8270,7 +8278,7 @@ mod tests {
         assert!(
             stappen
                 .iter()
-                .any(|h| h["gram"]["fact"] == json!("kaart_besteld")
+                .any(|h| h["gram"]["fact"] == json!("BESTELLING")
                     && h["gram"]["refers_to"] == json!(eerste.id)),
             "{stappen:?}"
         );
@@ -8715,10 +8723,7 @@ mod tests {
             day("2027-01-11"),
         )
         .unwrap();
-        assert_eq!(
-            ontvangst.fact.as_deref(),
-            Some("afschrift_van_de_uitspraak")
-        );
+        assert_eq!(ontvangst.fact.as_deref(), Some("TOEZENDING"));
         assert_eq!(ontvangst.refers_to.as_deref(), Some(op_bezwaar.as_str()));
         // A receipt is no decision: the log has no chain for it.
         let log = serde_json::to_value(logboek(&corpus, &cell).unwrap()).unwrap();
@@ -9445,9 +9450,9 @@ mod tests {
             ),
             gram(
                 "ontvangst",
-                "EXECUTOGRAM",
+                "TOEZENDING",
                 "algemene_wet_bestuursrecht#8:79",
-                Some("afschrift_van_de_uitspraak"),
+                Some("TOEZENDING"),
                 Some("ongegrond"),
                 "2027-01-11",
                 json!({

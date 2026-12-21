@@ -35,14 +35,14 @@ articles:
     url: https://wetten.overheid.nl/BWBR0012625/2013-01-01#Artikel3
     machine_readable:
       projection:
-        per: regeling_gehandicaptenparkeerkaart#3#geneeskundig_onderzoek_verricht
+        per: regeling_gehandicaptenparkeerkaart#3#GENEESKUNDIG_ONDERZOEK
         state:
           - name: bsn_aanvrager
             type: string
           - name: datum_onderzoek
             type: date
         steps:
-          - record: regeling_gehandicaptenparkeerkaart#3#geneeskundig_onderzoek_verricht
+          - record: regeling_gehandicaptenparkeerkaart#3#GENEESKUNDIG_ONDERZOEK
             actions:
               - output: bsn_aanvrager
                 value: $record.bsn_aanvrager

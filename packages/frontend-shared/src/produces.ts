@@ -69,18 +69,86 @@ export function actsKeyOf(execution: ActsHolder | null | undefined): 'acts' | 'p
   return null;
 }
 
-/** The part of a machine-readable section that holds its facts, under either key. */
-export interface FactsHolder<F = Record<string, unknown>> {
-  facts?: F[] | null;
-  requires?: F[] | null;
+/**
+ * A fact an article declares: something someone records and the engine
+ * cannot compute. Up to schema v0.9.0 an entry of `requires`; from v0.10.0
+ * an act of a declared kind (RFC-062), which [`factsOf`] derives with the
+ * shape of such an entry, named by its kind.
+ */
+export interface Fact {
+  fact?: string;
+  kind?: string;
+  parameters?: string[];
+  effects?: unknown[];
+  when?: string;
+  after?: string;
+  /** Who records it: `competent_authority` up to v0.9.0, `by` from v0.10.0. */
+  competent_authority?: unknown;
+  [field: string]: unknown;
 }
 
+/** A kind of act an article declares (schema v0.10.0, RFC-062). */
+interface ActKind {
+  kind: string;
+  by?: unknown;
+}
+
+/** The part of a machine-readable section that holds its facts, in either version. */
+export interface FactsHolder {
+  requires?: Fact[] | null;
+  act_kinds?: ActKind[] | null;
+  execution?: (ActsHolder & { output?: unknown[] | null }) | null;
+}
+
+/** The short name of a kind, without the `<law>#` of its full name. */
+const shortKind = (kind: string): string => kind.slice(kind.lastIndexOf('#') + 1);
+
 /**
- * The entries of `facts` from schema v0.10.0, or `requires` before it
- * (RFC-062); an empty list when the section declares none.
+ * The facts an article declares: the entries of `requires` up to schema
+ * v0.9.0, or from v0.10.0 the acts that are facts (RFC-062), each named by
+ * its short kind, as the engine names them (`<law>#<article>#<KIND>`):
+ *
+ * - an item that is a duty (`required_when`, `after`) or names who performs
+ *   it (`by`, on the item or on its kind where this article declares it),
+ *   and every item of an article that computes no output;
+ * - every kind the article declares that none of those items has, which a
+ *   cell records by its kind alone.
+ *
+ * An empty list when the section declares none.
  */
-export function factsOf<F>(section: FactsHolder<F> | null | undefined): F[] {
-  return section?.facts ?? section?.requires ?? [];
+export function factsOf(section: FactsHolder | null | undefined): Fact[] {
+  if (section?.requires) return section.requires;
+  const kinds = section?.act_kinds ?? [];
+  const items = section?.execution?.acts ?? [];
+  if (kinds.length === 0 && items.length === 0) return [];
+  const declared = (kind: string) => kinds.find((k) => k.kind === shortKind(kind));
+  const computes = (section?.execution?.output ?? []).length > 0;
+  const facts: Fact[] = items
+    .filter(
+      (i) =>
+        !computes ||
+        i.required_when != null ||
+        i.after != null ||
+        i.by != null ||
+        declared(String(i.kind ?? ''))?.by != null,
+    )
+    .map((i) => {
+      const kind = String(i.kind ?? '');
+      return {
+        fact: shortKind(kind),
+        kind,
+        parameters: i.parameters as string[] | undefined,
+        effects: i.effects as unknown[] | undefined,
+        when: i.required_when as string | undefined,
+        after: i.after == null ? undefined : shortKind(String(i.after)),
+        competent_authority: i.by ?? declared(kind)?.by,
+      };
+    });
+  for (const k of kinds) {
+    if (facts.some((f) => f.fact === k.kind)) continue;
+    facts.push({ fact: k.kind, kind: k.kind, competent_authority: k.by });
+  }
+  return facts;
 }
 
 /** The decision in the object form's terms, as `decisionOf` returns it. */

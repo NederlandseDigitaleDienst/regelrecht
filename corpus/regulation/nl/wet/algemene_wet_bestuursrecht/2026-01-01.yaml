@@ -5295,17 +5295,15 @@ articles:
       # Een intrekking trekt geen besluit in, dus het feit heeft geen effect
       # op een besluit (`effects`). Of zij schriftelijk of mondeling
       # geschiedde, legt het feit niet vast.
-      facts:
-        - fact: intrekking_van_het_bezwaar_of_beroep
-          description: >-
-            De intrekking van het bezwaar of het beroep door de indiener.
-          parameters:
-            - ingetrokken_op
-      execution:
-        parameters:
-          - name: ingetrokken_op
-            type: date
-            description: De dag waarop het bezwaar of beroep is ingetrokken.
+      act_kinds:
+        # De intrekking van het bezwaar of het beroep door de indiener. Een
+        # handeling van haar soort, die de cel op die soort vastlegt
+        # (RFC-062): de soort declareert haar veld, het artikel geen
+        # parameter.
+        - kind: INTREKKING
+          fields:
+            - name: ingetrokken_op
+              type: date
   - number: '6:22'
     text: >-
       Een besluit waartegen bezwaar is gemaakt of beroep is ingesteld, kan, ondanks schending van een geschreven of
@@ -9412,14 +9410,15 @@ articles:
     machine_readable:
       # Het ter beschikking stellen van het afschrift is de handeling
       # TOEZENDING, na de uitspraak (artikel 8:70). Dat een partij het afschrift
-      # heeft, is een feit dat dit artikel omschrijft (facts, fact). Wat
+      # heeft, is een feit dat dit artikel omschrijft, een handeling van die
+      # soort (acts, RFC-062). Wat
       # het bevat: waartoe de uitspraak strekt (artikel 8:70) en wat zij aan
       # een gegrond beroep verbindt (artikelen 8:72 en 8:77, tweede lid),
       # onder de namen van die uitkomsten, ook het besluit dat de uitspraak
       # in de plaats van het vernietigde stelt. Wie vastlegt dat een partij
       # het afschrift heeft, zegt de wet niet: het artikel laat de griffier
       # het ter beschikking stellen. Daarom noemt het feit geen
-      # competent_authority (RFC-051); de partij die het ontvangt, legt het
+      # by (RFC-062, competent_authority in RFC-051); de partij die het ontvangt, legt het
       # vast (eigen keuze). De termijn van twee weken is niet gemodelleerd.
       # Lid 2 en 3 (anderen dan partijen, de Europese Commissie) zijn hier
       # niet opgenomen.
@@ -9435,32 +9434,31 @@ articles:
         # dagtekening van de uitspraak".
         - from: UITSPRAAK
           to: TOEZENDING
-      facts:
-        - fact: afschrift_van_de_uitspraak
-          description: >-
-            Het afschrift van de uitspraak dat de griffier ter beschikking van
-            een partij stelt.
-          parameters:
-            - uitspraak_strekt_tot
-            - bestreden_besluit_vernietigd
-            - rechtsgevolgen_vernietigd
-            - opdracht_nieuw_besluit
-            - termijn_nieuw_besluit_einddatum
-            - geschonden_geoordeelde_rechtsregel
-            - uitspraak_in_de_plaats
-            - primair_besluit_in_de_plaats
-            - dagtekening
-          # Artikel 8:72, eerste en tweede lid: de vernietiging van een
-          # besluit brengt die van zijn rechtsgevolgen mee, tenzij de
-          # bestuursrechter ze in stand laat (derde lid, onder a). Dan telt
-          # het besluit vanaf het begin niet voor het bestuursorgaan dat het
-          # afschrift ontving (schema v0.8.15). Welk besluit dat is, zegt de
-          # ontvangst zelf: zij verwijst naar het besluit waarover het
-          # afschrift gaat (refers_to, RFC-053).
-          effects:
-            - revokes: refers_to
-              when: rechtsgevolgen_vernietigd
       execution:
+        # Het afschrift van de uitspraak dat de griffier ter beschikking van een
+        # partij stelt: de toezending, met wat het afschrift vermeldt.
+        acts:
+          - kind: TOEZENDING
+            parameters:
+              - uitspraak_strekt_tot
+              - bestreden_besluit_vernietigd
+              - rechtsgevolgen_vernietigd
+              - opdracht_nieuw_besluit
+              - termijn_nieuw_besluit_einddatum
+              - geschonden_geoordeelde_rechtsregel
+              - uitspraak_in_de_plaats
+              - primair_besluit_in_de_plaats
+              - dagtekening
+            # Artikel 8:72, eerste en tweede lid: de vernietiging van een
+            # besluit brengt die van zijn rechtsgevolgen mee, tenzij de
+            # bestuursrechter ze in stand laat (derde lid, onder a). Dan telt
+            # het besluit vanaf het begin niet voor het bestuursorgaan dat het
+            # afschrift ontving. Welk besluit dat is, zegt de ontvangst zelf:
+            # zij verwijst naar het besluit waarover het afschrift gaat
+            # (refers_to, RFC-053).
+            effects:
+              - revokes: refers_to
+                when: rechtsgevolgen_vernietigd
         parameters:
           - name: uitspraak_strekt_tot
             type: string
@@ -9916,16 +9914,15 @@ articles:
       # het afschrift heeft geen effect op het besluit (`effects`). Wat zij
       # betekent, zegt de regeling die het besluit leest. Lid 1, 3 en 5 zijn
       # niet gemodelleerd.
-      facts:
-        - fact: afschrift_van_de_uitspraak_van_de_voorzieningenrechter
-          description: >-
-            Het afschrift van de uitspraak van de voorzieningenrechter dat de
-            griffier aan partijen zendt.
-          parameters:
-            - uitspraak_strekt_tot
-            - besluit_geschorst_vanaf
-            - voorziening_vervalt_op
       execution:
+        # Het afschrift van de uitspraak van de voorzieningenrechter dat de
+        # griffier aan partijen zendt: een toezending (artikel 8:79).
+        acts:
+          - kind: TOEZENDING
+            parameters:
+              - uitspraak_strekt_tot
+              - besluit_geschorst_vanaf
+              - voorziening_vervalt_op
         parameters:
           - name: uitspraak_strekt_tot
             type: string
@@ -10036,14 +10033,13 @@ articles:
       # de dag af die het afschrift noemt, niet terug, dus het feit trekt
       # niets in. Wijzigen is niet gemodelleerd, en lid 3 (het griffierecht)
       # ook niet.
-      facts:
-        - fact: afschrift_van_de_uitspraak_tot_opheffing
-          description: >-
-            Het afschrift van de uitspraak waarin de voorzieningenrechter de
-            voorlopige voorziening opheft.
-          parameters:
-            - voorziening_opgeheven_op
       execution:
+        # Het afschrift van de uitspraak waarin de voorzieningenrechter de
+        # voorlopige voorziening opheft: een toezending (artikel 8:79).
+        acts:
+          - kind: TOEZENDING
+            parameters:
+              - voorziening_opgeheven_op
         parameters:
           - name: voorziening_opgeheven_op
             type: date
