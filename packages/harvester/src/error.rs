@@ -52,10 +52,10 @@ pub enum HarvesterError {
     },
 
     /// Failed to download content XML.
-    #[error("Failed to download content for {bwb_id} at date {date}: {source}")]
+    #[error("Failed to download content {label} for {bwb_id}: {source}")]
     ContentDownload {
         bwb_id: String,
-        date: String,
+        label: String,
         #[source]
         source: reqwest::Error,
     },

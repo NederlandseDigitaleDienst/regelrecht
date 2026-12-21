@@ -658,9 +658,7 @@ async fn process_next_job(
                     }
 
                     // Propagate the original requested date through the chain.
-                    // When None (no date specified), each law independently resolves
-                    // its own latest consolidation from BWB — this ensures we always
-                    // harvest the version that is valid today.
+                    // When None, each law resolves to its own version in force today.
                     // Follow-up jobs from referenced_bwb_ids are always BWB laws.
                     let follow_up_payload = HarvestPayload {
                         bwb_id: Some(bwb_id.clone()),
@@ -1335,7 +1333,7 @@ async fn harvest_related_legislation(
             continue;
         }
 
-        // Related harvests always want the latest consolidation (date None). The
+        // Related harvests always want the version in force today (date None). The
         // dedup key uses the payload date, which is NULL here — the ON-CONFLICT
         // guard still matches existing NULL-date jobs and skips duplicates.
         let follow_up_payload = HarvestPayload {

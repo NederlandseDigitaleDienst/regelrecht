@@ -16,8 +16,8 @@ The harvester downloads Dutch legislation and converts it to the RegelRecht YAML
 
 ```mermaid
 flowchart LR
-    A[BWB Repository] -->|1. WTI metadata| B[Harvester]
-    A -->|2. Manifest XML| B
+    A[BWB Repository] -->|1. Manifest XML| B[Harvester]
+    A -->|2. WTI metadata| B
     A -->|3. Content XML| B
     B -->|4. Parse & Split| C[Articles]
     C -->|5. Generate| D[Rulework]
@@ -27,14 +27,22 @@ flowchart LR
 ### Pipeline Steps
 
 1. **Validate input** - BWB ID format (`BWBR` + 7 digits) and date
-2. **Download WTI metadata** - title, regulatory layer, publication date
-3. **Resolve consolidation date** - from manifest.xml, find version valid for target date
+2. **Resolve the version** - from `manifest.xml`, find the text in force on the requested date, or today when no date is given (see [Which version is downloaded](#which-version-is-downloaded))
+3. **Download WTI metadata** - title, regulatory layer, publication date
 4. **Download content XML** - the consolidated law text (with size limit check)
 5. **Parse elements** - via extensible registry of element handlers
 6. **Split articles** - hierarchical splitting into artikel → lid → lijst → li with dot-notation numbering (e.g., `1`, `1.1`, `1.1.a`)
 7. **Normalize text** - fix spacing, wrap at 115 chars (the slug in the output path is ASCII-folded through Unicode NFKD; article text keeps its accents)
 8. **Generate YAML** - schema-compliant output with yamllint compliance
 9. **Atomic write** - temp file → sync → rename
+
+### Which version is downloaded
+
+BWB keeps every consolidated text of a law under a label such as `2026-01-01_1`: the date the version came into force, and a sequence number. A correction or a retroactive amendment adds a text for the same period with a higher number. The manifest records two periods for each text: when it is in force, and when BWB shows it as the text for that period.
+
+The harvester takes the text that is in force on the requested date and that BWB shows today. The file is named after the date the version came into force, not after the requested date.
+
+When no text covers the date, for example because the law was withdrawn, the harvester takes the text with the latest end date among those BWB shows today. The manifest's `_latestItem` attribute is not used to choose: after a retroactive amendment it can point at a period that has already ended.
 
 ### Element Processing
 
@@ -114,7 +122,7 @@ For CVDR regulations use `download_cvdr_law(&client, cvdr_id, date)`, where the 
 
 Example: `regulation/nl/wet/wet_op_de_zorgtoeslag/2025-01-01.yaml`
 
-The regulatory layer is determined from the WTI metadata (`soort-regeling` field).
+The regulatory layer is determined from the WTI metadata (`soort-regeling` field). A type the harvester does not recognise is saved as `WET`, with a warning. The pipeline records that warning in `status.yaml`; the CLI only prints the number of warnings.
 
 ## HTTP Resilience
 
@@ -129,6 +137,7 @@ The regulatory layer is determined from the WTI metadata (`soort-regeling` field
 - **Text-only extraction** - tables and complex formatting simplified to text
 - **No machine_readable** - output contains text only; executable logic added separately
 - **Reference extraction incomplete** - cross-references detected but not fully resolved
+- **Retroactive amendments to a past version are not included** - BWB often records them as an annotation (`terugwerkende-kracht`) under the article instead of changing its text, and the harvester skips annotations. A harvest for a past date can therefore lack an amendment that applies retroactively to that date
 - **Large laws** - a large law such as the Wet op het financieel toezicht (52.6 MB) fits in the default 100 MB limit; anything larger needs `--max-size`
 
 ## Testing

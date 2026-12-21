@@ -125,8 +125,21 @@ impl LawSource for CvdrSource {
 /// assert!(detect_source("INVALID").is_err());
 /// ```
 pub fn detect_source(law_id: &str) -> Result<Box<dyn LawSource>> {
+    detect_source_with_max_size(law_id, None)
+}
+
+/// [`detect_source`] with a maximum response size in megabytes.
+///
+/// Only BWB downloads honour the maximum; CVDR downloads keep their own.
+///
+/// # Errors
+/// Returns `HarvesterError::InvalidLawId` if the ID prefix is not recognized.
+pub fn detect_source_with_max_size(
+    law_id: &str,
+    max_size_mb: Option<u64>,
+) -> Result<Box<dyn LawSource>> {
     let source: Box<dyn LawSource> = if law_id.starts_with("BWBR") {
-        Box::new(BwbSource::default())
+        Box::new(BwbSource { max_size_mb })
     } else if law_id.starts_with("CVDR") {
         Box::new(CvdrSource)
     } else {

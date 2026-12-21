@@ -6,8 +6,6 @@ use reqwest::Client;
 use serde::{Deserialize, Serialize};
 
 use crate::error::Result;
-use regelrecht_harvester::LawSource;
-use regelrecht_harvester::manifest;
 
 /// Maximum recursion depth for follow-up harvest jobs.
 /// Prevents unbounded job creation from circular or deeply nested law references.
@@ -139,10 +137,7 @@ pub struct LawStatusFile {
 /// Uses the `LawSource` trait to detect the source from the payload's law ID
 /// and delegates downloading to the appropriate strategy (BWB or CVDR).
 ///
-/// For BWB laws, the manifest is consulted to resolve the consolidation date
-/// before downloading. This BWB-specific step is handled here because it
-/// depends on pipeline-level logic (manifest resolution) that lives outside
-/// the harvester crate.
+/// Without a date in the payload, this harvests the version in force today.
 ///
 /// Returns the harvest result and the files that were written, split into the
 /// content (law YAML) and metadata (`status.yaml`) roles for git staging.
@@ -158,41 +153,18 @@ pub async fn execute_harvest(
         )
     })?;
 
-    let source = regelrecht_harvester::detect_source(law_id)?;
+    let source = regelrecht_harvester::detect_source_with_max_size(law_id, payload.max_size_mb)?;
     let source_type = source.name().to_lowercase();
 
-    // For BWB, resolve the effective date from the manifest.
-    // For CVDR, use the requested date, the law's metadata date, or today.
-    let (law, effective_date) = if source.source_type() == regelrecht_harvester::LawSourceType::Bwb
-    {
-        let bwb_manifest = manifest::download_manifest(http_client, law_id).await?;
-        let resolved_date =
-            manifest::resolve_consolidation_date(&bwb_manifest, payload.date.as_deref())?;
-        tracing::info!(law_id = %law_id, resolved_date = %resolved_date, "resolved consolidation date from manifest");
-
-        tracing::info!(law_id = %law_id, date = %resolved_date, "downloading law XML from BWB");
-        let bwb_source = regelrecht_harvester::BwbSource {
-            max_size_mb: payload.max_size_mb,
-        };
-        let mut law = bwb_source
-            .download(http_client, law_id, Some(&resolved_date))
-            .await?;
-        // RFC-019: record an instrument end date only when this is the final consolidation
-        // and BWB reports a finite einddatum (genuine end with no successor).
-        law.metadata.valid_to = manifest::resolve_valid_to(&bwb_manifest, &resolved_date);
-        (law, resolved_date)
-    } else {
-        tracing::info!(law_id = %law_id, source = source.name(), "downloading law from {}", source.name());
-        let law = source
-            .download(http_client, law_id, payload.date.as_deref())
-            .await?;
-        let effective_date = payload
-            .date
-            .clone()
-            .or_else(|| law.metadata.effective_date.clone())
-            .unwrap_or_else(regelrecht_shared::dates::today_str);
-        (law, effective_date)
-    };
+    tracing::info!(law_id = %law_id, source = source.name(), date = ?payload.date, "downloading law");
+    let law = source
+        .download(http_client, law_id, payload.date.as_deref())
+        .await?;
+    let effective_date = law
+        .metadata
+        .effective_date
+        .clone()
+        .unwrap_or_else(regelrecht_shared::dates::today_str);
 
     tracing::info!(law_id = %law_id, title = %law.metadata.title, "law downloaded successfully");
     let law_name = law.metadata.title.clone();
