@@ -217,7 +217,7 @@ The date of an act is the day it is recorded, unless whoever records it gives an
 
 An entry under `requires` declared a fact: something someone records and the engine cannot compute, such as a medical examination or the order of a card at the printer. The name suggested a precondition, which is only one of the ways a fact is used. Version 0.10.0 calls the list `facts`. An entry says what the fact holds (`parameters`) and who establishes it (`competent_authority`); the article requires the fact only where the entry has `when`.
 
-A fact is used in one of three ways. The regeling declares the medical examination by the GGD, and the decision on the card needs it before it is taken:
+A fact is used in one of three ways. The regeling declares the medical examination by the GGD. The GGD records it in its own chronicle and answers from there whether the examination took place. Unless the college may skip the examination, the decision on the card asks for that answer before it is taken:
 
 ```yaml
 # regeling_gehandicaptenparkeerkaart, article 3 (v0.10.0)
@@ -248,7 +248,7 @@ facts:
     parameters: [dag_van_bestelling]
 ```
 
-Before v0.10.0 an entry of `requires` could instead name another provision the article depended on (`article`, `law`, `regeling`, `koninklijk_besluit`, `values`). No rulework in the corpus used that form and no code read it. An article uses another through `source` on an input, which is unchanged, so v0.10.0 drops the form and makes `fact` required.
+Before v0.10.0 an entry of `requires` could instead name another provision the article depended on (`article`, `law`, `regeling`, `koninklijk_besluit`, `values`). No rulework in the corpus used that form, and the engine never acted on it. An article uses another through `source` on an input, which is unchanged, so v0.10.0 drops the form and makes `fact` required.
 
 **Migrate.** Rename `requires` to `facts`. An entry without `fact` names a dependency; remove it, or write the dependency as an input with `source`. The loader refuses `requires` on v0.10.0, `facts` below it, and both keys on one article.
 

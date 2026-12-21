@@ -257,3 +257,37 @@ fn a_reduction_before_v0_10_0_cannot_read_the_variant() {
         .to_string();
     assert!(error.contains("variant"), "{error}");
 }
+
+#[test]
+fn a_fixed_variant_on_the_item_is_read_as_is() {
+    let fixed = law().replace(
+        "            variant:\n              output: verleend\n              cases: {'true': TOEKENNING, 'false': AFWIJZING}\n",
+        "            variant: TOEKENNING\n",
+    );
+    assert_ne!(fixed, law(), "the fixture must change");
+    let mut service = LawExecutionService::new();
+    service.load_law(&fixed).unwrap();
+    service.load_law(&reduction("v0.10.0")).unwrap();
+    // `verleend` is false, but the item names its variant itself.
+    let records = [decision("a", false)];
+    assert_eq!(
+        variant_of(&service, &records, "a"),
+        Value::String("TOEKENNING".into())
+    );
+}
+
+#[test]
+fn the_variant_hides_a_field_or_output_of_that_name() {
+    let service = service();
+    let mut refused = decision("a", false);
+    refused
+        .fields
+        .insert("variant".to_string(), Value::String("TOEKENNING".into()));
+    refused
+        .outputs
+        .insert("variant".to_string(), Value::String("TOEKENNING".into()));
+    assert_eq!(
+        variant_of(&service, &[refused], "a"),
+        Value::String("AFWIJZING".into())
+    );
+}
