@@ -213,6 +213,8 @@ The date of an act is the day it is recorded, unless whoever records it gives an
 
 **Migrate.** Declare a kind or a variant only in the article whose text defines it, and give it a field only where an article of the law names that value. AANVRAAG has `datum_ontvangst` because 4:13 counts from it; BESLUIT has none, because no article counts from the day a decision is taken. A rulework that uses the Awb's kinds declares nothing and names them. A variant the statute names but does not define, such as TOEKENNING in BABW 49, is declared by the rulework that uses it, with a comment that says it is your own choice.
 
+A reduction declares none of these. The engine takes kinds, variants, transitions and facts from every rulework it loads, so one declared in a reduction would change every procedure. The schema and the loader refuse `act_kinds`, `act_variants`, `procedure_transitions` and `facts` in a `REDUCTIE`, as they already refused `hooks`, `overrides`, `acts` and `open_terms` there.
+
 ## `facts` in place of `requires`
 
 An entry under `requires` declared a fact: something someone records and the engine cannot compute, such as a medical examination or the order of a card at the printer. The name suggested a precondition, which is only one of the ways a fact is used. Version 0.10.0 calls the list `facts`. An entry says what the fact holds (`parameters`) and who establishes it (`competent_authority`); the article requires the fact only where the entry has `when`.

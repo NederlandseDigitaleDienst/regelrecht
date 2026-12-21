@@ -457,6 +457,30 @@ fn a_reduction_does_not_act_on_law() {
     );
 }
 
+/// The engine takes kinds, variants, transitions and declared facts from
+/// every rulework it loads (schema v0.10.0, RFC-062), so a reduction that
+/// declared one would change every procedure.
+#[test]
+fn a_reduction_declares_no_kind_variant_transition_or_fact() {
+    for (key, yaml) in [
+        ("act_kinds", "      act_kinds:\n        - kind: TELLING\n"),
+        (
+            "act_variants",
+            "      act_variants:\n        - {kind: BESLUIT, variant: TOEKENNING}\n",
+        ),
+        (
+            "procedure_transitions",
+            "      procedure_transitions:\n        - {from: AANVRAAG, to: BESLUIT}\n",
+        ),
+        (
+            "facts",
+            "      facts:\n        - fact: geteld\n          parameters: [dag]\n",
+        ),
+    ] {
+        refused(&acting(yaml), &format!("does not act on law ({key})"));
+    }
+}
+
 #[test]
 fn a_reduction_fills_no_open_term() {
     // Its cell gives it as a named answer, which a policy binds (RFC-048).

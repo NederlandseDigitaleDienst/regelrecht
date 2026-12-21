@@ -862,11 +862,20 @@ fn check_projections_read(
 }
 
 /// The first key of `section` that acts on law: a hook, an override, a
-/// decision or a delegated term.
+/// decision, a delegated term, or what the engine takes from every rulework
+/// it loads to compose a procedure: a kind of act, a variant, a transition
+/// or a declared fact (schema v0.10.0, RFC-062).
 fn acts_on_law(section: &MachineReadable) -> Option<&'static str> {
     [
         ("hooks", section.hooks.is_some()),
         ("overrides", section.overrides.is_some()),
+        ("act_kinds", section.act_kinds.is_some()),
+        ("act_variants", section.act_variants.is_some()),
+        (
+            "procedure_transitions",
+            section.procedure_transitions.is_some(),
+        ),
+        ("facts", section.facts.is_some()),
         (
             // The key the section wrote its acts under (RFC-062).
             if section.execution.as_ref().is_some_and(|e| e.acts_form) {
