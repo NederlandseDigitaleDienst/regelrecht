@@ -46,6 +46,12 @@ pub fn regulatory_layer_from_soort_regeling(text: &str) -> (RegulatoryLayer, Opt
                 "Mapped soort-regeling '{text}' to AMVB (closest schema match)"
             )),
         ),
+        "circulaire" => (
+            RegulatoryLayer::Beleidsregel,
+            Some(format!(
+                "Mapped soort-regeling '{text}' to BELEIDSREGEL (closest schema match)"
+            )),
+        ),
         "regeling" => (
             RegulatoryLayer::MinisterieleRegeling,
             Some(format!(
@@ -474,6 +480,10 @@ mod tests {
             assert_eq!(layer, RegulatoryLayer::Amvb, "soort-regeling {soort}");
             assert!(warning.is_some());
         }
+
+        let (layer, warning) = regulatory_layer_from_soort_regeling("circulaire");
+        assert_eq!(layer, RegulatoryLayer::Beleidsregel);
+        assert!(warning.is_some());
 
         let (layer, warning) = regulatory_layer_from_soort_regeling("regeling");
         assert_eq!(layer, RegulatoryLayer::MinisterieleRegeling);

@@ -122,7 +122,7 @@ For CVDR regulations use `download_cvdr_law(&client, cvdr_id, date)`, where the 
 
 Example: `regulation/nl/wet/wet_op_de_zorgtoeslag/2025-01-01.yaml`
 
-The regulatory layer is determined from the WTI metadata (`soort-regeling` field). A type the harvester does not recognise is saved as `WET`, with a warning. The pipeline records that warning in `status.yaml`; the CLI only prints the number of warnings.
+The regulatory layer is determined from the WTI metadata (`soort-regeling` field). A `circulaire` has no layer of its own in the schema and is saved as `BELEIDSREGEL`, the closest one, with a warning. A type the harvester does not recognise is saved as `WET`, with a warning. That includes `zbo`, `pbo` and `reglement`: BWB uses `zbo` for binding rules and policy rules alike, and the schema has no layer for the rules of an independent administrative body, a professional body or a chamber of parliament. The pipeline records that warning in `status.yaml`; the CLI only prints the number of warnings.
 
 ## HTTP Resilience
 
