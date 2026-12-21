@@ -133,12 +133,13 @@ export function lawRemovableUrl(trajectRef: TrajectRef, lawId: string): string {
   return `${lawUrl(trajectRef, lawId)}/removable`;
 }
 
-// Traject-scoped harvest via het taken-mechanisme: POST { bwb_id } start een
-// async BWB-download + geketende enrich; het resultaat komt terug als
-// `law_create`-review-taak in het takenpaneel.
-export function trajectHarvestUrl(trajectRef: TrajectRef): string {
-  requireTraject(trajectRef, 'traject harvest');
-  return `${corpusBase(trajectRef)}/harvest`;
+// Fetch a law from wetten.overheid.nl into the traject's repository, without a
+// language model: POST { bwb_id } answers with a `job_id`. A POST to that job
+// says how far it is, and puts the law in the traject once the text is there.
+export function trajectFetchUrl(trajectRef: TrajectRef, jobId?: string): string {
+  requireTraject(trajectRef, 'traject fetch');
+  const base = `${corpusBase(trajectRef)}/fetches`;
+  return jobId ? `${base}/${encodeURIComponent(jobId)}` : base;
 }
 
 // Running/failed document-conversion jobs for the traject, backing the

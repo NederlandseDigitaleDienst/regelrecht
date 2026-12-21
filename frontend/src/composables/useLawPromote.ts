@@ -20,7 +20,15 @@ export const REMOVE_ERROR_TEXT =
   'Uit het traject halen is mislukt. Probeer het opnieuw of neem contact op.';
 
 export const REMOVE_NOT_UNEDITED_TEXT =
-  'Dit regelwerk is niet meer gelijk aan dat in het centrale corpus en kan er daarom niet uit.';
+  'Aan dit regelwerk is in dit traject gewerkt, dus het kan er niet uit.';
+
+export const ENRICHMENT_PENDING_TEXT =
+  'Er loopt een verrijking van dit regelwerk, of een voorstel wacht op beoordeling. Rond dat eerst af bij Taken.';
+
+function removeErrorText(e: unknown) {
+  if (!(e instanceof ApiError) || e.status !== 409) return REMOVE_ERROR_TEXT;
+  return e.code === 'enrichment_pending' ? ENRICHMENT_PENDING_TEXT : REMOVE_NOT_UNEDITED_TEXT;
+}
 
 type PromoteState = 'busy' | 'done' | null;
 export type PromoteOutcome = 'done' | 'error' | null;
@@ -94,7 +102,7 @@ export function useLawPromote(
   /**
    * Take the regelwerk off the traject's list. Its files stay as they are,
    * unless `deleteFiles`: then the backend deletes them too, or answers
-   * 409 when they were edited. Returns 'done' | 'error', or null
+   * 409 when they were edited or an enrichment is not finished. Returns 'done' | 'error', or null
    * when the call was a no-op.
    */
   async function removeFromTraject(
@@ -112,8 +120,7 @@ export function useLawPromote(
       return 'done';
     } catch (e) {
       setState(lawId, null);
-      promoteError.value =
-        e instanceof ApiError && e.status === 409 ? REMOVE_NOT_UNEDITED_TEXT : REMOVE_ERROR_TEXT;
+      promoteError.value = removeErrorText(e);
       return 'error';
     }
   }

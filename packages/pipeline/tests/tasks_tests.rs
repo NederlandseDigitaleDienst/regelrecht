@@ -1573,6 +1573,51 @@ async fn test_traject_enrich_overlap_sees_a_job_for_that_law_in_that_traject_onl
     );
 }
 
+/// An enrichment is pending from its request until the last proposal is
+/// reviewed, for that law in that traject.
+#[tokio::test]
+async fn test_an_enrichment_is_pending_until_its_proposal_is_reviewed() {
+    let db = TestDb::new().await;
+    let (account_id, traject_id) = seed_account_and_traject(&db).await;
+    let pending = async |traject_id, law_id| {
+        tasks::enrichment_is_pending(&db.pool, traject_id, law_id)
+            .await
+            .unwrap()
+    };
+    assert!(!pending(traject_id, "test_wet").await);
+
+    let mut payload = traject_enrich_payload("claude", None);
+    payload["traject_id"] = json!(traject_id);
+    let request = CreateJobRequest::new(JobType::Enrich, "test_wet").with_payload(payload);
+    let job = job_queue::create_job(&db.pool, request).await.unwrap();
+    assert!(pending(traject_id, "test_wet").await);
+    assert!(!pending(traject_id, "andere_wet").await);
+    assert!(!pending(uuid::Uuid::new_v4(), "test_wet").await);
+
+    sqlx::query("UPDATE jobs SET status = 'completed' WHERE id = $1")
+        .bind(job.id)
+        .execute(&db.pool)
+        .await
+        .unwrap();
+    assert!(!pending(traject_id, "test_wet").await);
+
+    tasks::create_task(
+        &db.pool,
+        NewTask {
+            task_type: TaskType::JobReview,
+            assignee_account_id: Some(account_id),
+            traject_id: Some(traject_id),
+            job_id: Some(job.id),
+            title: "Verrijking beoordelen".to_string(),
+            payload: Some(json!({ "law_id": "test_wet" })),
+        },
+    )
+    .await
+    .unwrap();
+    assert!(pending(traject_id, "test_wet").await);
+    assert!(!pending(traject_id, "andere_wet").await);
+}
+
 /// Runs on different articles of one law go side by side, also on the same
 /// model; a run that shares an article with one of them, or wants the whole
 /// law, has to wait.

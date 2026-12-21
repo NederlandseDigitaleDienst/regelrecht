@@ -1,7 +1,8 @@
 //! `law_removal` on a traject repository read and written over the GitHub
 //! API with the member's own token. The content rules are in
 //! `promote_law_test.rs`; here: files the branch inherited from its base are
-//! left alone, and the commits go out per file with the versions last.
+//! left alone, the commits go out per file with the versions last, and a text
+//! that is in no other source may go as long as its last commit added it.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -16,7 +17,7 @@ use axum::extract::{Extension, Path, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header::COOKIE};
 use pretty_assertions::assert_eq;
 use serde_json::json;
-use wiremock::matchers::{body_partial_json, header, method, path, path_regex};
+use wiremock::matchers::{body_partial_json, header, method, path, path_regex, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use regelrecht_editor_api::accounts::AccountRecord;
@@ -30,14 +31,6 @@ const REPO: &str = "/repos/example-org/example-traject-repo";
 const VERSION: &str = "2025-01-01.yaml";
 const SCENARIO: &str = "scenarios/basis.feature";
 
-fn body_of(file: &str) -> String {
-    if file == VERSION {
-        format!("$id: {LAW_ID}\nname: Voorbeeld\n")
-    } else {
-        "Feature: basis\n".to_string()
-    }
-}
-
 /// Answer `GET {REPO}/{at}`, for the member's token only.
 async fn answer(server: &MockServer, at: &str, body: serde_json::Value) {
     Mock::given(method("GET"))
@@ -48,12 +41,66 @@ async fn answer(server: &MockServer, at: &str, body: serde_json::Value) {
         .await;
 }
 
-/// A branch that holds the copy; `version_status` is what GitHub calls the
-/// difference between the branch's version and the base's.
-///
-/// Only a DELETE that names the version which was read succeeds, unless
-/// `edited_meanwhile`: then the branch holds another version by that time.
-async fn mount_branch(server: &MockServer, version_status: &str, edited_meanwhile: bool) {
+/// The traject's branch and what surrounds it.
+#[derive(Clone, Copy)]
+struct Branch {
+    /// What GitHub calls the difference between the branch's version and the
+    /// base's.
+    version_status: &'static str,
+    /// The branch holds another version by the time of the DELETE. Otherwise a
+    /// DELETE that names the version which was read succeeds.
+    edited_meanwhile: bool,
+    /// The central corpus has the same files. Without it the branch holds the
+    /// version only.
+    in_central: bool,
+    /// What the last commit on the version did to it.
+    last_commit: &'static str,
+    /// The version has a model.
+    modelled: bool,
+}
+
+const COPY: Branch = Branch {
+    version_status: "added",
+    edited_meanwhile: false,
+    in_central: true,
+    last_commit: "added",
+    modelled: false,
+};
+
+const FETCHED: Branch = Branch {
+    in_central: false,
+    ..COPY
+};
+
+impl Branch {
+    fn files(self) -> &'static [&'static str] {
+        if self.in_central {
+            &[VERSION, SCENARIO]
+        } else {
+            &[VERSION]
+        }
+    }
+
+    fn body_of(self, file: &str) -> String {
+        if file == VERSION {
+            let model = if self.modelled {
+                "    machine_readable: {}\n"
+            } else {
+                ""
+            };
+            format!("$id: {LAW_ID}\nname: Voorbeeld\narticles:\n  - number: '1'\n{model}")
+        } else {
+            "Feature: basis\n".to_string()
+        }
+    }
+}
+
+async fn mount_branch(server: &MockServer, branch: Branch) {
+    let Branch {
+        version_status,
+        edited_meanwhile,
+        ..
+    } = branch;
     let dir = format!("wet/{LAW_ID}");
     answer(
         server,
@@ -89,10 +136,28 @@ async fn mount_branch(server: &MockServer, version_status: &str, edited_meanwhil
     answer(
         server,
         &format!("/contents/{dir}"),
-        json!([
+        json!(json!([
             { "name": VERSION, "path": format!("{dir}/{VERSION}"), "sha": "s", "type": "file" },
             { "name": "scenarios", "path": format!("{dir}/scenarios"), "sha": "s", "type": "dir" },
-        ]),
+        ]).as_array().unwrap()[..branch.files().len()]),
+    )
+    .await;
+    Mock::given(method("GET"))
+        .and(path(format!("{REPO}/commits")))
+        .and(query_param("sha", "traject-voorbeeld"))
+        .and(query_param("path", format!("{dir}/{VERSION}")))
+        .and(header("authorization", "Bearer user-token"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!([{ "sha": "last" }])))
+        .mount(server)
+        .await;
+    answer(
+        server,
+        "/commits/last",
+        json!({ "files": [{
+            "filename": format!("{dir}/{VERSION}"),
+            "status": branch.last_commit,
+            "sha": format!("sha-{VERSION}"),
+        }] }),
     )
     .await;
     answer(
@@ -101,7 +166,7 @@ async fn mount_branch(server: &MockServer, version_status: &str, edited_meanwhil
         json!([{ "name": "basis.feature", "path": format!("{dir}/{SCENARIO}"), "sha": "s", "type": "file" }]),
     )
     .await;
-    for file in [VERSION, SCENARIO] {
+    for file in branch.files() {
         let at = format!("{dir}/{file}");
         let name = file.rsplit('/').next().unwrap();
         if edited_meanwhile {
@@ -112,7 +177,7 @@ async fn mount_branch(server: &MockServer, version_status: &str, edited_meanwhil
                 .respond_with(ResponseTemplate::new(200).set_body_json(contents_file_json(
                     name,
                     &at,
-                    &body_of(file),
+                    &branch.body_of(file),
                 )))
                 .up_to_n_times(2)
                 .mount(server)
@@ -125,7 +190,7 @@ async fn mount_branch(server: &MockServer, version_status: &str, edited_meanwhil
         answer(
             server,
             &format!("/contents/{at}"),
-            contents_file_json(name, &at, &body_of(file)),
+            contents_file_json(name, &at, &branch.body_of(file)),
         )
         .await;
     }
@@ -149,21 +214,18 @@ async fn mount_branch(server: &MockServer, version_status: &str, edited_meanwhil
         .await;
 }
 
-/// Ask for the status and remove, on a branch as [`mount_branch`] makes it.
+/// Ask for the status and remove, on `branch`.
 /// Returns both answers and the files asked to be deleted over the API, in
 /// order.
-async fn status_and_remove(
-    version_status: &str,
-    edited_meanwhile: bool,
-) -> (bool, StatusCode, Vec<String>) {
+async fn status_and_remove(branch: Branch) -> (bool, StatusCode, Vec<String>) {
     let server = MockServer::start().await;
-    mount_branch(&server, version_status, edited_meanwhile).await;
+    mount_branch(&server, branch).await;
     let db = TestDb::new().await;
     let central = tempfile::tempdir().unwrap();
-    for file in [VERSION, SCENARIO] {
+    for file in branch.files().iter().filter(|_| branch.in_central) {
         let at = central.path().join("wet").join(LAW_ID).join(file);
         std::fs::create_dir_all(at.parent().unwrap()).unwrap();
-        std::fs::write(at, body_of(file)).unwrap();
+        std::fs::write(at, branch.body_of(file)).unwrap();
     }
 
     let (owner, sub) = seed_account(&db.pool, "alice@test.local").await;
@@ -237,7 +299,7 @@ async fn status_and_remove(
 #[tokio::test]
 async fn a_copy_added_on_the_branch_is_deleted_with_the_versions_last() {
     assert_eq!(
-        status_and_remove("added", false).await,
+        status_and_remove(COPY).await,
         (
             true,
             StatusCode::NO_CONTENT,
@@ -249,7 +311,11 @@ async fn a_copy_added_on_the_branch_is_deleted_with_the_versions_last() {
 #[tokio::test]
 async fn a_file_the_base_has_too_is_never_deleted() {
     assert_eq!(
-        status_and_remove("modified", false).await,
+        status_and_remove(Branch {
+            version_status: "modified",
+            ..COPY
+        })
+        .await,
         (false, StatusCode::CONFLICT, vec![])
     );
 }
@@ -258,7 +324,38 @@ async fn a_file_the_base_has_too_is_never_deleted() {
 async fn an_edit_that_lands_after_the_check_is_kept() {
     // The one DELETE names the version that was read, and GitHub refuses it.
     assert_eq!(
-        status_and_remove("added", true).await,
+        status_and_remove(Branch {
+            edited_meanwhile: true,
+            ..COPY
+        })
+        .await,
         (true, StatusCode::CONFLICT, vec![SCENARIO.to_string()])
     );
+}
+
+#[tokio::test]
+async fn a_text_from_no_other_source_goes_while_its_last_commit_added_it() {
+    assert_eq!(
+        status_and_remove(FETCHED).await,
+        (true, StatusCode::NO_CONTENT, vec![VERSION.to_string()])
+    );
+}
+
+#[tokio::test]
+async fn a_text_from_no_other_source_stays_once_someone_worked_on_it() {
+    for worked_on in [
+        Branch {
+            last_commit: "modified",
+            ..FETCHED
+        },
+        Branch {
+            modelled: true,
+            ..FETCHED
+        },
+    ] {
+        assert_eq!(
+            status_and_remove(worked_on).await,
+            (false, StatusCode::CONFLICT, vec![])
+        );
+    }
 }

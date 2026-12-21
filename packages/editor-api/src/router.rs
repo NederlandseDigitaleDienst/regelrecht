@@ -18,8 +18,9 @@ use axum::routing::get;
 use crate::state::AppState;
 use crate::{
     accounts, corpus_handlers, credentials, enrich_review, favorites, feature_flags, github_oauth,
-    harvest_proxy, health, law_removal, middleware, task_requests, tasks_api, traject_integrity,
-    traject_laws, traject_repo_access, traject_runs, trajects, user_notes, user_settings,
+    harvest_proxy, health, law_fetch, law_removal, middleware, task_requests, tasks_api,
+    traject_integrity, traject_laws, traject_repo_access, traject_runs, trajects, user_notes,
+    user_settings,
 };
 
 /// Whether a route group's handlers need the caller's account row.
@@ -555,11 +556,12 @@ fn traject_writer_routes() -> Router<AppState> {
             axum::routing::post(corpus_handlers::promote_corpus_law),
         )
         .route(
-            // Traject-scoped harvest through the task mechanism: the BWB
-            // download on the worker plus a chained enrich task (the
-            // law_convert pattern).
-            "/api/trajects/{traject_ref}/corpus/harvest",
-            axum::routing::post(task_requests::request_traject_harvest),
+            "/api/trajects/{traject_ref}/corpus/fetches",
+            axum::routing::post(law_fetch::request_fetch),
+        )
+        .route(
+            "/api/trajects/{traject_ref}/corpus/fetches/{job_id}",
+            axum::routing::post(law_fetch::finish_fetch),
         )
         .route(
             "/api/trajects/{traject_ref}/corpus/documents/{*doc_path}",

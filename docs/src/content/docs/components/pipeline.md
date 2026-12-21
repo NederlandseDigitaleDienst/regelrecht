@@ -43,7 +43,8 @@ flowchart LR
 | `law_status.rs` | Per-law status tracking through 11 states |
 | `harvest.rs` | Harvest execution: download XML from BWB, convert to YAML |
 | `harvest_request.rs` | The one entry point for "request a harvest", shared by the pipeline API and the admin API |
-| `traject_harvest.rs` | Harvest of a law for one traject, delivered as a review task instead of written to the corpus |
+| `law_fetch.rs` | Fetching the text of a law for one traject, without a language model |
+| `traject_harvest.rs` | Harvest of a law for one traject as a job that chains an enrichment |
 | `enrich.rs` | Enrichment execution: call the LLM to add `machine_readable` sections |
 | `enrich_v2/` | The model-free parts of enrichment: the request, the write scope, checks, capability plan, reference graph, closing pass |
 | `document_convert.rs` | Uploaded document (docx, PDF and others) to a markdown werkdocument |
@@ -204,6 +205,22 @@ The harvest worker:
 4. Writes YAML to the corpus
 5. Creates enrich jobs for each LLM provider, but only when `ENRICH_AUTO_ENQUEUE` is on (it is off by default) and the law is not `enrich_exhausted`
 6. Creates follow-up harvest jobs for the laws the harvested text references
+
+Before the corpus queue it looks at the `traject_harvest` queue, every two
+seconds while it is idle, because someone in the editor waits for those jobs.
+The corpus queue keeps its own backoff (`WORKER_MAX_POLL_INTERVAL_SECS`). The
+worker runs one job at a time, so a fetch waits for a harvest that is already
+running.
+
+A `traject_harvest` job with `deliver: "fetch"` (`law_fetch.rs`) fetches the
+version of one law that is in force today. The worker converts it to YAML and
+stores the text with the job; it has no access to the traject's repository. The
+[editor API](/components/editor-api#traject-corpus) picks the text up and
+commits it. The conversion runs here and not in the pipeline API because a large
+law takes a few hundred megabytes. Such a job gets one attempt, and one account
+can have five of them going. Jobs with `deliver: "task"`, which chain an
+enrichment, are no longer created; the worker still runs the ones queued
+earlier.
 
 Two mechanisms pull in further laws, each with its own limit:
 

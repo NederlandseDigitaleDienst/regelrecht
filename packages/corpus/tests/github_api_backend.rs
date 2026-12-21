@@ -15,7 +15,7 @@ use regelrecht_corpus::error::{CorpusError, RefusedCredential};
 use regelrecht_corpus::github_api_backend::GitHubApiBackend;
 use regelrecht_corpus::models::GitHubSource;
 use serde_json::json;
-use wiremock::matchers::{body_partial_json, header, method, path};
+use wiremock::matchers::{body_partial_json, header, method, path, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 fn b64(s: &str) -> String {
@@ -468,6 +468,74 @@ async fn delete_path_resolves_sha_then_deletes() {
     let b = backend(&server);
     b.delete_file(Path::new("laws/y.yaml")).await.unwrap();
     b.persist(&ctx()).await.unwrap();
+}
+
+/// Whether `laws/y.yaml`, read at sha `read`, is as it was added, when the
+/// last commit on it changed `files`; `None` for a file without a commit. The
+/// source has a sub path, and GitHub answers for the full path on the
+/// traject's branch only.
+async fn as_added(files: Option<serde_json::Value>) -> bool {
+    let server = MockServer::start().await;
+    let get = |at: &str, body: serde_json::Value| {
+        Mock::given(method("GET"))
+            .and(path(format!("/repos/acme/corpus/{at}")))
+            .respond_with(ResponseTemplate::new(200).set_body_json(body))
+    };
+    get(
+        "contents/corpus/laws/y.yaml",
+        json!({
+            "name": "y.yaml", "path": "corpus/laws/y.yaml", "sha": "read", "type": "file",
+            "content": b64("body"), "encoding": "base64",
+        }),
+    )
+    .mount(&server)
+    .await;
+    let commits: serde_json::Value = files.iter().map(|_| json!({ "sha": "last" })).collect();
+    Mock::given(method("GET"))
+        .and(path("/repos/acme/corpus/commits"))
+        .and(query_param("sha", "traject/abc"))
+        .and(query_param("path", "corpus/laws/y.yaml"))
+        .and(query_param("per_page", "1"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(commits))
+        .mount(&server)
+        .await;
+    get("commits/last", json!({ "files": files }))
+        .mount(&server)
+        .await;
+    let b = GitHubApiBackend::new(
+        &github_source("acme", "corpus", "traject/abc", Some("corpus")),
+        Some("main".to_string()),
+        Some("test-token".to_string()),
+        regelrecht_github::GithubClient::from_base(Some(&server.uri())).unwrap(),
+    );
+    let file = Path::new("laws/y.yaml");
+    assert!(
+        !b.is_as_added_with_token(file, None).await.unwrap(),
+        "a file that was not read has no version to answer about"
+    );
+    b.read_file(file).await.unwrap();
+    b.is_as_added_with_token(file, None).await.unwrap()
+}
+
+#[tokio::test]
+async fn a_file_is_as_added_until_another_commit_touches_it() {
+    let last_commit = |status: &str, sha: &str| {
+        Some(json!([
+            { "filename": "corpus/laws/x.yaml", "status": "added", "sha": "read" },
+            { "filename": "corpus/laws/y.yaml", "status": status, "sha": sha },
+        ]))
+    };
+    assert!(as_added(last_commit("added", "read")).await);
+    assert!(!as_added(last_commit("modified", "read")).await);
+    assert!(
+        !as_added(last_commit("added", "older")).await,
+        "the version read is newer than the history"
+    );
+    assert!(!as_added(None).await, "a file without a history");
+    assert!(
+        !as_added(Some(json!([]))).await,
+        "GitHub left the file out of the commit"
+    );
 }
 
 /// Read a file at sha `read`, delete it as read, and have GitHub answer the

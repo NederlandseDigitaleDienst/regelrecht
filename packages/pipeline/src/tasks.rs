@@ -371,6 +371,28 @@ pub async fn open_document_task_target_paths(
     Ok(rows.into_iter().filter_map(|(p,)| p).collect())
 }
 
+/// Whether an enrichment of `law_id` in the traject is queued or running, or
+/// has a proposal that waits for a review, whoever asked for it.
+///
+/// # Errors
+///
+/// Returns an error when the lookup fails in the database.
+pub async fn enrichment_is_pending(pool: &PgPool, traject_id: Uuid, law_id: &str) -> Result<bool> {
+    let pending = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM jobs \
+           WHERE job_type = 'enrich' AND law_id = $2 AND payload->>'traject_id' = $1::text \
+             AND status IN ('pending', 'processing')) \
+         OR EXISTS (SELECT 1 FROM tasks \
+           WHERE traject_id = $1 AND status = 'open' AND task_type = 'job_review' \
+             AND payload->>'law_id' = $2)",
+    )
+    .bind(traject_id)
+    .bind(law_id)
+    .fetch_one(pool)
+    .await?;
+    Ok(pending)
+}
+
 /// Maak `job_failed`-taken voor door de reaper TERMINAAL gefaalde
 /// taak-flow-jobs (payload `deliver: "task"` met een `requested_by`).
 ///

@@ -431,10 +431,10 @@ function retryLawUpload() {
   nextTick(() => onLawUpload());
 }
 
-// --- Wet toevoegen uit het centrale corpus (promote / traject-harvest) -----
+// --- Wet toevoegen uit het centrale corpus (kopiëren of ophalen) -----------
 // De zoek-flow achter "Zoeken in het centrale corpus…": promoten kopieert de
-// wet naar de traject-repo, en voor een niet-gevonden wet start een BWB-id
-// een traject-scoped harvest via het taken-mechanisme (AddLawSheet).
+// wet naar de traject-repo, en een niet-gevonden wet wordt met een BWB-id van
+// wetten.overheid.nl opgehaald (AddLawSheet).
 const addLawSheetRef = ref<InstanceType<typeof AddLawSheet> | null>(null);
 const inviteMembersSheetRef = ref<InstanceType<typeof InviteMembersSheet> | null>(null);
 function openAddLawSearch() {
@@ -466,9 +466,20 @@ async function headerAddWerkdoc(kind: 'new' | 'upload') {
 // Na een geslaagde toevoeging (via de AddLawSheet): index verversen (de wet
 // staat nu onder "In dit traject") en de wet openen.
 async function onLawPromoted(lawId: string) {
+  const trajectRef = activeTrajectRef.value;
   await loadIndex();
-  selectLaw(lawId);
+  if (activeTrajectRef.value === trajectRef) selectLaw(lawId);
 }
+// The reader closed the sheet before it was done and may be reading something
+// else: list the regelwerk without opening it, or say that adding it failed.
+const lateAddError = ref<string | null>(null);
+function onAddFinishedAfterClose(error: string | null) {
+  lateAddError.value = error;
+  if (!error) loadIndex();
+}
+watch(activeTrajectRef, () => {
+  lateAddError.value = null;
+});
 
 // "Toevoegen aan traject" on the open rulework: someone who found it through
 // search, or followed a link, can bring it into the traject from where they
@@ -536,18 +547,16 @@ async function removeOpenLawFromTraject() {
   if (outcome !== 'done' || activeTrajectRef.value !== trajectRef) return;
   await loadIndex();
   if (!deleteFiles || selectedLawId.value !== lawId || activeTrajectRef.value !== trajectRef) return;
-  // The copy is gone: show the central rulework, and where it lives.
-  refreshLawEntry();
-  loadLaw(lawId);
-}
-// Een gestarte traject-harvest is async: bevestig met dezelfde banner-vorm
-// als de document-upload dat de voortgang in het Taken-paneel verschijnt.
-const lawHarvestStarted = ref(false);
-function onTrajectHarvestRequested() {
-  lawHarvestStarted.value = true;
-}
-function dismissLawHarvestStarted() {
-  lawHarvestStarted.value = false;
+  // The files are gone: show the central rulework, and where it lives. One that
+  // was fetched has no other source, so there is nothing left to show.
+  const answered = await refreshLawEntry();
+  if (selectedLawId.value !== lawId || activeTrajectRef.value !== trajectRef) return;
+  if (lawEntry.value || !answered) {
+    loadLaw(lawId);
+    return;
+  }
+  forgetRecentLaw(lawId);
+  router.push(libraryRouteFor());
 }
 
 // Name the open document in the unsaved-changes guard so it's clear what's at
@@ -1205,7 +1214,13 @@ function toggleRecentIncludesTraject() {
 function recordRecentLaw(lawId: string, name: string | null | undefined) {
   if (!lawId) return;
   const entry = { law_id: lawId, name: name || humanizeLawId(lawId) };
-  recentLaws.value = [entry, ...recentLaws.value.filter(r => r.law_id !== lawId)].slice(0, MAX_RECENT_LAWS);
+  saveRecentLaws([entry, ...recentLaws.value.filter(r => r.law_id !== lawId)].slice(0, MAX_RECENT_LAWS));
+}
+function forgetRecentLaw(lawId: string) {
+  saveRecentLaws(recentLaws.value.filter(r => r.law_id !== lawId));
+}
+function saveRecentLaws(recent: RecentLaw[]) {
+  recentLaws.value = recent;
   try {
     localStorage.setItem(recentLawsKey(activeTrajectRef.value), JSON.stringify(recentLaws.value));
   } catch { /* storage unavailable - keep the in-memory list */ }
@@ -1268,24 +1283,28 @@ function onDetailTabChange(e: CustomEvent<{ item?: NLDDTabBarItem } | null>) {
 // entry is fetched there too, for the GitHub link on Algemeen (`source_url`).
 const lawEntry = shallowRef<CorpusLaw | null>(null);
 const claimLawEntry = useLatest();
+/** Whether the corpus answered; without an entry the law is then nowhere. */
 async function refreshLawEntry() {
   const isCurrent = claimLawEntry();
   const lawId = selectedLawId.value;
   lawEntry.value = null;
-  if (!lawId) return;
+  if (!lawId) return false;
   try {
     const { laws: list } = await corpus.searchLaws({ ids: [lawId] });
     if (isCurrent()) lawEntry.value = list.find((l) => l.law_id === lawId) ?? null;
+    return true;
   } catch {
     // Unknown, so treat it as text only: the safe side for a public page.
+    return false;
   }
 }
 // The traject is a trigger only: the corpus reader reads the active one.
-watch([selectedLawId, activeTrajectRef], refreshLawEntry, { immediate: true });
+watch([selectedLawId, activeTrajectRef], () => refreshLawEntry(), { immediate: true });
 // A failed "Toevoegen aan traject" is about the rulework it was tried on.
 watch([selectedLawId, activeTrajectRef], () => clearPromoteError());
-// A copy from the central corpus counts as changed too, because its files are
-// new on the branch. As long as nobody edited it, it can go again.
+// A copy from the central corpus or a fetched text counts as changed too,
+// because its files are new on the branch. As long as nobody worked on it, it
+// can go again.
 const openLawIsRemovable = ref(false);
 const claimRemovable = useLatest();
 watch([selectedLawId, activeTrajectRef, changedLawIds], async ([lawId, trajectRef, changed]) => {
@@ -2758,14 +2777,15 @@ watch(activeTrajectRef, () => {
                       @dismiss="dismissLawUploadStarted"
                     ></nldd-banner>
                   </template>
-                  <template v-if="lawHarvestStarted">
+                  <template v-if="lateAddError">
                     <nldd-spacer size="8"></nldd-spacer>
                     <nldd-banner
-                      variant="success"
-                      text="Ophalen gestart"
-                      supporting-text="De aanvraag staat bij Taken; je krijgt een taak zodra het regelwerk klaarstaat voor beoordeling."
+                      data-testid="late-add-error"
+                      variant="critical"
+                      text="Toevoegen is niet gelukt"
+                      :supporting-text="lateAddError"
                       dismissible
-                      @dismiss="dismissLawHarvestStarted"
+                      @dismiss="lateAddError = null"
                     ></nldd-banner>
                   </template>
                 </template>
@@ -2894,6 +2914,18 @@ watch(activeTrajectRef, () => {
                     @click="removeOpenLawFromTraject"
                   ></nldd-icon-button>
                   <nldd-menu-item slot="overflow" icon="remove" text="Haal uit dit traject" @select="removeOpenLawFromTraject"></nldd-menu-item>
+                </nldd-toolbar-item>
+                <!-- Without a click on an article first: a regelwerk that was
+                     just fetched has no model anywhere yet. -->
+                <nldd-toolbar-item v-if="activeTrajectRef && authenticated" slot="start" :priority="3">
+                  <nldd-icon-button
+                    data-testid="enrich-open-law"
+                    appearance="neutral-base"
+                    icon="ai"
+                    text="Verrijken"
+                    @click="enrichSelectedLaw($event.currentTarget)"
+                  ></nldd-icon-button>
+                  <nldd-menu-item slot="overflow" icon="ai" text="Verrijken" @select="enrichSelectedLaw(null)"></nldd-menu-item>
                 </nldd-toolbar-item>
                 <nldd-toolbar-item v-if="authenticated || localFavorites" slot="start" :priority="2">
                   <nldd-icon-button
@@ -3470,7 +3502,7 @@ watch(activeTrajectRef, () => {
       ref="addLawSheetRef"
       :traject-law-ids="trajectLawIds"
       @promoted="onLawPromoted"
-      @harvest-requested="onTrajectHarvestRequested"
+      @finished-after-close="onAddFinishedAfterClose"
       @upload-requested="onLawUpload"
     />
     <EndedLawDialog ref="endedLawDialog" />

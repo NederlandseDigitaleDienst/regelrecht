@@ -946,6 +946,30 @@ impl RepoBackend for GitHubApiBackend {
         Ok(())
     }
 
+    async fn is_as_added_with_token(
+        &self,
+        relative_path: &Path,
+        token_override: Option<&str>,
+    ) -> Result<bool> {
+        let api_path = self.api_path(relative_path)?;
+        let inner = self.inner.lock().await;
+        let Some(read) = inner.sha_cache.get(&api_path).cloned() else {
+            return Ok(false);
+        };
+        let last = inner
+            .client
+            .last_change_of_file(
+                &self.full_repo(),
+                &self.branch,
+                &api_path,
+                token_override.or(self.token.as_deref()),
+            )
+            .await
+            .map_err(self.attributed(token_override))?;
+        drop(inner);
+        Ok(last.is_some_and(|change| change.status == "added" && change.sha == Some(read)))
+    }
+
     #[tracing::instrument(name = "gh_list_files", skip_all, fields(dir = %dir.display()))]
     async fn list_files(&self, dir: &Path, extension: Option<&str>) -> Result<Vec<FileEntry>> {
         self.list_files_with_token(dir, extension, None).await

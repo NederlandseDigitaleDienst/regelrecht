@@ -75,7 +75,9 @@ async function mockTrajectLibrary(page, own, { changed = own.map((law) => law.la
     if (removable) return route.fulfill(json({ removable: promoted.includes(removable[1]) }));
     const body = path.match(/^\/corpus\/laws\/([^/]+)$/);
     if (body && request.method() === 'DELETE') {
-      Object.assign(catalog.find((l) => l.law_id === body[1]), CENTRAL);
+      const at = catalog.findIndex((l) => l.law_id === body[1]);
+      if (body[1] === CENTRAL_LAW.law_id) Object.assign(catalog[at], CENTRAL);
+      else catalog.splice(at, 1);
       for (const list of [changed, picked]) list.splice(0, list.length, ...list.filter((id) => id !== body[1]));
       return route.fulfill({ status: 204, body: '' });
     }
@@ -85,6 +87,16 @@ async function mockTrajectLibrary(page, own, { changed = own.map((law) => law.la
       return route.fulfill({ status: 200, contentType: 'text/yaml', body: lawYaml(law) });
     }
     return route.fulfill(json([]));
+  });
+  // A fetch puts this rulework in the traject's own repository.
+  await page.route(`**${base}/corpus/fetches`, (route) => route.fulfill({ ...json({ job_id: 'job-1' }), status: 202 }));
+  let polls = 0;
+  await page.route(`**${base}/corpus/fetches/job-1`, (route) => {
+    if (polls++ === 0) return route.fulfill({ ...json({ status: 'waiting' }), status: 202 });
+    catalog.push({ law_id: 'voorbeeldregeling', display_name: 'Voorbeeldregeling', ...OWN });
+    promoted.push('voorbeeldregeling');
+    changed.push('voorbeeldregeling');
+    return route.fulfill({ ...json({ status: 'done', law_id: 'voorbeeldregeling' }), status: 201 });
   });
   return { promoted, picked };
 }
@@ -222,7 +234,30 @@ test('the sheet asks too before it fetches an ended rulework', async ({ page }) 
 
   await fetchButton.click();
   await dialog.getByRole('button', { name: 'Toch toevoegen' }).click();
-  await expect(page.getByText(/Aanvraag gestart/)).toBeVisible();
+  await expect(page).toHaveURL(/\/corpus\/voorbeeldregeling/);
+});
+
+test('a fetched rulework opens in the traject, can be enriched from there, and can go again', async ({ page }) => {
+  await mockTrajectLibrary(page, ownLaws(3), { validity: { status: 'in_force' } });
+  await page.goto(`/trajecten/${TEST_TRAJECT_REF}`);
+  await page.getByRole('button', { name: 'Nieuw' }).first().click();
+  await page.getByRole('menuitem', { name: 'Regelwerk toevoegen' }).click();
+  await page.getByRole('textbox', { name: 'Zoek een regelwerk' }).fill('BWBR0000001');
+  await page.getByRole('button', { name: 'Ophalen naar traject' }).click();
+  await expect(page.getByText('In de wachtrij voor ophalen…')).toBeVisible();
+
+  await expect(page).toHaveURL(/\/corpus\/voorbeeldregeling/);
+  await expect(sectionRows(page, 'traject')).toHaveCount(4);
+
+  await page.locator('[data-testid="enrich-open-law"]').click();
+  const sheet = page.locator('nldd-sheet[data-testid="enrich-sheet"]');
+  await expect(sheet.getByText('VLAM (DeepSeek)')).toBeVisible();
+  await expect(sheet.getByText('Claude', { exact: true })).toBeVisible();
+  await sheet.getByRole('button', { name: 'Annuleer' }).click();
+
+  await removeButton(page).click();
+  await expect(page).not.toHaveURL(/voorbeeldregeling/);
+  await expect(sectionRows(page, 'traject')).toHaveCount(3);
 });
 
 test('a rulework of the traject\'s own repository goes on the list without a copy', async ({ page }) => {

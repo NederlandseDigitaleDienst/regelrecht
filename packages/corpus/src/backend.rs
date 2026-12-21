@@ -163,6 +163,22 @@ pub trait RepoBackend: Send + Sync {
         self.delete_file(relative_path).await
     }
 
+    /// Whether the version of the file this backend last read is the one it was
+    /// added with: no later commit touched it. `false` for a file not read
+    /// yet, and for a backend that knows no history.
+    ///
+    /// # Errors
+    ///
+    /// The repository's error when its history cannot be read.
+    async fn is_as_added_with_token(
+        &self,
+        relative_path: &Path,
+        token_override: Option<&str>,
+    ) -> Result<bool> {
+        let _ = (relative_path, token_override);
+        Ok(false)
+    }
+
     /// Where the source root sits inside its repository (e.g.
     /// `regulation/nl`), or `None` when the source root *is* the
     /// repository root. Backends without a repository notion (a plain

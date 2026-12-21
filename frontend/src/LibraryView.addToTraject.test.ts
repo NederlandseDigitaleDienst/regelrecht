@@ -20,7 +20,8 @@ const routeState: { name: string; params: Record<string, string>; query: Record<
   fullPath: `/trajecten/${TRAJECT}/wet_a`,
   hash: '',
 });
-vi.mock('vue-router', () => harness.vueRouter(() => routeState));
+const push = vi.hoisted(() => vi.fn());
+vi.mock('vue-router', () => harness.vueRouter(() => routeState, () => ({ push })));
 vi.mock('./composables/useAuth', () => harness.auth());
 
 // The traject's list and diff as the backend keeps them; the promote goes
@@ -28,15 +29,19 @@ vi.mock('./composables/useAuth', () => harness.auth());
 const { ApiErrorStub, apiFetch, apiFetchJson, backend } = vi.hoisted(() => {
   class ApiErrorStub extends Error {
     status: number | undefined;
-    constructor(message: string, { status }: { status?: number } = {}) {
+    code: string | undefined;
+    constructor(message: string, { status, code }: { status?: number; code?: string } = {}) {
       super(message);
       this.name = 'ApiError';
       this.status = status;
+      this.code = code;
     }
   }
   const backend = {
     promoteStatus: 200,
     listStatus: 200,
+    listCode: undefined as string | undefined,
+    entryFails: false,
     picked: [] as string[],
     changed: [] as string[],
     pickedFails: false,
@@ -72,7 +77,7 @@ const { ApiErrorStub, apiFetch, apiFetchJson, backend } = vi.hoisted(() => {
     }
     if (/\/corpus\/laws\/[^/]+$/.test(String(url)) && init?.method === 'DELETE') {
       if (backend.listStatus !== 200) {
-        throw new ApiErrorStub(`removing failed: ${backend.listStatus}`, { status: backend.listStatus });
+        throw new ApiErrorStub(`removing failed: ${backend.listStatus}`, { status: backend.listStatus, code: backend.listCode });
       }
       backend.picked = [];
       backend.changed = [];
@@ -125,6 +130,7 @@ function mountLibrary() {
   transport.list = async (trajectRef, query) => {
     if (!query.ids) return list(trajectRef, query);
     reads.entry++;
+    if (backend.entryFails) throw new ApiErrorStub('list failed', { status: 502 });
     const laws = entries.list.filter((l) => query.ids?.includes(l.law_id));
     return { laws, total: laws.length };
   };
@@ -145,10 +151,13 @@ const listWrites = () =>
 const OWN_ENTRY: CorpusLaw = { law_id: 'wet_a', source_name: 'Eigen traject-repo', source_priority: 0 };
 
 beforeEach(() => {
+  push.mockClear();
   apiFetch.mockClear();
   apiFetchJson.mockClear();
   backend.promoteStatus = 200;
   backend.listStatus = 200;
+  backend.listCode = undefined;
+  backend.entryFails = false;
   backend.picked = [];
   backend.changed = [];
   backend.pickedFails = false;
@@ -375,14 +384,46 @@ describe('LibraryView - een ongewijzigde kopie uit het traject halen', () => {
     expect(addButton(wrapper).exists()).toBe(true);
   });
 
-  it('says so when it is no unedited copy any more', async () => {
+  it('goes back to the traject when no other source has the rulework', async () => {
+    const wrapper = mountLibrary();
+    await settle();
+    entries.list = [];
+    await removeButton(wrapper).trigger('click');
+    await settle();
+
+    expect(push).toHaveBeenCalledWith({ name: 'traject-home', params: { trajectRef: TRAJECT } });
+  });
+
+  it('does not take a failed lookup for a rulework that is gone', async () => {
+    const wrapper = mountLibrary();
+    await settle();
+    backend.entryFails = true;
+    await removeButton(wrapper).trigger('click');
+    await settle();
+
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it('says so when an enrichment is not finished', async () => {
+    backend.listStatus = 409;
+    backend.listCode = 'enrichment_pending';
+    const wrapper = mountLibrary();
+    await settle();
+    await removeButton(wrapper).trigger('click');
+    await settle();
+
+    expect(addError(wrapper).attributes('text')).toContain('loopt een verrijking');
+    expect(removeButton(wrapper).exists()).toBe(true);
+  });
+
+  it('says so when someone worked on it meanwhile', async () => {
     backend.listStatus = 409;
     const wrapper = mountLibrary();
     await settle();
     await removeButton(wrapper).trigger('click');
     await settle();
 
-    expect(addError(wrapper).attributes('text')).toContain('niet meer gelijk aan dat in het centrale corpus');
+    expect(addError(wrapper).attributes('text')).toContain('in dit traject gewerkt');
     expect(removeButton(wrapper).exists()).toBe(true);
   });
 });

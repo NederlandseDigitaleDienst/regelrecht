@@ -15,9 +15,9 @@
  *    de diff, `trajectLawIds`), dan is de knop uitgeschakeld ("Al in dit
  *    traject").
  * 3. Niet gevonden? Met een BWB-id (direct getypt, of via de
- *    wetten.overheid.nl-zoeker) start "Ophalen naar traject" een
- *    traject-scoped harvest via het taken-mechanisme; de aanvraag is direct
- *    zichtbaar in het takenpaneel en het resultaat komt terug als review-taak.
+ *    wetten.overheid.nl-zoeker) haalt "Ophalen naar traject" de tekst op en
+ *    zet die meteen in het traject, zonder taalmodel. Verrijken is daarna een
+ *    eigen aanvraag, vanaf het regelwerk.
  * 4. Staat de wet nergens (of alleen op papier)? Upload een PDF/DOCX; de
  *    conversie-naar-wet-keten levert het resultaat als review-taak.
  *
@@ -34,8 +34,8 @@ import { useTrajectsStore } from '../stores/trajects';
 import { useLawPromote } from '../composables/useLawPromote';
 import { bwbValidity, corpusLawValidity, type LawValidity } from '../composables/lawValidity';
 import EndedLawDialog from './EndedLawDialog.vue';
-import { trajectHarvestUrl } from '../composables/corpusUrls';
-import { apiFetch, ApiError } from '../lib/apiFetch';
+import { fetchLawIntoTraject, type FetchStep } from '../composables/fetchLaw';
+import { ApiError } from '../lib/apiFetch';
 import { useLatest } from '../lib/useLatest';
 
 const props = defineProps<{
@@ -44,16 +44,18 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
+  /** The regelwerk is in the traject, from the central corpus or fetched. */
   promoted: [lawId: string];
-  'harvest-requested': [bwbId: string];
+  /** The same, but the sheet was closed before it was done; or it failed. */
+  'finished-after-close': [error: string | null];
   'upload-requested': [];
 }>();
 
 /** An nldd input event: the value is on `detail` (CustomEvent) or on the target. */
 type ValueEvent = Event & { detail?: { value?: string } | null };
 
-/** A traject-scoped harvest request's state, per bwb_id. */
-type HarvestRequestState = 'busy' | 'requested' | 'conflict' | 'error';
+/** What fetching a law came to, per bwb_id; no entry before and after. */
+type FetchState = FetchStep | 'conflict' | 'no-text' | 'error' | { refusal: string };
 
 const { activeTrajectRef, activeTraject } = storeToRefs(useTrajectsStore());
 const corpus = useCorpus();
@@ -114,8 +116,24 @@ async function confirmAdd(name: string, validity: LawValidity) {
   return (await endedLawDialog.value?.confirm(name, validity)) ?? false;
 }
 
-// Per bwb_id: 'busy' | 'requested' | 'conflict' | 'error'.
-const harvestState = ref<Record<string, HarvestRequestState>>({});
+const fetchState = ref<Record<string, FetchState>>({});
+
+// Adding goes on when the sheet is closed. Its result may then not open a
+// regelwerk over what the reader is looking at, nor close a sheet that was
+// opened again.
+let opening = 0;
+function stillOpen() {
+  const { value: trajectRef } = activeTrajectRef;
+  const started = opening;
+  return {
+    traject: () => activeTrajectRef.value === trajectRef,
+    sheet: () => opening === started,
+  };
+}
+// What a row says is about the traject it was fetched for.
+watch(activeTrajectRef, () => {
+  fetchState.value = {};
+});
 
 function displayName(law: CorpusLaw) {
   if (law.display_name) return law.display_name;
@@ -183,7 +201,7 @@ async function runSearch(term: string) {
     centralLaws.value = laws;
     searchFailed.value = false;
     // Niets in het centrale corpus: val terug op wetten.overheid.nl zodat de
-    // gebruiker met een BWB-id een traject-harvest kan starten.
+    // gebruiker een regeling kan ophalen.
     if (laws.length === 0) searchBwb(term);
   } catch {
     if (isCurrent()) {
@@ -200,52 +218,90 @@ function isInTraject(law: CorpusLaw) {
 }
 
 async function promote(law: CorpusLaw) {
+  const still = stillOpen();
   const outcome = await addToTraject(law);
-  if (outcome === 'done') {
+  if (!outcome || !still.traject()) return;
+  if (!still.sheet()) {
+    emit('finished-after-close', promoteError.value);
+    clearPromoteError();
+  } else if (outcome === 'done') {
     emit('promoted', law.law_id);
     close();
   }
 }
 
-async function requestTrajectHarvest(bwbId: string, lawName?: string) {
-  if (!activeTrajectRef.value) return;
-  const state = harvestState.value[bwbId];
-  if (state === 'busy' || state === 'requested') return;
+function isFetching(bwbId: string) {
+  const state = fetchState.value[bwbId];
+  return state === 'waiting' || state === 'fetching';
+}
+
+function setFetchState(bwbId: string, state?: FetchState) {
+  const { [bwbId]: _previous, ...rest } = fetchState.value;
+  fetchState.value = state ? { ...rest, [bwbId]: state } : rest;
+}
+
+async function fetchToTraject(bwbId: string, lawName?: string) {
   const trajectRef = activeTrajectRef.value;
-  harvestState.value = { ...harvestState.value, [bwbId]: 'busy' };
+  if (!trajectRef || isFetching(bwbId)) return;
+  const still = stillOpen();
+  setFetchState(bwbId, 'fetching');
   if (!(await confirmAdd(lawName || bwbId, await bwbValidity(bwbId)))) {
-    const { [bwbId]: _cancelled, ...rest } = harvestState.value;
-    harvestState.value = rest;
+    setFetchState(bwbId);
     return;
   }
   try {
-    await apiFetch(trajectHarvestUrl(trajectRef), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ bwb_id: bwbId, law_name: lawName || undefined }),
+    const lawId = await fetchLawIntoTraject(trajectRef, bwbId, (step) => {
+      if (still.traject()) setFetchState(bwbId, step);
     });
-    harvestState.value = { ...harvestState.value, [bwbId]: 'requested' };
-    emit('harvest-requested', bwbId);
+    if (!still.traject()) return;
+    setFetchState(bwbId);
+    if (!still.sheet()) {
+      emit('finished-after-close', null);
+      return;
+    }
+    emit('promoted', lawId);
+    close();
   } catch (e) {
-    harvestState.value = {
-      ...harvestState.value,
-      [bwbId]: e instanceof ApiError && e.status === 409 ? 'conflict' : 'error',
-    };
+    if (!still.traject()) return;
+    const state = failedState(e);
+    if (still.sheet()) {
+      setFetchState(bwbId, state);
+      return;
+    }
+    setFetchState(bwbId);
+    emit('finished-after-close', `${lawName || bwbId}: ${fetchStateText(state)}`);
   }
 }
 
-function harvestStatusText(bwbId: string, fallback?: string) {
-  switch (harvestState.value[bwbId]) {
-    case 'busy':
-      return 'Aanvragen…';
-    case 'requested':
-      return 'Aanvraag gestart — volg de voortgang bij Taken';
+/** What the row says about a fetch that ended with `error`. */
+function failedState(error: unknown): FetchState {
+  if (!(error instanceof ApiError)) return 'error';
+  if (error.code === 'law_exists') return 'conflict';
+  if (error.status === 422) return 'no-text';
+  // These two have a body written for the reader, and trying again is no way out.
+  const isExplained = error.code === 'repo_access_denied' || error.status === 429;
+  return isExplained && error.body ? { refusal: error.body } : 'error';
+}
+
+function fetchStatusText(bwbId: string, fallback?: string) {
+  return fetchStateText(fetchState.value[bwbId]) || fallback || '';
+}
+
+function fetchStateText(state?: FetchState) {
+  if (typeof state === 'object') return state.refusal;
+  switch (state) {
+    case 'waiting':
+      return 'In de wachtrij voor ophalen…';
+    case 'fetching':
+      return 'Ophalen van wetten.overheid.nl…';
     case 'conflict':
-      return 'Er loopt al een aanvraag voor deze wet';
+      return 'Staat al in dit traject of in het centrale corpus';
+    case 'no-text':
+      return 'wetten.overheid.nl heeft geen tekst van deze regeling';
     case 'error':
-      return 'Aanvragen mislukt — probeer het opnieuw';
+      return 'Ophalen mislukt. Probeer het opnieuw.';
     default:
-      return fallback || '';
+      return '';
   }
 }
 
@@ -273,6 +329,11 @@ function onKeydown(e: KeyboardEvent) {
 }
 
 function onSheetClose() {
+  opening++;
+  // A fetch that still runs keeps its row busy, so it is not asked for twice.
+  fetchState.value = Object.fromEntries(
+    Object.entries(fetchState.value).filter(([bwbId]) => isFetching(bwbId)),
+  );
   search.value = '';
   mode.value = 'search';
   clearBwb();
@@ -375,7 +436,7 @@ defineExpose({ show });
               </nldd-cell>
             </nldd-list-item>
 
-            <!-- Direct getypt BWB-id: traject-harvest zonder externe zoeker. -->
+            <!-- Direct getypt BWB-id: ophalen zonder externe zoeker. -->
             <!-- `&& bwbIdQuery` changes nothing at runtime (showDirectBwbRow already
                  requires it); it narrows bwbIdQuery to a string for the type checker. -->
             <nldd-list-item v-if="showDirectBwbRow && bwbIdQuery" size="md" :data-bwb-id="bwbIdQuery">
@@ -383,7 +444,7 @@ defineExpose({ show });
               <nldd-spacer-cell size="8"></nldd-spacer-cell>
               <nldd-text-cell
                 :text="bwbIdQuery"
-                :supporting-text="harvestStatusText(bwbIdQuery, 'Haal dit BWB-id op uit wetten.overheid.nl')"
+                :supporting-text="fetchStatusText(bwbIdQuery, 'Haal dit BWB-id op uit wetten.overheid.nl')"
               ></nldd-text-cell>
               <nldd-spacer-cell size="8"></nldd-spacer-cell>
               <nldd-cell>
@@ -391,13 +452,13 @@ defineExpose({ show });
                   size="sm"
                   appearance="primary"
                   text="Ophalen naar traject"
-                  :disabled="['busy', 'requested'].includes(harvestState[bwbIdQuery] ?? '') || undefined"
-                  @click="requestTrajectHarvest(bwbIdQuery)"
+                  :loading="isFetching(bwbIdQuery) || undefined"
+                  @click="fetchToTraject(bwbIdQuery)"
                 ></nldd-button>
               </nldd-cell>
             </nldd-list-item>
 
-            <!-- Externe wetten.overheid.nl-treffers: traject-scoped harvest. -->
+            <!-- Externe wetten.overheid.nl-treffers: ophalen. -->
             <nldd-list-item
               v-for="result in bwbResults"
               :key="result.bwb_id"
@@ -408,7 +469,7 @@ defineExpose({ show });
               <nldd-spacer-cell size="8"></nldd-spacer-cell>
               <nldd-text-cell
                 :text="result.title"
-                :supporting-text="harvestStatusText(result.bwb_id, `${result.type} - ${result.bwb_id}`)"
+                :supporting-text="fetchStatusText(result.bwb_id, `${result.type} - ${result.bwb_id}`)"
               ></nldd-text-cell>
               <nldd-spacer-cell size="8"></nldd-spacer-cell>
               <nldd-cell>
@@ -416,8 +477,8 @@ defineExpose({ show });
                   size="sm"
                   appearance="primary"
                   text="Ophalen naar traject"
-                  :disabled="['busy', 'requested'].includes(harvestState[result.bwb_id] ?? '') || undefined"
-                  @click="requestTrajectHarvest(result.bwb_id, result.title)"
+                  :loading="isFetching(result.bwb_id) || undefined"
+                  @click="fetchToTraject(result.bwb_id, result.title)"
                 ></nldd-button>
               </nldd-cell>
             </nldd-list-item>

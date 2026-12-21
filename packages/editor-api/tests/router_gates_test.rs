@@ -379,7 +379,12 @@ const ROUTES: &[Route] = &[
     ),
     route(
         Method::POST,
-        "/api/trajects/{traject_ref}/corpus/harvest",
+        "/api/trajects/{traject_ref}/corpus/fetches",
+        RoleAndAccount(WRITER),
+    ),
+    route(
+        Method::POST,
+        "/api/trajects/{traject_ref}/corpus/fetches/{job_id}",
         RoleAndAccount(WRITER),
     ),
     route(

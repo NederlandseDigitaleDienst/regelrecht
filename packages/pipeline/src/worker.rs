@@ -1,5 +1,5 @@
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use regelrecht_corpus::{CorpusClient, CorpusConfig};
 use reqwest::Client;
@@ -17,6 +17,7 @@ use crate::error::{PipelineError, Result};
 use crate::harvest::{HarvestPayload, HarvestResult, MAX_HARVEST_DEPTH, execute_harvest};
 use crate::job_queue::{self, CreateJobRequest};
 use crate::law_convert::{self, LawConvertPayload, LlmLawStructurer};
+use crate::law_fetch;
 use crate::law_status;
 use crate::models::{JobType, LawStatusValue, Priority};
 use crate::traject_harvest::{self, TrajectHarvestPayload};
@@ -272,6 +273,9 @@ pub async fn run_harvest_worker(config: WorkerConfig) -> Result<()> {
     );
 
     let mut current_interval = std::time::Duration::ZERO; // poll immediately on startup
+    let mut pause = current_interval;
+    let mut error_pause = TRAJECT_POLL_INTERVAL;
+    let mut corpus_queue = CorpusQueuePoll::due_at(Instant::now());
     let mut consecutive_resource_failures: u32 = 0;
 
     loop {
@@ -287,16 +291,23 @@ pub async fn run_harvest_worker(config: WorkerConfig) -> Result<()> {
                 tracing::info!("received SIGTERM, stopping worker");
                 break;
             }
-            _ = tokio::time::sleep(current_interval) => {
+            _ = tokio::time::sleep(pause) => {
                 // Ready to process next job
             }
         }
+
+        pause = TRAJECT_POLL_INTERVAL;
 
         // Traject-scoped harvests (taak-flow) gaan vóór de corpus-brede
         // queue: een mens wacht erop (prio 80-aanvraag uit de editor), en de
         // corpus-brede harvest kan lange bulkruns draaien. Spiegel van hoe de
         // enrich-worker document-/law-convert-jobs vóór de enrich-cap draait.
-        match process_next_traject_harvest_job(&pool, &config, &http_client).await {
+        let traject_job =
+            process_next_traject_harvest_job(&pool, config.job_timeout, &http_client).await;
+        if traject_job.is_ok() {
+            error_pause = TRAJECT_POLL_INTERVAL;
+        }
+        match traject_job {
             Ok(JobOutcome::Processed) => {
                 consecutive_resource_failures = 0;
                 current_interval = config.poll_interval;
@@ -314,11 +325,15 @@ pub async fn run_harvest_worker(config: WorkerConfig) -> Result<()> {
             Ok(JobOutcome::Idle) => { /* geen traject-harvest — door naar de gewone queue */ }
             Err(e) => {
                 tracing::error!(error = %e, "error processing traject-harvest job");
-                current_interval = (current_interval * 2)
-                    .max(config.poll_interval)
-                    .min(config.max_poll_interval);
+                pause = error_pause;
+                error_pause = doubled(error_pause, config.max_poll_interval);
                 continue;
             }
+        }
+
+        // The corpus queue keeps its own, slower pace.
+        if corpus_queue.is_waiting(Instant::now()) {
+            continue;
         }
 
         // Process job outside of select! — runs to completion without cancellation
@@ -349,6 +364,7 @@ pub async fn run_harvest_worker(config: WorkerConfig) -> Result<()> {
                     .min(config.max_poll_interval);
             }
         }
+        corpus_queue = CorpusQueuePoll::due_after(Instant::now(), current_interval);
     }
 
     reaper_cancel.cancel();
@@ -357,6 +373,31 @@ pub async fn run_harvest_worker(config: WorkerConfig) -> Result<()> {
     }
 
     Ok(())
+}
+
+/// How often an idle harvest worker looks for a job from a traject. Someone
+/// waits for those in the editor, while the corpus queue backs off to a minute.
+const TRAJECT_POLL_INTERVAL: Duration = Duration::from_secs(2);
+
+/// When the harvest worker looks at the corpus queue again.
+struct CorpusQueuePoll(Instant);
+
+impl CorpusQueuePoll {
+    fn due_at(moment: Instant) -> Self {
+        Self(moment)
+    }
+
+    fn due_after(now: Instant, interval: Duration) -> Self {
+        Self(now + interval)
+    }
+
+    fn is_waiting(&self, now: Instant) -> bool {
+        now < self.0
+    }
+}
+
+fn doubled(pause: Duration, max: Duration) -> Duration {
+    (pause * 2).min(max)
 }
 
 /// Increment the consecutive resource-exhaustion counter and, once it crosses
@@ -1745,6 +1786,27 @@ async fn process_next_law_convert_job(
     }
 }
 
+/// Run a job of [`law_fetch`]. Its text goes to the editor API, so nothing
+/// follows it here.
+async fn fetch_law(
+    pool: &PgPool,
+    job_id: uuid::Uuid,
+    bwb_id: &str,
+    http_client: &Client,
+) -> Result<JobOutcome> {
+    let fetched = law_fetch::fetch(bwb_id, http_client).await;
+    let outcome = fetch_outcome(&fetched);
+    law_fetch::finish(pool, job_id, fetched).await?;
+    Ok(outcome)
+}
+
+fn fetch_outcome<T>(fetched: &std::result::Result<T, law_fetch::LawFetchError>) -> JobOutcome {
+    match fetched {
+        Ok(_) => JobOutcome::Processed,
+        Err(e) => outcome_for_error(&e.to_string()),
+    }
+}
+
 /// Verwerk één `traject_harvest`-job: BWB-download → gevalideerde
 /// basis-wet-YAML → geketende taak-flow-enrich-job (het kettingstuk is
 /// [`law_convert::chain_enrich_and_complete`] — zelfde keten als law-convert).
@@ -1752,7 +1814,7 @@ async fn process_next_law_convert_job(
 /// enrich draait daarna op de enrich-worker.
 async fn process_next_traject_harvest_job(
     pool: &PgPool,
-    config: &WorkerConfig,
+    job_timeout: Duration,
     http_client: &Client,
 ) -> Result<JobOutcome> {
     let job = match job_queue::claim_job(pool, Some(JobType::TrajectHarvest)).await? {
@@ -1760,7 +1822,7 @@ async fn process_next_traject_harvest_job(
         None => return Ok(JobOutcome::Idle),
     };
     // Tells the reaper this job is still being worked on, until it is done.
-    let _heartbeat = job_queue::JobHeartbeat::start(pool.clone(), &job, config.job_timeout);
+    let _heartbeat = job_queue::JobHeartbeat::start(pool.clone(), &job, job_timeout);
     tracing::info!(job_id = %job.id, law_id = %job.law_id, attempt = job.attempts, "processing traject-harvest job");
 
     // Malformed payload is deterministisch: terminaal falen. Zonder payload
@@ -1783,7 +1845,11 @@ async fn process_next_traject_harvest_job(
         }
     };
 
-    // Traject-harvest kent alléén de taak-flow: zonder `requested_by` is er
+    if payload.deliver.as_deref() == Some(law_fetch::DELIVER) {
+        return fetch_law(pool, job.id, &payload.bwb_id, http_client).await;
+    }
+
+    // De andere jobs kennen alléén de taak-flow: zonder `requested_by` is er
     // geen assignee voor de uiteindelijke review-taak, en zonder
     // `deliver: task` geen aflever-pad (er bestaat geen direct-push-variant).
     if !payload.deliver_as_task() || payload.requested_by.is_none() {
@@ -1797,14 +1863,14 @@ async fn process_next_traject_harvest_job(
     // Zelfde buitenboord-timeout als de corpus-brede harvest: de BWB-fetches
     // hebben geen eigen deadline en dit is een sequentiële workerloop.
     let run_result = match tokio::time::timeout(
-        config.job_timeout,
+        job_timeout,
         traject_harvest::execute_traject_harvest(&payload, http_client),
     )
     .await
     {
         Err(_elapsed) => Err(PipelineError::Worker(format!(
             "traject-harvest timed out after {}s",
-            config.job_timeout.as_secs()
+            job_timeout.as_secs()
         ))),
         Ok(Ok(law)) => {
             let ctx = law_convert::EnrichChainContext {
@@ -4823,5 +4889,67 @@ mod contract_tests {
                 .await
                 .expect("count jobs");
         assert_eq!(count, 1);
+    }
+
+    #[tokio::test]
+    async fn a_fetch_ends_in_its_own_result_and_starts_nothing_else() {
+        let db = TestDb::new().await;
+        let (traject, account) = (uuid::Uuid::new_v4(), uuid::Uuid::new_v4());
+        let traject_ref = "testtraject-abcd1234";
+        let job = law_fetch::request(&db.pool, traject, traject_ref, "BWBR0000001", account)
+            .await
+            .expect("request")
+            .expect("a job");
+        let offline = Client::builder()
+            .proxy(reqwest::Proxy::all("http://127.0.0.1:1").expect("proxy"))
+            .build()
+            .expect("client");
+        let outcome =
+            process_next_traject_harvest_job(&db.pool, Duration::from_secs(60), &offline).await;
+        assert_eq!(outcome.expect("the job ends"), JobOutcome::Processed);
+
+        let (status, error): (String, String) =
+            sqlx::query_as("SELECT status::text, result->>'error' FROM jobs WHERE id = $1")
+                .bind(job)
+                .fetch_one(&db.pool)
+                .await
+                .expect("the only job");
+        assert_eq!(status, "failed");
+        assert!(error.contains("BWBR0000001"), "{error}");
+        let (others,): (i64,) =
+            sqlx::query_as("SELECT (SELECT count(*) FROM jobs) - 1 + (SELECT count(*) FROM tasks)")
+                .fetch_one(&db.pool)
+                .await
+                .expect("count");
+        assert_eq!(others, 0);
+    }
+
+    #[test]
+    fn a_fetch_that_runs_out_of_memory_counts_for_the_restart() {
+        let failed =
+            |text: &str| fetch_outcome::<()>(&Err(PipelineError::Worker(text.to_string()).into()));
+        assert_eq!(
+            failed("Cannot allocate memory (os error 12)"),
+            JobOutcome::ResourceExhausted
+        );
+        assert_eq!(failed("BWB does not answer"), JobOutcome::Processed);
+        assert_eq!(fetch_outcome(&Ok(())), JobOutcome::Processed);
+    }
+
+    #[test]
+    fn the_corpus_queue_is_due_from_the_end_of_its_interval() {
+        let now = Instant::now();
+        let second = Duration::from_secs(1);
+        assert!(!CorpusQueuePoll::due_at(now).is_waiting(now));
+        let later = CorpusQueuePoll::due_after(now, second);
+        assert!(later.is_waiting(now));
+        assert!(!later.is_waiting(now + second));
+    }
+
+    #[test]
+    fn a_pause_doubles_up_to_its_maximum() {
+        let seconds = Duration::from_secs;
+        assert_eq!(doubled(seconds(2), seconds(60)), seconds(4));
+        assert_eq!(doubled(seconds(40), seconds(60)), seconds(60));
     }
 }

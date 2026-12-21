@@ -44,6 +44,13 @@ pub enum ErrorCode {
     /// The credential of this call cannot see the traject's repository, or
     /// may not push to it.
     RepoAccessDenied,
+    /// An enrichment of the regelwerk is running, or its proposal waits for a
+    /// review.
+    EnrichmentPending,
+    /// The traject, or a source it reads along with, already has the regelwerk.
+    LawExists,
+    /// The worker could not fetch the regelwerk. Asking for it again may help.
+    LawFetchFailed,
 }
 
 impl ErrorCode {
@@ -59,6 +66,9 @@ impl ErrorCode {
             Self::GithubUnreachable => "github_unreachable",
             Self::GithubClientFailed => "github_client_failed",
             Self::RepoAccessDenied => "repo_access_denied",
+            Self::EnrichmentPending => "enrichment_pending",
+            Self::LawExists => "law_exists",
+            Self::LawFetchFailed => "law_fetch_failed",
         }
     }
 
@@ -134,6 +144,38 @@ impl HandlerError {
             code: Some(ErrorCode::RepoAccessDenied),
             is_bare: false,
             member_refusal,
+        }
+    }
+
+    /// A 409 because of an enrichment that is not finished.
+    pub(crate) fn enrichment_pending() -> Self {
+        Self {
+            code: Some(ErrorCode::EnrichmentPending),
+            ..Self::from((
+                StatusCode::CONFLICT,
+                "Er loopt een verrijking van dit regelwerk, of een voorstel wacht op beoordeling."
+                    .to_string(),
+            ))
+        }
+    }
+
+    /// A 409 because the regelwerk is already there, and not because of another
+    /// commit at the same time.
+    pub(crate) fn law_exists(message: impl Into<String>) -> Self {
+        Self {
+            code: Some(ErrorCode::LawExists),
+            ..Self::from((StatusCode::CONFLICT, message.into()))
+        }
+    }
+
+    /// A 502 of our own; one without a code can come from the ingress.
+    pub(crate) fn law_fetch_failed() -> Self {
+        Self {
+            code: Some(ErrorCode::LawFetchFailed),
+            ..Self::from((
+                StatusCode::BAD_GATEWAY,
+                "Ophalen van wetten.overheid.nl is mislukt. Probeer het opnieuw.".to_string(),
+            ))
         }
     }
 
