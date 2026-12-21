@@ -149,6 +149,20 @@ pub trait RepoBackend: Send + Sync {
     /// Delete a file. Returns `Ok(())` even if the file did not exist.
     async fn delete_file(&self, relative_path: &Path) -> Result<()>;
 
+    /// [`delete_file`], but only of the version this backend last read: when
+    /// the file has changed since, [`persist`] fails with
+    /// [`CorpusError::Conflict`] and the file stays. For a delete that is only
+    /// right because of what the file held.
+    ///
+    /// The default suits a backend whose files change through its own lock
+    /// only.
+    ///
+    /// [`delete_file`]: RepoBackend::delete_file
+    /// [`persist`]: RepoBackend::persist
+    async fn delete_file_as_read(&self, relative_path: &Path) -> Result<()> {
+        self.delete_file(relative_path).await
+    }
+
     /// Where the source root sits inside its repository (e.g.
     /// `regulation/nl`), or `None` when the source root *is* the
     /// repository root. Backends without a repository notion (a plain
@@ -380,6 +394,18 @@ pub trait RepoBackend: Send + Sync {
     async fn changed_files_with_token(&self, token_override: Option<&str>) -> Result<Vec<String>> {
         let _ = token_override;
         self.changed_files().await
+    }
+
+    /// Source-relative paths of the files this backend's branch has and its
+    /// base does not. `None` for a backend that keeps no branches, so that no
+    /// file is inherited. A backend that does, but cannot compare, reports no
+    /// added files.
+    async fn added_files_with_token(
+        &self,
+        token_override: Option<&str>,
+    ) -> Result<Option<Vec<String>>> {
+        let _ = token_override;
+        Ok(None)
     }
 }
 

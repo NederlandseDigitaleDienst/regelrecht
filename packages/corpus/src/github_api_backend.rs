@@ -82,6 +82,9 @@ struct PendingWrite {
 enum PendingOp {
     Upsert(String),
     Delete,
+    /// Delete the version `base_sha` names and no later one (see
+    /// [`RepoBackend::delete_file_as_read`]).
+    DeleteAsRead,
     /// No write: refuse the persist if the path turned up on a branch this
     /// persist created, after a read here saw it absent (see
     /// [`RepoBackend::expect_still_absent`]).
@@ -196,6 +199,38 @@ impl GitHubApiBackend {
                 .map(str::to_string),
             None => Some(in_repo_path.to_string()),
         }
+    }
+
+    /// The branch-against-base diff, with source-relative paths; files outside
+    /// this source's `sub_path` are dropped. `None` without a base or a token.
+    async fn compare_with_base(
+        &self,
+        token_override: Option<&str>,
+    ) -> Result<Option<Vec<regelrecht_github::CompareFile>>> {
+        let Some(base) = self.base_branch.as_deref() else {
+            return Ok(None);
+        };
+        let token = token_override.or(self.token.as_deref());
+        if token.is_none() {
+            return Ok(None);
+        }
+        let files = {
+            let inner = self.inner.lock().await;
+            inner
+                .client
+                .compare_files(&self.full_repo(), base, &self.branch, token)
+                .await
+                .map_err(self.attributed(token_override))?
+        };
+        Ok(Some(
+            files
+                .into_iter()
+                .filter_map(|mut f| {
+                    f.filename = self.to_source_relative(&f.filename)?;
+                    Some(f)
+                })
+                .collect(),
+        ))
     }
 
     /// Error conversion that attributes a refusal to the credential the call
@@ -651,6 +686,23 @@ impl GitHubApiBackend {
                         )));
                     }
                 }
+                PendingOp::DeleteAsRead => {
+                    let sha = pw.base_sha.as_deref().ok_or_else(|| {
+                        CorpusError::Conflict(format!("{api_path} was not read before its delete"))
+                    })?;
+                    delete_as_read(
+                        &inner.client,
+                        &repo,
+                        &self.branch,
+                        &api_path,
+                        sha,
+                        committer.as_ref(),
+                        &ctx.message,
+                        Some(token),
+                    )
+                    .await?;
+                    inner.sha_cache.remove(&api_path);
+                }
                 PendingOp::Delete => {
                     let sha_for_delete = match &pw.base_sha {
                         Some(s) => s.clone(),
@@ -888,6 +940,12 @@ impl RepoBackend for GitHubApiBackend {
         Ok(())
     }
 
+    async fn delete_file_as_read(&self, relative_path: &Path) -> Result<()> {
+        self.stage(self.api_path(relative_path)?, PendingOp::DeleteAsRead)
+            .await;
+        Ok(())
+    }
+
     #[tracing::instrument(name = "gh_list_files", skip_all, fields(dir = %dir.display()))]
     async fn list_files(&self, dir: &Path, extension: Option<&str>) -> Result<Vec<FileEntry>> {
         self.list_files_with_token(dir, extension, None).await
@@ -1089,30 +1147,30 @@ impl RepoBackend for GitHubApiBackend {
     // private traject repo without a configured service token can still be
     // diffed as the acting editor user.
     async fn changed_files_with_token(&self, token_override: Option<&str>) -> Result<Vec<String>> {
-        // The diff is branch-against-base. Without a base to compare to,
-        // or a token to read the (typically private) repo, there's nothing
-        // meaningful to report — return empty rather than erroring.
-        let Some(base) = self.base_branch.as_deref() else {
-            return Ok(Vec::new());
-        };
-        let token = token_override.or(self.token.as_deref());
-        if token.is_none() {
-            return Ok(Vec::new());
-        }
-        let in_repo_paths = {
-            let inner = self.inner.lock().await;
-            inner
-                .client
-                .compare_files(&self.full_repo(), base, &self.branch, token)
-                .await
-                .map_err(self.attributed(token_override))?
-        };
-        // Map in-repo paths back to source-relative paths, dropping any
-        // that fall outside this source's `sub_path` subtree.
-        Ok(in_repo_paths
+        // Without a base to compare to, or a token to read the (typically
+        // private) repo, there's nothing meaningful to report - return empty
+        // rather than erroring.
+        let files = self.compare_with_base(token_override).await?;
+        Ok(files
+            .unwrap_or_default()
             .into_iter()
-            .filter_map(|p| self.to_source_relative(&p))
+            .map(|f| f.filename)
             .collect())
+    }
+
+    async fn added_files_with_token(
+        &self,
+        token_override: Option<&str>,
+    ) -> Result<Option<Vec<String>>> {
+        let files = self.compare_with_base(token_override).await?;
+        Ok(Some(
+            files
+                .unwrap_or_default()
+                .into_iter()
+                .filter(|f| f.status == "added")
+                .map(|f| f.filename)
+                .collect(),
+        ))
     }
 }
 
@@ -1259,6 +1317,35 @@ async fn try_delete(
             }
         }
         Err(e) => Err(e.into()),
+    }
+}
+
+/// DELETE of exactly the version `sha`. GitHub also answers 409 when the branch
+/// moved on through another file, so a 409 is retried once, but only while the
+/// file itself is still that version.
+#[allow(clippy::too_many_arguments)]
+async fn delete_as_read(
+    client: &GithubClient,
+    repo: &str,
+    branch: &str,
+    path: &str,
+    sha: &str,
+    committer: Option<&Committer>,
+    message: &str,
+    token: Option<&str>,
+) -> Result<()> {
+    let delete = || client.delete_file(repo, branch, path, sha, committer, message, token);
+    let conflict = match delete().await {
+        Err(e @ GithubError::Conflict(_)) => e,
+        other => return other.map_err(Into::into),
+    };
+    match client
+        .fetch_file_with_sha(repo, branch, path, token)
+        .await?
+    {
+        Some((_, current)) if current == sha => delete().await.map_err(Into::into),
+        Some(_) => Err(conflict.into()),
+        None => Ok(()),
     }
 }
 

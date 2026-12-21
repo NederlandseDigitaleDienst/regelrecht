@@ -26,6 +26,7 @@ use uuid::Uuid;
 use regelrecht_editor_api::accounts::AccountRecord;
 use regelrecht_editor_api::corpus_handlers::promote_corpus_law;
 use regelrecht_editor_api::error::HandlerError;
+use regelrecht_editor_api::law_removal;
 use regelrecht_editor_api::state::AppState;
 
 use regelrecht_pipeline::test_utils::TestDb;
@@ -249,4 +250,172 @@ async fn promote_404s_for_a_law_missing_from_the_central_corpus() {
         .await
         .expect_err("unknown law must 404");
     assert_eq!(err.status, StatusCode::NOT_FOUND);
+}
+
+/// A traject that holds a promoted copy of the central law, and its way back.
+struct Promoted {
+    db: TestDb,
+    state: AppState,
+    sub: String,
+    tref: String,
+    traject_id: Uuid,
+    _central: tempfile::TempDir,
+    own: tempfile::TempDir,
+}
+
+impl Promoted {
+    async fn new() -> Self {
+        let db = TestDb::new().await;
+        let central = tempfile::tempdir().unwrap();
+        write_central_law(central.path());
+        let state = empty_state(db.pool.clone());
+        let (owner, sub) = seed_account(&db.pool, "alice@test.local").await;
+        let own = tempfile::tempdir().unwrap();
+        let traject_id = seeded_traject(&db.pool, owner, own.path(), central.path()).await;
+        sqlx::query("INSERT INTO traject_laws (traject_id, law_id) VALUES ($1, $2)")
+            .bind(traject_id)
+            .bind(LAW_ID)
+            .execute(&db.pool)
+            .await
+            .unwrap();
+        let tref = traject_ref(traject_id);
+        let _ = promote(state.clone(), session_for(&sub).await, &tref, LAW_ID)
+            .await
+            .unwrap();
+        Self {
+            db,
+            state,
+            sub,
+            tref,
+            traject_id,
+            _central: central,
+            own,
+        }
+    }
+
+    fn law_dir(&self) -> std::path::PathBuf {
+        self.own.path().join("wet").join(LAW_ID)
+    }
+
+    /// Write a file in the traject's repository, as another commit would.
+    async fn write(&self, relative_path: &str, content: &str) {
+        let path = self.own.path().join(relative_path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, content).unwrap();
+        self.state.trajects.invalidate(self.traject_id).await;
+    }
+
+    async fn removable(&self) -> bool {
+        law_removal::status(
+            State(self.state.clone()),
+            Extension(test_account()),
+            session_for(&self.sub).await,
+            Path((self.tref.clone(), LAW_ID.to_string())),
+            HeaderMap::new(),
+        )
+        .await
+        .unwrap()
+        .0
+        .removable
+    }
+
+    async fn remove(&self) -> Result<StatusCode, StatusCode> {
+        law_removal::remove(
+            State(self.state.clone()),
+            Extension(test_account()),
+            session_for(&self.sub).await,
+            Path((self.tref.clone(), LAW_ID.to_string())),
+            HeaderMap::new(),
+        )
+        .await
+        .map_err(|e| e.status)
+    }
+
+    async fn picked(&self) -> bool {
+        sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM traject_laws WHERE traject_id = $1 AND law_id = $2)",
+        )
+        .bind(self.traject_id)
+        .bind(LAW_ID)
+        .fetch_one(&self.db.pool)
+        .await
+        .unwrap()
+    }
+}
+
+#[tokio::test]
+async fn an_unedited_copy_can_be_removed_and_promoted_again() {
+    let traject = Promoted::new().await;
+    assert!(traject.removable().await);
+
+    assert_eq!(traject.remove().await, Ok(StatusCode::NO_CONTENT));
+    for file in [
+        "2025-01-01.yaml",
+        "2024-01-01.yaml",
+        "scenarios/basis.feature",
+    ] {
+        assert!(!traject.law_dir().join(file).exists(), "{file} is left");
+    }
+    assert!(!traject.picked().await);
+    assert!(!traject.removable().await, "nothing left to remove");
+    assert_eq!(traject.remove().await, Err(StatusCode::CONFLICT));
+
+    let again = promote(
+        traject.state.clone(),
+        session_for(&traject.sub).await,
+        &traject.tref,
+        LAW_ID,
+    )
+    .await
+    .unwrap();
+    assert_eq!(again.0.copied_files, 3);
+}
+
+#[tokio::test]
+async fn a_copy_with_work_in_it_is_not_removed() {
+    for (what, path, content) in [
+        (
+            "an edited version",
+            format!("wet/{LAW_ID}/2025-01-01.yaml"),
+            format!("$id: {LAW_ID}\nname: Bewerkt\n"),
+        ),
+        (
+            "an edited scenario",
+            format!("wet/{LAW_ID}/scenarios/basis.feature"),
+            "Feature: bewerkt\n".to_string(),
+        ),
+        (
+            "an added version",
+            format!("wet/{LAW_ID}/2026-01-01.yaml"),
+            format!("$id: {LAW_ID}\nname: Versie 2026\n"),
+        ),
+        (
+            "an added scenario",
+            format!("wet/{LAW_ID}/scenarios/nieuw.feature"),
+            "Feature: nieuw\n".to_string(),
+        ),
+        (
+            "notes",
+            format!("annotations/{LAW_ID}/annotations.yaml"),
+            "[]\n".to_string(),
+        ),
+        (
+            "another law in its directory",
+            format!("wet/{LAW_ID}/ander/2025-01-01.yaml"),
+            "$id: wet_ander\nname: Ander\n".to_string(),
+        ),
+        (
+            "a version in another directory",
+            format!("amvb/{LAW_ID}/2023-01-01.yaml"),
+            format!("$id: {LAW_ID}\nname: Versie 2023\n"),
+        ),
+    ] {
+        let traject = Promoted::new().await;
+        traject.write(&path, &content).await;
+
+        assert!(!traject.removable().await, "{what} reads as removable");
+        assert_eq!(traject.remove().await, Err(StatusCode::CONFLICT), "{what}");
+        assert!(traject.law_dir().join("2024-01-01.yaml").exists(), "{what}");
+        assert!(traject.picked().await, "{what}");
+    }
 }

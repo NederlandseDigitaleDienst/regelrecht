@@ -9,6 +9,7 @@
 
 use reqwest::Client;
 use roxmltree::{Document, Node};
+use serde::Serialize;
 
 use crate::config::{DEFAULT_MAX_RESPONSE_SIZE, manifest_url};
 use crate::error::{HarvesterError, NoTextReason, Result};
@@ -195,6 +196,68 @@ impl BwbManifest {
     }
 }
 
+/// Whether a law applies on a date.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "status", rename_all = "snake_case")]
+pub enum Validity {
+    InForce,
+    /// The law has ended. `last_day` is the last date it was in force, or
+    /// `None` when it was withdrawn before BWB gave it a text.
+    Ended {
+        last_day: Option<String>,
+    },
+    NotYetInForce,
+}
+
+impl BwbManifest {
+    /// Whether the law applies on `today`. `None` when every text is deleted.
+    #[must_use]
+    pub fn validity(&self, today: &str) -> Option<Validity> {
+        let texts = self.current_texts(today);
+        if texts.iter().any(|c| c.is_in_force_on(today)) {
+            return Some(Validity::InForce);
+        }
+        if texts
+            .iter()
+            .any(|c| c.datum_inwerkingtreding.as_str() > today)
+        {
+            return Some(Validity::NotYetInForce);
+        }
+        texts
+            .iter()
+            .map(|c| &c.einddatum)
+            .max()
+            .map(|last_day| Validity::Ended {
+                last_day: Some(last_day.clone()),
+            })
+    }
+}
+
+/// Ask BWB whether a law applies on `today`.
+///
+/// # Errors
+/// Returns an error when the manifest cannot be downloaded or parsed, and
+/// [`HarvesterError::NoConsolidation`] when every text is deleted.
+pub async fn download_validity(client: &Client, bwb_id: &str, today: &str) -> Result<Validity> {
+    validity_of(download_manifest(client, bwb_id).await, bwb_id, today)
+}
+
+fn validity_of(manifest: Result<BwbManifest>, bwb_id: &str, today: &str) -> Result<Validity> {
+    match manifest {
+        Ok(manifest) => manifest
+            .validity(today)
+            .ok_or_else(|| HarvesterError::NoConsolidation {
+                bwb_id: bwb_id.to_string(),
+                date: today.to_string(),
+            }),
+        Err(HarvesterError::NoConsolidatedText { reason, .. }) => Ok(match reason {
+            NoTextReason::Withdrawn { .. } => Validity::Ended { last_day: None },
+            NoTextReason::NotYetInForce { .. } | NoTextReason::Announced => Validity::NotYetInForce,
+        }),
+        Err(e) => Err(e),
+    }
+}
+
 /// Find the text that is in force on `date`, as BWB shows it on `today`.
 ///
 /// When no text covers `date` (a withdrawn law, a gap, a date before the first
@@ -304,6 +367,71 @@ mod tests {
         // Before the amendment was published, BWB still showed the first text.
         let earlier = resolve_consolidation(&manifest, "2026-03-01", "2026-04-01").unwrap();
         assert_eq!(earlier.label, "2026-01-01_0");
+    }
+
+    /// A manifest with one visible text per `(start, end)` period.
+    fn manifest_with_periods(periods: &[(&str, &str)]) -> Result<BwbManifest> {
+        let expressions: String = periods
+            .iter()
+            .map(|(start, end)| {
+                format!(
+                    r#"<expression label="{start}_0"><metadata>
+                    <datum_inwerkingtreding>{start}</datum_inwerkingtreding>
+                    <einddatum>{end}</einddatum></metadata></expression>"#
+                )
+            })
+            .collect();
+        parse_manifest(
+            &format!(r#"<work _latestItem="x">{expressions}</work>"#),
+            "BWBR0000001",
+        )
+    }
+
+    fn validity(manifest: Result<BwbManifest>) -> Validity {
+        validity_of(manifest, "BWBR0000001", TODAY).unwrap()
+    }
+
+    #[test]
+    fn test_validity_follows_the_periods_of_the_texts() {
+        let ended = |day: &str| Validity::Ended {
+            last_day: Some(day.to_string()),
+        };
+        for (periods, expected) in [
+            (vec![("2020-01-01", OPEN_END)], Validity::InForce),
+            // The last day counts.
+            (vec![("2020-01-01", TODAY)], Validity::InForce),
+            (
+                vec![("2020-01-01", "2026-12-20"), ("2010-01-01", "2019-12-31")],
+                ended("2026-12-20"),
+            ),
+            (vec![("2027-01-01", OPEN_END)], Validity::NotYetInForce),
+            // Between two periods it is on its way back, not ended.
+            (
+                vec![("2010-01-01", "2019-12-31"), ("2027-01-01", OPEN_END)],
+                Validity::NotYetInForce,
+            ),
+        ] {
+            assert_eq!(
+                validity(manifest_with_periods(&periods)),
+                expected,
+                "periods {periods:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_validity_of_a_law_without_text_follows_the_reason() {
+        let work = |metadata: &str| parse_manifest(&format!("<work>{metadata}</work>"), "x");
+        assert_eq!(
+            validity(work("<datum_intrekking>2020-01-01</datum_intrekking>")),
+            Validity::Ended { last_day: None }
+        );
+        assert_eq!(validity(work("")), Validity::NotYetInForce);
+    }
+
+    #[test]
+    fn test_validity_is_unknown_when_the_manifest_is_unusable() {
+        assert!(validity_of(parse_manifest("<other/>", "x"), "x", TODAY).is_err());
     }
 
     /// Withdrawn with retroactive effect: BWB no longer shows the last text.

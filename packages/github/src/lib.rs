@@ -47,6 +47,7 @@ mod repo_access;
 mod trees;
 
 pub use client::GithubClient;
+pub use compare::CompareFile;
 pub use contents::{Committer, DirectoryEntry};
 pub use error::{GithubError, Result};
 pub use pulls::PrInfo;

@@ -85,6 +85,7 @@ tracing-subscriber.workspace = true
 test-utils = ["regelrecht-shared/test-utils"]
 
 [dev-dependencies]
+tower = { workspace = true, features = ["util"] }
 regelrecht-pipeline = { path = ".", features = ["test-utils"] }
 pretty_assertions.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "signal", "process", "time", "fs"] }

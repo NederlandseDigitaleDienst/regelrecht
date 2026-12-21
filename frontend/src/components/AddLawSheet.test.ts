@@ -8,6 +8,7 @@ import type { CorpusLaw } from '../corpus';
 import type { MemoryTransport } from '../corpus/memoryTransport';
 import { installTestCorpus } from '../test-utils/corpusSetup';
 import type { BwbSearchResult } from '../composables/useBwbSearch';
+import type { LawValidity } from '../composables/lawValidity';
 
 // The sheet is bound to a traject: the trajecten store reads the trajectRef
 // from the route. A fictional ref, no real repo or traject names (this is a
@@ -38,6 +39,8 @@ const SEARCH_LAWS: CorpusLaw[] = [
     source_priority: 0,
   },
 ];
+
+const LAW_BODIES = Object.fromEntries(SEARCH_LAWS.map((l) => [l.law_id, `$id: ${l.law_id}\narticles: []\n`]));
 
 const PROMOTABLE = SEARCH_LAWS[0]!; // a literal two-element array
 
@@ -71,6 +74,9 @@ interface AddLawSheetInternals {
 }
 const internals = (wrapper: VueWrapper) => wrapper.vm as unknown as AddLawSheetInternals;
 
+/** What BWB answers about a law's validity. */
+let validity: LawValidity = { status: 'in_force' };
+
 /** The in-memory corpus the sheet searches; its `calls` show which corpus was read. */
 let corpusTransport: MemoryTransport;
 
@@ -79,12 +85,13 @@ let corpusTransport: MemoryTransport;
 function stubFetch(
   { searchLaws = SEARCH_LAWS, bwbResults = [] }: { searchLaws?: CorpusLaw[]; bwbResults?: BwbSearchResult[] } = {},
 ) {
-  corpusTransport = installTestCorpus({ '': {}, [TRAJECT_REF]: { list: searchLaws } }, TRAJECT_REF).transport;
+  corpusTransport = installTestCorpus({ '': {}, [TRAJECT_REF]: { list: searchLaws, laws: LAW_BODIES } }, TRAJECT_REF).transport;
   vi.stubGlobal(
     'fetch',
     vi.fn<FetchStub>(async (url, init = {}) => {
       const u = String(url);
       if (u.includes('/auth/status')) return { ok: false, json: async () => ({}) };
+      if (u.includes('/harvest/validity')) return { ok: true, json: async () => validity };
       if (u.includes('/harvest/search')) return { ok: true, json: async () => bwbResults };
       if (u.includes('/promote') && init.method === 'POST') {
         return { ok: true, json: async () => ({ law_id: 'wet_voorbeeld', copied_files: 3 }) };
@@ -98,6 +105,7 @@ function stubFetch(
 }
 
 beforeEach(() => {
+  validity = { status: 'in_force' };
   stubFetch();
 });
 
@@ -240,6 +248,25 @@ describe('AddLawSheet', () => {
     expect(internals(wrapper).harvestState.BWBR0002399).toBe('requested');
   });
 
+  it.each([
+    ['Annuleer', false],
+    ['Toch toevoegen', true],
+  ])('vraagt bij een vervallen regeling eerst of ze opgehaald moet worden: %s', async (choice, requested) => {
+    validity = { status: 'ended', last_day: '2025-12-31' };
+    const wrapper = mount(AddLawSheet);
+    const request = internals(wrapper).requestTrajectHarvest('BWBR0002399', 'Voorbeeldregeling');
+    await settle();
+    const harvests = () => fetchMock().mock.calls.filter((c) => String(c[0]).includes('/corpus/harvest'));
+    const dialog = wrapper.get('[data-testid="ended-law-dialog"]');
+    expect(harvests()).toHaveLength(0);
+    expect(dialog.attributes('supporting-text')).toContain('Voorbeeldregeling gold tot en met 31 december 2025');
+
+    await dialog.get(`nldd-button[text="${choice}"]`).trigger('click');
+    await request;
+    expect(harvests()).toHaveLength(requested ? 1 : 0);
+    expect(internals(wrapper).harvestState.BWBR0002399).toBe(requested ? 'requested' : undefined);
+  });
+
   it('een 409 op de harvest-aanvraag toont "er loopt al een aanvraag"', async () => {
     fetchMock().mockImplementation(async (url, init = {}) => {
       const u = String(url);
@@ -247,6 +274,7 @@ describe('AddLawSheet', () => {
         return { ok: false, status: 409, text: async () => 'loopt al', headers: { get: () => '' } };
       }
       if (u.includes('/auth/status')) return { ok: false, json: async () => ({}) };
+      if (u.includes('/harvest/validity')) return { ok: true, json: async () => validity };
       return { ok: true, json: async () => [] };
     });
     const wrapper = mount(AddLawSheet);

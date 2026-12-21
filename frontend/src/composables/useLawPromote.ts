@@ -11,13 +11,16 @@
 // Of een regelwerk al "in dit traject" staat (lijst plus diff) weet de
 // aanroeper: LibraryView houdt die set bij.
 import { ref, type Ref } from 'vue';
-import { lawPromoteUrl, trajectLawUrl } from './corpusUrls';
+import { lawPromoteUrl, lawUrl, trajectLawUrl } from './corpusUrls';
 import { apiFetch, apiFetchJson, ApiError } from '../lib/apiFetch';
 
 export const PROMOTE_ERROR_TEXT =
   'Toevoegen aan het traject is mislukt. Probeer het opnieuw of neem contact op.';
 export const REMOVE_ERROR_TEXT =
   'Uit het traject halen is mislukt. Probeer het opnieuw of neem contact op.';
+
+export const REMOVE_NOT_UNEDITED_TEXT =
+  'Dit regelwerk is niet meer gelijk aan dat in het centrale corpus en kan er daarom niet uit.';
 
 type PromoteState = 'busy' | 'done' | null;
 export type PromoteOutcome = 'done' | 'error' | null;
@@ -28,7 +31,14 @@ export interface AddableLaw {
   source_priority?: number | null;
 }
 
-export function useLawPromote(activeTrajectRef: Readonly<Ref<string | null | undefined>>) {
+/**
+ * `confirmAdd` is asked before anything is written; `false` leaves the
+ * regelwerk out.
+ */
+export function useLawPromote(
+  activeTrajectRef: Readonly<Ref<string | null | undefined>>,
+  confirmAdd: (lawId: string) => Promise<boolean>,
+) {
   // Per law_id: 'busy' while adding or removing, 'done' after adding.
   const promoteState = ref<Record<string, PromoteState>>({});
   // One message for the last failed add or remove.
@@ -57,7 +67,7 @@ export function useLawPromote(activeTrajectRef: Readonly<Ref<string | null | und
 
   /**
    * Add the regelwerk to the traject. Returns 'done' | 'error', or null when
-   * the call was a no-op (no traject, or already busy).
+   * the call was a no-op (no traject, already busy, or not confirmed).
    */
   async function addToTraject(law: AddableLaw): Promise<PromoteOutcome> {
     const trajectRef = activeTrajectRef.value;
@@ -66,6 +76,10 @@ export function useLawPromote(activeTrajectRef: Readonly<Ref<string | null | und
     setState(lawId, 'busy');
     promoteError.value = null;
     try {
+      if (!(await confirmAdd(lawId))) {
+        setState(lawId, null);
+        return null;
+      }
       if (law.source_priority === 0) await pick(trajectRef, lawId);
       else await copyAndPick(trajectRef, lawId);
       setState(lawId, 'done');
@@ -78,21 +92,28 @@ export function useLawPromote(activeTrajectRef: Readonly<Ref<string | null | und
   }
 
   /**
-   * Take the regelwerk off the traject's list. Its files stay as they are.
-   * Returns 'done' | 'error', or null when the call was a no-op.
+   * Take the regelwerk off the traject's list. Its files stay as they are,
+   * unless `deleteFiles`: then the backend deletes them too, or answers
+   * 409 when they were edited. Returns 'done' | 'error', or null
+   * when the call was a no-op.
    */
-  async function removeFromTraject(lawId: string): Promise<PromoteOutcome> {
+  async function removeFromTraject(
+    lawId: string,
+    { deleteFiles = false }: { deleteFiles?: boolean } = {},
+  ): Promise<PromoteOutcome> {
     const trajectRef = activeTrajectRef.value;
     if (!trajectRef || promoteState.value[lawId] === 'busy') return null;
     setState(lawId, 'busy');
     promoteError.value = null;
     try {
-      await apiFetch(trajectLawUrl(trajectRef, lawId), { method: 'DELETE' });
+      const url = deleteFiles ? lawUrl : trajectLawUrl;
+      await apiFetch(url(trajectRef, lawId), { method: 'DELETE' });
       setState(lawId, null);
       return 'done';
-    } catch {
+    } catch (e) {
       setState(lawId, null);
-      promoteError.value = REMOVE_ERROR_TEXT;
+      promoteError.value =
+        e instanceof ApiError && e.status === 409 ? REMOVE_NOT_UNEDITED_TEXT : REMOVE_ERROR_TEXT;
       return 'error';
     }
   }

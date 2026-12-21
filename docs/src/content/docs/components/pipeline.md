@@ -192,6 +192,7 @@ Besides the workers, the crate builds one HTTP service, `pipeline-api` (`src/bin
 | `POST /harvest/batch` | Create harvest jobs for several laws |
 | `GET /harvest/status` | Job and law status |
 | `GET /harvest/search` | Search BWB for a law to harvest |
+| `GET /harvest/validity` | Whether the law in `?bwb_id=` applies today, from its BWB manifest: `{"status": "in_force"}`, `{"status": "ended", "last_day": "2017-12-31"}` or `{"status": "not_yet_in_force"}`. `last_day` is `null` for a law that was withdrawn before it had a text. 502 when BWB gives no usable answer |
 | `GET /health` | Liveness |
 
 ## Harvest Worker

@@ -242,6 +242,12 @@ exclude_re = [
     # processing per job type.
     'worker\.rs.*replace run_(enrich|harvest)_worker -> Result<\(\)> with Ok\(\(\)\)',
 
+    # The start of the API binary: read the environment, connect, migrate, bind
+    # and serve until the process stops. Killing an empty main takes a test
+    # that starts the binary with a database. The routes it serves are killed in
+    # api::router, which the tests call without a server.
+    'bin/pipeline_api\.rs.*replace main with \(\)',
+
     # --- pipeline/src/agent/ -----------------------------------------------
 
     # Log lines, and nothing else: which of several claude tokens a call uses,
