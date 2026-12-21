@@ -17,6 +17,7 @@ pub mod feature_flags;
 pub mod github_oauth;
 mod harvest_proxy;
 pub mod health;
+pub mod law_fetch;
 pub mod law_removal;
 mod law_search;
 pub mod middleware;

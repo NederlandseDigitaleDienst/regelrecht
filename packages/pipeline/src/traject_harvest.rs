@@ -1,14 +1,10 @@
-//! Traject-scoped harvest (taak-flow): haal een wet uit BWB op voor één
-//! traject en keten er een taak-flow-enrich aan.
+//! Harvesting a law for one traject without touching the central corpus
+//! repository, and chaining an enrichment to it: the result comes back as a
+//! review task, and approving it writes the law to the traject's repository.
 //!
-//! Anders dan het corpus-brede [`crate::harvest`]-pad raakt dit de centrale
-//! corpus-repo nooit aan: de harvest schrijft in een eigen tijdelijke
-//! werkdirectory, de geproduceerde basis-wet-YAML gaat als input-blob mee met
-//! een geketende enrich-job (`deliver: "task"`, `new_law: true` — het
-//! law_convert-patroon), en het resultaat komt als `law_create`-review-taak
-//! terug bij de aanvrager. Goedkeuren landt de wet in de traject-repo via het
-//! gewone law-create-pad. Een directe harvest chain't NIET automatisch een
-//! enrich — voor deze flow is de keten dus expliciet (productie-geleerd).
+//! The editor asks for the text alone now ([`crate::law_fetch`]). Nothing
+//! queues the jobs with a chained enrichment any more; the worker finishes the
+//! ones that were waiting.
 
 use std::path::Path;
 
@@ -99,7 +95,7 @@ pub async fn execute_traject_harvest(
 /// lees de geproduceerde YAML terug en valideer hem met dezelfde validator
 /// als law-convert/law-create — zo is wat de reviewer straks goedkeurt per
 /// constructie ook wat `create_traject_law` accepteert.
-async fn harvest_law_in_dir(
+pub(crate) async fn harvest_law_in_dir(
     work_dir: &Path,
     bwb_id: &str,
     http_client: &Client,

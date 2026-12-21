@@ -8,7 +8,7 @@
 //! (202) en draagt `allow_llm: false` de pipeline in, die de belofte daar
 //! afdwingt.
 //!
-//! Zelfde hermetische opzet als `traject_harvest_request_test.rs`.
+//! Zelfde hermetische opzet als `promote_law_test.rs`.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 

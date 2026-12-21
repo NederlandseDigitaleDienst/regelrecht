@@ -1,11 +1,12 @@
-//! Taking a regelwerk out of a traject's repository again, as long as it is
-//! still the copy the promote made.
+//! Taking a regelwerk out of a traject's repository again, as long as nobody
+//! worked on it.
 //!
-//! A promoted regelwerk is a set of new files on the traject's branch, so the
-//! diff counts it as changed and taking it off the list alone would not remove
-//! it from "In dit traject". Its files may go when nothing is lost by it: every
-//! file is on the branch only, and equal to the file at the same path in a
-//! source the traject reads along with.
+//! A promoted or fetched regelwerk is a set of new files on the traject's
+//! branch, so the diff counts it as changed and taking it off the list alone
+//! would not remove it from "In dit traject". Its files may go when nothing is
+//! lost by it: every file is on the branch only, and is either equal to the
+//! file at the same path in a source the traject reads along with, or a text
+//! without a model that no commit touched since it was added.
 
 use std::collections::HashSet;
 use std::path::{Path as FsPath, PathBuf};
@@ -19,6 +20,7 @@ use tower_sessions::Session;
 use regelrecht_corpus::annotation_sidecar::{LegacyFallback, read_sidecar};
 use regelrecht_corpus::backend::RepoBackend;
 use regelrecht_corpus::error::CorpusError;
+use regelrecht_pipeline::tasks::enrichment_is_pending;
 
 use crate::accounts::AccountRecord;
 use crate::corpus_handlers::{
@@ -41,7 +43,9 @@ pub struct RemovalStatus {
 }
 
 /// GET /api/trajects/{traject_ref}/corpus/laws/{law_id}/removable: whether
-/// [`remove`] would take the regelwerk out of the traject.
+/// [`remove`] would take the regelwerk out of the traject. It says nothing
+/// about an enrichment that is not finished: that passes, and [`remove`]
+/// answers with the reason.
 ///
 /// # Errors
 ///
@@ -77,7 +81,8 @@ pub async fn status(
 ///
 /// # Errors
 ///
-/// 409 when the regelwerk is not an unedited copy (any more), 403 for a
+/// 409 when someone worked on the regelwerk in the traject, and with the code
+/// `enrichment_pending` while an enrichment of it is not finished; 403 for a
 /// non-member, 428 when writing needs the caller's GitHub link, and the
 /// repository's error when a read or the commit fails.
 pub async fn remove(
@@ -104,9 +109,19 @@ pub async fn remove(
         .ok_or_else(|| {
             (
                 StatusCode::CONFLICT,
-                "Dit regelwerk is geen ongewijzigde kopie uit het centrale corpus.".to_string(),
+                "Aan dit regelwerk is in dit traject gewerkt, dus het kan er niet uit.".to_string(),
             )
         })?;
+    // The proposal is about files that would be gone.
+    if enrichment_is_pending(pool, traject_id, &law_id)
+        .await
+        .map_err(|e| {
+            tracing::error!(error = %e, law_id = %law_id, "looking up enrichments failed");
+            HandlerError::from(StatusCode::INTERNAL_SERVER_ERROR)
+        })?
+    {
+        return Err(HandlerError::enrichment_pending());
+    }
     // An edit can still land between the check and the commit, from GitHub or
     // another replica. This delete then fails instead of taking the edit along.
     for file in &files {
@@ -136,8 +151,8 @@ pub async fn remove(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// The files of `law_id` in the traject's own repository when together they are
-/// an unedited copy, in the order to delete them; `None` when they are not.
+/// The files of `law_id` in the traject's own repository, in the order to
+/// delete them; `None` when deleting them would lose work.
 ///
 /// `own` is the locked backend of the traject's own source. The other sources
 /// are locked one at a time while it is held, the one legal order.
@@ -176,7 +191,9 @@ async fn removable_files(
         let Some(content) = own.read_file_with_token(file, token).await? else {
             return Ok(None);
         };
-        if !is_in_another_source(traject, file, &content).await? {
+        if !is_in_another_source(traject, file, &content).await?
+            && !is_untouched_text(own, file, &content, token).await?
+        {
             return Ok(None);
         }
     }
@@ -206,6 +223,39 @@ fn own_law_dir(traject: &TrajectCorpus, law_id: &str) -> Option<PathBuf> {
     (one_dir && !shared && dir.file_name().is_some()).then(|| dir.to_path_buf())
 }
 
+/// Whether `file` is a regelwerk without a model, as it was when it was added.
+/// An approved proposal for a new regelwerk is one commit too, but its model is
+/// work someone reviewed.
+///
+/// `content` must be what `own` last read of the file.
+async fn is_untouched_text(
+    own: &dyn RepoBackend,
+    file: &FsPath,
+    content: &str,
+    token: Option<&str>,
+) -> Result<bool, CorpusError> {
+    let is_law = file.extension().is_some_and(|ext| ext == "yaml");
+    Ok(is_law && is_text_without_model(content) && own.is_as_added_with_token(file, token).await?)
+}
+
+/// Whether `yaml` is a regelwerk in which no article has a model. A file that
+/// cannot be read as one may hold a model, so it is not.
+fn is_text_without_model(yaml: &str) -> bool {
+    let Ok(doc) = serde_yaml_ng::from_str::<serde_yaml_ng::Value>(yaml) else {
+        return false;
+    };
+    doc.get("articles")
+        .and_then(serde_yaml_ng::Value::as_sequence)
+        .is_some_and(|articles| {
+            articles.iter().all(|article| {
+                // `machine_readable: ~` is a key without a model.
+                article
+                    .get("machine_readable")
+                    .is_none_or(serde_yaml_ng::Value::is_null)
+            })
+        })
+}
+
 /// Whether a source other than the traject's own has `content` at `file`.
 async fn is_in_another_source(
     traject: &TrajectCorpus,
@@ -222,4 +272,29 @@ async fn is_in_another_source(
         }
     }
     Ok(false)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_readable_regelwerk_counts_as_a_text_without_a_model() {
+        for text in [
+            "articles:\n  - number: '1'\n    text: Tekst.\n",
+            "articles:\n  - number: '1'\n    machine_readable: ~\n",
+        ] {
+            assert!(is_text_without_model(text), "{text}");
+        }
+        for other in [
+            "articles:\n  - number: '1'\n    machine_readable: {}\n",
+            "articles:\n  - text: Zonder nummer.\n    machine_readable: {}\n",
+            "articles:\n  - number: '1'\n    number: '1'\n",
+            "articles: [\n",
+            "notes: []\n",
+            "",
+        ] {
+            assert!(!is_text_without_model(other), "{other}");
+        }
+    }
 }

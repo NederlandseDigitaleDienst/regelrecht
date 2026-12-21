@@ -25,7 +25,7 @@ use uuid::Uuid;
 
 use regelrecht_editor_api::accounts::AccountRecord;
 use regelrecht_editor_api::corpus_handlers::promote_corpus_law;
-use regelrecht_editor_api::error::HandlerError;
+use regelrecht_editor_api::error::{ErrorCode, HandlerError};
 use regelrecht_editor_api::law_removal;
 use regelrecht_editor_api::state::AppState;
 
@@ -320,6 +320,10 @@ impl Promoted {
     }
 
     async fn remove(&self) -> Result<StatusCode, StatusCode> {
+        self.try_remove().await.map_err(|e| e.status)
+    }
+
+    async fn try_remove(&self) -> Result<StatusCode, HandlerError> {
         law_removal::remove(
             State(self.state.clone()),
             Extension(test_account()),
@@ -328,7 +332,6 @@ impl Promoted {
             HeaderMap::new(),
         )
         .await
-        .map_err(|e| e.status)
     }
 
     async fn picked(&self) -> bool {
@@ -418,4 +421,66 @@ async fn a_copy_with_work_in_it_is_not_removed() {
         assert!(traject.law_dir().join("2024-01-01.yaml").exists(), "{what}");
         assert!(traject.picked().await, "{what}");
     }
+}
+
+#[tokio::test]
+async fn a_copy_stays_until_its_enrichment_is_finished() {
+    let traject = Promoted::new().await;
+    let refusal = async || {
+        // The action stays on offer, so that the reason can be shown.
+        assert!(traject.removable().await);
+        traject.try_remove().await.map_err(|e| e.code)
+    };
+
+    let job: Uuid = sqlx::query_scalar(
+        "INSERT INTO jobs (job_type, law_id, payload)
+         VALUES ('enrich', $1, jsonb_build_object('traject_id', $2::text)) RETURNING id",
+    )
+    .bind(LAW_ID)
+    .bind(traject.traject_id)
+    .fetch_one(&traject.db.pool)
+    .await
+    .unwrap();
+    assert_eq!(refusal().await, Err(Some(ErrorCode::EnrichmentPending)));
+
+    sqlx::query("UPDATE jobs SET status = 'completed' WHERE id = $1")
+        .bind(job)
+        .execute(&traject.db.pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO tasks (task_type, traject_id, job_id, title, payload)
+         VALUES ('job_review', $1, $2, 'Verrijking', jsonb_build_object('law_id', $3::text))",
+    )
+    .bind(traject.traject_id)
+    .bind(job)
+    .bind(LAW_ID)
+    .execute(&traject.db.pool)
+    .await
+    .unwrap();
+    assert_eq!(refusal().await, Err(Some(ErrorCode::EnrichmentPending)));
+    assert!(traject.law_dir().join("2025-01-01.yaml").exists());
+
+    sqlx::query("UPDATE tasks SET status = 'rejected'")
+        .execute(&traject.db.pool)
+        .await
+        .unwrap();
+    assert_eq!(refusal().await, Ok(StatusCode::NO_CONTENT));
+}
+
+#[tokio::test]
+async fn an_enrichment_elsewhere_does_not_keep_a_copy() {
+    let traject = Promoted::new().await;
+    for (law_id, traject_id) in [(LAW_ID, Uuid::new_v4()), ("wet_ander", traject.traject_id)] {
+        sqlx::query(
+            "INSERT INTO jobs (job_type, law_id, payload)
+             VALUES ('enrich', $1, jsonb_build_object('traject_id', $2::text))",
+        )
+        .bind(law_id)
+        .bind(traject_id)
+        .execute(&traject.db.pool)
+        .await
+        .unwrap();
+    }
+    assert_eq!(traject.remove().await, Ok(StatusCode::NO_CONTENT));
 }

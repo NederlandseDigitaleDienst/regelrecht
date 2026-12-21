@@ -88,6 +88,8 @@ The status 503 has several causes, so every 503 that the editor API produces its
 
 One code goes with a 403 instead: `repo_access_denied`. GitHub hides the traject's repository from the credential of the call, or lets it read but not push. The message is written for the user. It names the repository and whose credential was refused: the member's own GitHub account with its login, the service token, or no token at all. The editor shows it as it is. See [A member without rights on the repository](/operations/private-repo-trajects#a-member-without-rights-on-the-repository).
 
+Two go with a 409: `enrichment_pending`, when a law cannot be removed from a traject because an enrichment of it is not finished, and `law_exists`, when a law cannot be added because the traject or a source it reads along with already has it. `law_fetch_failed` goes with a 502, when a law could not be fetched from wetten.overheid.nl. The editor has its own text for these.
+
 ### Trajects
 
 Reader + account for reads, Writer + account for changes. Membership is checked in the handler.
@@ -153,7 +155,8 @@ The traject-scoped view of the corpus: the global corpus with the traject's own 
 | POST | `.../corpus/laws/{law_id}/promote` | Writer; copy a law from the central corpus into the traject repo |
 | GET | `.../corpus/laws/{law_id}/removable` | Reader; whether a DELETE of the law takes it out of the traject repo. See below |
 | POST | `.../corpus/laws/{law_id}/enrich` | Writer; request an enrichment task. An optional body `{"provider": "opencode"}` picks the provider; without it the traject's `enrich_provider` decides, and without that `TASK_ENRICH_PROVIDER`. An unknown name in the body returns 400; a traject default the pipeline no longer knows is skipped with a warning in the log. With `"articles": ["3"]` in the body only those articles are enriched; an article the regelwerk does not have, an empty list and more than 15 articles return 400. With `"recipe": "verify"` the run only checks the model of those articles against the text (see [Requests and scope](/components/pipeline#requests-and-scope)); it returns 400 without `articles` and for an article without a model, and 422 for an unknown recipe. Enrichments of different articles of a regelwerk run side by side in a traject; a request for the whole regelwerk, or for an article a running enrichment already covers, returns 409 with a text that names what is in the way, whichever provider runs it (see [Requests and scope](/components/pipeline#requests-and-scope)). The request also hands the worker the articles elsewhere in the traject that read this regelwerk, when that lookup answers within five seconds (see [Readers in other laws](/components/pipeline#readers-in-other-laws)), and the proposals earlier runs wrote for entries of this regelwerk outside their request (see [Kept proposals](/components/pipeline#kept-proposals)) |
-| POST | `/api/trajects/{traject_ref}/corpus/harvest` | Writer; harvest a law into the traject via a task |
+| POST | `/api/trajects/{traject_ref}/corpus/fetches` | Writer; ask for the text of the law with the `bwb_id` in the body from wetten.overheid.nl. Answers 202 with a `job_id`. See below |
+| POST | `/api/trajects/{traject_ref}/corpus/fetches/{job_id}` | Writer; how far that fetch is, and once the text is there, write it to the traject repo. See below |
 | GET | `/api/trajects/{traject_ref}/corpus/documents` | Reader |
 | POST | `.../corpus/documents/upload` | Writer; PDF or Word, converted to markdown asynchronously (25 MiB) |
 | GET | `.../corpus/documents/jobs` | Reader; running conversions |
@@ -194,13 +197,17 @@ Review tasks produced by asynchronous jobs, scoped to the account that requested
 | POST | `/api/user/notes/{law_id}` | Writer + account (128 KiB) |
 | PUT, DELETE | `/api/user/notes/{law_id}/{note_id}` | Writer + account |
 
-A promoted law consists of new files on the traject's branch, so `changed-laws` lists it from the start. GET `removable` answers `{"removable": true}` when nothing would be lost by removing it. That takes all of the following:
+A fetch runs no language model. The [harvest worker](/components/pipeline#harvest-worker) downloads and converts the text, usually within seconds, and the editor keeps posting to the job until it is in the traject. The answer is 202 with `{"status": "waiting"}` or `{"status": "fetching"}` while the worker is not done. The first call after that commits the text with the member's own credentials, and answers 201 with `{"status": "done", "law_id": "..."}`. The same call again gets the same answer, so a lost one does no harm. It is 409 with `law_exists` when the traject, or a source it reads along with, already has the law, 409 without a code when another commit came in between and asking again helps, 422 when wetten.overheid.nl has no text of it, and 502 with `law_fetch_failed` when fetching failed. Only the member who asked for the fetch can finish it. The request itself answers 429 when that member has five fetches going. An enrichment is a request of its own.
+
+A promoted or fetched law consists of new files on the traject's branch, so `changed-laws` lists it from the start. GET `removable` answers `{"removable": true}` when nothing would be lost by removing it. That takes all of the following:
 
 - Every file in the law's directory was added on the branch, so none comes from the base branch.
-- Every file is equal to the file at the same path in a source the traject reads along with, as that source is now. A copy also counts as edited once the central file has changed.
+- Every file passes one of two tests:
+  - It is equal to the file at the same path in a source the traject reads along with, as that source is now. A copy also counts as edited once the central file has changed.
+  - It is a readable version of a law in which no article has a `machine_readable`, and the last commit on it is the one that added it. This is the case for a fetched text. It needs the file's history, so it never holds for a repository in a local directory.
 - The traject repository holds no notes on the law, and no other law in the same directory.
 
-DELETE checks this again, deletes the files and takes the law off the traject's list. It answers 204, or 409 when the law is not an unedited copy. A file edited between that check and its delete stays, and the answer is then also 409.
+DELETE checks this again, deletes the files and takes the law off the traject's list. It answers 204, or 409 when someone worked on the law in the traject. While an enrichment of the law is queued or running, or a proposal of it waits for a review, DELETE answers 409 with the code `enrichment_pending`. `removable` leaves that out, so the editor keeps the action and can say why it is refused. A file edited between that check and its delete stays, and the answer is then also 409.
 
 Personal notes stay in Postgres and never reach a git repository.
 

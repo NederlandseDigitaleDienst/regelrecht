@@ -17,6 +17,9 @@ pub struct CompareFile {
     /// GitHub's word for the change: `added`, `modified`, `removed`, ...
     #[serde(default)]
     pub status: String,
+    /// Blob sha of the file after the change.
+    #[serde(default)]
+    pub sha: Option<String>,
 }
 
 impl GithubClient {

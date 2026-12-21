@@ -4351,6 +4351,95 @@ pub async fn create_traject_law(
     )
     .await?;
 
+    let law = create_law(
+        &state,
+        account.id,
+        &headers,
+        &traject,
+        traject_id,
+        body,
+        |law_id| format!("Nieuw regelwerk {law_id} uit documentconversie"),
+        author,
+    )
+    .await?;
+
+    let mut response = save_response_from_traject(law.outcome);
+    response.etag = Some(law.etag.clone());
+    Ok(([(axum::http::header::ETAG, law.etag)], Json(response)).into_response())
+}
+
+/// A regelwerk [`create_law`] wrote.
+pub(crate) struct CreatedLaw {
+    pub law_id: String,
+    etag: String,
+    outcome: PersistOutcome,
+}
+
+/// Where a new regelwerk goes, relative to the root of the traject's own
+/// source.
+fn new_law_path(meta: &regelrecht_pipeline::law_convert::ValidatedLawMeta) -> PathBuf {
+    PathBuf::from("regulation")
+        .join("nl")
+        .join(meta.regulatory_layer.as_dir_name())
+        .join(&meta.law_id)
+        .join(format!("{}.yaml", meta.valid_from))
+}
+
+/// The `$id` of `body` when the traject's own source holds exactly that text
+/// where [`create_law`] writes it. The index is dropped then, because an
+/// earlier call may have stopped before it did so.
+///
+/// # Errors
+///
+/// 428 when the repository needs the caller's GitHub link, and the
+/// repository's error when reading fails.
+pub(crate) async fn created_before(
+    state: &AppState,
+    account_id: uuid::Uuid,
+    headers: &axum::http::HeaderMap,
+    traject: &Arc<TrajectCorpus>,
+    traject_id: uuid::Uuid,
+    body: &str,
+) -> Result<Option<String>, HandlerError> {
+    let Ok(meta) = regelrecht_pipeline::law_convert::validate_law_yaml(body) else {
+        return Ok(None);
+    };
+    let writer = resolve_traject_documents_writer(state, traject).await?;
+    let auth = TrajectCredentials::new(state, account_id, headers)
+        .for_write(&**writer.backend, writer.writable)
+        .await?;
+    let current = writer
+        .backend
+        .read_file_with_token(&new_law_path(&meta), auth.read_token())
+        .await
+        .map_err(corpus_write_error("law"))?;
+    drop(writer);
+    if current.as_deref() != Some(body) {
+        return Ok(None);
+    }
+    state.trajects.invalidate(traject_id).await;
+    Ok(Some(meta.law_id))
+}
+
+/// Write `body` as a new regelwerk in the traject's own source. The commit
+/// message is `message` of its `$id`.
+///
+/// # Errors
+///
+/// 400 when `body` does not validate, 409 when the traject already has this
+/// `$id` or its path, 428 when writing needs the caller's GitHub link, and the
+/// repository's error when the commit fails.
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn create_law(
+    state: &AppState,
+    account_id: uuid::Uuid,
+    headers: &axum::http::HeaderMap,
+    traject: &Arc<TrajectCorpus>,
+    traject_id: uuid::Uuid,
+    body: String,
+    message: impl FnOnce(&str) -> String,
+    author: Option<EditorUser>,
+) -> Result<CreatedLaw, HandlerError> {
     // Full validation: schema + $id-slug + regulatory_layer + valid_from,
     // the same single validator the law-convert worker uses, so what the
     // worker produced (and the reviewer possibly edited) is what lands.
@@ -4371,26 +4460,18 @@ pub async fn create_traject_law(
     // create path must never shadow or overwrite an existing law. (Editing
     // an existing law goes through the PUT.)
     if traject.corpus.source_map.get_law(&law_id).is_some() {
-        return Err((
-            StatusCode::CONFLICT,
-            "Er bestaat al een regelwerk met dit $id in dit traject; pas het $id in de YAML aan."
-                .to_string(),
-        )
-            .into());
+        return Err(HandlerError::law_exists(
+            "Er bestaat al een regelwerk met dit $id in dit traject; pas het $id in de YAML aan.",
+        ));
     }
 
-    // Standard corpus layout, relative to the writable-own source root.
-    let relative_path = PathBuf::from("regulation")
-        .join("nl")
-        .join(meta.regulatory_layer.as_dir_name())
-        .join(&law_id)
-        .join(format!("{}.yaml", meta.valid_from));
+    let relative_path = new_law_path(&meta);
 
     // The writable-own backend (same routing as documents: the law does not
     // exist yet, so there is no per-law source to route from). One credential
     // resolution: the write override plus the read token for the exists-check.
-    let writer = resolve_traject_documents_writer(&state, &traject).await?;
-    let auth = TrajectCredentials::new(&state, account.id, &headers)
+    let writer = resolve_traject_documents_writer(state, traject).await?;
+    let auth = TrajectCredentials::new(state, account_id, headers)
         .for_write(&**writer.backend, writer.writable)
         .await?;
     // Belt-and-braces against an index blind spot (e.g. a file committed on
@@ -4402,11 +4483,9 @@ pub async fn create_traject_law(
         .map_err(corpus_write_error("law"))?
         .is_some()
     {
-        return Err((
-            StatusCode::CONFLICT,
-            "Er staat al een versie van een regelwerk op dit pad in het traject; pas het $id in de YAML aan."
-                .to_string(),
-        ).into());
+        return Err(HandlerError::law_exists(
+            "Er staat al een versie van een regelwerk op dit pad in het traject; pas het $id in de YAML aan.",
+        ));
     }
 
     writer
@@ -4416,10 +4495,7 @@ pub async fn create_traject_law(
         .map_err(corpus_write_error("law"))?;
     let outcome = writer
         .backend
-        .persist(&auth.into_write_context(
-            format!("Nieuw regelwerk {} uit documentconversie", law_id),
-            author,
-        ))
+        .persist(&auth.into_write_context(message(&law_id), author))
         .await
         .map_err(corpus_write_error("law"))?;
     drop(writer);
@@ -4435,9 +4511,11 @@ pub async fn create_traject_law(
     // refresh happens to run.
     state.trajects.invalidate(traject_id).await;
 
-    let mut response = save_response_from_traject(outcome);
-    response.etag = Some(new_etag.clone());
-    Ok(([(axum::http::header::ETAG, new_etag)], Json(response)).into_response())
+    Ok(CreatedLaw {
+        law_id,
+        etag: new_etag,
+        outcome,
+    })
 }
 
 /// Response body of a promote: how many files were copied and, when the

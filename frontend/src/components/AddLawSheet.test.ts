@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import type { Mock } from 'vitest';
 import { mount } from '@vue/test-utils';
 import type { VueWrapper } from '@vue/test-utils';
-import { nextTick } from 'vue';
+import { nextTick, reactive } from 'vue';
 import AddLawSheet from './AddLawSheet.vue';
 import type { CorpusLaw } from '../corpus';
 import type { MemoryTransport } from '../corpus/memoryTransport';
@@ -15,9 +15,8 @@ import type { LawValidity } from '../composables/lawValidity';
 // public test file).
 const TRAJECT_REF = 'voorbeeld-abcd1234';
 
-vi.mock('vue-router', () => ({
-  useRoute: () => ({ params: { trajectRef: TRAJECT_REF } }),
-}));
+const route = reactive({ params: { trajectRef: TRAJECT_REF } });
+vi.mock('vue-router', () => ({ useRoute: () => route }));
 
 // Traject-scoped zoekrespons: het traject federeert de centrale seed, dus de
 // lijst mengt eigen-repo-treffers (source_priority 0, alleen op de lijst te
@@ -50,7 +49,7 @@ interface StubResponse {
   status?: number;
   json?: () => Promise<unknown>;
   text?: () => Promise<string>;
-  headers?: { get: () => string };
+  headers?: { get: (name: string) => string };
 }
 type FetchStub = (url: string | URL | Request, init?: RequestInit) => Promise<StubResponse>;
 
@@ -66,10 +65,10 @@ interface AddLawSheetInternals {
   mode: 'search' | 'upload';
   sortedLaws: CorpusLaw[];
   bwbIdQuery: string | null;
-  harvestState: Record<string, string>;
+  fetchState: Record<string, string>;
   promote(law: CorpusLaw): Promise<void>;
   isInTraject(law: CorpusLaw): boolean;
-  requestTrajectHarvest(bwbId: string, lawName?: string): Promise<void>;
+  fetchToTraject(bwbId: string, lawName?: string): Promise<void>;
   $refs: { sheetRef: { hide: () => void } };
 }
 const internals = (wrapper: VueWrapper) => wrapper.vm as unknown as AddLawSheetInternals;
@@ -96,8 +95,10 @@ function stubFetch(
       if (u.includes('/promote') && init.method === 'POST') {
         return { ok: true, json: async () => ({ law_id: 'wet_voorbeeld', copied_files: 3 }) };
       }
-      if (u.includes('/corpus/harvest') && init.method === 'POST') {
-        return { ok: true, status: 202, json: async () => ({ job_id: 'j1' }) };
+      if (u.includes('/corpus/fetches') && init.method === 'POST') {
+        return u.endsWith('/job-1')
+          ? { ok: true, status: 201, json: async () => ({ status: 'done', law_id: 'voorbeeldwet_extern' }) }
+          : { ok: true, status: 202, json: async () => ({ job_id: 'job-1' }) };
       }
       return { ok: true, json: async () => [] };
     }),
@@ -106,6 +107,7 @@ function stubFetch(
 
 beforeEach(() => {
   validity = { status: 'in_force' };
+  route.params.trajectRef = TRAJECT_REF;
   stubFetch();
 });
 
@@ -117,6 +119,18 @@ async function searchFor(wrapper: VueWrapper, term: string) {
   await nextTick();
   await settle();
   await nextTick();
+}
+
+const SERVER_TEXT = 'Uitleg van de server.';
+
+/** An error of the backend, with its `X-Error-Code`. */
+function refused(status: number, code: string): StubResponse {
+  return {
+    ok: false,
+    status,
+    text: async () => SERVER_TEXT,
+    headers: { get: (name: string) => (name.toLowerCase() === 'x-error-code' ? code : '') },
+  };
 }
 
 describe('AddLawSheet', () => {
@@ -230,22 +244,18 @@ describe('AddLawSheet', () => {
     expect(supporting).not.toContain('centrale corpus');
   });
 
-  it('start een traject-scoped harvest voor een BWB-resultaat en emit "harvest-requested"', async () => {
+  it('haalt een BWB-resultaat op en meldt het regelwerk als toegevoegd', async () => {
     const wrapper = mount(AddLawSheet);
-    await internals(wrapper).requestTrajectHarvest('BWBR0002399', 'Voorbeeldwet extern');
+    await internals(wrapper).fetchToTraject('BWBR0002399', 'Voorbeeldwet extern');
 
     const call = fetchMock().mock.calls.find(
-      (c) => String(c[0]).includes('/corpus/harvest') && c[1]?.method === 'POST',
+      (c) => String(c[0]).includes('/corpus/fetches') && c[1]?.method === 'POST',
     );
-    expect(call).toBeDefined();
-    expect(String(call![0])).toBe(`/api/trajects/${TRAJECT_REF}/corpus/harvest`);
+    expect(String(call![0])).toBe(`/api/trajects/${TRAJECT_REF}/corpus/fetches`);
     // The component sends a JSON string body.
-    expect(JSON.parse(call![1]!.body as string)).toEqual({
-      bwb_id: 'BWBR0002399',
-      law_name: 'Voorbeeldwet extern',
-    });
-    expect(wrapper.emitted('harvest-requested')).toEqual([['BWBR0002399']]);
-    expect(internals(wrapper).harvestState.BWBR0002399).toBe('requested');
+    expect(JSON.parse(call![1]!.body as string)).toEqual({ bwb_id: 'BWBR0002399' });
+    expect(wrapper.emitted('promoted')).toEqual([['voorbeeldwet_extern']]);
+    expect(internals(wrapper).fetchState).toEqual({});
   });
 
   it.each([
@@ -254,33 +264,91 @@ describe('AddLawSheet', () => {
   ])('vraagt bij een vervallen regeling eerst of ze opgehaald moet worden: %s', async (choice, requested) => {
     validity = { status: 'ended', last_day: '2025-12-31' };
     const wrapper = mount(AddLawSheet);
-    const request = internals(wrapper).requestTrajectHarvest('BWBR0002399', 'Voorbeeldregeling');
+    const request = internals(wrapper).fetchToTraject('BWBR0002399', 'Voorbeeldregeling');
     await settle();
-    const harvests = () => fetchMock().mock.calls.filter((c) => String(c[0]).includes('/corpus/harvest'));
+    const harvests = () => fetchMock().mock.calls.filter((c) => String(c[0]).includes('/corpus/fetches'));
     const dialog = wrapper.get('[data-testid="ended-law-dialog"]');
     expect(harvests()).toHaveLength(0);
     expect(dialog.attributes('supporting-text')).toContain('Voorbeeldregeling gold tot en met 31 december 2025');
 
     await dialog.get(`nldd-button[text="${choice}"]`).trigger('click');
     await request;
-    expect(harvests()).toHaveLength(requested ? 1 : 0);
-    expect(internals(wrapper).harvestState.BWBR0002399).toBe(requested ? 'requested' : undefined);
+    expect(harvests()).toHaveLength(requested ? 2 : 0);
+    expect(wrapper.emitted('promoted') ?? []).toHaveLength(requested ? 1 : 0);
+    expect(internals(wrapper).fetchState).toEqual({});
   });
 
-  it('een 409 op de harvest-aanvraag toont "er loopt al een aanvraag"', async () => {
-    fetchMock().mockImplementation(async (url, init = {}) => {
-      const u = String(url);
-      if (u.includes('/corpus/harvest') && init.method === 'POST') {
-        return { ok: false, status: 409, text: async () => 'loopt al', headers: { get: () => '' } };
-      }
-      if (u.includes('/auth/status')) return { ok: false, json: async () => ({}) };
-      if (u.includes('/harvest/validity')) return { ok: true, json: async () => validity };
-      return { ok: true, json: async () => [] };
-    });
+  it.each([
+    [409, 'law_exists', 'Staat al in dit traject of in het centrale corpus'],
+    [422, '', 'wetten.overheid.nl heeft geen tekst van deze regeling'],
+    [502, 'law_fetch_failed', 'Ophalen mislukt. Probeer het opnieuw.'],
+    [403, 'repo_access_denied', SERVER_TEXT],
+    [429, '', SERVER_TEXT],
+  ])('zegt bij een %i (%s) op de rij waarom ophalen niet lukte', async (status, code, text) => {
+    stubFetch({ searchLaws: [] });
+    const answer = fetchMock().getMockImplementation()!;
+    fetchMock().mockImplementation(async (url, init = {}) =>
+      String(url).includes('/corpus/fetches')
+        ? refused(status, code)
+        : answer(url, init),
+    );
     const wrapper = mount(AddLawSheet);
-    await internals(wrapper).requestTrajectHarvest('BWBR0002399');
-    expect(internals(wrapper).harvestState.BWBR0002399).toBe('conflict');
-    expect(wrapper.emitted('harvest-requested')).toBeUndefined();
+    await searchFor(wrapper, 'BWBR0002399');
+    await internals(wrapper).fetchToTraject('BWBR0002399');
+    await nextTick();
+    expect(wrapper.get('[data-bwb-id="BWBR0002399"] nldd-text-cell').attributes('supporting-text')).toBe(text);
+    expect(wrapper.emitted('promoted')).toBeUndefined();
+  });
+
+  describe('when the fetch ends after the reader moved on', () => {
+    /** Start a fetch, do `meanwhile`, and only then let it end. */
+    async function fetchWhile(status: number, meanwhile: (wrapper: VueWrapper) => unknown) {
+      const answer = fetchMock().getMockImplementation()!;
+      let finish = () => {};
+      const waiting = new Promise<void>((resolve) => { finish = resolve; });
+      fetchMock().mockImplementation(async (url, init = {}) => {
+        if (!String(url).includes('/corpus/fetches')) return answer(url, init);
+        await waiting;
+        return status === 201
+          ? answer(url, init)
+          : refused(status, status === 409 ? 'law_exists' : 'law_fetch_failed');
+      });
+      const wrapper = mount(AddLawSheet);
+      const request = internals(wrapper).fetchToTraject('BWBR0002399', 'Voorbeeldregeling');
+      await nextTick();
+      await meanwhile(wrapper);
+      finish();
+      await request;
+      expect(wrapper.emitted('promoted')).toBeUndefined();
+      expect(internals(wrapper).fetchState).toEqual({});
+      return wrapper.emitted('finished-after-close');
+    }
+    const closeSheet = (wrapper: VueWrapper) => wrapper.get('nldd-sheet').trigger('close');
+    const changeTraject = () => {
+      route.params.trajectRef = 'ander-dcba4321';
+      return nextTick();
+    };
+
+    it('does not open the regelwerk when the sheet was closed', async () => {
+      expect(await fetchWhile(201, closeSheet)).toEqual([[null]]);
+    });
+
+    it('says why it failed when the sheet was closed', async () => {
+      expect(await fetchWhile(502, closeSheet)).toEqual([
+        ['Voorbeeldregeling: Ophalen mislukt. Probeer het opnieuw.'],
+      ]);
+    });
+
+    it.each([201, 409])('stays silent in another traject (%i)', async (status) => {
+      expect(await fetchWhile(status, changeTraject)).toBeUndefined();
+    });
+  });
+
+  it('forgets why a fetch failed when the sheet closes', async () => {
+    const wrapper = mount(AddLawSheet);
+    internals(wrapper).fetchState = { BWBR0002399: 'conflict', BWBR0000001: 'waiting' };
+    await wrapper.get('nldd-sheet').trigger('close');
+    expect(internals(wrapper).fetchState).toEqual({ BWBR0000001: 'waiting' });
   });
 
   it('herkent een direct getypt BWB-id (ook lowercase) als harvest-kandidaat', async () => {

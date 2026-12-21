@@ -41,6 +41,7 @@ mod client;
 mod compare;
 mod contents;
 pub mod error;
+mod history;
 mod pulls;
 mod refs;
 mod repo_access;
