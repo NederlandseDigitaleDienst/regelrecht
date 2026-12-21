@@ -33,8 +33,7 @@ articles:
     machine_readable:
       hooks:
         - hook_point: pre_actions
-          applies_to:
-            act: BEZWAAR
+          applies_to: BEZWAAR
       execution:
         parameters:
           - name: ondertekend

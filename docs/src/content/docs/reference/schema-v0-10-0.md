@@ -48,7 +48,7 @@ The object form of `produces` is gone, and with it the fields a list item lacked
 
 ## Hooks fire on an act
 
-`applies_to.act` is required and names the kind of act the hook fires on: the act as it is recorded, not the way the statute describes the decision. That description, `legal_character` or `variant`, only narrows the hook, and only where the article limits itself to it. `basis` narrows the hook to the act performed in the run of one article. Article 3:45 speaks of "een besluit", so it lost its `legal_character`; 4:2 is about the application for a beschikking, so it gained one ([Hooks fire on acts](/rfcs/rfc-062#hooks-fire-on-acts)).
+`applies_to` names the act the hook fires on, in the form a transition uses for `from` and `to` (`actPattern`): the kind as a string, or an object with `kind` and its narrowings. The kind is required. It is the act as it is recorded, not the way the statute describes the decision. That description, `legal_character` or `variant`, only narrows the hook, and only where the article limits itself to it. `basis` narrows the hook to the act performed in the run of one article. Article 3:45 speaks of "een besluit", so it lost its `legal_character`; 4:2 is about the application for a beschikking, so it gained one ([Hooks fire on acts](/rfcs/rfc-062#hooks-fire-on-acts)).
 
 ```yaml
 # algemene_wet_bestuursrecht (v0.9.0)
@@ -69,15 +69,14 @@ applies_to:
 ```yaml
 # algemene_wet_bestuursrecht (v0.10.0)
 # article 3:45
-applies_to:
-  act: BEKENDMAKING
+applies_to: BEKENDMAKING
 # article 4:2
 applies_to:
-  act: AANVRAAG
+  kind: AANVRAAG
   legal_character: BESCHIKKING
 # article 7:12
 applies_to:
-  act: BEKENDMAKING
+  kind: BEKENDMAKING
   basis: algemene_wet_bestuursrecht#7:11
 ```
 
@@ -85,7 +84,7 @@ What a narrowing reads depends on the act. A decision is narrowed on its own `le
 
 A hook fires only when an act is performed. A bare evaluation, a question for one value and a cross-law call perform none, so they fire no hook. A scenario that reads a hook output performs the act first, as `vakantieverlof_besluit.feature` does with `When I perform the act "BESLUIT"`.
 
-**Migrate.** Replace `{legal_character: K, stage: S}` with `{act: <the act S performs>}`, `{submission: K}` with `{act: K}` and `established_by: X` with `basis: X`. A hook on a decision without a stage gets `act: BESLUIT`. Read the article again for each hook, because the mechanical rewrite keeps a filter the text may not have.
+**Migrate.** Replace `{legal_character: K, stage: S}` with `{kind: <the act S performs>}`, `{submission: K}` with `{kind: K}` and `established_by: X` with `basis: X`. A hook on a decision without a stage gets `applies_to: BESLUIT`. Where the hook has no narrowing, the kind as a string is enough. Read the article again for each hook, because the mechanical rewrite keeps a filter the text may not have.
 
 ## A beschikking is a BESLUIT with a `legal_character`
 
@@ -136,7 +135,7 @@ One article often decides both ways. BABW 49 grants the card or refuses it, and 
 # beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal, article 5 (v0.10.0)
 procedure_transitions:
   - from:
-      act: BESLUIT
+      kind: BESLUIT
       basis: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49
       variant: TOEKENNING
     to: BESTELLING
@@ -204,7 +203,7 @@ act_kinds:
 hooks:
   - hook_point: post_actions
     applies_to:
-      act: AFGIFTE
+      kind: AFGIFTE
 ```
 
 Article 51 fires on every AFGIFTE and reads the day of issue from its record. Article 51 places the issue in no procedure and only counts from its day; the municipal policy places it after the order of the card. A kind belongs to the rulework that declares it, with the full name `<$id>#<kind>`. The short name is enough while one rulework in force declares the kind; when two do, the short name is an error and the full name says which one is meant.
@@ -373,14 +372,14 @@ procedure_transitions:
     to: HOREN
   - from: HOREN
     to:
-      act: BESLUIT
+      kind: BESLUIT
       basis: algemene_wet_bestuursrecht#7:11
 
 # algemene_wet_bestuursrecht, article 7:11 (v0.10.0)
 procedure_transitions:
   - from: BEZWAAR
     to:
-      act: BESLUIT
+      kind: BESLUIT
       basis: algemene_wet_bestuursrecht#7:11
 
 # algemene_wet_bestuursrecht, article 7:12 (v0.10.0)
@@ -388,7 +387,7 @@ act_kinds:
   - kind: MEDEDELING
 procedure_transitions:
   - from:
-      act: BEKENDMAKING
+      kind: BEKENDMAKING
       basis: algemene_wet_bestuursrecht#7:11
     to: MEDEDELING
 ```
@@ -403,7 +402,7 @@ Any act may carry `effects`, not only a decision, such as a withdrawal that revo
 | --- | --- |
 | `produces`, `type` | `acts`, `kind` |
 | `requires`; its entries that name another provision | `facts`, every entry with `fact`; `source` on an input |
-| `applies_to.stage`, `submission`, `established_by` | `applies_to.act`, narrowed by `basis`, `legal_character` or `variant` |
+| `applies_to.stage`, `submission`, `established_by` | `applies_to` as an act: a kind, or `kind` narrowed by `basis`, `legal_character` or `variant` |
 | `decision_type` | `variant` |
 | `procedure` with `stages`, `default` and `applies_to`; `procedure_id` | `procedure_transitions` in the article that grounds the step |
 | `requests` | a transition from the submission to the decision, or a shared `procedure` label |
@@ -424,7 +423,7 @@ produces:
 hooks:
   - hook_point: post_actions
     applies_to:
-      act: AANVRAAG
+      kind: AANVRAAG
       legal_character: BESCHIKKING
 ```
 

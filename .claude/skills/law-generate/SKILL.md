@@ -748,7 +748,7 @@ machine_readable:
   hooks:
     - hook_point: pre_actions        # pre_actions | post_actions
       applies_to:
-        act: BESLUIT                 # required: a declared kind, such as
+        kind: BESLUIT                 # required: a declared kind, such as
                                      # AANVRAAG | BESLUIT | BEKENDMAKING | BEZWAAR
         legal_character: BESCHIKKING # optional: the decision the act concerns
         variant: TOEKENNING          # optional

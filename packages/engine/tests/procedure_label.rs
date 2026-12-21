@@ -180,7 +180,7 @@ fn a_narrowing_on_an_application_follows_its_label() {
     machine_readable:
       hooks:
         - hook_point: post_actions
-          applies_to: {act: AANVRAAG, legal_character: BESCHIKKING}
+          applies_to: {kind: AANVRAAG, legal_character: BESCHIKKING}
       execution:
         output:
           - {name: ondertekend, type: boolean}
@@ -557,8 +557,8 @@ fn a_decision_on_an_advance_leads_on_to_the_decision_that_settles_it() {
         - {kind: BESLUIT, variant: VOORSCHOT}
         - {kind: BESLUIT, variant: VASTSTELLING}
       procedure_transitions:
-        - from: {act: BESLUIT, variant: VOORSCHOT}
-          to: {act: BESLUIT, variant: VASTSTELLING}
+        - from: {kind: BESLUIT, variant: VOORSCHOT}
+          to: {kind: BESLUIT, variant: VASTSTELLING}
 "#,
     );
     let subsidy = law(
@@ -612,8 +612,8 @@ fn an_advance_in_an_article_of_its_own_concludes_that_article() {
         - {kind: BESLUIT, variant: VOORSCHOT}
         - {kind: BESLUIT, variant: VASTSTELLING}
       procedure_transitions:
-        - from: {act: BESLUIT, variant: VOORSCHOT}
-          to: {act: BESLUIT, variant: VASTSTELLING}
+        - from: {kind: BESLUIT, variant: VOORSCHOT}
+          to: {kind: BESLUIT, variant: VASTSTELLING}
 "#,
     );
     let subsidy = law(

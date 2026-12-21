@@ -1945,14 +1945,20 @@ impl HookPoint {
 }
 
 /// Filter that determines when a hook fires
+///
+/// From schema v0.10.0 (RFC-062) it is an act as a transition names one
+/// (`actPattern`): the kind as a string, such as `BEKENDMAKING`, or an
+/// object with `kind` and the narrowings `basis`, `legal_character` and
+/// `variant`. Before that version it names a legal character and a stage,
+/// or a kind of submission.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(from = "HookFilterForm")]
 pub struct HookFilter {
     /// The kind of act this hook fires on, such as `AANVRAAG` or
     /// `BEKENDMAKING` (schema v0.10.0, RFC-062). Required from that version,
     /// where it replaces `stage` and `submission`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub act: Option<String>,
+    pub kind: Option<String>,
     /// Match articles that produce this legal character (e.g., "BESCHIKKING")
     #[serde(default)]
     pub legal_character: Option<String>,
@@ -1991,6 +1997,92 @@ pub struct HookFilter {
         deserialize_with = "optional_article_reference"
     )]
     pub basis: Option<String>,
+}
+
+/// How `applies_to` is written: a kind of act as a string (schema v0.10.0,
+/// the short form of `actPattern`), or an object. A visitor rather than an
+/// untagged enum, so an unknown key in the object keeps its own message.
+enum HookFilterForm {
+    Kind(String),
+    Object(HookFilterFields),
+}
+
+impl<'de> Deserialize<'de> for HookFilterForm {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        struct FormVisitor;
+        impl<'de> serde::de::Visitor<'de> for FormVisitor {
+            type Value = HookFilterForm;
+
+            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+                f.write_str("a kind of act, or an object with `kind` and its narrowings")
+            }
+
+            fn visit_str<E: serde::de::Error>(self, v: &str) -> Result<Self::Value, E> {
+                Ok(HookFilterForm::Kind(v.to_string()))
+            }
+
+            fn visit_map<A>(self, map: A) -> Result<Self::Value, A::Error>
+            where
+                A: serde::de::MapAccess<'de>,
+            {
+                HookFilterFields::deserialize(serde::de::value::MapAccessDeserializer::new(map))
+                    .map(HookFilterForm::Object)
+            }
+        }
+        deserializer.deserialize_any(FormVisitor)
+    }
+}
+
+/// The object form of `applies_to`, as [`HookFilter`] holds it.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct HookFilterFields {
+    #[serde(default)]
+    kind: Option<String>,
+    #[serde(default)]
+    legal_character: Option<String>,
+    #[serde(default)]
+    decision_type: Option<String>,
+    #[serde(default)]
+    variant: Option<String>,
+    #[serde(default)]
+    stage: Option<String>,
+    #[serde(default)]
+    submission: Option<String>,
+    #[serde(default, deserialize_with = "optional_article_reference")]
+    established_by: Option<String>,
+    #[serde(default, deserialize_with = "optional_article_reference")]
+    basis: Option<String>,
+}
+
+impl From<HookFilterForm> for HookFilter {
+    fn from(form: HookFilterForm) -> Self {
+        match form {
+            HookFilterForm::Kind(kind) => HookFilter {
+                kind: Some(kind),
+                legal_character: None,
+                decision_type: None,
+                variant: None,
+                stage: None,
+                submission: None,
+                established_by: None,
+                basis: None,
+            },
+            HookFilterForm::Object(f) => HookFilter {
+                kind: f.kind,
+                legal_character: f.legal_character,
+                decision_type: f.decision_type,
+                variant: f.variant,
+                stage: f.stage,
+                submission: f.submission,
+                established_by: f.established_by,
+                basis: f.basis,
+            },
+        }
+    }
 }
 
 /// Whether `s` is an article reference of the schema (`articleReference`):
@@ -2254,7 +2346,7 @@ pub struct Stage {
     /// The kind of act this stage performs (schema v0.10.0, RFC-062), such
     /// as `BESCHIKKING` or `BEKENDMAKING`. A stage without it performs no act.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub act: Option<String>,
+    pub kind: Option<String>,
     /// The variant of the act this stage performs (schema v0.10.0,
     /// RFC-062), such as `VOORSCHOT` beside a final decision: a template may
     /// have more than one stage that takes a decision, each of its own
@@ -2265,10 +2357,10 @@ pub struct Stage {
 
 impl ProcedureDefinition {
     /// Whether the stages of this template name the act they perform
-    /// (`stages[].act`, schema v0.10.0, RFC-062). A template written before
+    /// (`stages[].kind`, schema v0.10.0, RFC-062). A template written before
     /// names none, and its stage names say the act.
     pub fn names_acts(&self) -> bool {
-        self.stages.iter().any(|s| s.act.is_some())
+        self.stages.iter().any(|s| s.kind.is_some())
     }
 
     /// The stages that take a decision of the kind the template applies to
@@ -2279,7 +2371,7 @@ impl ProcedureDefinition {
         let character = short(&self.applies_to.legal_character);
         self.stages
             .iter()
-            .filter(move |s| s.act.as_deref().is_some_and(|a| short(a) == character))
+            .filter(move |s| s.kind.as_deref().is_some_and(|a| short(a) == character))
     }
 }
 
@@ -2608,7 +2700,7 @@ pub enum ActPattern {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ActNarrowing {
-    pub act: String,
+    pub kind: String,
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -2623,10 +2715,10 @@ pub struct ActNarrowing {
 
 impl ActPattern {
     /// The kind of act.
-    pub fn act(&self) -> &str {
+    pub fn kind(&self) -> &str {
         match self {
             Self::Kind(kind) => kind,
-            Self::Narrowed(n) => &n.act,
+            Self::Narrowed(n) => &n.kind,
         }
     }
 

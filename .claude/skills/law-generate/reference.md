@@ -67,7 +67,7 @@ machine_readable:
   hooks:                        # Reactive execution (optional, RFC-007)
     - hook_point: pre_actions   # pre_actions | post_actions
       applies_to:               # $schema v0.10.0 or later (RFC-062):
-        act: BESCHIKKING              # required: the kind of act
+        kind: BESCHIKKING              # required: the kind of act
         legal_character: BESCHIKKING  # optional
         variant: TOEKENNING           # optional
         basis: 'wet#1'                # optional
@@ -149,7 +149,7 @@ An act outside a procedure, such as issuing a card, is a fact the article
 declares with the kind it is: `facts: [{fact: kaart_uitgereikt, kind:
 AFGIFTE, parameters: [dag_van_afgifte]}]`. List the `act_date` field of the
 kind among the fact's `parameters` and declare it as a nullable parameter of
-the article; the cell fills it, and the hooks on `{act: AFGIFTE}` fire when the
+the article; the cell fills it, and the hooks on `{kind: AFGIFTE}` fire when the
 fact is recorded. A nullable parameter of a hook that only such a fact names
 is not asked at the decision: whoever records the act supplies it. Without
 `kind` the fact is an executogram.
@@ -162,15 +162,15 @@ procedure_templates:
       legal_character: BESCHIKKING
     stages:
       - name: AANVRAAG
-        act: AANVRAAG
+        kind: AANVRAAG
         description: Belanghebbende dient aanvraag in (AWB 4:1)
       - name: BEHANDELING
         description: Bestuursorgaan onderzoekt de aanvraag (AWB 3:2)
       - name: BESLUIT
-        act: BESCHIKKING
+        kind: BESCHIKKING
         description: Bestuursorgaan neemt besluit (AWB 1:3)
       - name: BEKENDMAKING
-        act: BEKENDMAKING
+        kind: BEKENDMAKING
         description: Besluit wordt bekendgemaakt (AWB 3:41)
 ```
 
@@ -619,11 +619,11 @@ machine_readable:
   hooks:
     - hook_point: pre_actions
       applies_to:
-        act: BESCHIKKING               # Required
+        kind: BESCHIKKING               # Required
         variant: TOEKENNING            # Optional
     - hook_point: post_actions
       applies_to:
-        act: BEKENDMAKING
+        kind: BEKENDMAKING
 ```
 
 Valid `hook_point` values: `pre_actions`, `post_actions`

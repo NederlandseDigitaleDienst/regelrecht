@@ -342,7 +342,7 @@ impl<'a> Composed<'a> {
                         name: self.node_name(*i),
                         description: None,
                         requires: None,
-                        act: Some(node.kind.to_string()),
+                        kind: Some(node.kind.to_string()),
                         variant: node.variant.map(str::to_string),
                     }
                 })
@@ -416,7 +416,7 @@ struct Act<'s> {
 /// Whether `pattern` names `act`: the same kind, by its short name, and
 /// every narrowing it has matches.
 fn names(pattern: &ActPattern, act: &Act<'_>) -> bool {
-    short_kind(pattern.act()) == short_kind(act.kind)
+    short_kind(pattern.kind()) == short_kind(act.kind)
         && pattern.basis().is_none_or(|b| b == act.basis)
         && pattern
             .legal_character()
@@ -686,7 +686,7 @@ impl RuleResolver {
         let variant_nodes: Vec<(&str, &str)> = transitions
             .iter()
             .flat_map(|t| t.transition.to.iter())
-            .filter_map(|p| Some((short_kind(p.act()), p.variant()?)))
+            .filter_map(|p| Some((short_kind(p.kind()), p.variant()?)))
             .collect();
         graph.nodes.push(Node {
             kind,
@@ -711,18 +711,18 @@ impl RuleResolver {
                     continue;
                 }
                 for to in grounded.transition.to.iter() {
-                    if self.kind_owner(to.act(), ref_date)?.is_none() {
+                    if self.kind_owner(to.kind(), ref_date)?.is_none() {
                         return Err(EngineError::InvalidOperation(format!(
                             "the transition in {} leads to the kind of act {}, which no \
                              regelwerk in force on this date declares (RFC-062)",
                             grounded.source(),
-                            to.act()
+                            to.kind()
                         )));
                     }
                     let filler = members.iter().position(|m| {
                         let Some(kind) = m.kind() else { return false };
                         let own_variant = m.variant();
-                        short_kind(kind) == short_kind(to.act())
+                        short_kind(kind) == short_kind(to.kind())
                             && match to.variant() {
                                 Some(v) => own_variant == Some(v),
                                 None => own_variant.is_none_or(|v| {
@@ -740,14 +740,14 @@ impl RuleResolver {
                         .variant()
                         .or_else(|| filler.and_then(|m| members[m].variant()));
                     let existing = graph.nodes.iter().position(|n| {
-                        short_kind(n.kind) == short_kind(to.act()) && n.variant == variant
+                        short_kind(n.kind) == short_kind(to.kind()) && n.variant == variant
                     });
                     let target = match existing {
                         Some(target) => target,
                         None => {
                             let node = match filler {
                                 Some(m) => Node {
-                                    kind: to.act(),
+                                    kind: to.kind(),
                                     variant,
                                     basis: members[m].basis(),
                                     characteristic: members[m].characteristic(),
@@ -756,7 +756,7 @@ impl RuleResolver {
                                     concerns: Vec::new(),
                                 },
                                 None => Node {
-                                    kind: to.act(),
+                                    kind: to.kind(),
                                     variant,
                                     basis: to
                                         .basis()

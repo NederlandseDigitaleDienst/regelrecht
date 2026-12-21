@@ -17,7 +17,7 @@ machine_readable:
   hooks:
     - hook_point: post_actions
       applies_to:
-        act: BESLUIT
+        kind: BESLUIT
   execution:
     output:
       - name: termijn_weken
@@ -31,14 +31,14 @@ When the Zorgtoeslagwet calculates a healthcare allowance and produces a *beschi
 
 ## Hooks on acts (schema v0.10.0)
 
-From schema v0.10.0 a hook names the kind of act it fires on, and no stage ([RFC-062](/rfcs/rfc-062)). Every hook whose `applies_to.act` is that kind fires wherever such an act is performed: when a run through a procedure reaches the node of that kind, and when a cell records the act. The procedure itself follows from the transitions in the articles of the ruleworks in force ([Applications, Decisions and Objections](/concepts/administrative-procedures#stages)).
+From schema v0.10.0 a hook names the kind of act it fires on, and no stage ([RFC-062](/rfcs/rfc-062)). `applies_to` names that act as a transition does: the kind as a string, such as `applies_to: BESLUIT`, or an object with `kind` and its narrowings. Every hook on that kind fires wherever such an act is performed: when a run through a procedure reaches the node of that kind, and when a cell records the act. The procedure itself follows from the transitions in the articles of the ruleworks in force ([Applications, Decisions and Objections](/concepts/administrative-procedures#stages)).
 
 ```yaml
 # Awb 7:12, on the announcement of the decision on an objection
 hooks:
   - hook_point: pre_actions
     applies_to:
-      act: BEKENDMAKING
+      kind: BEKENDMAKING
       basis: algemene_wet_bestuursrecht#7:11
 ```
 
@@ -50,7 +50,7 @@ A hook on an act that declares a parameter of type `decision` the host does not 
 
 An article that reads a decision with `source.article` runs it outside the procedure, so no hook fires on it there. A rulework below schema v0.10.0 that runs outside a procedure still stands at BESLUIT, as before.
 
-A rulework that declares schema v0.10.0 or later must give every hook an `act`; the loader refuses one without it. A hook in a rulework on an earlier version keeps firing as it did; the sections below describe that form. The engine reads its filter as the act its stage comes to: BESLUIT and UITSPRAAK perform the decision, any other stage the act it is named after. A stage list written before v0.10.0 is read as a chain of acts by the same rule, so a hook on an act also fires in such a procedure.
+A rulework that declares schema v0.10.0 or later must give every hook the kind of act it fires on; the loader refuses one without it. A hook in a rulework on an earlier version keeps firing as it did; the sections below describe that form. The engine reads its filter as the act its stage comes to: BESLUIT and UITSPRAAK perform the decision, any other stage the act it is named after. A stage list written before v0.10.0 is read as a chain of acts by the same rule, so a hook on an act also fires in such a procedure.
 
 ## Hook points
 
@@ -96,7 +96,7 @@ machine_readable:
   hooks:
     - hook_point: post_actions
       applies_to:
-        act: AANVRAAG
+        kind: AANVRAAG
         basis: 'besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49'
   facts:
     - fact: verzoek_om_onderzoek_verstuurd
@@ -144,7 +144,7 @@ machine_readable:
   hooks:
     - hook_point: pre_actions
       applies_to:
-        act: BEKENDMAKING
+        kind: BEKENDMAKING
   execution:
     parameters:
       - name: bekendmaking_datum

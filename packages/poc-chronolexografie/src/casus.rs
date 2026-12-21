@@ -1813,7 +1813,7 @@ fn fasen(
         .flatten()
         .map(|p| p.stages)
         .unwrap_or_default();
-    let acts: BTreeSet<&str> = stages.iter().filter_map(|s| s.act.as_deref()).collect();
+    let acts: BTreeSet<&str> = stages.iter().filter_map(|s| s.kind.as_deref()).collect();
     let act_date = regelwerken
         .werken
         .iter()
@@ -1995,7 +1995,7 @@ fn handelt_op(ander: &Regelwerk, werk: &Regelwerk) -> bool {
 /// not fire it, which only widens what a case reaches. A hook written before
 /// v0.10.0 matches on its own fields.
 fn past(filter: &HookFilter, id: &str, a: &Article) -> bool {
-    if let Some(act) = filter.act.as_deref() {
+    if let Some(act) = filter.kind.as_deref() {
         if !names_or_absent(filter.basis.as_deref(), id, &a.number) {
             return false;
         }
@@ -2175,20 +2175,20 @@ articles:
     fn a_hook_on_an_act_applies_to_the_item_of_that_kind() {
         let law = verlening();
         let a = &law.articles[0];
-        assert!(past(&filter("act: AANVRAAG"), "wet_v", a));
+        assert!(past(&filter("kind: AANVRAAG"), "wet_v", a));
         assert!(past(
-            &filter("act: BESCHIKKING\nvariant: TOEKENNING"),
+            &filter("kind: BESCHIKKING\nvariant: TOEKENNING"),
             "wet_v",
             a
         ));
-        assert!(past(&filter("act: AANVRAAG\nbasis: wet_v#3"), "wet_v", a));
+        assert!(past(&filter("kind: AANVRAAG\nbasis: wet_v#3"), "wet_v", a));
         assert!(!past(
-            &filter("act: BESCHIKKING\nvariant: AFWIJZING"),
+            &filter("kind: BESCHIKKING\nvariant: AFWIJZING"),
             "wet_v",
             a
         ));
-        assert!(!past(&filter("act: AANVRAAG\nbasis: wet_v#4"), "wet_v", a));
-        assert!(!past(&filter("act: BEZWAAR"), "wet_v", a));
+        assert!(!past(&filter("kind: AANVRAAG\nbasis: wet_v#4"), "wet_v", a));
+        assert!(!past(&filter("kind: BEZWAAR"), "wet_v", a));
     }
 
     /// A hook on an act no item names, such as the announcement, applies to
@@ -2199,18 +2199,18 @@ articles:
         let law = verlening();
         let a = &law.articles[0];
         assert!(past(
-            &filter("act: BEKENDMAKING\nbasis: wet_v#3"),
+            &filter("kind: BEKENDMAKING\nbasis: wet_v#3"),
             "wet_v",
             a
         ));
         assert!(past(
-            &filter("act: BEKENDMAKING\nbasis: wet_v#3\nlegal_character: BESCHIKKING"),
+            &filter("kind: BEKENDMAKING\nbasis: wet_v#3\nlegal_character: BESCHIKKING"),
             "wet_v",
             a
         ));
-        assert!(!past(&filter("act: BEKENDMAKING"), "wet_v", a));
+        assert!(!past(&filter("kind: BEKENDMAKING"), "wet_v", a));
         assert!(!past(
-            &filter("act: BEKENDMAKING\nbasis: wet_v#3\nvariant: AFWIJZING"),
+            &filter("kind: BEKENDMAKING\nbasis: wet_v#3\nvariant: AFWIJZING"),
             "wet_v",
             a
         ));

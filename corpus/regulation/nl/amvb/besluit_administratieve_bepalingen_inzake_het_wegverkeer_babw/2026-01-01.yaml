@@ -1218,8 +1218,7 @@ articles:
       # die afgifte, niet bij het besluit dat de kaart verstrekt.
       hooks:
         - hook_point: post_actions
-          applies_to:
-            act: AFGIFTE
+          applies_to: AFGIFTE
       # Lid 1. Lid 2 (een kortere termijn als redelijke grond bestaat voor de
       # verwachting dat de gehandicapte korter in aanmerking komt) en lid 3
       # (tijdelijk verblijf in Nederland) zijn niet gemodelleerd.

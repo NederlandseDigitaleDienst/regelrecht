@@ -457,8 +457,7 @@ articles:
       # (RFC-062), zonder vernauwing tot de beschikking.
       hooks:
         - hook_point: pre_actions
-          applies_to:
-            act: BESLUIT
+          applies_to: BESLUIT
       execution:
         output:
           - name: motivering_vereist
@@ -477,8 +476,7 @@ articles:
       # de hook op elk besluit (RFC-062).
       hooks:
         - hook_point: post_actions
-          applies_to:
-            act: BESLUIT
+          applies_to: BESLUIT
       execution:
         output:
           - name: termijn_weken
@@ -496,8 +494,7 @@ articles:
     machine_readable:
       hooks:
         - hook_point: post_actions
-          applies_to:
-            act: BEKENDMAKING
+          applies_to: BEKENDMAKING
       execution:
         parameters:
           - name: bekendmaking_datum

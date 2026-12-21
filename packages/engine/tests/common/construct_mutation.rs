@@ -232,14 +232,14 @@ pub const NOT_MUTATED: &[(&str, &str)] = &[
     ("parameterField.required", "no mutation yet"),
     ("parameterField.columns", "no mutation yet"),
     ("outputField.columns", "no mutation yet"),
-    ("producedItem.kind", "no mutation yet"),
-    ("producedItem.procedure", "no mutation yet"),
-    ("producedItem.legal_character", "no mutation yet"),
-    ("producedItem.parameters", "no mutation yet"),
-    ("producedItem.outputs", "no mutation yet"),
-    ("producedItem.derived", "no mutation yet"),
-    ("producedItem.effects", "no mutation yet"),
-    ("producedItem.variant", "no mutation yet"),
+    ("act.kind", "no mutation yet"),
+    ("act.procedure", "no mutation yet"),
+    ("act.legal_character", "no mutation yet"),
+    ("act.parameters", "no mutation yet"),
+    ("act.outputs", "no mutation yet"),
+    ("act.derived", "no mutation yet"),
+    ("act.effects", "no mutation yet"),
+    ("act.variant", "no mutation yet"),
 ];
 
 const fn op(from: &'static str, to: &'static str) -> Construct {

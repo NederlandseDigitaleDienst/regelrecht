@@ -606,6 +606,11 @@ export interface SubStructure {
  * Driven off the schema rather than a hand-written list: a new inline-object
  * field appears here on its own once the schema has it.
  */
+/** The object form of an act (`definitions.actPattern`): a kind with its narrowings. */
+function actPatternObject(): SchemaNode {
+  return defs.actPattern?.oneOf?.find((branch) => branch.type === 'object') ?? {};
+}
+
 function expandInline(
   owner: SchemaNode,
   pathPrefix: string,
@@ -683,14 +688,14 @@ export function otherSubStructures(): Record<string, SubStructure[]> {
       'enables[].',
       ['for', 'interface'],
     ),
-    // `acts` is a list of acts, each under `definitions.producedItem`
+    // `acts` is a list of acts, each under `definitions.act`
     // (schema v0.10.0, RFC-062): one table for an act.
     execution: expandInline(
       {
         properties: {
           acts: {
             type: 'array',
-            items: defs.producedItem ?? {},
+            items: defs.act ?? {},
             description: exec.properties?.acts?.description,
           },
         },
@@ -699,8 +704,18 @@ export function otherSubStructures(): Record<string, SubStructure[]> {
       ['acts'],
     ),
     action: expandInline(defs.action ?? {}, 'action.', ['resolve']),
+    // `applies_to` names an act as a transition does (`definitions.actPattern`,
+    // schema v0.10.0): its object form is the table.
     hooks: expandInline(
-      mrs.properties?.hooks?.items ?? {},
+      {
+        properties: {
+          applies_to: {
+            type: 'object',
+            properties: actPatternObject().properties,
+            description: mrs.properties?.hooks?.items?.properties?.applies_to?.description,
+          },
+        },
+      },
       'hooks[].',
       ['applies_to'],
     ),
@@ -958,7 +973,7 @@ export function enumBlocks(): EnumBlock[] {
     {
       path: 'machine_readable.execution.acts[].legal_character',
       title: 'Legal character',
-      node: defs.producedItem?.properties?.legal_character,
+      node: defs.act?.properties?.legal_character,
       key: 'legal_character',
     },
     {

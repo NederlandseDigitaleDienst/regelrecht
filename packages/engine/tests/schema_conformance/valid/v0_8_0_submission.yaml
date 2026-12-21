@@ -35,8 +35,7 @@ articles:
     machine_readable:
       hooks:
         - hook_point: post_actions
-          applies_to:
-            act: AANVRAAG
+          applies_to: AANVRAAG
       execution:
         output:
           - name: gedagtekend
@@ -51,7 +50,7 @@ articles:
       hooks:
         - hook_point: pre_actions
           applies_to:
-            act: AANVRAAG
+            kind: AANVRAAG
             basis: test_conformance_submission#1
       execution:
         output:

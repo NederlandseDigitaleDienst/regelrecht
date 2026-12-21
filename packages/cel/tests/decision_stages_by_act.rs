@@ -46,7 +46,7 @@ articles:
     machine_readable:
       hooks:
         - hook_point: post_actions
-          applies_to: {act: BESLUIT}
+          applies_to: {kind: BESLUIT}
       execution:
         output:
           - {name: motivering_vereist, type: boolean}
@@ -57,7 +57,7 @@ articles:
     machine_readable:
       hooks:
         - hook_point: post_actions
-          applies_to: {act: AANVRAAG}
+          applies_to: {kind: AANVRAAG}
       execution:
         parameters:
           - {name: aanvraag_datum, type: date}
@@ -71,7 +71,7 @@ articles:
     machine_readable:
       hooks:
         - hook_point: post_actions
-          applies_to: {act: BEKENDMAKING}
+          applies_to: {kind: BEKENDMAKING}
       execution:
         parameters:
           - {name: verzonden_door, type: string}

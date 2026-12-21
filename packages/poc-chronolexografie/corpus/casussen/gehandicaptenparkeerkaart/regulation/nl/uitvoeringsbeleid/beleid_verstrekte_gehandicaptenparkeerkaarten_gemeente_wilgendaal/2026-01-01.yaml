@@ -226,7 +226,7 @@ articles:
       procedure_transitions:
         # Lid 1: na een besluit onder artikel 49 dat een kaart verstrekt.
         - from:
-            act: BESLUIT
+            kind: BESLUIT
             basis: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49
             variant: TOEKENNING
           to: BESTELLING

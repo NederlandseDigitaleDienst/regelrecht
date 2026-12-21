@@ -1,0 +1,28 @@
+---
+# A hook names the kind of act it fires on with `kind`, as a transition and
+# a declaration do (schema v0.10.0, RFC-062). `act` was the key in an earlier
+# draft of v0.10.0; the schema refuses it, and so does the model.
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
+$id: test_conformance_hook_act_key
+regulatory_layer: WET
+publication_date: '2026-12-15'
+valid_from: '2026-12-15'
+bwb_id: BWBR0099990
+name: Testwet handelingen
+url: https://example.invalid/acts
+articles:
+  - number: '1'
+    url: https://example.invalid/acts/1
+    text: Bij elk besluit wordt vermeld dat het is genomen.
+    machine_readable:
+      hooks:
+        - hook_point: pre_actions
+          applies_to:
+            act: BESLUIT
+      execution:
+        output:
+          - name: vermelding_vereist
+            type: boolean
+        actions:
+          - output: vermelding_vereist
+            value: true

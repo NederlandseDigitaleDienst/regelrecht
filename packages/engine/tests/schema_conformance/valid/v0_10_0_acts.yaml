@@ -44,10 +44,10 @@ articles:
         - from: AANVRAAG
           to: BESLUIT
         - from:
-            act: BESLUIT
+            kind: BESLUIT
             variant: VOORSCHOT
           to:
-            act: BESLUIT
+            kind: BESLUIT
             variant: VASTSTELLING
   - number: '2'
     url: https://example.invalid/acts/2
@@ -62,7 +62,7 @@ articles:
       procedure_transitions:
         - from:
             - BESLUIT
-            - act: BESLUIT
+            - kind: BESLUIT
               legal_character: BESCHIKKING
               basis: test_conformance_acts#5
           to: BEKENDMAKING
@@ -73,7 +73,7 @@ articles:
       hooks:
         - hook_point: post_actions
           applies_to:
-            act: BEKENDMAKING
+            kind: BEKENDMAKING
             variant: TOEKENNING
       execution:
         output:

@@ -104,7 +104,7 @@ fn decision_stages(
     let at = procedure
         .stages
         .iter()
-        .position(|s| s.act.as_deref().is_some_and(|act| same_kind(act, kind)))
+        .position(|s| s.kind.as_deref().is_some_and(|act| same_kind(act, kind)))
         .ok_or_else(|| {
             setup(format!(
                 "{reference} follows procedure '{}', which has no stage that performs \
@@ -114,7 +114,7 @@ fn decision_stages(
         })?;
     let mut names = vec![procedure.stages[at].name.clone()];
     for stage in &procedure.stages[at + 1..] {
-        match stage.act.as_deref() {
+        match stage.kind.as_deref() {
             Some(act) if legacy && legacy_submission_kind(act) => break,
             Some(_) => names.push(stage.name.clone()),
             None => {}
@@ -610,7 +610,7 @@ fn derive_shape(
             .stages
             .iter()
             .find(|s| s.name == first.stage)?
-            .act
+            .kind
             .clone()?;
         Some(Announcement {
             kind: act,
@@ -666,7 +666,7 @@ fn fires_on_a_decision(article: &regelrecht_law_model::Article) -> bool {
     article.get_hooks().is_some_and(|hooks| {
         hooks
             .iter()
-            .any(|h| h.applies_to.legal_character.is_some() || h.applies_to.act.is_some())
+            .any(|h| h.applies_to.legal_character.is_some() || h.applies_to.kind.is_some())
     })
 }
 
@@ -735,6 +735,6 @@ articles:
             "{legal_character: BESCHIKKING}"
         )));
         assert!(!fires_on_a_decision(&article("{submission: AANVRAAG}")));
-        assert!(fires_on_a_decision(&article("{act: AANVRAAG}")));
+        assert!(fires_on_a_decision(&article("{kind: AANVRAAG}")));
     }
 }

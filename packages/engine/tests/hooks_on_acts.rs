@@ -2,7 +2,7 @@
 //!
 //! The transitions between kinds of act order a procedure; each node
 //! performs an act of its kind. A hook names the kind of act it fires on
-//! (`applies_to.act`), narrowed by `basis` to the act of one article and by
+//! (`applies_to.kind`), narrowed by `basis` to the act of one article and by
 //! `legal_character` and `variant` to the record the act concerns, which for
 //! an application is the decision the transitions lead it to. A hook that
 //! reads the act it fires on gets its record, with kind and variant (issue
@@ -166,8 +166,8 @@ fn string(result: &ArticleResult, output: &str) -> Value {
 #[test]
 fn a_hook_on_an_act_fires_at_the_stage_that_performs_it() {
     let service = service(&[
-        hook("1", "{act: BESLUIT}", "op_besluit"),
-        hook("2", "{act: BEKENDMAKING}", "op_bekendmaking"),
+        hook("1", "{kind: BESLUIT}", "op_besluit"),
+        hook("2", "{kind: BEKENDMAKING}", "op_bekendmaking"),
     ]);
     let besluit = at_stage(&service, "6", "BESLUIT", Call::default());
     assert!(fired(&besluit, "op_besluit"), "{:?}", besluit.outputs);
@@ -184,8 +184,8 @@ fn a_hook_on_an_act_fires_at_the_stage_that_performs_it() {
 #[test]
 fn a_decision_in_a_procedure_without_an_application_fires_no_hook_on_one() {
     let service = service(&[
-        hook("1", "{act: AANVRAAG}", "op_aanvraag"),
-        hook("2", "{act: BESLUIT}", "op_besluit"),
+        hook("1", "{kind: AANVRAAG}", "op_aanvraag"),
+        hook("2", "{kind: BESLUIT}", "op_besluit"),
     ]);
     for stage in ["BESLUIT", "BEKENDMAKING"] {
         let result = at_stage(&service, "8", stage, Call::default());
@@ -222,7 +222,7 @@ fn a_decision_in_a_procedure_without_an_application_fires_no_hook_on_one() {
 fn basis_narrows_a_hook_to_the_act_of_one_article() {
     let service = service(&[hook(
         "1",
-        "{act: BESLUIT, basis: 'wet_vergunning#7'}",
+        "{kind: BESLUIT, basis: 'wet_vergunning#7'}",
         "op_zeven",
     )]);
     assert!(
@@ -245,10 +245,14 @@ fn the_narrowing_of_a_submission_follows_what_it_requests() {
     let service = service(&[
         hook(
             "1",
-            "{act: AANVRAAG, legal_character: BESCHIKKING, variant: TOEKENNING}",
+            "{kind: AANVRAAG, legal_character: BESCHIKKING, variant: TOEKENNING}",
             "voor_toekenning",
         ),
-        hook("2", "{act: AANVRAAG, variant: AFWIJZING}", "voor_afwijzing"),
+        hook(
+            "2",
+            "{kind: AANVRAAG, variant: AFWIJZING}",
+            "voor_afwijzing",
+        ),
     ]);
     let requests_elsewhere = service
         .evaluate_law_output("wet_vergunning", "aangevraagd", BTreeMap::new(), DATE)
@@ -278,7 +282,7 @@ fn a_narrowing_to_a_requested_decision_that_is_not_there_is_an_error() {
     service
         .load_law(&general_law(&hook(
             "1",
-            "{act: AANVRAAG, legal_character: BESCHIKKING}",
+            "{kind: AANVRAAG, legal_character: BESCHIKKING}",
             "voor_beschikking",
         )))
         .unwrap();
@@ -319,8 +323,8 @@ articles:
 #[test]
 fn a_hook_on_an_act_reads_the_record_it_fires_on() {
     let service = service(&[
-        hook("1", "{act: BESLUIT}", "op_besluit"),
-        hook("2", "{act: AANVRAAG}", "op_aanvraag"),
+        hook("1", "{kind: BESLUIT}", "op_besluit"),
+        hook("2", "{kind: AANVRAAG}", "op_aanvraag"),
     ]);
     let besluit = at_stage(&service, "6", "BESLUIT", Call::default());
     assert_eq!(
@@ -367,7 +371,7 @@ fn a_record_names_the_submission_a_decision_is_taken_on() {
     machine_readable:
       hooks:
         - hook_point: post_actions
-          applies_to: {{act: {act}}}
+          applies_to: {{kind: {act}}}
       execution:
         parameters:
           - {{name: vastlegging, type: decision, required: false, nullable: true}}
@@ -397,10 +401,10 @@ fn a_hook_of_schema_v0_10_0_names_its_act() {
     for (applies_to, message) in [
         (
             "{legal_character: BESCHIKKING}",
-            "hook names no act; give applies_to.act",
+            "hook names no act; give applies_to.kind",
         ),
         (
-            "{act: BESLUIT, stage: BESLUIT}",
+            "{kind: BESLUIT, stage: BESLUIT}",
             "takes no applies_to.stage",
         ),
     ] {
@@ -462,8 +466,8 @@ fn hooks_on_acts_and_old_hooks_fire_together_in_an_old_procedure() {
     service
         .load_law(&format!(
             "$id: wet_nieuw\nregulatory_layer: WET\npublication_date: '2026-01-01'\nvalid_from: '2026-01-01'\narticles:\n{}{}",
-            hook("1", "{act: BESLUIT}", "nieuw_op_besluit"),
-            hook("2", "{act: BEKENDMAKING}", "nieuw_op_bekendmaking"),
+            hook("1", "{kind: BESLUIT}", "nieuw_op_besluit"),
+            hook("2", "{kind: BEKENDMAKING}", "nieuw_op_bekendmaking"),
         ))
         .unwrap();
     service.load_law(SPECIAL_LAW).unwrap();
@@ -551,7 +555,7 @@ fn a_decision_called_from_another_article_fires_no_hook() {
     machine_readable:
       hooks:
         - hook_point: post_actions
-          applies_to: {act: BESLUIT}
+          applies_to: {kind: BESLUIT}
       execution:
         parameters:
           - {name: niet_gegeven, type: number, required: true}
@@ -652,7 +656,7 @@ articles:
 fn a_run_outside_the_procedure_fires_no_hook() {
     let mut service = LawExecutionService::new();
     service
-        .load_law(&general_law(&hook("1", "{act: BESLUIT}", "op_besluit")))
+        .load_law(&general_law(&hook("1", "{kind: BESLUIT}", "op_besluit")))
         .unwrap();
     service.load_law(&new_special_law()).unwrap();
 
@@ -754,7 +758,7 @@ fn the_variant_of_a_decision_may_follow_from_an_output() {
     service
         .load_law(&general_law(&hook(
             "1",
-            "{act: BESLUIT, variant: TOEKENNING}",
+            "{kind: BESLUIT, variant: TOEKENNING}",
             "op_toekenning",
         )))
         .unwrap();

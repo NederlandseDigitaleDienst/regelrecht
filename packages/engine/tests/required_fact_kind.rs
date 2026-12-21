@@ -50,7 +50,7 @@ articles:
     machine_readable:
       hooks:
         - hook_point: post_actions
-          applies_to: {act: UITREIKING}
+          applies_to: {kind: UITREIKING}
       execution:
         parameters:
           - {name: dag_van_uitreiking, type: date}
@@ -207,7 +207,7 @@ fn a_kind_of_act_belongs_to_the_regelwerk_that_declares_it() {
             "kind: UITREIKING\n          parameters",
             "kind: wet_pas_fictief#UITREIKING\n          parameters",
         )
-        .replace("{act: UITREIKING}", "{act: wet_pas_fictief#UITREIKING}");
+        .replace("{kind: UITREIKING}", "{kind: wet_pas_fictief#UITREIKING}");
     let mut service = LawExecutionService::new();
     service.load_law(&owned).unwrap();
     service.load_law(OTHER_LAW).unwrap();
@@ -255,7 +255,7 @@ fn law_with_a_decision() -> String {
     machine_readable:
       hooks:
         - hook_point: post_actions
-          applies_to: {act: UITREIKING, variant: TOEKENNING}
+          applies_to: {kind: UITREIKING, variant: TOEKENNING}
       execution:
         output:
           - {name: geregistreerd, type: boolean}

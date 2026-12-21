@@ -3132,7 +3132,7 @@
             "acts": {
               "type": "array",
               "items": {
-                "$ref": "#/definitions/producedItem"
+                "$ref": "#/definitions/act"
               },
               "minItems": 1,
               "description": "Since v0.10.0 (RFC-062), in place of `produces`: the acts performed under this article, which they have as their `basis`, such as an application (AANVRAAG) and the decision on it (BESLUIT). Always a list, also with one act, and each act names its `kind`. A hook's `act`, a transition's `from` and `to`, and a required fact's `kind` name the same kinds. Up to v0.9.0 the field was `produces`: one object, or a list of items that named their kind in `type`.",
@@ -3542,30 +3542,8 @@
                 "description": "Where in the lifecycle of another article's decision this one runs: before its actions or after them."
               },
               "applies_to": {
-                "type": "object",
-                "properties": {
-                  "act": {
-                    "type": "string",
-                    "description": "Since v0.10.0, required (RFC-062): the kind of act this hook fires on, such as AANVRAAG, BESLUIT or BEKENDMAKING, a kind a rulework declares under `act_kinds`. The hook fires wherever an act of this kind is performed: when a cell records it, or when a run through a procedure reaches the node of that kind, for a decision and for a submission alike, and when a cell records a fact of this kind (`facts[].kind`), such as the issue of a card. A run outside a procedure performs no act and fires no hook. A check over the corpus reports an undeclared kind (issue #2271). A misspelled kind matches no act, so the hook never fires. It names the kind by its short name or in full, `<$id>#<kind>` (see `act_kinds`)."
-                  },
-                  "basis": {
-                    "$ref": "#/definitions/articleReference",
-                    "description": "Only the act performed in the run of this article (`<regulation>#<article>`), such as the announcement of the decision on an objection (`algemene_wet_bestuursrecht#7:11`). Since v0.10.0 it also takes the place of `established_by`: both name the article whose run performs the act (RFC-062). Without it the hook fires on every act of the kind."
-                  },
-                  "legal_character": {
-                    "type": "string",
-                    "description": "Since v0.10.0 an optional narrowing (RFC-062): only an act that concerns a record with this characteristic, such as BESCHIKKING (Awb 1:3 lid 2). For a BESLUIT that is its own `legal_character`. For an act that refers to a record, such as an announcement or a required fact of a kind, it is the characteristic of that record. For an act that refers to nothing yet, such as an application, it is the characteristic of an item of its procedure that the transitions lead to from it: Awb 4:2 narrows to an application for a beschikking (afdeling 4.1.1)."
-                  },
-                  "variant": {
-                    "type": "string",
-                    "description": "Since v0.10.0 an optional narrowing (RFC-062), in place of `decision_type`: only an act that concerns a record of this variant, the same record `legal_character` reads. A check over the corpus reports a variant no rulework declares (issue #2271)."
-                  }
-                },
-                "additionalProperties": false,
-                "description": "On which act this hook fires (`act`), and optionally in the run of which article (`basis`) and on an act that concerns a record of which characteristic or variant (`legal_character`, `variant`). Whose act it is goes here; what holds legally, such as whether objection is open, goes in the hook's own logic (RFC-062).",
-                "required": [
-                  "act"
-                ]
+                "$ref": "#/definitions/actPattern",
+                "description": "Since v0.10.0 (RFC-062): the act this hook fires on, as a transition names one (`actPattern`): its kind as a string, such as `BEKENDMAKING`, or an object with `kind` and optionally `basis`, `legal_character` and `variant`. The hook fires wherever an act of that kind is performed and its narrowings match."
               }
             },
             "additionalProperties": false
@@ -3968,7 +3946,7 @@
         "kieswet#G 1"
       ]
     },
-    "producedItem": {
+    "act": {
       "type": "object",
       "required": [
         "kind"
@@ -4114,7 +4092,7 @@
       }
     },
     "actPattern": {
-      "description": "Since v0.10.0 (RFC-062): an act a transition names. A kind of act as a string, named by its short name or in full, `<$id>#<kind>` (see `act_kinds`), or an object with the kind and the narrowings a hook has.",
+      "description": "Since v0.10.0 (RFC-062): an act, as a hook (`applies_to`) and a transition (`from`, `to`) name it. A kind of act as a string, by its short name or in full, `<$id>#<kind>` (see `act_kinds`), or an object with `kind` and the narrowings `basis`, `legal_character` and `variant`. Whose act it is goes here; what holds legally, such as whether objection is open, goes in the logic of the hook or the article.",
       "oneOf": [
         {
           "type": "string"
@@ -4122,25 +4100,25 @@
         {
           "type": "object",
           "required": [
-            "act"
+            "kind"
           ],
           "additionalProperties": false,
           "properties": {
-            "act": {
+            "kind": {
               "type": "string",
-              "description": "The kind of act, a kind a rulework declares under `act_kinds`."
+              "description": "The kind of act, a kind a rulework declares under `act_kinds`, by its short name or in full, `<$id>#<kind>`. Since v0.10.0 (RFC-062) a hook fires wherever an act of this kind is performed: when a cell records it, or when a run through a procedure reaches the node of that kind, for a decision and for a submission alike, and when a cell records a fact of this kind (`facts[].kind`), such as the issue of a card. A run outside a procedure performs no act and fires no hook. A check over the corpus reports an undeclared kind (issue #2271); a misspelled kind matches no act, so a hook on it never fires."
             },
             "basis": {
               "$ref": "#/definitions/articleReference",
-              "description": "Only the act performed in the run of this article. For an act without an item of its own, such as an announcement, that is the article of the act it follows: `algemene_wet_bestuursrecht#7:11` for the announcement of a decision on an objection."
+              "description": "Only the act performed in the run of this article (`<regulation>#<article>`). For an act without an item of its own, such as an announcement, that is the article of the act it follows: `algemene_wet_bestuursrecht#7:11` for the announcement of a decision on an objection. On a hook it takes the place of `established_by` of earlier versions: both name the article whose run performs the act. Without it every act of the kind matches."
             },
             "legal_character": {
               "type": "string",
-              "description": "Only an act that concerns a record with this characteristic, such as BESCHIKKING."
+              "description": "Only an act that concerns a record with this characteristic, such as BESCHIKKING (Awb 1:3 lid 2). For a BESLUIT that is its own `legal_character`. For an act that refers to a record, such as an announcement or a required fact of a kind, it is the characteristic of that record. For an act that refers to nothing yet, such as an application, it is the characteristic of an item of its procedure that the transitions lead to from it: Awb 4:2 narrows to an application for a beschikking (afdeling 4.1.1)."
             },
             "variant": {
               "type": "string",
-              "description": "Only an act that concerns a record of this variant. In `to` it gives the node a variant of its own."
+              "description": "Only an act that concerns a record of this variant, the same record `legal_character` reads. On a hook it takes the place of `decision_type` of earlier versions; a check over the corpus reports a variant no rulework declares (issue #2271). In the `to` of a transition it gives the node a variant of its own."
             }
           }
         }
@@ -4148,7 +4126,7 @@
       "examples": [
         "BEKENDMAKING",
         {
-          "act": "BESLUIT",
+          "kind": "BESLUIT",
           "basis": "algemene_wet_bestuursrecht#7:11"
         }
       ]

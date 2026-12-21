@@ -166,8 +166,7 @@ articles:
       # lid 2 zelf; het BABW spreekt nergens van een eerdere kaart.
       hooks:
         - hook_point: post_actions
-          applies_to:
-            act: AFGIFTE
+          applies_to: AFGIFTE
       open_terms:
         # Lid 2, onder a en b: "aan de aanvrager eerder een
         # gehandicaptenparkeerkaart is verstrekt", met "de verstrekkende

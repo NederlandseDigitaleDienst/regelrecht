@@ -53,7 +53,7 @@ articles:
     machine_readable:
       hooks:
         - hook_point: post_actions
-          applies_to: {act: UITREIKING}
+          applies_to: {kind: UITREIKING}
       execution:
         parameters:
           - {name: dag_van_uitreiking, type: date}
@@ -180,7 +180,7 @@ const PER_CASE: &str = r#"
     machine_readable:
       hooks:
         - hook_point: post_actions
-          applies_to: {act: UITREIKING}
+          applies_to: {kind: UITREIKING}
       open_terms:
         - id: twee_jaar_geldig
           type: boolean

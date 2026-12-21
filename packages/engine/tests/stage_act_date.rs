@@ -25,9 +25,9 @@ procedure:
     applies_to: {legal_character: BESCHIKKING}
     stages:
       - name: BESLUIT
-        act: BESCHIKKING
+        kind: BESCHIKKING
       - name: BEKENDMAKING
-        act: BEKENDMAKING
+        kind: BEKENDMAKING
 articles:
   - number: '1'
     text: Het besluit.
@@ -48,7 +48,7 @@ articles:
     machine_readable:
       hooks:
         - hook_point: post_actions
-          applies_to: {act: BEKENDMAKING}
+          applies_to: {kind: BEKENDMAKING}
       execution:
         parameters:
           - {name: bekendmaking_datum, type: date}

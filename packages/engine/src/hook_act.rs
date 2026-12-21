@@ -1,7 +1,7 @@
 //! Hooks fire on acts (RFC-062).
 //!
 //! When a stage performs an act of kind K in the run of article X, every hook
-//! whose `applies_to.act` is K fires, if its narrowings match: `basis` names
+//! whose `applies_to.kind` is K fires, if its narrowings match: `basis` names
 //! X, and `legal_character` and `variant` match the decision the act concerns.
 //!
 //! A hook written before schema v0.10.0 names no act. It names a legal
@@ -106,7 +106,7 @@ pub(crate) fn stage_act<'a>(
     stage: &'a Stage,
 ) -> Option<&'a str> {
     if procedure.names_acts() {
-        stage.act.as_deref()
+        stage.kind.as_deref()
     } else {
         named_stage_act(
             &stage.name,
@@ -116,12 +116,12 @@ pub(crate) fn stage_act<'a>(
 }
 
 /// The kind of act a hook fires on, which the hooks index files it under:
-/// `applies_to.act`, or for a filter written before schema v0.10.0 the act
+/// `applies_to.kind`, or for a filter written before schema v0.10.0 the act
 /// its stage performs on a decision of its legal character, or its kind of
 /// submission. `None` for a filter the loader refuses
 /// (`RuleResolver::check_hook_filters`).
 pub(crate) fn act_of_filter(filter: &HookFilter) -> Option<&str> {
-    match (&filter.act, &filter.legal_character, &filter.submission) {
+    match (&filter.kind, &filter.legal_character, &filter.submission) {
         (Some(act), _, _) => Some(act),
         (None, Some(lc), _) => named_stage_act(
             filter.stage.as_deref().unwrap_or(DEFAULT_STAGE),
@@ -136,11 +136,11 @@ pub(crate) fn act_of_filter(filter: &HookFilter) -> Option<&str> {
 /// it with. `act_required` is whether the regelwerk declares schema v0.10.0
 /// or later, where every hook names its act.
 pub(crate) fn filter_problem(filter: &HookFilter, act_required: bool) -> Option<&'static str> {
-    if filter.act.is_some() {
+    if filter.kind.is_some() {
         return if filter.stage.is_some() || filter.submission.is_some() {
             Some(
                 "a hook on an act takes no applies_to.stage or applies_to.submission; \
-                 applies_to.act replaces both (RFC-062)",
+                 applies_to.kind replaces both (RFC-062)",
             )
         } else if filter.established_by.is_some() {
             Some("a hook on an act takes no applies_to.established_by; basis narrows it (RFC-062)")
@@ -152,7 +152,7 @@ pub(crate) fn filter_problem(filter: &HookFilter, act_required: bool) -> Option<
     }
     if act_required {
         return Some(
-            "hook names no act; give applies_to.act, the kind of act on which the hook fires",
+            "hook names no act; give applies_to.kind, the kind of act on which the hook fires",
         );
     }
     if filter.variant.is_some() {
@@ -368,7 +368,7 @@ impl ActPerformed<'_> {
 /// decision cannot be found on the date.
 pub(crate) fn hook_admits(filter: &HookFilter, performed: &ActPerformed<'_>) -> Result<bool> {
     let number = &performed.article.number;
-    match (&filter.act, &filter.legal_character, &filter.submission) {
+    match (&filter.kind, &filter.legal_character, &filter.submission) {
         (Some(act), _, _) => {
             // Which regelwerk owns the kind, the hooks index has checked
             // (`RuleResolver::hooks_on_act`).
@@ -721,7 +721,7 @@ mod tests {
     #[test]
     fn an_old_filter_is_filed_under_the_act_its_stage_performs() {
         let cases = [
-            ("{act: BEKENDMAKING}", Some("BEKENDMAKING")),
+            ("{kind: BEKENDMAKING}", Some("BEKENDMAKING")),
             ("{legal_character: BESCHIKKING}", Some("BESLUIT")),
             (
                 "{legal_character: BESCHIKKING, stage: BEKENDMAKING}",
@@ -743,26 +743,28 @@ mod tests {
     /// the old fields beside it.
     #[test]
     fn a_hook_on_an_act_takes_none_of_the_old_fields() {
-        assert_eq!(filter_problem(&filter("{act: AANVRAAG}"), true), None);
+        assert_eq!(filter_problem(&filter("{kind: AANVRAAG}"), true), None);
         assert_eq!(
             filter_problem(
-                &filter("{act: AANVRAAG, basis: 'w#1', legal_character: B, variant: V}"),
+                &filter("{kind: AANVRAAG, basis: 'w#1', legal_character: B, variant: V}"),
                 true
             ),
             None
         );
         for yaml in [
-            "{act: AANVRAAG, stage: AANVRAAG}",
-            "{act: AANVRAAG, submission: AANVRAAG}",
-            "{act: AANVRAAG, established_by: 'w#1'}",
-            "{act: BESCHIKKING, decision_type: TOEKENNING}",
+            "{kind: AANVRAAG, stage: AANVRAAG}",
+            "{kind: AANVRAAG, submission: AANVRAAG}",
+            "{kind: AANVRAAG, established_by: 'w#1'}",
+            "{kind: BESCHIKKING, decision_type: TOEKENNING}",
             "{legal_character: BESCHIKKING, variant: TOEKENNING}",
         ] {
             assert!(filter_problem(&filter(yaml), false).is_some(), "{yaml}");
         }
         assert_eq!(
             filter_problem(&filter("{legal_character: BESCHIKKING}"), true),
-            Some("hook names no act; give applies_to.act, the kind of act on which the hook fires")
+            Some(
+                "hook names no act; give applies_to.kind, the kind of act on which the hook fires"
+            )
         );
         assert_eq!(
             filter_problem(&filter("{legal_character: BESCHIKKING}"), false),

@@ -31,7 +31,7 @@ const DEFINITIONS: &[&str] = &[
     "outputField",
     "action",
     "foreachOperation",
-    "producedItem",
+    "act",
 ];
 
 fn schema() -> serde_json::Value {

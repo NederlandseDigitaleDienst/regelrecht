@@ -1540,8 +1540,7 @@ articles:
       # van het besluit (lid 1) is niet gemodelleerd.
       hooks:
         - hook_point: pre_actions
-          applies_to:
-            act: BEKENDMAKING
+          applies_to: BEKENDMAKING
       execution:
         parameters:
           - name: besluit
@@ -1635,8 +1634,7 @@ articles:
       # (RFC-062), zonder vernauwing tot de beschikking.
       hooks:
         - hook_point: pre_actions
-          applies_to:
-            act: BESLUIT
+          applies_to: BESLUIT
       execution:
         output:
           - name: motivering_vereist
@@ -1678,8 +1676,7 @@ articles:
       # (RFC-062).
       hooks:
         - hook_point: pre_actions
-          applies_to:
-            act: BEKENDMAKING
+          applies_to: BEKENDMAKING
       execution:
         parameters:
           - name: besluit
@@ -1744,7 +1741,7 @@ articles:
       hooks:
         - hook_point: pre_actions
           applies_to:
-            act: AANVRAAG
+            kind: AANVRAAG
             legal_character: BESCHIKKING
       execution:
         parameters:
@@ -2036,7 +2033,7 @@ articles:
       hooks:
         - hook_point: post_actions
           applies_to:
-            act: AANVRAAG
+            kind: AANVRAAG
             legal_character: BESCHIKKING
       # Lid 1: "binnen de bij wettelijk voorschrift bepaalde termijn". De wet
       # van het besluit vult dit begrip in met implements, en noemt daarbij
@@ -4936,11 +4933,9 @@ articles:
       # gemodelleerd.
       hooks:
         - hook_point: pre_actions
-          applies_to:
-            act: BEZWAAR
+          applies_to: BEZWAAR
         - hook_point: pre_actions
-          applies_to:
-            act: BEROEP
+          applies_to: BEROEP
       execution:
         parameters:
           - name: bezwaar_of_beroepschrift_ondertekend
@@ -5030,8 +5025,7 @@ articles:
       # de hook op elk besluit (RFC-062).
       hooks:
         - hook_point: post_actions
-          applies_to:
-            act: BESLUIT
+          applies_to: BESLUIT
       execution:
         output:
           - name: termijn_weken
@@ -5128,11 +5122,9 @@ articles:
       # met artikel 6:11.
       hooks:
         - hook_point: post_actions
-          applies_to:
-            act: BEZWAAR
+          applies_to: BEZWAAR
         - hook_point: post_actions
-          applies_to:
-            act: BEROEP
+          applies_to: BEROEP
       execution:
         parameters:
           - name: datum_ontvangst
@@ -5372,7 +5364,7 @@ articles:
       hooks:
         - hook_point: pre_actions
           applies_to:
-            act: BEKENDMAKING
+            kind: BEKENDMAKING
             basis: algemene_wet_bestuursrecht#7:11
       execution:
         parameters:
@@ -5583,7 +5575,7 @@ articles:
           to: HOREN
         - from: HOREN
           to:
-            act: BESLUIT
+            kind: BESLUIT
             basis: algemene_wet_bestuursrecht#7:11
   - number: '7:3'
     text: >-
@@ -5733,8 +5725,7 @@ articles:
       # verdaging (lid 3) en verder uitstel (lid 4) zijn niet gemodelleerd.
       hooks:
         - hook_point: post_actions
-          applies_to:
-            act: BEZWAAR
+          applies_to: BEZWAAR
       execution:
         parameters:
           - name: termijn_einddatum
@@ -5770,7 +5761,7 @@ articles:
       procedure_transitions:
         - from: BEZWAAR
           to:
-            act: BESLUIT
+            kind: BESLUIT
             basis: algemene_wet_bestuursrecht#7:11
       # Lid 1: de heroverweging van het bestreden besluit is dat besluit
       # opnieuw nemen, onder het artikel waarop het berust, met zijn gegevens
@@ -6022,13 +6013,13 @@ articles:
         - kind: MEDEDELING
       procedure_transitions:
         - from:
-            act: BEKENDMAKING
+            kind: BEKENDMAKING
             basis: algemene_wet_bestuursrecht#7:11
           to: MEDEDELING
       hooks:
         - hook_point: pre_actions
           applies_to:
-            act: BEKENDMAKING
+            kind: BEKENDMAKING
             basis: algemene_wet_bestuursrecht#7:11
       execution:
         parameters:
@@ -11640,8 +11631,7 @@ articles:
       # komt. Of het besluit in mandaat is genomen, zegt het open begrip.
       hooks:
         - hook_point: pre_actions
-          applies_to:
-            act: BEKENDMAKING
+          applies_to: BEKENDMAKING
       open_terms:
         - id: mandaatgever
           type: string

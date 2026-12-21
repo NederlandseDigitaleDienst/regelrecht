@@ -3185,7 +3185,7 @@ impl LawExecutionService {
                 }
                 let record = entry
                     .filter()
-                    .act
+                    .kind
                     .is_some()
                     .then(|| ActRecord::of(performed));
                 hooks.push(HookOnAct { entry, record });

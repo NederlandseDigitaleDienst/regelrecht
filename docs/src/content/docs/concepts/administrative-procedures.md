@@ -52,7 +52,7 @@ An item that leads on to an item of another kind is a submission, as an applicat
 
 These places follow from the transitions that are loaded when an article runs, so the checks on them run then and not when a rulework loads. Two starts, a kind no rulework in force declares and a cycle are errors, with a message that names the articles. A procedure is named by its label, or else by `<law>#<article>` of its start. An article that holds only an application runs through the AANVRAAG node of its procedure: the application gets its date (`act_date`), and the hooks on the application fire.
 
-A procedure may hold several decisions of one kind. A transition with a `variant` on `to` gives the node a variant of its own, such as an advance followed by a settlement (`{from: {act: BESLUIT, variant: VOORSCHOT}, to: {act: BESLUIT, variant: VASTSTELLING}}`), and each item fills the node of its variant.
+A procedure may hold several decisions of one kind. A transition with a `variant` on `to` gives the node a variant of its own, such as an advance followed by a settlement (`{from: {kind: BESLUIT, variant: VOORSCHOT}, to: {kind: BESLUIT, variant: VASTSTELLING}}`), and each item fills the node of its variant.
 
 A rulework on schema v0.9.0 or earlier keeps `requests`: an application asks for the decision it names with it, or else for the one beside it, and joins that procedure. Its kind BESCHIKKING is read as a BESLUIT with that legal character.
 
@@ -63,7 +63,7 @@ A rulework on schema v0.9.0 or earlier keeps `requests`: an application asks for
 hooks:
   - hook_point: pre_actions
     applies_to:
-      act: AANVRAAG
+      kind: AANVRAAG
       legal_character: BESCHIKKING
 ```
 

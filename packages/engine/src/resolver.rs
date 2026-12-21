@@ -2191,7 +2191,7 @@ pub(crate) fn submission_filter_admits(
     law_id: &str,
     article_number: &str,
 ) -> bool {
-    match (&filter.act, &filter.submission) {
+    match (&filter.kind, &filter.submission) {
         (Some(_), _) => names_or_absent(filter.basis.as_deref(), law_id, article_number),
         (None, Some(_)) => {
             names_or_absent(filter.established_by.as_deref(), law_id, article_number)
@@ -6110,7 +6110,7 @@ articles:
 
     fn filter(decision_type: Option<&str>, basis: Option<&str>) -> HookFilter {
         HookFilter {
-            act: None,
+            kind: None,
             legal_character: Some("BESCHIKKING".to_string()),
             decision_type: decision_type.map(str::to_string),
             variant: None,

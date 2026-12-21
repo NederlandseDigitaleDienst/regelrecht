@@ -2389,7 +2389,7 @@ impl std::fmt::Display for HookCouplingWarning {
 /// it.
 fn hook_applies_to(decl: &HookDeclaration, law: &ArticleBasedLaw, article: &Article) -> bool {
     let f = &decl.applies_to;
-    if let Some(act) = f.act.as_deref() {
+    if let Some(act) = f.kind.as_deref() {
         // A hook on an act (RFC-062) fires on an act in the run of an
         // article: a submission of that kind it establishes, or the acts of
         // the procedure of its decision, which may include a submission.
@@ -2458,7 +2458,7 @@ fn offered_by_host(article: &Article, with_outputs: bool) -> Vec<&str> {
 fn hook_target(decl: &HookDeclaration) -> String {
     let f = &decl.applies_to;
     let on = f
-        .act
+        .kind
         .as_deref()
         .or(f.legal_character.as_deref())
         .or(f.submission.as_deref())
@@ -5211,9 +5211,9 @@ articles:
     machine_readable:
       hooks:
         - hook_point: pre_actions
-          applies_to: {act: AANVRAAG}
+          applies_to: {kind: AANVRAAG}
         - hook_point: pre_actions
-          applies_to: {act: BEKENDMAKING, variant: TOEKENNING}
+          applies_to: {kind: BEKENDMAKING, variant: TOEKENNING}
   - number: '2'
     text: Artikel 2.
     machine_readable:

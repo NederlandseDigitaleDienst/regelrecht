@@ -49,7 +49,9 @@ interface LawSource {
       };
       implements?: { law: string; open_term: string }[];
       overrides?: { law: string; article: string; output: string }[];
-      hooks?: { applies_to?: { legal_character?: string } }[];
+      // `applies_to` may be the short form of an act, its kind as a string
+      // (schema v0.10.0), which narrows on no legal character.
+      hooks?: { applies_to?: string | { legal_character?: string } }[];
       open_terms?: { id: string }[];
     } | null;
   }[];
@@ -179,7 +181,9 @@ function parseLawFromParsed(data: LawSource | null | undefined): GraphLaw | null
       output: (ex.output || []).map((o) => o.name),
       implements: (mr.implements || []).map((i) => ({ law: i.law, open_term: i.open_term })),
       overrides: (mr.overrides || []).map((o) => ({ law: o.law, article: o.article, output: o.output })),
-      hooks: (mr.hooks || []).map((h) => h.applies_to?.legal_character || ''),
+      hooks: (mr.hooks || []).map((h) =>
+        typeof h.applies_to === 'object' ? h.applies_to.legal_character || '' : '',
+      ),
       open_terms: (mr.open_terms || []).map((ot) => ot.id),
       produces_legal_character: decisionOf(actsOf(ex))?.legal_character,
       text: art.text || '',
