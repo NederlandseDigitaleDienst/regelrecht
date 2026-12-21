@@ -206,12 +206,15 @@ pub(crate) enum VariantOf {
     /// may take part in the run, before it ran: a hook narrowed by
     /// `variant` may.
     NotYetKnown,
+    /// The variant follows from an output that the outputs at hand lack,
+    /// as before the actions ran: a hook narrowed by `variant` does not
+    /// fire, and one at `pre_actions` is refused ([`refuse_unknown_variant`]).
+    Missing,
 }
 
 impl VariantOf {
-    /// The variant of `item`: its name, or the name the value of its
-    /// output in `outputs` gives (`variant: $<output>` or `{output,
-    /// cases}`, RFC-062). An output not among `outputs`, as before the
+    /// The variant of `item`: its name, or the value of the string output
+    /// it names in `outputs` (`variant: $<output>`, RFC-062). An output not among `outputs`, as before the
     /// actions ran, gives none; without `outputs` it is not known yet.
     pub(crate) fn of(
         item: regelrecht_law_model::Produced<'_>,
@@ -223,11 +226,11 @@ impl VariantOf {
         let Some(outputs) = outputs else {
             return VariantOf::NotYetKnown;
         };
-        VariantOf::Is(match spec.output().and_then(|name| outputs.get(name)) {
-            Some(Value::Bool(b)) => spec.of_value(if *b { "true" } else { "false" }),
-            Some(Value::String(text)) => spec.of_value(text),
-            _ => None,
-        })
+        match spec.output().and_then(|name| outputs.get(name)) {
+            None => VariantOf::Missing,
+            Some(Value::String(text)) => VariantOf::Is(Some(spec.of_value(text))),
+            Some(_) => VariantOf::Is(None),
+        }
     }
 
     /// Whether a hook narrowed to `variant` may fire on this one.
@@ -235,6 +238,7 @@ impl VariantOf {
         match self {
             VariantOf::Is(is) => is.as_deref() == Some(variant),
             VariantOf::NotYetKnown => true,
+            VariantOf::Missing => false,
         }
     }
 
@@ -242,7 +246,7 @@ impl VariantOf {
     pub(crate) fn known(self) -> Option<String> {
         match self {
             VariantOf::Is(is) => is,
-            VariantOf::NotYetKnown => None,
+            VariantOf::NotYetKnown | VariantOf::Missing => None,
         }
     }
 }
@@ -366,6 +370,44 @@ impl ActPerformed<'_> {
 ///
 /// When the filter narrows to the decision a submission requests and that
 /// decision cannot be found on the date.
+/// Refuse a `pre_actions` hook narrowed by `variant` on an act that
+/// concerns a record whose variant follows from an output not given yet
+/// ([`VariantOf::Missing`], RFC-062): before the actions ran, whether it
+/// applies is not known, and passing it over would read as "not that
+/// variant".
+///
+/// # Errors
+///
+/// Such a hook, named by `hook` with the article the act is performed in.
+pub(crate) fn refuse_unknown_variant(
+    filter: &HookFilter,
+    hook: &str,
+    performed: &ActPerformed<'_>,
+) -> Result<()> {
+    let Some(variant) = filter.variant.as_deref() else {
+        return Ok(());
+    };
+    let Concerns::Records(records) = &performed.concerns else {
+        return Ok(());
+    };
+    let unknown = records.iter().any(|record| {
+        record.variant == VariantOf::Missing
+            && filter
+                .legal_character
+                .as_deref()
+                .is_none_or(|lc| Some(lc) == record.legal_character)
+    });
+    if unknown {
+        return Err(EngineError::InvalidOperation(format!(
+            "the pre_actions hook {hook} is narrowed to the variant {variant}, and the {} in \
+             {}#{} concerns a record whose variant follows from an output that is not known \
+             before the actions ran; make it a post_actions hook (RFC-062)",
+            performed.act, performed.law_id, performed.article.number
+        )));
+    }
+    Ok(())
+}
+
 pub(crate) fn hook_admits(filter: &HookFilter, performed: &ActPerformed<'_>) -> Result<bool> {
     let number = &performed.article.number;
     match (&filter.kind, &filter.legal_character, &filter.submission) {

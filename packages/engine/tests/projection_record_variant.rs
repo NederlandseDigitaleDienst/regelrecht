@@ -43,16 +43,21 @@ articles:
         acts:
           - kind: BESLUIT
             legal_character: BESCHIKKING
-            variant:
-              output: verleend
-              cases: {{'true': TOEKENNING, 'false': AFWIJZING}}
+            variant: $soort
         parameters:
           - {{name: bsn, type: string}}
           - {{name: verleend, type: boolean}}
         output:
           - {{name: verleend, type: boolean}}
+          - {{name: soort, type: string}}
         actions:
           - {{output: verleend, value: $verleend}}
+          - output: soort
+            value:
+              operation: IF
+              cases:
+                - {{when: $verleend, then: TOEKENNING}}
+              default: AFWIJZING
   - number: '2'
     text: Het college reikt de verleende pas uit.
     machine_readable:
@@ -125,7 +130,8 @@ fn day() -> NaiveDate {
     NaiveDate::from_ymd_opt(2026, 3, 1).unwrap()
 }
 
-/// A decision on pass `id`, granted or refused.
+/// A decision on pass `id`, granted or refused, with the variant its
+/// output `soort` holds.
 fn decision(id: &str, verleend: bool) -> ChronicleRecord {
     ChronicleRecord {
         id: id.to_string(),
@@ -135,7 +141,13 @@ fn decision(id: &str, verleend: bool) -> ChronicleRecord {
         recorded_on: day(),
         refers_to: None,
         fields: BTreeMap::from([("bsn".to_string(), Value::String("999990019".into()))]),
-        outputs: BTreeMap::from([("verleend".to_string(), Value::Bool(verleend))]),
+        outputs: BTreeMap::from([
+            ("verleend".to_string(), Value::Bool(verleend)),
+            (
+                "soort".to_string(),
+                Value::String(if verleend { "TOEKENNING" } else { "AFWIJZING" }.into()),
+            ),
+        ]),
     }
 }
 
@@ -261,14 +273,14 @@ fn a_reduction_before_v0_10_0_cannot_read_the_variant() {
 #[test]
 fn a_fixed_variant_on_the_item_is_read_as_is() {
     let fixed = law().replace(
-        "            variant:\n              output: verleend\n              cases: {'true': TOEKENNING, 'false': AFWIJZING}\n",
+        "            variant: $soort\n",
         "            variant: TOEKENNING\n",
     );
     assert_ne!(fixed, law(), "the fixture must change");
     let mut service = LawExecutionService::new();
     service.load_law(&fixed).unwrap();
     service.load_law(&reduction("v0.10.0")).unwrap();
-    // `verleend` is false, but the item names its variant itself.
+    // `soort` says AFWIJZING, but the item names its variant itself.
     let records = [decision("a", false)];
     assert_eq!(
         variant_of(&service, &records, "a"),

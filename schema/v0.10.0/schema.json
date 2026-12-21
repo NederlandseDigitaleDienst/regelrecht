@@ -4021,32 +4021,11 @@
           "description": "Since v0.8.14: the earlier records this item revokes, such as the decision on an objection that revokes the contested decision (Awb 7:11 lid 2), or a new decision in the place of the contested one, which revokes it and counts itself. Since v0.10.0 any item may carry effects, not only a decision, such as a withdrawal of an application, which revokes the application (RFC-062). Each effect names a parameter of this article that names the other record: a string that holds its id, or a decision, which counts by its id, and with `when` a boolean the item holds that must be true for the effect to hold: an output of the item, or a parameter it lists that is not nullable. From the effects a runtime that records acts and facts derives which records count: a record counts unless a later record that itself counts revokes it. A revoked record has no consequences and revokes nothing, so a record it alone revoked counts again; a new item that should keep a revocation in force declares that effect itself. A revocation takes a record out of the whole history (ex tunc). A change from a later day on (ex nunc), such as a suspension or a withdrawal with effect from a date, is no effect: it is a step of the reduction with a date property, and whether the record counts never depends on the day asked about. From v0.8.17 an item revokes only a record it is about: its `refers_to` names that record, or names a record that refers to it in turn, as a decision on an objection refers to the objection and the objection to the decision it contests. A decision taken on no submission, such as a withdrawal ex officio, refers to the decision it affects. The cell and the engine refuse an item that revokes a record it is not about; they count no fixed number of steps, so a decision on an objection (Awb 7:11) and one the court puts in place (Awb 8:72) follow the same rule. `refers_to` names, on every record, the record this record is about. A fact the article declares may have effects as well (`facts[].effects`; `requires[].effects` since v0.8.15). The engine carries the effects out when it plays a chronicle through a reduction with a `projection`; the loader checks that every named parameter is a parameter of the article (from v0.8.15 a string or decision parameter that is not nullable), and that every `when` names a boolean the item holds: one of its outputs, or a parameter it lists that is not nullable."
         },
         "variant": {
-          "description": "Since v0.10.0 (RFC-062), in place of `decision_type`: the variant of the kind, a free string, such as TOEKENNING or AANSLAG. Not checked against declared variants. It may follow from an output of the article (RFC-062): `$<output>` names a string output that holds the variant, and `{output, cases}` maps each value of an output, written as text (`'true'`, `'false'`, or the string), to a variant, such as a grant or a refusal under one article. Such a variant is known once the article's actions ran: a hook narrowed by `variant` then fires only on a decision of that variant, and does not fire before, such as on the application. An item whose variant follows from an output is one item, whatever the variant.",
-          "oneOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "object",
-              "additionalProperties": false,
-              "required": [
-                "output",
-                "cases"
-              ],
-              "properties": {
-                "output": {
-                  "type": "string",
-                  "description": "The output the variant follows from."
-                },
-                "cases": {
-                  "type": "object",
-                  "additionalProperties": {
-                    "type": "string"
-                  },
-                  "description": "The variant for each value of the output, the value written as text."
-                }
-              }
-            }
+          "type": "string",
+          "description": "Since v0.10.0 (RFC-062), in place of `decision_type`: the variant of the kind, a free string, such as TOEKENNING or AANSLAG. Not checked against declared variants. Where it follows from the case, such as a grant or a refusal under one article, `$<output>` names a string output of the article that holds the variant; an output with `IF` gives it from other outputs. Such a variant is known once the article's actions ran: a hook narrowed by `variant` then fires only on a decision of that variant, does not fire before, such as on the application, and a `pre_actions` hook narrowed by it is refused. An item whose variant follows from an output is one item, whatever the variant.",
+          "examples": [
+            "TOEKENNING",
+            "$soort_besluit"
           ]
         }
       },

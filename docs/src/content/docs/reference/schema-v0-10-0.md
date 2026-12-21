@@ -108,7 +108,7 @@ A narrowing on `legal_character` compares strings; kinds have no hierarchy. A va
 
 ## `variant` follows from an output
 
-One article often decides both ways. BABW 49 grants the card or refuses it, and a fixed `decision_type: TOEKENNING` called the refusal a grant. `variant` takes its place and may follow from an output of the article, so a hook or a transition can apply to the grant alone. `{output, cases}` maps each value of the output to a variant; `$<output>` names a string output that holds it.
+One article often decides both ways. BABW 49 grants the card or refuses it, and a fixed `decision_type: TOEKENNING` called the refusal a grant. `variant` takes its place and may follow from an output of the article, so a hook or a transition can apply to the grant alone: `$<output>` names a string output that holds it, and an `IF` in the article sets that output from the case. The variant is then known once the actions ran, so a `pre_actions` hook narrowed by `variant` is refused there.
 
 ```yaml
 # besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw, article 49 (v0.9.0)
@@ -124,11 +124,10 @@ One article often decides both ways. BABW 49 grants the card or refuses it, and 
 # besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw, article 49 (v0.10.0)
 - kind: BESLUIT
   legal_character: BESCHIKKING
-  variant:
-    output: gehandicaptenparkeerkaart_verstrekt
-    cases: {'true': TOEKENNING, 'false': AFWIJZING}
+  variant: $soort_besluit   # an IF gives TOEKENNING or AFWIJZING
   outputs:
     - gehandicaptenparkeerkaart_verstrekt
+    - soort_besluit
     - kaart_vermeldt_bestuurder
     - kaart_vermeldt_passagier
 

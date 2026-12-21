@@ -710,8 +710,9 @@ fn a_run_outside_the_procedure_fires_no_hook() {
 
 /// A rulework on schema v0.10.0 whose article 6 grants or refuses, as its
 /// parameter `aanvaardbaar` says: the variant of the decision follows from
-/// the output `verleend` (`variant: {output, cases}`), and that of article
-/// 7 from the string output `soort` (`variant: $soort`).
+/// the string output `soort_besluit` (`variant: $soort_besluit`), which an
+/// `IF` derives from `verleend`, and that of article 7 from the string
+/// output `soort`.
 fn variant_law() -> String {
     format!(
         r#"{V0_10_0}
@@ -725,16 +726,20 @@ articles:
     machine_readable:
       execution:
         acts:
-          - kind: BESLUIT
-            variant:
-              output: verleend
-              cases: {{'true': TOEKENNING, 'false': AFWIJZING}}
+          - {{kind: BESLUIT, variant: $soort_besluit}}
         parameters:
           - {{name: aanvaardbaar, type: boolean}}
         output:
           - {{name: verleend, type: boolean}}
+          - {{name: soort_besluit, type: string}}
         actions:
           - {{output: verleend, value: $aanvaardbaar}}
+          - output: soort_besluit
+            value:
+              operation: IF
+              cases:
+                - {{when: $verleend, then: TOEKENNING}}
+              default: AFWIJZING
   - number: '7'
     text: De ontheffing wordt verleend.
     machine_readable:
@@ -794,4 +799,32 @@ fn the_variant_of_a_decision_may_follow_from_an_output() {
         "{:?}",
         other.outputs
     );
+}
+
+/// A `pre_actions` hook fires before the actions of the decision ran, so
+/// before an output gave its variant: one narrowed by `variant` on such a
+/// decision cannot tell whether it applies, and the run says so instead of
+/// guessing (RFC-062).
+#[test]
+fn a_pre_actions_hook_cannot_narrow_on_a_variant_not_known_yet() {
+    let mut service = LawExecutionService::new();
+    let pre = hook(
+        "1",
+        "{kind: BESLUIT, variant: TOEKENNING}",
+        "voor_toekenning",
+    )
+    .replace("hook_point: post_actions", "hook_point: pre_actions");
+    service.load_law(&general_law(&pre)).unwrap();
+    service.load_law(&variant_law()).unwrap();
+    let run = service.execute_stage_in(
+        "wet_variant",
+        "6",
+        "BESLUIT",
+        None,
+        BTreeMap::from([("aanvaardbaar".to_string(), Value::Bool(true))]),
+        Call::default(),
+        DATE,
+    );
+    let error = run.unwrap_err().to_string();
+    assert!(error.contains("pre_actions"), "{error}");
 }

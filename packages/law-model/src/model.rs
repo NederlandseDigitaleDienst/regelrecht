@@ -1951,7 +1951,7 @@ impl HookPoint {
 /// object with `kind` and the narrowings `basis`, `legal_character` and
 /// `variant`. Before that version it names a legal character and a stage,
 /// or a kind of submission.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Deserialize)]
 #[serde(from = "HookFilterForm")]
 pub struct HookFilter {
     /// The kind of act this hook fires on, such as `AANVRAAG` or
@@ -2037,25 +2037,59 @@ impl<'de> Deserialize<'de> for HookFilterForm {
 }
 
 /// The object form of `applies_to`, as [`HookFilter`] holds it.
-#[derive(Deserialize)]
+#[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct HookFilterFields {
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     kind: Option<String>,
     #[serde(default)]
     legal_character: Option<String>,
     #[serde(default)]
     decision_type: Option<String>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     variant: Option<String>,
     #[serde(default)]
     stage: Option<String>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     submission: Option<String>,
-    #[serde(default, deserialize_with = "optional_article_reference")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "optional_article_reference"
+    )]
     established_by: Option<String>,
-    #[serde(default, deserialize_with = "optional_article_reference")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "optional_article_reference"
+    )]
     basis: Option<String>,
+}
+
+impl Serialize for HookFilter {
+    /// The short form, the kind as a string, when the filter names only a
+    /// kind; otherwise the object form. A regelwerk round-trips in the form
+    /// it was written in.
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let only_kind = HookFilter {
+            kind: self.kind.clone(),
+            ..HookFilter::default()
+        };
+        match &self.kind {
+            Some(kind) if *self == only_kind => serializer.serialize_str(kind),
+            _ => HookFilterFields {
+                kind: self.kind.clone(),
+                legal_character: self.legal_character.clone(),
+                decision_type: self.decision_type.clone(),
+                variant: self.variant.clone(),
+                stage: self.stage.clone(),
+                submission: self.submission.clone(),
+                established_by: self.established_by.clone(),
+                basis: self.basis.clone(),
+            }
+            .serialize(serializer),
+        }
+    }
 }
 
 impl From<HookFilterForm> for HookFilter {
@@ -2774,47 +2808,30 @@ pub struct ActField {
     pub act_date: bool,
 }
 
-/// The variant of a decision an item produces (schema v0.10.0, RFC-062):
-/// a name, such as `TOEKENNING`; `$<output>`, a string output of the article
-/// that holds the name; or `{output, cases}`, which maps each value of an
-/// output, such as `true` and `false`, to a name.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(untagged)]
-pub enum Variant {
-    /// A name, or `$<output>`.
-    Name(String),
-    /// The name for each value of `output`, the value written as text.
-    Cases {
-        output: String,
-        cases: BTreeMap<String, String>,
-    },
-}
+/// The variant of an act (schema v0.10.0, RFC-062): a name, such as
+/// `TOEKENNING`, or `$<output>`, a string output of the article that holds
+/// the name.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct Variant(pub String);
 
 impl Variant {
     /// The name, when the variant does not follow from an output.
     pub fn name(&self) -> Option<&str> {
-        match self {
-            Variant::Name(name) if !name.starts_with('$') => Some(name),
-            _ => None,
-        }
+        (!self.0.starts_with('$')).then_some(self.0.as_str())
     }
 
     /// The output the variant follows from, if it does.
     pub fn output(&self) -> Option<&str> {
-        match self {
-            Variant::Name(name) => name.strip_prefix('$'),
-            Variant::Cases { output, .. } => Some(output.strip_prefix('$').unwrap_or(output)),
-        }
+        self.0.strip_prefix('$')
     }
 
-    /// The variant for `value`, the value of [`Self::output`] written as
-    /// text (`true`, `false`, or the string itself): the name it maps to,
-    /// or, for `$<output>`, the value itself. `None` when no case matches.
-    pub fn of_value(&self, value: &str) -> Option<String> {
-        match self {
-            Variant::Name(name) if name.starts_with('$') => Some(value.to_string()),
-            Variant::Name(name) => Some(name.clone()),
-            Variant::Cases { cases, .. } => cases.get(value).cloned(),
+    /// The variant for `value`, the value of [`Self::output`]: the value
+    /// itself, or the name where the variant does not follow from an output.
+    pub fn of_value(&self, value: &str) -> String {
+        match self.name() {
+            Some(name) => name.to_string(),
+            None => value.to_string(),
         }
     }
 }

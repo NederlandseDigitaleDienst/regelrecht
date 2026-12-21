@@ -29,15 +29,6 @@ export const SUBMISSION_KINDS: readonly string[] = ['AANVRAAG', 'BEZWAAR', 'BERO
  * several articles in one procedure.
  * Read from YAML, so nothing here is validated beyond what the helpers check.
  */
-/**
- * A variant that follows from an output (schema v0.10.0, RFC-062): each
- * value of `output`, written as text, maps to a variant.
- */
-export interface VariantCases {
-  output: string;
-  cases: Record<string, string>;
-}
-
 export interface ProducedItem {
   /** The kind of act, under `acts` (schema v0.10.0, RFC-062). */
   kind?: string;
@@ -45,8 +36,8 @@ export interface ProducedItem {
   type?: string;
   legal_character?: string;
   submission?: { kind?: string };
-  /** A name, `$<output>`, or the cases of an output. */
-  variant?: string | VariantCases;
+  /** A name, or `$<output>`: a string output that holds the name. */
+  variant?: string;
   decision_type?: string;
   procedure?: string;
   template?: string;
@@ -236,13 +227,10 @@ function withActField(acts: ProducedItem[], key: string, data: unknown): Produce
 }
 
 /**
- * The variant of an item as text: its name; for one that follows from an
- * output with cases, the variants those give, joined with " / "; and
- * `undefined` for `$<output>` or none.
+ * The variant of an item as text: its name, and `undefined` for
+ * `$<output>` or none.
  */
 export function variantName(variant: ProducedItem['variant']): string | undefined {
-  if (variant == null) return undefined;
-  if (typeof variant === 'string') return variant.startsWith('$') ? undefined : variant;
-  const names = [...new Set(Object.values(variant.cases ?? {}))];
-  return names.length > 0 ? names.join(' / ') : undefined;
+  if (variant == null || variant.startsWith('$')) return undefined;
+  return variant;
 }

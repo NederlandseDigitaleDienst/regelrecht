@@ -148,11 +148,10 @@ articles:
           # (Awb 1:3, eerste en tweede lid).
           - kind: BESLUIT
             legal_character: BESCHIKKING
-            variant:
-              output: bedrijfsparkeervergunning_verleend
-              cases: {'true': TOEKENNING, 'false': AFWIJZING}
+            variant: $soort_besluit
             outputs:
               - bedrijfsparkeervergunning_verleend
+              - soort_besluit
             derived:
               - vergunning_geldig_tot
               - dag_van_verlening
@@ -187,6 +186,11 @@ articles:
           - name: bedrijfsparkeervergunning_verleend
             type: boolean
             description: Of het college het bedrijf een bedrijfsparkeervergunning verleent.
+          - name: soort_besluit
+            type: string
+            description: >-
+              Of het besluit een toekenning (TOEKENNING) of een afwijzing
+              (AFWIJZING) is: de variant van het besluit (acts hierboven).
           # Eigen keuze: de vergunning wordt verleend op de dag van het besluit
           # (Awb 1:3), de dag waarop de cel het vastlegt ($referencedate), en
           # vanaf die dag loopt haar geldigheidsduur (artikel 3). Het besluit
@@ -221,6 +225,14 @@ articles:
                     - operation: NOT
                       value: $maximum_bedrijfsparkeervergunningen_bereikt
                     - $weigeringsgrond_buiten_toepassing_gelaten
+          # De variant van het besluit volgt uit of het college de vergunning verleent.
+          - output: soort_besluit
+            value:
+              operation: IF
+              cases:
+                - when: $bedrijfsparkeervergunning_verleend
+                  then: TOEKENNING
+              default: AFWIJZING
           - output: dag_van_verlening
             value: $referencedate
           - output: vergunning_geldig_tot

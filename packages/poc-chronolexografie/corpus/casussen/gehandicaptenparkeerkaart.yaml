@@ -20,6 +20,9 @@ corpus:
   - regulation/nl/wet/algemene_wet_bestuursrecht
   - regulation/nl/ministeriele_regeling/regeling_gehandicaptenparkeerkaart
   - regulation/nl/uitvoeringsbeleid/beleid_bekendmaking_gemeente_wilgendaal
+# Welke uitvoer van het besluit zegt of het toekent wat gevraagd is: de
+# wet merkt die niet aan.
+uitkomst: gehandicaptenparkeerkaart_verstrekt
 # Welke uitvoer van de beslissing op bezwaar zegt of het bezwaar ontvankelijk
 # en gegrond was (Awb 7:11): de wet merkt ze niet aan.
 oordelen:

@@ -139,6 +139,17 @@ impl<'a> Member<'a> {
         }
     }
 
+    /// Whether the variant of this member follows from an output of its
+    /// article (`variant: $<output>`): it is known only once the article
+    /// ran, so it may be any variant of its kind.
+    fn variant_follows_output(&self) -> bool {
+        !self.submission
+            && self
+                .item
+                .variant_spec()
+                .is_some_and(|spec| spec.output().is_some())
+    }
+
     /// The characteristic of the record this member gives.
     pub(crate) fn characteristic(&self) -> Option<&'a str> {
         if self.submission {
@@ -222,6 +233,10 @@ pub(crate) struct Node<'a> {
     /// that refers to nothing yet the items it leads to, and for an act
     /// without an item of its own those of the act it follows.
     pub(crate) concerns: Vec<usize>,
+    /// Whether the act is recorded apart, as a fact of its kind
+    /// (`facts[].kind`), by the article that declares that fact: it
+    /// follows the act before it, but the run does not perform it.
+    apart: bool,
 }
 
 impl Node<'_> {
@@ -409,19 +424,26 @@ impl Grounded<'_> {
 struct Act<'s> {
     kind: &'s str,
     variant: Option<&'s str>,
+    /// Whether the variant follows from an output, and so is not known
+    /// before the article runs ([`Member::variant_follows_output`]).
+    variant_open: bool,
     basis: &'s str,
     characteristic: Option<&'s str>,
 }
 
 /// Whether `pattern` names `act`: the same kind, by its short name, and
-/// every narrowing it has matches.
+/// every narrowing it has matches. An act whose variant follows from an
+/// output may be of the variant a pattern names: the transition holds when
+/// it is (RFC-062).
 fn names(pattern: &ActPattern, act: &Act<'_>) -> bool {
     short_kind(pattern.kind()) == short_kind(act.kind)
         && pattern.basis().is_none_or(|b| b == act.basis)
         && pattern
             .legal_character()
             .is_none_or(|lc| Some(lc) == act.characteristic)
-        && pattern.variant().is_none_or(|v| Some(v) == act.variant)
+        && pattern
+            .variant()
+            .is_none_or(|v| Some(v) == act.variant || (act.variant.is_none() && act.variant_open))
 }
 
 /// The graph the transitions span from a set of seed members.
@@ -696,6 +718,7 @@ impl RuleResolver {
             filled_by: Some(seed),
             also: Vec::new(),
             concerns: Vec::new(),
+            apart: false,
         });
         let mut queue = VecDeque::from([0usize]);
         while let Some(at) = queue.pop_front() {
@@ -703,6 +726,9 @@ impl RuleResolver {
             let act = Act {
                 kind: from.kind,
                 variant: from.variant,
+                variant_open: from
+                    .filled_by
+                    .is_some_and(|m| members[m].variant_follows_output()),
                 basis: &from.basis,
                 characteristic: from.characteristic,
             };
@@ -754,6 +780,7 @@ impl RuleResolver {
                                     filled_by: Some(m),
                                     also: Vec::new(),
                                     concerns: Vec::new(),
+                                    apart: false,
                                 },
                                 None => Node {
                                     kind: to.kind(),
@@ -765,6 +792,7 @@ impl RuleResolver {
                                     filled_by: None,
                                     also: Vec::new(),
                                     concerns: Vec::new(),
+                                    apart: self.kind_recorded_apart(to.kind(), ref_date),
                                 },
                             };
                             graph.nodes.push(node);
@@ -834,6 +862,7 @@ impl RuleResolver {
                 filled_by,
                 also: Vec::new(),
                 concerns: vec![decision_at],
+                apart: false,
             });
             if at > 0 {
                 graph
@@ -1050,6 +1079,21 @@ fn finish<'a>(
             || node.filled_by.is_some()
             || !filled_kinds.iter().any(|k| k == short_kind(node.kind))
     });
+    // An act recorded apart is no part of the run, and neither is an act
+    // that follows only acts recorded apart, such as the issue of a card
+    // after its order (RFC-062).
+    let mut passed_over = vec![false; graph.nodes.len()];
+    for at in &order {
+        let mut before = graph
+            .edges
+            .iter()
+            .filter(|(_, to, _)| to == at)
+            .map(|(from, _, _)| *from)
+            .peekable();
+        let reached_only_apart = before.peek().is_some() && before.all(|from| passed_over[from]);
+        passed_over[*at] = graph.nodes[*at].apart || reached_only_apart;
+    }
+    order.retain(|at| !passed_over[*at]);
     Ok(Composed {
         name,
         members,

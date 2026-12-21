@@ -1065,13 +1065,12 @@ articles:
           # het verlof verleent.
           - kind: BESLUIT
             legal_character: BESCHIKKING
-            variant:
-              output: verlof_verleend
-              cases: {'true': TOEKENNING, 'false': AFWIJZING}
+            variant: $soort_besluit
             outputs:
               - verlofdagen
               - verlof_raakt_eerste_twee_lesweken
               - verlof_verleend
+              - soort_besluit
         parameters:
           # De inhoud van de aanvraag (acts hierboven). Naam en adres van
           # de aanvrager vraagt Awb 4:2 erbij. Wat het hoofd verder nodig heeft
@@ -1105,6 +1104,11 @@ articles:
               de laatste verlofdag vóór de eerste ligt, en verlof dat geen dag
               van maandag tot en met vrijdag omvat: dan is er geen schoolbezoek
               om verlof voor te verlenen.
+          - name: soort_besluit
+            type: string
+            description: >-
+              Of het besluit een toekenning (TOEKENNING) of een afwijzing
+              (AFWIJZING) is: de variant van het besluit (acts hierboven).
         actions:
           # Lid 2: "ten hoogste tien dagen". Verlof is verlof om de school niet
           # te bezoeken (lid 1), dus een dag telt als de jongere anders naar
@@ -1217,6 +1221,14 @@ articles:
                 # Lid 2: "slechts eenmaal ... per schooljaar".
                 - operation: NOT
                   value: $verlof_al_verleend_in_schooljaar
+          # De variant van het besluit volgt uit of het hoofd het verlof verleent.
+          - output: soort_besluit
+            value:
+              operation: IF
+              cases:
+                - when: $verlof_verleend
+                  then: TOEKENNING
+              default: AFWIJZING
     references:
       - id: ref1
         bwb_id: BWBR0002628

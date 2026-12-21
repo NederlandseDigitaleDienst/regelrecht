@@ -243,13 +243,18 @@ fn law_with_a_decision() -> String {
         acts:
           - kind: BESLUIT
             legal_character: BESCHIKKING
-            variant:
-              output: verleend
-              cases: {'true': TOEKENNING, 'false': AFWIJZING}
+            variant: $soort
         output:
           - {name: verleend, type: boolean}
+          - {name: soort, type: string}
         actions:
           - {output: verleend, value: true}
+          - output: soort
+            value:
+              operation: IF
+              cases:
+                - {when: $verleend, then: TOEKENNING}
+              default: AFWIJZING
   - number: '7'
     text: Een verleende pas die is uitgereikt, wordt geregistreerd.
     machine_readable:
@@ -274,7 +279,11 @@ fn an_act_concerns_the_record_it_refers_to() {
     let mut service = LawExecutionService::new();
     service.load_law(&law_with_a_decision()).unwrap();
     let hand_out = |verleend: bool| {
-        let outputs = BTreeMap::from([("verleend".to_string(), Value::Bool(verleend))]);
+        let soort = if verleend { "TOEKENNING" } else { "AFWIJZING" };
+        let outputs = BTreeMap::from([
+            ("verleend".to_string(), Value::Bool(verleend)),
+            ("soort".to_string(), Value::String(soort.to_string())),
+        ]);
         let (_, result) = service
             .execute_fact_act_in(
                 "wet_pas_fictief",

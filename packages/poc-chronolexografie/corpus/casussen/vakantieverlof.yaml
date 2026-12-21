@@ -18,6 +18,9 @@ corpus:
   - regulation/nl/wet/algemene_wet_bestuursrecht
   - regulation/nl/wet/leerplichtwet_1969
   - regulation/nl/ministeriele_regeling/regeling_vaststelling_schoolvakanties_20252030
+# Welke uitvoer van het besluit zegt of het toekent wat gevraagd is: de
+# wet merkt die niet aan.
+uitkomst: verlof_verleend
 # Welke uitvoer van de beslissing op bezwaar zegt of het bezwaar ontvankelijk
 # en gegrond was (Awb 7:11): de wet merkt ze niet aan.
 oordelen:

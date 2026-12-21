@@ -1060,15 +1060,14 @@ articles:
           # letters zij draagt. De laatste geldige dag staat niet bij het
           # besluit: die volgt uit de dag van afgifte (artikel 51), en de
           # afgifte is een handeling van haar eigen (AFGIFTE).
-          # Of het een toekenning of een afwijzing is, volgt uit of het
-          # college de kaart verstrekt.
+          # Of het een toekenning of een afwijzing is, staat in
+          # soort_besluit, dat volgt uit of het college de kaart verstrekt.
           - kind: BESLUIT
             legal_character: BESCHIKKING
-            variant:
-              output: gehandicaptenparkeerkaart_verstrekt
-              cases: {'true': TOEKENNING, 'false': AFWIJZING}
+            variant: $soort_besluit
             outputs:
               - gehandicaptenparkeerkaart_verstrekt
+              - soort_besluit
               - kaart_vermeldt_bestuurder
               - kaart_vermeldt_passagier
         parameters:
@@ -1120,6 +1119,11 @@ articles:
             description: >-
               Of het college de aanvrager een gehandicaptenparkeerkaart verstrekt
               (lid 1).
+          - name: soort_besluit
+            type: string
+            description: >-
+              Of het besluit een toekenning (TOEKENNING) of een afwijzing
+              (AFWIJZING) is: de variant van het besluit (acts hierboven).
           - name: kaart_vermeldt_bestuurder
             type: boolean
             description: >-
@@ -1156,6 +1160,14 @@ articles:
                         - $kaart_als_passagier
                         - $komt_in_aanmerking_als_passagier
                 - $bevoegdheid_tot_verstrekken_gebruikt
+          # De variant van het besluit volgt uit of het college de kaart verstrekt.
+          - output: soort_besluit
+            value:
+              operation: IF
+              cases:
+                - when: $gehandicaptenparkeerkaart_verstrekt
+                  then: TOEKENNING
+              default: AFWIJZING
           - output: kaart_vermeldt_bestuurder
             value:
               operation: AND

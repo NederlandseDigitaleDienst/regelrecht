@@ -67,7 +67,8 @@ machine_readable:
   hooks:                        # Reactive execution (optional, RFC-007)
     - hook_point: pre_actions   # pre_actions | post_actions
       applies_to:               # $schema v0.10.0 or later (RFC-062):
-        kind: BESCHIKKING              # required: the kind of act
+        kind: BESLUIT                 # required: the kind of act; without
+                                      # narrowings `applies_to: BESLUIT`
         legal_character: BESCHIKKING  # optional
         variant: TOEKENNING           # optional
         basis: 'wet#1'                # optional
@@ -88,7 +89,9 @@ machine_readable:
     produces:                   # Legal character (optional)
       legal_character: BESCHIKKING  # BESCHIKKING | TOETS | WAARDEBEPALING |
                                     # BESLUIT_VAN_ALGEMENE_STREKKING | INFORMATIEF
-      variant: TOEKENNING           # $schema v0.10.0 or later, a free string;
+      variant: TOEKENNING           # $schema v0.10.0 or later, a free string,
+                                    # or `$<output>`: a string output of the
+                                    # article that holds it (set with IF);
                                     # before v0.10.0 `decision_type`, one of
                                     # TOEKENNING | AFWIJZING | GOEDKEURING |
                                     # GEEN_BESLUIT | ALGEMEEN_VERBINDEND_VOORSCHRIFT |
@@ -130,7 +133,7 @@ machine_readable:
 Procedure templates define the Awb stages of administrative decisions. They are
 declared at the **top level** of the YAML file (same level as `articles`),
 typically in the Awb itself, under `procedure_templates` (before v0.10.0
-`procedure`). A stage names the act it performs with `act`. The field of a
+`procedure`). A stage names the act it performs with `kind`. The field of a
 kind of act whose value is the day the act is recorded carries `act_date: true`
 in the declaration of the kind (`act_kinds`), not on the stage; the cell fills
 it wherever an act of that kind is recorded, unless the recorder gives an
@@ -611,7 +614,7 @@ machine_readable:
 
 That is the form before schema v0.10.0. From v0.10.0 (RFC-062) a hook names
 the kind of act and no stage; a stage of the procedure says which act it
-performs with `act`, and the kind of act marks with `act_date: true` which of
+performs with `kind`, and the kind of act marks with `act_date: true` which of
 its fields gets the day the act is recorded:
 
 ```yaml
@@ -619,11 +622,12 @@ machine_readable:
   hooks:
     - hook_point: pre_actions
       applies_to:
-        kind: BESCHIKKING               # Required
-        variant: TOEKENNING            # Optional
+        kind: BESLUIT                  # Required
+        legal_character: BESCHIKKING   # Optional
+        variant: TOEKENNING            # Optional; on post_actions where the
+                                       # variant follows from an output
     - hook_point: post_actions
-      applies_to:
-        kind: BEKENDMAKING
+      applies_to: BEKENDMAKING         # the kind alone, without narrowings
 ```
 
 Valid `hook_point` values: `pre_actions`, `post_actions`

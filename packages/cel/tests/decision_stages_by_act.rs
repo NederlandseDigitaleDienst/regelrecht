@@ -408,3 +408,125 @@ fn a_decision_recorded_as_a_beschikking_is_still_announced() {
     assert_eq!(announced.kind, "BEKENDMAKING");
     assert_eq!(announced.refers_to.as_deref(), Some(decided.id.as_str()));
 }
+
+/// A decision whose variant follows from an output: it grants or refuses as
+/// the case comes out.
+const VARIANT_LAW: &str = r#"
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
+$id: wet_vergunning_fictief
+regulatory_layer: WET
+publication_date: '2026-01-01'
+valid_from: '2026-01-01'
+articles:
+  - number: '1'
+    text: Het college verleent of weigert op aanvraag een vergunning.
+    machine_readable:
+      act_variants:
+        - {kind: BESLUIT, variant: TOEKENNING}
+        - {kind: BESLUIT, variant: AFWIJZING}
+      execution:
+        acts:
+          - kind: AANVRAAG
+            parameters: [dagen]
+          - kind: BESLUIT
+            legal_character: BESCHIKKING
+            variant: $soort_besluit
+            outputs: [verleend, soort_besluit]
+        parameters:
+          - {name: dagen, type: number}
+        output:
+          - {name: verleend, type: boolean}
+          - {name: soort_besluit, type: string}
+        actions:
+          - output: verleend
+            value: {operation: LESS_THAN_OR_EQUAL, subject: $dagen, value: 3}
+          - output: soort_besluit
+            value:
+              operation: IF
+              cases:
+                - {when: $verleend, then: TOEKENNING}
+              default: AFWIJZING
+  - number: '2'
+    text: Bij de bekendmaking van een verleende vergunning wordt de vergunninghouder ingeschreven.
+    machine_readable:
+      hooks:
+        - hook_point: post_actions
+          applies_to: {kind: BEKENDMAKING, variant: TOEKENNING}
+      execution:
+        output:
+          - {name: inschrijving_vereist, type: boolean}
+        actions:
+          - {output: inschrijving_vereist, value: true}
+  - number: '3'
+    text: Bij de bekendmaking van een verleende vergunning wordt vermeld hoe lang zij geldt.
+    machine_readable:
+      hooks:
+        - hook_point: pre_actions
+          applies_to: {kind: BEKENDMAKING, variant: TOEKENNING}
+      execution:
+        output:
+          - {name: geldigheid_vermeld, type: boolean}
+        actions:
+          - {output: geldigheid_vermeld, value: true}
+"#;
+
+/// A hook on the announcement of one variant fires when the cell announces
+/// a decision of that variant, also where the variant follows from an
+/// output of the decision, and not on the announcement of another variant
+/// (RFC-062).
+#[test]
+fn a_hook_on_the_announcement_of_a_variant_fires_on_that_variant_only() {
+    let service = service_of(&[GENERAL_LAW, VARIANT_LAW]);
+    let mut cell = bare_cell("fictieve_gemeente");
+    let mut announce = |dagen: i64| {
+        let app = cell
+            .record_submission(
+                &service,
+                &[],
+                "wet_vergunning_fictief",
+                "1",
+                None,
+                &object_map(json!({"dagen": dagen})),
+                day(),
+            )
+            .unwrap();
+        let decided = cell
+            .decide(
+                &service,
+                &[],
+                "wet_vergunning_fictief",
+                "1",
+                &app.id,
+                &Map::new(),
+                &Map::new(),
+                day(),
+            )
+            .unwrap()
+            .remove(0);
+        cell.announce(
+            &service,
+            &[],
+            &decided.id,
+            &object_map(json!({"verzonden_door": "de administratie"})),
+            day(),
+        )
+        .unwrap()
+    };
+    let granted = announce(2);
+    assert_eq!(
+        granted.outputs.get("inschrijving_vereist"),
+        Some(&json!(true))
+    );
+    assert_eq!(
+        granted.outputs.get("geldigheid_vermeld"),
+        Some(&json!(true))
+    );
+    let refused = announce(9);
+    for hook_output in ["inschrijving_vereist", "geldigheid_vermeld"] {
+        assert!(
+            !refused.outputs.contains_key(hook_output),
+            "{:?}",
+            refused.outputs
+        );
+    }
+}

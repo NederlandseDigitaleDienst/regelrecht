@@ -660,3 +660,94 @@ fn an_advance_in_an_article_of_its_own_concludes_that_article() {
         "{stages:?}"
     );
 }
+
+/// The kinds, variants and transitions of [the variant tests]: after a
+/// grant the permit can be handed out (UITREIKING), and after that it can
+/// be registered (INSCHRIJVING). `facts` is added to article `uitreiking`.
+fn handing_out_law(facts: &str) -> String {
+    general_law(&format!(
+        r#"  - number: uitreiking
+    text: Na een besluit tot toekenning kan de vergunning worden uitgereikt en daarna ingeschreven.
+    machine_readable:
+      act_kinds:
+        - kind: UITREIKING
+        - kind: INSCHRIJVING
+      act_variants:
+        - {{kind: BESLUIT, variant: TOEKENNING}}
+        - {{kind: BESLUIT, variant: AFWIJZING}}
+      procedure_transitions:
+        - from: {{kind: BESLUIT, variant: TOEKENNING}}
+          to: UITREIKING
+        - {{from: UITREIKING, to: INSCHRIJVING}}
+{facts}"#
+    ))
+}
+
+/// Article 6 grants or refuses: the variant of its decision follows from
+/// the output `soort_besluit`.
+fn granting_or_refusing() -> String {
+    law(
+        "wet_vergunning",
+        &[r#"  - number: '6'
+    text: De vergunning wordt verleend of geweigerd.
+    machine_readable:
+      execution:
+        acts:
+          - {kind: BESLUIT, variant: $soort_besluit}
+        parameters:
+          - {name: aanvaardbaar, type: boolean}
+        output:
+          - {name: soort_besluit, type: string}
+        actions:
+          - output: soort_besluit
+            value:
+              operation: IF
+              cases:
+                - {when: $aanvaardbaar, then: TOEKENNING}
+              default: AFWIJZING
+"#
+        .to_string()],
+    )
+}
+
+/// The stages of the procedure of article 6 of `wet_vergunning`.
+fn stages_of_article_6(service: &LawExecutionService) -> Vec<String> {
+    let law = service
+        .resolver()
+        .get_law_for_date("wet_vergunning", None)
+        .unwrap();
+    let article = law.find_article_by_number("6").unwrap();
+    let procedure = service
+        .procedure_of("wet_vergunning", article, None)
+        .unwrap()
+        .unwrap();
+    procedure.stages.into_iter().map(|s| s.name).collect()
+}
+
+/// A transition narrowed to a variant leads on from a decision whose variant
+/// follows from an output (`variant: $<output>`): which variant it is, the
+/// run tells, so the act the transition leads to is in its procedure
+/// (RFC-062).
+#[test]
+fn a_transition_from_a_variant_leads_on_from_a_variant_that_follows_from_an_output() {
+    let service = service(&[&handing_out_law(""), &granting_or_refusing()]);
+    assert_eq!(
+        stages_of_article_6(&service),
+        ["BESLUIT", "BEKENDMAKING", "UITREIKING", "INSCHRIJVING"]
+    );
+}
+
+/// An act of a kind that a fact records (`facts[].kind`) is recorded apart,
+/// by the article of that fact: the run of the decision does not perform
+/// it, nor the act that follows only it (RFC-062).
+#[test]
+fn an_act_recorded_as_a_fact_is_no_stage_of_the_run() {
+    let facts = "      facts:
+        - {fact: vergunning_uitgereikt, kind: UITREIKING, parameters: [vergunninghouder]}
+      execution:
+        parameters:
+          - {name: vergunninghouder, type: string}
+";
+    let service = service(&[&handing_out_law(facts), &granting_or_refusing()]);
+    assert_eq!(stages_of_article_6(&service), ["BESLUIT", "BEKENDMAKING"]);
+}

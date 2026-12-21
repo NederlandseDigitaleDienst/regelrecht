@@ -760,8 +760,15 @@ machine_readable:
         variant: TOEKENNING
 ```
 
+`applies_to` has the form of a transition's `from` and `to`: a hook with no
+narrowing may write the kind alone, `applies_to: BEKENDMAKING`. An article
+that both grants and refuses writes `variant: $soort_besluit` and sets that
+string output with an `IF` to TOEKENNING or AFWIJZING; there is no mapping
+from a boolean to a variant. A `pre_actions` hook cannot narrow on such a
+variant, because it fires before the output is known.
+
 A hook on an application that should fire only for applications for a
-beschikking writes `act: AANVRAAG` with `legal_character: BESCHIKKING`. The
+beschikking writes `kind: AANVRAAG` with `legal_character: BESCHIKKING`. The
 engine then checks the decision the application's procedure leads to, in the
 same article or in the article that shares its `procedure` label.
 

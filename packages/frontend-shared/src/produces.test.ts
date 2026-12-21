@@ -120,19 +120,11 @@ describe('variantName', () => {
   it('gives a named variant as written', () => {
     expect(variantName('TOEKENNING')).toBe('TOEKENNING');
   });
-  it('gives the variants an output maps to', () => {
-    expect(
-      variantName({ output: 'verleend', cases: { true: 'TOEKENNING', false: 'AFWIJZING' } }),
-    ).toBe('TOEKENNING / AFWIJZING');
-  });
   it('gives nothing for a variant read from a string output', () => {
     expect(variantName('$soort')).toBeUndefined();
   });
-  it('lets decisionOf show the variants of an output', () => {
-    expect(
-      decisionOf([{ type: 'BESCHIKKING', variant: { output: 'v', cases: { true: 'TOEKENNING' } } }])
-        ?.variant,
-    ).toBe('TOEKENNING');
+  it('lets decisionOf show no variant for one read from an output', () => {
+    expect(decisionOf([{ type: 'BESCHIKKING', variant: '$soort' }])?.variant).toBeUndefined();
   });
 });
 

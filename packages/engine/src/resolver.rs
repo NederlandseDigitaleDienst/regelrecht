@@ -412,6 +412,9 @@ pub struct RuleResolver {
     /// Kind of act -> the laws of which a version declares it under
     /// `act_kinds` (schema v0.10.0, RFC-062).
     act_kind_index: HashMap<String, Vec<String>>,
+    /// Kind of act, by its short name -> the laws of which a version
+    /// declares a fact of that kind (`facts[].kind`, schema v0.10.0).
+    fact_kind_index: HashMap<String, Vec<String>>,
     /// Procedure -> the articles `(law, number)` of which a version has an
     /// item that belongs to it while it is not in the article's own
     /// procedure: a labelled item, and below schema v0.10.0 a submission
@@ -462,6 +465,7 @@ impl RuleResolver {
             procedure_index: HashMap::new(),
             procedure_defaults: HashMap::new(),
             act_kind_index: HashMap::new(),
+            fact_kind_index: HashMap::new(),
             group_index: HashMap::new(),
             transition_laws: Vec::new(),
         }
@@ -1684,6 +1688,19 @@ impl RuleResolver {
                     law_id.to_string(),
                 );
             }
+            for kind in law
+                .articles
+                .iter()
+                .flat_map(|a| a.get_facts())
+                .filter_map(|f| f.kind.as_deref())
+            {
+                push_once(
+                    self.fact_kind_index
+                        .entry(short_kind(kind).to_string())
+                        .or_default(),
+                    law_id.to_string(),
+                );
+            }
             for article in &law.articles {
                 for decl in article.get_overrides().into_iter().flatten() {
                     let key = (decl.law.clone(), decl.article.clone(), decl.output.clone());
@@ -1788,12 +1805,14 @@ impl RuleResolver {
             .values_mut()
             .chain(self.procedure_defaults.values_mut())
             .chain(self.act_kind_index.values_mut())
+            .chain(self.fact_kind_index.values_mut())
         {
             declarers.retain(|declarer| declarer != law_id);
         }
         self.procedure_index.retain(|_, v| !v.is_empty());
         self.procedure_defaults.retain(|_, v| !v.is_empty());
         self.act_kind_index.retain(|_, v| !v.is_empty());
+        self.fact_kind_index.retain(|_, v| !v.is_empty());
 
         // Remove this law's items from the procedures they belong to
         for articles in self.group_index.values_mut() {
@@ -1851,6 +1870,10 @@ impl RuleResolver {
             if self.qualify_kind(act, reference_date)? != *performed_kind {
                 continue;
             }
+            if hook_point == HookPoint::PreActions {
+                let hook = format!("{}#{}", entry.law_id, entry.article_number);
+                hook_act::refuse_unknown_variant(&entry.filter, &hook, performed)?;
+            }
             if hook_act::hook_admits(&entry.filter, performed)? {
                 hooks.push(entry);
             }
@@ -1903,6 +1926,26 @@ impl RuleResolver {
                  full, as {first}#{kind} or {second}#{kind}"
             ))),
         }
+    }
+
+    /// Whether a regelwerk in force on `reference_date` declares a fact of
+    /// the kind of act `kind` (`facts[].kind`, RFC-062): such an act is
+    /// recorded apart, by the article of the fact, and not performed in the
+    /// run of the act it follows.
+    pub(crate) fn kind_recorded_apart(
+        &self,
+        kind: &str,
+        reference_date: Option<NaiveDate>,
+    ) -> bool {
+        let short = short_kind(kind);
+        self.fact_kind_index
+            .get(short)
+            .into_iter()
+            .flatten()
+            .filter_map(|law_id| self.get_law_for_date(law_id, reference_date))
+            .flat_map(|law| law.articles.iter().flat_map(|a| a.get_facts()))
+            .filter_map(|f| f.kind.as_deref())
+            .any(|k| short_kind(k) == short)
     }
 
     /// The full name `<law>#<KIND>` of the kind of act `kind`

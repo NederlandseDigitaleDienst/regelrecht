@@ -1,0 +1,33 @@
+---
+# The variant of an act is a name or `$<output>`, a string output that holds
+# it (schema v0.10.0, RFC-062). An earlier draft of v0.10.0 also allowed
+# `{output, cases}`, mapping each value of an output to a variant; an output
+# with `IF` does the same, so the schema refuses the object, and so does the
+# model.
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
+$id: test_conformance_variant_cases
+regulatory_layer: WET
+publication_date: '2026-12-15'
+valid_from: '2026-12-15'
+bwb_id: BWBR0099990
+name: Testwet handelingen
+url: https://example.invalid/acts
+articles:
+  - number: '1'
+    url: https://example.invalid/acts/1
+    text: Het college verleent of weigert de vergunning.
+    machine_readable:
+      execution:
+        acts:
+          - kind: BESLUIT
+            variant:
+              output: verleend
+              cases:
+                'true': TOEKENNING
+                'false': AFWIJZING
+        output:
+          - name: verleend
+            type: boolean
+        actions:
+          - output: verleend
+            value: true

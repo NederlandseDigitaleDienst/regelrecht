@@ -7916,6 +7916,7 @@ mod tests {
             eigen(&kaart.besluit.id),
             json!([
                 "gehandicaptenparkeerkaart_verstrekt",
+                "soort_besluit",
                 "kaart_vermeldt_bestuurder",
                 "kaart_vermeldt_passagier"
             ])

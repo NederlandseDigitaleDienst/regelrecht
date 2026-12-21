@@ -1468,6 +1468,14 @@ impl Cell {
         for (name, value) in &fields {
             parameters.insert(name.clone(), value.clone());
         }
+        // The announcement concerns the decision as it was recorded: a hook
+        // on it narrowed by `variant` reads the variant from what the
+        // decision gave, also before the article's actions run (RFC-062).
+        for (name, value) in &gram.outputs {
+            if !value.is_null() && !parameters.contains_key(name) {
+                parameters.insert(name.clone(), value.clone());
+            }
+        }
         // The article runs as it ran for the decision: on the chronicle
         // before it, so the decision does not count itself.
         let reader = self.reader(self.grams_before(&gram.id), None);

@@ -71,10 +71,8 @@ execution:
       parameters: [bsn_jongere, eerste_verlofdag, laatste_verlofdag]
     - kind: BESLUIT
       legal_character: BESCHIKKING
-      variant:
-        output: verlof_verleend
-        cases: {'true': TOEKENNING, 'false': AFWIJZING}
-      outputs: [verlofdagen, verlof_raakt_eerste_twee_lesweken, verlof_verleend]
+      variant: $soort_besluit
+      outputs: [verlofdagen, verlof_raakt_eerste_twee_lesweken, verlof_verleend, soort_besluit]
 ```
 
 `acts` is from schema v0.10.0 and is always a list, also with one act. A rulework on an earlier version writes `produces`, as one object or as a list of items that name their kind in `type`, and a beschikking there is `type: BESCHIKKING`. The engine reads both onto the same model.
