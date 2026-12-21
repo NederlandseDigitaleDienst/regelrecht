@@ -1,170 +1,222 @@
 ---
-title: "Schema v0.10.0: Changes and Migration"
-description: "What schema v0.10.0 changes against v0.9.0, construct by construct, with the old and the new form side by side and how to move a rulework across."
+title: "What's New in Schema v0.10.0"
+description: "What schema v0.10.0 makes possible against v0.9.0, change by change, with the v0.9.0 form above the v0.10.0 form and how to move a rulework across."
 ---
 
-Schema v0.10.0 is a breaking version. Its design is [RFC-062](/rfcs/rfc-062): a hook fires on an act, and the articles that place one act after another compose the procedure. This page walks through every construct that changed, with the form a rulework took up to v0.9.0, the form it takes now, the reason in a sentence or two, and what to do when you move a rulework across. The one-line summary is in the version history on [Schema Reference](/reference/schema#version-history), and the field definitions are generated below it.
+Schema v0.10.0 is a breaking version, designed in [RFC-062](/rfcs/rfc-062). A hook fires on an act that is recorded, such as an application that comes in or an announcement that goes out. The procedure is no longer a block in the schema: the articles that place one act after another compose it, and any rulework can declare a kind of act of its own. The one-line summary is in the version history on [Schema Reference](/reference/schema#version-history), with the field definitions below it.
 
-The new examples come from the ruleworks this version moved: the Algemene wet bestuursrecht (Awb), articles 49 and 51 of the BABW, and article 13a of the Leerplichtwet 1969. An old example is the same article as it stood before.
+Each section says what a change makes possible and why, shows the v0.9.0 form above the v0.10.0 form, and ends with how to move a rulework across. The examples come from the Algemene wet bestuursrecht (Awb) and from the chain around the gehandicaptenparkeerkaart: articles 49 and 51 of the BABW and a municipal policy on issuing the card. A v0.9.0 example is the same article as it stood before this version.
 
 You do not have to move. A rulework on v0.9.0 or earlier keeps loading unchanged; see [What stays readable](#what-stays-readable) at the end.
 
-## Hooks fire on an act
-
-**Before.** A hook named a legal character and the name of a stage, or the kind of a submission:
-
-```yaml
-# algemene_wet_bestuursrecht, article 3:45 (before)
-hooks:
-  - hook_point: pre_actions
-    applies_to:
-      legal_character: BESCHIKKING
-      stage: BEKENDMAKING
-
-# algemene_wet_bestuursrecht, article 4:2 (before)
-hooks:
-  - hook_point: pre_actions
-    applies_to:
-      submission: AANVRAAG
-```
-
-**After.** `applies_to.act` is required and names the kind of act the hook fires on. `legal_character` and `variant` narrow it to an act that concerns a record with that characteristic or variant. `basis` narrows it to the act performed in the run of one article.
-
-```yaml
-# algemene_wet_bestuursrecht, article 3:45
-hooks:
-  - hook_point: pre_actions
-    applies_to:
-      act: BEKENDMAKING
-
-# algemene_wet_bestuursrecht, article 4:2
-hooks:
-  - hook_point: pre_actions
-    applies_to:
-      act: AANVRAAG
-      legal_character: BESCHIKKING
-
-# algemene_wet_bestuursrecht, article 6:23
-hooks:
-  - hook_point: pre_actions
-    applies_to:
-      act: BEKENDMAKING
-      basis: algemene_wet_bestuursrecht#7:11
-```
-
-`stage`, `submission`, `established_by` and `decision_type` are gone from a hook. What a narrowing looks at depends on the act. A decision is narrowed on its own `legal_character` and variant, and an announcement on those of the decision it announces. An application refers to nothing yet, so it is narrowed on the item its transitions lead to, also when that item is taken in another article or another law.
-
-**Why.** A stage name belonged to the stage list that defined it, so a hook that named one depended on how the Awb happened to call its stages. An article of law speaks of acts: 3:45 says what the announcement states, whatever comes before it ([Hooks fire on acts](/rfcs/rfc-062#hooks-fire-on-acts)).
-
-**Migrate.** Replace `{legal_character: K, stage: S}` with `{act: <the act S performs>}`, and keep `legal_character: K` only when the article limits itself to that kind. Replace `{submission: K}` with `{act: K}` and `established_by: X` with `basis: X`. A hook on a decision that named no stage fired at the decision: give it `act: BESLUIT`. Read the article again for each hook, because the mechanical rewrite keeps a filter the text may not have. 3:45, 3:46 and 6:7 speak of "een besluit", so they lost their `legal_character`; 4:2 is about the application for a beschikking, so it gained one.
-
-The concept is explained on [Hooks and Reactive Execution](/concepts/hooks-and-reactive-execution#hooks-on-acts-schema-v0100).
-
 ## `acts` in place of `produces`
 
-**Before.** `execution.produces` was one object, such as `{legal_character: BESCHIKKING, decision_type: TOEKENNING}`, or a list of items that each named their kind in `type`:
+An article lists the acts performed under it in `execution.acts`, always as a list, and each act names its `kind`. The same word now names a kind everywhere: an act says `kind: BEZWAAR`, a hook `act: BEZWAAR`, a transition `from: BEZWAAR`. An article does not produce an act. It is the ground on which the act is performed, and the act cites it as its `basis`.
 
 ```yaml
-# leerplichtwet_1969, article 13a (before)
+# algemene_wet_bestuursrecht, article 7:11 (v0.9.0)
 produces:
-  - type: AANVRAAG
-    requests: leerplichtwet_1969#13a
+  - type: BEZWAAR
+    requests: algemene_wet_bestuursrecht#7:11
+    parameters:
+      - bestreden_besluit
   - type: BESCHIKKING
-    decision_type: TOEKENNING
+    outputs:
+      - bezwaar_ontvankelijk
+      - heroverweging_geeft_aanleiding
+      - bestreden_besluit_herroepen
+      - nieuw_besluit
 ```
 
-**After.** `execution.acts` lists the acts performed under the article, which have the article as their `basis`. Each act names its `kind`, the word `act_kinds[].kind` and `requires[].kind` use for the same thing. A hook and a transition keep `act: <KIND>`. `acts` is always a list, also with one act, and `kind` is required:
-
 ```yaml
-# leerplichtwet_1969, article 13a
+# algemene_wet_bestuursrecht, article 7:11 (v0.10.0)
 acts:
-  - kind: AANVRAAG
-    parameters: [bsn_jongere, eerste_verlofdag, laatste_verlofdag]
+  - kind: BEZWAAR
+    parameters:
+      - bestreden_besluit
   - kind: BESLUIT
-    legal_character: BESCHIKKING
-    variant:
-      output: verlof_verleend
-      cases: {'true': TOEKENNING, 'false': AFWIJZING}
-
-# an article with one act
-acts:
-  - kind: BESLUIT
-    legal_character: BESCHIKKING
-    variant: TOEKENNING
+    outputs:
+      - bezwaar_ontvankelijk
+      - heroverweging_geeft_aanleiding
+      - bestreden_besluit_herroepen
+      - nieuw_besluit
 ```
 
-**Why.** An article does not produce an act. It is the ground on which the act is performed, and the act cites it as its `basis`. With the object form gone there is one shape to read and to write. The object form had fields a list item lacked, such as a leftover `submission: {kind}`, and those go with it.
+The object form of `produces` is gone, and with it the fields a list item lacked. An act is one by its `kind`, its `variant` and its `procedure` label, so an article may list two decisions of one kind under two variants or two labels; before, it listed at most one item per `type`.
 
-**Migrate.** Rename `produces` to `acts` and `type` to `kind`. Write an object form as a list of one act and give it a `kind`. The loader refuses `produces` in a rulework on v0.10.0, and `acts` in one on an earlier version, so the key changes together with `$schema`.
+**Migrate.** Rename `produces` to `acts` and `type` to `kind`, and write an object form as a list of one act. The loader refuses `produces` in a rulework on v0.10.0 and `acts` in one on an earlier version, so the key changes together with `$schema`.
 
-## A beschikking is a besluit
+## Hooks fire on an act
 
-**Before.** BESCHIKKING was a kind of its own, in the `type` of an item and in `legal_character`, and a hook on a decision named it.
-
-**After.** Awb 1:3 declares one kind, BESLUIT (lid 1). A beschikking is a besluit "dat niet van algemene strekking is" (lid 2), so it is a BESLUIT that carries `legal_character: BESCHIKKING`. An act carries `legal_character` beside its `kind`:
+`applies_to.act` is required and names the kind of act the hook fires on: the act as it is recorded, not the way the statute describes the decision. That description, `legal_character` or `variant`, only narrows the hook, and only where the article limits itself to it. `basis` narrows the hook to the act performed in the run of one article. Article 3:45 speaks of "een besluit", so it lost its `legal_character`; 4:2 is about the application for a beschikking, so it gained one ([Hooks fire on acts](/rfcs/rfc-062#hooks-fire-on-acts)).
 
 ```yaml
-# besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw, article 49
-acts:
-  - kind: AANVRAAG
-    parameters: [bsn_aanvrager, kaart_als_bestuurder, kaart_als_passagier]
-  - kind: BESLUIT
-    legal_character: BESCHIKKING
-    variant:
-      output: gehandicaptenparkeerkaart_verstrekt
-      cases: {'true': TOEKENNING, 'false': AFWIJZING}
+# algemene_wet_bestuursrecht (v0.9.0)
+# article 3:45
+applies_to:
+  legal_character: BESCHIKKING
+  stage: BEKENDMAKING
+# article 4:2
+applies_to:
+  submission: AANVRAAG
+# article 7:12
+applies_to:
+  legal_character: BESCHIKKING
+  stage: BEKENDMAKING
+  basis: algemene_wet_bestuursrecht#7:11
 ```
 
-The decision on an objection under 7:11 is a BESLUIT without `legal_character`: the article speaks of a "beslissing op het bezwaar", not of a beschikking. The variants AFWIJZING and BELEIDSREGEL are declared on BESLUIT in 1:3, and GOEDKEURING in 10:25. A narrowing on `legal_character` is a comparison of strings. There is no hierarchy of kinds.
+```yaml
+# algemene_wet_bestuursrecht (v0.10.0)
+# article 3:45
+applies_to:
+  act: BEKENDMAKING
+# article 4:2
+applies_to:
+  act: AANVRAAG
+  legal_character: BESCHIKKING
+# article 7:12
+applies_to:
+  act: BEKENDMAKING
+  basis: algemene_wet_bestuursrecht#7:11
+```
 
-**Why.** The Awb defines the besluit and then says which besluiten are beschikkingen. Two kinds side by side made a hook on "every besluit", such as 3:46, either fire on one of them or need two entries.
+What a narrowing reads depends on the act. A decision is narrowed on its own `legal_character` and `variant`, an announcement on those of the decision it announces. An application refers to nothing yet, so it is narrowed on the decision its transitions lead to, also when that decision is taken in another article or law: 4:2 fires on the application of BABW 49 because the decision of that article is a beschikking.
 
-**Migrate.** Write `type: BESCHIKKING` as `kind: BESLUIT` with `legal_character: BESCHIKKING`, and an object form `{legal_character: BESCHIKKING}` as an act `{kind: BESLUIT, legal_character: BESCHIKKING}` in `acts`. Declare a variant of your own on BESLUIT. A record address in a reduction, such as `<law>#<article>#BESCHIKKING`, becomes `#BESLUIT`.
+A hook fires only when an act is performed. A bare evaluation, a question for one value and a cross-law call perform none, so they fire no hook. A scenario that reads a hook output performs the act first, as `vakantieverlof_besluit.feature` does with `When I perform the act "BESLUIT"`.
 
-## The rulework that defines a kind declares it
+**Migrate.** Replace `{legal_character: K, stage: S}` with `{act: <the act S performs>}`, `{submission: K}` with `{act: K}` and `established_by: X` with `basis: X`. A hook on a decision without a stage gets `act: BESLUIT`. Read the article again for each hook, because the mechanical rewrite keeps a filter the text may not have.
 
-**Before.** The kinds of act were a fixed list in the schema (`legal_character` had an `enum`, and so did the `type` of a `produces` item), and which kinds were submissions was a list in the code.
+## A beschikking is a BESLUIT with a `legal_character`
 
-**After.** An article declares the kinds of act its text defines under `act_kinds`, and their variants under `act_variants`. A kind carries the fields every record of it holds; the field that holds the date of the act carries `act_date: true`.
+Awb 1:3 defines the besluit and then says which besluiten are beschikkingen (lid 2), so there is one kind BESLUIT and `legal_character: BESCHIKKING` sits beside it. A hook on every besluit, such as 3:46, needs one entry instead of one per kind. The decision on an objection under 7:11 is a BESLUIT without `legal_character`, because the article speaks of a "beslissing op het bezwaar".
 
 ```yaml
-# algemene_wet_bestuursrecht, article 1:3
+# besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw, article 49 (v0.9.0)
+- type: BESCHIKKING
+  decision_type: TOEKENNING
+```
+
+```yaml
+# besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw, article 49 (v0.10.0)
+- kind: BESLUIT
+  legal_character: BESCHIKKING
+```
+
+A narrowing on `legal_character` compares strings; kinds have no hierarchy. A value nothing narrows on, such as TOETS, is a label.
+
+**Migrate.** Write `type: BESCHIKKING` as `kind: BESLUIT` with `legal_character: BESCHIKKING`. A record address in a reduction, `<law>#<article>#BESCHIKKING`, becomes `#BESLUIT`.
+
+## `variant` follows from an output
+
+One article often decides both ways. BABW 49 grants the card or refuses it, and a fixed `decision_type: TOEKENNING` called the refusal a grant. `variant` takes its place and may follow from an output of the article, so a hook can fire on the grant alone. `{output, cases}` maps each value of the output to a variant; `$<output>` names a string output that holds it.
+
+```yaml
+# besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw, article 49 (v0.9.0)
+- type: BESCHIKKING
+  decision_type: TOEKENNING
+  outputs:
+    - gehandicaptenparkeerkaart_verstrekt
+    - kaart_vermeldt_bestuurder
+    - kaart_vermeldt_passagier
+```
+
+```yaml
+# besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw, article 49 (v0.10.0)
+- kind: BESLUIT
+  legal_character: BESCHIKKING
+  variant:
+    output: gehandicaptenparkeerkaart_verstrekt
+    cases: {'true': TOEKENNING, 'false': AFWIJZING}
+  outputs:
+    - gehandicaptenparkeerkaart_verstrekt
+    - kaart_vermeldt_bestuurder
+    - kaart_vermeldt_passagier
+
+# beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal, article 5 (v0.10.0)
+applies_to:
+  act: BESLUIT
+  basis: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49
+  variant: TOEKENNING
+```
+
+A variant that follows from an output is known once the article's actions ran, so a hook narrowed by `variant` fires on the decision and not before. A variant is declared with its kind, as the next section shows: AFWIJZING in Awb 1:3, TOEKENNING in BABW 49 itself.
+
+**Migrate.** Rename `decision_type` to `variant`. Where the decision can go either way, read the variant from the output that says which way it went, as Leerplichtwet 13a does from `verlof_verleend`.
+
+## A rulework declares the kinds of act it defines
+
+A kind of act need not come from the Awb or be fixed in the schema. Any rulework declares the kinds its text defines under `act_kinds`, with the fields every record of the kind holds, and marks the date of the act with `act_date: true`. Other articles can then hook on the kind or require it as a fact. BABW 51 counts the validity of the card "vanaf de dag van afgifte", so it declares AFGIFTE, and the day of issue becomes the date of an act that any rulework can use ([section 2 of the RFC](/rfcs/rfc-062#2-the-rulework-that-defines-a-kind-of-act-declares-it)).
+
+In v0.9.0 the kinds were a fixed list in the schema, and a kind such as AFGIFTE could not be written:
+
+```jsonc
+// schema v0.9.0, producedItem.type
+"enum": ["AANVRAAG", "BEZWAAR", "BEROEP", "BESCHIKKING", "TOETS", "WAARDEBEPALING", "BESLUIT_VAN_ALGEMENE_STREKKING", "INFORMATIEF", "RECHTSPOSITIE", "UITSPRAAK"]
+```
+
+```yaml
+# algemene_wet_bestuursrecht, article 1:3 (v0.10.0)
 act_kinds:
-  - kind: BESLUIT                           # lid 1
-  - kind: AANVRAAG                          # lid 3
+  - kind: BESLUIT
+  - kind: AANVRAAG
     fields:
-      - name: datum_ontvangst               # 4:13 counts from receipt
+      - name: datum_ontvangst
         type: date
         act_date: true
 act_variants:
   - kind: BESLUIT
-    variant: BELEIDSREGEL                   # lid 4
-  - kind: BESLUIT
-    variant: AFWIJZING                      # lid 2, "de afwijzing van een aanvraag"
+    variant: AFWIJZING
 
-# besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw, article 51
+# besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw, article 51 (v0.10.0)
 act_kinds:
   - kind: AFGIFTE
     fields:
-      - name: dag_van_afgifte               # lid 1, "vanaf de dag van afgifte"
+      - name: dag_van_afgifte
         type: date
         act_date: true
+hooks:
+  - hook_point: post_actions
+    applies_to:
+      act: AFGIFTE
 ```
 
-A kind belongs to the rulework that declares it. Its full name is `<$id>#<kind>`, such as `algemene_wet_bestuursrecht#BESLUIT`. The short name is enough as long as one rulework in force declares the kind; when two do, the short name is an error and the full name says which one is meant.
+Article 51 fires on every AFGIFTE and reads the day of issue from its record. The issue is in no procedure: no article places it after the decision, and 51 only counts from its day. A kind belongs to the rulework that declares it, with the full name `<$id>#<kind>`. The short name is enough while one rulework in force declares the kind; when two do, the short name is an error and the full name says which one is meant.
 
-Beside the kinds it already had, the Awb now declares HOREN in 7:2, the hearing before the decision on an objection, and MEDEDELING in 7:12, the notice that follows the announcement of that decision. The former stage BEHANDELING is gone: it was a period, not an act.
+The date of an act is the day it is recorded, unless whoever records it gives an earlier day, never a later one, and the record notes that it was given ([section 3 of the RFC](/rfcs/rfc-062#3-the-cell-supplies-only-the-date-of-the-act)). An application received on Friday and recorded on Monday counts from Friday.
 
-**Why.** The meaning of a kind comes from the statute that defines it, so the declaration sits with that statute. A special law that defines a kind of its own, such as the issue of a parking card, declares it without a change to the schema ([section 2 of the RFC](/rfcs/rfc-062#2-the-rulework-that-defines-a-kind-of-act-declares-it)).
+**Migrate.** Declare a kind or a variant only in the article whose text defines it, and give it a field only where an article of the law names that value. AANVRAAG has `datum_ontvangst` because 4:13 counts from it; BESLUIT has none, because no article counts from the day a decision is taken. A rulework that uses the Awb's kinds declares nothing and names them. A variant the statute names but does not define, such as TOEKENNING in BABW 49, is declared by the rulework that uses it, with a comment that says it is your own choice.
 
-**Migrate.** Declare a kind or a variant only in the article whose text defines it, and give it a field only where an article of the law names that value. AANVRAAG has `datum_ontvangst` because 4:13 counts from it; BESLUIT has no date field, because no article counts from the day a decision is taken. A rulework that uses the Awb's kinds declares nothing and names them. A variant the statute names but does not define, such as TOEKENNING in BABW 49 ("verstrekt"), is declared by the rulework that uses it, with a comment that says it is your own choice.
+## A required fact can be an act
+
+`requires[].kind` names the kind of act a required fact is. The cell records the fact as an act of that kind, fills its `act_date` field, and the hooks on that kind fire. The municipal policy requires that the college hands out the card it ordered; as an AFGIFTE, the hand-out fires BABW 51.
+
+```yaml
+# beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal, article 5 (v0.9.0)
+- fact: kaart_uitgereikt
+  description: Dat het college de bestelde kaart aan de aanvrager uitreikte (lid 2).
+  parameters: [besluit_datum]
+```
+
+```yaml
+# beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal, article 5 (v0.10.0)
+- fact: kaart_uitgereikt
+  description: Dat het college de bestelde kaart aan de aanvrager uitreikte (lid 2).
+  kind: AFGIFTE
+  parameters:
+    - bsn_aanvrager
+    - dagtekening
+    - dag_van_afgifte
+```
+
+**Migrate.** Add `kind` only where a law counts from the date of that act. A fact without `kind`, such as the order of the card, stays an executogram.
 
 ## Transitions in place of a procedure block
 
-**Before.** The Awb held a top-level block `procedure` with lists of stages, and each stage listed the dates it required. An item chose a list with `procedure_id`, and an application named the decision it asked for with `requests`:
+No article of the Awb lists the stages of a procedure. Each says that one act follows another, so the article whose text does so carries the step in `procedure_transitions`, with the lid it comes from. A special law or a policy adds its own steps the same way ([section 1 of the RFC](/rfcs/rfc-062#1-a-transition-lives-in-the-article-that-grounds-it)).
 
 ```yaml
-# algemene_wet_bestuursrecht (before)
+# algemene_wet_bestuursrecht (v0.9.0)
 procedure:
   - id: beschikking
     default: true
@@ -175,34 +227,80 @@ procedure:
         requires:
           - name: aanvraag_datum
             type: date
+      - name: BEHANDELING
+        requires:
+          - name: beslistermijn_start
+            type: date
       - name: BESLUIT
         requires:
           - name: besluit_datum
             type: date
-
-# leerplichtwet_1969, article 13a (before)
-produces:
-  - type: AANVRAAG
-    requests: leerplichtwet_1969#13a
-  - type: BESCHIKKING
-    decision_type: TOEKENNING
+      - name: BEKENDMAKING
+        requires:
+          - name: bekendmaking_datum
+            type: date
+      - name: BEZWAAR
 ```
 
-**After.** No rulework holds a procedure as a whole. The article whose text places one act after another says so, in `procedure_transitions` in its `machine_readable`, with a comment that names the lid:
-
 ```yaml
-# algemene_wet_bestuursrecht, article 1:3
+# algemene_wet_bestuursrecht, article 1:3 (v0.10.0)
 procedure_transitions:
-  # Lid 3: een aanvraag is een verzoek "een besluit te nemen".
   - from: AANVRAAG
     to: BESLUIT
 
-# algemene_wet_bestuursrecht, article 3:41
+# algemene_wet_bestuursrecht, article 3:41 (v0.10.0)
 procedure_transitions:
   - from: BESLUIT
     to: BEKENDMAKING
+```
 
-# algemene_wet_bestuursrecht, article 7:2
+The engine composes a procedure from the transitions in force when it runs. Its start is the item no transition leads to: for BABW 49 the AANVRAAG, followed by the BESLUIT and then the BEKENDMAKING. A transition is a possibility, not a duty, and has no `when`. A period is no act, so a deadline stays an output of a hook on the act it counts from; the stage BEHANDELING is gone for that reason. A `variant` on `to` gives a node of its own, so one procedure can hold two decisions of one kind, such as an advance and a final settlement (`packages/engine/tests/schema_conformance/valid/v0_10_0_acts.yaml`). Two starts, a cycle or a transition to an undeclared kind are errors when the procedure runs; loading checks none of them. How items join a procedure and fill its nodes is on [Applications, Decisions and Objections](/concepts/administrative-procedures#acts-of-one-procedure-in-several-articles).
+
+**Migrate.** Remove `procedure`, `procedure_id` and `requests`. Drop a `requests` that names its own article; for one that names another article, put the same `procedure` label on both items. A rulework that uses the Awb's acts adds no transitions, and one that defines an order of its own adds them in the article that grounds it.
+
+## A decision and its announcement are two acts
+
+BEKENDMAKING is a kind of 3:41, and its `bekendmaking_datum` is the date of the act. The cell records the BESLUIT when it is taken and the BEKENDMAKING when it is made known, with a reference to the decision. The hooks on the announcement, such as 3:45 with the last day for objection, put their outputs on the announcement's record. In v0.9.0 the announcement was a stage inside the decision's record, and its day was an open term that each executing body filled per article.
+
+```yaml
+# algemene_wet_bestuursrecht, article 3:41 (v0.9.0)
+hooks:
+  - hook_point: post_actions
+    applies_to:
+      legal_character: BESCHIKKING
+      stage: BESLUIT
+execution:
+  output:
+    - name: bekendmaking_datum
+      type: date
+      nullable: true
+  actions:
+    - output: bekendmaking_datum
+      value: $dag_van_bekendmaking
+```
+
+```yaml
+# algemene_wet_bestuursrecht, article 3:41 (v0.10.0)
+act_kinds:
+  - kind: BEKENDMAKING
+    fields:
+      - name: bekendmaking_datum
+        type: date
+        act_date: true
+```
+
+That a decision has no effect before it is announced (Awb 3:40) is a rule of the reductions that read the chronicle, not of the cell.
+
+**Migrate.** Remove an implementation of `dag_van_bekendmaking`: the day of announcement is the day the announcement is recorded, or an earlier day given with it.
+
+## The objection path in transitions
+
+The objection starts a procedure of its own ([section 4 of the RFC](/rfcs/rfc-062#4-the-objection-has-its-own-procedure)). 7:11 places the decision on the objection after the BEZWAAR, 7:2 puts the hearing in between, and 7:12 places the notice after the announcement of that decision. Because a transition is a possibility, the decision also follows when the hearing is left out under 7:3. In v0.9.0 the objection was the last stage of the beschikking, with no hearing and no notice.
+
+```yaml
+# algemene_wet_bestuursrecht, article 7:2 (v0.10.0)
+act_kinds:
+  - kind: HOREN
 procedure_transitions:
   - from: BEZWAAR
     to: HOREN
@@ -210,117 +308,76 @@ procedure_transitions:
     to:
       act: BESLUIT
       basis: algemene_wet_bestuursrecht#7:11
-```
 
-`from` and `to` each name a kind, or an object that narrows it by `basis`, `legal_character` or `variant` as a hook does, or a list of either. A transition runs from act to act. It has no `when`: it is a possibility, not a duty, and orders two acts only when both happen. A period is no act, so a deadline stays an output of a hook on the act it counts from. The Awb's other transitions are 7:11 lid 1 (BEZWAAR to the BESLUIT of 7:11), 7:12 lid 3 (the BEKENDMAKING of that decision to MEDEDELING), 8:70 (BEROEP to UITSPRAAK) and 8:79 (UITSPRAAK to TOEZENDING). A policy or a special law adds transitions through its own articles.
-
-The acts of an article need nothing more, as article 13a shows under [`acts` in place of `produces`](#acts-in-place-of-produces).
-
-The engine composes the procedure from the transitions of every rulework in force when the procedure runs:
-
-- The items of one procedure are the items of one article, or the items that share a `procedure` label. A label groups items across articles, and `<law>#<label>` joins a procedure of another rulework.
-- Its start is the item that no transition from another of its items leads to. Several items of the same kind and variant, such as two applications for one decision, fill that one start together.
-- Its nodes are the acts the transitions reach from the start. An item fills the node of its kind and variant, or of its kind. Any other item stands on its own, such as the withdrawal of an application. An item from and to which no transition leads is no start when another item leads on.
-- An item alone in its procedure, with no transitions to another item, fills its one node: a lone decision is still the decision its article concludes with.
-
-What an article concludes with is the one item that fills a node and from which the transitions lead to no item of another kind, and to no later item of its own kind in the same article. In 13a that is the BESLUIT: the transition of 1:3 leads from the AANVRAAG to it, and the one of 3:41 leads on to an announcement, which is no item of 13a.
-
-A procedure is named by its label, or else by `<law>#<article>` of its start, in a trace and in an error. Two starts, a kind that no rulework in force declares and a cycle are errors when the procedure runs, with a message that names the articles. Loading checks none of them, because the transitions that are loaded decide them.
-
-**Why.** No article of the Awb lists the stages of a procedure. Each says that one act follows another: the decision after the application, the announcement after the decision. A stage list put that knowledge in one block, beside the articles that ground it, and a role followed from a default list and a `requests` that built the Awb's notion of an application into the format. With transitions each step names the lid it comes from, and the stage dates go because the date of an act belongs to its kind.
-
-**Migrate.** Remove `procedure`, `procedure_id` and `requests`. Drop a `requests` that names its own article. For one that names another article, put the same `procedure` label on both items. A rulework that uses the Awb's acts adds no transitions; one that defines an order of its own adds them in the article that grounds it. The administrative procedure itself is explained on [Applications, Decisions and Objections](/concepts/administrative-procedures).
-
-## `produces.moment` is gone
-
-`produces.moment` named the parameter that took the moment of the act. An act in `acts` has no `moment`, and the loader refuses one. Its place is `act_date` on the field of the kind: the date of the act fills that field wherever the act is performed, so the article no longer says which of its parameters it is.
-
-**Migrate.** Remove `moment` when you move `produces` to `acts`, and make sure the kind of the act declares the field with `act_date: true`. A parameter the article reads under that name then gets the date of the act.
-
-## Free kinds, and `variant` in place of `decision_type`
-
-**Before.** `legal_character`, the `type` of an item and the kind of a submission were enums, and a decision carried a fixed `decision_type`.
-
-**After.** They are free strings. A value that a loaded rulework declares under `act_kinds` is a kind the engine acts on; any other value in `kind` is a label. A `legal_character` that no hook and no transition narrows on, such as TOETS, is a label too. `variant` takes the place of `decision_type`. It is a name, or it follows from an output of the article: `{output, cases}` maps each value of the output to a variant, as BABW 49 does above, and `$<output>` names a string output that holds the variant.
-
-A variant that follows from an output is known once the article's actions ran. A hook narrowed by `variant` fires only on a decision of that variant, and not before, such as on the application.
-
-**Why.** One article often decides both ways: BABW 49 grants a card or refuses it, and a fixed `TOEKENNING` called the refusal a grant. The enum is gone because kinds are now declared by ruleworks ([section 2 of the RFC](/rfcs/rfc-062#2-the-rulework-that-defines-a-kind-of-act-declares-it)).
-
-**Migrate.** Rename `decision_type` to `variant`. Where the decision can go either way, read the variant from the boolean or string output that says which way it went. Leerplichtwet 13a reads it from `verlof_verleend`, and the parking ordinance of the chronolexography casus reads it from `bedrijfsparkeervergunning_verleend`.
-
-## Several decisions in one procedure
-
-A `variant` on `to` gives a node a variant of its own, so one procedure can hold two decisions of one kind, such as an advance and a final settlement. The schema conformance suite has a fictional example (`packages/engine/tests/schema_conformance/valid/v0_10_0_acts.yaml`):
-
-```yaml
-# test_conformance_acts, article 1
+# algemene_wet_bestuursrecht, article 7:11 (v0.10.0)
 procedure_transitions:
-  - from: AANVRAAG
-    to: BESLUIT
-  - from:
-      act: BESLUIT
-      variant: VOORSCHOT
+  - from: BEZWAAR
     to:
       act: BESLUIT
-      variant: VASTSTELLING
+      basis: algemene_wet_bestuursrecht#7:11
+
+# algemene_wet_bestuursrecht, article 7:12 (v0.10.0)
+act_kinds:
+  - kind: MEDEDELING
+procedure_transitions:
+  - from:
+      act: BEKENDMAKING
+      basis: algemene_wet_bestuursrecht#7:11
+    to: MEDEDELING
 ```
 
-The two items carry one label and their own variant (`{kind: BESLUIT, procedure: subsidie, variant: VOORSCHOT}` and the same with `VASTSTELLING`), and each fills the node of its variant. Where a procedure runs through more than one node of a kind, a trace and an error name the node with its variant, as `BESLUIT/VOORSCHOT`. The advance leads on to the settlement, but it stays a decision: an item counts as a submission only when it leads on to an item of another kind.
+When the decision on the objection revokes the contested decision and takes a new one in its place (7:11 lid 2), the cell records the new decision as a BESLUIT of its own under the article it rests on, referring to the decision on the objection. Its act fires the hooks like any decision, and it is announced with the decision that took it. In v0.9.0 the new decision lived only inside the output `nieuw_besluit`, and a reduction had to read it from there. The cell also records a second decision on one application and a second replacement of a decision, which it refused before; which one stands is for whoever reads the chronicle to derive ([section 6 of the RFC](/rfcs/rfc-062#6-several-decisions-on-one-application)).
 
-## `effects` on any item
+Any act may carry `effects`, not only a decision, such as a withdrawal that revokes the application it is about. `when` reads a boolean the act holds: an output it lists, or a non-nullable boolean parameter it lists ([What a reference to a record means](/rfcs/rfc-062#what-a-reference-to-a-record-means)). Nothing breaks here; an act without outputs that needs `when` lists the boolean as a parameter.
 
-**Before.** Only a decision could revoke an earlier record, and its `when` read one of the decision's outputs.
+## What is gone
 
-**After.** Any act in `acts` may carry `effects`, such as a withdrawal that revokes the application it is about. `when` reads a boolean the item holds: an output it lists, or a non-nullable boolean parameter it lists.
+| v0.9.0 | v0.10.0 |
+| --- | --- |
+| `produces`, `type` | `acts`, `kind` |
+| `applies_to.stage`, `submission`, `established_by` | `applies_to.act`, narrowed by `basis`, `legal_character` or `variant` |
+| `decision_type` | `variant` |
+| `procedure` with `stages`, `default` and `applies_to`; `procedure_id` | `procedure_transitions` in the article that grounds the step |
+| `requests` | a transition from the submission to the decision, or a shared `procedure` label |
+| `produces.moment` | `act_date` on a field of the kind |
+| the enums of `legal_character`, `type` and `submission` | kinds and variants declared in `act_kinds` and `act_variants` |
+
+`produces.moment` named the parameter that took the moment of the act. The date belongs to the kind now, so the article no longer says which parameter it is, and the loader refuses a `moment` in `acts`:
 
 ```yaml
-# algemene_wet_bestuursrecht, article 7:11
-- kind: BESLUIT
-  outputs: [bezwaar_ontvankelijk, heroverweging_geeft_aanleiding,
-            bestreden_besluit_herroepen, nieuw_besluit]
-  effects:
-    - revokes: bestreden_besluit
-      when: bestreden_besluit_herroepen
+# algemene_wet_bestuursrecht, article 4:13 (v0.9.0)
+produces:
+  moment:
+    parameter: datum_ontvangst
 ```
-
-**Why.** A withdrawal changes what counts as much as a decision does, and it carries no outputs of its own ([What a reference to a record means](/rfcs/rfc-062#what-a-reference-to-a-record-means)).
-
-**Migrate.** Nothing breaks. An item without outputs that needs `when` lists the boolean as a non-nullable parameter.
-
-## A required fact as an act
-
-**Before.** A fact an article required was always recorded as an executogram.
-
-**After.** `requires[].kind` names the kind of act the fact is. The cell records it as an act of that kind, fills its `act_date` field, and the hooks on that kind fire.
 
 ```yaml
-# beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal, article 5
-requires:
-  - fact: kaart_uitgereikt
-    kind: AFGIFTE
-    when: $kaart_bestellen
-    after: kaart_besteld
+# algemene_wet_bestuursrecht, article 4:13 (v0.10.0)
+hooks:
+  - hook_point: post_actions
+    applies_to:
+      act: AANVRAAG
+      legal_character: BESCHIKKING
 ```
 
-The issue of the card is in no procedure: no article places it after the decision, and BABW 51 only counts from its day. Because the fact is an AFGIFTE, BABW 51 fires on it and counts five years "vanaf de dag van afgifte".
+Article 4:13 reads `datum_ontvangst`, the field 1:3 declares on AANVRAAG, under the same name.
 
-**Why.** Some acts a law counts from happen outside any procedure, and their date is not the day of the decision ([section 3 of the RFC](/rfcs/rfc-062#3-the-cell-supplies-only-the-date-of-the-act)).
+## One application in the chronicle
 
-**Migrate.** Add `kind` only where a law names the date of that act. A fact without `kind`, such as a registration in the trade register, stays an executogram.
+The records an application for a beschikking can lead to on v0.10.0, with what puts each one there:
 
-## Act identity
+```text
+AANVRAAG       start of the procedure
+BESLUIT        after AANVRAAG (Awb 1:3)
+BEKENDMAKING   after BESLUIT (Awb 3:41), refers to the decision
+AFGIFTE        a fact a policy requires (requires[].kind), outside the procedure
 
-An act is one by its `kind`, its `variant` and its `procedure`. An article lists at most one act with the same three, so it may take two decisions of one kind under two labels or two variants. Before v0.10.0 an article listed at most one item per `type`.
-
-## Behavior that changes with the version
-
-These follow from the design rather than from a field, and hold for a rulework on v0.10.0:
-
-- **A decision and its announcement are two records.** The cell records the BESLUIT when it is taken and the BEKENDMAKING when it is made known, and the announcement refers to the decision. The hooks on BEKENDMAKING, such as the last day of the period for objection from 3:45, put their outputs on the announcement record. That the decision counts only once announced (Awb 3:40) is a rule of the reductions that read it.
-- **The date of an act is the day of recording by default.** Whoever records the act may give an earlier day, never a later one, and the record notes that it was given. An application received on Friday and recorded on Monday counts from Friday.
-- **No hook fires outside a procedure.** A bare evaluation, a question for one value and a cross-law call perform no act, so they fire no hook. A scenario that reads a hook output performs the act first, as `vakantieverlof_besluit.feature` does with `When I perform the act "BESLUIT"`.
-- **The cell records a second decision on one application, and a second replacement of a decision.** It refused both before. Which one stands is for whoever reads the chronicle to derive.
+BEZWAAR        start of a procedure of its own (Awb 1:5, 7:11)
+HOREN          after BEZWAAR (Awb 7:2), may be left out (7:3)
+BESLUIT        after BEZWAAR or HOREN (Awb 7:11)
+BEKENDMAKING   after that BESLUIT (Awb 3:41)
+MEDEDELING     after that BEKENDMAKING (Awb 7:12)
+```
 
 How the cell keeps these records is on [Chronolexography](/concepts/chronolexography/).
 
