@@ -1,0 +1,259 @@
+//! A step of a projection reads the variant of its record as
+//! `$record.variant` (schema v0.10.0, RFC-062): the variant the article the
+//! record rests on gives it, a name or the name an output gives, as a hook
+//! narrows on it with `applies_to.variant`.
+//!
+//! A fictional law grants or refuses a pass, the variant following from the
+//! output `verleend`, and records the hand-out of a pass as a fact. The
+//! reduction plays one aggregate per decision and keeps its variant; a read
+//! model counts the granted passes that were not handed out. Every name
+//! here is made up.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use std::collections::BTreeMap;
+
+use chrono::NaiveDate;
+use regelrecht_engine::{ChronicleRecord, LawExecutionService, Value};
+
+fn schema(version: &str) -> String {
+    format!(
+        "https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-{version}/schema/{version}/schema.json"
+    )
+}
+
+/// Article 1 grants or refuses a pass, the variant following from
+/// `verleend`; article 2 declares the hand-out of a pass as a fact.
+fn law() -> String {
+    format!(
+        r#"
+$schema: {}
+$id: wet_pas_fictief
+regulatory_layer: WET
+publication_date: '2026-01-01'
+valid_from: '2026-01-01'
+articles:
+  - number: '1'
+    text: Het college verleent of weigert de pas.
+    machine_readable:
+      act_variants:
+        - {{kind: BESLUIT, variant: TOEKENNING}}
+        - {{kind: BESLUIT, variant: AFWIJZING}}
+      execution:
+        acts:
+          - kind: BESLUIT
+            legal_character: BESCHIKKING
+            variant:
+              output: verleend
+              cases: {{'true': TOEKENNING, 'false': AFWIJZING}}
+        parameters:
+          - {{name: bsn, type: string}}
+          - {{name: verleend, type: boolean}}
+        output:
+          - {{name: verleend, type: boolean}}
+        actions:
+          - {{output: verleend, value: $verleend}}
+  - number: '2'
+    text: Het college reikt de verleende pas uit.
+    machine_readable:
+      facts:
+        - fact: pas_uitgereikt
+          parameters: [dag_van_uitreiking]
+      execution:
+        parameters:
+          - {{name: dag_van_uitreiking, type: date}}
+"#,
+        schema("v0.10.0")
+    )
+}
+
+/// One aggregate per decision that keeps its variant and the hand-out, and
+/// a read model that counts the granted passes not handed out yet.
+fn reduction(version: &str) -> String {
+    format!(
+        r#"
+$schema: {}
+$id: reductie_pas_fictief
+regulatory_layer: REDUCTIE
+publication_date: '2026-01-01'
+valid_from: '2026-01-01'
+articles:
+  - number: besluit
+    text: t
+    machine_readable:
+      projection:
+        per: wet_pas_fictief#1#BESLUIT
+        state:
+          - {{name: variant, type: string}}
+          - {{name: uitgereikt, type: string}}
+        steps:
+          - record: wet_pas_fictief#1#BESLUIT
+            actions:
+              - {{output: variant, value: $record.variant}}
+          - record: wet_pas_fictief#2
+            actions:
+              - {{output: uitgereikt, value: $record.id}}
+  - number: uit_te_reiken
+    text: t
+    machine_readable:
+      execution:
+        input:
+          - name: besluiten
+            type: array
+            source: {{projections: reductie_pas_fictief#besluit}}
+        output:
+          - {{name: uit_te_reiken, type: number}}
+        actions:
+          - output: uit_te_reiken
+            value:
+              operation: FOREACH
+              collection: $besluiten
+              as: b
+              filter:
+                operation: AND
+                conditions:
+                  - {{operation: EQUALS, subject: $b.variant, value: TOEKENNING}}
+                  - {{operation: EQUALS, subject: $b.uitgereikt, value: null}}
+              body: 1
+              combine: ADD
+"#,
+        schema(version)
+    )
+}
+
+fn day() -> NaiveDate {
+    NaiveDate::from_ymd_opt(2026, 3, 1).unwrap()
+}
+
+/// A decision on pass `id`, granted or refused.
+fn decision(id: &str, verleend: bool) -> ChronicleRecord {
+    ChronicleRecord {
+        id: id.to_string(),
+        kind: "BESLUIT".to_string(),
+        basis: "wet_pas_fictief#1".to_string(),
+        fact: None,
+        recorded_on: day(),
+        refers_to: None,
+        fields: BTreeMap::from([("bsn".to_string(), Value::String("999990019".into()))]),
+        outputs: BTreeMap::from([("verleend".to_string(), Value::Bool(verleend))]),
+    }
+}
+
+/// The hand-out of the pass decision `of` granted.
+fn handed_out(id: &str, of: &str) -> ChronicleRecord {
+    ChronicleRecord {
+        id: id.to_string(),
+        kind: "EXECUTOGRAM".to_string(),
+        basis: "wet_pas_fictief#2".to_string(),
+        fact: Some("pas_uitgereikt".to_string()),
+        recorded_on: day(),
+        refers_to: Some(of.to_string()),
+        fields: BTreeMap::from([(
+            "dag_van_uitreiking".to_string(),
+            Value::Date("2026-03-01".parse().unwrap()),
+        )]),
+        outputs: BTreeMap::new(),
+    }
+}
+
+fn service() -> LawExecutionService {
+    let mut service = LawExecutionService::new();
+    service.load_law(&law()).unwrap();
+    service.load_law(&reduction("v0.10.0")).unwrap();
+    service
+}
+
+fn variant_of(service: &LawExecutionService, records: &[ChronicleRecord], root: &str) -> Value {
+    service
+        .aggregates(
+            "reductie_pas_fictief#besluit",
+            records,
+            &BTreeMap::new(),
+            "2026-03-01",
+        )
+        .unwrap()
+        .into_iter()
+        .find(|a| a.root == root)
+        .unwrap()
+        .state["variant"]
+        .clone()
+}
+
+fn to_hand_out(service: &LawExecutionService, records: &[ChronicleRecord]) -> Value {
+    service
+        .evaluate_projection(
+            "reductie_pas_fictief",
+            &["uit_te_reiken"],
+            records,
+            BTreeMap::new(),
+            "2026-03-01",
+            false,
+        )
+        .unwrap()
+        .result
+        .outputs["uit_te_reiken"]
+        .clone()
+}
+
+#[test]
+fn a_step_reads_the_variant_its_article_gives_the_record() {
+    let service = service();
+    let records = [decision("a", true), decision("b", false)];
+    assert_eq!(
+        variant_of(&service, &records, "a"),
+        Value::String("TOEKENNING".into())
+    );
+    assert_eq!(
+        variant_of(&service, &records, "b"),
+        Value::String("AFWIJZING".into())
+    );
+}
+
+#[test]
+fn a_read_model_narrows_on_the_variant() {
+    let service = service();
+    let granted_and_refused = [decision("a", true), decision("b", false)];
+    assert_eq!(to_hand_out(&service, &granted_and_refused), Value::Int(1));
+    let handed = [
+        decision("a", true),
+        decision("b", false),
+        handed_out("c", "a"),
+    ];
+    assert_eq!(to_hand_out(&service, &handed), Value::Int(0));
+}
+
+#[test]
+fn a_fact_has_no_variant() {
+    let reads_fact_variant = reduction("v0.10.0").replace(
+        "              - {output: uitgereikt, value: $record.id}",
+        "              - {output: uitgereikt, value: $record.variant}",
+    );
+    let mut service = LawExecutionService::new();
+    service.load_law(&law()).unwrap();
+    service.load_law(&reads_fact_variant).unwrap();
+    let records = [decision("a", true), handed_out("c", "a")];
+    let state = service
+        .aggregates(
+            "reductie_pas_fictief#besluit",
+            &records,
+            &BTreeMap::new(),
+            "2026-03-01",
+        )
+        .unwrap()
+        .into_iter()
+        .find(|a| a.root == "a")
+        .unwrap()
+        .state;
+    assert_eq!(state["uitgereikt"], Value::Null);
+}
+
+#[test]
+fn a_reduction_before_v0_10_0_cannot_read_the_variant() {
+    let mut service = LawExecutionService::new();
+    service.load_law(&law()).unwrap();
+    let error = service
+        .load_law(&reduction("v0.9.0"))
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("variant"), "{error}");
+}

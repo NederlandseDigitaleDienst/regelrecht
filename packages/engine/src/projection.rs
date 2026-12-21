@@ -295,7 +295,7 @@ impl LawExecutionService {
             &known,
             &partition,
             &parameters,
-            false,
+            OwnFields::default(),
             trace,
         )?;
 
@@ -473,7 +473,7 @@ impl LawExecutionService {
     ) -> Result<Vec<(String, Played)>> {
         let day = parse_day(calculation_date)?;
         let (law_id, article) = split_projections(reference);
-        let (projection, own_id) = {
+        let (projection, own) = {
             let law = self
                 .resolver()
                 .get_law_for_date(law_id, Some(day))
@@ -481,11 +481,15 @@ impl LawExecutionService {
             // From schema v0.8.19 `$record.id` is the record's own id; a
             // reduction on v0.8.18 or earlier reads a field of that name, as
             // it did.
-            let own_id = crate::load_check::from_version(law, (0, 8, 19));
+            // From v0.10.0 `$record.variant` is the record's variant.
+            let own = OwnFields {
+                id: crate::load_check::from_version(law, (0, 8, 19)),
+                variant: crate::load_check::from_version(law, (0, 10, 0)),
+            };
             let projection = aggregate_projection(law, article)
                 .map_err(EngineError::InvalidOperation)?
                 .clone();
-            (projection, own_id)
+            (projection, own)
         };
         let Some(per) = projection.per_basis_and_kind() else {
             return Err(EngineError::InvalidOperation(format!(
@@ -544,15 +548,7 @@ impl LawExecutionService {
             let aggregate = self.aggregate(per, &known, &root.id)?;
             played.push((
                 root.id.clone(),
-                self.play(
-                    law_id,
-                    &projection,
-                    &known,
-                    &aggregate,
-                    &none,
-                    own_id,
-                    trace,
-                )?,
+                self.play(law_id, &projection, &known, &aggregate, &none, own, trace)?,
             ));
         }
         Ok(played)
@@ -663,7 +659,7 @@ impl LawExecutionService {
         records: &[ChronicleRecord],
         partition: &Partition,
         question: &BTreeMap<String, Value>,
-        own_id: bool,
+        own: OwnFields,
         trace: bool,
     ) -> Result<Played> {
         // Phase 1: which records count.
@@ -708,7 +704,7 @@ impl LawExecutionService {
                 traces,
             } = match step_for(projection, record) {
                 Some(step) => self.apply_step(
-                    law_id, projection, step, record, &state, question, own_id, trace,
+                    law_id, projection, step, record, &state, question, own, trace,
                 )?,
                 None => AppliedStep::default(),
             };
@@ -755,6 +751,7 @@ impl LawExecutionService {
         // `$record.id` is the record's own id from v0.8.19, in a projection
         // with `per`.
         let own_id = projection.per.is_some() && since((0, 8, 19));
+        let own_variant = projection.per.is_some() && since((0, 10, 0));
         check_per(projection, &law_of, Versions::InForce(day), since_v0_8_18).map_err(|why| {
             EngineError::InvalidOperation(format!(
                 "'{law_id}' per {}: {why}",
@@ -771,6 +768,7 @@ impl LawExecutionService {
                 StepRules {
                     since_v0_8_16,
                     own_id,
+                    own_variant,
                     since_v0_8_20: since((0, 8, 20)),
                 },
                 Some(&|basis: &str, kind: &str| {
@@ -803,7 +801,7 @@ impl LawExecutionService {
         record: &ChronicleRecord,
         state: &BTreeMap<String, Value>,
         question: &BTreeMap<String, Value>,
-        own_id: bool,
+        own: OwnFields,
         trace: bool,
     ) -> Result<AppliedStep> {
         let fail = |why: String| {
@@ -818,8 +816,10 @@ impl LawExecutionService {
         // of the same name. From schema v0.8.17, the version that brought
         // `per`, `$record.refers_to` is the record it refers to, whatever a
         // field of that name holds; up to v0.8.16 a field keeps its name.
-        // From v0.8.19 (`own_id`) `$record.id` is the record's own id,
+        // From v0.8.19 (`own.id`) `$record.id` is the record's own id,
         // whatever a field of that name holds; before, a field keeps it.
+        // From v0.10.0 (`own.variant`) `$record.variant` is the record's
+        // variant, as a hook narrows on it (RFC-062).
         let mut row = record.fields.clone();
         row.extend(record.outputs.clone());
         if projection.per.is_some() {
@@ -828,8 +828,15 @@ impl LawExecutionService {
                 record.refers_to.clone().map_or(Value::Null, Value::String),
             );
         }
-        if own_id {
+        if own.id {
             row.insert(RECORD_ID.to_string(), Value::String(record.id.clone()));
+        }
+        if own.variant {
+            let variant = self.variant_of(record).map_err(|e| fail(e.to_string()))?;
+            row.insert(
+                RECORD_VARIANT.to_string(),
+                variant.map_or(Value::Null, Value::String),
+            );
         }
         let mut inputs: BTreeMap<&str, Value> = BTreeMap::new();
         let read = |source: &StepSource, inputs: &BTreeMap<&str, Value>| match source {
@@ -1014,6 +1021,19 @@ impl LawExecutionService {
             .get_law_for_date(law_id, Some(record.recorded_on))
             .and_then(|law| law.find_article_by_number(number))
             .ok_or_else(unresolved)
+    }
+
+    /// The variant of `record` (schema v0.10.0, RFC-062), as the article it
+    /// rests on gives it in the law of the day it was recorded: a name, or
+    /// the name its outputs give. A hook narrows on the same variant. `None`
+    /// for a fact and for an act whose item names no variant.
+    fn variant_of(&self, record: &ChronicleRecord) -> Result<Option<String>> {
+        if record.is_fact() {
+            return Ok(None);
+        }
+        let article = self.article_of(record)?;
+        Ok(item_of_kind(article, &record.kind)
+            .and_then(|item| crate::hook_act::VariantOf::of(item, Some(&record.outputs)).known()))
     }
 
     /// The records of the chronicle that belong to the key the reduction is
@@ -1333,6 +1353,19 @@ const REFERS_TO: &str = regelrecht_law_model::RecordEffect::REFERS_TO;
 /// The name under which a step reads the record's own id (schema v0.8.19).
 pub const RECORD_ID: &str = "id";
 
+/// The name under which a step reads the record's variant (schema
+/// v0.10.0, RFC-062), such as TOEKENNING.
+pub const RECORD_VARIANT: &str = "variant";
+
+/// What a step reads of the record itself rather than of its fields, by the
+/// version of the reduction: `$record.id` from v0.8.19, `$record.variant`
+/// from v0.10.0. Each hides a field of the same name.
+#[derive(Debug, Clone, Copy, Default)]
+struct OwnFields {
+    id: bool,
+    variant: bool,
+}
+
 /// The name under which a row of aggregates holds the id of its root.
 pub const ROOT_ID: &str = "id";
 
@@ -1555,6 +1588,7 @@ pub(crate) fn check_step<'l>(
     let StepRules {
         since_v0_8_16,
         own_id,
+        own_variant,
         since_v0_8_20,
     } = rules;
     // The article of `law_id` that `pick` finds: `Ok(None)` when the loader
@@ -1624,6 +1658,7 @@ pub(crate) fn check_step<'l>(
                 // `$record.id` as the record's own id with v0.8.19.
                 if (projection.per.is_some() && field == REFERS_TO)
                     || (own_id && field == RECORD_ID)
+                    || (own_variant && field == RECORD_VARIANT)
                 {
                     return Some(ParameterType::String);
                 }
@@ -1855,6 +1890,9 @@ pub(crate) struct StepRules {
     pub(crate) since_v0_8_16: bool,
     /// `$record.id` is the record's own id: schema v0.8.19, with `per`.
     pub(crate) own_id: bool,
+    /// `$record.variant` is the record's variant: schema v0.10.0, with
+    /// `per` (RFC-062).
+    pub(crate) own_variant: bool,
     /// Schema v0.8.20: no source that may be null fills a property that is
     /// not nullable.
     pub(crate) since_v0_8_20: bool,
@@ -4471,6 +4509,7 @@ articles:
                         StepRules {
                             since_v0_8_16: true,
                             own_id: true,
+                            own_variant: true,
                             since_v0_8_20: true,
                         },
                         None,
@@ -4532,6 +4571,7 @@ articles:
                 StepRules {
                     since_v0_8_16: true,
                     own_id: true,
+                    own_variant: true,
                     since_v0_8_20: true,
                 },
                 performs,

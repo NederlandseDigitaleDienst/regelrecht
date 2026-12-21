@@ -21,10 +21,10 @@ valid_from: '2026-01-01'
 # aggregaat. De twee andere artikelen lezen die aggregaten: welke kaarten
 # het college nog kan bestellen en welke het nog kan uitreiken.
 #
-# Niet generiek: dat een besluit een kaart verstrekt, leest de reductie uit
-# zijn uitvoer gehandicaptenparkeerkaart_verstrekt, want een stap leest de
-# variant van een record (TOEKENNING) niet. En de stappen noemen de feiten
-# van artikel 5 bij naam, niet de overgangen ernaartoe.
+# Dat een besluit een kaart verstrekt, leest de reductie uit zijn variant
+# ($record.variant): TOEKENNING, de variant waarop artikel 5 van het beleid
+# zijn overgang naar de bestelling laat beginnen. Niet generiek: de stappen
+# noemen de feiten van artikel 5 bij naam, niet de overgangen ernaartoe.
 url: https://wetten.overheid.nl/BWBR0004826/2026-01-01#Artikel49
 name: Openstaande gehandicaptenparkeerkaarten bij de gemeente Wilgendaal (reductie)
 articles:
@@ -43,8 +43,10 @@ articles:
             type: string
           - name: dagtekening
             type: date
-          - name: verstrekt
-            type: boolean
+          # De variant van het besluit: TOEKENNING als het een kaart
+          # verstrekt, AFWIJZING als niet.
+          - name: variant
+            type: string
           # Het record van de bestelling en van de uitreiking, als die er
           # zijn: een volgende stap verwijst ernaar.
           - name: bestelling
@@ -58,8 +60,8 @@ articles:
                 value: $record.bsn_aanvrager
               - output: dagtekening
                 value: $record.dagtekening
-              - output: verstrekt
-                value: $record.gehandicaptenparkeerkaart_verstrekt
+              - output: variant
+                value: $record.variant
           - record: beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#5#kaart_besteld
             actions:
               - output: bestelling
@@ -97,7 +99,9 @@ articles:
               filter:
                 operation: AND
                 conditions:
-                  - $procedure.verstrekt
+                  - operation: EQUALS
+                    subject: $procedure.variant
+                    value: TOEKENNING
                   - operation: EQUALS
                     subject: $procedure.bestelling
                     value: null
@@ -130,7 +134,9 @@ articles:
               filter:
                 operation: AND
                 conditions:
-                  - $procedure.verstrekt
+                  - operation: EQUALS
+                    subject: $procedure.variant
+                    value: TOEKENNING
                   - operation: NOT
                     value:
                       operation: EQUALS

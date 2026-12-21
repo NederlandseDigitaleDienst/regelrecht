@@ -2214,6 +2214,7 @@ pub(crate) fn check_projection_wiring<'l>(
                     // `$record.id` is the record's own id from v0.8.19, in a
                     // projection with `per`, as when the projection plays.
                     own_id: projection.per.is_some() && from_version(law, (0, 8, 19)),
+                    own_variant: projection.per.is_some() && from_version(law, (0, 10, 0)),
                     since_v0_8_20: from_version(law, (0, 8, 20)),
                 },
                 None,

@@ -1,0 +1,26 @@
+---
+# Tier C: a step of a projection reads the variant of its record as
+# `$record.variant` (schema v0.10.0, RFC-062), such as TOEKENNING, the
+# variant a hook narrows on with `applies_to.variant`.
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
+$id: test_conformance_record_variant
+regulatory_layer: REDUCTIE
+publication_date: '2026-12-21'
+valid_from: '2026-12-21'
+url: https://example.invalid/record-variant
+name: Testreductie variant van een besluit
+articles:
+  - number: '1'
+    url: https://example.invalid/record-variant/1
+    text: Per besluit of het de pas verleent.
+    machine_readable:
+      projection:
+        per: test_conformance_pas#1#BESLUIT
+        state:
+          - name: variant
+            type: string
+        steps:
+          - record: test_conformance_pas#1#BESLUIT
+            actions:
+              - output: variant
+                value: $record.variant

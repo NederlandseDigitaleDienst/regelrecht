@@ -144,7 +144,31 @@ procedure_transitions:
 
 A variant that follows from an output is known once the article's actions ran, so a hook narrowed by `variant` fires on the decision and not before. The transition says that the card can be ordered after a grant, and after no refusal. A variant is declared with its kind, as the next section shows: AFWIJZING in Awb 1:3, TOEKENNING in BABW 49 itself.
 
-**Migrate.** Rename `decision_type` to `variant`. Where the decision can go either way, read the variant from the output that says which way it went, as Leerplichtwet 13a does from `verlof_verleend`.
+A reduction reads the same variant. In a step, `$record.variant` is the variant the article of the record gives it, by the rule a hook narrows on; it is null for a fact and for an act without a variant. The municipality's reduction keeps it per decision and lists the granted cards that are not ordered yet:
+
+```yaml
+# reductie_openstaande_gehandicaptenparkeerkaarten, article procedure (v0.10.0)
+steps:
+  - record: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49#BESLUIT
+    actions:
+      - output: variant
+        value: $record.variant
+
+# reductie_openstaande_gehandicaptenparkeerkaarten, article te_bestellen (v0.10.0)
+filter:
+  operation: AND
+  conditions:
+    - operation: EQUALS
+      subject: $procedure.variant
+      value: TOEKENNING
+    - operation: EQUALS
+      subject: $procedure.bestelling
+      value: null
+```
+
+Before this version a reduction read the output the variant follows from, here `gehandicaptenparkeerkaart_verstrekt`, and so repeated how the article maps it.
+
+**Migrate.** Rename `decision_type` to `variant`. Where the decision can go either way, read the variant from the output that says which way it went, as Leerplichtwet 13a does from `verlof_verleend`. In a reduction, read `$record.variant` rather than that output.
 
 ## A rulework declares the kinds of act it defines
 
