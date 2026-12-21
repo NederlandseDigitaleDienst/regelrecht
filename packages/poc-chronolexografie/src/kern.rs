@@ -2709,7 +2709,7 @@ fn feiten_van_record(
     }
     Some(
         article
-            .get_requires()
+            .get_facts()
             .iter()
             .filter_map(|r| r.fact.as_deref())
             .filter(|feit| genoemd.is_none_or(|g| g == *feit))
@@ -3302,7 +3302,7 @@ pub(crate) fn leg_vast(
     on: NaiveDate,
 ) -> Result<Gram> {
     // The other cells answer the hooks on a fact recorded as an act of a
-    // kind (`requires[].kind`), as they do for a fact the law required.
+    // kind (`facts[].kind`), as they do for a fact the law required.
     let (cell, sphere) = cellen.splits_voor(cel)?;
     cell.record_fact_referring(service, &sphere, feit, velden, refers_to, on)
 }

@@ -65,9 +65,9 @@ use crate::error::{EngineError, Result};
 use crate::resolver::RuleResolver;
 use crate::typecheck::UnitOn;
 use regelrecht_law_model::{
-    Action, ActionOperation, ActionValue, Article, ArticleRequirement, ArticleRoles, Column,
-    CombineOp, CompetentAuthority, HookDeclaration, HookPoint, MachineReadable, ParameterType,
-    Produced, RegulatoryLayer, Role, StateProperty, names_fact,
+    Action, ActionOperation, ActionValue, Article, ArticleFact, ArticleRoles, Column, CombineOp,
+    CompetentAuthority, HookDeclaration, HookPoint, MachineReadable, ParameterType, Produced,
+    RegulatoryLayer, Role, StateProperty, names_fact,
 };
 
 /// Refuse a construct that a later schema version removed, naming what
@@ -202,9 +202,8 @@ pub(crate) fn reject_basis_before_its_version(law: &ArticleBasedLaw) -> Result<(
 pub(crate) fn reject_malformed_required_when(law: &ArticleBasedLaw) -> Result<()> {
     for (where_, section) in sections(law) {
         let required = section
-            .requires
+            .fact_entries()
             .iter()
-            .flatten()
             .filter_map(|r| r.when.as_deref().map(|w| (r, w)));
         for (requirement, when) in required {
             let Some(fact) = requirement.fact.as_deref() else {
@@ -268,7 +267,7 @@ fn reject_malformed_after(
     law: &ArticleBasedLaw,
     section: &MachineReadable,
 ) -> std::result::Result<(), String> {
-    let requires = section.requires.as_deref().unwrap_or_default();
+    let requires = section.fact_entries();
     for requirement in requires {
         let Some(fact) = requirement.fact.as_deref() else {
             if requirement.after.is_some() {
@@ -984,7 +983,7 @@ pub(crate) fn reject_misplaced_competence(law: &ArticleBasedLaw) -> Result<()> {
                 Some(_) => Ok(true),
             }
         };
-        for requirement in section.requires.iter().flatten() {
+        for requirement in section.fact_entries() {
             match &requirement.fact {
                 Some(fact) => {
                     named(&requirement.competent_authority, &format!("fact '{fact}'"))?;
@@ -1098,6 +1097,7 @@ pub fn load_refusals(law: &ArticleBasedLaw) -> Vec<EngineError> {
     let of_parts = sections(law).flat_map(|part| {
         [
             reject_acts_of_other_version(law, &[part]),
+            reject_facts_of_other_version(law, &[part]),
             reject_malformed_columns(law, &[part]),
             reject_malformed_projection(law, &[part]),
             reject_unknown_state(law, &[part]),
@@ -1162,7 +1162,7 @@ fn reject_malformed_facts(law: &ArticleBasedLaw, articles: &[Article]) -> Result
             ))
         };
         let mut names: Vec<&str> = Vec::new();
-        for requirement in article.get_requires() {
+        for requirement in article.get_facts() {
             let Some(fact) = requirement.fact.as_deref() else {
                 if requirement.parameters.is_some() {
                     return refuse(
@@ -1272,7 +1272,7 @@ fn reject_malformed_facts(law: &ArticleBasedLaw, articles: &[Article]) -> Result
 /// from the declaration (RFC-051); the requirement says only when the fact
 /// is required (`when`).
 fn reject_malformed_reference(
-    requirement: &ArticleRequirement,
+    requirement: &ArticleFact,
     fact: &str,
 ) -> std::result::Result<(), String> {
     let declared = [
@@ -1630,6 +1630,39 @@ fn reject_acts_of_other_version(law: &ArticleBasedLaw, parts: &[Part<'_>]) -> Re
              performed under the article, each naming its `kind` (RFC-062)"
         } else {
             "gives `acts`, which is from schema v0.10.0 on; this version writes `produces`"
+        };
+        return Err(where_.refuse(Place::Article, format!("law '{}' {where_}: {why}", law.id)));
+    }
+    Ok(())
+}
+
+/// Schema v0.10.0 lists the facts an article declares under `facts`, where
+/// earlier versions wrote `requires` (RFC-062). The model reads both keys in
+/// every version; the loader refuses the key the declared version does not
+/// have, and an article that writes both. On v0.10.0 every entry names its
+/// fact: the dependency form of `requires` (`article`, `law`, `regeling`,
+/// `koninklijk_besluit`, `values`) is gone, as an article uses another
+/// through `source` on an input.
+fn reject_facts_of_other_version(law: &ArticleBasedLaw, parts: &[Part<'_>]) -> Result<()> {
+    let current = law.derives_roles();
+    for &(where_, section) in parts {
+        let why = match (&section.requires, &section.facts) {
+            (Some(_), Some(_)) => {
+                "gives both `requires` and `facts`; write `facts` from schema \
+                 v0.10.0 on, `requires` before it"
+            }
+            (Some(_), None) if current => {
+                "gives `requires`, which schema v0.10.0 replaces by `facts`: the facts the \
+                 article declares, each naming its `fact` (RFC-062)"
+            }
+            (None, Some(_)) if !current => {
+                "gives `facts`, which is from schema v0.10.0 on; this version writes `requires`"
+            }
+            (None, Some(facts)) if facts.iter().any(|f| f.fact.is_none()) => {
+                "gives an entry of `facts` without `fact`; from schema v0.10.0 on every entry \
+                 declares a fact, and an article uses another through `source` on an input"
+            }
+            _ => continue,
         };
         return Err(where_.refuse(Place::Article, format!("law '{}' {where_}: {why}", law.id)));
     }
@@ -2207,9 +2240,8 @@ pub(crate) fn check_required_fact_references<'l>(
 ) -> Result<()> {
     for &(where_, section) in parts {
         let references = section
-            .requires
+            .fact_entries()
             .iter()
-            .flatten()
             .filter(|r| r.names_declared_fact())
             .filter_map(|r| r.fact.as_deref());
         for reference in references {

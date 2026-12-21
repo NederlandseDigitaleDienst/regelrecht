@@ -35,14 +35,14 @@ articles:
     url: https://wetten.overheid.nl/BWBR0021777/2025-07-16#Artikel11
     machine_readable:
       # Het feit is de handeling van de Kamer: zij schrijft de vestiging in
-      # (requires, fact). Wie het vastlegt, noemt het feit
+      # (facts, fact). Wie het vastlegt, noemt het feit
       # (competent_authority, RFC-051).
       # Het aantal werkzame personen noemt artikel 11 van de wet niet. Een
       # algemene maatregel van bestuur kan bepalen dat het register andere
       # gegevens opneemt (artikel 17, eerste lid, onder a); die maatregel staat
       # niet in het corpus. Eigen keuze: het aantal staat bij de inschrijving
       # van de vestiging.
-      requires:
+      facts:
         - fact: vestiging_ingeschreven
           description: >-
             Dat de Kamer een vestiging van een onderneming inschreef of haar
@@ -103,7 +103,7 @@ articles:
       # Zij trekt niets in; de reductie per inschrijving leest haar als een
       # stap op het aggregaat van de inschrijving
       # (reductie_vestiging_in_handelsregister, artikel inschrijving).
-      requires:
+      facts:
         - fact: inschrijving_gecorrigeerd
           description: >-
             Dat de Kamer de postcode van het bezoekadres en het aantal

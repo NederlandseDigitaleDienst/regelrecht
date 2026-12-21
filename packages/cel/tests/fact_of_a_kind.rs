@@ -1,4 +1,4 @@
-//! A required fact that names a kind of act (`requires[].kind`, schema
+//! A required fact that names a kind of act (`facts[].kind`, schema
 //! v0.10.0, RFC-062) is recorded as an act of that kind: the cell fills the
 //! field of the kind that holds the date of the act with the day it records
 //! the fact, and stores what the hooks on that kind give. A fact that names
@@ -38,7 +38,7 @@ articles:
   - number: '2'
     text: Het college reikt de pas uit.
     machine_readable:
-      requires:
+      facts:
         - fact: pas_uitgereikt
           kind: UITREIKING
           parameters: [pasnummer, dag_van_uitreiking]
@@ -158,7 +158,9 @@ fn a_required_fact_without_a_kind_stays_an_executogram() {
 fn a_fact_with_a_kind_below_v0_10_0_stays_an_executogram() {
     // Below v0.10.0 a requirement names no kind of act; a `kind` the
     // regelwerk carries anyway does not make the fact an act.
-    let older = LAW.replacen("schema/v0.10.0/", "schema/v0.9.0/", 1);
+    let older = LAW
+        .replacen("schema/v0.10.0/", "schema/v0.9.0/", 1)
+        .replacen("      facts:\n", "      requires:\n", 1);
     let service = service(&older);
     let dir = cell_tempdir();
     let mut cell = Cell::in_memory(ACTOR, dir.path()).unwrap();

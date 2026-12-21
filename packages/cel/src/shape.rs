@@ -15,7 +15,7 @@
 
 use chrono::NaiveDate;
 use regelrecht_engine::{Article, Authority, LawExecutionService, ParameterType};
-use regelrecht_law_model::{ArticleRequirement, Column, Parameter, stored};
+use regelrecht_law_model::{ArticleFact, Column, Parameter, stored};
 use serde::Serialize;
 
 use crate::error::{Result, refused, setup};
@@ -402,7 +402,7 @@ pub fn fact_fields(
         .collect())
 }
 
-/// The kind of act the fact `fact` is an instance of (`requires[].kind`,
+/// The kind of act the fact `fact` is an instance of (`facts[].kind`,
 /// schema v0.10.0, RFC-062), with the fields of that kind that hold the
 /// date of the act: the cell fills those with the day it records the fact,
 /// so [`fact_fields`] does not list them. `None` for a fact that names no
@@ -489,7 +489,7 @@ pub(crate) fn required_fact<'s>(
     service: &'s LawExecutionService,
     fact: &str,
     day: NaiveDate,
-) -> Result<(&'s Article, &'s ArticleRequirement)> {
+) -> Result<(&'s Article, &'s ArticleFact)> {
     let (basis, name) = split_fact(fact)?;
     let (law_id, number) = basis
         .split_once('#')
@@ -542,7 +542,7 @@ pub fn required_by_article_of(
 /// establishes them (`competent_authority`), as `<law>#<article>#<fact>`.
 pub fn facts_established_by(law_id: &str, article: &Article, authority: &Authority) -> Vec<String> {
     article
-        .get_requires()
+        .get_facts()
         .iter()
         .filter(|r| names(r, authority))
         .filter_map(|r| r.fact.as_ref())
@@ -552,7 +552,7 @@ pub fn facts_established_by(law_id: &str, article: &Article, authority: &Authori
 
 /// Whether the `requires` entry `required` names `authority` as who
 /// establishes its fact.
-fn names(required: &ArticleRequirement, authority: &Authority) -> bool {
+fn names(required: &ArticleFact, authority: &Authority) -> bool {
     required
         .competent_authority
         .as_ref()
@@ -563,7 +563,7 @@ fn names(required: &ArticleRequirement, authority: &Authority) -> bool {
 /// Refuse to record `fact` in the cell of `authority` when its `requires`
 /// entry names who establishes it and does not name this cell.
 fn refuse_incompetent_fact(
-    required: &ArticleRequirement,
+    required: &ArticleFact,
     fact: &str,
     authority: &Authority,
 ) -> Result<()> {

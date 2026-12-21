@@ -293,7 +293,7 @@ fn an_executogram_read_back_records_a_fact_and_nothing_else() {
         "{e}"
     );
     // A record of another kind that names a fact is a fact recorded as an
-    // act of that kind (`requires[].kind`, schema v0.10.0); whether its
+    // act of that kind (`facts[].kind`, schema v0.10.0); whether its
     // article requires it so needs the law, which opening does not have.
     opens(line.replace("\"kind\":\"EXECUTOGRAM\"", "\"kind\":\"UITREIKING\"")).unwrap();
     std::fs::write(&path, &line).unwrap();

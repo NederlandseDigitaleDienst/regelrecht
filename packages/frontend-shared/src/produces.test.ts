@@ -3,6 +3,7 @@ import {
   actsKeyOf,
   actsOf,
   decisionOf,
+  factsOf,
   legalCharacterOf,
   producedDecision,
   producedItems,
@@ -147,6 +148,14 @@ describe('acts in schema v0.10.0', () => {
     expect(actsKeyOf({ acts })).toBe('acts');
     expect(actsKeyOf({ produces: object })).toBe('produces');
     expect(actsKeyOf({})).toBeNull();
+  });
+
+  it('reads the facts under either key', () => {
+    const facts = [{ fact: 'onderzoek' }];
+    expect(factsOf({ facts })).toBe(facts);
+    expect(factsOf({ requires: facts })).toBe(facts);
+    expect(factsOf({})).toEqual([]);
+    expect(factsOf(undefined)).toEqual([]);
   });
 
   it('reads an act by its kind', () => {

@@ -18,7 +18,7 @@ articles:
       competent_authority:
         name: college van burgemeester en wethouders
         type: CATEGORY
-      requires:
+      facts:
         - fact: onderzoek
           parameters:
             - bsn

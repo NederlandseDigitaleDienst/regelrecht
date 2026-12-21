@@ -8,7 +8,7 @@
 # Articles 4 and 5 share a procedure through a label (`procedure`): the
 # application in article 4, the decision in article 5, which carries its
 # legal character beside its kind. Article 6 requires a fact that is an act
-# of a declared kind (`requires[].kind`). Article 5 takes its variant from an
+# of a declared kind (`facts[].kind`). Article 5 takes its variant from an
 # output (`variant: {output, cases}`), and so does article 7, in the object
 # form of `produces`. Article 8 takes an advance and a settlement, each a
 # variant of the decision, which the transitions order.
@@ -133,7 +133,7 @@ articles:
             - name: dag_van_uitreiking
               type: date
               act_date: true
-      requires:
+      facts:
         - fact: vergunning_uitgereikt
           kind: UITREIKING
           parameters:

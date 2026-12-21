@@ -45,7 +45,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use regelrecht_engine::Article;
-use regelrecht_law_model::ArticleRequirement;
+use regelrecht_law_model::ArticleFact;
 
 use crate::cell::Cell;
 use crate::chronicle::{Gram, Received};
@@ -783,9 +783,9 @@ impl Cell {
 fn required_when<'a>(
     article: &'a Article,
     law_id: &'a str,
-) -> impl Iterator<Item = (&'a ArticleRequirement, String)> {
+) -> impl Iterator<Item = (&'a ArticleFact, String)> {
     article
-        .get_requires()
+        .get_facts()
         .iter()
         .filter(|r| r.when.is_some())
         .filter_map(move |r| Some((r, r.fact_reference(law_id, &article.number)?)))
@@ -799,7 +799,7 @@ fn required_when<'a>(
 /// When the article requires no such fact; the loader refuses that.
 fn earlier_fact(article: &Article, law_id: &str, after: &str) -> Result<String> {
     article
-        .get_requires()
+        .get_facts()
         .iter()
         .find(|r| r.fact.as_deref() == Some(after))
         .and_then(|r| r.fact_reference(law_id, &article.number))

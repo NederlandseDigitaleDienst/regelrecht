@@ -87,7 +87,7 @@ pub struct ChronicleRecord {
 impl ChronicleRecord {
     /// Whether it records a fact an article requires: an executogram, or a
     /// fact recorded as an act of the kind its requirement names
-    /// (`requires[].kind`, schema v0.10.0). Either names its fact.
+    /// (`facts[].kind`, schema v0.10.0). Either names its fact.
     pub fn is_fact(&self) -> bool {
         self.fact.is_some()
     }
@@ -1283,7 +1283,7 @@ impl LawExecutionService {
 fn fact_of<'a>(
     article: &'a Article,
     record: &ChronicleRecord,
-) -> Option<&'a regelrecht_law_model::ArticleRequirement> {
+) -> Option<&'a regelrecht_law_model::ArticleFact> {
     article.required_fact(record.fact.as_deref()?)
 }
 
@@ -1984,7 +1984,7 @@ fn step_for<'p>(
 /// The facts an article requires, by name, in the order it lists them.
 fn facts_of(article: &Article) -> Vec<&str> {
     article
-        .get_requires()
+        .get_facts()
         .iter()
         // A fact required by reference (schema v0.8.27) is recorded under
         // the article that declares it, not under this one.
@@ -2002,7 +2002,7 @@ fn executogram_field_type(
     name: &str,
 ) -> Option<ParameterType> {
     let holds = article
-        .get_requires()
+        .get_facts()
         .iter()
         .filter(|r| r.fact.is_some() && fact.is_none_or(|f| r.fact.as_deref() == Some(f)))
         .flat_map(|r| r.parameters.iter().flatten())

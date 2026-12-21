@@ -1,5 +1,5 @@
 //! A required fact may name the kind of act an instance of it is
-//! (`requires[].kind`, schema v0.10.0, RFC-062). Recording it performs that
+//! (`facts[].kind`, schema v0.10.0, RFC-062). Recording it performs that
 //! act: the hooks on that kind fire, with the fields of the fact, which
 //! include the field of the kind that holds the date of the act. A fact that
 //! names no kind performs no act.
@@ -19,6 +19,7 @@ const DATE: &str = "2026-06-01";
 /// hand-out as a fact of that kind, article 3 hooks on that kind, and
 /// article 4 requires a fact that names no kind.
 const LAW: &str = r#"
+$schema: https://regelrecht.rijks.app/schema/v0.10.0/schema.json
 $id: wet_pas_fictief
 regulatory_layer: WET
 publication_date: '2026-01-01'
@@ -34,7 +35,7 @@ articles:
   - number: '2'
     text: Het college reikt de pas uit.
     machine_readable:
-      requires:
+      facts:
         - fact: pas_uitgereikt
           kind: UITREIKING
           parameters: [dag_van_uitreiking]
@@ -233,7 +234,7 @@ fn a_kind_of_act_belongs_to_the_regelwerk_that_declares_it() {
 /// only (`variant: TOEKENNING`). Article 1 to 3 are those of [`LAW`].
 fn law_with_a_decision() -> String {
     format!(
-        "$schema: https://regelrecht.rijks.app/schema/v0.10.0/schema.json\n{}{}",
+        "{}{}",
         LAW.trim_start(),
         r#"  - number: '6'
     text: De pas wordt verleend of geweigerd.

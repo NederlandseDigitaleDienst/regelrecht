@@ -78,6 +78,20 @@ export function actsKeyOf(execution: ActsHolder | null | undefined): 'acts' | 'p
   return null;
 }
 
+/** The part of a machine-readable section that holds its facts, under either key. */
+export interface FactsHolder<F = Record<string, unknown>> {
+  facts?: F[] | null;
+  requires?: F[] | null;
+}
+
+/**
+ * The entries of `facts` from schema v0.10.0, or `requires` before it
+ * (RFC-062); an empty list when the section declares none.
+ */
+export function factsOf<F>(section: FactsHolder<F> | null | undefined): F[] {
+  return section?.facts ?? section?.requires ?? [];
+}
+
 /** The decision in the object form's terms, as `decisionOf` returns it. */
 export interface Decision {
   legal_character: string;

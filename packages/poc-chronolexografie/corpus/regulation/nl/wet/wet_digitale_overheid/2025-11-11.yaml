@@ -108,7 +108,7 @@ articles:
       # Lid 2: het bestuursorgaan aanvaardt de verklaring van een erkende
       # dienst dat iemand namens de onderneming mag optreden. Het feit is die
       # verklaring, zoals de erkende dienst haar bij een authenticatie afgeeft
-      # (requires, fact, RFC-051). Wie het vastlegt, noemt het feit
+      # (facts, fact, RFC-051). Wie het vastlegt, noemt het feit
       # (competent_authority).
       # De velden zijn wat een dienstverlener volgens het Afsprakenstelsel
       # Elektronische Toegangsdiensten (versie AS1.24e,
@@ -131,7 +131,7 @@ articles:
       # de intermediair bij een ketenmachtiging (IntermediateEntityID). De
       # verklaring zegt niet of iemand wettelijk vertegenwoordiger of
       # gemachtigde is: zo'n gegeven geeft eHerkenning niet door.
-      requires:
+      facts:
         - fact: authenticatie_verricht
           description: >-
             Dat een erkende dienst een authenticatie met een bedrijfs- en

@@ -337,7 +337,7 @@ fn required_ground(
         .into_iter()
         .filter_map(|id| resolver.get_law_for_date(id, Some(day)))
         .flat_map(|law| &law.articles)
-        .flat_map(|article| article.get_requires())
+        .flat_map(|article| article.get_facts())
         .filter(|required| required.fact.is_some())
         .filter_map(|required| required.competent_authority.as_ref()?.named())
         .any(|named| asker.is_named_by(named));

@@ -36,7 +36,7 @@ The law names a role, not an organization ([Competent Authority](/concepts/compe
 
 `answers` is the cell's catalogue. It lists the answers the cell gives, and for each one the reduction of its own that computes it. The catalogue holds no logic. When the catalogue names a reduction that the cell does not keep, the cell refuses to open.
 
-`executors` says who records a fact that an article firing as a hook requires (`requires[].when`, [RFC-060](/rfcs/rfc-060)): `system` for a coupling the cell holds, `person` for someone who records the fact by hand. A fact it does not name is for a person. `Cell::pending_facts` derives the pending facts from the chronicle, `Cell::record_pending_fact` records one, and `Cell::record_system_facts` asks a coupling to do the work for every pending fact it gives to a system, and records the fact for each piece of work that succeeded. `Simulated` is a coupling that lets all work succeed; the PoC uses it. A fact another authority establishes is never the cell's work, whatever `executors` says: it waits for the cell of that authority, which finds it with `Cell::requests_due` and records it with `Cell::record_requested_fact` ([RFC-061](/rfcs/rfc-061)). Neither reads the other's chronicle; they ask each other ([Asking another cell](#asking-another-cell)).
+`executors` says who records a fact that an article firing as a hook requires (`facts[].when`, `requires[].when` before schema v0.10.0, [RFC-060](/rfcs/rfc-060)): `system` for a coupling the cell holds, `person` for someone who records the fact by hand. A fact it does not name is for a person. `Cell::pending_facts` derives the pending facts from the chronicle, `Cell::record_pending_fact` records one, and `Cell::record_system_facts` asks a coupling to do the work for every pending fact it gives to a system, and records the fact for each piece of work that succeeded. `Simulated` is a coupling that lets all work succeed; the PoC uses it. A fact another authority establishes is never the cell's work, whatever `executors` says: it waits for the cell of that authority, which finds it with `Cell::requests_due` and records it with `Cell::record_requested_fact` ([RFC-061](/rfcs/rfc-061)). Neither reads the other's chronicle; they ask each other ([Asking another cell](#asking-another-cell)).
 
 ## What a chronicle holds
 
@@ -46,7 +46,7 @@ A chronicle holds three kinds of entry. An executogram is a fact that an article
 |---|---|---|
 | Submission (`AANVRAAG`, `BEZWAAR`, `BEROEP`) | `Cell::record_submission` | The submission item of the article, and the hooks on it |
 | Decision (`BESLUIT`, `UITSPRAAK`) | `Cell::decide`, `Cell::decide_after` | The inputs of the deciding article, including the findings |
-| Executogram (`EXECUTOGRAM`) | `Cell::record_executogram` | A fact that an article `requires` ([RFC-051](/rfcs/rfc-051)) |
+| Executogram (`EXECUTOGRAM`) | `Cell::record_executogram` | A fact that an article declares under `facts` (`requires` before schema v0.10.0, [RFC-051](/rfcs/rfc-051)) |
 
 ```json
 {
@@ -191,7 +191,7 @@ When the reduction loads, the loader checks each step against the laws it alread
 
 #### Which records count
 
-What one record does with another stays in the law as well. An article declares it in `acts[].effects` (`produces[].effects` before schema v0.10.0), and a fact on its `requires` entry: `revokes`, optionally only `when` a boolean of the same record is true: an output of a decision, a non-nullable parameter of any other item, such as a withdrawal, or a field of a fact. That an item is no decision follows from the transitions of its procedure, so the engine refuses an output there when the article runs, not when it loads. A decision on a well-founded objection revokes the contested decision this way. The receipt of a copy of a court ruling ([RFC-053](/rfcs/rfc-053)) revokes the decision it refers to when the ruling annuls it:
+What one record does with another stays in the law as well. An article declares it in `acts[].effects` (`produces[].effects` before schema v0.10.0), and a fact on its entry in `facts` (`requires` before v0.10.0): `revokes`, optionally only `when` a boolean of the same record is true: an output of a decision, a non-nullable parameter of any other item, such as a withdrawal, or a field of a fact. That an item is no decision follows from the transitions of its procedure, so the engine refuses an output there when the article runs, not when it loads. A decision on a well-founded objection revokes the contested decision this way. The receipt of a copy of a court ruling ([RFC-053](/rfcs/rfc-053)) revokes the decision it refers to when the ruling annuls it:
 
 ```yaml
 # test_chronicle_effects, article 11 (fictional)

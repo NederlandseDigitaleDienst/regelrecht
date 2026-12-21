@@ -823,7 +823,7 @@ impl Cell {
 
     /// [`Cell::record_executogram_referring`], with the cells of `sphere`
     /// answering the hooks on a fact recorded as an act of a kind
-    /// (`requires[].kind`, schema v0.10.0), as they knew it on `on`.
+    /// (`facts[].kind`, schema v0.10.0), as they knew it on `on`.
     ///
     /// # Errors
     ///
@@ -905,7 +905,7 @@ impl Cell {
     }
 
     /// Append the fact `fact` with `fields`, already whole. A fact whose
-    /// requirement names a kind of act (`requires[].kind`, schema v0.10.0,
+    /// requirement names a kind of act (`facts[].kind`, schema v0.10.0,
     /// RFC-062) is recorded as an act of that kind: the field of the kind
     /// that holds the date of the act gets `on`, the hooks on that kind of
     /// act run, with the cells of `sphere` answering as they knew it on
@@ -3630,7 +3630,7 @@ fn check_decision_supplied(
 /// is recorded; the cell opens without the law, so it does not check them
 /// again here.
 fn check_executogram(gram: &Gram, recording_actor: &str) -> Result<()> {
-    // A fact recorded as an act of a kind (`requires[].kind`, schema
+    // A fact recorded as an act of a kind (`facts[].kind`, schema
     // v0.10.0) holds what the hooks on that act gave; whether its article
     // requires the fact under that kind needs the law, which opening does
     // not have.

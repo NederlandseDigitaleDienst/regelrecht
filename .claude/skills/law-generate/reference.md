@@ -13,10 +13,17 @@ machine_readable:
   # OR as internal reference:
   # competent_authority: "#bevoegd_gezag"
 
-  requires:                     # Dependencies (optional)
-    - law: "zorgverzekeringswet"
-      values: ["is_verzekerd"]
-    - article: "11"             # Same-law article reference
+  facts:                        # Facts the article declares (optional; `requires` before v0.10.0)
+    - fact: geneeskundig_onderzoek  # Recorded by someone, not computed by the engine
+      description: "Een geneeskundig onderzoek heeft plaatsgehad"
+      parameters: [bsn]         # Parameters of this article the fact holds
+      competent_authority:
+        - name: "Gemeentelijke Gezondheidsdienst"
+          type: CATEGORY
+      when: $onderzoek_nodig    # Optional: on a hook, the fact is required when true
+  # Another article is used through `source` on an input, never through
+  # `facts`. Before v0.10.0 `requires` also listed such dependencies
+  # (`law`, `article`, `values`); v0.10.0 dropped that form.
 
   definitions:                  # Constants (optional, arbitrary keys)
     standaardpremie_vast:       # Structured: value, type, and a unit for a quantity (RFC-023)
@@ -139,7 +146,7 @@ record was made. At most one field of a kind carries `act_date`, and it is of
 type `date`. From v0.10.0 `act_date` also replaces `produces.moment`.
 
 An act outside a procedure, such as issuing a card, is a fact the article
-requires with the kind it is: `requires: [{fact: kaart_uitgereikt, kind:
+declares with the kind it is: `facts: [{fact: kaart_uitgereikt, kind:
 AFGIFTE, parameters: [dag_van_afgifte]}]`. List the `act_date` field of the
 kind among the fact's `parameters` and declare it as a nullable parameter of
 the article; the cell fills it, and the hooks on `{act: AFGIFTE}` fire when the

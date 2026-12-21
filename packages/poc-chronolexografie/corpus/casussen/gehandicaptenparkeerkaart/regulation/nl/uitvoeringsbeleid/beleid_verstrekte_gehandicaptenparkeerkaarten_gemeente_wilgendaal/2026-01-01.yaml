@@ -234,9 +234,9 @@ articles:
         - from: BESTELLING
           to: AFGIFTE
       # Een handeling legt de cel alleen vast als feit dat een artikel
-      # noemt (`requires[].kind`). Zonder `when` vereist zo'n feit niets: het
+      # noemt (`facts[].kind`). Zonder `when` vereist zo'n feit niets: het
       # zegt alleen dat het college het kan vastleggen.
-      requires:
+      facts:
         - fact: kaart_besteld
           description: Dat het college de kaart bij de drukker bestelde (lid 1).
           kind: BESTELLING

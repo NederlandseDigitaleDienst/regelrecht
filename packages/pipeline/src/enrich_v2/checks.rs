@@ -1039,7 +1039,13 @@ pub fn marking_discipline(doc: &Value, text_corpus: &str) -> Vec<Finding> {
 /// failure this consolidation exists to fix, moved from a marking that was
 /// reported to an open term that was scored as progress. A gap counts as an
 /// outcome, never as work done.
-const LOGIC_KEYS: &[&str] = &["execution", "definitions", "requires", "implements"];
+const LOGIC_KEYS: &[&str] = &[
+    "execution",
+    "definitions",
+    "requires",
+    "facts",
+    "implements",
+];
 
 /// The same question as [`LOGIC_KEYS`] asks it in round 4, kept so a bucket
 /// count can be compared across rounds instead of being caveated. `implements`
@@ -2868,7 +2874,16 @@ pub fn declared_values_are_produced(doc: &Value) -> Vec<Finding> {
         }
         // A definition, an open term or an implements says where the value
         // comes from without an action of its own.
-        if carries_any(mr, &["definitions", "open_terms", "implements", "requires"]) {
+        if carries_any(
+            mr,
+            &[
+                "definitions",
+                "open_terms",
+                "implements",
+                "requires",
+                "facts",
+            ],
+        ) {
             continue;
         }
         findings.push(Finding::new(

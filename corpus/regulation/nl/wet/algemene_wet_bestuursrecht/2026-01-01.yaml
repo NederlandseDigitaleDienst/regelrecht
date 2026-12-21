@@ -5328,7 +5328,7 @@ articles:
       # Een intrekking trekt geen besluit in, dus het feit heeft geen effect
       # op een besluit (`effects`). Of zij schriftelijk of mondeling
       # geschiedde, legt het feit niet vast.
-      requires:
+      facts:
         - fact: intrekking_van_het_bezwaar_of_beroep
           description: >-
             De intrekking van het bezwaar of het beroep door de indiener.
@@ -9450,7 +9450,7 @@ articles:
     machine_readable:
       # Het ter beschikking stellen van het afschrift is de handeling
       # TOEZENDING, na de uitspraak (artikel 8:70). Dat een partij het afschrift
-      # heeft, is een feit dat dit artikel omschrijft (requires, fact). Wat
+      # heeft, is een feit dat dit artikel omschrijft (facts, fact). Wat
       # het bevat: waartoe de uitspraak strekt (artikel 8:70) en wat zij aan
       # een gegrond beroep verbindt (artikelen 8:72 en 8:77, tweede lid),
       # onder de namen van die uitkomsten, ook het besluit dat de uitspraak
@@ -9473,7 +9473,7 @@ articles:
         # dagtekening van de uitspraak".
         - from: UITSPRAAK
           to: TOEZENDING
-      requires:
+      facts:
         - fact: afschrift_van_de_uitspraak
           description: >-
             Het afschrift van de uitspraak dat de griffier ter beschikking van
@@ -9954,7 +9954,7 @@ articles:
       # het afschrift heeft geen effect op het besluit (`effects`). Wat zij
       # betekent, zegt de regeling die het besluit leest. Lid 1, 3 en 5 zijn
       # niet gemodelleerd.
-      requires:
+      facts:
         - fact: afschrift_van_de_uitspraak_van_de_voorzieningenrechter
           description: >-
             Het afschrift van de uitspraak van de voorzieningenrechter dat de
@@ -10074,7 +10074,7 @@ articles:
       # de dag af die het afschrift noemt, niet terug, dus het feit trekt
       # niets in. Wijzigen is niet gemodelleerd, en lid 3 (het griffierecht)
       # ook niet.
-      requires:
+      facts:
         - fact: afschrift_van_de_uitspraak_tot_opheffing
           description: >-
             Het afschrift van de uitspraak waarin de voorzieningenrechter de

@@ -137,7 +137,7 @@ pub const NOT_MUTATED: &[(&str, &str)] = &[
         "not executed: the engine calls by output name",
     ),
     (
-        "machineReadableSection.requires",
+        "machineReadableSection.facts",
         "not executed: read by law-model only",
     ),
     (

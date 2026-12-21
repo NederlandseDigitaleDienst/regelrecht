@@ -1,6 +1,6 @@
 ---
 # Tier C: every property of the machineReadableSection definition that is not an
-# operation — requires, open_terms, implements, hooks, overrides, definitions and
+# operation — facts, open_terms, implements, hooks, overrides, definitions and
 # the execution block's fields.
 $schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: test_conformance_machine_readable_full
@@ -20,15 +20,11 @@ articles:
       competent_authority:
         name: Testdienst
         type: INSTANCE
-      requires:
-        - article: '2'
-        - law: test_conformance_hogere_wet
-          values:
-            - drempelbedrag
-        - regeling: Testregeling toeslagen
-          values:
-            - standaardbedrag
-        - koninklijk_besluit: Besluit voorwaarden toeslagen
+      facts:
+        - fact: aanvraag_ontvangen
+          description: De aanvraag van de toeslag is ontvangen.
+          parameters:
+            - BSN
       open_terms:
         - id: standaardbedrag
           description: Het bij ministeriële regeling vastgestelde bedrag.

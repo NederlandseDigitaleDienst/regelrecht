@@ -16,7 +16,7 @@ articles:
     url: https://example.invalid/record-effects/1
     text: FICTIEF. Het bestuursorgaan legt vast dat het een afschrift van de uitspraak heeft ontvangen.
     machine_readable:
-      requires:
+      facts:
         - fact: afschrift_uitspraak_ontvangen
           description: Het bestuursorgaan heeft een afschrift ontvangen van een uitspraak over zijn besluit.
           parameters:

@@ -1,0 +1,25 @@
+---
+# From schema v0.10.0 the facts an article declares are `facts`
+# (RFC-062). The schema refuses `requires` on v0.10.0, and so does the
+# loader.
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
+$id: test_conformance_requires_on_v0_10_0
+regulatory_layer: WET
+publication_date: '2026-12-21'
+valid_from: '2026-12-21'
+bwb_id: BWBR0099994
+name: Testwet onderzoek
+url: https://example.invalid/facts
+articles:
+  - number: '1'
+    url: https://example.invalid/facts/1
+    text: Een onderzoek heeft plaatsgehad.
+    machine_readable:
+      requires:
+        - fact: onderzoek
+          parameters:
+            - bsn
+      execution:
+        parameters:
+          - name: bsn
+            type: string

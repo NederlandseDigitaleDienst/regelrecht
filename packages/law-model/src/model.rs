@@ -1784,16 +1784,17 @@ fn default_true() -> bool {
     true
 }
 
-/// A dependency of an article on another article, law, ministerial regulation
-/// or royal decree.
+/// A fact an article declares, an entry of `facts` (schema v0.10.0) or,
+/// before it, of `requires`.
 ///
-/// Every field is optional in the schema (`machineReadableSection.requires`),
-/// so an entry only names the dimensions it needs: an intra-law dependency
-/// carries just `article`, a cross-law dependency `law` + `values`. Since
-/// schema v0.8.7 an entry may instead name a fact the article requires to
-/// exist (`fact`), with the parameters it holds (RFC-051).
+/// Before v0.10.0 every field is optional, so an entry of `requires` names
+/// either a dependency on another provision (`article`, `law`, `regeling`,
+/// `koninklijk_besluit`, `values`) or, since schema v0.8.7, a fact (`fact`),
+/// with the parameters it holds (RFC-051). Schema v0.10.0 keeps only the
+/// fact form, under `facts`, with `fact` required; the dependency fields stay
+/// here to read older versions.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
-pub struct ArticleRequirement {
+pub struct ArticleFact {
     /// Article number within this law
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub article: Option<String>,
@@ -1852,7 +1853,7 @@ pub struct ArticleRequirement {
     pub kind: Option<String>,
 }
 
-impl ArticleRequirement {
+impl ArticleFact {
     /// What an instance of this fact does with earlier records (schema
     /// v0.8.15); empty when it does nothing.
     pub fn effects(&self) -> &[RecordEffect] {
@@ -2494,9 +2495,19 @@ pub struct MachineReadable {
     pub definitions: Option<HashMap<String, Definition>>,
     #[serde(default)]
     pub execution: Option<Execution>,
-    /// Dependencies on other articles, regelingen or external sources
-    #[serde(default)]
-    pub requires: Option<Vec<ArticleRequirement>>,
+    /// Before schema v0.10.0: the provisions this article depends on and
+    /// the facts it declares. Schema v0.10.0 writes the facts as
+    /// [`Self::facts`] and drops the dependency form; read both through
+    /// [`Self::fact_entries`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub requires: Option<Vec<ArticleFact>>,
+    /// The facts this article declares (schema v0.10.0, RFC-062): what
+    /// someone records and the engine cannot compute, such as a medical
+    /// examination by the GGD. With `when` the article also requires one.
+    /// Before v0.10.0 these were `requires`; the loader refuses the key the
+    /// declared version does not have.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub facts: Option<Vec<ArticleFact>>,
     #[serde(default)]
     pub competent_authority: Option<CompetentAuthority>,
     /// Open terms that can or must be filled by implementing regulations
@@ -2539,6 +2550,18 @@ pub struct MachineReadable {
     /// 3:41: the edges of the procedures the acts are in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub procedure_transitions: Option<Vec<ProcedureTransition>>,
+}
+
+impl MachineReadable {
+    /// The entries of `facts` (schema v0.10.0) or, before it, `requires`,
+    /// whichever the article wrote. An article that writes both gets the
+    /// entries of `facts`; the loader refuses it.
+    pub fn fact_entries(&self) -> &[ArticleFact] {
+        self.facts
+            .as_deref()
+            .or(self.requires.as_deref())
+            .unwrap_or_default()
+    }
 }
 
 /// One act that can follow another (schema v0.10.0, RFC-062), grounded in
@@ -2964,11 +2987,11 @@ impl Article {
             .and_then(|mr| mr.definitions.as_ref())
     }
 
-    /// Get the declared dependencies of this article
-    pub fn get_requires(&self) -> &[ArticleRequirement] {
+    /// The entries of `facts` (schema v0.10.0) or, before it, `requires`.
+    pub fn get_facts(&self) -> &[ArticleFact] {
         self.machine_readable
             .as_ref()
-            .and_then(|mr| mr.requires.as_deref())
+            .map(MachineReadable::fact_entries)
             .unwrap_or_default()
     }
 
@@ -2983,9 +3006,9 @@ impl Article {
     }
 
     /// The fact named `fact` this article requires to exist (schema v0.8.7,
-    /// RFC-051), as its `requires` entry.
-    pub fn required_fact(&self, fact: &str) -> Option<&ArticleRequirement> {
-        self.get_requires()
+    /// RFC-051), as its entry in `facts` (`requires` before v0.10.0).
+    pub fn required_fact(&self, fact: &str) -> Option<&ArticleFact> {
+        self.get_facts()
             .iter()
             .find(|r| r.fact.as_deref() == Some(fact))
     }

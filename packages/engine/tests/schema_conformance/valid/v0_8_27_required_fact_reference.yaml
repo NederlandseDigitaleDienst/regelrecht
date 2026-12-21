@@ -18,7 +18,7 @@ articles:
         - hook_point: post_actions
           applies_to:
             act: AANVRAAG
-      requires:
+      facts:
         - fact: regeling_onderzoek_fictief#3#onderzoek_verricht
           when: $onderzoek_vragen
         - fact: kaart_uitgereikt

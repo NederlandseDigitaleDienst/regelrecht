@@ -1865,7 +1865,7 @@ fn ontvangst(
     let mut feiten = BTreeSet::new();
     for id in gevonden {
         for a in regelwerken.get(id).into_iter().flat_map(|w| w.artikelen()) {
-            for r in a.get_requires() {
+            for r in a.get_facts() {
                 let (Some(feit), Some(parameters)) = (&r.fact, &r.parameters) else {
                     continue;
                 };

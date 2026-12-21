@@ -13,7 +13,7 @@ articles:
     url: https://example.invalid/parameter-columns/1
     text: Het stembureau stelt de uitslag vast, met per lijst het aantal stemmen.
     machine_readable:
-      requires:
+      facts:
         - fact: uitslag
           parameters:
             - stembureau

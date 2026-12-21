@@ -16,7 +16,7 @@
  * more versions, the one valid on the first day of the case shows.
  */
 import { load } from 'js-yaml';
-import { actsOf, legalCharacterOf, producedItems } from '@regelrecht/frontend-shared/produces';
+import { actsOf, factsOf, legalCharacterOf, producedItems } from '@regelrecht/frontend-shared/produces';
 import { CORPUS, REGELRECHT } from '../corpus.js';
 
 /** What a box is, after its place in the corpus; the order is the column. */
@@ -143,7 +143,7 @@ function opzet(alle, id) {
   const artikelVan = (doc, nummer) => doc.articles.find((a) => String(a.number) === String(nummer));
   const metUitvoer = (doc, naam) =>
     doc.articles.find((a) => a.machine_readable?.execution?.output?.some((o) => o.name === naam));
-  const metFeit = (doc, feit) => doc.articles.find((a) => a.machine_readable?.requires?.some((r) => r.fact === feit));
+  const metFeit = (doc, feit) => doc.articles.find((a) => factsOf(a.machine_readable).some((r) => r.fact === feit));
 
   // Every `implements` in the case's files, per open term it fills in, for
   // the way back from an open term to what fills it in.
@@ -175,7 +175,7 @@ function opzet(alle, id) {
   });
 
   // Every article in the case's files whose record revokes another
-  // (`acts[].effects`, `requires[].effects`): what decides which records
+  // (`acts[].effects`, `facts[].effects`, `requires[].effects` before v0.10.0): what decides which records
   // a reduction that plays the chronicle forward counts.
   const effecten = [];
   for (const [lawId] of wetten) {
@@ -185,7 +185,7 @@ function opzet(alle, id) {
       // `acts` is a list; `produces` a list of items, or one object without effects.
       const items = producedItems(actsOf(mr.execution));
       if (items.some((p) => p?.effects?.length)) effecten.push({ w, artikel: String(a.number) });
-      for (const req of mr.requires ?? []) if (req.fact && req.effects?.length) effecten.push({ w, artikel: String(a.number), feit: req.fact });
+      for (const req of factsOf(mr)) if (req.fact && req.effects?.length) effecten.push({ w, artikel: String(a.number), feit: req.fact });
     }
   }
 
@@ -412,7 +412,7 @@ export function keten(alle, id, { law, article, naam }) {
         : /^[a-z][a-z0-9_]*$/.test(derde ?? '')
           ? derde
           : derde === 'EXECUTOGRAM'
-            ? (artikelVan(r.doc, rArt)?.machine_readable?.requires ?? []).find((q) => q.fact)?.fact
+            ? factsOf(artikelVan(r.doc, rArt)?.machine_readable).find((q) => q.fact)?.fact
             : undefined;
       if (r) lijn('kroniek', kroniek(), bron(r, rArt, feit), box, uit.begrip, 'projection.steps');
     }

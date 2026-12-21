@@ -3516,7 +3516,7 @@ impl LawExecutionService {
     }
 
     /// Record the fact `fact` that article `article_number` of `law_id`
-    /// requires as an act of the kind it names (`requires[].kind`, schema
+    /// requires as an act of the kind it names (`facts[].kind`, schema
     /// v0.10.0), such as the issue of a parking card as AFGIFTE: run the
     /// hooks on that kind of act with `parameters`, the fields of the
     /// record, which include the field of the kind that holds the date of
@@ -8380,10 +8380,10 @@ impl ServiceProvider for LawExecutionService {
 }
 
 /// The kind of act the fact `fact` that `article` of `law_id` requires
-/// names (`requires[].kind`, schema v0.10.0).
+/// names (`facts[].kind`, schema v0.10.0).
 fn kind_of_fact(article: &Article, law_id: &str, fact: &str) -> Result<String> {
     article
-        .get_requires()
+        .get_facts()
         .iter()
         .find(|r| r.fact.as_deref() == Some(fact))
         .ok_or_else(|| {

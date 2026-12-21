@@ -224,7 +224,7 @@ export const steps = [
         source: AWB,
         open: [
           'articles.7:11.machine_readable.execution.acts.1.effects',
-          'articles.8:79.machine_readable.requires.0.effects',
+          'articles.8:79.machine_readable.facts.0.effects',
         ],
       },
     ],

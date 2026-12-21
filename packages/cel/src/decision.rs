@@ -647,7 +647,7 @@ fn act_fields<'a>(
 ) -> Result<Vec<&'a str>> {
     let mut names = Vec::new();
     let (law_id, number) = declared_by.split_once('#').unwrap_or((declared_by, ""));
-    for required in article.get_requires() {
+    for required in article.get_facts() {
         let Some(fact) = required.fact_reference(law_id, number) else {
             continue;
         };
