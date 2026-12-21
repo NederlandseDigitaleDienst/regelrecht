@@ -206,7 +206,7 @@ mod tests {
         let xml = r#"<?xml version="1.0" encoding="UTF-8"?>
 <wti-metagegevens bwb-id="BWBR0000001">
   <citeertitel status="officieel">Test Regeling</citeertitel>
-  <soort-regeling>ministeriële regeling</soort-regeling>
+  <soort-regeling>ministeriele-regeling</soort-regeling>
 </wti-metagegevens>"#;
 
         let doc = Document::parse(xml).unwrap();

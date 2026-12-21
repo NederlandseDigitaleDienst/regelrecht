@@ -9,7 +9,7 @@ use indicatif::{ProgressBar, ProgressStyle};
 use crate::config::DEFAULT_MAX_RESPONSE_SIZE;
 use crate::error::{HarvesterError, Result};
 use crate::http::create_client;
-use crate::source::{self, BwbSource};
+use crate::source::detect_source_with_max_size;
 use crate::yaml::save_yaml;
 
 /// RegelRecht Harvester - Download Dutch legislation from BWB and CVDR repositories.
@@ -59,21 +59,6 @@ pub async fn run() -> Result<()> {
     }
 }
 
-/// Build the appropriate `LawSource` for a CLI download.
-///
-/// Uses `detect_source` as the base, but applies the CLI-specific
-/// `max_size_mb` override for BWB sources.
-fn build_cli_source(law_id: &str, max_size_mb: u64) -> Result<Box<dyn source::LawSource>> {
-    let law_source = source::detect_source(law_id)?;
-    if law_source.source_type() == source::LawSourceType::Bwb {
-        Ok(Box::new(BwbSource {
-            max_size_mb: Some(max_size_mb),
-        }))
-    } else {
-        Ok(law_source)
-    }
-}
-
 /// Execute the download command.
 async fn download_command(
     law_id: &str,
@@ -81,11 +66,9 @@ async fn download_command(
     output: Option<&std::path::Path>,
     max_size_mb: u64,
 ) -> Result<()> {
-    // Build source with CLI-specific max_size override (detect_source validates the ID)
-    let law_source = build_cli_source(law_id, max_size_mb)?;
+    let law_source = detect_source_with_max_size(law_id, Some(max_size_mb))?;
 
-    // Use today if no date provided
-    let effective_date = date
+    let requested_date = date
         .map(String::from)
         .unwrap_or_else(regelrecht_shared::dates::today_str);
 
@@ -110,7 +93,7 @@ async fn download_command(
         style("Downloading").bold(),
         style(law_id).cyan(),
         law_source.name(),
-        style(&effective_date).green()
+        style(&requested_date).green()
     );
     println!();
 
@@ -138,8 +121,14 @@ async fn download_command(
     };
 
     pb.set_message("Processing articles...");
+    let effective_date = law
+        .metadata
+        .effective_date
+        .clone()
+        .unwrap_or(requested_date);
 
     println!("  Title: {}", style(&law.metadata.title).green());
+    println!("  Version: {}", style(&effective_date).green());
     println!("  Type: {}", law.metadata.regulatory_layer.as_str());
     if let Some(creator) = &law.metadata.creator {
         println!("  Creator: {}", style(creator).cyan());
@@ -227,23 +216,5 @@ mod tests {
 
         let Commands::Download { max_size, .. } = cli.command;
         assert_eq!(max_size, 200);
-    }
-
-    #[test]
-    fn test_build_cli_source_bwb() {
-        let src = build_cli_source("BWBR0018451", 100).unwrap();
-        assert_eq!(src.name(), "BWB");
-    }
-
-    #[test]
-    fn test_build_cli_source_cvdr() {
-        let src = build_cli_source("CVDR681386", 100).unwrap();
-        assert_eq!(src.name(), "CVDR");
-    }
-
-    #[test]
-    fn test_build_cli_source_invalid() {
-        assert!(build_cli_source("INVALID", 100).is_err());
-        assert!(build_cli_source("", 100).is_err());
     }
 }

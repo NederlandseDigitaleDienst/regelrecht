@@ -145,27 +145,23 @@ pub fn wti_url(bwb_id: &str) -> String {
     format!("{BWB_REPOSITORY_URL}/{bwb_id}/{bwb_id}.WTI")
 }
 
-/// Build content (consolidated XML) URL for a law at a specific date.
+/// Build the URL of one consolidated text (XML) of a law.
 ///
 /// # Arguments
 /// * `bwb_id` - The BWB identifier (should be validated with `validate_bwb_id` first)
-/// * `date` - The effective date in YYYY-MM-DD format (should be validated with `validate_date` first)
+/// * `label` - The label of the text in the manifest (e.g., "2025-01-01_0")
 ///
 /// # Returns
 /// URL to the consolidated XML file
 ///
 /// # Panics
-/// Debug builds panic if inputs don't match expected formats.
-pub fn content_url(bwb_id: &str, date: &str) -> String {
+/// Debug builds panic if `bwb_id` doesn't match the expected format.
+pub fn content_url(bwb_id: &str, label: &str) -> String {
     debug_assert!(
         BWB_ID_PATTERN.is_match(bwb_id),
         "bwb_id should be validated before calling content_url"
     );
-    debug_assert!(
-        DATE_PATTERN.is_match(date),
-        "date should be validated before calling content_url"
-    );
-    format!("{BWB_REPOSITORY_URL}/{bwb_id}/{date}_0/xml/{bwb_id}_{date}_0.xml")
+    format!("{BWB_REPOSITORY_URL}/{bwb_id}/{label}/xml/{bwb_id}_{label}.xml")
 }
 
 /// Sanitize a URL fragment identifier by removing problematic characters.
@@ -363,8 +359,8 @@ mod tests {
     #[test]
     fn test_content_url() {
         assert_eq!(
-            content_url("BWBR0018451", "2025-01-01"),
-            "https://repository.officiele-overheidspublicaties.nl/bwb/BWBR0018451/2025-01-01_0/xml/BWBR0018451_2025-01-01_0.xml"
+            content_url("BWBR0018451", "2025-01-01_1"),
+            "https://repository.officiele-overheidspublicaties.nl/bwb/BWBR0018451/2025-01-01_1/xml/BWBR0018451_2025-01-01_1.xml"
         );
     }
 

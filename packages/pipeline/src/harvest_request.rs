@@ -29,7 +29,7 @@ pub struct HarvestRequestOptions {
     /// Job priority (higher = processed first).
     pub priority: Priority,
     /// Requested consolidation date (`YYYY-MM-DD`). `None` means the
-    /// harvester resolves the latest consolidation itself.
+    /// harvester resolves the version in force today itself.
     pub date: Option<String>,
     /// Human-readable law name to store on the law entry, if known.
     pub law_name: Option<String>,

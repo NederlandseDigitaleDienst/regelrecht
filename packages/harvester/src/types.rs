@@ -21,12 +21,17 @@ pub use regelrecht_shared::RegulatoryLayer;
 pub fn regulatory_layer_from_soort_regeling(text: &str) -> (RegulatoryLayer, Option<String>) {
     match text.to_lowercase().as_str() {
         "grondwet" => (RegulatoryLayer::Grondwet, None),
-        "wet" => (RegulatoryLayer::Wet, None),
-        "amvb" | "algemene maatregel van bestuur" => (RegulatoryLayer::Amvb, None),
-        "ministeriele regeling" | "ministeriële regeling" => {
-            (RegulatoryLayer::MinisterieleRegeling, None)
+        "wet" | "wet-bes" | "rijkswet" => (RegulatoryLayer::Wet, None),
+        "amvb" | "amvb-bes" | "rijksamvb" | "algemene maatregel van bestuur" => {
+            (RegulatoryLayer::Amvb, None)
         }
-        "beleidsregel" => (RegulatoryLayer::Beleidsregel, None),
+        // BWB writes the hyphenated forms.
+        "ministeriele-regeling"
+        | "ministeriele-regeling-bes"
+        | "ministeriele-regeling-archiefselectielijst"
+        | "ministeriele regeling"
+        | "ministeriële regeling" => (RegulatoryLayer::MinisterieleRegeling, None),
+        "beleidsregel" | "beleidsregel-bes" => (RegulatoryLayer::Beleidsregel, None),
         "eu-verordening" => (RegulatoryLayer::EuVerordening, None),
         "eu-richtlijn" => (RegulatoryLayer::EuRichtlijn, None),
         "verdrag" => (RegulatoryLayer::Verdrag, None),
@@ -35,10 +40,16 @@ pub fn regulatory_layer_from_soort_regeling(text: &str) -> (RegulatoryLayer, Opt
         "provinciale verordening" => (RegulatoryLayer::ProvincialeVerordening, None),
         "waterschapsverordening" => (RegulatoryLayer::WaterschapsVerordening, None),
         // Ambiguous mappings - produce warnings
-        "koninklijk besluit" | "kb" => (
+        "koninklijk besluit" | "kb" | "rijkskb" => (
             RegulatoryLayer::Amvb,
             Some(format!(
                 "Mapped soort-regeling '{text}' to AMVB (closest schema match)"
+            )),
+        ),
+        "circulaire" => (
+            RegulatoryLayer::Beleidsregel,
+            Some(format!(
+                "Mapped soort-regeling '{text}' to BELEIDSREGEL (closest schema match)"
             )),
         ),
         "regeling" => (
@@ -87,7 +98,8 @@ pub struct LawMetadata {
     /// Publication date (optional).
     pub publication_date: Option<String>,
 
-    /// Effective date (optional, usually set from request).
+    /// Start date of this version. Set by every download; `None` on metadata
+    /// that was only parsed.
     pub effective_date: Option<String>,
 
     /// Last date on which the law is in force (inclusive, einddatum). Set only when the
@@ -436,9 +448,41 @@ mod tests {
             (RegulatoryLayer::Verdrag, None)
         );
 
+        for (soort, layer) in [
+            (
+                "ministeriele-regeling",
+                RegulatoryLayer::MinisterieleRegeling,
+            ),
+            (
+                "ministeriele-regeling-BES",
+                RegulatoryLayer::MinisterieleRegeling,
+            ),
+            (
+                "ministeriele-regeling-archiefselectielijst",
+                RegulatoryLayer::MinisterieleRegeling,
+            ),
+            ("beleidsregel-BES", RegulatoryLayer::Beleidsregel),
+            ("AMvB-BES", RegulatoryLayer::Amvb),
+            ("rijksAMvB", RegulatoryLayer::Amvb),
+            ("rijkswet", RegulatoryLayer::Wet),
+            ("wet-BES", RegulatoryLayer::Wet),
+        ] {
+            assert_eq!(
+                regulatory_layer_from_soort_regeling(soort),
+                (layer, None),
+                "soort-regeling {soort}"
+            );
+        }
+
         // Ambiguous mappings - produce warnings
-        let (layer, warning) = regulatory_layer_from_soort_regeling("koninklijk besluit");
-        assert_eq!(layer, RegulatoryLayer::Amvb);
+        for soort in ["koninklijk besluit", "KB", "rijksKB"] {
+            let (layer, warning) = regulatory_layer_from_soort_regeling(soort);
+            assert_eq!(layer, RegulatoryLayer::Amvb, "soort-regeling {soort}");
+            assert!(warning.is_some());
+        }
+
+        let (layer, warning) = regulatory_layer_from_soort_regeling("circulaire");
+        assert_eq!(layer, RegulatoryLayer::Beleidsregel);
         assert!(warning.is_some());
 
         let (layer, warning) = regulatory_layer_from_soort_regeling("regeling");

@@ -2,11 +2,13 @@
 
 use roxmltree::Document;
 
+use regelrecht_shared::dates::today_str;
 use reqwest::Client;
 
 use crate::config::{DEFAULT_MAX_RESPONSE_SIZE, validate_bwb_id, validate_date, wetten_url};
 use crate::content::download_content_xml;
 use crate::error::Result;
+use crate::manifest::{Consolidation, download_manifest, resolve_consolidation, resolve_valid_to};
 use crate::splitting::{LeafSplitStrategy, SplitContext, SplitEngine, create_dutch_law_hierarchy};
 use crate::types::{Law, Preamble};
 use crate::wti::{WtiParseResult, download_wti};
@@ -17,10 +19,11 @@ use crate::xml::{find_bijlage_context, find_by_path, find_children, get_tag_name
 /// # Arguments
 /// * `client` - HTTP client to use
 /// * `bwb_id` - The BWB identifier (e.g., "BWBR0018451")
-/// * `date` - The effective date in YYYY-MM-DD format
+/// * `date` - The date the law should be in force on, in YYYY-MM-DD format
 ///
 /// # Returns
-/// A `Law` object containing metadata, articles, and any warnings encountered during parsing
+/// A `Law` object containing metadata, articles, and any warnings encountered during parsing.
+/// `metadata.effective_date` is the start date of the version that was in force on `date`.
 pub async fn download_law(client: &Client, bwb_id: &str, date: &str) -> Result<Law> {
     download_law_with_max_size(
         client,
@@ -36,11 +39,13 @@ pub async fn download_law(client: &Client, bwb_id: &str, date: &str) -> Result<L
 /// # Arguments
 /// * `client` - HTTP client to use
 /// * `bwb_id` - The BWB identifier (e.g., "BWBR0018451")
-/// * `date` - The effective date in YYYY-MM-DD format
+/// * `date` - The date the law should be in force on, in YYYY-MM-DD format
 /// * `max_size_mb` - Maximum response size in megabytes
 ///
 /// # Returns
-/// A `Law` object containing metadata, articles, and any warnings encountered during parsing
+/// A `Law` object containing metadata, articles, and any warnings encountered during parsing.
+/// `metadata.effective_date` is the start date of the version that was in force on `date`,
+/// and `metadata.valid_to` its end date when the law ended with it.
 pub async fn download_law_with_max_size(
     client: &Client,
     bwb_id: &str,
@@ -53,13 +58,33 @@ pub async fn download_law_with_max_size(
 
     let max_size_bytes = max_size_mb * 1024 * 1024;
 
-    // Download and parse WTI metadata
+    let manifest = download_manifest(client, bwb_id).await?;
+    let today = today_str();
+    let consolidation = resolve_consolidation(&manifest, date, &today)?;
+    validate_date(&consolidation.datum_inwerkingtreding)?;
+    tracing::info!(bwb_id, date, label = %consolidation.label, "resolved consolidated text");
+
     let wti_result = download_wti(client, bwb_id).await?;
+    let content_xml =
+        download_content_xml(client, bwb_id, &consolidation.label, max_size_bytes).await?;
 
-    // Download content XML
-    let content_xml = download_content_xml(client, bwb_id, date, max_size_bytes).await?;
+    let valid_to = resolve_valid_to(&manifest, consolidation, &today);
+    parse_version(wti_result, &content_xml, bwb_id, consolidation, valid_to)
+}
 
-    parse_law(wti_result, &content_xml, bwb_id, date)
+/// [`parse_law`] for one version, with its start and end date in the metadata.
+fn parse_version(
+    wti_result: WtiParseResult,
+    content_xml: &str,
+    bwb_id: &str,
+    consolidation: &Consolidation,
+    valid_to: Option<String>,
+) -> Result<Law> {
+    let version_date = &consolidation.datum_inwerkingtreding;
+    let mut law = parse_law(wti_result, content_xml, bwb_id, version_date)?;
+    law.metadata.effective_date = Some(version_date.clone());
+    law.metadata.valid_to = valid_to;
+    Ok(law)
 }
 
 /// Build a `Law` from parsed WTI metadata and downloaded content XML.
@@ -247,5 +272,35 @@ mod tests {
         let doc = Document::parse(xml).unwrap();
         let text = extract_simple_text(doc.root_element());
         assert_eq!(text, "Hello world!");
+    }
+
+    #[test]
+    fn parse_version_dates_the_law_by_its_version() {
+        let wti = Document::parse(
+            r#"<wti-metagegevens bwb-id="BWBR0000001"><citeertitel status="officieel">Testregeling</citeertitel></wti-metagegevens>"#,
+        )
+        .unwrap();
+        let consolidation = Consolidation {
+            label: "2026-01-01_1".to_string(),
+            datum_inwerkingtreding: "2026-01-01".to_string(),
+            einddatum: "2026-06-30".to_string(),
+            visible_from: String::new(),
+            visible_until: "9999-12-31".to_string(),
+            deleted: false,
+        };
+        let content = "<wet><artikel><kop><nr>1</nr></kop><al>Tekst.</al></artikel></wet>";
+
+        let law = parse_version(
+            crate::wti::parse_wti_metadata(&wti),
+            content,
+            "BWBR0000001",
+            &consolidation,
+            Some("2026-06-30".to_string()),
+        )
+        .unwrap();
+
+        assert_eq!(law.metadata.effective_date.as_deref(), Some("2026-01-01"));
+        assert_eq!(law.metadata.valid_to.as_deref(), Some("2026-06-30"));
+        assert!(law.articles[0].url.contains("/2026-01-01"));
     }
 }

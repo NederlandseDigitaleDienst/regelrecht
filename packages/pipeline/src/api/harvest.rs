@@ -174,7 +174,7 @@ pub async fn find_bwb_id_by_slug(
 async fn create_harvest_job(state: &ApiState, bwb_id: &str, slug: Option<&str>) -> HarvestResponse {
     let opts = HarvestRequestOptions {
         priority: Priority::new(EDITOR_HARVEST_PRIORITY),
-        // Editor harvests always want the latest consolidation.
+        // Editor harvests always want the version in force today.
         date: None,
         law_name: None,
         slug: slug.map(|s| s.to_string()),
