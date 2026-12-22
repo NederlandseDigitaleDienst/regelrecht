@@ -34,6 +34,29 @@ where
     Ok(entry)
 }
 
+/// The `$id`s under which BWB law `bwb_id` was harvested, for the central corpus
+/// or for a traject. Empty when it never was.
+///
+/// # Errors
+///
+/// Returns an error when the database fails.
+pub async fn law_ids_of_bwb_id<'e, E>(executor: E, bwb_id: &str) -> Result<Vec<String>>
+where
+    E: sqlx::PgExecutor<'e>,
+{
+    let law_ids = sqlx::query_scalar(
+        "SELECT slug FROM law_entries WHERE law_id = $1 AND slug IS NOT NULL \
+         UNION \
+         SELECT result->>'law_id' FROM jobs \
+         WHERE law_id = $1 AND job_type = 'traject_harvest' AND status = 'completed' \
+           AND result->>'law_id' IS NOT NULL",
+    )
+    .bind(bwb_id)
+    .fetch_all(executor)
+    .await?;
+    Ok(law_ids)
+}
+
 /// Update the status of a law entry.
 #[tracing::instrument(skip(executor))]
 pub async fn update_status<'e, E>(

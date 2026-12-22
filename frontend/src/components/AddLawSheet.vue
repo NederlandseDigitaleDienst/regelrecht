@@ -5,7 +5,7 @@
  * AddLawPopover, die de combobox-listbox van SearchPopover overnam voor iets
  * dat geen zoek-in-place maar een eigen taak is.
  *
- * 1. Zoek in het centrale corpus (op naam en law-id) via dezelfde
+ * 1. Zoek in het centrale corpus (op naam, law-id en BWB-id) via dezelfde
  *    traject-scoped zoek-API die de bibliotheekzoeker voedt - het traject
  *    federeert de centrale corpus-seed, dus die zoekt door het volledige
  *    centrale corpus en de eigen repo. Geen tweede zoekpad.
@@ -162,6 +162,10 @@ const bwbIdQuery = computed(() => {
 const showDirectBwbRow = computed(
   () =>
     bwbIdQuery.value &&
+    // The corpus may have it, and then it is there to add, not to fetch. So
+    // only offer this once the corpus answered that it does not.
+    !searching.value &&
+    !searchFailed.value &&
     sortedLaws.value.length === 0 &&
     !bwbResults.value.some((r) => r.bwb_id === bwbIdQuery.value),
 );

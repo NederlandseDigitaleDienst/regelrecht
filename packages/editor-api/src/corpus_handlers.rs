@@ -27,11 +27,13 @@ use regelrecht_corpus::source_map::{
     validate_yaml_syntax,
 };
 use regelrecht_corpus::timing;
+use regelrecht_pipeline::law_status::law_ids_of_bwb_id;
 
 use crate::accounts::AccountRecord;
 use crate::corpus_load;
 use crate::credentials::{self, RepoUse, TrajectCredentials, WriteAuthorization};
 use crate::error::{ErrorCode, HandlerError};
+use crate::law_fetch::normalize_bwb_id;
 use crate::state::{AppState, CorpusState};
 use crate::traject_corpus::{LawConsumer, ScenarioListEntry, TrajectCorpus, TrajectCorpusError};
 use crate::traject_index_diagnosis::{
@@ -692,6 +694,7 @@ pub async fn list_corpus_laws(
     Query(params): Query<PaginationParams>,
 ) -> Result<CorpusLawsResponse, HandlerError> {
     let scope = global_scope(&state).await?;
+    let params = resolve_bwb_id_query(&state, params).await;
     Ok(list_corpus_laws_in_scope(&scope, params))
 }
 
@@ -710,7 +713,25 @@ pub async fn list_traject_corpus_laws(
     // be scanned fails this listing loudly, with the cause classified and
     // the status that fits it.
     require_traject_index(&scope).await?;
+    let params = resolve_bwb_id_query(&state, params).await;
     Ok(list_corpus_laws_in_scope(&scope, params))
+}
+
+/// Turn a search for a BWB id into one for the `$id`s it was harvested under.
+/// The index cannot answer it: a law whose body is not loaded is known by its
+/// path only. Without a known `$id` the search stays as it was.
+async fn resolve_bwb_id_query(state: &AppState, mut params: PaginationParams) -> PaginationParams {
+    let has_ids = params.ids.as_deref().is_some_and(|ids| !ids.is_empty());
+    let bwb_id = params.q.as_deref().and_then(normalize_bwb_id);
+    let (false, Some(bwb_id), Some(pool)) = (has_ids, bwb_id, state.pool.as_ref()) else {
+        return params;
+    };
+    match law_ids_of_bwb_id(pool, &bwb_id).await {
+        Ok(law_ids) if !law_ids.is_empty() => params.ids = Some(law_ids.join(",")),
+        Ok(_) => {}
+        Err(e) => tracing::warn!(error = %e, bwb_id = %bwb_id, "looking up a BWB id failed"),
+    }
+    params
 }
 
 /// A page of the law list (`.0`) and the number of matching laws before the

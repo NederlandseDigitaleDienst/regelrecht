@@ -449,3 +449,38 @@ async fn test_fail_count_increments_and_resets_per_job_type() {
         .unwrap();
     assert_eq!((entry.harvest_fail_count, entry.enrich_fail_count), (0, 1));
 }
+
+#[tokio::test]
+async fn a_bwb_id_leads_to_the_ids_its_law_was_harvested_under() {
+    let db = TestDb::new().await;
+    let found = async |bwb_id: &str| {
+        law_status::law_ids_of_bwb_id(&db.pool, bwb_id)
+            .await
+            .unwrap()
+    };
+    let none: Vec<String> = Vec::new();
+
+    // Known, but not harvested yet.
+    law_status::upsert_law(&db.pool, "BWBR0000001", None, None)
+        .await
+        .unwrap();
+    assert_eq!(found("BWBR0000001").await, none);
+
+    law_status::upsert_law(&db.pool, "BWBR0000001", None, Some("centrale_regeling"))
+        .await
+        .unwrap();
+    assert_eq!(found("BWBR0000001").await, ["centrale_regeling"]);
+
+    // Fetched for a traject only.
+    let request = CreateJobRequest::new(JobType::TrajectHarvest, "BWBR0000002");
+    let job = job_queue::create_job(&db.pool, request).await.unwrap();
+    job_queue::claim_job(&db.pool, Some(JobType::TrajectHarvest))
+        .await
+        .unwrap();
+    assert_eq!(found("BWBR0000002").await, none);
+    let result = serde_json::json!({ "law_id": "opgehaalde_regeling" });
+    job_queue::complete_job(&db.pool, job.id, Some(result))
+        .await
+        .unwrap();
+    assert_eq!(found("BWBR0000002").await, ["opgehaalde_regeling"]);
+}
