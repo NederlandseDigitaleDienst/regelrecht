@@ -1530,9 +1530,6 @@ fn reject_ambiguous_produces(law: &ArticleBasedLaw, articles: &[Article]) -> Res
     Ok(())
 }
 
-/// Whether `when`, the condition of an effect of `item`, names a boolean
-/// the item holds: one of its outputs, or a parameter it lists that is not
-/// nullable. Otherwise why not.
 /// The boolean an effect's `when` reads, by name. Schema v0.10.0 writes it
 /// as a reference, `$x`, as every other value an article reads (RFC-062);
 /// an earlier version writes the bare name. Refused in the other form.
@@ -1556,6 +1553,9 @@ fn effect_condition<'e>(
     }
 }
 
+/// Whether `when`, the condition of an effect of `item`, names a boolean
+/// the item holds: one of its outputs, or a parameter it lists that is not
+/// nullable. Otherwise why not.
 fn check_effect_condition(
     article: &Article,
     roles: &ArticleRoles<'_>,

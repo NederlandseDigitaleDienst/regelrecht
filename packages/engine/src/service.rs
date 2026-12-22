@@ -3398,16 +3398,20 @@ impl LawExecutionService {
     /// The fields of the act `stage` of `procedure` performs that get the
     /// date of the act, as the kinds of act loaded and in force on
     /// `reference_date` declare them (`act_date: true`, schema v0.10.0,
-    /// RFC-062). Empty for a stage that performs no act.
+    /// RFC-062), a short kind read in `law_id` first. Empty for a stage that
+    /// performs no act.
     fn act_date_of(
         &self,
+        law_id: &str,
         procedure: &ProcedureDefinition,
         stage: &Stage,
         reference_date: Option<NaiveDate>,
     ) -> Result<Vec<String>> {
         match stage_act(procedure, stage).unwrap_or_default() {
             "" => Ok(Vec::new()),
-            kind => self.resolver.act_date_fields(kind, None, reference_date),
+            kind => self
+                .resolver
+                .act_date_fields(kind, Some(law_id), reference_date),
         }
     }
 
@@ -3415,13 +3419,14 @@ impl LawExecutionService {
     /// `reference_date`; see [`stage_requirements`].
     fn stage_requirements(
         &self,
+        law_id: &str,
         procedure: &ProcedureDefinition,
         stage: &Stage,
         reference_date: Option<NaiveDate>,
     ) -> Result<Vec<StageRequirement>> {
         Ok(stage_requirements(
             stage,
-            &self.act_date_of(procedure, stage, reference_date)?,
+            &self.act_date_of(law_id, procedure, stage, reference_date)?,
         ))
     }
 
@@ -3459,8 +3464,8 @@ impl LawExecutionService {
         Ok(ProcedureStage {
             procedure_id: procedure.id.clone(),
             stage: stage.name.clone(),
-            requires: self.stage_requirements(&procedure, &stage, ref_date)?,
-            act_date: self.act_date_of(&procedure, &stage, ref_date)?,
+            requires: self.stage_requirements(law_id, &procedure, &stage, ref_date)?,
+            act_date: self.act_date_of(law_id, &procedure, &stage, ref_date)?,
             articles,
         })
     }
@@ -3757,14 +3762,21 @@ impl LawExecutionService {
 
     /// The fields of the kind of act `kind` that hold the date of the act
     /// (`act_date: true`), as the laws in force on `calculation_date`
-    /// declare them.
+    /// declare them. A short `kind` names the kind of `from` first, when
+    /// that regelwerk declares it.
     ///
     /// # Errors
     ///
-    /// When `calculation_date` is no date.
-    pub fn act_date_of_kind(&self, kind: &str, calculation_date: &str) -> Result<Vec<String>> {
+    /// When `calculation_date` is no date, or `kind` names no declared kind
+    /// or a short kind two regelwerken other than `from` declare.
+    pub fn act_date_of_kind(
+        &self,
+        kind: &str,
+        from: Option<&str>,
+        calculation_date: &str,
+    ) -> Result<Vec<String>> {
         let ref_date = Some(parse_calculation_date(calculation_date)?);
-        self.resolver.act_date_fields(kind, None, ref_date)
+        self.resolver.act_date_fields(kind, from, ref_date)
     }
 
     /// Whether a stage of the procedure the article `basis`
@@ -3956,7 +3968,7 @@ impl LawExecutionService {
         let (procedure, stage) = self.stage_of(law_id, article, stage_name, ref_date)?;
         let (procedure, stage) = (&procedure, &stage);
         let missing: Vec<String> = self
-            .stage_requirements(procedure, stage, ref_date)?
+            .stage_requirements(law_id, procedure, stage, ref_date)?
             .into_iter()
             .map(|req| req.name)
             .filter(|name| !parameters.contains_key(name))
@@ -4259,7 +4271,7 @@ impl LawExecutionService {
 
         // Check if required inputs for this stage are present
         {
-            let requirements = self.stage_requirements(procedure, stage, ref_date)?;
+            let requirements = self.stage_requirements(law_id, procedure, stage, ref_date)?;
             let missing = missing_stage_inputs(requirements, &stage_state, &parameters);
             if !missing.is_empty() {
                 let outputs = stage_state.accumulated_outputs.clone();
@@ -4275,7 +4287,7 @@ impl LawExecutionService {
         // A null an earlier stage gave under a name this stage requires
         // yields to what the caller passed under that name, also in the
         // outputs the run reports.
-        for req in self.stage_requirements(procedure, stage, ref_date)? {
+        for req in self.stage_requirements(law_id, procedure, stage, ref_date)? {
             let given = parameters
                 .get(&req.name)
                 .or_else(|| stage_state.parameters.get(&req.name));
@@ -4333,7 +4345,8 @@ impl LawExecutionService {
 
             // Check if next stage needs external inputs
             {
-                let requirements = self.stage_requirements(procedure, next_stage, ref_date)?;
+                let requirements =
+                    self.stage_requirements(law_id, procedure, next_stage, ref_date)?;
                 let missing = missing_stage_inputs(requirements, &stage_state, &parameters);
                 if !missing.is_empty() {
                     return Ok(ExecutionOutcome::Yielded {

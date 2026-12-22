@@ -2,8 +2,8 @@
 //! set declares (schema v0.10.0, RFC-062).
 //!
 //! The schema sees one file and cannot know which kinds of act another
-//! regelwerk declares, so this check runs over a set: the corpus in
-//! `just validate`, and the regelwerken a service has loaded. It refuses:
+//! regelwerk declares, so this check runs over a set: `just validate` runs
+//! it over the tree each given file belongs to. It refuses:
 //!
 //! - a kind no regelwerk of the set declares, in a hook, a transition or an
 //!   item under `acts`, and a full name `<law>#<KIND>` whose law does not

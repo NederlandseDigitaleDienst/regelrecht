@@ -35,9 +35,15 @@ fn latest_by_id_of<'l>(laws: &[&'l ArticleBasedLaw]) -> HashMap<&'l str, &'l Art
     latest
 }
 
-/// The repository root, two levels above this crate.
-fn repo_root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+/// The repository root above `path`: the nearest directory that holds both
+/// `schema/` and `corpus/`. Found from the file and not from where this
+/// binary was built, since one target dir serves every worktree.
+fn repo_root(path: &Path) -> Option<PathBuf> {
+    let canonical = path.canonicalize().ok()?;
+    canonical
+        .ancestors()
+        .find(|dir| dir.join("schema").is_dir() && dir.join("corpus").is_dir())
+        .map(Path::to_path_buf)
 }
 
 /// The directories whose regelwerken run together with the one at `path`,
@@ -95,44 +101,57 @@ fn yaml_files(dir: &Path, found: &mut Vec<PathBuf>) {
     }
 }
 
+/// What [`act_name_errors`] found: the errors, and the files on schema
+/// v0.10.0 it could not place in a set and so did not check.
+struct ActNameReport {
+    errors: Vec<String>,
+    unplaced: Vec<String>,
+}
+
 /// The names of acts the files in `parsed` refer to that the set each runs
 /// in does not declare (RFC-062). The set is read from disk whole, so a run
-/// on a few files holds them against every regelwerk they run with; only
-/// errors in the regelwerken of the given files are reported, for the
-/// version of each that runs last.
-fn act_name_errors(parsed: &[Parsed]) -> Vec<String> {
-    let root = repo_root();
-    let mut sets: Vec<Vec<PathBuf>> = Vec::new();
+/// on a few files holds them against every regelwerk they run with. Each
+/// given file is checked in its own version, against the latest version of
+/// every other regelwerk in its set, and only its own errors are reported.
+fn act_name_errors(parsed: &[Parsed]) -> ActNameReport {
+    let mut sets: HashMap<Vec<PathBuf>, Vec<ArticleBasedLaw>> = HashMap::new();
+    let mut report = ActNameReport {
+        errors: Vec::new(),
+        unplaced: Vec::new(),
+    };
     for entry in parsed {
-        if let Some(set) = set_of(&entry.path, &root)
-            && !sets.contains(&set)
-        {
-            sets.push(set);
-        }
-    }
-    let given: std::collections::HashSet<&str> = parsed.iter().map(|p| p.law.id.as_str()).collect();
-    let mut errors = Vec::new();
-    for set in sets {
-        let mut files = Vec::new();
-        for dir in &set {
-            yaml_files(dir, &mut files);
-        }
-        let laws: Vec<ArticleBasedLaw> = files
-            .iter()
-            .filter_map(|f| ArticleBasedLaw::from_yaml_file(f).ok())
-            .filter(|law| !law.id.is_empty())
-            .collect();
-        let refs: Vec<&ArticleBasedLaw> = laws.iter().collect();
-        let in_force: Vec<&ArticleBasedLaw> = latest_by_id_of(&refs).into_values().collect();
+        let Some(set) = repo_root(&entry.path).and_then(|root| set_of(&entry.path, &root)) else {
+            if entry.law.derives_roles() {
+                report.unplaced.push(entry.path.display().to_string());
+            }
+            continue;
+        };
+        let laws = sets.entry(set).or_insert_with_key(|set| {
+            let mut files = Vec::new();
+            for dir in set {
+                yaml_files(dir, &mut files);
+            }
+            files
+                .iter()
+                .filter_map(|f| ArticleBasedLaw::from_yaml_file(f).ok())
+                .filter(|law| !law.id.is_empty())
+                .collect()
+        });
+        let others: Vec<&ArticleBasedLaw> =
+            laws.iter().filter(|law| law.id != entry.law.id).collect();
+        let mut in_force: Vec<&ArticleBasedLaw> = latest_by_id_of(&others).into_values().collect();
+        in_force.push(&entry.law);
         for error in regelrecht_engine::act_name_errors(&in_force) {
-            if given.contains(error.law_id.as_str()) {
-                errors.push(error.to_string());
+            if error.law_id == entry.law.id {
+                report
+                    .errors
+                    .push(format!("{}: {error}", entry.path.display()));
             }
         }
     }
-    errors.sort();
-    errors.dedup();
-    errors
+    report.errors.sort();
+    report.errors.dedup();
+    report
 }
 
 fn main() {
@@ -262,9 +281,15 @@ fn main() {
 
     // Step 5: names of acts the set does not declare, or declares twice
     // (RFC-062). A FAIL: a hook on a misspelt kind fires on nothing.
-    for error in act_name_errors(&parsed) {
+    let act_names = act_name_errors(&parsed);
+    for error in act_names.errors {
         eprintln!("FAIL: act names: {error}");
         failed = true;
+    }
+    for path in act_names.unplaced {
+        eprintln!(
+            "WARN: act names: {path} is in no known set of regelwerken; its names of acts are not checked"
+        );
     }
 
     // Step 4: couplings between hooks and their hosts in the set that
@@ -309,5 +334,104 @@ mod tests {
         let latest = latest_by_id(&set);
         assert_eq!(latest["wet"].name.as_deref(), Some("eerste"));
         assert_eq!(latest["andere"].name.as_deref(), Some("enige"));
+    }
+
+    const V0_10_0: &str = "https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json";
+
+    /// A fictional regelwerk on v0.10.0 whose article 1 hooks on `kind`.
+    fn hooking(id: &str, valid_from: &str, kind: &str) -> String {
+        format!(
+            "$schema: {V0_10_0}\n$id: {id}\nregulatory_layer: WET\npublication_date: '2026-01-01'\nvalid_from: '{valid_from}'\narticles:\n  - number: '1'\n    text: Bij een melding.\n    machine_readable:\n      hooks:\n        - hook_point: post_actions\n          applies_to: {kind}\n      execution:\n        output:\n          - {{name: gemeld, type: boolean}}\n        actions:\n          - {{output: gemeld, value: true}}\n"
+        )
+    }
+
+    /// A fictional regelwerk on v0.10.0 that declares the kind MELDING.
+    fn declaring() -> String {
+        format!(
+            "$schema: {V0_10_0}\n$id: wet_melding_fictief\nregulatory_layer: WET\npublication_date: '2026-01-01'\nvalid_from: '2026-01-01'\narticles:\n  - number: '1'\n    text: Een melding.\n    machine_readable:\n      act_kinds:\n        - kind: MELDING\n"
+        )
+    }
+
+    /// A tree with `schema/` and `corpus/regulation/` holding `files`, as
+    /// (path below `corpus/regulation`, text).
+    fn tree(files: &[(&str, String)]) -> tempfile::TempDir {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("schema")).unwrap();
+        for (path, text) in files {
+            let file = dir.path().join("corpus/regulation").join(path);
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(file, text).unwrap();
+        }
+        dir
+    }
+
+    fn given(dir: &tempfile::TempDir, path: &str) -> Parsed {
+        let path = dir.path().join("corpus/regulation").join(path);
+        let law = ArticleBasedLaw::from_yaml_file(&path).unwrap();
+        Parsed { path, law }
+    }
+
+    #[test]
+    fn a_file_belongs_to_the_set_of_its_tree() {
+        let dir = tree(&[("melding/2026-01-01.yaml", declaring())]);
+        let root =
+            repo_root(&dir.path().join("corpus/regulation/melding/2026-01-01.yaml")).unwrap();
+        assert_eq!(root, dir.path().canonicalize().unwrap());
+        let construct = root.join("packages/cel/bdd/constructs/melden/regulation/wet.yaml");
+        std::fs::create_dir_all(construct.parent().unwrap()).unwrap();
+        std::fs::write(&construct, declaring()).unwrap();
+        assert_eq!(
+            set_of(&construct, &root),
+            Some(vec![
+                root.join("packages/cel/bdd/constructs/melden/regulation")
+            ])
+        );
+        assert_eq!(
+            set_of(
+                &root.join("corpus/regulation/melding/2026-01-01.yaml"),
+                &root
+            ),
+            Some(vec![root.join("corpus/regulation")])
+        );
+        let elsewhere = root.join("schema/losse_wet.yaml");
+        std::fs::write(&elsewhere, declaring()).unwrap();
+        assert_eq!(set_of(&elsewhere, &root), None);
+    }
+
+    /// An older version is checked in its own right: a misspelt kind in it
+    /// fires on nothing for every date it is in force.
+    #[test]
+    fn an_older_version_is_checked_as_well() {
+        let dir = tree(&[
+            ("melding/2026-01-01.yaml", declaring()),
+            (
+                "haak/2026-01-01.yaml",
+                hooking("wet_haak_fictief", "2026-01-01", "MELDNG"),
+            ),
+            (
+                "haak/2027-01-01.yaml",
+                hooking("wet_haak_fictief", "2027-01-01", "MELDING"),
+            ),
+        ]);
+        let report = act_name_errors(&[
+            given(&dir, "haak/2026-01-01.yaml"),
+            given(&dir, "haak/2027-01-01.yaml"),
+        ]);
+        assert_eq!(report.errors.len(), 1, "{:?}", report.errors);
+        assert!(
+            report.errors[0].contains("2026-01-01.yaml") && report.errors[0].contains("MELDNG")
+        );
+        assert!(report.unplaced.is_empty());
+    }
+
+    #[test]
+    fn a_file_on_v0_10_0_outside_every_set_is_reported() {
+        let dir = tree(&[]);
+        let path = dir.path().join("schema/losse_wet.yaml");
+        std::fs::write(&path, declaring()).unwrap();
+        let law = ArticleBasedLaw::from_yaml_file(&path).unwrap();
+        let report = act_name_errors(&[Parsed { path, law }]);
+        assert!(report.errors.is_empty());
+        assert_eq!(report.unplaced.len(), 1);
     }
 }

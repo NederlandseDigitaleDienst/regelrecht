@@ -68,7 +68,7 @@ fn service() -> LawExecutionService {
 fn a_required_fact_with_a_kind_fills_its_act_date_field() {
     let service = service();
     assert_eq!(
-        service.act_date_of_kind("UITREIKING", DATE).unwrap(),
+        service.act_date_of_kind("UITREIKING", None, DATE).unwrap(),
         ["dag_van_uitreiking"]
     );
 }
@@ -200,13 +200,13 @@ fn a_kind_of_act_belongs_to_the_regelwerk_that_declares_it() {
     );
     assert_eq!(
         service
-            .act_date_of_kind("wet_pas_fictief#UITREIKING", DATE)
+            .act_date_of_kind("wet_pas_fictief#UITREIKING", None, DATE)
             .unwrap(),
         ["dag_van_uitreiking"]
     );
     assert_eq!(
         service
-            .act_date_of_kind("wet_vergunning_fictief#UITREIKING", DATE)
+            .act_date_of_kind("wet_vergunning_fictief#UITREIKING", None, DATE)
             .unwrap(),
         ["dag_van_overhandiging"]
     );
@@ -220,12 +220,19 @@ fn a_short_kind_two_other_regelwerken_declare_is_ambiguous() {
     service.load_law(LAW).unwrap();
     service.load_law(OTHER_LAW).unwrap();
     let e = service
-        .act_date_of_kind("UITREIKING", DATE)
+        .act_date_of_kind("UITREIKING", Some("wet_derde_fictief"), DATE)
         .unwrap_err()
         .to_string();
     assert!(
         e.contains("wet_pas_fictief") && e.contains("wet_vergunning_fictief"),
         "{e}"
+    );
+    assert_eq!(
+        service
+            .act_date_of_kind("UITREIKING", Some("wet_vergunning_fictief"), DATE)
+            .unwrap(),
+        ["dag_van_overhandiging"],
+        "a regelwerk that declares the short kind itself names its own"
     );
 }
 
