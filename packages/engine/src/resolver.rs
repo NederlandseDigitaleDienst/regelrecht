@@ -412,6 +412,9 @@ pub struct RuleResolver {
     /// Kind of act -> the laws of which a version declares it under
     /// `act_kinds` (schema v0.10.0, RFC-062).
     act_kind_index: HashMap<String, Vec<String>>,
+    /// Variant of a kind of act, as `(short kind, variant)` -> the laws of
+    /// which a version declares it under `act_variants` (schema v0.10.0).
+    act_variant_index: HashMap<(String, String), Vec<String>>,
     /// Kind of act, by its short name -> the laws of which a version
     /// declares a fact of that kind (an act of a declared kind, schema v0.10.0).
     fact_kind_index: HashMap<String, Vec<String>>,
@@ -469,6 +472,7 @@ impl RuleResolver {
             procedure_index: HashMap::new(),
             procedure_defaults: HashMap::new(),
             act_kind_index: HashMap::new(),
+            act_variant_index: HashMap::new(),
             fact_kind_index: HashMap::new(),
             computed_kind_index: HashMap::new(),
             group_index: HashMap::new(),
@@ -1693,6 +1697,21 @@ impl RuleResolver {
                     law_id.to_string(),
                 );
             }
+            for variant in law
+                .articles
+                .iter()
+                .filter_map(|a| a.machine_readable.as_ref()?.act_variants.as_ref())
+                .flatten()
+            {
+                let key = (
+                    short_kind(&variant.kind).to_string(),
+                    variant.variant.clone(),
+                );
+                push_once(
+                    self.act_variant_index.entry(key).or_default(),
+                    law_id.to_string(),
+                );
+            }
             for kind in law
                 .articles
                 .iter()
@@ -1819,6 +1838,7 @@ impl RuleResolver {
             .values_mut()
             .chain(self.procedure_defaults.values_mut())
             .chain(self.act_kind_index.values_mut())
+            .chain(self.act_variant_index.values_mut())
             .chain(self.fact_kind_index.values_mut())
             .chain(self.computed_kind_index.values_mut())
         {
@@ -1827,6 +1847,7 @@ impl RuleResolver {
         self.procedure_index.retain(|_, v| !v.is_empty());
         self.procedure_defaults.retain(|_, v| !v.is_empty());
         self.act_kind_index.retain(|_, v| !v.is_empty());
+        self.act_variant_index.retain(|_, v| !v.is_empty());
         self.fact_kind_index.retain(|_, v| !v.is_empty());
         self.computed_kind_index.retain(|_, v| !v.is_empty());
 
@@ -1955,6 +1976,73 @@ impl RuleResolver {
                  full, as {first}#{kind} or {second}#{kind}"
             ))),
         }
+    }
+
+    /// The article that declares the kind of act `kind` under `act_kinds`,
+    /// as `<law>#<article>`, in the version in force on `reference_date` of
+    /// its owner as `from` names it ([`Self::kind_owner`]): the ground of an
+    /// act of that kind (RFC-062). `None` when no regelwerk in force
+    /// declares it.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::kind_owner`].
+    pub fn kind_article(
+        &self,
+        kind: &str,
+        from: Option<&str>,
+        reference_date: Option<NaiveDate>,
+    ) -> Result<Option<String>> {
+        let Some(owner) = self.kind_owner(kind, from, reference_date)? else {
+            return Ok(None);
+        };
+        let short = short_kind(kind);
+        Ok(self
+            .get_law_for_date(&owner, reference_date)
+            .and_then(|law| {
+                law.articles.iter().find(|a| {
+                    a.machine_readable
+                        .as_ref()
+                        .and_then(|mr| mr.act_kinds.as_ref())
+                        .is_some_and(|kinds| kinds.iter().any(|k| k.kind == short))
+                })
+            })
+            .map(|article| format!("{owner}#{}", article.number)))
+    }
+
+    /// The articles that declare `variant` of the kind of act `kind` under
+    /// `act_variants`, as `<law>#<article>`, in the versions in force on
+    /// `reference_date`: the ground of an act of that variant (RFC-062).
+    /// Empty when none does, such as for a variant a regelwerk below schema
+    /// v0.10.0 names.
+    pub fn variant_articles(
+        &self,
+        kind: &str,
+        variant: &str,
+        reference_date: Option<NaiveDate>,
+    ) -> Vec<String> {
+        let short = short_kind(kind);
+        let key = (short.to_string(), variant.to_string());
+        self.act_variant_index
+            .get(&key)
+            .into_iter()
+            .flatten()
+            .filter_map(|law_id| self.get_law_for_date(law_id, reference_date))
+            .flat_map(|law| {
+                law.articles
+                    .iter()
+                    .filter(|a| {
+                        a.machine_readable
+                            .as_ref()
+                            .and_then(|mr| mr.act_variants.as_ref())
+                            .is_some_and(|vs| {
+                                vs.iter()
+                                    .any(|v| short_kind(&v.kind) == short && v.variant == variant)
+                            })
+                    })
+                    .map(move |a| format!("{}#{}", law.id, a.number))
+            })
+            .collect()
     }
 
     /// Whether a regelwerk in force on `reference_date` declares a fact of

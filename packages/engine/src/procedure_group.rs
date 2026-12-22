@@ -240,6 +240,11 @@ pub(crate) struct Node<'a> {
     /// (an act of a declared kind), by the article that declares that fact: it
     /// follows the act before it, but the run does not perform it.
     apart: bool,
+    /// The articles that declare a transition leading to the node
+    /// (`<law>#<article>`), each once, in the order the composition met
+    /// them: the grounds of the step (RFC-062). Empty for the start, and for
+    /// a stage list written before schema v0.10.0.
+    pub(crate) led_by: Vec<String>,
 }
 
 impl Node<'_> {
@@ -723,6 +728,7 @@ impl RuleResolver {
             also: Vec::new(),
             concerns: Vec::new(),
             apart: false,
+            led_by: Vec::new(),
         });
         let mut queue = VecDeque::from([0usize]);
         while let Some(at) = queue.pop_front() {
@@ -789,6 +795,7 @@ impl RuleResolver {
                                     also: Vec::new(),
                                     concerns: Vec::new(),
                                     apart: false,
+                                    led_by: Vec::new(),
                                 },
                                 None => Node {
                                     kind: to.kind(),
@@ -802,6 +809,7 @@ impl RuleResolver {
                                     also: Vec::new(),
                                     concerns: Vec::new(),
                                     apart: self.kind_recorded_apart(to.kind(), ref_date),
+                                    led_by: Vec::new(),
                                 },
                             };
                             graph.nodes.push(node);
@@ -809,8 +817,12 @@ impl RuleResolver {
                             graph.nodes.len() - 1
                         }
                     };
+                    let source = grounded.source();
+                    if !graph.nodes[target].led_by.contains(&source) {
+                        graph.nodes[target].led_by.push(source.clone());
+                    }
                     if !graph.edges.iter().any(|(a, b, _)| *a == at && *b == target) {
-                        graph.edges.push((at, target, grounded.source()));
+                        graph.edges.push((at, target, source));
                     }
                 }
             }
@@ -873,6 +885,7 @@ impl RuleResolver {
                 also: Vec::new(),
                 concerns: vec![decision_at],
                 apart: false,
+                led_by: Vec::new(),
             });
             if at > 0 {
                 graph

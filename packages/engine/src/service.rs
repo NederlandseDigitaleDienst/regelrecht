@@ -2485,6 +2485,29 @@ pub struct ProcedureStage {
     /// The article first, then every hook that fires on it at this stage, in
     /// the order the engine fires them (`pre_actions`, then `post_actions`).
     pub articles: Vec<SubmissionArticle>,
+    /// The articles that ground the act the stage performs (RFC-062).
+    pub grounds: ActGrounds,
+}
+
+/// The articles that ground an act at a stage of a procedure (schema
+/// v0.10.0, RFC-062): where its kind, its variant and the transitions that
+/// lead to it are declared, each as `<law>#<article>`. A regelwerk grounds
+/// an act in the article that declares it, as it grounds everything else;
+/// a trace of the stage names them. Empty for a stage list written before
+/// schema v0.10.0, which declares none of these in an article.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ActGrounds {
+    /// The article that declares the act's kind under `act_kinds`.
+    pub kind_declared_in: Option<String>,
+    /// The act's variant, where it has one and it is known: before the
+    /// run only a variant the item or the transitions name, after it also
+    /// one that follows from an output.
+    pub variant: Option<String>,
+    /// The articles that declare [`Self::variant`] under `act_variants`.
+    pub variant_declared_in: Vec<String>,
+    /// The articles that declare a transition leading to the stage; empty
+    /// for the start of the procedure.
+    pub led_by: Vec<String>,
 }
 
 /// An open term that a decision under an article may need
@@ -3490,6 +3513,7 @@ impl LawExecutionService {
             requires: self.stage_requirements(law_id, &procedure, &stage, ref_date)?,
             act_date: self.act_date_of(law_id, &procedure, &stage, ref_date)?,
             articles,
+            grounds: self.act_grounds(law, article, &stage.name, None, ref_date)?,
         })
     }
 
@@ -4027,7 +4051,118 @@ impl LawExecutionService {
         )?;
         res_ctx.check_findings_asked()?;
         res_ctx.report_into(&mut result);
+        if res_ctx.trace.is_some() {
+            let grounds =
+                self.act_grounds(law, article, &stage.name, Some(&result.outputs), ref_date)?;
+            self.trace_grounds(&res_ctx, &stage.name, &grounds, ref_date);
+        }
         Ok(result)
+    }
+
+    /// The articles that ground the act at stage `stage_name` of the
+    /// procedure of `article` of `law` ([`ActGrounds`]), on `ref_date`.
+    /// `outputs` are what the run gave, from which a variant may follow.
+    ///
+    /// # Errors
+    ///
+    /// When the roles of the article or its procedure cannot be
+    /// established, or the kind of the act is ambiguous.
+    fn act_grounds(
+        &self,
+        law: &ArticleBasedLaw,
+        article: &Article,
+        stage_name: &str,
+        outputs: Option<&BTreeMap<String, Value>>,
+        ref_date: Option<NaiveDate>,
+    ) -> Result<ActGrounds> {
+        let roles = self.resolver.article_roles(law, article, ref_date)?;
+        let Some(key) = Self::procedure_key(law, article, &roles) else {
+            return Ok(ActGrounds::default());
+        };
+        let composed = self.resolver.compose(&key, ref_date)?;
+        let node = match composed.node_at_stage(stage_name) {
+            Some(node) if !composed.is_legacy() => node,
+            _ => return Ok(ActGrounds::default()),
+        };
+        let short = crate::resolver::short_kind(node.kind);
+        // A variant that follows from an output is the variant of the item
+        // of the act's kind, as the run gave it.
+        let variant = node.variant.map(str::to_string).or_else(|| {
+            article
+                .get_produced()
+                .into_iter()
+                .find(|p| {
+                    roles
+                        .kind(*p)
+                        .is_some_and(|k| crate::resolver::short_kind(k) == short)
+                })
+                .and_then(|item| crate::hook_act::VariantOf::of(item, outputs).known())
+        });
+        let variant_declared_in = variant
+            .as_deref()
+            .map(|v| self.resolver.variant_articles(node.kind, v, ref_date))
+            .unwrap_or_default();
+        Ok(ActGrounds {
+            kind_declared_in: self.resolver.kind_article(
+                node.kind,
+                Some(node.named_in),
+                ref_date,
+            )?,
+            variant,
+            variant_declared_in,
+            led_by: node.led_by.clone(),
+        })
+    }
+
+    /// Put `grounds` in the trace of the run at stage `stage`, under its
+    /// node: one node per article that grounds the act, anchored at that
+    /// article (RFC-039), so a reader follows each to its text.
+    fn trace_grounds(
+        &self,
+        res_ctx: &ResolutionContext<'_>,
+        stage: &str,
+        grounds: &ActGrounds,
+        ref_date: Option<NaiveDate>,
+    ) {
+        let Some(trace) = res_ctx.trace.as_ref() else {
+            return;
+        };
+        let variant = grounds.variant.as_deref().unwrap_or_default();
+        let kind = stage.split('/').next().unwrap_or(stage);
+        let nodes = grounds
+            .kind_declared_in
+            .iter()
+            .map(|at| (format!("act kind {kind}"), at))
+            .chain(
+                grounds
+                    .variant_declared_in
+                    .iter()
+                    .map(|at| (format!("act variant {variant}"), at)),
+            )
+            .chain(
+                grounds
+                    .led_by
+                    .iter()
+                    .map(|at| (format!("transition to {stage}"), at)),
+            );
+        let mut tb = trace.borrow_mut();
+        for (name, at) in nodes {
+            tb.push(name, PathNodeType::Article);
+            tb.set_message(format!("declared in {at}"));
+            if let Some(anchor) = self.anchor_of(at, ref_date) {
+                tb.set_anchor(anchor);
+            }
+            tb.pop();
+        }
+    }
+
+    /// The anchor (RFC-039) of the article `at`, `<law>#<article>`, in the
+    /// version in force on `ref_date`; `None` when there is none.
+    fn anchor_of(&self, at: &str, ref_date: Option<NaiveDate>) -> Option<LegalAnchor> {
+        let (law_id, number) = at.split_once('#')?;
+        let law = self.resolver.get_law_for_date(law_id, ref_date)?;
+        let article = law.find_article_by_number(number)?;
+        Some(LegalAnchor::from_article(law, article))
     }
 
     /// Article `article_number` of `law_id` in the version in force on

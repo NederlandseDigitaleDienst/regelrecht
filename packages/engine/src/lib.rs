@@ -97,8 +97,8 @@ pub use resolver::{
     ProcedureMiss, RuleResolver, names_or_absent,
 };
 pub use service::{
-    DecisionTerm, ExecutionOutcome, LawExecutionService, LawInfo, LoadedLaw, ProcedureStage,
-    ServiceProvider, StageReport, StageState, Submission, SubmissionArticle,
+    ActGrounds, DecisionTerm, ExecutionOutcome, LawExecutionService, LawInfo, LoadedLaw,
+    ProcedureStage, ServiceProvider, StageReport, StageState, Submission, SubmissionArticle,
 };
 pub use trace::{PathNode, TraceBuilder};
 pub use types::{

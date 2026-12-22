@@ -1033,3 +1033,65 @@ fn a_node_has_the_kind_of_the_regelwerk_whose_transition_leads_to_it() {
         procedure.stages
     );
 }
+
+/// The articles that ground an act are those that declare it: its kind,
+/// its variant and the transition that leads to it (RFC-062). The stage
+/// names them, and so does a node per article in its trace, anchored there.
+#[test]
+fn a_stage_names_the_articles_that_declare_its_act() {
+    let variants = r#"  - number: varianten
+    text: De varianten van een besluit.
+    machine_readable:
+      act_variants:
+        - {kind: BESLUIT, variant: AFWIJZING}
+"#;
+    let service = service(&[variants.to_string()]);
+    let stage = service
+        .procedure_stage("wet_vergunning", "7", "BESLUIT", DATE)
+        .unwrap();
+    assert_eq!(
+        stage.grounds.kind_declared_in.as_deref(),
+        Some("wet_procedure#soorten")
+    );
+    assert_eq!(stage.grounds.variant.as_deref(), Some("AFWIJZING"));
+    assert_eq!(
+        stage.grounds.variant_declared_in,
+        ["wet_procedure#varianten"]
+    );
+    assert_eq!(stage.grounds.led_by, ["wet_procedure#soorten"]);
+
+    // The start of a procedure is led to by no transition.
+    let start = service
+        .procedure_stage("wet_vergunning", "7", "AANVRAAG", DATE)
+        .unwrap();
+    assert!(start.grounds.led_by.is_empty(), "{:?}", start.grounds);
+    assert_eq!(
+        start.grounds.kind_declared_in.as_deref(),
+        Some("wet_procedure#soorten")
+    );
+
+    let traced = service
+        .execute_stage_with_trace_in(
+            "wet_vergunning",
+            "7",
+            "BESLUIT",
+            None,
+            BTreeMap::new(),
+            Call::default(),
+            DATE,
+        )
+        .unwrap();
+    let trace = traced.trace.unwrap();
+    let grounded = |name: &str| {
+        trace
+            .children
+            .iter()
+            .find(|c| c.name == name)
+            .and_then(|c| c.anchor.as_ref())
+            .and_then(|a| a.article.clone())
+            .unwrap_or_else(|| panic!("no node {name} anchored at an article: {trace:#?}"))
+    };
+    assert_eq!(grounded("act kind BESLUIT"), "soorten");
+    assert_eq!(grounded("act variant AFWIJZING"), "varianten");
+    assert_eq!(grounded("transition to BESLUIT"), "soorten");
+}
