@@ -1419,9 +1419,9 @@ fn reject_ambiguous_produces(law: &ArticleBasedLaw, articles: &[Article]) -> Res
                 && let Some(replaced) = replaced_field(*item)
             {
                 return refuse(format!(
-                    "gives {replaced} on an act, which schema v0.10.0 replaces: an act \
-                     joins a procedure with `procedure` and names its template with \
-                     `template` (RFC-062)"
+                    "gives {replaced} on an act, which schema v0.10.0 drops: an act \
+                     joins a procedure with `procedure` or by its article, and \
+                     `procedure_transitions` place it in that procedure (RFC-062)"
                 ));
             }
             let Some(target) = item.requests() else {

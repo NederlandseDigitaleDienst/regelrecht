@@ -118,7 +118,7 @@ Before the final report, scan the generated `machine_readable` sections for
 Additionally:
 - If the law declares `hooks`, verify that target laws with matching acts exist in the corpus (`acts[].kind` from schema v0.10.0, `produces` before it)
 - If the law declares `overrides`, verify the target law/article/output exists
-- If `produces` has `template` (before v0.10.0 `procedure_id`), verify a loaded rulework defines that template under `procedure_templates`
+- Before schema v0.10.0: if `produces` has `procedure_id`, verify a loaded rulework defines that procedure under `procedure`. From v0.10.0 an act joins a procedure through `procedure_transitions`; verify that the kinds they name are declared under `act_kinds`
 
 This helps the user understand what additional work is needed for full execution.
 

@@ -92,8 +92,9 @@ machine_readable:
                                     # GEEN_BESLUIT | ALGEMEEN_VERBINDEND_VOORSCHRIFT |
                                     # BELEIDSREGEL | VOORBEREIDINGSBESLUIT |
                                     # ANDERE_HANDELING | AANSLAG
-      template: beschikking         # optional: selects the template of the procedure
-                                    # (before v0.10.0 `procedure_id`)
+      procedure: bezwaar            # optional: the label that puts acts of several
+                                    # articles in one procedure (before v0.10.0
+                                    # `procedure_id` named a procedure template)
 
     parameters:                 # Caller-provided inputs
       - name: "bsn"

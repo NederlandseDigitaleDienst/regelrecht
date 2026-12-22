@@ -13,7 +13,7 @@
 /**
  * The kinds a list item's `type` names that this module reads as a
  * submission; any other is read as a legal character. In the engine the role
- * of an item follows from the template of its procedure (schema v0.10.0,
+ * of an item follows from the transitions of its procedure (schema v0.10.0,
  * RFC-062), and no list says it. These helpers read YAML without an engine,
  * to show and edit it, so they keep this reading of the kinds the Awb uses.
  */
@@ -22,11 +22,11 @@ export const SUBMISSION_KINDS: readonly string[] = ['AANVRAAG', 'BEZWAAR', 'BERO
 /**
  * One produced item, in either form. The list form names what it is with
  * `type`; the object form with `legal_character` and `submission.kind`. The
- * other fields (`variant`, `procedure`, `template`, ...) are carried as
- * written. Schema v0.10.0 renames two (RFC-062): `variant` says what
- * `decision_type` says in an earlier version, and `template` what
- * `procedure_id` says there. `procedure` is the label that puts items of
- * several articles in one procedure.
+ * other fields (`variant`, `procedure`, ...) are carried as written. Schema
+ * v0.10.0 renames one (RFC-062): `variant` says what `decision_type` says in
+ * an earlier version. `procedure` is the label that puts items of several
+ * articles in one procedure; `procedure_id`, which named a procedure before
+ * v0.10.0, is gone.
  * Read from YAML, so nothing here is validated beyond what the helpers check.
  */
 export interface ProducedItem {
@@ -40,7 +40,6 @@ export interface ProducedItem {
   variant?: string;
   decision_type?: string;
   procedure?: string;
-  template?: string;
   procedure_id?: string;
   [field: string]: unknown;
 }
@@ -163,8 +162,6 @@ export interface Decision {
    */
   variant: string | undefined;
   decision_type: string | undefined;
-  /** The template, as `template` (schema v0.10.0) or `procedure_id` says it. */
-  template: string | undefined;
 }
 
 /** Every produced item, in the order written: one for the object form. */
@@ -185,13 +182,15 @@ export function isListItem(item: ProducedItem | null | undefined): item is Produ
 }
 
 /**
- * The legal character of `item`, or `null` when it is no decision. From
- * schema v0.10.0 a list item gives it beside its kind (`type: BESLUIT`,
- * `legal_character: BESCHIKKING`, RFC-062); an item without one, and every
- * item of an earlier version, is read by its `type`.
+ * The legal character of `item`, or `null` when it gives none. From schema
+ * v0.10.0 an act gives it beside its kind (`kind: BESLUIT`, `legal_character:
+ * BESCHIKKING`, RFC-062), and an act without one has none: a hand-out or a
+ * dispatch is no decision. Up to v0.9.0 a list item's `type` names the legal
+ * character unless it is a submission kind.
  */
 export function legalCharacterOf(item: ProducedItem | null | undefined): string | null {
   if (item == null) return null;
+  if (item.kind !== undefined) return item.legal_character ?? null;
   const kind = kindOf(item);
   if (kind !== undefined) return SUBMISSION_KINDS.includes(kind) ? null : (item.legal_character ?? kind);
   return item.legal_character ?? null;
@@ -223,7 +222,7 @@ export function producedSubmission(produces: Produces): ProducedItem | null {
 
 /**
  * The decision in the object form's terms, whatever form it was written in:
- * `{ legal_character, variant, decision_type, template }`, or `null` when the
+ * `{ legal_character, variant, decision_type }`, or `null` when the
  * article takes no decision. For readers that show or test the decision.
  */
 export function decisionOf(produces: Produces): Decision | null {
@@ -234,7 +233,6 @@ export function decisionOf(produces: Produces): Decision | null {
     legal_character: legalCharacter,
     variant: variantName(decision.variant) ?? decision.decision_type,
     decision_type: decision.decision_type,
-    template: decision.template ?? decision.procedure_id,
   };
 }
 

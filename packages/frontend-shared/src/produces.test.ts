@@ -63,10 +63,7 @@ describe('produces', () => {
   });
 
   it('gives the decision in the object form terms', () => {
-    expect(decisionOf(list)).toEqual({ legal_character: 'BESCHIKKING', variant: 'TOEKENNING', decision_type: 'TOEKENNING', template: undefined });
-    // `template` (schema v0.10.0) and `procedure_id` before it name the same.
-    expect(decisionOf([{ type: 'BESCHIKKING', template: 'bezwaar' }])?.template).toBe('bezwaar');
-    expect(decisionOf({ legal_character: 'BESCHIKKING', procedure_id: 'bezwaar' })?.template).toBe('bezwaar');
+    expect(decisionOf(list)).toEqual({ legal_character: 'BESCHIKKING', variant: 'TOEKENNING', decision_type: 'TOEKENNING' });
     expect(decisionOf({ legal_character: 'BESCHIKKING', variant: 'AANSLAG' })?.variant).toBe('AANSLAG');
     expect(decisionOf(object)?.legal_character).toBe('BESCHIKKING');
     expect(decisionOf([list[0]])).toBeNull();
@@ -108,6 +105,14 @@ describe('legalCharacterOf in schema v0.10.0', () => {
 
   it('reads the kind of a decision that gives no legal character', () => {
     expect(legalCharacterOf({ type: 'BESLUIT' })).toBe('BESLUIT');
+  });
+
+  it('reads no decision in an act that gives no legal character', () => {
+    for (const kind of ['AFGIFTE', 'TOEZENDING', 'GENEESKUNDIG_ONDERZOEK']) {
+      expect(legalCharacterOf({ kind })).toBeNull();
+    }
+    expect(legalCharacterOf({ kind: 'BESLUIT', legal_character: 'BESCHIKKING' })).toBe('BESCHIKKING');
+    expect(decisionOf([{ kind: 'AANVRAAG' }, { kind: 'AFGIFTE' }])).toBeNull();
   });
 
   it('finds the decision of a list whose decision gives a legal character', () => {
@@ -194,7 +199,6 @@ describe('acts in schema v0.10.0', () => {
       legal_character: 'BESCHIKKING',
       variant: 'TOEKENNING',
       decision_type: undefined,
-      template: undefined,
     });
   });
 
