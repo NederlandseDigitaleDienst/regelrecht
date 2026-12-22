@@ -45,7 +45,7 @@
     "tab": "bestuursorgaan",
     "date": "2026-10-20",
     "story": "Een medewerker bestelt de verstrekte kaart bij de drukker.",
-    "todo": "Klik bij \"Kaart besteld\" op Vastleggen.",
+    "todo": "Klik onder \"Vastleggen: Bestelling\" op Vastleggen.",
     "values": [],
     "seen": "De bestelling staat in de kroniek en verwijst naar het besluit.",
     "expect": null
@@ -55,10 +55,8 @@
     "tab": "bestuursorgaan",
     "date": "2026-10-20",
     "story": "Een medewerker reikt de bestelde kaart uit.",
-    "todo": "Klik bij \"Kaart uitgereikt\" op Vastleggen.",
+    "todo": "Klik onder \"Vastleggen: Afgifte\" op Vastleggen.",
     "values": [
-     "bsn aanvrager: 999990020",
-     "dagtekening: 5 oktober 2026",
      "geneeskundig onderzoek achterwege gelaten: Nee",
      "bekend dat aanvrager nog steeds voldoet: Nee",
      "keurende instantie oordeelt dat aanvrager nog steeds voldoet: Nee"
@@ -157,7 +155,7 @@
     "tab": "bestuursorgaan",
     "date": "2026-10-20",
     "story": "Een medewerker bestelt de verstrekte kaart bij de drukker.",
-    "todo": "Klik bij \"Kaart besteld\" op Vastleggen.",
+    "todo": "Klik onder \"Vastleggen: Bestelling\" op Vastleggen.",
     "values": [],
     "seen": "De bestelling staat in de kroniek en verwijst naar het besluit.",
     "expect": null
@@ -167,10 +165,8 @@
     "tab": "bestuursorgaan",
     "date": "2026-10-20",
     "story": "Een medewerker reikt de bestelde kaart uit.",
-    "todo": "Klik bij \"Kaart uitgereikt\" op Vastleggen.",
+    "todo": "Klik onder \"Vastleggen: Afgifte\" op Vastleggen.",
     "values": [
-     "bsn aanvrager: 999990020",
-     "dagtekening: 5 oktober 2026",
      "geneeskundig onderzoek achterwege gelaten: Nee",
      "bekend dat aanvrager nog steeds voldoet: Nee",
      "keurende instantie oordeelt dat aanvrager nog steeds voldoet: Nee"
@@ -246,7 +242,7 @@
     "tab": "bestuursorgaan",
     "date": "2026-10-20",
     "story": "Een medewerker bestelt de verstrekte kaart bij de drukker.",
-    "todo": "Klik bij \"Kaart besteld\" op Vastleggen.",
+    "todo": "Klik onder \"Vastleggen: Bestelling\" op Vastleggen.",
     "values": [],
     "seen": "De bestelling staat in de kroniek en verwijst naar het besluit.",
     "expect": null
@@ -256,10 +252,8 @@
     "tab": "bestuursorgaan",
     "date": "2026-10-20",
     "story": "Een medewerker reikt de bestelde kaart uit.",
-    "todo": "Klik bij \"Kaart uitgereikt\" op Vastleggen.",
+    "todo": "Klik onder \"Vastleggen: Afgifte\" op Vastleggen.",
     "values": [
-     "bsn aanvrager: 999990020",
-     "dagtekening: 5 oktober 2026",
      "geneeskundig onderzoek achterwege gelaten: Nee",
      "bekend dat aanvrager nog steeds voldoet: Nee",
      "keurende instantie oordeelt dat aanvrager nog steeds voldoet: Nee"
@@ -398,7 +392,7 @@
     "tab": "bestuursorgaan",
     "date": "2026-10-20",
     "story": "Een medewerker bestelt de verstrekte kaart bij de drukker.",
-    "todo": "Klik bij \"Kaart besteld\" op Vastleggen.",
+    "todo": "Klik onder \"Vastleggen: Bestelling\" op Vastleggen.",
     "values": [],
     "seen": "De bestelling staat in de kroniek en verwijst naar het besluit.",
     "expect": null
@@ -408,10 +402,8 @@
     "tab": "bestuursorgaan",
     "date": "2026-10-20",
     "story": "Een medewerker reikt de kaart uit, en artikel 2 van de regeling toetst bij de afgifte of er een geneeskundig onderzoek was.",
-    "todo": "Klik bij \"Kaart uitgereikt\" op Vastleggen.",
+    "todo": "Klik onder \"Vastleggen: Afgifte\" op Vastleggen.",
     "values": [
-     "bsn aanvrager: 999990020",
-     "dagtekening: 5 oktober 2026",
      "geneeskundig onderzoek achterwege gelaten: Nee",
      "bekend dat aanvrager nog steeds voldoet: Nee",
      "keurende instantie oordeelt dat aanvrager nog steeds voldoet: Nee"
@@ -467,7 +459,7 @@
     "tab": "bestuursorgaan",
     "date": "2026-10-20",
     "story": "Een medewerker bestelt de verstrekte kaart bij de drukker.",
-    "todo": "Klik bij \"Kaart besteld\" op Vastleggen.",
+    "todo": "Klik onder \"Vastleggen: Bestelling\" op Vastleggen.",
     "values": [],
     "seen": "De bestelling staat in de kroniek en verwijst naar het besluit.",
     "expect": null
@@ -477,10 +469,8 @@
     "tab": "bestuursorgaan",
     "date": "2026-10-20",
     "story": "Een medewerker reikt de bestelde kaart uit.",
-    "todo": "Klik bij \"Kaart uitgereikt\" op Vastleggen.",
+    "todo": "Klik onder \"Vastleggen: Afgifte\" op Vastleggen.",
     "values": [
-     "bsn aanvrager: 999990020",
-     "dagtekening: 5 oktober 2026",
      "geneeskundig onderzoek achterwege gelaten: Nee",
      "bekend dat aanvrager nog steeds voldoet: Nee",
      "keurende instantie oordeelt dat aanvrager nog steeds voldoet: Nee"
@@ -515,7 +505,7 @@
     "tab": "bestuursorgaan",
     "date": null,
     "story": "Een medewerker bestelt de verstrekte kaart bij de drukker.",
-    "todo": "Klik bij \"Kaart besteld\" op Vastleggen.",
+    "todo": "Klik onder \"Vastleggen: Bestelling\" op Vastleggen.",
     "values": [],
     "seen": "De bestelling staat in de kroniek en verwijst naar het besluit.",
     "expect": null
@@ -525,10 +515,8 @@
     "tab": "bestuursorgaan",
     "date": "2031-10-20",
     "story": "Het college laat het onderzoek achterwege, omdat de aanvrager nog steeds voldoet, en reikt de nieuwe kaart uit.",
-    "todo": "Vul in dat het college het onderzoek achterwege liet en dat het bekend is dat de aanvrager nog steeds voldoet, en klik bij \"Kaart uitgereikt\" op Vastleggen.",
+    "todo": "Vul in dat het college het onderzoek achterwege liet en dat het bekend is dat de aanvrager nog steeds voldoet, en klik onder \"Vastleggen: Afgifte\" op Vastleggen.",
     "values": [
-     "bsn aanvrager: 999990020",
-     "dagtekening: 20 oktober 2031",
      "geneeskundig onderzoek achterwege gelaten: Ja",
      "bekend dat aanvrager nog steeds voldoet: Ja",
      "keurende instantie oordeelt dat aanvrager nog steeds voldoet: Nee"

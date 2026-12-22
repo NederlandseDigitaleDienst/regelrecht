@@ -92,7 +92,7 @@ const EFFECT = `# Algemene wet bestuursrecht, artikel 7:11
 - kind: BESLUIT
   # …
   effects:
-    - revokes: bestreden_besluit
+    - revokes: $bestreden_besluit
       when: $bestreden_besluit_herroepen
 # Algemene wet bestuursrecht, artikel 8:79
 - kind: TOEZENDING
