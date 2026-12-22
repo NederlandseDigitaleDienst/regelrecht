@@ -114,7 +114,7 @@ fn a_competent_authority_as_a_string_is_refused() {
 fn an_effect_depends_on_a_boolean_field_of_its_kind() {
     let act = |field: &str| {
         format!(
-            "      act_kinds:\n        - kind: ONDERZOEK\n          fields:\n            - {{name: dag, type: date}}\n            - {{name: vervalt, type: boolean}}\n<acts>        acts:\n          - kind: ONDERZOEK\n            competent_authority: {{name: Onderzoeksdienst}}\n            parameters: [bsn]\n            effects:\n              - revokes: bsn\n                when: ${field}\n"
+            "      act_kinds:\n        - kind: ONDERZOEK\n          fields:\n            - {{name: dag, type: date}}\n            - {{name: vervalt, type: boolean}}\n<acts>        acts:\n          - kind: ONDERZOEK\n            competent_authority: {{name: Onderzoeksdienst}}\n            parameters: [bsn]\n            effects:\n              - revokes: $bsn\n                when: ${field}\n"
         )
     };
     load("v0.10.0", &act("vervalt")).unwrap();
@@ -130,10 +130,38 @@ fn an_effect_depends_on_a_boolean_field_of_its_kind() {
 /// refused.
 #[test]
 fn an_effect_condition_on_v0_10_0_is_a_reference() {
-    let bare = "      act_kinds:\n        - kind: ONDERZOEK\n          fields:\n            - {name: vervalt, type: boolean}\n<acts>        acts:\n          - kind: ONDERZOEK\n            competent_authority: {name: Onderzoeksdienst}\n            parameters: [bsn]\n            effects:\n              - revokes: bsn\n                when: vervalt\n";
+    let bare = "      act_kinds:\n        - kind: ONDERZOEK\n          fields:\n            - {name: vervalt, type: boolean}\n<acts>        acts:\n          - kind: ONDERZOEK\n            competent_authority: {name: Onderzoeksdienst}\n            parameters: [bsn]\n            effects:\n              - revokes: $bsn\n                when: vervalt\n";
     let error = load("v0.10.0", bare).unwrap_err();
     assert!(
         error.contains("from schema v0.10.0 `when` reads it as '$vervalt'"),
+        "{error}"
+    );
+}
+
+/// On schema v0.10.0 `revokes` is the keyword `refers_to` or a reference,
+/// `$x`, to the parameter that holds the record; a bare parameter name is
+/// refused.
+#[test]
+fn the_record_an_effect_revokes_on_v0_10_0_is_a_reference() {
+    let revoking = |revokes: &str| {
+        format!(
+            "<acts>        acts:\n          - kind: BESLUIT\n            parameters: [bsn]\n            effects:\n              - revokes: {revokes}\n"
+        )
+    };
+    let declared = |acts: String| format!("      act_kinds:\n        - kind: BESLUIT\n{acts}");
+    load("v0.10.0", &declared(revoking("$bsn"))).unwrap();
+    load("v0.10.0", &declared(revoking("refers_to"))).unwrap();
+    let error = load("v0.10.0", &declared(revoking("bsn"))).unwrap_err();
+    assert!(
+        error.contains(
+            "revokes 'bsn'; from schema v0.10.0 `revokes` is `refers_to` or a reference to \
+             the parameter that holds the record, '$bsn'"
+        ),
+        "{error}"
+    );
+    let error = load("v0.10.0", &declared(revoking("$refers_to"))).unwrap_err();
+    assert!(
+        error.contains("is the keyword `refers_to`, without `$`"),
         "{error}"
     );
 }

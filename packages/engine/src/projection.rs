@@ -978,7 +978,7 @@ impl LawExecutionService {
             };
             let earlier = &records[..i];
             for effect in decision.effects() {
-                let Some(Value::String(target)) = record.fields.get(&effect.parameter) else {
+                let Some(Value::String(target)) = record.fields.get(effect.revoked()) else {
                     continue;
                 };
                 if earlier.iter().any(|r| &r.id == target) && !about(record, target, earlier) {
@@ -1190,7 +1190,7 @@ impl LawExecutionService {
             .map(|d| d.effects())
             .unwrap_or_default();
         for effect in effects {
-            if let Some(Value::String(id)) = record.fields.get(&effect.parameter) {
+            if let Some(Value::String(id)) = record.fields.get(effect.revoked()) {
                 ids.push(id.clone());
             }
         }
@@ -1270,7 +1270,7 @@ impl LawExecutionService {
                     refuse("has an effect on the record it refers to, but refers to none".into())
                 })?
             } else {
-                let name = &effect.parameter;
+                let name = effect.revoked();
                 let Some(Value::String(target)) = record.fields.get(name) else {
                     return Err(refuse(format!(
                         "has an effect on '{name}', but holds no record id under it"
@@ -3107,7 +3107,7 @@ articles:
         acts:
           - kind: INTREKKING
             parameters: [aanvraag]
-            effects: [{revokes: aanvraag}]
+            effects: [{revokes: $aanvraag}]
         parameters: [{name: aanvraag, type: string}]
   - number: '3'
     text: t
@@ -3116,7 +3116,7 @@ articles:
         acts:
           - kind: INTREKKING
             parameters: [aanvraag, definitief]
-            effects: [{revokes: aanvraag, when: $definitief}]
+            effects: [{revokes: $aanvraag, when: $definitief}]
         parameters: [{name: aanvraag, type: string}, {name: definitief, type: boolean}]
 "#;
 
@@ -3193,8 +3193,8 @@ articles:
     #[test]
     fn an_effect_on_an_item_on_its_own_may_depend_on_an_output_it_holds() {
         let source = WITHDRAWAL.replace(
-            "            parameters: [aanvraag, definitief]\n            effects: [{revokes: aanvraag, when: $definitief}]\n        parameters: [{name: aanvraag, type: string}, {name: definitief, type: boolean}]",
-            "            parameters: [aanvraag]\n            effects: [{revokes: aanvraag, when: $definitief}]\n        parameters: [{name: aanvraag, type: string}]\n        output: [{name: definitief, type: boolean}]\n        actions: [{output: definitief, value: true}]",
+            "            parameters: [aanvraag, definitief]\n            effects: [{revokes: $aanvraag, when: $definitief}]\n        parameters: [{name: aanvraag, type: string}, {name: definitief, type: boolean}]",
+            "            parameters: [aanvraag]\n            effects: [{revokes: $aanvraag, when: $definitief}]\n        parameters: [{name: aanvraag, type: string}]\n        output: [{name: definitief, type: boolean}]\n        actions: [{output: definitief, value: true}]",
         );
         assert_ne!(source, WITHDRAWAL);
         let mut service = LawExecutionService::new();

@@ -4706,7 +4706,12 @@ fn herroept(
     Ok(service
         .article_roles(law, a, Some(on))?
         .concluding()
-        .map(|d| d.effects().iter().map(|e| e.parameter.clone()).collect())
+        .map(|d| {
+            d.effects()
+                .iter()
+                .map(|e| e.revoked().to_string())
+                .collect()
+        })
         .unwrap_or_default())
 }
 

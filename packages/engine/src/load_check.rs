@@ -1287,11 +1287,11 @@ fn reject_malformed_facts(law: &ArticleBasedLaw, articles: &[Article]) -> Result
                         Some(_) => Ok(()),
                     }
                 };
-                if effect.parameter != regelrecht_law_model::RecordEffect::REFERS_TO {
+                if effect.revokes != regelrecht_law_model::RecordEffect::REFERS_TO {
                     return refuse(format!(
                         "requires the fact '{fact}' with an effect that revokes '{}'; a fact \
                          revokes the record it refers to: write `revokes: {}`",
-                        effect.parameter,
+                        effect.revokes,
                         regelrecht_law_model::RecordEffect::REFERS_TO
                     ));
                 }
@@ -1461,11 +1461,14 @@ fn reject_ambiguous_produces(law: &ArticleBasedLaw, articles: &[Article]) -> Res
         }
         for &item in &produced {
             for effect in item.effects() {
-                let name = &effect.parameter;
                 // From schema v0.10.0 `revokes` names the record the act
                 // revokes in one way for every act: `refers_to`, the record
-                // it refers to, or a parameter that holds one its
-                // `refers_to` reaches (RFC-062).
+                // it refers to, or a reference `$x` to a parameter that
+                // holds one its `refers_to` reaches (RFC-062).
+                let name = match effect_target(law, effect) {
+                    Ok(name) => name,
+                    Err(why) => return refuse(why),
+                };
                 let when = match effect_condition(law, effect) {
                     Ok(when) => when,
                     Err(why) => return refuse(why),
@@ -1478,7 +1481,7 @@ fn reject_ambiguous_produces(law: &ArticleBasedLaw, articles: &[Article]) -> Res
                     }
                     continue;
                 }
-                let Some(parameter) = article.get_parameters().iter().find(|p| &p.name == name)
+                let Some(parameter) = article.get_parameters().iter().find(|p| p.name == name)
                 else {
                     return refuse(format!(
                         "names parameter '{name}' in an effect under produces, but declares no such parameter"
@@ -1527,6 +1530,39 @@ fn reject_ambiguous_produces(law: &ArticleBasedLaw, articles: &[Article]) -> Res
         }
     }
     Ok(())
+}
+
+/// The record an effect revokes, by name: `refers_to`, or the parameter
+/// that holds it. Schema v0.10.0 writes the parameter as a reference, `$x`,
+/// as every other value an article reads (RFC-062); an earlier version
+/// writes the bare name. Refused in the other form.
+fn effect_target<'e>(
+    law: &ArticleBasedLaw,
+    effect: &'e regelrecht_law_model::RecordEffect,
+) -> std::result::Result<&'e str, String> {
+    let written = effect.revokes.as_str();
+    let keyword = written == regelrecht_law_model::RecordEffect::REFERS_TO;
+    match (law.derives_roles(), written.starts_with('$')) {
+        (true, false) if !keyword => Err(format!(
+            "revokes '{written}'; from schema v0.10.0 `revokes` is `{}` or a reference to \
+             the parameter that holds the record, '${written}'",
+            regelrecht_law_model::RecordEffect::REFERS_TO
+        )),
+        (false, true) => Err(format!(
+            "revokes '{written}'; before schema v0.10.0 `revokes` names the parameter \
+             without `$`"
+        )),
+        // `refers_to` is a keyword, not a parameter: `$refers_to` would read
+        // as one.
+        (true, true) if effect.revoked() == regelrecht_law_model::RecordEffect::REFERS_TO => {
+            Err(format!(
+                "revokes '{written}'; the record the act refers to is the keyword `{}`, \
+                 without `$`",
+                regelrecht_law_model::RecordEffect::REFERS_TO
+            ))
+        }
+        _ => Ok(effect.revoked()),
+    }
 }
 
 /// The boolean an effect's `when` reads, by name. Schema v0.10.0 writes it
@@ -4060,6 +4096,23 @@ articles:
                 "{err}"
             );
         }
+    }
+
+    /// Before schema v0.10.0 `revokes` names its parameter bare; the `$` of
+    /// v0.10.0 is refused there.
+    #[test]
+    fn a_reference_in_revokes_is_refused_before_v0_10_0() {
+        let items =
+            "          - type: BESCHIKKING\n            effects:\n              - {revokes: $p}";
+        let err = LawExecutionService::new()
+            .load_law(&law_with_kinds_on(items, "v0.9.0"))
+            .expect_err("a reference before v0.10.0");
+        assert!(
+            err.to_string().contains(
+                "revokes '$p'; before schema v0.10.0 `revokes` names the parameter without `$`"
+            ),
+            "{err}"
+        );
     }
 
     /// A fact may revoke an earlier record (schema v0.8.15): the record it

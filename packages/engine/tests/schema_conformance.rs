@@ -66,6 +66,9 @@ const KNOWN_GAPS: &[&str] = &[
     // The model reads `act_variants` as a raw value so that the loader can
     // refuse it (`reject_facts_of_other_version`), as it does `facts`.
     "v0_10_0_act_variants.yaml",
+    // Schema v0.10.0 writes the parameter in `revokes` as `$x`; the model
+    // reads any string, and the loader refuses a bare name (`effect_target`).
+    "v0_10_0_revokes_bare_parameter.yaml",
     // Measured 2026-08-06, closing the undercount found in the schema↔model
     // review: probing every schema constraint the fixtures did not touch found
     // these fourteen additional shapes the model accepts. Grouped by family.

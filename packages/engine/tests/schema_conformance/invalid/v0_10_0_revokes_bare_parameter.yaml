@@ -1,0 +1,32 @@
+---
+# Schema v0.10.0 writes the record an effect revokes as `refers_to` or as a
+# `$`-reference to the parameter that holds it (`revokes: $bestreden_besluit`).
+# A bare parameter name is invalid there; the loader refuses it too
+# (`effect_target`).
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
+$id: test_conformance_revokes_bare_parameter
+regulatory_layer: WET
+publication_date: '2026-11-05'
+valid_from: '2026-11-05'
+bwb_id: BWBR0099993
+name: Testwet herroepen met een kale parameternaam
+url: https://example.invalid/revokes
+articles:
+  - number: '1'
+    url: https://example.invalid/revokes/1
+    text: Het bestuursorgaan herroept het bestreden besluit.
+    machine_readable:
+      execution:
+        acts:
+          - kind: BESCHIKKING
+            effects:
+              - revokes: bestreden_besluit
+        parameters:
+          - name: bestreden_besluit
+            type: string
+        output:
+          - name: herroepen
+            type: boolean
+        actions:
+          - output: herroepen
+            value: true

@@ -567,9 +567,11 @@ pub struct ProducedItem {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RecordEffect {
-    /// The parameter whose value is the record this one revokes.
-    #[serde(rename = "revokes")]
-    pub parameter: String,
+    /// The record this one revokes, as written: [`RecordEffect::REFERS_TO`],
+    /// or the parameter whose value is that record. Schema v0.10.0 writes
+    /// the parameter as a reference, `$x`; an earlier version writes the
+    /// bare name. Read it through [`RecordEffect::revoked`].
+    pub revokes: String,
     /// A boolean the record holds: an output of a decision, or a parameter
     /// a fact holds. The effect holds only when it is true. Without it the
     /// effect always holds.
@@ -581,6 +583,13 @@ impl RecordEffect {
     /// The one value `revokes` takes on a fact (schema v0.8.15): the record
     /// the fact refers to (`refers_to`, RFC-053).
     pub const REFERS_TO: &'static str = "refers_to";
+
+    /// The name `revokes` gives: [`RecordEffect::REFERS_TO`] or the name of
+    /// the parameter, without the `$` of schema v0.10.0. The loader checks
+    /// which form a version takes.
+    pub fn revoked(&self) -> &str {
+        self.revokes.strip_prefix('$').unwrap_or(&self.revokes)
+    }
 
     /// The name of the boolean `when` reads. Schema v0.10.0 writes it as a
     /// reference, `$x`, as every other value an article reads; an earlier

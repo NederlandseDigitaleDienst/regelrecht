@@ -321,7 +321,7 @@ An entry under `requires` declared a fact: something someone records and the eng
 | `competent_authority` | `competent_authority` on the kind, or on an item where the act under that article has a body the kind does not name |
 | `when` | `required_when` on an item |
 | `after` | nothing; the order of acts is written in `procedure_transitions` |
-| `effects` with `revokes: refers_to` | `effects` on the item, with `revokes` naming `refers_to` or a parameter, and `when` as `$x` |
+| `effects` with `revokes: refers_to` | `effects` on the item, with `revokes` as `refers_to` or `$x`, and `when` as `$x` |
 | an entry that names another provision | nothing; an article uses another through `source` on an input |
 
 The regeling declares the medical examination by the GGD as a kind, with who performs it. The GGD records it in its own chronicle and answers from there whether the examination took place:
@@ -505,6 +505,22 @@ procedure_transitions:
 When the decision on the objection revokes the contested decision and takes a new one in its place (7:11 lid 2), the cell records the new decision as a BESLUIT of its own under the article it rests on, referring to the decision on the objection. Its act fires the hooks like any decision, and it is announced with the decision that took it. In v0.9.0 the new decision lived only inside the output `nieuw_besluit`, and a reduction had to read it from there. The cell also records a second decision on one application and a second replacement of a decision, which it refused before; which one stands is for whoever reads the chronicle to derive ([section 6 of the RFC](/rfcs/rfc-062#6-several-decisions-on-one-application)).
 
 Any act may carry `effects`, not only a decision, such as a withdrawal that revokes the application it is about. `when` reads a boolean the act holds: an output it lists, or a non-nullable boolean parameter it lists ([What a reference to a record means](/rfcs/rfc-062#what-a-reference-to-a-record-means)). `when` writes the boolean as a reference, `$herroepen`, as every value an article reads; before v0.10.0 it was the bare name, `herroepen`, and the loader refuses the other form on each side. An act without outputs that needs `when` lists the boolean as a parameter.
+
+`revokes` takes the same form. It is the keyword `refers_to`, the record the act refers to, or a reference to the parameter that holds the record. Before v0.10.0 that parameter was written bare:
+
+```yaml
+# algemene_wet_bestuursrecht, article 7:11 (v0.9.0)
+effects:
+  - revokes: bestreden_besluit
+    when: bestreden_besluit_herroepen
+
+# algemene_wet_bestuursrecht, article 7:11 (v0.10.0)
+effects:
+  - revokes: $bestreden_besluit
+    when: $bestreden_besluit_herroepen
+```
+
+The schema and the loader refuse a bare parameter name on v0.10.0, and the loader refuses `$refers_to`, because `refers_to` is a keyword and not a parameter. Before v0.10.0 the loader refuses the `$`.
 
 ## What is gone
 

@@ -39,7 +39,7 @@ articles:
         acts:
           - kind: BESCHIKKING
             effects:
-              - revokes: herroepen_besluit
+              - revokes: $herroepen_besluit
         parameters:
           - name: herroepen_besluit
             type: string

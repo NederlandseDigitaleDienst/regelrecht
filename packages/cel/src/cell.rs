@@ -4275,14 +4275,14 @@ fn revokes_only_what_it_is_about(
         };
         let before: Vec<&Gram> = earlier.iter().chain(&grams[..i]).collect();
         for effect in decision.effects() {
-            let Some(serde_json::Value::String(target)) = gram.fields.get(&effect.parameter) else {
+            let Some(serde_json::Value::String(target)) = gram.fields.get(effect.revoked()) else {
                 continue;
             };
             if !reaches(gram, target, &before) {
                 return Err(refused(format!(
                     "the decision of {} revokes '{target}' ({}), which its refers_to does \
                      not reach: a decision revokes only a record it is about",
-                    gram.basis, effect.parameter
+                    gram.basis, effect.revokes
                 )));
             }
         }

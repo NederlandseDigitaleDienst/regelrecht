@@ -3881,12 +3881,13 @@
           "type": "array",
           "items": {
             "type": "object",
-            "description": "An earlier record this item revokes, `refers_to` or a parameter of the article that names it, and optionally `when`.",
+            "description": "An earlier record this item revokes, `refers_to` or a `$`-reference to a parameter of the article that names it, and optionally `when`.",
             "additionalProperties": false,
             "properties": {
               "revokes": {
                 "type": "string",
-                "description": "The record this item revokes: it does not count, from the start (ex tunc). Either `refers_to`, the record this act is about, such as the decision a copy of a ruling annuls (Awb 8:72 lid 1, 8:79), or a string or decision parameter (a decision counts by its id) that names a record the `refers_to` chain of this act reaches, such as the contested decision revoked on objection (`revokes: bestreden_besluit`, Awb 7:11 lid 2) or the application a withdrawal revokes. The loader refuses a parameter of another type or one that may be null."
+                "pattern": "^(refers_to|\\$[A-Za-z_][A-Za-z0-9_]*)$",
+                "description": "The record this item revokes: it does not count, from the start (ex tunc). Either the keyword `refers_to`, the record this act is about, such as the decision a copy of a ruling annuls (Awb 8:72 lid 1, 8:79), or a `$`-reference, as every value an article reads, to a string or decision parameter (a decision counts by its id) that names a record the `refers_to` chain of this act reaches, such as the contested decision revoked on objection (`revokes: $bestreden_besluit`, Awb 7:11 lid 2) or the application a withdrawal revokes. A bare parameter name is not valid. The loader refuses a parameter of another type or one that may be null."
               },
               "when": {
                 "$ref": "#/definitions/variableReference",

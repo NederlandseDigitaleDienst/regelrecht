@@ -369,7 +369,7 @@ fn revokes<'g>(
                 .iter()
                 .filter(|e| holds(e.condition(), &gram.outputs))
                 .filter_map(|e| {
-                    let target = gram.fields.get(&e.parameter).and_then(Value::as_str)?;
+                    let target = gram.fields.get(e.revoked()).and_then(Value::as_str)?;
                     Some((target, e.condition().map(str::to_string)))
                 })
                 .collect()

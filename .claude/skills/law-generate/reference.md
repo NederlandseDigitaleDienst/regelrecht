@@ -205,6 +205,11 @@ Add an item under `execution.acts` where an article says more about the act:
 - `required_when: $output`: on an article that fires as a hook, the act is a
   duty for the record the hook fired on when that boolean output is true.
   Without it the item is a possibility, and nothing waits for it.
+- `effects`: the earlier record the act revokes from the start. `revokes` is
+  the keyword `refers_to` (the record the act refers to) or a reference to the
+  string or decision parameter that holds it, `revokes: $bestreden_besluit`
+  (Awb 7:11); a bare parameter name fails to load. `when: $x` makes the effect
+  depend on a boolean the act holds.
 
 An item is a fact when it, or its kind where this article declares it, names
 `competent_authority`, when it has `required_when`, or when its article has no

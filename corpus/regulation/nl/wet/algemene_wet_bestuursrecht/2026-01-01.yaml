@@ -5793,7 +5793,7 @@ articles:
             # beslissing zelf noemt het besluit bij zijn id, zoals de cel een
             # besluit in de kroniek bewaart.
             effects:
-              - revokes: bestreden_besluit
+              - revokes: $bestreden_besluit
                 when: $bestreden_besluit_herroepen
         parameters:
           # Lid 1 en 2: "het bestreden besluit"; het bezwaarschrift omschrijft

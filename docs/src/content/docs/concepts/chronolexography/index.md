@@ -200,7 +200,7 @@ acts:
     parameters: [vernietigd]
     effects:
       - revokes: refers_to
-        when: vernietigd
+        when: $vernietigd
 ```
 
 `revokes` has one meaning: the record does not count, from the start (ex tunc). That covers a decision revoked on objection, a decision the court annuls, and a ruling annulled on further appeal, which brings back what it annulled. A change from a later day on (ex nunc), such as a suspension or a withdrawal "met ingang van" a date, is no effect. It is a step of the reduction with a date property, as for any other change of state, and the law compares that date with the day asked about.

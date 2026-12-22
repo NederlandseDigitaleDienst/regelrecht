@@ -163,7 +163,7 @@ The authority judges two questions of admissibility case by case, as open terms 
 
 Only `outputs` count. A `derived` end date that shifts because the day is later does not make the objection founded.
 
-In the Awb in `corpus/regulation`, 7:11 declares the effect `revokes: bestreden_besluit` when `bestreden_besluit_herroepen` is true. A reduction that plays the chronicle then no longer counts the contested decision ([Which records count](/concepts/chronolexography#which-records-count)).
+In the Awb in `corpus/regulation`, 7:11 declares the effect `revokes: $bestreden_besluit` when `bestreden_besluit_herroepen` is true. A reduction that plays the chronicle then no longer counts the contested decision ([Which records count](/concepts/chronolexography#which-records-count)).
 
 The new decision is a decision of its own. The cell records it with the kind its article takes and the variant its outputs give, with `basis` the article whose power it rests on (BABW 49 for a disabled parking card) and with `refers_to` the decision on the objection. Its act fires the hooks on that kind like any decision, so a policy that orders and issues a granted card does so for a card granted on objection too. It is made known with the decision on the objection (Awb 7:12): when the cell records that announcement, it records one for the new decision on the same day.
 
