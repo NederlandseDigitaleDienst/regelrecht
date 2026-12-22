@@ -4,6 +4,8 @@ import { formatDefinitionValue } from '../lib/definitionForm';
 import { computed, inject, ref, watch, nextTick } from 'vue';
 import { humanize } from '../utils/outputFormat';
 import { actsOf, decisionOf } from '@regelrecht/frontend-shared/produces';
+import { splitVariant, variantOptions } from '../lib/actVariants';
+import type { LawDocument } from '../lib/lawFormat';
 import type { Decision, ProducedItem } from '@regelrecht/frontend-shared/produces';
 import { useCorpus } from '../corpus';
 import BreakableName from './BreakableName.vue';
@@ -251,8 +253,9 @@ const variant = computed(() => {
 // schema added had to be added here too or the dropdown silently could not
 // set it: RECHTSPOSITIE was added in schema v0.5.9 (RFC-038) and this list
 // was not updated for that whole release. From v0.10.0 both are free strings
-// (a kind declared under `act_kinds`, and its `variant`); the lists are the
-// common values, and the dropdown keeps any other value a law holds.
+// (a kind declared under `act_kinds`, and its `variant`); LEGAL_CHARACTERS
+// holds the common values, the variants come from `variantChoices` below, and
+// each dropdown keeps any other value a law holds.
 const LEGAL_CHARACTERS = [
   'BESCHIKKING', 'TOETS', 'WAARDEBEPALING', 'BESLUIT_VAN_ALGEMENE_STREKKING', 'INFORMATIEF',
   'RECHTSPOSITIE', 'UITSPRAAK',
@@ -262,6 +265,22 @@ const DECISION_TYPES = [
   'ALGEMEEN_VERBINDEND_VOORSCHRIFT', 'BELEIDSREGEL', 'VOORBEREIDINGSBESLUIT',
   'ANDERE_HANDELING', 'AANSLAG',
 ];
+
+// The variants the dropdown offers. From schema v0.10.0 a rulework names a
+// variant short only when it declares it itself (RFC-062), so the list is
+// the variants this law declares, short, and the Awb's, written in full.
+const variantChoices = computed<readonly string[]>(() =>
+  variantKey.value === 'variant'
+    ? variantOptions(props.law as LawDocument | null, props.article)
+    : DECISION_TYPES,
+);
+
+// A variant of another rulework shows its short name, with that rulework
+// beside it: "afwijzing (algemene_wet_bestuursrecht)".
+function variantLabel(name: string): string {
+  const { owner, short } = splitVariant(name);
+  return owner ? `${humanize(short)} (${owner})` : humanize(short);
+}
 
 // Mutations live in the parent; emit a save with the produces section.
 // An empty selection clears the key (data: null).
@@ -509,14 +528,14 @@ function addOutput() {
               <!-- Same as legal_character: keep an out-of-enum value
                    visible/selected so it isn't silently cleared. -->
               <option
-                v-if="variant && !DECISION_TYPES.includes(variant)"
+                v-if="variant && !variantChoices.includes(variant)"
                 :value="variant"
-              >{{ humanize(variant) }}</option>
-              <option v-for="v in DECISION_TYPES" :key="v" :value="v">{{ humanize(v) }}</option>
+              >{{ variantLabel(variant) }}</option>
+              <option v-for="v in variantChoices" :key="v" :value="v">{{ variantLabel(v) }}</option>
             </select>
           </nldd-dropdown>
         </nldd-cell>
-        <nldd-text-cell v-else horizontal-alignment="right" :text="humanize(variant)"></nldd-text-cell>
+        <nldd-text-cell v-else horizontal-alignment="right" :text="variantLabel(variant)"></nldd-text-cell>
       </nldd-list-item>
     </nldd-list>
 

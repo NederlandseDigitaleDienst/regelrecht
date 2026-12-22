@@ -187,6 +187,7 @@ describe('MachineReadable', () => {
     it('shows and sets the variant as `variant` in a law on schema v0.10.0', async () => {
       const article = createArticle();
       article.machine_readable.execution.acts = [{ kind: 'BESLUIT', legal_character: 'BESCHIKKING', variant: 'AFWIJZING' }];
+      article.machine_readable.act_kinds = [{ kind: 'algemene_wet_bestuursrecht#BESLUIT', variants: ['TOEKENNING'] }];
       const law = { $schema: 'https://example.org/schema/v0.10.0/schema.json' };
       const wrapper = mount(MachineReadable, { props: { article, law, editable: true } });
       const select = wrapper.find<HTMLSelectElement>('select[aria-label="Besluit-type"]');
@@ -195,6 +196,48 @@ describe('MachineReadable', () => {
       expect(wrapper.emitted('patch')?.at(-1)).toEqual([
         { section: 'produces', key: 'variant', data: 'TOEKENNING', acts: true },
       ]);
+    });
+
+    it('offers a declared variant short and an Awb variant in full on schema v0.10.0', async () => {
+      const article = createArticle();
+      delete article.machine_readable.execution.produces;
+      article.machine_readable.execution.acts = [{ kind: 'algemene_wet_bestuursrecht#BESLUIT', legal_character: 'BESCHIKKING' }];
+      // The variant is declared in another article of the same rulework.
+      const law = {
+        $id: 'fictieve_subsidieregeling',
+        $schema: 'https://example.org/schema/v0.10.0/schema.json',
+        articles: [
+          { number: '1', machine_readable: { act_kinds: [{ kind: 'algemene_wet_bestuursrecht#BESLUIT', variants: ['TOEKENNING'] }] } },
+        ],
+      };
+      const wrapper = mount(MachineReadable, { props: { article, law, editable: true } });
+      const select = wrapper.find<HTMLSelectElement>('select[aria-label="Besluit-type"]');
+      const options = select.findAll('option').map((o) => ({ value: o.element.value, text: o.text() }));
+      expect(options).toContainEqual({ value: 'TOEKENNING', text: 'toekenning' });
+      expect(options).toContainEqual({
+        value: 'algemene_wet_bestuursrecht#AFWIJZING',
+        text: 'afwijzing (algemene_wet_bestuursrecht)',
+      });
+      expect(options.map((o) => o.value)).not.toContain('AFWIJZING');
+
+      await select.setValue('algemene_wet_bestuursrecht#AFWIJZING');
+      expect(wrapper.emitted('patch')?.at(-1)).toEqual([
+        { section: 'produces', key: 'variant', data: 'algemene_wet_bestuursrecht#AFWIJZING', acts: true },
+      ]);
+      await select.setValue('TOEKENNING');
+      expect(wrapper.emitted('patch')?.at(-1)).toEqual([
+        { section: 'produces', key: 'variant', data: 'TOEKENNING', acts: true },
+      ]);
+    });
+
+    it('offers the Awb variants short in the Awb itself on schema v0.10.0', () => {
+      const article = createArticle();
+      delete article.machine_readable.execution.produces;
+      article.machine_readable.execution.acts = [{ kind: 'BESLUIT', legal_character: 'BESCHIKKING' }];
+      const law = { $id: 'algemene_wet_bestuursrecht', $schema: 'https://example.org/schema/v0.10.0/schema.json' };
+      const wrapper = mount(MachineReadable, { props: { article, law, editable: true } });
+      const values = wrapper.find('select[aria-label="Besluit-type"]').findAll('option').map((o) => o.element.value);
+      expect(values).toEqual(['', 'AFWIJZING', 'BELEIDSREGEL', 'GOEDKEURING']);
     });
 
     it('offers no variant in a law on schema v0.10.0 whose article has no acts', () => {
