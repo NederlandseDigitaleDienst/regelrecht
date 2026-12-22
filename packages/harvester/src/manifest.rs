@@ -231,7 +231,12 @@ impl BwbManifest {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "status", rename_all = "snake_case")]
 pub enum Validity {
-    InForce,
+    /// The law applies. `last_day` is the last date it will be in force, when
+    /// its end is already known.
+    InForce {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        last_day: Option<String>,
+    },
     /// The law has ended. `last_day` is the last date it was in force, or
     /// `None` when it was withdrawn before BWB gave it a text.
     Ended {
@@ -252,7 +257,12 @@ impl BwbManifest {
             });
         }
         if texts.iter().any(|c| c.is_in_force_on(today)) {
-            return Some(Validity::InForce);
+            let end = texts.iter().map(|c| c.einddatum.as_str()).max()?;
+            // A repeal still to come can end the law before its last text does.
+            let end = self.last_day.as_deref().map_or(end, |day| end.min(day));
+            return Some(Validity::InForce {
+                last_day: (end != OPEN_END).then(|| end.to_string()),
+            });
         }
         if texts
             .iter()
@@ -443,10 +453,18 @@ mod tests {
         let ended = |day: &str| Validity::Ended {
             last_day: Some(day.to_string()),
         };
+        let until = |day: Option<&str>| Validity::InForce {
+            last_day: day.map(str::to_string),
+        };
         for (periods, expected) in [
-            (vec![("2020-01-01", OPEN_END)], Validity::InForce),
+            (vec![("2020-01-01", OPEN_END)], until(None)),
             // The last day counts.
-            (vec![("2020-01-01", TODAY)], Validity::InForce),
+            (vec![("2020-01-01", TODAY)], until(Some(TODAY))),
+            // An end still to come is known.
+            (
+                vec![("2020-01-01", "2030-12-31")],
+                until(Some("2030-12-31")),
+            ),
             (
                 vec![("2020-01-01", "2026-12-20"), ("2010-01-01", "2019-12-31")],
                 ended("2026-12-20"),
@@ -505,9 +523,12 @@ mod tests {
     }
 
     #[test]
-    fn test_a_repeal_still_to_come_changes_nothing_yet() {
+    fn test_a_repeal_still_to_come_only_names_the_last_day() {
         let manifest = repealed_manifest(OPEN_END, "2026-12-22");
-        assert_eq!(manifest.validity(TODAY), Some(Validity::InForce));
+        let in_force = Validity::InForce {
+            last_day: Some(TODAY.to_string()),
+        };
+        assert_eq!(manifest.validity(TODAY), Some(in_force));
         let text = resolve_consolidation(&manifest, TODAY, TODAY).unwrap();
         assert_eq!(resolve_valid_to(&manifest, text, TODAY), None);
     }
