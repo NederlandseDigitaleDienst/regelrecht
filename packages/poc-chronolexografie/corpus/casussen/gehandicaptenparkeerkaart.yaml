@@ -172,7 +172,7 @@ scenarios:
           De bestelling staat in de kroniek en verwijst naar het besluit.
       - &afgifte
         stap: vastleggen
-        verwijst_naar: bestelling
+        verwijst_naar: besluit
         verhaal: >-
           Een medewerker reikt de bestelde kaart uit.
         titel: Uitreiking van de kaart
@@ -382,7 +382,7 @@ scenarios:
         uitkomst: toegewezen
       - *bestelling
       - stap: vastleggen
-        verwijst_naar: bestelling
+        verwijst_naar: besluit
         titel: Uitreiking van de kaart
         datum: 2026-10-20
         feit: beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#5#AFGIFTE
@@ -450,7 +450,7 @@ scenarios:
         gezien: >-
           De bestelling staat in de kroniek en verwijst naar het besluit.
       - stap: vastleggen
-        verwijst_naar: bestelling_2
+        verwijst_naar: besluit_2
         titel: Uitreiking van de nieuwe kaart
         feit: beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#5#AFGIFTE
         tekst: >-

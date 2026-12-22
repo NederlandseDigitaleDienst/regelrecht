@@ -14,9 +14,8 @@ Feature: Geen kaart voordat het geneeskundig onderzoek heeft plaatsgehad
   gebruikt, en de oordelen onder a en b, legt wie de kaart afgeeft bij de
   afgifte vast, altijd als ja of nee: de regeling toetst bij elke afgifte
   (AFGIFTE). Wie aanvroeg en de dagtekening van de aanvraag leest artikel 2
-  uit het besluit, twee records terug: de afgifte verwijst naar de
-  bestelling, de bestelling naar het besluit. Een scenario geeft die keten
-  mee onder `act.refers_to.refers_to`.
+  uit het besluit waarnaar de afgifte verwijst. Een scenario geeft dat
+  besluit mee onder `act.refers_to`.
   Onder c en het derde lid zijn niet gemodelleerd.
 
   Background:
@@ -25,7 +24,7 @@ Feature: Geen kaart voordat het geneeskundig onderzoek heeft plaatsgehad
   Scenario: Na het onderzoek mag de kaart worden afgegeven
     Given the following parameters:
       | dag_van_afgifte                                              | 2026-10-20 |
-      | act                                                          | {"kind": "AFGIFTE", "dag_van_afgifte": "2026-10-20", "refers_to": {"refers_to": {"bsn_aanvrager": "999990020", "dagtekening": "2026-10-12"}}} |
+      | act                                                          | {"kind": "AFGIFTE", "dag_van_afgifte": "2026-10-20", "refers_to": {"bsn_aanvrager": "999990020", "dagtekening": "2026-10-12"}} |
       | geneeskundig_onderzoek_achterwege_gelaten                    | false      |
       | bekend_dat_aanvrager_nog_steeds_voldoet                      | false      |
       | keurende_instantie_oordeelt_dat_aanvrager_nog_steeds_voldoet | false      |
@@ -41,7 +40,7 @@ Feature: Geen kaart voordat het geneeskundig onderzoek heeft plaatsgehad
     # dan niet worden afgegeven.
     Given the following parameters:
       | dag_van_afgifte                                              | 2026-10-20 |
-      | act                                                          | {"kind": "AFGIFTE", "dag_van_afgifte": "2026-10-20", "refers_to": {"refers_to": {"bsn_aanvrager": "999990020", "dagtekening": "2026-10-12"}}} |
+      | act                                                          | {"kind": "AFGIFTE", "dag_van_afgifte": "2026-10-20", "refers_to": {"bsn_aanvrager": "999990020", "dagtekening": "2026-10-12"}} |
       | geneeskundig_onderzoek_achterwege_gelaten                    | false      |
       | bekend_dat_aanvrager_nog_steeds_voldoet                      | false      |
       | keurende_instantie_oordeelt_dat_aanvrager_nog_steeds_voldoet | false      |
@@ -53,7 +52,7 @@ Feature: Geen kaart voordat het geneeskundig onderzoek heeft plaatsgehad
     # Eigen keuze: bijvoorbeeld omdat de aanvrager niet verscheen.
     Given the following parameters:
       | dag_van_afgifte                                              | 2026-10-20 |
-      | act                                                          | {"kind": "AFGIFTE", "dag_van_afgifte": "2026-10-20", "refers_to": {"refers_to": {"bsn_aanvrager": "999990020", "dagtekening": "2026-10-12"}}} |
+      | act                                                          | {"kind": "AFGIFTE", "dag_van_afgifte": "2026-10-20", "refers_to": {"bsn_aanvrager": "999990020", "dagtekening": "2026-10-12"}} |
       | geneeskundig_onderzoek_achterwege_gelaten                    | false      |
       | bekend_dat_aanvrager_nog_steeds_voldoet                      | false      |
       | keurende_instantie_oordeelt_dat_aanvrager_nog_steeds_voldoet | false      |
@@ -66,7 +65,7 @@ Feature: Geen kaart voordat het geneeskundig onderzoek heeft plaatsgehad
   Scenario: Onder a blijft het onderzoek achterwege bij wie eerder een kaart kreeg
     Given the following parameters:
       | dag_van_afgifte                                              | 2026-10-20 |
-      | act                                                          | {"kind": "AFGIFTE", "dag_van_afgifte": "2026-10-20", "refers_to": {"refers_to": {"bsn_aanvrager": "999990020", "dagtekening": "2026-10-12"}}} |
+      | act                                                          | {"kind": "AFGIFTE", "dag_van_afgifte": "2026-10-20", "refers_to": {"bsn_aanvrager": "999990020", "dagtekening": "2026-10-12"}} |
       | geneeskundig_onderzoek_achterwege_gelaten                    | true       |
       | bekend_dat_aanvrager_nog_steeds_voldoet                      | true       |
       | keurende_instantie_oordeelt_dat_aanvrager_nog_steeds_voldoet | false      |
@@ -79,7 +78,7 @@ Feature: Geen kaart voordat het geneeskundig onderzoek heeft plaatsgehad
   Scenario: Onder b blijft het onderzoek achterwege op het oordeel van de keurende instantie
     Given the following parameters:
       | dag_van_afgifte                                              | 2026-10-20 |
-      | act                                                          | {"kind": "AFGIFTE", "dag_van_afgifte": "2026-10-20", "refers_to": {"refers_to": {"bsn_aanvrager": "999990020", "dagtekening": "2026-10-12"}}} |
+      | act                                                          | {"kind": "AFGIFTE", "dag_van_afgifte": "2026-10-20", "refers_to": {"bsn_aanvrager": "999990020", "dagtekening": "2026-10-12"}} |
       | geneeskundig_onderzoek_achterwege_gelaten                    | true       |
       | bekend_dat_aanvrager_nog_steeds_voldoet                      | false      |
       | keurende_instantie_oordeelt_dat_aanvrager_nog_steeds_voldoet | true       |
@@ -96,7 +95,7 @@ Feature: Geen kaart voordat het geneeskundig onderzoek heeft plaatsgehad
     # eerder een kaart; de engine vraagt daar dan niet meer naar.
     Given the following parameters:
       | dag_van_afgifte                                              | 2026-10-20 |
-      | act                                                          | {"kind": "AFGIFTE", "dag_van_afgifte": "2026-10-20", "refers_to": {"refers_to": {"bsn_aanvrager": "999990020", "dagtekening": "2026-10-12"}}} |
+      | act                                                          | {"kind": "AFGIFTE", "dag_van_afgifte": "2026-10-20", "refers_to": {"bsn_aanvrager": "999990020", "dagtekening": "2026-10-12"}} |
       | geneeskundig_onderzoek_achterwege_gelaten                    | true       |
       | bekend_dat_aanvrager_nog_steeds_voldoet                      | false      |
       | keurende_instantie_oordeelt_dat_aanvrager_nog_steeds_voldoet | false      |
@@ -109,7 +108,7 @@ Feature: Geen kaart voordat het geneeskundig onderzoek heeft plaatsgehad
   Scenario: Wie het onderzoek niet achterwege laat, krijgt zonder onderzoek geen kaart, ook bij een eerdere kaart
     Given the following parameters:
       | dag_van_afgifte                                              | 2026-10-20 |
-      | act                                                          | {"kind": "AFGIFTE", "dag_van_afgifte": "2026-10-20", "refers_to": {"refers_to": {"bsn_aanvrager": "999990020", "dagtekening": "2026-10-12"}}} |
+      | act                                                          | {"kind": "AFGIFTE", "dag_van_afgifte": "2026-10-20", "refers_to": {"bsn_aanvrager": "999990020", "dagtekening": "2026-10-12"}} |
       | geneeskundig_onderzoek_achterwege_gelaten                    | false      |
       | bekend_dat_aanvrager_nog_steeds_voldoet                      | true       |
       | keurende_instantie_oordeelt_dat_aanvrager_nog_steeds_voldoet | true       |

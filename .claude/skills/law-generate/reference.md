@@ -688,9 +688,8 @@ reads its record as `$record`:
   objection contests, or null. `$act.refers_to.<name>` reads a field or
   output of that record or of its announcement, such as
   `$act.refers_to.termijn_einddatum` in Awb 6:9.
-  `$act.refers_to.refers_to.<name>` reads the record that record refers to,
-  such as the decision two records back in article 2 of the Regeling
-  gehandicaptenparkeerkaart. A step past the last record is unknown, and the
+  `$act.refers_to.refers_to.<name>` reads the record that record refers to.
+  A step past the last record is unknown, and the
   trace says where the chain broke.
 
 Do not declare a field of the act as a hook parameter, and do not add a

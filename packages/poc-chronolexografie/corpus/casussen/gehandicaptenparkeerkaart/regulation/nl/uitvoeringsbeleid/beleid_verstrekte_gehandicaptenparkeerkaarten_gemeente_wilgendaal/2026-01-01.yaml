@@ -215,7 +215,8 @@ articles:
       #
       # De bestelling bij de drukker is een soort handeling die dit beleid
       # zelf invoert (lid 1); de uitreiking is de afgifte van artikel 51 van
-      # het BABW (lid 2). Het artikel noemt van de bestelling alleen dat ze
+      # het BABW (lid 2). Beide verwijzen naar het besluit; de volgorde
+      # staat in de overgangen hieronder. Het artikel noemt van de bestelling alleen dat ze
       # gebeurt: haar enige veld is de dag ervan. Het college bestelt.
       act_kinds:
         - kind: BESTELLING

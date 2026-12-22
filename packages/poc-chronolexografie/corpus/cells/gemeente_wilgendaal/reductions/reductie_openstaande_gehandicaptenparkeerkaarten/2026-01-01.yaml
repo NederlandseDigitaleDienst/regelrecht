@@ -14,8 +14,7 @@ valid_from: '2026-01-01'
 # vereist feit maar een stand die deze reductie uit de kroniek leest.
 #
 # Artikel procedure is een aggregaat per besluit onder artikel 49 van het
-# BABW: het besluit, de bestelling die ernaar verwijst en de uitreiking die
-# naar de bestelling verwijst. Een besluit dat een beslissing op bezwaar
+# BABW: het besluit, en de bestelling en de uitreiking die ernaar verwijzen. Een besluit dat een beslissing op bezwaar
 # herroept (Awb 7:11, tweede lid), telt niet: het verstrekt dan niets meer.
 # Een nieuw besluit dat die beslissing in de plaats nam, is een eigen
 # aggregaat. De twee andere artikelen lezen die aggregaten: welke kaarten

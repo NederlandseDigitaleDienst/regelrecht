@@ -7869,8 +7869,8 @@ mod tests {
     /// The college orders the card `besluit` granted and hands it out, both
     /// on `op`, with the judgments of [`OORDELEN`] named in `waar` true and
     /// the others false. Article 5 of the policy on issued cards makes both
-    /// possible after the grant and requires neither: the order refers to
-    /// the decision, the issue to the order, and the issue holds the
+    /// possible after the grant and requires neither: the order and the
+    /// issue both refer to the decision, and the issue holds the
     /// applicant and the date of the application from the decision. The
     /// hooks on AFGIFTE give its outputs: whether the card may be issued
     /// (Regeling art. 2) and the end of its validity (BABW art. 51).
@@ -7885,16 +7885,14 @@ mod tests {
         let bestelling = Recording::of(BESTELD, &geen)
             .by(Some("gemeente_wilgendaal"))
             .referring_to(Some(besluit));
-        let bestelling = record(corpus, cell, bestelling, day(op))
-            .map(Recorded::into_gram)
-            .unwrap();
+        record(corpus, cell, bestelling, day(op)).unwrap();
         let velden: Map<String, Value> = OORDELEN
             .iter()
             .map(|o| ((*o).to_string(), json!(waar.contains(o))))
             .collect();
         let recording = Recording::of(UITGEREIKT, &velden)
             .by(Some("gemeente_wilgendaal"))
-            .referring_to(Some(&bestelling.id));
+            .referring_to(Some(besluit));
         record(corpus, cell, recording, day(op))
             .map(Recorded::into_gram)
             .unwrap()
@@ -8374,9 +8372,7 @@ mod tests {
         let bestelling = Recording::of(BESTELD, &geen)
             .by(Some("gemeente_wilgendaal"))
             .referring_to(Some(&besluit.besluit.id));
-        let bestelling = record(&corpus, &mut cell, bestelling, day("2031-10-20"))
-            .map(Recorded::into_gram)
-            .unwrap();
+        record(&corpus, &mut cell, bestelling, day("2031-10-20")).unwrap();
         let mut velden: Map<String, Value> = OORDELEN
             .iter()
             .map(|o| ((*o).to_string(), json!(OORDELEN[..2].contains(o))))
@@ -8385,7 +8381,7 @@ mod tests {
         velden.insert("dagtekening".into(), json!("2031-10-20"));
         let recording = Recording::of(UITGEREIKT, &velden)
             .by(Some("gemeente_wilgendaal"))
-            .referring_to(Some(&bestelling.id));
+            .referring_to(Some(&besluit.besluit.id));
         let e = record(&corpus, &mut cell, recording, day("2031-10-20"))
             .unwrap_err()
             .to_string();

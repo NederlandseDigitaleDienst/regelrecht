@@ -166,10 +166,8 @@ articles:
           article: '2'
           open_term: aanvrager_eerder_gehandicaptenparkeerkaart_verstrekt
       # Artikel 2 van de regeling vraagt dit begrip bij de afgifte. Wie
-      # aanvroeg, staat in het besluit dat de kaart verstrekt; bij deze
-      # gemeente verwijst de afgifte naar de bestelling en de bestelling naar
-      # dat besluit (artikel 5 van het beleid verstrekte kaarten), dus twee
-      # stappen terug in de keten (RFC-062).
+      # aanvroeg, staat in het besluit dat de kaart verstrekt, en de afgifte
+      # verwijst naar dat besluit (RFC-062).
       execution:
         input:
           - name: antwoord_eerder_verstrekt
@@ -178,7 +176,7 @@ articles:
             source:
               reduction: aanvrager_eerder_gehandicaptenparkeerkaart_verstrekt
               parameters:
-                bsn_aanvrager: $act.refers_to.refers_to.bsn_aanvrager
+                bsn_aanvrager: $act.refers_to.bsn_aanvrager
         output:
           - name: aanvrager_eerder_gehandicaptenparkeerkaart_verstrekt
             type: boolean

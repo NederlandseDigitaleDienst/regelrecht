@@ -1215,7 +1215,9 @@ articles:
       # de beschikking die de kaart verstrekt (artikel 49), maar dit artikel
       # plaatst haar niet in de procedure van die beschikking: het telt
       # alleen vanaf haar dag. Daarom hier geen `procedure_transitions`; wie
-      # uitvoert, kan dat in zijn beleid doen. Lid 1 telt de geldigheidsduur
+      # uitvoert, kan dat in zijn beleid doen. Een afgifte verwijst met
+      # `refers_to` naar de beschikking die de kaart verstrekt, ook als het
+      # beleid er een stap tussen zet. Lid 1 telt de geldigheidsduur
       # "vanaf de dag van afgifte"; dat veld is de datum van de handeling
       # (`act_date`).
       act_kinds:

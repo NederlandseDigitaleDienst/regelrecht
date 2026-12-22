@@ -64,8 +64,8 @@ fn voorbeeld_bsn(casus: &Value) -> &str {
 /// and hands it out the same day, with the judgments of art. 2 lid 2 of the
 /// Regeling all false. Article 5 of the policy on issued cards says both can
 /// follow the grant (`procedure_transitions`); neither is required. The
-/// ordering is an act BESTELLING that refers to the decision, the handing
-/// out an act AFGIFTE (BABW art. 51, RFC-062) that refers to the ordering.
+/// ordering is an act BESTELLING that refers to the decision, and so is the
+/// handing out, an act AFGIFTE (BABW art. 51, RFC-062).
 /// The applicant and the date of the application come from the row of the
 /// reduction of open procedures, as a work view would show them.
 fn uitreiken(spel: &mut Spel, besluit: &str, datum: &str) -> Value {
@@ -88,8 +88,8 @@ fn bestellen(spel: &mut Spel, besluit: &str, datum: &str) -> Value {
 /// procedure `rij` (a row of [`TO_ISSUE`]).
 fn afgeven(spel: &mut Spel, rij: &Value, datum: &str) -> Value {
     // The applicant and the date of the application come from the decision
-    // the order refers to: article 2 of the regeling reads them down the
-    // chain (`$act.refers_to.refers_to`).
+    // the issue refers to: article 2 of the regeling reads them there
+    // (`$act.refers_to`).
     let velden = map(&json!({
         "geneeskundig_onderzoek_achterwege_gelaten": false,
         "bekend_dat_aanvrager_nog_steeds_voldoet": false,
@@ -97,7 +97,7 @@ fn afgeven(spel: &mut Spel, rij: &Value, datum: &str) -> Value {
     }));
     let recording = Recording::of(HANDED_OUT, &velden)
         .by(Some("gemeente_wilgendaal"))
-        .referring_to(rij["bestelling"].as_str());
+        .referring_to(rij["id"].as_str());
     spel.record(recording, dag(datum)).unwrap()
 }
 
@@ -1885,7 +1885,7 @@ fn a_granted_card_is_open_to_order_then_to_hand_out_until_it_is_handed_out() {
     // the BABW computes the end of the card's validity.
     let issue = afgeven(&mut spel, &rij, "2026-10-22");
     assert_eq!(issue["kind"], json!("AFGIFTE"), "{issue}");
-    assert_eq!(issue["refers_to"], order["id"]);
+    assert_eq!(issue["refers_to"], json!(decision));
     assert!(open_procedures(&mut spel, TO_ISSUE, "2026-10-22").is_empty());
     assert!(open_procedures(&mut spel, TO_ORDER, "2026-10-22").is_empty());
     let geldig = cel_antwoord(
