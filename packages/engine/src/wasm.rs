@@ -349,7 +349,7 @@ impl WasmEngine {
     /// Multiple versions (same ID, different valid_from) can coexist.
     ///
     /// # Arguments
-    /// * `yaml` - YAML string containing the law definition (max 1 MB)
+    /// * `yaml` - YAML string containing the law definition (max 5 MB)
     ///
     /// # Returns
     /// * `Ok(String)` - The law ID
@@ -367,7 +367,7 @@ impl WasmEngine {
     /// is wrong in parts. The law is checked once.
     ///
     /// # Arguments
-    /// * `yaml` - YAML string containing the law definition (max 1 MB)
+    /// * `yaml` - YAML string containing the law definition (max 5 MB)
     ///
     /// # Returns
     /// * `Ok(JsValue)` - An object `{ law_id, warnings }`. `warnings` lists

@@ -394,11 +394,11 @@ fn reject_literal_operations(law: &ArticleBasedLaw) -> Result<()> {
 /// This prevents DoS attacks via YAML documents with extremely large arrays.
 fn validate_array_sizes(law: &ArticleBasedLaw) -> Result<()> {
     // Check articles array
-    if law.articles.len() > config::MAX_ARRAY_SIZE {
+    if law.articles.len() > config::MAX_ARTICLES {
         return Err(EngineError::LoadError(format!(
             "Too many articles ({}, max {})",
             law.articles.len(),
-            config::MAX_ARRAY_SIZE
+            config::MAX_ARTICLES
         )));
     }
 
@@ -1867,9 +1867,9 @@ articles:
 
         #[test]
         fn test_articles_at_and_over_limit() {
-            assert_accepted(&law_with_articles(config::MAX_ARRAY_SIZE));
+            assert_accepted(&law_with_articles(config::MAX_ARTICLES));
             assert_rejected(
-                &law_with_articles(config::MAX_ARRAY_SIZE + 1),
+                &law_with_articles(config::MAX_ARTICLES + 1),
                 "Too many articles",
             );
         }

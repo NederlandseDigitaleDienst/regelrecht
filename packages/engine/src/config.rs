@@ -25,13 +25,20 @@
 /// typically involves ~10-20 interconnected regulations).
 pub const MAX_LOADED_LAWS: usize = 100;
 
-/// Maximum YAML document size in bytes (1 MB).
+/// Maximum YAML document size in bytes (5 MB).
 ///
 /// Prevents YAML bomb attacks and excessive memory usage during parsing.
-/// 1 MB is sufficient for any reasonable law document (typical laws are 10-100 KB).
-pub const MAX_YAML_SIZE: usize = 1_000_000;
+/// Typical laws are 10-100 KB; the largest ones with their annexes come to
+/// about 3.6 MB of text, and a model adds to that.
+pub const MAX_YAML_SIZE: usize = 5_000_000;
 
-/// Maximum number of elements in any array within a law document.
+/// Maximum number of articles in a law document, its annexes included.
+///
+/// Apart from [`MAX_ARRAY_SIZE`], because the text decides this number and not
+/// whoever writes the model. The largest known law has about 2500.
+pub const MAX_ARTICLES: usize = 3_000;
+
+/// Maximum number of elements in any other array within a law document.
 ///
 /// Prevents DoS via documents with extremely large arrays.
 /// 1000 elements is sufficient for any reasonable law structure.
@@ -122,6 +129,9 @@ const _: () = {
 
     assert!(MAX_YAML_SIZE >= 100_000, "Should allow at least 100KB");
     assert!(MAX_YAML_SIZE <= 10_000_000, "Should not allow 10MB+");
+
+    assert!(MAX_ARTICLES >= MAX_ARRAY_SIZE, "Should allow large laws");
+    assert!(MAX_ARTICLES <= 10_000, "Should not allow huge laws");
 
     assert!(MAX_ARRAY_SIZE >= 100, "Should allow reasonable arrays");
     assert!(MAX_ARRAY_SIZE <= 10_000, "Should not allow huge arrays");
