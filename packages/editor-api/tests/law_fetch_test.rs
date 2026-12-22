@@ -7,12 +7,14 @@ mod common;
 
 use common::{empty_state, local_traject, seed_account_record, session_for, traject_ref};
 
-use axum::extract::{Extension, Path, State};
+use axum::extract::{Extension, Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use pretty_assertions::assert_eq;
 use uuid::Uuid;
 
+use regelrecht_corpus::dto::PaginationParams;
 use regelrecht_editor_api::accounts::AccountRecord;
+use regelrecht_editor_api::corpus_handlers::{CorpusLawsResponse, list_traject_corpus_laws};
 use regelrecht_editor_api::law_fetch::{FetchLawRequest, FetchState, finish_fetch, request_fetch};
 use regelrecht_editor_api::state::AppState;
 use regelrecht_pipeline::error::PipelineError;
@@ -103,6 +105,29 @@ impl Setup {
         self.claim().await;
         finish(&self.db.pool, job, fetched).await.unwrap();
         job
+    }
+
+    /// The `$id`s a search in the traject finds, and the total it reports.
+    async fn search(&self, q: &str) -> (Vec<String>, usize) {
+        let CorpusLawsResponse(laws, total) = list_traject_corpus_laws(
+            State(self.state.clone()),
+            Extension(self.account.clone()),
+            session_for(&self.account.person_sub).await,
+            Path(self.traject_ref.clone()),
+            Query(PaginationParams {
+                offset: 0,
+                limit: None,
+                q: Some(q.to_string()),
+                ids: None,
+                source: None,
+                enriched: false,
+                loaded: false,
+            }),
+            HeaderMap::new(),
+        )
+        .await
+        .unwrap();
+        (laws.into_iter().map(|law| law.law_id).collect(), total)
     }
 
     fn law_file(&self) -> std::path::PathBuf {
@@ -210,4 +235,20 @@ async fn only_a_bwb_id_is_asked_for_and_only_an_own_fetch_answered() {
     assert_eq!(refused, Err(StatusCode::BAD_REQUEST));
     let unknown = setup.finish(Uuid::new_v4()).await;
     assert_eq!(unknown, Err(StatusCode::NOT_FOUND));
+}
+
+#[tokio::test]
+async fn a_search_for_the_bwb_id_finds_the_fetched_regelwerk() {
+    let setup = Setup::new().await;
+    let yaml = law_yaml();
+    let meta = validate_law_yaml(&yaml).unwrap();
+    let job = setup.fetched(Ok(GeneratedLaw { yaml, meta })).await;
+    // Harvested, but not in this traject: nothing to show, so it can be fetched.
+    assert_eq!(setup.search(BWB_ID).await, (vec![], 0));
+
+    setup.finish(job).await.unwrap();
+    for q in [BWB_ID, " bwbr0000001 ", "voorbeeld"] {
+        assert_eq!(setup.search(q).await, (vec![LAW_ID.to_string()], 1), "{q}");
+    }
+    assert_eq!(setup.search("BWBR0000009").await, (vec![], 0));
 }

@@ -27,7 +27,8 @@ pub struct PaginationParams {
     /// Optional case-insensitive search term. When present, the law list is
     /// filtered server-side to laws whose `law_id` or name contains it —
     /// letting the editor search the full corpus index without shipping every
-    /// law to the browser.
+    /// law to the browser. The editor API also takes a BWB id here and turns
+    /// it into [`ids`](Self::ids).
     #[serde(default)]
     pub q: Option<String>,
     /// Optional comma-separated set of exact `law_id`s. When present, only

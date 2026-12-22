@@ -196,7 +196,7 @@ fn queue_error(error: regelrecht_pipeline::error::PipelineError) -> HandlerError
 
 /// The canonical, upper-case form of a BWB id someone typed; `None` when it has
 /// not the shape of one. Whether it exists is for BWB to say.
-fn normalize_bwb_id(raw: &str) -> Option<String> {
+pub(crate) fn normalize_bwb_id(raw: &str) -> Option<String> {
     let id = raw.trim().to_ascii_uppercase();
     let ok = id.starts_with("BWB")
         && (6..=20).contains(&id.len())

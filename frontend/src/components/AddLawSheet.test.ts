@@ -361,6 +361,25 @@ describe('AddLawSheet', () => {
     expect(internals(wrapper).bwbIdQuery).toBe(null);
   });
 
+  it('biedt ophalen pas aan als het corpus het BWB-id niet blijkt te hebben', async () => {
+    stubFetch({ searchLaws: [] });
+    const wrapper = mount(AddLawSheet);
+    const directRow = () => wrapper.find('[data-bwb-id="BWBR0002399"]').exists();
+    internals(wrapper).search = 'BWBR0002399';
+    await nextTick();
+    expect(directRow()).toBe(false);
+    await settle();
+    expect(directRow()).toBe(true);
+  });
+
+  it('biedt geen ophalen aan als het zoeken op een BWB-id mislukt', async () => {
+    installTestCorpus({ '': {}, [TRAJECT_REF]: { failures: { list: 500 } } }, TRAJECT_REF);
+    const wrapper = mount(AddLawSheet);
+    await searchFor(wrapper, 'BWBR0002399');
+    expect(wrapper.find('[data-bwb-id="BWBR0002399"]').exists()).toBe(false);
+    expect(wrapper.find('nldd-inline-dialog[text="Zoeken is mislukt"]').exists()).toBe(true);
+  });
+
   it('toont één rij wanneer de externe zoeker het getypte BWB-id ook vindt', async () => {
     stubFetch({
       searchLaws: [],
