@@ -698,6 +698,15 @@ fn referred_gap(act: &Value, property: &str) -> Option<String> {
             _ => &Value::Null,
         };
         if matches!(record, Value::Null) {
+            // The act itself refers to nothing: whoever recorded it gave no
+            // `refers_to`, and that is what to fix, not the chain.
+            if walked == "act.refers_to" {
+                return Some(
+                    "the act refers to no record: it was recorded without `refers_to`, so \
+                     what the hook reads there is unknown"
+                        .to_string(),
+                );
+            }
             return Some(format!("`{walked}` names no record"));
         }
     }
@@ -753,6 +762,18 @@ mod tests {
             referred_gap(&act, "refers_to.naam").as_deref(),
             Some("the record at `act.refers_to` holds no `naam`")
         );
+    }
+
+    #[test]
+    fn an_act_that_refers_to_nothing_says_so() {
+        let act = Value::Object(BTreeMap::from([("refers_to".to_string(), Value::Null)]));
+        let gap = referred_gap(&act, "refers_to.houder").unwrap_or_default();
+        assert!(
+            gap.starts_with("the act refers to no record: it was recorded without `refers_to`"),
+            "{gap}"
+        );
+        let bare = Value::Object(BTreeMap::new());
+        assert_eq!(referred_gap(&bare, "refers_to.houder"), Some(gap));
     }
 
     #[test]

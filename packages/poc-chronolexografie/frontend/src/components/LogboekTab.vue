@@ -9,7 +9,7 @@
 // die de cel weigerde, legde niets vast en staat er dus niet in.
 import { ref, watch } from 'vue';
 import { api } from '../api.js';
-import { celNaam, genummerd, toon, uitslag } from '../logboek.js';
+import { celNaam, genummerd, toon, uitslag, verwijzingOntbreekt } from '../logboek.js';
 import { herroepen, kort, leesbaar, nieuwBesluit, rol, state, toegewezen } from '../state.js';
 import { inBeeld, zoekGram } from '../verwijzingen.js';
 import KetenStap from './KetenStap.vue';
@@ -81,6 +81,9 @@ function regels(h) {
       toelichting: `${celNaam(g.recording_actor)} legde het feit ${leesbaar(g.fact ?? '')} vast, dat ${g.basis} vereist (een executogram, RFC-051). Een reductie van die cel leest het terug.`,
     });
   } else uit.push({ naam: 'Reden', waarde: 'geen', toelichting: 'dit is het begin van een dossier' });
+  // A hook read the record the act refers to, and it refers to none.
+  const ontbreekt = verwijzingOntbreekt(g);
+  if (ontbreekt) uit.push({ naam: 'Verwijzing ontbreekt', toelichting: ontbreekt });
   const nieuw = nieuwBesluit(g);
   if (nieuw) {
     uit.push({

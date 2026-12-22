@@ -16,6 +16,7 @@ import {
   toon,
   wetNaam as gedeeldeWetNaam,
 } from '@regelrecht/frontend-shared/chronolex/waarden';
+import { missingFacts } from '@regelrecht/frontend-shared/values';
 import { bezwaarBasis, kort, leesbaar, state, toegewezen } from './state.js';
 
 /** A value from the chain in words, shared with RegelHet. */
@@ -123,4 +124,31 @@ export function uitslag(g) {
   if (toegewezen(g) === true) return { tekst: 'toegewezen', kleur: 'success' };
   if (toegewezen(g) === false) return { tekst: 'afgewezen', kleur: 'critical' };
   return { tekst: 'besluit', kleur: 'neutral' };
+}
+
+// How an unknown value names a value a hook read from the record the act
+// refers to (`$act.refers_to.<name>`) without the act referring to one.
+const VIA_VERWIJZING = 'act.refers_to.';
+
+/**
+ * What the hooks on act `g` read from the record it refers to while it
+ * refers to none (`refers_to` absent), each name once: the names an unknown
+ * output misses under `act.refers_to.`. Empty for an act that refers to a
+ * record, whatever it misses there: that is the record's gap, not the act's.
+ */
+export function zonderVerwijzing(g) {
+  if (g.refers_to) return [];
+  const namen = Object.values(g.outputs ?? {})
+    .flatMap(missingFacts)
+    .map((f) => String(f.name))
+    .filter((n) => n.startsWith(VIA_VERWIJZING))
+    .map((n) => n.slice(VIA_VERWIJZING.length).split('.').at(-1));
+  return [...new Set(namen)];
+}
+
+/** The line the log shows for [`zonderVerwijzing`], or null when the act misses nothing so. */
+export function verwijzingOntbreekt(g) {
+  const namen = zonderVerwijzing(g);
+  if (!namen.length) return null;
+  return `De handeling verwijst naar geen besluit; wat de regeling daar leest (${opsomming(namen.map(leesbaar))}) is onbekend.`;
 }

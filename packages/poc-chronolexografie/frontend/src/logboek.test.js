@@ -1,5 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { artikelNaam, genummerd, ingevuldDoor, opsomming, stapTekst, toon, uitslag, wetNaam } from './logboek.js';
+import {
+  artikelNaam,
+  genummerd,
+  ingevuldDoor,
+  opsomming,
+  stapTekst,
+  toon,
+  uitslag,
+  verwijzingOntbreekt,
+  wetNaam,
+  zonderVerwijzing,
+} from './logboek.js';
 import { nieuwBesluit, rol, state, waarde } from './state.js';
 
 // De casus zoals `api.casus` haar geeft, voor zover het logboek haar leest.
@@ -214,6 +225,39 @@ describe('an unknown value (RFC-036)', () => {
   it('says only onbekend when the engine names nothing missing', () => {
     expect(waarde({ __unknown: true })).toBe('onbekend');
     expect(waarde({ __unknown: true, missing: [] })).toBe('onbekend');
+  });
+});
+
+describe('an act read through a refers_to it does not have', () => {
+  // FICTIEF: an act whose hook reads the record it refers to ($act.refers_to.houder).
+  const onbekend = (...namen) => ({
+    __unknown: true,
+    missing: namen.map((name) => ({ law: 'voorbeeld_regeling', name, kind: 'not_passed' })),
+  });
+  const handeling = (outputs, refers_to = undefined) => ({
+    id: '019a0000-0000-7000-8000-00000000cccc',
+    kind: 'UITREIKING',
+    fact: 'voorbeeld_regeling#UITREIKING',
+    refers_to,
+    outputs,
+  });
+
+  it('names what the hook read there, each once', () => {
+    const g = handeling({
+      mag: onbekend('act.refers_to.houder_bsn', 'act.refers_to.houder_bsn'),
+      ook: onbekend('act.refers_to.refers_to.dagtekening', 'eigen_veld'),
+      tot: '2031-10-19',
+    });
+    expect(zonderVerwijzing(g)).toEqual(['houder_bsn', 'dagtekening']);
+    expect(verwijzingOntbreekt(g)).toBe(
+      'De handeling verwijst naar geen besluit; wat de regeling daar leest (houder bsn en dagtekening) is onbekend.',
+    );
+  });
+
+  it('says nothing for an act that refers to a record, or that read nothing there', () => {
+    expect(verwijzingOntbreekt(handeling({ mag: onbekend('act.refers_to.houder_bsn') }, 'b1'))).toBeNull();
+    expect(verwijzingOntbreekt(handeling({ mag: onbekend('eigen_veld') }))).toBeNull();
+    expect(verwijzingOntbreekt(handeling(undefined))).toBeNull();
   });
 });
 

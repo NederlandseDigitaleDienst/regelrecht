@@ -11,6 +11,7 @@ import { api } from '../api.js';
 import { ambtshalveArtikel, formulier, huidigeStap, scenarioOver, scenarioWaarden } from '../scenarioInvoer.js';
 import { besluitenOnder, isBesluitSoort, kort, leesbaar, longDate, state, stap, waarde, zonderLeeg } from '../state.js';
 import ArtikelLink from './ArtikelLink.vue';
+import BesluitKeuze from './BesluitKeuze.vue';
 import VeldInvoer from '@regelrecht/frontend-shared/components/chronolex/VeldInvoer.vue';
 import FormShell from '@regelrecht/frontend-shared/components/FormShell.vue';
 
@@ -43,14 +44,9 @@ const gegeven = (a) => ({
   ...zonderLeeg(besluitVorm.waarden(a)),
 });
 
-// The decisions of the case's cell an ex officio decision can concern.
-// Every decision of the cell, whatever its article; a scenario's reference
-// that is none of these is offered too, so the form shows what it submits.
+// The decisions of the case's cell an ex officio decision can concern:
+// every decision of the cell, whatever its article (BesluitKeuze.vue).
 const besluiten = computed(() => state.grammen.filter(isBesluitSoort));
-const extra = (a) => {
-  const id = over(a);
-  return id && !besluiten.value.some((b) => b.id === id) ? [id] : [];
-};
 const over = (a) => (a in keuze.over ? keuze.over[a] : (scenarioOver(a) ?? ''));
 
 async function nemen() {
@@ -83,17 +79,13 @@ const genomen = computed(() => artikelen.value.flatMap((a) => besluitenOnder(a))
           </nldd-form-field>
           <template v-if="artikel">
             <nldd-text size="sm" color="secondary"><p><ArtikelLink :basis="artikel" /></p></nldd-text>
-            <nldd-form-field label="Over besluit" supporting-label="Het besluit waarover dit besluit gaat, of geen" optional>
-              <nldd-dropdown>
-                <select :value="over(artikel)" @change="keuze.over[artikel] = $event.target.value">
-                  <option value="">Geen</option>
-                  <option v-for="id in extra(artikel)" :key="id" :value="id">Record {{ kort(id) }}</option>
-                  <option v-for="b in besluiten" :key="b.id" :value="b.id">
-                    Besluit {{ kort(b.id) }} van {{ longDate(b.recorded_on) }}
-                  </option>
-                </select>
-              </nldd-dropdown>
-            </nldd-form-field>
+            <BesluitKeuze
+              label="Over besluit"
+              supporting-label="Het besluit waarover dit besluit gaat, of geen"
+              :model-value="over(artikel)"
+              :besluiten="besluiten"
+              @update:model-value="keuze.over[artikel] = $event"
+            />
             <VeldInvoer
               v-for="o in vorm?.bevindingen ?? []"
               :key="o.naam"
