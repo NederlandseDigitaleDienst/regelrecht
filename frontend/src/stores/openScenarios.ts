@@ -12,12 +12,14 @@
  * or the traject is left; one opened without a tab stays cached for the
  * session, which costs one parsed feature per file.
  */
-import { shallowReactive, toRaw } from 'vue';
+import { ref, shallowReactive, toRaw } from 'vue';
 import { defineStore } from 'pinia';
 import { createOpenScenario, scenarioFileKey, type OpenScenario, type ScenarioFileRef } from '../scenario/openScenario';
 
 export const useOpenScenariosStore = defineStore('openScenarios', () => {
   const files = shallowReactive(new Map<string, OpenScenario>());
+  /** How a scenario tab shows its scenario; the choice holds for every tab. */
+  const view = ref<'form' | 'tree'>('form');
 
   /**
    * The open copy of a file, created (not yet loaded) on first use. Reading
@@ -61,5 +63,5 @@ export const useOpenScenariosStore = defineStore('openScenarios', () => {
     }
   }
 
-  return { files, open, find, close, dirtyIn, anyDirty, closeTraject };
+  return { files, view, open, find, close, dirtyIn, anyDirty, closeTraject };
 });

@@ -29,6 +29,9 @@ export const DEFAULTS = {
   // article as readable text, first, as the way into its actions. Off by
   // default while the reading is a draft.
   'panel.regelrijm': false,
+  // The scenario tab's second view: the provisions behind a decision as a
+  // tree, with the scenario's values where the law asks for them.
+  'panel.scenario_tree': false,
 };
 
 // DEFAULTS widened for lookups by an arbitrary key: unknown keys are allowed

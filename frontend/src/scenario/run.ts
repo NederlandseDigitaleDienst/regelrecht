@@ -10,12 +10,15 @@ import { SCENARIO_WITHOUT_OUTPUT } from '../lib/userError';
 import type { EditorEngine } from '../composables/useEngine';
 import type { FormAssertion } from '../gherkin/formMapper';
 import { expectationsFromAssertions, matchStatus, type Expectation } from '../utils/outputFormat';
+import type { TraceNode } from '../lib/traceEdges';
 import type { EngineInputs } from './inputs';
 
 /** The fields of an executeWithTrace() result read by the editor. */
 export interface TraceResult {
   outputs?: Record<string, unknown>;
   trace_text?: string | null;
+  /** The trace as a tree; absent from an older engine. */
+  trace?: { root?: TraceNode | null } | null;
 }
 
 /** The outcome of one run. */
