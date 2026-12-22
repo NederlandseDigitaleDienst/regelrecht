@@ -781,14 +781,13 @@ field of the act's kind or a parameter of the article that performs it,
 `$act.refers_to` for the record the act refers to (the decision an
 announcement makes known, the decision an objection contests), and
 `$act.refers_to.<name>` for a field or output of that record or its
-announcement. `$act.refers_to.refers_to.<name>` reads the record that record
-refers to, one step per `refers_to`; write each step out, the engine does
-not search the chain. Do not repeat such a field as a hook parameter and
+announcement. That is one record; the loader refuses
+`$act.refers_to.refers_to`. A record the act concerns beside it is a field
+of the act's kind, such as `bestreden_besluit`. Do not repeat such a field as a hook parameter and
 do not add a `decision` parameter to get the decision. Declare as a parameter
 only what the hook asks of the act beyond its fields. A scenario that
 evaluates the hook directly passes the act as the parameter `act`, a JSON
-object, with the record it refers to under `refers_to` (and the next record
-under its own `refers_to`). `I perform the act`
+object, with the record it refers to under `refers_to`. `I perform the act`
 takes that `refers_to` as the record the act refers to. See `reference.md` under Hooks.
 
 A hook on an application that should fire only for applications for a

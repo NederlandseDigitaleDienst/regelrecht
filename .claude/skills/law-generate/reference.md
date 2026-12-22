@@ -698,9 +698,10 @@ reads its record as `$record`:
   objection contests, or null. `$act.refers_to.<name>` reads a field or
   output of that record or of its announcement, such as
   `$act.refers_to.termijn_einddatum` in Awb 6:9.
-  `$act.refers_to.refers_to.<name>` reads the record that record refers to.
-  A step past the last record is unknown, and the
-  trace says where the chain broke.
+  That is one record and no further: the loader refuses
+  `$act.refers_to.refers_to`. A record the act concerns beside it is a
+  field of the act's kind, such as `bestreden_besluit`. A name the record
+  does not hold is unknown, and the trace says so.
 
 Do not declare a field of the act as a hook parameter, and do not add a
 parameter of type `decision` to get the decision: read `$act.refers_to`. A
