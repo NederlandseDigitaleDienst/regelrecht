@@ -20,11 +20,11 @@ describe('EndedLawDialog', () => {
     const { confirm, body, answer } = mountDialog();
     const answers = Promise.all([confirm('Wet A', ENDED), confirm('Wet B', ENDED)]);
     await flushPromises();
-    expect(body()).toContain('Wet A gold');
+    expect(body()).toContain('Wet A nog');
 
     await answer('Annuleer');
     await flushPromises();
-    expect(body()).toContain('Wet B gold');
+    expect(body()).toContain('Wet B nog');
     await answer('Toch toevoegen');
 
     expect(await answers).toEqual([false, true]);

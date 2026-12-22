@@ -16,7 +16,8 @@ import AddLawSheet from './components/AddLawSheet.vue';
 import EndedLawDialog from './components/EndedLawDialog.vue';
 import EnrichSheet from './components/EnrichSheet.vue';
 import { useLawPromote } from './composables/useLawPromote';
-import { corpusLawValidity } from './composables/lawValidity';
+import { corpusLawValidity, lawValidity, validityNotice } from './composables/lawValidity';
+import { useTrajectValidity } from './composables/useTrajectValidity';
 import DocumentList from './components/DocumentList.vue';
 import DocumentEditor from './components/DocumentEditor.vue';
 import TrajectDetailsPane from './components/TrajectDetailsPane.vue';
@@ -466,6 +467,8 @@ async function headerAddWerkdoc(kind: 'new' | 'upload') {
 // Na een geslaagde toevoeging (via de AddLawSheet): index verversen (de wet
 // staat nu onder "In dit traject") en de wet openen.
 async function onLawPromoted(lawId: string) {
+  // It may have been in the traject before, as another regelwerk.
+  trajectValidity.forget(lawId);
   const trajectRef = activeTrajectRef.value;
   await loadIndex();
   if (activeTrajectRef.value === trajectRef) selectLaw(lawId);
@@ -545,6 +548,7 @@ async function removeOpenLawFromTraject() {
   const stillHere = selectedLawId.value === lawId && activeTrajectRef.value === trajectRef;
   if (outcome === 'error' && !stillHere) clearPromoteError();
   if (outcome !== 'done' || activeTrajectRef.value !== trajectRef) return;
+  if (deleteFiles) trajectValidity.forget(lawId);
   await loadIndex();
   if (!deleteFiles || selectedLawId.value !== lawId || activeTrajectRef.value !== trajectRef) return;
   // The files are gone: show the central rulework, and where it lives. One that
@@ -1422,6 +1426,26 @@ const sidebarSections = computed(() => {
 
   return sections;
 });
+
+// Whether regelwerken still apply: asked for the rows in view under "In dit
+// traject", and again for the one that is opened.
+const trajectValidity = useTrajectValidity(
+  activeTrajectRef,
+  computed(() => sidebarSections.value.find(section => section.key === 'traject')?.laws.map(law => law.law_id) ?? []),
+  corpus,
+);
+watch(selectedLaw, (law) => {
+  if (law?.$id) trajectValidity.check(law.$id, () => lawValidity(law));
+});
+const validityNotices = computed(
+  () => new Map(Object.entries(trajectValidity.answers.value).flatMap(([lawId, validity]) => {
+    const notice = validityNotice(validity);
+    return notice ? [[lawId, notice] as const] : [];
+  })),
+);
+const openLawNotice = computed(
+  () => (selectedLawId.value ? validityNotices.value.get(selectedLawId.value) : undefined),
+);
 
 // A law opened from elsewhere (search, deep link) can sit past the collapsed
 // slice, leaving the selection with no visible anchor anywhere in the menu.
@@ -2740,6 +2764,16 @@ watch(activeTrajectRef, () => {
                            rulework apart; in a traject it is nearly always
                            the traject's own repository. -->
                       <nldd-text-cell :text="displayName(law)" :supporting-text="activeTrajectRef ? undefined : law.source_name">
+                        <!-- Under the name, so a marker that arrives after
+                             the list does not narrow and rewrap it. -->
+                        <p v-if="section.key === 'traject' && validityNotices.get(law.law_id)?.inList" slot="supporting-text">
+                          <nldd-badge
+                            size="sm"
+                            data-testid="law-validity-badge"
+                            :color="validityNotices.get(law.law_id)?.ended ? 'warning' : 'neutral'"
+                            :text="validityNotices.get(law.law_id)?.text"
+                          ></nldd-badge>
+                        </p>
                       </nldd-text-cell>
                       <nldd-spacer-cell size="8"></nldd-spacer-cell>
                       <nldd-icon-cell size="20">
@@ -2992,6 +3026,16 @@ watch(activeTrajectRef, () => {
                 </nldd-toolbar-item>
               </nldd-toolbar>
               <nldd-spacer v-if="paneChromeVisible(selectedLawLoading)" size="16"></nldd-spacer>
+              <template v-if="paneChromeVisible(selectedLawLoading) && openLawNotice">
+                <!-- A later "add the successor" goes in slot="actions". -->
+                <nldd-banner
+                  data-testid="law-validity-banner"
+                  size="sm"
+                  :variant="openLawNotice.ended ? 'warning' : 'neutral'"
+                  :text="openLawNotice.bannerText"
+                ></nldd-banner>
+                <nldd-spacer size="16"></nldd-spacer>
+              </template>
               <template v-if="paneChromeVisible(selectedLawLoading) && promoteError">
                 <nldd-banner data-testid="add-open-law-error" size="sm" variant="critical" :text="promoteError"></nldd-banner>
                 <nldd-spacer size="16"></nldd-spacer>
