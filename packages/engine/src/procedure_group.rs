@@ -25,7 +25,7 @@ use regelrecht_law_model::{
 };
 
 use crate::error::{EngineError, Result};
-use crate::hook_act::{named_stage_act, same_variant, same_variant_or_none};
+use crate::hook_act::{NamedVariant, named_stage_act, same_named_or_none};
 use crate::resolver::{RuleResolver, short_kind};
 
 /// Which procedure an item belongs to.
@@ -130,13 +130,16 @@ impl<'a> Member<'a> {
         }
     }
 
-    /// The variant this member names as a string, if any.
-    fn variant(&self) -> Option<&'a str> {
+    /// The variant this member names as a string, if any, with its
+    /// regelwerk where that is on schema v0.10.0.
+    fn variant(&self) -> Option<NamedVariant<'a>> {
         if self.submission {
-            None
-        } else {
-            self.item.variant()
+            return None;
         }
+        let written_in = (!self.legacy()).then_some(self.law.id.as_str());
+        self.item
+            .variant()
+            .map(|name| NamedVariant { name, written_in })
     }
 
     /// Whether the variant of this member follows from an output of its
@@ -220,7 +223,7 @@ pub(crate) struct Node<'a> {
     /// The regelwerk whose text names `kind`: that of the item, or of the
     /// transition that leads to the node. A short kind is read there first.
     pub(crate) named_in: &'a str,
-    pub(crate) variant: Option<&'a str>,
+    pub(crate) variant: Option<NamedVariant<'a>>,
     /// The article whose run performs the act: the article of the item
     /// that fills it, or for an act without an item of its own that of the
     /// act it follows (RFC-062).
@@ -318,7 +321,7 @@ impl<'a> Composed<'a> {
             .count()
             > 1;
         match node.variant {
-            Some(variant) if shared => format!("{kind}/{}", short_kind(variant)),
+            Some(variant) if shared => format!("{kind}/{}", short_kind(variant.name)),
             _ => kind.to_string(),
         }
     }
@@ -366,7 +369,7 @@ impl<'a> Composed<'a> {
                         description: None,
                         requires: None,
                         kind: Some(node.kind.to_string()),
-                        variant: node.variant.map(str::to_string),
+                        variant: node.variant.map(|v| v.name.to_string()),
                     }
                 })
                 .collect(),
@@ -431,7 +434,7 @@ impl Grounded<'_> {
 /// What an act is, as a pattern of a transition is matched against it.
 struct Act<'s> {
     kind: &'s str,
-    variant: Option<&'s str>,
+    variant: Option<NamedVariant<'s>>,
     /// Whether the variant follows from an output, and so is not known
     /// before the article runs ([`Member::variant_follows_output`]).
     variant_open: bool,
@@ -442,15 +445,20 @@ struct Act<'s> {
 /// Whether `pattern` names `act`: the same kind, by its short name, and
 /// every narrowing it has matches. An act whose variant follows from an
 /// output may be of the variant a pattern names: the transition holds when
-/// it is (RFC-062).
-fn names(pattern: &ActPattern, act: &Act<'_>) -> bool {
+/// it is (RFC-062). A short variant in the pattern is one of `pattern_law`,
+/// the regelwerk of the transition, and variants compare by full name.
+fn names(pattern: &ActPattern, pattern_law: &str, act: &Act<'_>) -> bool {
     short_kind(pattern.kind()) == short_kind(act.kind)
         && pattern.basis().is_none_or(|b| b == act.basis)
         && pattern
             .legal_character()
             .is_none_or(|lc| Some(lc) == act.characteristic)
         && pattern.variant().is_none_or(|v| {
-            act.variant.is_some_and(|is| same_variant(v, is))
+            let wanted = NamedVariant {
+                name: v,
+                written_in: Some(pattern_law),
+            };
+            act.variant.is_some_and(|is| wanted.same(&is))
                 || (act.variant.is_none() && act.variant_open)
         })
 }
@@ -663,7 +671,7 @@ impl RuleResolver {
         for m in candidates {
             let same = |other: &usize| {
                 members[*other].kind().map(short_kind) == members[m].kind().map(short_kind)
-                    && same_variant_or_none(members[*other].variant(), members[m].variant())
+                    && same_named_or_none(members[*other].variant(), members[m].variant())
             };
             if !starts.iter().any(same) {
                 starts.push(m);
@@ -714,10 +722,19 @@ impl RuleResolver {
         };
         // Which kinds have a node of their own per variant: an item fills
         // the node of its variant, or failing that the node of its kind.
-        let variant_nodes: Vec<(&str, &str)> = transitions
+        let variant_nodes: Vec<(&str, NamedVariant<'_>)> = transitions
             .iter()
-            .flat_map(|t| t.transition.to.iter())
-            .filter_map(|p| Some((short_kind(p.kind()), p.variant()?)))
+            .flat_map(|t| t.transition.to.iter().map(move |p| (t.law_id, p)))
+            .filter_map(|(law, p)| {
+                let name = p.variant()?;
+                Some((
+                    short_kind(p.kind()),
+                    NamedVariant {
+                        name,
+                        written_in: Some(law),
+                    },
+                ))
+            })
             .collect();
         graph.nodes.push(Node {
             kind,
@@ -744,7 +761,12 @@ impl RuleResolver {
                 characteristic: from.characteristic,
             };
             for grounded in transitions {
-                if !grounded.transition.from.iter().any(|p| names(p, &act)) {
+                if !grounded
+                    .transition
+                    .from
+                    .iter()
+                    .any(|p| names(p, grounded.law_id, &act))
+                {
                     continue;
                 }
                 for to in grounded.transition.to.iter() {
@@ -759,16 +781,20 @@ impl RuleResolver {
                             to.kind()
                         )));
                     }
+                    let to_variant = to.variant().map(|name| NamedVariant {
+                        name,
+                        written_in: Some(grounded.law_id),
+                    });
                     let filler = members.iter().position(|m| {
                         let Some(kind) = m.kind() else { return false };
                         let own_variant = m.variant();
                         short_kind(kind) == short_kind(to.kind())
-                            && match to.variant() {
-                                Some(v) => own_variant.is_some_and(|own| same_variant(v, own)),
+                            && match to_variant {
+                                Some(v) => own_variant.is_some_and(|own| v.same(&own)),
                                 None => own_variant.is_none_or(|v| {
                                     !variant_nodes
                                         .iter()
-                                        .any(|(k, n)| *k == short_kind(kind) && same_variant(n, v))
+                                        .any(|(k, n)| *k == short_kind(kind) && n.same(&v))
                                 }),
                             }
                             && to.basis().is_none_or(|b| b == m.basis())
@@ -778,12 +804,10 @@ impl RuleResolver {
                     });
                     // A node an item fills has the variant of that item, so
                     // a transition narrowed to it leads on from there.
-                    let variant = to
-                        .variant()
-                        .or_else(|| filler.and_then(|m| members[m].variant()));
+                    let variant = to_variant.or_else(|| filler.and_then(|m| members[m].variant()));
                     let existing = graph.nodes.iter().position(|n| {
                         short_kind(n.kind) == short_kind(to.kind())
-                            && same_variant_or_none(n.variant, variant)
+                            && same_named_or_none(n.variant, variant)
                     });
                     let target = match existing {
                         Some(target) => target,
@@ -1064,7 +1088,7 @@ fn finish<'a>(
             if let Some(at) = graph.nodes.iter().position(|n| {
                 n.filled_by.is_some()
                     && short_kind(n.kind) == short_kind(kind)
-                    && same_variant_or_none(n.variant, variant)
+                    && same_named_or_none(n.variant, variant)
             }) {
                 graph.nodes[at].also.push(m);
                 places[m] = graph.nodes[at].filled_by.map_or(places[m], |f| places[f]);

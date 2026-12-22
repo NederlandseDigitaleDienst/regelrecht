@@ -4130,7 +4130,7 @@ impl LawExecutionService {
         let short = crate::resolver::short_kind(node.kind);
         // A variant that follows from an output is the variant of the item
         // of the act's kind, as the run gave it.
-        let variant = node.variant.map(str::to_string).or_else(|| {
+        let variant = node.variant.map(|v| v.name.to_string()).or_else(|| {
             article
                 .get_produced()
                 .into_iter()

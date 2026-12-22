@@ -778,3 +778,32 @@ fn an_act_recorded_as_a_fact_is_no_stage_of_the_run() {
     let service = service(&[&handing_out_law(facts), &granting_or_refusing()]);
     assert_eq!(stages_of_article_6(&service), ["BESLUIT", "BEKENDMAKING"]);
 }
+
+/// A transition compares a variant by its full name, as a hook does
+/// (RFC-062). A regelwerk that declares a TOEKENNING of its own grants
+/// another variant than the general law's TOEKENNING, so the transition
+/// from `{kind: BESLUIT, variant: TOEKENNING}` of the general law does not
+/// lead on from its decision.
+#[test]
+fn a_transition_compares_a_variant_by_its_full_name() {
+    let own_grant = law(
+        "wet_vergunning",
+        &[r#"  - number: '6'
+    text: De vergunning wordt verleend.
+    machine_readable:
+      act_kinds:
+        - kind: wet_procedures#BESLUIT
+          variants: [TOEKENNING]
+      execution:
+        acts:
+          - {kind: wet_procedures#BESLUIT, variant: TOEKENNING}
+        output:
+          - {name: verleend, type: boolean}
+        actions:
+          - {output: verleend, value: true}
+"#
+        .to_string()],
+    );
+    let service = service(&[&handing_out_law(""), &own_grant]);
+    assert_eq!(stages_of_article_6(&service), ["BESLUIT", "BEKENDMAKING"]);
+}

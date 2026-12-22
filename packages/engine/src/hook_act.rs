@@ -292,11 +292,40 @@ pub(crate) fn same_variant(a: &str, b: &str) -> bool {
     }
 }
 
-/// [`same_variant`] for a variant that may be absent: two absent ones are
-/// the same, and an absent one is no named one.
-pub(crate) fn same_variant_or_none(a: Option<&str>, b: Option<&str>) -> bool {
+/// A name of a variant as a regelwerk writes it, with that regelwerk where
+/// it is on schema v0.10.0. A short name there is the variant that regelwerk
+/// declares (RFC-062), so its full name is `<law>#<VARIANT>`; a short name
+/// below v0.10.0 has no owner and stays short.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct NamedVariant<'a> {
+    /// The name as written: short or `<law>#<VARIANT>`.
+    pub(crate) name: &'a str,
+    /// The regelwerk whose text writes it, when on schema v0.10.0.
+    pub(crate) written_in: Option<&'a str>,
+}
+
+impl<'a> NamedVariant<'a> {
+    /// The full name where the regelwerk that writes it gives one, else
+    /// the name as written.
+    fn full(&self) -> std::borrow::Cow<'a, str> {
+        match self.written_in {
+            Some(law) if !self.name.contains('#') => format!("{law}#{}", self.name).into(),
+            _ => self.name.into(),
+        }
+    }
+
+    /// Whether `self` and `other` name the same variant: by their full
+    /// names, as a hook compares them ([`same_variant`]).
+    pub(crate) fn same(&self, other: &NamedVariant<'_>) -> bool {
+        same_variant(&self.full(), &other.full())
+    }
+}
+
+/// [`NamedVariant::same`] for a variant that may be absent: two absent
+/// ones are the same, and an absent one is no named one.
+pub(crate) fn same_named_or_none(a: Option<NamedVariant<'_>>, b: Option<NamedVariant<'_>>) -> bool {
     match (a, b) {
-        (Some(a), Some(b)) => same_variant(a, b),
+        (Some(a), Some(b)) => a.same(&b),
         (None, None) => true,
         _ => false,
     }
