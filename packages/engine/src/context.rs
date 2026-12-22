@@ -459,10 +459,9 @@ impl<'l> RuleContext<'l> {
             let missing = if base != ACT {
                 false
             } else if property.starts_with("refers_to.") {
-                // `$act.refers_to.<name>`, also down a chain
-                // (`refers_to.refers_to.<name>`): absent wherever the path
-                // breaks, and the trace says where, so a chain that reaches
-                // past the records or a name no record holds is not silent.
+                // `$act.refers_to.<name>`: absent when the act refers to no
+                // record or the record does not hold the name, and the
+                // trace says which, so neither is silent.
                 match referred_gap(&base_value, property) {
                     Some(gap) => {
                         self.trace_set_message(format!("{path}: {gap}"));
@@ -677,49 +676,31 @@ fn get_property(value: &Value, property_path: &str, depth: usize) -> Result<Valu
 }
 
 /// Where `$act.<property>` breaks, for a `property` that starts with
-/// `refers_to.`: a `refers_to` down the chain that names no record, or a
-/// name the record at the end does not hold. `None` when the path reaches a
-/// value, also a record when it ends at a `refers_to`, and when reading the
+/// `refers_to.`: the act refers to no record, or the record does not hold
+/// the name. `None` when the path reaches a value, and when reading the
 /// name fails otherwise than by its absence: that error is the read's own.
-/// Each step follows the `refers_to` of the record before it; nothing
-/// searches the chain. A step past the last record is a gap even when the
-/// path ends there (`$act.refers_to.refers_to` on a record that refers to
-/// none): a chain that reaches further than the records is not read as a
-/// silent null.
+/// The path reads the one record the act refers to; the loader refuses one
+/// that goes down `refers_to` again (RFC-062).
 fn referred_gap(act: &Value, property: &str) -> Option<String> {
-    let mut record = act;
-    let mut walked = "act".to_string();
-    let mut segments = property.split('.').peekable();
-    while segments.peek() == Some(&"refers_to") {
-        segments.next();
-        walked.push_str(".refers_to");
-        record = match record {
-            Value::Object(fields) => fields.get("refers_to").unwrap_or(&Value::Null),
-            _ => &Value::Null,
-        };
-        if matches!(record, Value::Null) {
-            // The act itself refers to nothing: whoever recorded it gave no
-            // `refers_to`, and that is what to fix, not the chain.
-            if walked == "act.refers_to" {
-                return Some(
-                    "the act refers to no record: it was recorded without `refers_to`, so \
-                     what the hook reads there is unknown"
-                        .to_string(),
-                );
-            }
-            return Some(format!("`{walked}` names no record"));
-        }
+    let name = property.strip_prefix("refers_to.")?;
+    let record = match act {
+        Value::Object(fields) => fields.get("refers_to").unwrap_or(&Value::Null),
+        _ => &Value::Null,
+    };
+    if matches!(record, Value::Null) {
+        // Whoever recorded the act gave no `refers_to`, and that is what to
+        // fix.
+        return Some(
+            "the act refers to no record: it was recorded without `refers_to`, so what \
+             the hook reads there is unknown"
+                .to_string(),
+        );
     }
-    let rest: Vec<&str> = segments.collect();
-    if rest.is_empty() {
-        return None;
-    }
-    let name = rest.join(".");
     matches!(
-        get_property(record, &name, 0),
+        get_property(record, name, 0),
         Err(EngineError::VariableNotFound(_))
     )
-    .then(|| format!("the record at `{walked}` holds no `{name}`"))
+    .then(|| format!("the record at `act.refers_to` holds no `{name}`"))
 }
 
 #[cfg(test)]
@@ -727,39 +708,24 @@ mod tests {
     use super::*;
     use crate::config;
 
-    /// An act that refers to a record holding `houder`, which refers to
-    /// none in turn.
-    fn act_with_chain() -> Value {
+    /// An act that refers to a record holding `houder` and `aantal`.
+    fn act_referring() -> Value {
         let record = Value::Object(BTreeMap::from([
             ("houder".to_string(), Value::String("H-7".to_string())),
             ("aantal".to_string(), Value::Int(2)),
-            ("refers_to".to_string(), Value::Null),
         ]));
         Value::Object(BTreeMap::from([("refers_to".to_string(), record)]))
     }
 
     #[test]
-    fn a_chain_that_ends_at_a_record_has_no_gap() {
-        let act = act_with_chain();
-        let wrapper = Value::Object(BTreeMap::from([("refers_to".to_string(), act)]));
-        assert_eq!(referred_gap(&wrapper, "refers_to.refers_to"), None);
-        assert_eq!(referred_gap(&act_with_chain(), "refers_to.houder"), None);
+    fn a_name_the_record_holds_has_no_gap() {
+        assert_eq!(referred_gap(&act_referring(), "refers_to.houder"), None);
     }
 
     #[test]
-    fn a_chain_past_its_records_or_to_a_name_not_held_is_a_gap() {
-        let act = act_with_chain();
+    fn a_name_the_record_does_not_hold_is_a_gap() {
         assert_eq!(
-            referred_gap(&act, "refers_to.refers_to.houder").as_deref(),
-            Some("`act.refers_to.refers_to` names no record")
-        );
-        // Also where the path ends at the step past the last record.
-        assert_eq!(
-            referred_gap(&act, "refers_to.refers_to").as_deref(),
-            Some("`act.refers_to.refers_to` names no record")
-        );
-        assert_eq!(
-            referred_gap(&act, "refers_to.naam").as_deref(),
+            referred_gap(&act_referring(), "refers_to.naam").as_deref(),
             Some("the record at `act.refers_to` holds no `naam`")
         );
     }
@@ -778,7 +744,7 @@ mod tests {
 
     #[test]
     fn a_read_through_a_value_that_is_no_record_is_no_gap_but_an_error() {
-        let act = act_with_chain();
+        let act = act_referring();
         assert_eq!(referred_gap(&act, "refers_to.aantal.deel"), None);
         assert!(matches!(
             get_property(&act, "refers_to.aantal.deel", 0),

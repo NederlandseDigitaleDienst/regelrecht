@@ -1120,6 +1120,7 @@ pub fn load_refusals(law: &ArticleBasedLaw) -> Vec<EngineError> {
         [
             reject_acts_of_other_version(law, &[part]),
             reject_facts_of_other_version(law, &[part]),
+            reject_refers_to_chain(law, &[part]),
             reject_malformed_columns(law, &[part]),
             reject_malformed_projection(law, &[part]),
             reject_unknown_state(law, &[part]),
@@ -1562,6 +1563,50 @@ fn effect_target<'e>(
             ))
         }
         _ => Ok(effect.revoked()),
+    }
+}
+
+/// The path that would read one record further than the record an act
+/// refers to: `$act.refers_to.refers_to`, and what follows it.
+const REFERS_TO_CHAIN: &str = "$act.refers_to.refers_to";
+
+/// Schema v0.10.0: `$act.refers_to.<name>` reads what is established about
+/// the one record the act refers to, and no further (RFC-062). A path down
+/// `refers_to` again (`$act.refers_to.refers_to.<name>`) would fix in the
+/// regelwerk the order in which a procedure recorded its acts, so it is
+/// refused, in every place an article reads a value.
+fn reject_refers_to_chain(law: &ArticleBasedLaw, parts: &[Part<'_>]) -> Result<()> {
+    for &(where_, section) in parts {
+        let Ok(value) = serde_json::to_value(section) else {
+            continue;
+        };
+        if let Some(path) = chained_read(&value) {
+            return Err(where_.refuse(
+                Place::Article,
+                format!(
+                    "law '{}' {where_}: reads `{path}`; `$act.refers_to.<name>` reads what is \
+                     established about the one record the act refers to, not a record that \
+                     record refers to in turn. Read the value from the record the act refers \
+                     to, or give the act a field of its own (RFC-062)",
+                    law.id
+                ),
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// The first string in `value` that reads down `refers_to` twice
+/// ([`REFERS_TO_CHAIN`]), as written.
+fn chained_read(value: &serde_json::Value) -> Option<&str> {
+    match value {
+        serde_json::Value::String(s) => s
+            .strip_prefix(REFERS_TO_CHAIN)
+            .filter(|rest| rest.is_empty() || rest.starts_with('.'))
+            .map(|_| s.as_str()),
+        serde_json::Value::Array(values) => values.iter().find_map(chained_read),
+        serde_json::Value::Object(map) => map.values().find_map(chained_read),
+        _ => None,
     }
 }
 

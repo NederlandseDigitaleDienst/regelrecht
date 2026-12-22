@@ -1,8 +1,8 @@
-//! A hook reads down the chain of records an act refers to, one explicit
-//! step at a time (schema v0.10.0, RFC-062): `$act.refers_to` is the record
-//! the act refers to, and `$act.refers_to.refers_to` the record that one
-//! refers to in turn. The cell builds each step from what its chronicle
-//! holds; it does not search the chain for a name.
+//! A hook reads the one record an act refers to and no further (schema
+//! v0.10.0, RFC-062): `$act.refers_to` is what is established about that
+//! record. A regelwerk that reads down `refers_to` again does not load, and
+//! the cell does not search the records behind the one an act refers to for
+//! a name.
 
 // Test helpers outside a `#[test]` fn may unwrap and panic too; that is how
 // a failing fixture reports itself.
@@ -19,7 +19,7 @@ const ACTOR: &str = "gemeente_fictief";
 
 /// A fictional pass: the municipality designates a holder, orders a pass
 /// for that designation and hands the pass out for that order. The hook on
-/// the hand-out reads the holder two records back.
+/// the hand-out reads the holder from the order it refers to.
 const LAW: &str = r#"
 $schema: https://regelrecht.rijks.app/schema/v0.10.0/schema.json
 $id: wet_pas_keten_fictief
@@ -48,14 +48,9 @@ articles:
           applies_to: {kind: UITREIKING}
       execution:
         output:
-          - {name: pas_op_naam_van, type: string}
           - {name: houder_van_de_bestelling, type: string}
-          - {name: houder_voorbij_de_aanwijzing, type: string}
         actions:
-          - {output: pas_op_naam_van, value: $act.refers_to.refers_to.houder}
           - {output: houder_van_de_bestelling, value: $act.refers_to.houder}
-          - output: houder_voorbij_de_aanwijzing
-            value: $act.refers_to.refers_to.refers_to.houder
 "#;
 
 fn service() -> LawExecutionService {
@@ -64,8 +59,29 @@ fn service() -> LawExecutionService {
     service
 }
 
+/// The same regelwerk, with the hook reading the holder two records back.
+fn chained() -> String {
+    LAW.replace(
+        "value: $act.refers_to.houder}",
+        "value: $act.refers_to.refers_to.houder}",
+    )
+}
+
 #[test]
-fn a_hook_on_an_act_reads_a_record_two_steps_down_the_chain() {
+fn a_regelwerk_that_reads_down_refers_to_twice_does_not_load() {
+    let law = chained();
+    assert!(law.contains("$act.refers_to.refers_to.houder"), "{law}");
+    let mut service = LawExecutionService::new();
+    let refused = service.load_law(&law).unwrap_err().to_string();
+    assert!(
+        refused.contains("reads `$act.refers_to.refers_to.houder`")
+            && refused.contains("the one record the act refers to"),
+        "{refused}"
+    );
+}
+
+#[test]
+fn a_hook_reads_only_the_record_an_act_refers_to() {
     let service = service();
     let dir = cell_tempdir();
     let mut cell = Cell::in_memory(ACTOR, dir.path()).unwrap();
@@ -96,25 +112,10 @@ fn a_hook_on_an_act_reads_a_record_two_steps_down_the_chain() {
             on,
         )
         .unwrap();
-    // The hand-out holds no holder of its own: the hook reads it from the
-    // designation the order refers to.
-    assert!(
-        !handed_out.fields.contains_key("houder"),
-        "{:?}",
-        handed_out.fields
-    );
-    assert_eq!(handed_out.outputs["pas_op_naam_van"], json!("H-7"));
-    // Each step is explicit: the order the hand-out refers to holds no
-    // holder, and the engine does not look further down the chain for one.
+    // The order the hand-out refers to holds no holder, and the cell does
+    // not look behind it, in the designation the order refers to.
     assert_eq!(
         handed_out.outputs["houder_van_de_bestelling"]["__unknown"],
-        json!(true),
-        "{:?}",
-        handed_out.outputs
-    );
-    // The designation refers to no record, so a step past it reads nothing.
-    assert_eq!(
-        handed_out.outputs["houder_voorbij_de_aanwijzing"]["__unknown"],
         json!(true),
         "{:?}",
         handed_out.outputs

@@ -305,7 +305,6 @@ fn an_act_concerns_the_record_it_refers_to() {
                         basis: "wet_pas_fictief#6",
                         outputs: &outputs,
                         held: &outputs,
-                        refers_to: None,
                     }),
                 },
                 BTreeMap::from([(

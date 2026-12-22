@@ -395,13 +395,12 @@ fn a_field_of_act_the_kind_does_not_have_is_refused() {
     );
 }
 
-/// `$act.refers_to.<name>`, also down a chain, reads a name some record of
-/// the set can hold: a field of a kind, or a parameter or output of an
-/// article. A name nothing holds is refused; one that is held somewhere
-/// passes, because which record the chain reaches depends on what the cell
-/// records.
+/// `$act.refers_to.<name>` reads a name some record of the set can hold: a
+/// field of a kind, or a parameter or output of an article. A name nothing
+/// holds is refused; one that is held somewhere passes, because which record
+/// the act refers to depends on what the cell records.
 #[test]
-fn a_name_no_record_holds_down_the_chain_is_refused() {
+fn a_name_no_record_holds_is_refused() {
     let reads = |name: &str| {
         PROCEDURE.replace(
             "          - {name: termijn_begint, type: date}\n        actions:\n          \
@@ -410,7 +409,7 @@ fn a_name_no_record_holds_down_the_chain_is_refused() {
                 "          - {{name: termijn_begint, type: date}}\n          \
                  - {{name: gelezen, type: boolean}}\n        actions:\n          \
                  - {{output: termijn_begint, value: $act.dag_van_horen}}\n          \
-                 - {{output: gelezen, value: $act.refers_to.refers_to.{name}}}"
+                 - {{output: gelezen, value: $act.refers_to.{name}}}"
             ),
         )
     };
@@ -419,30 +418,21 @@ fn a_name_no_record_holds_down_the_chain_is_refused() {
     assert_eq!(errors(&[&held, DECIDING]), Vec::<String>::new());
     // A key every record value carries is no name a record holds.
     assert_eq!(errors(&[&reads("basis"), DECIDING]), Vec::<String>::new());
-    // A variant only the decision one step down carries: further down the
-    // chain no record holds one.
-    assert!(
-        errors(&[&reads("variant"), DECIDING])
-            .iter()
-            .any(|e| e.contains("`$act.refers_to.refers_to.variant`")),
-        "a variant two steps down is refused"
-    );
-    // One step down, the decision an announcement concerns carries it.
-    let one_step = reads("variant").replace("$act.refers_to.refers_to.", "$act.refers_to.");
-    assert_eq!(errors(&[&one_step, DECIDING]), Vec::<String>::new());
+    // The decision an announcement concerns carries its variant.
+    assert_eq!(errors(&[&reads("variant"), DECIDING]), Vec::<String>::new());
     let misspelt = reads("verleent");
     let found = errors(&[&misspelt, DECIDING]);
     assert!(
         found.iter().any(|e| e.contains(
-            "reads `$act.refers_to.refers_to.verleent`, but no record of the set holds `verleent`"
+            "reads `$act.refers_to.verleent`, but no record of the set holds `verleent`"
         )),
         "{found:?}"
     );
 }
 
 /// An article that fills an open term of a hook reads the same `$act` as
-/// the hook, without being a hook or performing an act itself; a name down
-/// the chain that no record can hold is refused there too.
+/// the hook, without being a hook or performing an act itself; a name of the
+/// record it refers to that no record can hold is refused there too.
 #[test]
 fn a_name_no_record_holds_is_refused_in_an_article_that_fills_an_open_term() {
     let filling = |name: &str| {
@@ -462,7 +452,7 @@ articles:
         output:
           - {{name: termijn_gegeven, type: boolean}}
         actions:
-          - {{output: termijn_gegeven, value: $act.refers_to.refers_to.{name}}}
+          - {{output: termijn_gegeven, value: $act.refers_to.{name}}}
 "#
         )
     };
@@ -472,7 +462,7 @@ articles:
     let found = errors(&[PROCEDURE, DECIDING, &misspelt]);
     assert!(
         found.iter().any(|e| e.contains(
-            "reads `$act.refers_to.refers_to.verleent`, but no record of the set holds `verleent`"
+            "reads `$act.refers_to.verleent`, but no record of the set holds `verleent`"
         )),
         "{found:?}"
     );

@@ -69,6 +69,9 @@ const KNOWN_GAPS: &[&str] = &[
     // Schema v0.10.0 writes the parameter in `revokes` as `$x`; the model
     // reads any string, and the loader refuses a bare name (`effect_target`).
     "v0_10_0_revokes_bare_parameter.yaml",
+    // A value is any string to the model; the loader refuses a read down
+    // `refers_to` twice (`reject_refers_to_chain`).
+    "v0_10_0_refers_to_chain.yaml",
     // Measured 2026-08-06, closing the undercount found in the schema↔model
     // review: probing every schema constraint the fixtures did not touch found
     // these fourteen additional shapes the model accepts. Grouped by family.

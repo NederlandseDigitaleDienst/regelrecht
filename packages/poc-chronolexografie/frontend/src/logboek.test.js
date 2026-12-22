@@ -291,7 +291,7 @@ describe('an act read through a refers_to it does not have', () => {
   it('names what the hook read there, each once', () => {
     const g = handeling({
       mag: onbekend('act.refers_to.houder_bsn', 'act.refers_to.houder_bsn'),
-      ook: onbekend('act.refers_to.refers_to.dagtekening', 'eigen_veld'),
+      ook: onbekend('act.refers_to.dagtekening', 'eigen_veld'),
       tot: '2031-10-19',
     });
     expect(zonderVerwijzing(g)).toEqual(['houder_bsn', 'dagtekening']);

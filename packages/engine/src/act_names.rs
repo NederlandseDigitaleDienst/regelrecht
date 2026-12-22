@@ -22,12 +22,12 @@
 //! - `$act.<field>` where the act holds no such field: not a field of its
 //!   kind, not a parameter of an article that performs an act of that kind
 //!   or of the article itself, and not a key `$act` reads of its own;
-//! - `$act.refers_to.<name>`, also down a chain
-//!   (`$act.refers_to.refers_to.<name>`), where no record of the set can
-//!   hold `<name>`: not a field of a kind, not a parameter of an article,
-//!   and not an output of one. Which record the chain reaches depends on
-//!   what the cell records, so only a name nothing holds is refused here;
-//!   at run time the trace says where a chain breaks.
+//! - `$act.refers_to.<name>` where no record of the set can hold `<name>`:
+//!   not a field of a kind, not a parameter of an article, and not an
+//!   output of one. Which record an act refers to depends on what the cell
+//!   records, so only a name nothing holds is refused here; at run time
+//!   the trace says when the act refers to none. A path down `refers_to`
+//!   again is refused when the law loads (`reject_refers_to_chain`).
 //!
 //! A misspelt name otherwise loads and makes a hook fire on nothing: a hook
 //! on `BEKENDMAKNG` gives no period for deciding, and says nothing.
@@ -301,8 +301,8 @@ impl<'l> ArticleCheck<'_, 'l> {
             .collect()
     }
 
-    /// Refuse `$act.refers_to.<name>`, also down a chain, where no record of
-    /// the set can hold the name. This needs no kind of `$act`, so it holds
+    /// Refuse `$act.refers_to.<name>` where no record of the set can hold
+    /// the name. This needs no kind of `$act`, so it holds
     /// for every article that reads it: a hook, and also an article that
     /// fills one of a hook's open terms or overrides its output, which read
     /// the same `$act`.
@@ -367,34 +367,32 @@ fn act_reads(value: &serde_json::Value, read: &mut BTreeSet<String>) {
     }
 }
 
-/// The paths `value` reads down `$act.refers_to`, to the first name that is
-/// no `refers_to`: `act.refers_to.refers_to.<name>`. A path to a key every
-/// record value carries (`basis`, `outputs`) is left out, and so is one to a
-/// key only the decision an announcement concerns carries (`kind`,
-/// `variant`, `fields`, `findings`, `taken_on`), one step down.
+/// The paths `value` reads as `$act.refers_to.<name>`. A path to a key
+/// every record value carries (`basis`, `outputs`) is left out, and so is
+/// one to a key the decision an announcement concerns carries (`kind`,
+/// `variant`, `fields`, `findings`, `taken_on`). A path down `refers_to`
+/// again is the loader's to refuse.
 fn referred_reads(value: &serde_json::Value, read: &mut BTreeSet<String>) {
     match value {
         serde_json::Value::String(s) => {
-            let Some(mut rest) = s.strip_prefix("$act.refers_to.") else {
+            let Some(rest) = s.strip_prefix("$act.refers_to.") else {
                 return;
             };
-            let mut path = "act.refers_to".to_string();
-            while let Some(next) = rest.strip_prefix("refers_to.") {
-                path.push_str(".refers_to");
-                rest = next;
-            }
             let name = rest.split('.').next().unwrap_or(rest);
-            // Keys a record value carries, not names it holds. Only the
-            // decision one step down, as an announcement concerns it,
-            // carries its kind, variant, fields and findings.
-            let carried = matches!(name, "basis" | "outputs" | "refers_to")
-                || (path == "act.refers_to"
-                    && matches!(
-                        name,
-                        "kind" | "variant" | "fields" | "findings" | "taken_on"
-                    ));
+            // Keys a record value carries, not names it holds.
+            let carried = matches!(
+                name,
+                "basis"
+                    | "outputs"
+                    | "refers_to"
+                    | "kind"
+                    | "variant"
+                    | "fields"
+                    | "findings"
+                    | "taken_on"
+            );
             if !carried {
-                read.insert(format!("{path}.{name}"));
+                read.insert(format!("act.refers_to.{name}"));
             }
         }
         serde_json::Value::Array(values) => values.iter().for_each(|v| referred_reads(v, read)),

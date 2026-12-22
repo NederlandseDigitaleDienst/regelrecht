@@ -142,7 +142,7 @@ export function zonderVerwijzing(g) {
     .flatMap(missingFacts)
     .map((f) => String(f.name))
     .filter((n) => n.startsWith(VIA_VERWIJZING))
-    .map((n) => n.slice(VIA_VERWIJZING.length).split('.').at(-1));
+    .map((n) => n.slice(VIA_VERWIJZING.length).split('.')[0]);
   return [...new Set(namen)];
 }
 

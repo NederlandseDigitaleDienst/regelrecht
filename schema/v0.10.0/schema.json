@@ -1214,7 +1214,10 @@
     "variableReference": {
       "type": "string",
       "pattern": "^\\$[A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)*$",
-      "description": "Variable reference starting with $ (e.g., $standaardpremie, $referencedate.year). Supports dot notation for property access.",
+      "not": {
+        "pattern": "^\\$act\\.refers_to\\.refers_to(?:\\.|$)"
+      },
+      "description": "Variable reference starting with $ (e.g., $standaardpremie, $referencedate.year). Supports dot notation for property access. `$act.refers_to.<name>` reads the one record the act refers to; a path down `refers_to` again (`$act.refers_to.refers_to`) is invalid.",
       "examples": [
         "$standaardpremie",
         "$toetsingsinkomen"

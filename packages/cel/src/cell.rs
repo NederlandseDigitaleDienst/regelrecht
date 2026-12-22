@@ -416,7 +416,7 @@ impl Cell {
                 }
                 let filled = Filled {
                     refers_to: Some(id.to_string()),
-                    referred: self.concerned(service, Some(id))?,
+                    referred: self.concerned(Some(id))?,
                     ..Filled::default()
                 };
                 return Ok((filled, Vec::new()));
@@ -478,7 +478,7 @@ impl Cell {
         // the same.
         filled.referred = match &filled.received {
             Some(received) => received_referred(shape, &filled.fields, received)?,
-            None => Some(held_in(service, self.grams(), referred)?),
+            None => Some(held_in(self.grams(), referred)?),
         };
         if decisions.is_empty() {
             return Ok((filled, Vec::new()));
@@ -751,7 +751,7 @@ impl Cell {
         // outcome as it was.
         let before = self.grams_before(&gram.id);
         let referred = match (&gram.refers_to, &gram.received) {
-            (Some(id), _) => concerned_in(service, &before, Some(id))?,
+            (Some(id), _) => concerned_in(&before, Some(id))?,
             (None, Some(received)) => received_referred(&shape, &gram.fields, received)?,
             (None, None) => None,
         };
@@ -946,7 +946,7 @@ impl Cell {
         // The act concerns the record it refers to, such as the beschikking
         // an issue hands out (RFC-062): the hooks on it may narrow by that
         // decision's kind and variant.
-        let referred = self.concerned(service, refers_to.as_deref())?;
+        let referred = self.concerned(refers_to.as_deref())?;
         let reader = self.reader(self.grams().to_vec(), None);
         let others = known_on(sphere, on);
         // Every answer the hooks on the act take is cited with it (P20), as
@@ -1000,12 +1000,8 @@ impl Cell {
 
     /// The record `refers_to` names, as an act recorded now concerns it
     /// ([`concerned_in`] of the whole chronicle).
-    fn concerned(
-        &self,
-        service: &LawExecutionService,
-        refers_to: Option<&str>,
-    ) -> Result<Option<Referred>> {
-        concerned_in(service, self.grams(), refers_to)
+    fn concerned(&self, refers_to: Option<&str>) -> Result<Option<Referred>> {
+        concerned_in(self.grams(), refers_to)
     }
 
     /// The findings the hooks on the act a record of the fact `fact` would
@@ -1029,7 +1025,7 @@ impl Cell {
             return Ok(Vec::new());
         }
         let (law_id, article, name) = fact_article(fact)?;
-        let referred = self.concerned(service, refers_to)?;
+        let referred = self.concerned(refers_to)?;
         let fact_act = regelrecht_engine::FactAct {
             fact: name,
             refers_to: concerning(referred.as_ref()),
@@ -3201,10 +3197,6 @@ struct Referred {
     /// Every field and output of the record and of its announcement, by
     /// name; a value of the record goes before one of its announcement.
     held: BTreeMap<String, Value>,
-    /// The record it refers to in turn, as `$act.refers_to.refers_to`
-    /// reads it ([`regelrecht_engine::Concerning::value`]); `None` where it
-    /// refers to none the cell holds.
-    further: Option<Value>,
 }
 
 /// Below schema v0.10.0: the fields of the submission `shape` that the
@@ -3287,61 +3279,18 @@ fn announcement_in<'g>(grams: &'g [Gram], id: &str) -> Option<&'g Gram> {
 /// and its announcement in `grams` hold ([`held_of`]). `grams` is what the
 /// cell held when it recorded the act, so the act reads the same when it is
 /// computed again.
-fn concerned_in(
-    service: &LawExecutionService,
-    grams: &[Gram],
-    refers_to: Option<&str>,
-) -> Result<Option<Referred>> {
+fn concerned_in(grams: &[Gram], refers_to: Option<&str>) -> Result<Option<Referred>> {
     refers_to
         .and_then(|id| grams.iter().find(|g| g.id == id))
-        .map(|g| held_in(service, grams, g))
+        .map(|g| held_in(grams, g))
         .transpose()
 }
 
-/// [`Referred`] of `gram` among `grams`: with its announcement there, and
-/// the record it refers to in turn, read the same way, step by step down
-/// the chain of `refers_to` (RFC-062). A record refers only to an earlier
-/// one, so the chain ends; it is cut off after as many steps as `grams`
-/// holds records all the same. A submission against a copy of another
-/// cell's decision refers to no record of `grams` but to that copy: the
-/// chain takes its last step to the copy ([`copied_in`]) and ends there.
-fn held_in(service: &LawExecutionService, grams: &[Gram], gram: &Gram) -> Result<Referred> {
-    let mut chain = vec![gram];
-    while let Some(next) = chain
-        .last()
-        .and_then(|g| g.refers_to.as_deref())
-        .and_then(|id| grams.iter().find(|g| g.id == id))
-    {
-        if chain.len() > grams.len() {
-            break;
-        }
-        chain.push(next);
-    }
-    let copied = match chain.last() {
-        Some(last) if last.refers_to.is_none() => copied_in(service, last)?,
-        _ => None,
-    };
-    let mut further: Option<Value> = concerning(copied.as_ref()).map(|c| c.value());
-    let mut referred = None;
-    for record in chain.into_iter().rev() {
-        let mut this = held_of(record, announcement_in(grams, &record.id))?;
-        this.further = further.take();
-        further = Some(concerning(Some(&this)).map_or(Value::Null, |c| c.value()));
-        referred = Some(this);
-    }
-    referred.ok_or_else(|| setup(format!("no record '{}' to read", gram.id)))
-}
-
-/// The copy of another cell's decision that the submission `gram` holds in
-/// its field of type `decision` ([`received_referred`]), read with the
-/// shape of its article in the law in force on the day it was recorded.
-/// `None` for a record that holds no copy, and for a fact: only a
-/// submission holds a copy as a field.
-fn copied_in(service: &LawExecutionService, gram: &Gram) -> Result<Option<Referred>> {
-    let Some(received) = gram.received.as_ref().filter(|_| !gram.is_fact()) else {
-        return Ok(None);
-    };
-    received_referred(&recorded_shape(service, gram)?, &gram.fields, received)
+/// [`Referred`] of `gram` among `grams`, with its announcement there. Only
+/// that one record: what `gram` refers to in turn is not part of it
+/// (RFC-062).
+fn held_in(grams: &[Gram], gram: &Gram) -> Result<Referred> {
+    held_of(gram, announcement_in(grams, &gram.id))
 }
 
 /// The shape of the article `gram` was recorded under (its `basis`), in the
@@ -3376,7 +3325,6 @@ fn held_of(gram: &Gram, announcement: Option<&Gram>) -> Result<Referred> {
         basis: gram.basis.clone(),
         outputs,
         held,
-        further: None,
     })
 }
 
@@ -4025,12 +3973,10 @@ fn received_referred(
             ))
         })?
         .to_string();
-    // The cell does not know what the other cell's decision refers to.
     Ok(Some(Referred {
         basis,
         outputs,
         held,
-        further: None,
     }))
 }
 
@@ -4040,7 +3986,6 @@ fn concerning(referred: Option<&Referred>) -> Option<regelrecht_engine::Concerni
         basis: &r.basis,
         outputs: &r.outputs,
         held: &r.held,
-        refers_to: r.further.as_ref(),
     })
 }
 

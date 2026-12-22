@@ -316,9 +316,6 @@ impl RegelrechtWorld {
             },
             _ => None,
         };
-        // The record it refers to in turn, for `$act.refers_to.refers_to`.
-        let mut held = held;
-        let further = held.as_mut().and_then(|h| h.remove("refers_to"));
         let basis = held
             .as_ref()
             .and_then(|h| match h.get("basis") {
@@ -335,7 +332,6 @@ impl RegelrechtWorld {
             basis: &basis,
             outputs: &outputs,
             held,
-            refers_to: further.as_ref(),
         });
         let outcome = self.service.execute_act_in(
             law,
