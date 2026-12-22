@@ -1,0 +1,22 @@
+/* Basisstijl buiten de nldd-componenten. Het design system levert de
+   RijksSans en de tokens, maar zet zelf geen globale body-font. */
+:root { color-scheme: light dark; }
+html, body { margin: 0; padding: 0; height: 100%; }
+body {
+  font-family: var(--primitives-font-family-body, var(--primitives-font-family-sans-serif, system-ui, sans-serif));
+  color: var(--primitives-color-neutral-900, canvastext);
+}
+.mono { font-family: var(--primitives-font-family-monospace, ui-monospace, monospace); font-size: 0.85em; }
+.muted { color: var(--primitives-color-neutral-600, gray); }
+.wettekst { white-space: pre-wrap; line-height: 1.55; }
+.wettekst a { color: var(--primitives-color-accent-700, #154273); }
+.chip { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 0.8em; background: var(--primitives-color-neutral-100, #eee); margin: 0 4px 4px 0; }
+.chip.accent { background: var(--primitives-color-accent-100, #dbe7f3); }
+.chip.ok { background: #d9f2df; color: #0b5d1e; }
+.chip.nee { background: #fbe0e0; color: #8a1111; }
+.chip.let { background: #fff1cc; color: #6b4b00; }
+@media (prefers-color-scheme: dark) {
+  .chip.ok { background: #12391e; color: #a6e3b5; }
+  .chip.nee { background: #4a1717; color: #f2b8b8; }
+  .chip.let { background: #4a3a0a; color: #f5dc8f; }
+}

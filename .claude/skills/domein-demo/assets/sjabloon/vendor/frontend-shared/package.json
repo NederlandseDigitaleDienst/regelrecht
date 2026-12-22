@@ -1,0 +1,15 @@
+{
+  "name": "@regelrecht/frontend-shared",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Kopie van de Gherkin-runner uit NederlandseDigitaleDienst/regelrecht (packages/frontend-shared), alleen wat deze demo gebruikt",
+  "license": "EUPL-1.2",
+  "exports": {
+    "./gherkin": "./src/gherkin/index.ts"
+  },
+  "dependencies": {
+    "@cucumber/gherkin": "^43.0.0",
+    "@cucumber/messages": "^35.0.0"
+  }
+}
