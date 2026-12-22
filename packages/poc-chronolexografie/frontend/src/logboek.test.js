@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   artikelNaam,
+  geenBesluit,
   genummerd,
   ingevuldDoor,
   opsomming,
@@ -173,6 +174,38 @@ describe('wat de cel uit zichzelf vastlegde', () => {
   it('noemt de vestiging een executogram, vastgelegd', () => {
     expect(rol(vestiging)).toBe('Executogram');
     expect(uitslag(vestiging)).toEqual({ tekst: 'vastgelegd', kleur: 'neutral' });
+  });
+});
+
+describe('an act of a kind of its own (RFC-062)', () => {
+  // FICTIEF: the issue of a card, an act of its own kind that names its fact.
+  const afgifte = { kind: 'KAART_AFGIFTE', fact: 'voorbeeld_regeling#KAART_AFGIFTE', basis: 'voorbeeld_regeling#3', outputs: {} };
+  it('goes by its kind, readable, and counts as recorded', () => {
+    expect(rol(afgifte)).toBe('Kaart afgifte');
+    expect(uitslag(afgifte)).toEqual({ tekst: 'vastgelegd', kleur: 'neutral' });
+  });
+});
+
+describe('a record that is no decision', () => {
+  beforeEach(() => {
+    state.casus.indieningen = [{ soort: 'AANVRAAG' }, { soort: 'BEZWAAR' }];
+  });
+  const toelichting = (kind) => geenBesluit({ kind, basis: 'voorbeeldwet#1' })?.toelichting;
+
+  it('holds what was submitted, for a submission', () => {
+    expect(toelichting('AANVRAAG')).toBe('De cel legde vast wat de indiener indiende.');
+    expect(toelichting('BEZWAAR')).toBe('De cel legde vast wat de indiener indiende.');
+  });
+
+  it('makes the decision known, for an announcement, and submits nothing', () => {
+    expect(toelichting('BEKENDMAKING')).toBe('De cel maakte het besluit bekend waarnaar deze bekendmaking verwijst.');
+    expect(toelichting('TOEZENDING')).toBe('De cel zond het besluit toe waarnaar deze toezending verwijst.');
+  });
+
+  it('says nothing for a decision or a fact', () => {
+    expect(geenBesluit({ kind: 'BESCHIKKING', basis: 'voorbeeldwet#2', refers_to: 'a1' })).toBeNull();
+    expect(geenBesluit({ kind: 'EXECUTOGRAM', fact: 'voorbeeldwet#3#feit' })).toBeNull();
+    expect(geenBesluit({ kind: 'KAART_AFGIFTE', fact: 'voorbeeldwet#KAART_AFGIFTE' })).toBeNull();
   });
 });
 

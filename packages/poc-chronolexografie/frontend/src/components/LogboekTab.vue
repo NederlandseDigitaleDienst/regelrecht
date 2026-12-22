@@ -9,7 +9,7 @@
 // die de cel weigerde, legde niets vast en staat er dus niet in.
 import { ref, watch } from 'vue';
 import { api } from '../api.js';
-import { celNaam, genummerd, toon, uitslag, verwijzingOntbreekt } from '../logboek.js';
+import { celNaam, geenBesluit, genummerd, toon, uitslag, verwijzingOntbreekt } from '../logboek.js';
 import { herroepen, kort, leesbaar, nieuwBesluit, rol, state, toegewezen } from '../state.js';
 import { inBeeld, zoekGram } from '../verwijzingen.js';
 import KetenStap from './KetenStap.vue';
@@ -74,11 +74,17 @@ function regels(h) {
   const g = h.gram;
   const uit = [];
   if (g.refers_to) uit.push({ naam: 'Reden', waarde: naam(g.refers_to), naar: g.refers_to });
-  else if (g.kind === 'EXECUTOGRAM' || g.fact) {
+  else if (g.kind === 'EXECUTOGRAM') {
     uit.push({
       naam: 'Reden',
       waarde: 'geen',
       toelichting: `${celNaam(g.recording_actor)} legde het feit ${leesbaar(g.fact ?? '')} vast, dat ${g.basis} vereist (een executogram, RFC-051). Een reductie van die cel leest het terug.`,
+    });
+  } else if (g.fact) {
+    uit.push({
+      naam: 'Reden',
+      waarde: 'geen',
+      toelichting: `${celNaam(g.recording_actor)} legde de handeling ${rol(g).toLowerCase()} vast onder ${g.basis}, zonder verwijzing naar een besluit.`,
     });
   } else uit.push({ naam: 'Reden', waarde: 'geen', toelichting: 'dit is het begin van een dossier' });
   // A hook read the record the act refers to, and it refers to none.
@@ -102,12 +108,8 @@ function regels(h) {
   for (const f of h.waarom?.bevindingen ?? []) {
     uit.push({ naam: leesbaar(f), waarde: toon(g.fields[f]), toelichting: 'bevinding van het bestuursorgaan' });
   }
-  if (!h.waarom && g.kind !== 'EXECUTOGRAM' && !g.fact) {
-    uit.push({
-      naam: 'Geen besluit',
-      toelichting: 'De cel legde vast wat de aanvrager indiende.',
-    });
-  }
+  const geen = h.waarom ? null : geenBesluit(g);
+  if (geen) uit.push(geen);
   return uit;
 }
 </script>

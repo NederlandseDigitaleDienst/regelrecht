@@ -17,7 +17,7 @@ import {
   wetNaam as gedeeldeWetNaam,
 } from '@regelrecht/frontend-shared/chronolex/waarden';
 import { missingFacts } from '@regelrecht/frontend-shared/values';
-import { bezwaarBasis, kort, leesbaar, state, toegewezen } from './state.js';
+import { bezwaarBasis, isBesluitSoort, kort, leesbaar, state, toegewezen } from './state.js';
 
 /** A value from the chain in words, shared with RegelHet. */
 export { toon };
@@ -151,4 +151,23 @@ export function verwijzingOntbreekt(g) {
   const namen = zonderVerwijzing(g);
   if (!namen.length) return null;
   return `De handeling verwijst naar geen besluit; wat de regeling daar leest (${opsomming(namen.map(leesbaar))}) is onbekend.`;
+}
+
+/**
+ * Why a record without its own explanation (`waarom`) is no decision, as a
+ * line of the log, or null for a decision and a fact: a submission holds
+ * what its submitter submitted, an announcement or a sending makes the
+ * decision it refers to known, and any other act follows the decision it
+ * refers to.
+ */
+export function geenBesluit(g) {
+  if (g.kind === 'EXECUTOGRAM' || g.fact) return null;
+  const regel = (toelichting) => ({ naam: 'Geen besluit', toelichting });
+  if (state.casus?.indieningen?.some((i) => i.soort === g.kind)) {
+    return regel('De cel legde vast wat de indiener indiende.');
+  }
+  if (isBesluitSoort(g)) return null;
+  if (g.kind === 'BEKENDMAKING') return regel('De cel maakte het besluit bekend waarnaar deze bekendmaking verwijst.');
+  if (g.kind === 'TOEZENDING') return regel('De cel zond het besluit toe waarnaar deze toezending verwijst.');
+  return regel('Een handeling bij het besluit waarnaar zij verwijst; zij neemt zelf geen besluit.');
 }

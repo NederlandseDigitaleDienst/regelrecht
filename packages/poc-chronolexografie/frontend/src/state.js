@@ -294,6 +294,9 @@ export const herroepen = (besluit) =>
     (bz) => geldendeBeslissingOp(bz.id)?.outputs?.bestreden_besluit_herroepen === true,
   );
 
+/** A kind as a title: `GENEESKUNDIG_ONDERZOEK` → `Geneeskundig onderzoek`. */
+export const soortTitel = (kind) => hoofdletter(leesbaar(String(kind).toLowerCase()));
+
 /** Wat een chronolexogram is in het proces, zoals het dossier en het logboek het noemen. */
 export function rol(g) {
   if (g.kind === 'AANVRAAG') return 'Aanvraag';
@@ -301,8 +304,11 @@ export function rol(g) {
   // court, or the answer to what another cell asked (RFC-061). From schema
   // v0.10.0 a fact is an act of its kind and names its fact (RFC-062).
   if (g.kind === 'EXECUTOGRAM' || g.fact) {
-    if (!g.received) return 'Executogram';
-    return g.received.from === state.casus?.rechter?.cel ? 'Ontvangst uitspraak' : 'Antwoord op verzoek';
+    if (g.received) {
+      return g.received.from === state.casus?.rechter?.cel ? 'Ontvangst uitspraak' : 'Antwoord op verzoek';
+    }
+    // An act of a kind of its own, such as the issue of a card, goes by that kind.
+    return g.kind === 'EXECUTOGRAM' ? 'Executogram' : soortTitel(g.kind);
   }
   if (g.kind === 'BEROEP') return 'Beroep';
   if (g.kind === 'UITSPRAAK') return 'Uitspraak';
