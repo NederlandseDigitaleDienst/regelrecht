@@ -182,10 +182,12 @@ pub fn derive(
             for path in &read {
                 // `basis` and `outputs` say which record it is and what it
                 // gave as a whole; a value it holds is read by its own name.
+                // `refers_to` again is the next record down the chain, not
+                // a value of this one.
                 if let Some(name) = path
                     .strip_prefix("refers_to.")
                     .map(|n| n.split('.').next().unwrap_or(n))
-                    .filter(|n| !matches!(*n, "basis" | "outputs"))
+                    .filter(|n| !matches!(*n, "basis" | "outputs" | "refers_to"))
                 {
                     let pair = (declared_by.clone(), name.to_string());
                     if !shape.referred_read.contains(&pair) {

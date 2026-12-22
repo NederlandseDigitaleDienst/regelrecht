@@ -478,7 +478,7 @@ impl Cell {
         // the same.
         filled.referred = match &filled.received {
             Some(received) => received_referred(shape, &filled.fields, received)?,
-            None => Some(held_of(referred, announced)?),
+            None => Some(held_in(self.grams(), referred)?),
         };
         if decisions.is_empty() {
             return Ok((filled, Vec::new()));
@@ -3203,6 +3203,10 @@ struct Referred {
     /// Every field and output of the record and of its announcement, by
     /// name; a value of the record goes before one of its announcement.
     held: BTreeMap<String, Value>,
+    /// The record it refers to in turn, as `$act.refers_to.refers_to`
+    /// reads it ([`regelrecht_engine::Concerning::value`]); `None` where it
+    /// refers to none the cell holds.
+    further: Option<Value>,
 }
 
 /// Below schema v0.10.0: the fields of the submission `shape` that the
@@ -3288,8 +3292,36 @@ fn announcement_in<'g>(grams: &'g [Gram], id: &str) -> Option<&'g Gram> {
 fn concerned_in(grams: &[Gram], refers_to: Option<&str>) -> Result<Option<Referred>> {
     refers_to
         .and_then(|id| grams.iter().find(|g| g.id == id))
-        .map(|g| held_of(g, announcement_in(grams, &g.id)))
+        .map(|g| held_in(grams, g))
         .transpose()
+}
+
+/// [`Referred`] of `gram` among `grams`: with its announcement there, and
+/// the record it refers to in turn, read the same way, step by step down
+/// the chain of `refers_to` (RFC-062). A record refers only to an earlier
+/// one, so the chain ends; it is cut off after as many steps as `grams`
+/// holds records all the same.
+fn held_in(grams: &[Gram], gram: &Gram) -> Result<Referred> {
+    let mut chain = vec![gram];
+    while let Some(next) = chain
+        .last()
+        .and_then(|g| g.refers_to.as_deref())
+        .and_then(|id| grams.iter().find(|g| g.id == id))
+    {
+        if chain.len() > grams.len() {
+            break;
+        }
+        chain.push(next);
+    }
+    let mut further: Option<Value> = None;
+    let mut referred = None;
+    for record in chain.into_iter().rev() {
+        let mut this = held_of(record, announcement_in(grams, &record.id))?;
+        this.further = further.take();
+        further = Some(concerning(Some(&this)).map_or(Value::Null, |c| c.value()));
+        referred = Some(this);
+    }
+    referred.ok_or_else(|| setup(format!("no record '{}' to read", gram.id)))
 }
 
 /// [`Referred`] of `gram`, with its announcement `announcement` if it has
@@ -3312,6 +3344,7 @@ fn held_of(gram: &Gram, announcement: Option<&Gram>) -> Result<Referred> {
         basis: gram.basis.clone(),
         outputs,
         held,
+        further: None,
     })
 }
 
@@ -3960,10 +3993,12 @@ fn received_referred(
             ))
         })?
         .to_string();
+    // The cell does not know what the other cell's decision refers to.
     Ok(Some(Referred {
         basis,
         outputs,
         held,
+        further: None,
     }))
 }
 
@@ -3973,6 +4008,7 @@ fn concerning(referred: Option<&Referred>) -> Option<regelrecht_engine::Concerni
         basis: &r.basis,
         outputs: &r.outputs,
         held: &r.held,
+        refers_to: r.further.as_ref(),
     })
 }
 

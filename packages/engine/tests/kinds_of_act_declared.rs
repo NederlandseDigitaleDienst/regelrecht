@@ -301,3 +301,31 @@ fn a_field_of_act_the_kind_does_not_have_is_refused() {
         "{found:?}"
     );
 }
+
+/// `$act.refers_to.<name>`, also down a chain, reads a name some record of
+/// the set can hold: a field of a kind, or a parameter or output of an
+/// article. A name nothing holds is refused; one that is held somewhere
+/// passes, because which record the chain reaches depends on what the cell
+/// records.
+#[test]
+fn a_name_no_record_holds_down_the_chain_is_refused() {
+    let reads = |name: &str| {
+        PROCEDURE.replace(
+            "          - {output: termijn_begint, value: $act.dag_van_horen}",
+            &format!(
+                "          - {{output: termijn_begint, value: $act.dag_van_horen}}\n          \
+                 - {{output: termijn_begint, value: $act.refers_to.refers_to.{name}}}"
+            ),
+        )
+    };
+    let held = reads("verleend");
+    assert_eq!(errors(&[&held, DECIDING]), Vec::<String>::new());
+    let misspelt = reads("verleent");
+    let found = errors(&[&misspelt, DECIDING]);
+    assert!(
+        found.iter().any(|e| e.contains(
+            "reads `$act.refers_to.refers_to.verleent`, but no record of the set holds `verleent`"
+        )),
+        "{found:?}"
+    );
+}

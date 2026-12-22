@@ -179,8 +179,6 @@ scenarios:
         datum: 2026-10-20
         feit: beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#5#AFGIFTE
         invoer:
-          bsn_aanvrager: '999990020'
-          dagtekening: '2026-10-05'
           geneeskundig_onderzoek_achterwege_gelaten: false
           bekend_dat_aanvrager_nog_steeds_voldoet: false
           keurende_instantie_oordeelt_dat_aanvrager_nog_steeds_voldoet: false
@@ -394,8 +392,6 @@ scenarios:
           Een medewerker reikt de kaart uit, en artikel 2 van de regeling
           toetst bij de afgifte of er een geneeskundig onderzoek was.
         invoer:
-          bsn_aanvrager: '999990020'
-          dagtekening: '2026-10-05'
           geneeskundig_onderzoek_achterwege_gelaten: false
           bekend_dat_aanvrager_nog_steeds_voldoet: false
           keurende_instantie_oordeelt_dat_aanvrager_nog_steeds_voldoet: false
@@ -466,8 +462,6 @@ scenarios:
           steeds voldoet, en reikt de nieuwe kaart uit.
         datum: 2031-10-20
         invoer:
-          bsn_aanvrager: '999990020'
-          dagtekening: '2031-10-20'
           geneeskundig_onderzoek_achterwege_gelaten: true
           bekend_dat_aanvrager_nog_steeds_voldoet: true
           keurende_instantie_oordeelt_dat_aanvrager_nog_steeds_voldoet: false

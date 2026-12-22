@@ -86,16 +86,25 @@ pub struct Concerning<'a> {
     /// its announcement where it has one (Awb 3:40), such as the end of the
     /// objection period a hook on the announcement gives (Awb 6:8).
     pub held: &'a BTreeMap<String, Value>,
+    /// The record this record refers to in turn, as [`Concerning::value`]
+    /// renders it, so a hook follows the chain one explicit step at a time
+    /// (`$act.refers_to.refers_to.<name>`). `None` where it refers to none,
+    /// or where the cell does not know it, as for a copy of another cell's
+    /// decision.
+    pub refers_to: Option<&'a Value>,
 }
 
 impl Concerning<'_> {
     /// The record as `$act.refers_to`: every value it holds, by name, and
-    /// beside them its `basis` and its `outputs`, which go before a value
-    /// of the same name.
-    pub(crate) fn value(&self) -> Value {
+    /// beside them its `basis`, its `outputs` and the record it refers to
+    /// (`refers_to`, null where there is none), which go before a value of
+    /// the same name.
+    pub fn value(&self) -> Value {
         let mut entries = self.held.clone();
         entries.insert("basis".to_string(), Value::String(self.basis.to_string()));
         entries.insert("outputs".to_string(), Value::Object(self.outputs.clone()));
+        let further = self.refers_to.cloned().unwrap_or(Value::Null);
+        entries.insert("refers_to".to_string(), further);
         Value::Object(entries)
     }
 }

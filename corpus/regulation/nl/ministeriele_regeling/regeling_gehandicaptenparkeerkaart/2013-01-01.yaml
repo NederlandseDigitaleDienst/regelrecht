@@ -188,18 +188,18 @@ articles:
           description: >-
             Of aan de aanvrager eerder een gehandicaptenparkeerkaart is
             verstrekt (lid 2, onder a en b).
+      # De aanvrager en de dagtekening van de aanvraag staan in het besluit
+      # dat de kaart verstrekt (artikel 49 van het BABW). De afgifte volgt
+      # dat besluit, maar via een record ertussen dat het uitvoeringsbeleid
+      # kiest, zoals een bestelling. Dit artikel volgt die keten
+      # stap voor stap: `$act.refers_to` is het record waarnaar de afgifte
+      # verwijst, `$act.refers_to.refers_to` het record waarnaar dat weer
+      # verwijst (RFC-062).
+      # Eigen keuze: de dagtekening van de aanvraag (Awb 4:2, eerste lid,
+      # onder b) als begin van wat voor deze aanvraag telt. De dag van
+      # ontvangst kent het besluit niet.
       execution:
         parameters:
-          - name: bsn_aanvrager
-            type: string
-            description: Burgerservicenummer van de aanvrager.
-          # Eigen keuze: de dagtekening van de aanvraag (Awb 4:2, eerste lid,
-          # onder b) als begin van wat voor deze aanvraag telt. De dag van
-          # ontvangst kent het besluit niet.
-          - name: dagtekening
-            type: date
-            nullable: true
-            description: De dagtekening van de aanvraag.
           # Lid 2, aanhef: het onderzoek "kan achterwege worden gelaten". Dat
           # is een bevoegdheid, en de oordelen onder a en b zijn oordelen. Wie
           # de kaart afgeeft, legt ze bij de afgifte vast, als velden van die
@@ -230,8 +230,8 @@ articles:
               regulation: regeling_gehandicaptenparkeerkaart
               output: geneeskundig_onderzoek_heeft_plaatsgehad
               parameters:
-                bsn_aanvrager: $bsn_aanvrager
-                dagtekening_aanvraag: $dagtekening
+                bsn_aanvrager: $act.refers_to.refers_to.bsn_aanvrager
+                dagtekening_aanvraag: $act.refers_to.refers_to.dagtekening
                 dag_van_afgifte: $act.dag_van_afgifte
         output:
           - name: gehandicaptenparkeerkaart_mag_worden_afgegeven

@@ -87,14 +87,14 @@ fn bestellen(spel: &mut Spel, besluit: &str, datum: &str) -> Value {
 /// The college records that it handed out the ordered card of the open
 /// procedure `rij` (a row of [`TO_ISSUE`]).
 fn afgeven(spel: &mut Spel, rij: &Value, datum: &str) -> Value {
-    let mut velden = map(&json!({
-        "bsn_aanvrager": rij["bsn_aanvrager"],
-        "dagtekening": rij["dagtekening"],
+    // The applicant and the date of the application come from the decision
+    // the order refers to: article 2 of the regeling reads them down the
+    // chain (`$act.refers_to.refers_to`).
+    let velden = map(&json!({
         "geneeskundig_onderzoek_achterwege_gelaten": false,
         "bekend_dat_aanvrager_nog_steeds_voldoet": false,
         "keurende_instantie_oordeelt_dat_aanvrager_nog_steeds_voldoet": false,
     }));
-    velden.retain(|_, v| !v.is_null());
     let recording = Recording::of(HANDED_OUT, &velden)
         .by(Some("gemeente_wilgendaal"))
         .referring_to(rij["bestelling"].as_str());

@@ -16,7 +16,13 @@
 //! - a narrowing on a legal character that no item of the set gives;
 //! - `$act.<field>` where the act holds no such field: not a field of its
 //!   kind, not a parameter of an article that performs an act of that kind
-//!   or of the article itself, and not a key `$act` reads of its own.
+//!   or of the article itself, and not a key `$act` reads of its own;
+//! - `$act.refers_to.<name>`, also down a chain
+//!   (`$act.refers_to.refers_to.<name>`), where no record of the set can
+//!   hold `<name>`: not a field of a kind, not a parameter of an article,
+//!   and not an output of one. Which record the chain reaches depends on
+//!   what the cell records, so only a name nothing holds is refused here;
+//!   at run time the trace says where a chain breaks.
 //!
 //! A misspelt name otherwise loads and makes a hook fire on nothing: a hook
 //! on `BEKENDMAKNG` gives no period for deciding, and says nothing.
@@ -62,6 +68,9 @@ struct Declared<'l> {
     /// Per short kind, the parameters of the articles that list an item of
     /// it: what `$act` holds beyond the fields of the kind.
     performed_with: BTreeMap<&'l str, BTreeSet<&'l str>>,
+    /// Every name a record of the set can hold: the fields of every kind,
+    /// and the parameters and outputs of every article.
+    holdable: BTreeSet<&'l str>,
 }
 
 fn sections(law: &ArticleBasedLaw) -> impl Iterator<Item = (&Article, &MachineReadable)> {
@@ -85,10 +94,16 @@ impl<'l> Declared<'l> {
             variants: BTreeSet::new(),
             characters: BTreeSet::new(),
             performed_with: BTreeMap::new(),
+            holdable: BTreeSet::new(),
         };
         for law in laws {
             for (article, mr) in sections(law) {
+                let parameters = article.get_parameters().iter().map(|p| p.name.as_str());
+                declared.holdable.extend(parameters);
+                declared.holdable.extend(article.get_output_names());
                 for kind in mr.act_kinds.iter().flatten() {
+                    let fields = kind.fields.iter().flatten().map(|f| f.name.as_str());
+                    declared.holdable.extend(fields);
                     let owners = declared.kinds.entry(kind.kind.as_str()).or_default();
                     if !owners.contains(&law.id.as_str()) {
                         owners.push(law.id.as_str());
@@ -260,6 +275,19 @@ impl<'l> ArticleCheck<'_, 'l> {
             let performed = self.declared.performed_with.get(kind);
             held.extend(performed.into_iter().flatten().copied());
         }
+        let mut referred = BTreeSet::new();
+        if let Ok(value) = serde_json::to_value(mr) {
+            referred_reads(&value, &mut referred);
+        }
+        for path in referred {
+            let name = path.rsplit('.').next().unwrap_or(&path);
+            if !self.declared.holdable.contains(name) {
+                self.refuse(format!(
+                    "reads `${path}`, but no record of the set holds `{name}`: no kind \
+                     declares it as a field, and no article as a parameter or an output"
+                ));
+            }
+        }
         for field in read {
             if !held.contains(field.as_str()) {
                 let kinds: Vec<&str> = acts.iter().map(|(_, k)| *k).collect();
@@ -283,6 +311,31 @@ fn act_reads(value: &serde_json::Value, read: &mut BTreeSet<String>) {
         }
         serde_json::Value::Array(values) => values.iter().for_each(|v| act_reads(v, read)),
         serde_json::Value::Object(map) => map.values().for_each(|v| act_reads(v, read)),
+        _ => {}
+    }
+}
+
+/// The paths `value` reads down `$act.refers_to`, to the first name that is
+/// no `refers_to`: `act.refers_to.refers_to.<name>`. A path to `basis` or
+/// `outputs`, which every record has, is left out.
+fn referred_reads(value: &serde_json::Value, read: &mut BTreeSet<String>) {
+    match value {
+        serde_json::Value::String(s) => {
+            let Some(mut rest) = s.strip_prefix("$act.refers_to.") else {
+                return;
+            };
+            let mut path = "act.refers_to".to_string();
+            while let Some(next) = rest.strip_prefix("refers_to.") {
+                path.push_str(".refers_to");
+                rest = next;
+            }
+            let name = rest.split('.').next().unwrap_or(rest);
+            if !matches!(name, "basis" | "outputs" | "refers_to") {
+                read.insert(format!("{path}.{name}"));
+            }
+        }
+        serde_json::Value::Array(values) => values.iter().for_each(|v| referred_reads(v, read)),
+        serde_json::Value::Object(map) => map.values().for_each(|v| referred_reads(v, read)),
         _ => {}
     }
 }

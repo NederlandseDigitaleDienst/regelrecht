@@ -459,9 +459,17 @@ impl<'l> RuleContext<'l> {
             let missing = if base != ACT {
                 false
             } else if property.starts_with("refers_to.") {
-                // `$act.refers_to.<name>`: absent wherever the path breaks.
-                matches!(value, Err(EngineError::VariableNotFound(_)))
-                    || matches!(get_property(&base_value, "refers_to", 0), Ok(Value::Null))
+                // `$act.refers_to.<name>`, also down a chain
+                // (`refers_to.refers_to.<name>`): absent wherever the path
+                // breaks, and the trace says where, so a chain that reaches
+                // past the records or a name no record holds is not silent.
+                match referred_gap(&base_value, property) {
+                    Some(gap) => {
+                        self.trace_set_message(format!("{path}: {gap}"));
+                        true
+                    }
+                    None => false,
+                }
             } else {
                 matches!(&base_value, Value::Object(fields)
                     if !fields.contains_key(property.split('.').next().unwrap_or(property)))
@@ -665,6 +673,34 @@ fn get_property(value: &Value, property_path: &str, depth: usize) -> Result<Valu
             expected: "object".to_string(),
             actual: value.type_name().to_string(),
         }),
+    }
+}
+
+/// Where `$act.<property>` breaks, for a `property` that starts with
+/// `refers_to.`: a `refers_to` down the chain that names no record, or a
+/// name the record at the end does not hold. `None` when the path reaches a
+/// value. Each step follows the `refers_to` of the record before it; nothing
+/// searches the chain.
+fn referred_gap(act: &Value, property: &str) -> Option<String> {
+    let mut record = act;
+    let mut walked = "act".to_string();
+    let mut segments = property.split('.').peekable();
+    while segments.peek() == Some(&"refers_to") {
+        segments.next();
+        walked.push_str(".refers_to");
+        record = match record {
+            Value::Object(fields) => fields.get("refers_to").unwrap_or(&Value::Null),
+            _ => &Value::Null,
+        };
+        if matches!(record, Value::Null) {
+            return Some(format!("`{walked}` names no record"));
+        }
+    }
+    let rest: Vec<&str> = segments.collect();
+    let name = rest.join(".");
+    match get_property(record, &name, 0) {
+        Ok(_) => None,
+        Err(_) => Some(format!("the record at `{walked}` holds no `{name}`")),
     }
 }
 

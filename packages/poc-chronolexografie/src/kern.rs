@@ -7888,16 +7888,10 @@ mod tests {
         let bestelling = record(corpus, cell, bestelling, day(op))
             .map(Recorded::into_gram)
             .unwrap();
-        let besluit = cell.eigen.grams().iter().find(|g| g.id == besluit).unwrap();
-        let mut velden: Map<String, Value> = OORDELEN
+        let velden: Map<String, Value> = OORDELEN
             .iter()
             .map(|o| ((*o).to_string(), json!(waar.contains(o))))
             .collect();
-        for veld in ["bsn_aanvrager", "dagtekening"] {
-            if let Some(waarde) = besluit.fields.get(veld).filter(|w| !w.is_null()) {
-                velden.insert(veld.to_string(), waarde.clone());
-            }
-        }
         let recording = Recording::of(UITGEREIKT, &velden)
             .by(Some("gemeente_wilgendaal"))
             .referring_to(Some(&bestelling.id));

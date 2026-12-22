@@ -424,6 +424,7 @@ fn a_submission_reads_what_the_record_it_refers_to_holds() {
             basis: "wet_vergunning#8",
             outputs: &outputs,
             held: &held,
+            refers_to: None,
         }),
         ..Call::default()
     };
@@ -1105,4 +1106,93 @@ fn a_stage_names_the_articles_that_declare_its_act() {
     assert_eq!(grounded("act kind BESLUIT"), "soorten");
     assert_eq!(grounded("act variant AFWIJZING"), "varianten");
     assert_eq!(grounded("transition to BESLUIT"), "soorten");
+}
+
+/// A hook follows the records an act refers to one explicit step at a time
+/// (`$act.refers_to.refers_to.<name>`): each step is the record the one
+/// before refers to, with what its announcement holds. A step past the last
+/// record, or a name the record at the end does not hold, leaves the value
+/// unknown, and the trace says where the chain broke.
+#[test]
+fn a_hook_reads_down_the_chain_of_records_an_act_refers_to() {
+    let reads = r#"  - number: '1'
+    text: Een eis bij een handeling.
+    machine_readable:
+      hooks:
+        - hook_point: post_actions
+          applies_to: {kind: AANVRAAG}
+      execution:
+        output:
+          - {name: aanvrager, type: string, nullable: true}
+          - {name: voorbij, type: string, nullable: true}
+          - {name: ontbreekt, type: string, nullable: true}
+        actions:
+          - {output: aanvrager, value: $act.refers_to.refers_to.aanvrager}
+          - {output: voorbij, value: $act.refers_to.refers_to.refers_to.aanvrager}
+          - {output: ontbreekt, value: $act.refers_to.refers_to.niet_gegeven}
+"#;
+    let service = service(&[reads.to_string()]);
+    let none = BTreeMap::new();
+    let decision = Value::Object(BTreeMap::from([
+        ("aanvrager".to_string(), Value::String("A-1".into())),
+        (
+            "basis".to_string(),
+            Value::String("wet_vergunning#7".into()),
+        ),
+        ("refers_to".to_string(), Value::Null),
+    ]));
+    let call = Call {
+        refers_to: Some(regelrecht_engine::Concerning {
+            basis: "wet_vergunning#8",
+            outputs: &none,
+            held: &none,
+            refers_to: Some(&decision),
+        }),
+        ..Call::default()
+    };
+    let traced = service
+        .execute_stage_with_trace_in(
+            "wet_vergunning",
+            "4",
+            "AANVRAAG",
+            None,
+            BTreeMap::new(),
+            call,
+            DATE,
+        )
+        .unwrap();
+    let outputs = &traced.outputs;
+    assert_eq!(outputs["aanvrager"], Value::String("A-1".into()));
+    assert!(
+        matches!(outputs["voorbij"], Value::Unknown(_)),
+        "{outputs:?}"
+    );
+    assert!(
+        matches!(outputs["ontbreekt"], Value::Unknown(_)),
+        "{outputs:?}"
+    );
+
+    let trace = traced.trace.unwrap();
+    let mut messages = Vec::new();
+    collect_messages(&trace, &mut messages);
+    assert!(
+        messages
+            .iter()
+            .any(|m| m.contains("act.refers_to.refers_to.refers_to")
+                && m.contains("names no record")),
+        "{messages:#?}"
+    );
+    assert!(
+        messages
+            .iter()
+            .any(|m| m.contains("holds no `niet_gegeven`")),
+        "{messages:#?}"
+    );
+}
+
+fn collect_messages(node: &regelrecht_engine::PathNode, into: &mut Vec<String>) {
+    into.extend(node.message.clone());
+    for child in &node.children {
+        collect_messages(child, into);
+    }
 }
