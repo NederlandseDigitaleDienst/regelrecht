@@ -10604,6 +10604,18 @@ articles:
 
     const REQUESTS_2: &[&str] = &["{type: AANVRAAG, outputs: [hoogte_1], requests: 'test_law#2'}"];
 
+    #[test]
+    fn a_reading_reports_what_was_not_asked_unless_the_gate_could_not_look() {
+        let mut reading = GateReading::default();
+        assert_eq!(reading.unanswered(), None);
+
+        reading.not_asked = vec!["one".to_string(), "two".to_string()];
+        assert_eq!(reading.unanswered().as_deref(), Some("one; two"));
+
+        reading.unmeasured = Some("no YAML".to_string());
+        assert_eq!(reading.unanswered().as_deref(), Some("no YAML"));
+    }
+
     /// A refusal is a finding of the run whose window names its entry, and of
     /// no other. An entry inside another (`3.2`) is an entry of its own.
     #[tokio::test]
