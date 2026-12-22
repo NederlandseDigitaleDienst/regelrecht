@@ -225,6 +225,12 @@ impl BwbManifest {
     fn repealed_last_day(&self, today: &str) -> Option<&str> {
         self.last_day.as_deref().filter(|day| *day < today)
     }
+
+    /// The date of repeal, the first day the law no longer applies.
+    fn repealed_on(&self) -> Option<String> {
+        let last_day = self.last_day.as_deref()?.parse::<NaiveDate>().ok()?;
+        Some(last_day.succ_opt()?.to_string())
+    }
 }
 
 /// Whether a law applies on a date.
@@ -238,9 +244,13 @@ pub enum Validity {
         last_day: Option<String>,
     },
     /// The law has ended. `last_day` is the last date it was in force, or
-    /// `None` when it was withdrawn before BWB gave it a text.
+    /// `None` when it was withdrawn before BWB gave it a text. `repealed_on`
+    /// is BWB's date of repeal, which wetten.overheid.nl shows; with a repeal
+    /// that reaches back it is later than the day after `last_day`.
     Ended {
         last_day: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        repealed_on: Option<String>,
     },
     NotYetInForce,
 }
@@ -254,6 +264,7 @@ impl BwbManifest {
             let last_end = texts.iter().map(|c| c.einddatum.as_str()).max()?;
             return Some(Validity::Ended {
                 last_day: Some(last_end.min(last_day).to_string()),
+                repealed_on: self.repealed_on(),
             });
         }
         if texts.iter().any(|c| c.is_in_force_on(today)) {
@@ -276,6 +287,7 @@ impl BwbManifest {
             .max()
             .map(|last_day| Validity::Ended {
                 last_day: Some(last_day.clone()),
+                repealed_on: self.repealed_on(),
             })
     }
 }
@@ -302,7 +314,10 @@ fn validity_of(manifest: Result<BwbManifest>, bwb_id: &str, today: &str) -> Resu
                 date: today.to_string(),
             }),
         Err(HarvesterError::NoConsolidatedText { reason, .. }) => Ok(match reason {
-            NoTextReason::Withdrawn { .. } => Validity::Ended { last_day: None },
+            NoTextReason::Withdrawn { date } => Validity::Ended {
+                last_day: None,
+                repealed_on: Some(date),
+            },
             NoTextReason::NotYetInForce { .. } | NoTextReason::Announced => Validity::NotYetInForce,
         }),
         Err(e) => Err(e),
@@ -452,6 +467,7 @@ mod tests {
     fn test_validity_follows_the_periods_of_the_texts() {
         let ended = |day: &str| Validity::Ended {
             last_day: Some(day.to_string()),
+            repealed_on: None,
         };
         let until = |day: Option<&str>| Validity::InForce {
             last_day: day.map(str::to_string),
@@ -512,6 +528,7 @@ mod tests {
             let manifest = repealed_manifest(einddatum, repealed_from);
             let ended = Validity::Ended {
                 last_day: Some(last_day.to_string()),
+                repealed_on: Some(repealed_from.to_string()),
             };
             assert_eq!(manifest.validity(TODAY), Some(ended));
             let text = resolve_consolidation(&manifest, TODAY, TODAY).unwrap();
@@ -520,6 +537,30 @@ mod tests {
                 Some(last_day)
             );
         }
+    }
+
+    #[test]
+    fn test_a_repeal_that_reaches_back_is_dated_as_bwb_dates_it() {
+        // The text shown today ends before the one BWB hid again.
+        let manifest = parse_manifest(
+            r#"<work _latestItem="x"><metadata>
+            <datum_intrekking>2007-04-14</datum_intrekking></metadata>
+            <expression label="1999-01-01_0"><metadata>
+            <datum_inwerkingtreding>1999-01-01</datum_inwerkingtreding>
+            <einddatum>2007-01-01</einddatum></metadata></expression>
+            <expression label="2007-01-02_0"><metadata>
+            <datum_inwerkingtreding>2007-01-02</datum_inwerkingtreding>
+            <einddatum>2007-04-13</einddatum>
+            <zichtdatum_eind>2007-04-13</zichtdatum_eind></metadata></expression></work>"#,
+            "BWBR0000001",
+            TODAY,
+        )
+        .unwrap();
+        let ended = Validity::Ended {
+            last_day: Some("2007-01-01".to_string()),
+            repealed_on: Some("2007-04-14".to_string()),
+        };
+        assert_eq!(manifest.validity(TODAY), Some(ended));
     }
 
     #[test]
@@ -544,7 +585,10 @@ mod tests {
         };
         assert_eq!(
             validity(work("<datum_intrekking>2020-01-01</datum_intrekking>")),
-            Validity::Ended { last_day: None }
+            Validity::Ended {
+                last_day: None,
+                repealed_on: Some("2020-01-01".to_string())
+            }
         );
         assert_eq!(validity(work("")), Validity::NotYetInForce);
     }
