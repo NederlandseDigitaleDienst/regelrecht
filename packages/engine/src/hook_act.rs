@@ -478,19 +478,6 @@ impl ActPerformed<'_> {
     }
 }
 
-/// Whether a hook with `filter` fires on `performed`.
-///
-/// A filter that names its act fires on that act, wherever it is performed,
-/// narrowed by `basis` to the running article and by `legal_character` and
-/// `variant` to the decision the act concerns. A filter written before schema
-/// v0.10.0 fires where it fired before: on a decision of its legal character
-/// at the stage it names, or on the submission the running article
-/// establishes.
-///
-/// # Errors
-///
-/// When the filter narrows to the decision a submission requests and that
-/// decision cannot be found on the date.
 /// Refuse a `pre_actions` hook narrowed by `variant` on an act that
 /// concerns a record whose variant follows from an output not given yet
 /// ([`VariantOf::Missing`], RFC-062): before the actions ran, whether it
@@ -529,6 +516,19 @@ pub(crate) fn refuse_unknown_variant(
     Ok(())
 }
 
+/// Whether a hook with `filter` fires on `performed`.
+///
+/// A filter that names its act fires on that act, wherever it is performed,
+/// narrowed by `basis` to the running article and by `legal_character` and
+/// `variant` to the decision the act concerns. A filter written before schema
+/// v0.10.0 fires where it fired before: on a decision of its legal character
+/// at the stage it names, or on the submission the running article
+/// establishes.
+///
+/// # Errors
+///
+/// When the filter narrows to the decision a submission requests and that
+/// decision cannot be found on the date.
 pub(crate) fn hook_admits(
     filter: &HookFilter,
     hook_law: &str,
