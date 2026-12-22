@@ -42,7 +42,7 @@ BWB keeps every consolidated text of a law under a label such as `2026-01-01_1`:
 
 The harvester takes the text that is in force on the requested date and that BWB shows today. The file is named after the date the version came into force, not after the requested date.
 
-When no text covers the date, for example because the law was withdrawn, the harvester takes the text with the latest end date among those BWB shows today. The manifest's `_latestItem` attribute is not used to choose: after a retroactive amendment it can point at a period that has already ended.
+When no text covers the date, for example because the law was withdrawn, the harvester takes the text with the latest end date among those BWB shows today. BWB does not always end the last text of a repealed law. Once the repeal date (`datum_intrekking`) has come, the day before it is the last day of the law. The manifest's `_latestItem` attribute is not used to choose: after a retroactive amendment it can point at a period that has already ended.
 
 ### Element Processing
 

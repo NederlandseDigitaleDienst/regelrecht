@@ -55,7 +55,7 @@ const emit = defineEmits<{
 type ValueEvent = Event & { detail?: { value?: string } | null };
 
 /** What fetching a law came to, per bwb_id; no entry before and after. */
-type FetchState = FetchStep | 'conflict' | 'no-text' | 'error' | { refusal: string };
+type FetchState = FetchStep | 'conflict' | 'error' | { refusal: string };
 
 const { activeTrajectRef, activeTraject } = storeToRefs(useTrajectsStore());
 const corpus = useCorpus();
@@ -277,9 +277,8 @@ async function fetchToTraject(bwbId: string, lawName?: string) {
 function failedState(error: unknown): FetchState {
   if (!(error instanceof ApiError)) return 'error';
   if (error.code === 'law_exists') return 'conflict';
-  if (error.status === 422) return 'no-text';
-  // These two have a body written for the reader, and trying again is no way out.
-  const isExplained = error.code === 'repo_access_denied' || error.status === 429;
+  // These have a body written for the reader, and trying again is no way out.
+  const isExplained = error.code === 'repo_access_denied' || [422, 429].includes(error.status);
   return isExplained && error.body ? { refusal: error.body } : 'error';
 }
 
@@ -296,8 +295,6 @@ function fetchStateText(state?: FetchState) {
       return 'Ophalen van wetten.overheid.nl…';
     case 'conflict':
       return 'Staat al in dit traject of in het centrale corpus';
-    case 'no-text':
-      return 'wetten.overheid.nl heeft geen tekst van deze regeling';
     case 'error':
       return 'Ophalen mislukt. Probeer het opnieuw.';
     default:

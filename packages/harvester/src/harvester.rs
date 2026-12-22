@@ -58,8 +58,8 @@ pub async fn download_law_with_max_size(
 
     let max_size_bytes = max_size_mb * 1024 * 1024;
 
-    let manifest = download_manifest(client, bwb_id).await?;
     let today = today_str();
+    let manifest = download_manifest(client, bwb_id, &today).await?;
     let consolidation = resolve_consolidation(&manifest, date, &today)?;
     validate_date(&consolidation.datum_inwerkingtreding)?;
     tracing::info!(bwb_id, date, label = %consolidation.label, "resolved consolidated text");
