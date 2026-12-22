@@ -47,6 +47,7 @@ use std::path::{Path, PathBuf};
 
 use serde_yaml_ng::Value;
 
+use super::annex_refs::annexes_named;
 use super::assemble::{AssembledArticle, DefinitionScope, LawContext, Placement, split_number};
 
 /// File the worker writes beside the law for the agent to read.
@@ -815,6 +816,17 @@ pub fn render_brief(law: &LawContext, window: &[String], cited: &[CitedArticle])
             }
         }
 
+        let annexes = annexes_named(&law.numbers(), &strip_reference_links(&article.text));
+        if !annexes.is_empty() {
+            let _ = writeln!(
+                out,
+                "\n### Annexes it names\n\nThe text of an annex stands in the law file itself, as \
+                 entries after the articles. Read the entry before you conclude that a value is \
+                 missing. An annex of another regulation can carry the same name.\n\n- {}",
+                annexes.join("\n- ")
+            );
+        }
+
         match by_target.get(number.as_str()) {
             None => {
                 let _ = writeln!(
@@ -1358,6 +1370,28 @@ mod tests {
             "an unknown scope was presented as law-wide:\n{brief}"
         );
         assert!(brief.contains("not established"), "{brief}");
+    }
+
+    #[test]
+    fn the_brief_points_at_the_annexes_an_article_names() {
+        let l = law(
+            vec![
+                unplaced(
+                    "1",
+                    "De punten staan in [bijlage B](https://example.org/x).",
+                ),
+                unplaced("2", "De bijlagen A en C gelden."),
+                unplaced("3", "Zie bijlage BB en de bijlage."),
+                unplaced("Bijlage A", "Tekst."),
+                unplaced("Bijlage B, tabel 1", "Tekst."),
+                unplaced("Bijlage B, tabel 2", "Tekst."),
+            ],
+            vec![],
+        );
+        let brief = render_brief(&l, &["1".to_owned()], &[]);
+        assert!(brief.contains("- Bijlage B, tabel 2"), "{brief}");
+        let brief = render_brief(&l, &["3".to_owned()], &[]);
+        assert!(!brief.contains("Annexes it names"), "{brief}");
     }
 
     #[test]

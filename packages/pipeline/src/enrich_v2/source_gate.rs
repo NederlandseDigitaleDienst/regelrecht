@@ -20,8 +20,10 @@
 //! sees the containers, so that placement is lost today. It is the reason
 //! an agent cannot tell that Awb 3:9 sits in "Afdeling 3.3 Advisering".
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
+use regelrecht_harvester::harvester::article_text;
+use regelrecht_harvester::is_annex_number;
 use serde::{Deserialize, Serialize};
 
 /// Where an article sits in the document. Every level carries its number
@@ -87,12 +89,26 @@ pub struct SourceArticle {
     /// The statutory text, leden numbered as `1. `, `2. `, separated by a
     /// blank line, matching the convention the corpus already uses.
     pub text: String,
+    /// The text as a harvest writes it. An entry with a table is held against
+    /// this: `text` holds the cells as loose words.
+    pub harvested: String,
     /// The article addressed below its own level, because the harvested
     /// corpus splits there: a lid becomes its own entry (`3.2`) holding the
     /// chapeau, and each onderdeel another (`3.2.a`). Keys are the path
     /// after the article number, so `"2"` and `"2.a"`.
     pub parts: BTreeMap<String, String>,
     pub placement: Placement,
+}
+
+impl SourceArticle {
+    /// The official text in the form of the entry it is held against.
+    fn text_for(&self, entry_has_table: bool) -> &str {
+        if entry_has_table {
+            &self.harvested
+        } else {
+            &self.text
+        }
+    }
 }
 
 /// What the comparison says about one article.
@@ -263,6 +279,7 @@ fn read_article(node: roxmltree::Node, placement: &Placement) -> Option<SourceAr
         number,
         heading,
         text: normalize_ws(&text),
+        harvested: article_text(node),
         parts: read_parts(node),
         placement: placement.clone(),
     })
@@ -414,6 +431,14 @@ fn article_number(article: &serde_yaml_ng::Value) -> Option<String> {
     }
 }
 
+/// Whether an entry holds a markdown table.
+fn holds_table(entry: &serde_yaml_ng::Value) -> bool {
+    entry
+        .get("text")
+        .and_then(serde_yaml_ng::Value::as_str)
+        .is_some_and(|text| text.contains("| --- |"))
+}
+
 /// Compare a corpus law document against the official articles.
 pub fn verify(corpus: &serde_yaml_ng::Value, official: &[SourceArticle]) -> GateReport {
     let mut report = GateReport::default();
@@ -436,6 +461,11 @@ pub fn verify(corpus: &serde_yaml_ng::Value, official: &[SourceArticle]) -> Gate
         let Some(number) = article_number(article) else {
             continue;
         };
+        // `parse_toestand` reads articles only, so it says nothing about the
+        // text of an annex.
+        if is_annex_number(&number) {
+            continue;
+        }
         seen.insert(number.clone());
         let corpus_text = normalize_for_comparison(
             article
@@ -453,7 +483,7 @@ pub fn verify(corpus: &serde_yaml_ng::Value, official: &[SourceArticle]) -> Gate
             }
             Some((source, path)) => {
                 let expected = if path.is_empty() {
-                    Some(source.text.clone())
+                    Some(source.text_for(holds_table(article)).to_owned())
                 } else {
                     source.parts.get(path).cloned()
                 };
@@ -567,6 +597,9 @@ pub const CONTEXT_SIDECAR: &str = ".source-context.yaml";
 /// carry-over goes by exact article number. All four need a human, not a
 /// write; each refusal says what to do next.
 ///
+/// An entry with a markdown table gets the text as the harvester writes it,
+/// because the official text here is flat.
+///
 /// Returns the rewritten document and the sidecar, or the reason the
 /// rewrite is refused.
 pub fn rewrite(
@@ -581,7 +614,10 @@ pub fn rewrite(
         .get("articles")
         .and_then(Value::as_sequence)
         .unwrap_or(&empty_seq);
-    let existing = corpus_articles.len();
+    let (annexes, own_articles): (Vec<&Value>, Vec<&Value>) = corpus_articles
+        .iter()
+        .partition(|entry| article_number(entry).is_some_and(|n| is_annex_number(&n)));
+    let existing = own_articles.len();
 
     if official.is_empty() {
         return Err(format!(
@@ -711,11 +747,17 @@ pub fn rewrite(
         articles: BTreeMap::new(),
     };
 
+    let with_table: BTreeSet<String> = own_articles
+        .iter()
+        .filter(|entry| holds_table(entry))
+        .filter_map(|entry| article_number(entry))
+        .collect();
     let mut articles = Vec::new();
     for source in official {
         let mut map = Mapping::new();
         map.insert(Value::from("number"), Value::from(source.number.as_str()));
-        map.insert(Value::from("text"), Value::from(source.text.as_str()));
+        let text = source.text_for(with_table.contains(&source.number));
+        map.insert(Value::from("text"), Value::from(text));
         if let Some(kept) = carried.get(&source.number) {
             for (key, value) in kept {
                 map.insert(key.clone(), value.clone());
@@ -750,6 +792,9 @@ pub fn rewrite(
             },
         );
     }
+
+    // The official set holds no annexes, so theirs are kept as they are.
+    articles.extend(annexes.into_iter().cloned());
 
     let mut doc = corpus.clone();
     if let Value::Mapping(map) = &mut doc {
@@ -1039,6 +1084,88 @@ articles:
             "Hoofdstuk 3 Besluiten > Afdeling 3.3 Advisering"
         );
         assert_eq!(sidecar.articles["1"].verdict, "text replaced (had drifted)");
+    }
+
+    #[test]
+    fn annex_entries_get_no_verdict_and_survive_the_rewrite() {
+        let official = parse_toestand(XML).unwrap();
+        let corpus: serde_yaml_ng::Value = serde_yaml_ng::from_str(
+            r#"
+bwb_id: BWBR0000001
+url: https://wetten.overheid.nl/BWBR0000001
+articles:
+  - {number: '1', text: iets heel anders, url: u}
+  - {number: Bijlage A, text: "| Klasse | Punten |", url: u}
+  - {number: "Bijlage B, tabel 1", text: "| Klasse | Punten |", url: u}
+  - {number: "Bijlage B, tabel 2", text: "| Klasse | Punten |", url: u}
+"#,
+        )
+        .unwrap();
+
+        let report = verify(&corpus, &official);
+        assert!(
+            !report.verdicts.keys().any(|n| n.starts_with("Bijlage")),
+            "{:?}",
+            report.verdicts
+        );
+
+        let (doc, _) = rewrite(&corpus, &official, &report).unwrap();
+        let numbers: Vec<String> = doc
+            .get("articles")
+            .and_then(serde_yaml_ng::Value::as_sequence)
+            .unwrap()
+            .iter()
+            .filter_map(article_number)
+            .collect();
+        assert_eq!(
+            numbers[numbers.len() - 3..],
+            ["Bijlage A", "Bijlage B, tabel 1", "Bijlage B, tabel 2"]
+        );
+        assert!(numbers.contains(&"3:9".to_owned()), "{numbers:?}");
+    }
+
+    #[test]
+    fn an_article_with_a_table_is_compared_and_rewritten_as_it_is_harvested() {
+        let xml = r#"<toestand>
+          <artikel><kop><label>Artikel</label><nr>1</nr></kop><al>De klasse,waarde van <extref doc="jci1.3:c:BWBR0000002&amp;artikel=8">artikel 8</extref>:</al>
+            <table><tgroup cols="2"><colspec colname="a"/><colspec colname="b"/><tbody>
+            <row><entry colname="a" morerows="1"><al>zand</al></entry><entry colname="b"><al>1</al></entry></row>
+            <row><entry colname="b"><al>N,N</al></entry></row></tbody></tgroup></table></artikel>
+          <artikel><kop><label>Artikel</label><nr>2</nr></kop><al>Tweede.</al></artikel></toestand>"#;
+        let official = parse_toestand(xml).unwrap();
+        let table = "De klasse, waarde van [artikel 8][ref1]:\n\n\
+            |  |  |\n| --- | --- |\n| zand | 1 |\n| zand | N,N |\n\n\
+            [ref1]: https://wetten.overheid.nl/BWBR0000002#Artikel8";
+        let corpus = |first: &str| -> serde_yaml_ng::Value {
+            serde_yaml_ng::from_str(&format!(
+                "articles:\n  - {{number: '1', text: {first:?}}}\n  - {{number: '2', text: Anders.}}\n"
+            ))
+            .unwrap()
+        };
+        let text = |doc: &serde_yaml_ng::Value, at: usize| {
+            doc["articles"][at]["text"].as_str().unwrap().to_owned()
+        };
+
+        let doc = corpus(table);
+        let report = verify(&doc, &official);
+        assert_eq!(report.verdicts["1"], Verdict::Verified);
+        let (fixed, sidecar) = rewrite(&doc, &official, &report).unwrap();
+        assert_eq!(text(&fixed, 0), table);
+        assert_eq!(text(&fixed, 1), "Tweede.");
+        assert_eq!(sidecar.articles["1"].verdict, "verified");
+
+        let drifted = table.replace("| zand | 1 |", "| zand | 2 |");
+        let doc = corpus(&drifted);
+        let report = verify(&doc, &official);
+        assert!(!report.verdicts["1"].is_ok());
+        let (fixed, sidecar) = rewrite(&doc, &official, &report).unwrap();
+        assert_eq!(text(&fixed, 0), table);
+        assert_eq!(text(&fixed, 1), "Tweede.");
+        assert_eq!(sidecar.articles["1"].verdict, "text replaced (had drifted)");
+
+        // Harvested before tables were kept: loose words, compared as before.
+        let doc = corpus("De klasse,waarde van artikel 8: zand 1 N,N");
+        assert_eq!(verify(&doc, &official).verdicts["1"], Verdict::Verified);
     }
 
     #[test]
