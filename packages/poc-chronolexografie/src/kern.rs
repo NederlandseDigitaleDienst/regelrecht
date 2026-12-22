@@ -2088,6 +2088,11 @@ pub(crate) fn termijnveld(vorm: &shape::Shape) -> Option<&str> {
                 && Some(&f.name) != moment
         })
         .map(|f| f.name.as_str())
+        // The shape does not know the type of a name read as
+        // `$act.refers_to.<name>`, so every such name counts beside the date
+        // fields above: the deadline is found only when the two together
+        // come to one name, and an article that also reads another value of
+        // the referred record gives `None`.
         .chain(
             vorm.referred_read
                 .iter()

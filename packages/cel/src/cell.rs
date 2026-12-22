@@ -434,6 +434,23 @@ impl Cell {
                 }
                 (referred, filled, self.announcement_of(id))
             }
+            // The cell keeps a copy of another cell's decision only as the
+            // value of a field of type `decision`, so only such a record can
+            // read it again as the record it refers to ([`received_referred`]).
+            // Below schema v0.10.0 no hook reads that record (`$act`), and
+            // such a submission keeps referring to the copy without reading it.
+            Some(Reference::Received(copy))
+                if decisions.is_empty() && reads_referred(service, shape, on) =>
+            {
+                return Err(refused(format!(
+                    "the {} of {} holds no field of type decision, so it cannot refer to the \
+                     copy of '{}' of '{}'",
+                    shape.kind,
+                    shape.basis(),
+                    copy.gram.id,
+                    copy.from
+                )));
+            }
             Some(Reference::Received(copy)) => {
                 let referred = self.received_decision(service, copy)?;
                 let mut filled = Filled {
@@ -469,11 +486,7 @@ impl Cell {
         // From schema v0.10.0 a hook on the submission reads what the
         // decision and its announcement hold as `$act.refers_to` (RFC-062),
         // so the cell couples no other field to them by name.
-        if service
-            .resolver()
-            .get_law_for_date(&shape.law_id, Some(on))
-            .is_some_and(|law| law.derives_roles())
-        {
+        if reads_referred(service, shape, on) {
             return Ok((filled, decisions));
         }
         let from_referred =
@@ -487,13 +500,7 @@ impl Cell {
     /// decision's article recorded, the act of a later stage of its
     /// procedure.
     fn announcement_of(&self, id: &str) -> Option<&Gram> {
-        let decision = self.grams().iter().find(|g| g.id == id)?;
-        self.grams().iter().find(|g| {
-            !g.is_fact()
-                && g.refers_to.as_deref() == Some(id)
-                && g.basis == decision.basis
-                && !same_kind(&g.kind, &decision.kind)
-        })
+        announcement_in(self.grams(), id)
     }
 
     /// The decision `id` in this chronicle: a chronolexogram on a submission
@@ -745,8 +752,12 @@ impl Cell {
                 gram.id, gram.kind, gram.basis, shape.kind
             )));
         }
+        // What the referred record and its announcement held when the
+        // submission was recorded: an announcement recorded later leaves the
+        // outcome as it was.
+        let before = self.grams_before(&gram.id);
         let referred = match (&gram.refers_to, &gram.received) {
-            (Some(id), _) => self.concerned(Some(id))?,
+            (Some(id), _) => concerned_in(&before, Some(id))?,
             (None, Some(received)) => received_referred(&shape, &gram.fields, received)?,
             (None, None) => None,
         };
@@ -758,7 +769,7 @@ impl Cell {
             gram.moment.as_ref(),
             referred.as_ref(),
             gram.recorded_on,
-            self.grams_before(&gram.id),
+            before,
             &mut Vec::new(),
         )
     }
@@ -993,14 +1004,10 @@ impl Cell {
         Ok(self.chronicle.append(gram)?.clone())
     }
 
-    /// The record `refers_to` names, as the act that refers to it concerns
-    /// it: the article it was taken under, what it gave, and what it and its
-    /// announcement hold ([`held_of`]).
+    /// The record `refers_to` names, as an act recorded now concerns it
+    /// ([`concerned_in`] of the whole chronicle).
     fn concerned(&self, refers_to: Option<&str>) -> Result<Option<Referred>> {
-        refers_to
-            .and_then(|id| self.grams().iter().find(|g| g.id == id))
-            .map(|g| held_of(g, self.announcement_of(&g.id)))
-            .transpose()
+        concerned_in(self.grams(), refers_to)
     }
 
     /// The findings the hooks on the act a record of the fact `fact` would
@@ -3187,7 +3194,16 @@ struct Filled {
 /// A record as an act that refers to it reads it (`$act.refers_to`, schema
 /// v0.10.0): its article, its outputs, and everything it and its
 /// announcement hold by name ([`held_of`]).
-type Referred = (String, BTreeMap<String, Value>, BTreeMap<String, Value>);
+#[derive(Debug)]
+struct Referred {
+    /// The article it was taken under (`<regulation>#<article>`).
+    basis: String,
+    /// What the record gave.
+    outputs: BTreeMap<String, Value>,
+    /// Every field and output of the record and of its announcement, by
+    /// name; a value of the record goes before one of its announcement.
+    held: BTreeMap<String, Value>,
+}
 
 /// Below schema v0.10.0: the fields of the submission `shape` that the
 /// decision `referred` it holds as a field of type `decision`, or its
@@ -3243,6 +3259,39 @@ fn couple_by_name(
     Ok(from_referred)
 }
 
+/// Whether a hook on a submission of `shape`, under the law in force on
+/// `on`, reads the record it refers to as `$act.refers_to`: from schema
+/// v0.10.0 (RFC-062).
+fn reads_referred(service: &LawExecutionService, shape: &Shape, on: NaiveDate) -> bool {
+    service
+        .resolver()
+        .get_law_for_date(&shape.law_id, Some(on))
+        .is_some_and(|law| law.derives_roles())
+}
+
+/// The announcement in `grams` of the decision `id` ([`Cell::announcement_of`]).
+fn announcement_in<'g>(grams: &'g [Gram], id: &str) -> Option<&'g Gram> {
+    let decision = grams.iter().find(|g| g.id == id)?;
+    grams.iter().find(|g| {
+        !g.is_fact()
+            && g.refers_to.as_deref() == Some(id)
+            && g.basis == decision.basis
+            && !same_kind(&g.kind, &decision.kind)
+    })
+}
+
+/// The record `refers_to` names in `grams`, as the act that refers to it
+/// concerns it: the article it was taken under, what it gave, and what it
+/// and its announcement in `grams` hold ([`held_of`]). `grams` is what the
+/// cell held when it recorded the act, so the act reads the same when it is
+/// computed again.
+fn concerned_in(grams: &[Gram], refers_to: Option<&str>) -> Result<Option<Referred>> {
+    refers_to
+        .and_then(|id| grams.iter().find(|g| g.id == id))
+        .map(|g| held_of(g, announcement_in(grams, &g.id)))
+        .transpose()
+}
+
 /// [`Referred`] of `gram`, with its announcement `announcement` if it has
 /// one (Awb 3:40): what the announcement holds, such as the end of the
 /// objection period (Awb 6:8), beside what the record holds; a value of the
@@ -3259,7 +3308,11 @@ fn held_of(gram: &Gram, announcement: Option<&Gram>) -> Result<Referred> {
         held.extend(values(&record.fields)?);
         held.extend(values(&record.outputs)?);
     }
-    Ok((gram.basis.clone(), outputs, held))
+    Ok(Referred {
+        basis: gram.basis.clone(),
+        outputs,
+        held,
+    })
 }
 
 /// Take the decision of `shape` on `on` in `service`, with the cell as
@@ -3907,15 +3960,19 @@ fn received_referred(
             ))
         })?
         .to_string();
-    Ok(Some((basis, outputs, held)))
+    Ok(Some(Referred {
+        basis,
+        outputs,
+        held,
+    }))
 }
 
 /// The record an act concerns ([`Cell::concerned`]) as the engine takes it.
 fn concerning(referred: Option<&Referred>) -> Option<regelrecht_engine::Concerning<'_>> {
-    referred.map(|(basis, outputs, held)| regelrecht_engine::Concerning {
-        basis,
-        outputs,
-        held,
+    referred.map(|r| regelrecht_engine::Concerning {
+        basis: &r.basis,
+        outputs: &r.outputs,
+        held: &r.held,
     })
 }
 
