@@ -51,7 +51,6 @@ use crate::cell::Cell;
 use crate::chronicle::{Gram, Received};
 use crate::decision;
 use crate::error::{Result, refused, setup};
-use crate::reading;
 use crate::shape;
 use crate::sphere::{Required, SphereCell};
 
@@ -249,7 +248,7 @@ impl Cell {
         asker: Option<&str>,
     ) -> Result<Vec<Required>> {
         let grams = self.grams();
-        let undone = service.undone_records(&reading::chronicle_records(grams)?)?;
+        let undone = crate::cell::undone_in(service, grams)?;
         // A record lapses when it does not count, or when the record it
         // rests on, the one it refers to, does not count because of another
         // record: a withdrawal refers to the decision it revokes itself, and

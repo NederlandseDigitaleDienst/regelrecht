@@ -416,7 +416,7 @@ impl Cell {
                 }
                 let filled = Filled {
                     refers_to: Some(id.to_string()),
-                    referred: self.concerned(Some(id))?,
+                    referred: self.concerned(service, Some(id))?,
                     ..Filled::default()
                 };
                 return Ok((filled, Vec::new()));
@@ -432,7 +432,7 @@ impl Cell {
                         .fields
                         .insert(name.clone(), serde_json::Value::String(id.to_string()));
                 }
-                (referred, filled, self.announcement_of(id))
+                (referred, filled, self.announcement_of(service, id)?)
             }
             // The cell keeps a copy of another cell's decision only as the
             // value of a field of type `decision`, so only such a record can
@@ -478,7 +478,7 @@ impl Cell {
         // the same.
         filled.referred = match &filled.received {
             Some(received) => received_referred(shape, &filled.fields, received)?,
-            None => Some(held_in(self.grams(), referred)?),
+            None => Some(held_in(service, self.grams(), referred)?),
         };
         if decisions.is_empty() {
             return Ok((filled, Vec::new()));
@@ -494,13 +494,13 @@ impl Cell {
         Ok((filled, from_referred))
     }
 
-    /// The announcement of the decision `id` in this chronicle
-    /// ([`Cell::announce`], which records one per decision): a record of a
-    /// kind other than the decision's that refers to it and that the
-    /// decision's article recorded, the act of a later stage of its
-    /// procedure.
-    fn announcement_of(&self, id: &str) -> Option<&Gram> {
-        announcement_in(self.grams(), id)
+    /// The announcement of the decision `id` in this chronicle that counts
+    /// ([`Cell::announce`], which records one per decision while one
+    /// counts): a record of a kind other than the decision's that refers to
+    /// it and that the decision's article recorded, the act of a later stage
+    /// of its procedure.
+    fn announcement_of(&self, service: &LawExecutionService, id: &str) -> Result<Option<&Gram>> {
+        announcement_in(service, self.grams(), id)
     }
 
     /// The decision `id` in this chronicle: a chronolexogram on a submission
@@ -751,7 +751,7 @@ impl Cell {
         // outcome as it was.
         let before = self.grams_before(&gram.id);
         let referred = match (&gram.refers_to, &gram.received) {
-            (Some(id), _) => concerned_in(&before, Some(id))?,
+            (Some(id), _) => concerned_in(service, &before, Some(id))?,
             (None, Some(received)) => received_referred(&shape, &gram.fields, received)?,
             (None, None) => None,
         };
@@ -946,7 +946,7 @@ impl Cell {
         // The act concerns the record it refers to, such as the beschikking
         // an issue hands out (RFC-062): the hooks on it may narrow by that
         // decision's kind and variant.
-        let referred = self.concerned(refers_to.as_deref())?;
+        let referred = self.concerned(service, refers_to.as_deref())?;
         let reader = self.reader(self.grams().to_vec(), None);
         let others = known_on(sphere, on);
         // Every answer the hooks on the act take is cited with it (P20), as
@@ -1000,8 +1000,12 @@ impl Cell {
 
     /// The record `refers_to` names, as an act recorded now concerns it
     /// ([`concerned_in`] of the whole chronicle).
-    fn concerned(&self, refers_to: Option<&str>) -> Result<Option<Referred>> {
-        concerned_in(self.grams(), refers_to)
+    fn concerned(
+        &self,
+        service: &LawExecutionService,
+        refers_to: Option<&str>,
+    ) -> Result<Option<Referred>> {
+        concerned_in(service, self.grams(), refers_to)
     }
 
     /// The findings the hooks on the act a record of the fact `fact` would
@@ -1025,7 +1029,7 @@ impl Cell {
             return Ok(Vec::new());
         }
         let (law_id, article, name) = fact_article(fact)?;
-        let referred = self.concerned(refers_to)?;
+        let referred = self.concerned(service, refers_to)?;
         let fact_act = regelrecht_engine::FactAct {
             fact: name,
             refers_to: concerning(referred.as_ref()),
@@ -1090,7 +1094,7 @@ impl Cell {
             .as_deref()
             .and_then(|submission| self.grams().iter().find(|g| g.id == submission))
             .and_then(|submission| submission.received.clone());
-        let announcement = self.announcement_of(&gram.id).cloned();
+        let announcement = self.announcement_of(service, &gram.id)?.cloned();
         Ok(Afschrift {
             from: self.recording_actor.clone(),
             gram,
@@ -1446,8 +1450,9 @@ impl Cell {
     ///
     /// # Errors
     ///
-    /// Refused when `decision` is no decision of this chronicle, when it is
-    /// announced already, when a decision on an objection took it in turn
+    /// Refused when `decision` is no decision of this chronicle, when an
+    /// announcement of it counts already (one a later record revoked does
+    /// not), when a decision on an objection took it in turn
     /// (it is announced with that decision, Awb 7:12), when its procedure
     /// has no stage after the decision that performs an act (a procedure
     /// whose stages name no act records the announcement with the
@@ -1674,7 +1679,7 @@ impl Cell {
                 taker.id
             )));
         }
-        if let Some(earlier) = self.announcement_of(decision) {
+        if let Some(earlier) = self.announcement_of(service, decision)? {
             return Err(refused(format!(
                 "the decision '{decision}' is announced already, by '{}' on {}; a second \
                  announcement would move what counts from the day of announcement",
@@ -3263,15 +3268,46 @@ fn reads_referred(service: &LawExecutionService, shape: &Shape, on: NaiveDate) -
         .is_some_and(|law| law.derives_roles())
 }
 
-/// The announcement in `grams` of the decision `id` ([`Cell::announcement_of`]).
-fn announcement_in<'g>(grams: &'g [Gram], id: &str) -> Option<&'g Gram> {
-    let decision = grams.iter().find(|g| g.id == id)?;
-    grams.iter().find(|g| {
-        !g.is_fact()
-            && g.refers_to.as_deref() == Some(id)
-            && g.basis == decision.basis
-            && !same_kind(&g.kind, &decision.kind)
-    })
+/// The records in `grams` that do not count, each with the records that
+/// revoke it ([`LawExecutionService::undone_records`]): a record counts
+/// unless a later record that itself counts revokes it.
+pub(crate) fn undone_in(
+    service: &LawExecutionService,
+    grams: &[Gram],
+) -> Result<BTreeMap<String, Vec<String>>> {
+    Ok(service.undone_records(&crate::reading::chronicle_records(grams)?)?)
+}
+
+/// The announcement in `grams` of the decision `id` that counts
+/// ([`Cell::announcement_of`]). An announcement a later record revoked no
+/// longer makes the decision known (Awb 3:40), so the decision may be
+/// announced again; of the announcements that count, the last one.
+fn announcement_in<'g>(
+    service: &LawExecutionService,
+    grams: &'g [Gram],
+    id: &str,
+) -> Result<Option<&'g Gram>> {
+    let Some(decision) = grams.iter().find(|g| g.id == id) else {
+        return Ok(None);
+    };
+    let announcements: Vec<&Gram> = grams
+        .iter()
+        .filter(|g| {
+            !g.is_fact()
+                && g.refers_to.as_deref() == Some(id)
+                && g.basis == decision.basis
+                && !same_kind(&g.kind, &decision.kind)
+        })
+        .collect();
+    // Which records count follows from the whole chronicle; play it only
+    // when there is an announcement to weigh.
+    if announcements.is_empty() {
+        return Ok(None);
+    }
+    let undone = undone_in(service, grams)?;
+    Ok(announcements
+        .into_iter()
+        .rfind(|g| !undone.contains_key(&g.id)))
 }
 
 /// The record `refers_to` names in `grams`, as the act that refers to it
@@ -3279,18 +3315,22 @@ fn announcement_in<'g>(grams: &'g [Gram], id: &str) -> Option<&'g Gram> {
 /// and its announcement in `grams` hold ([`held_of`]). `grams` is what the
 /// cell held when it recorded the act, so the act reads the same when it is
 /// computed again.
-fn concerned_in(grams: &[Gram], refers_to: Option<&str>) -> Result<Option<Referred>> {
+fn concerned_in(
+    service: &LawExecutionService,
+    grams: &[Gram],
+    refers_to: Option<&str>,
+) -> Result<Option<Referred>> {
     refers_to
         .and_then(|id| grams.iter().find(|g| g.id == id))
-        .map(|g| held_in(grams, g))
+        .map(|g| held_in(service, grams, g))
         .transpose()
 }
 
-/// [`Referred`] of `gram` among `grams`, with its announcement there. Only
-/// that one record: what `gram` refers to in turn is not part of it
-/// (RFC-062).
-fn held_in(grams: &[Gram], gram: &Gram) -> Result<Referred> {
-    held_of(gram, announcement_in(grams, &gram.id))
+/// [`Referred`] of `gram` among `grams`, with its announcement there that
+/// counts. Only that one record: what `gram` refers to in turn is not part
+/// of it (RFC-062).
+fn held_in(service: &LawExecutionService, grams: &[Gram], gram: &Gram) -> Result<Referred> {
+    held_of(gram, announcement_in(service, grams, &gram.id)?)
 }
 
 /// The shape of the article `gram` was recorded under (its `basis`), in the
