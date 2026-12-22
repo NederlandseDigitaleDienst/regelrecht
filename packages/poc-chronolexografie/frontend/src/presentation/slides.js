@@ -93,13 +93,13 @@ const EFFECT = `# Algemene wet bestuursrecht, artikel 7:11
   # …
   effects:
     - revokes: bestreden_besluit
-      when: bestreden_besluit_herroepen
+      when: $bestreden_besluit_herroepen
 # Algemene wet bestuursrecht, artikel 8:79
 - kind: TOEZENDING
   # …
   effects:
     - revokes: refers_to
-      when: rechtsgevolgen_vernietigd`;
+      when: $rechtsgevolgen_vernietigd`;
 
 export const slides = [
   {

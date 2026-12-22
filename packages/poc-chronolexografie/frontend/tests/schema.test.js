@@ -307,7 +307,7 @@ describe('the picture of one value', () => {
         'TOEZENDING · Algemene wet bestuursrecht art. 8:84',
         'TOEZENDING · Algemene wet bestuursrecht art. 8:87',
         'beschikking · Parkeerverordening Wilgendaal 2026 (fictief) art. 2',
-        'besluit · Algemene wet bestuursrecht art. 7:11',
+        'besluiten · Algemene wet bestuursrecht art. 7:11',
       ]);
     });
 

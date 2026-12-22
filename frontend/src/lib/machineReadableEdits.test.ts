@@ -39,9 +39,12 @@ describe('applySave', () => {
   // `section()` always has an execution, hence the `!` below.
   it('patches the decision under the key the article holds its acts in', () => {
     const acts = section();
-    acts.execution!.acts = [{ kind: 'AANVRAAG' }, { kind: 'BESLUIT' }];
+    acts.execution!.acts = [{ kind: 'AANVRAAG' }, { kind: 'BESLUIT', legal_character: 'BESCHIKKING' }];
     applySave(acts, { section: 'produces', key: 'variant', data: 'TOEKENNING' });
-    expect(acts.execution?.acts).toEqual([{ kind: 'AANVRAAG' }, { kind: 'BESLUIT', variant: 'TOEKENNING' }]);
+    expect(acts.execution?.acts).toEqual([
+      { kind: 'AANVRAAG' },
+      { kind: 'BESLUIT', legal_character: 'BESCHIKKING', variant: 'TOEKENNING' },
+    ]);
     expect(acts.execution?.produces).toBeUndefined();
 
     const old = section();
