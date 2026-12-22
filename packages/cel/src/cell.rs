@@ -456,7 +456,13 @@ impl Cell {
         // decision, such as an application for a duplicate of what the
         // decision granted, is about it but is no part of it: it holds its
         // own values under its own day.
-        filled.referred = Some(held_of(referred, announced)?);
+        // A copy of another cell's decision is read from the decision value
+        // it keeps, as when the submission is computed again, so both read
+        // the same.
+        filled.referred = match &filled.received {
+            Some(received) => received_referred(shape, &filled.fields, received)?,
+            None => Some(held_of(referred, announced)?),
+        };
         if decisions.is_empty() {
             return Ok((filled, Vec::new()));
         }
@@ -3894,7 +3900,12 @@ fn received_referred(
     let basis = value
         .get("basis")
         .and_then(serde_json::Value::as_str)
-        .unwrap_or_default()
+        .ok_or_else(|| {
+            setup(format!(
+                "the copy of '{}' of '{}' holds a decision value without a basis",
+                received.id, received.from
+            ))
+        })?
         .to_string();
     Ok(Some((basis, outputs, held)))
 }

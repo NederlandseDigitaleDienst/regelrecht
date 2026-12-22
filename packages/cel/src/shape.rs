@@ -180,9 +180,14 @@ pub fn derive(
         if part.hook_point.is_some() {
             let read = act_paths_read(found);
             for path in &read {
-                if let Some(name) = path.strip_prefix("refers_to.") {
-                    let name = name.split('.').next().unwrap_or(name).to_string();
-                    let pair = (declared_by.clone(), name);
+                // `basis` and `outputs` say which record it is and what it
+                // gave as a whole; a value it holds is read by its own name.
+                if let Some(name) = path
+                    .strip_prefix("refers_to.")
+                    .map(|n| n.split('.').next().unwrap_or(n))
+                    .filter(|n| !matches!(*n, "basis" | "outputs"))
+                {
+                    let pair = (declared_by.clone(), name.to_string());
                     if !shape.referred_read.contains(&pair) {
                         shape.referred_read.push(pair);
                     }

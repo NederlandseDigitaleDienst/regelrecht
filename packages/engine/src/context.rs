@@ -456,12 +456,17 @@ impl<'l> RuleContext<'l> {
             // (`$act.refers_to.<name>`), such as the end of the objection
             // period of a decision not yet announced, and every value of a
             // record when the act refers to none.
-            let through_nothing = property.split_once('.').is_some_and(|(first, _)| {
-                matches!(get_property(&base_value, first, 0), Ok(Value::Null))
-            });
-            if base == ACT
-                && (through_nothing || matches!(value, Err(EngineError::VariableNotFound(_))))
-            {
+            let missing = if base != ACT {
+                false
+            } else if property.starts_with("refers_to.") {
+                // `$act.refers_to.<name>`: absent wherever the path breaks.
+                matches!(value, Err(EngineError::VariableNotFound(_)))
+                    || matches!(get_property(&base_value, "refers_to", 0), Ok(Value::Null))
+            } else {
+                matches!(&base_value, Value::Object(fields)
+                    if !fields.contains_key(property.split('.').next().unwrap_or(property)))
+            };
+            if missing {
                 self.trace_set_resolve_type(ResolveType::Parameter);
                 return Ok(Value::unknown(
                     self.law_id.as_ref(),

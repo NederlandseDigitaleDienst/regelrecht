@@ -1045,7 +1045,15 @@ fn a_stage_names_the_articles_that_declare_its_act() {
       act_variants:
         - {kind: BESLUIT, variant: AFWIJZING}
 "#;
-    let service = service(&[variants.to_string()]);
+    // A second article that leads to the decision twice: it is named once.
+    let again = r#"  - number: herhaling
+    text: Na een aanvraag volgt een besluit.
+    machine_readable:
+      procedure_transitions:
+        - {from: AANVRAAG, to: BESLUIT}
+        - {from: [AANVRAAG], to: BESLUIT}
+"#;
+    let service = service(&[variants.to_string(), again.to_string()]);
     let stage = service
         .procedure_stage("wet_vergunning", "7", "BESLUIT", DATE)
         .unwrap();
@@ -1058,7 +1066,10 @@ fn a_stage_names_the_articles_that_declare_its_act() {
         stage.grounds.variant_declared_in,
         ["wet_procedure#varianten"]
     );
-    assert_eq!(stage.grounds.led_by, ["wet_procedure#soorten"]);
+    assert_eq!(
+        stage.grounds.led_by,
+        ["wet_procedure#soorten", "wet_procedure#herhaling"]
+    );
 
     // The start of a procedure is led to by no transition.
     let start = service

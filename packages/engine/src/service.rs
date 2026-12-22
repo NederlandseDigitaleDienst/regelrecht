@@ -3513,7 +3513,7 @@ impl LawExecutionService {
             requires: self.stage_requirements(law_id, &procedure, &stage, ref_date)?,
             act_date: self.act_date_of(law_id, &procedure, &stage, ref_date)?,
             articles,
-            grounds: self.act_grounds(law, article, &stage.name, None, ref_date)?,
+            grounds: self.act_grounds_or_none(law, article, &stage.name, None, ref_date),
         })
     }
 
@@ -4052,11 +4052,40 @@ impl LawExecutionService {
         res_ctx.check_findings_asked()?;
         res_ctx.report_into(&mut result);
         if res_ctx.trace.is_some() {
-            let grounds =
-                self.act_grounds(law, article, &stage.name, Some(&result.outputs), ref_date)?;
+            let grounds = self.act_grounds_or_none(
+                law,
+                article,
+                &stage.name,
+                Some(&result.outputs),
+                ref_date,
+            );
             self.trace_grounds(&res_ctx, &stage.name, &grounds, ref_date);
         }
         Ok(result)
+    }
+
+    /// [`Self::act_grounds`], or none where they cannot be established: the
+    /// grounds say where an act is declared, and a run or a stage that
+    /// succeeds does not fail on them. The reason is logged.
+    fn act_grounds_or_none(
+        &self,
+        law: &ArticleBasedLaw,
+        article: &Article,
+        stage_name: &str,
+        outputs: Option<&BTreeMap<String, Value>>,
+        ref_date: Option<NaiveDate>,
+    ) -> ActGrounds {
+        self.act_grounds(law, article, stage_name, outputs, ref_date)
+            .unwrap_or_else(|e| {
+                tracing::warn!(
+                    law_id = %law.id,
+                    article = %article.number,
+                    stage = stage_name,
+                    error = %e,
+                    "the articles that ground the act at this stage are not established"
+                );
+                ActGrounds::default()
+            })
     }
 
     /// The articles that ground the act at stage `stage_name` of the

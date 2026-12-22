@@ -297,6 +297,9 @@ fn the_engine_names_the_stage_of_the_application_and_what_a_stage_involves() {
         .procedure_stage("wet_verlof", "1", "BESLUIT", DAY)
         .unwrap();
     assert_eq!(stage.procedure_id, "beschikking");
+    // A stage list written before schema v0.10.0 declares its acts in no
+    // article, so the stage names no article that grounds its act.
+    assert_eq!(stage.grounds, regelrecht_engine::ActGrounds::default());
     assert_eq!(
         stage
             .requires

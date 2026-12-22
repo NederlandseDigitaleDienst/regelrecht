@@ -191,3 +191,38 @@ fn a_hook_on_a_submission_reads_the_decision_and_its_announcement() {
     let outputs = cell.submission_outputs(&service, &[], &late.id).unwrap();
     assert_eq!(outputs["tijdig"], json!(false), "{outputs:?}");
 }
+
+/// A submission against a copy of another cell's decision reads the same
+/// record when it is recorded and when it is computed again: the decision
+/// value the copy holds, and what the copy's announcement held, which the
+/// submission keeps (`received.announced`).
+#[test]
+fn a_hook_on_a_submission_reads_a_copied_decision_and_its_announcement() {
+    let service = service_of(&[GENERAL_LAW, SPECIAL_LAW]);
+    let mut school = bare_cell("fictieve_school");
+    let decided = announced_decision(&service, &mut school);
+    let copy = school.afschrift(&service, &[], &decided.id).unwrap();
+
+    let mut other = bare_cell("fictieve_instantie");
+    let in_time = other
+        .record_submission(
+            &service,
+            &[],
+            "wet_algemeen_fictief",
+            "2",
+            Some(Reference::Received(&copy)),
+            &Map::new(),
+            common::day("2026-11-24"),
+        )
+        .unwrap();
+    let received = in_time.received.as_ref().unwrap();
+    assert_eq!(
+        received.announced.as_ref().unwrap()["termijn_einde"],
+        json!("2026-11-24")
+    );
+    let outputs = other
+        .submission_outputs(&service, &[], &in_time.id)
+        .unwrap();
+    assert_eq!(outputs["tijdig"], json!(true), "{outputs:?}");
+    assert_eq!(outputs["bestreden_besluit_verleende"], json!(true));
+}
