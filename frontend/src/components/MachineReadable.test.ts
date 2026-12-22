@@ -186,7 +186,7 @@ describe('MachineReadable', () => {
 
     it('shows and sets the variant as `variant` in a law on schema v0.10.0', async () => {
       const article = createArticle();
-      article.machine_readable.execution.acts = [{ kind: 'BESLUIT', legal_character: 'BESCHIKKING', variant: 'AFWIJZING' }];
+      article.machine_readable.execution.acts = [{ kind: 'algemene_wet_bestuursrecht#BESLUIT', legal_character: 'BESCHIKKING', variant: 'AFWIJZING' }];
       article.machine_readable.act_kinds = [{ kind: 'algemene_wet_bestuursrecht#BESLUIT', variants: ['TOEKENNING'] }];
       const law = { $schema: 'https://example.org/schema/v0.10.0/schema.json' };
       const wrapper = mount(MachineReadable, { props: { article, law, editable: true } });
@@ -259,6 +259,22 @@ describe('MachineReadable', () => {
         '', 'TOEKENNING',
         'algemene_wet_bestuursrecht#AFWIJZING', 'algemene_wet_bestuursrecht#BELEIDSREGEL', 'algemene_wet_bestuursrecht#GOEDKEURING',
       ]);
+    });
+
+    it('offers no Awb variant on a BESLUIT the rulework declares itself on schema v0.10.0', () => {
+      const article = createArticle();
+      delete article.machine_readable.execution.produces;
+      article.machine_readable.execution.acts = [{ kind: 'BESLUIT', legal_character: 'BESCHIKKING' }];
+      article.machine_readable.act_kinds = [{ kind: 'BESLUIT', variants: ['INSTEMMING'] }];
+      const law = {
+        $id: 'fictieve_eigen_besluitregeling',
+        $schema: 'https://example.org/schema/v0.10.0/schema.json',
+        // Variants of the Awb's BESLUIT belong to another kind than this rulework's own.
+        articles: [{ number: '1', machine_readable: { act_kinds: [{ kind: 'algemene_wet_bestuursrecht#BESLUIT', variants: ['TOEKENNING'] }] } }],
+      };
+      const wrapper = mount(MachineReadable, { props: { article, law, editable: true } });
+      const values = wrapper.find('select[aria-label="Besluit-type"]').findAll('option').map((o) => o.element.value);
+      expect(values).toEqual(['', 'INSTEMMING']);
     });
 
     it('offers the Awb variants short in the Awb itself on schema v0.10.0', () => {

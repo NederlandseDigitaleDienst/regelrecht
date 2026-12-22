@@ -1577,9 +1577,18 @@ const REFERS_TO_CHAIN: &str = "$act.refers_to.refers_to";
 /// refused, in every place an article reads a value.
 fn reject_refers_to_chain(law: &ArticleBasedLaw, parts: &[Part<'_>]) -> Result<()> {
     for &(where_, section) in parts {
-        let Ok(value) = serde_json::to_value(section) else {
-            continue;
-        };
+        // A section was deserialized from the document and holds only
+        // values JSON can hold, so this does not fail; were it to, the
+        // section is refused rather than passed unchecked.
+        let value = serde_json::to_value(section).map_err(|e| {
+            where_.refuse(
+                Place::Article,
+                format!(
+                    "law '{}' {where_}: cannot be read for checking: {e}",
+                    law.id
+                ),
+            )
+        })?;
         if let Some(path) = chained_read(&value) {
             return Err(where_.refuse(
                 Place::Article,

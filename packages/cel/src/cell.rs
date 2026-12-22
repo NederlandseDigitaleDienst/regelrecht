@@ -717,6 +717,14 @@ impl Cell {
     /// cells of `sphere` as they knew them that day. The chronolexogram holds
     /// what was submitted and not what follows from it (RFC-045); a decision
     /// on the submission takes these the same way.
+    ///
+    /// # Errors
+    ///
+    /// When `id` is no submission of this chronicle or its article cannot be
+    /// run again. Also when a record of the chronicle before the submission
+    /// refers to or names an announcement of the decision it refers to, so
+    /// the cell plays that chronicle to see which announcement counts
+    /// ([`announcement_in`]), and an article of a record in it is not loaded.
     pub fn submission_outputs(
         &self,
         service: &LawExecutionService,
@@ -1081,6 +1089,14 @@ impl Cell {
     /// had received from another cell. Only the cell that took a decision
     /// can build its value; the replay asks the cells of `sphere` as the
     /// decision did. Refused for what is no decision.
+    ///
+    /// # Errors
+    ///
+    /// Refused for what is no decision; an error when its value cannot be
+    /// built again. Also when a record refers to or names an announcement of
+    /// the decision, so the cell plays the chronicle to see which
+    /// announcement counts ([`announcement_in`]), and an article of a record
+    /// in it is not loaded.
     pub fn afschrift(
         &self,
         service: &LawExecutionService,
@@ -1458,7 +1474,10 @@ impl Cell {
     /// whose stages name no act records the announcement with the
     /// decision), and where `supplied` does not fit the announcement
     /// ([`decision::DecisionShape::refuse_announcement_supplied`]), such as
-    /// a date of the act before the decision.
+    /// a date of the act before the decision. Also when a record refers to
+    /// or names an earlier announcement of it, so the cell plays the
+    /// chronicle to see whether that one counts ([`announcement_in`]), and
+    /// an article of a record in it is not loaded.
     pub fn announce(
         &mut self,
         service: &LawExecutionService,
@@ -3281,7 +3300,15 @@ pub(crate) fn undone_in(
 /// The announcement in `grams` of the decision `id` that counts
 /// ([`Cell::announcement_of`]). An announcement a later record revoked no
 /// longer makes the decision known (Awb 3:40), so the decision may be
-/// announced again; of the announcements that count, the last one.
+/// announced again. Two count at once only when the revocation of the first
+/// is itself revoked: then the first counts again and is the one, because
+/// the day of announcement fixes what follows from it, such as the
+/// objection period (Awb 6:8).
+///
+/// Which records count is played from `grams` ([`undone_in`]), and only when
+/// a record could revoke an announcement: one that refers to it or names it
+/// in a field. Without such a record every announcement counts, and the
+/// articles of the other records need not be loaded.
 fn announcement_in<'g>(
     service: &LawExecutionService,
     grams: &'g [Gram],
@@ -3290,24 +3317,40 @@ fn announcement_in<'g>(
     let Some(decision) = grams.iter().find(|g| g.id == id) else {
         return Ok(None);
     };
-    let announcements: Vec<&Gram> = grams
-        .iter()
-        .filter(|g| {
-            !g.is_fact()
-                && g.refers_to.as_deref() == Some(id)
-                && g.basis == decision.basis
-                && !same_kind(&g.kind, &decision.kind)
-        })
-        .collect();
-    // Which records count follows from the whole chronicle; play it only
-    // when there is an announcement to weigh.
-    if announcements.is_empty() {
+    let mut announcements = grams.iter().filter(|g| {
+        !g.is_fact()
+            && g.refers_to.as_deref() == Some(id)
+            && g.basis == decision.basis
+            && !same_kind(&g.kind, &decision.kind)
+    });
+    let Some(first) = announcements.next() else {
         return Ok(None);
+    };
+    let ids: BTreeSet<&str> = [first.id.as_str()]
+        .into_iter()
+        .chain(announcements.map(|g| g.id.as_str()))
+        .collect();
+    if !grams.iter().any(|g| names_any(g, &ids)) {
+        return Ok(Some(first));
     }
     let undone = undone_in(service, grams)?;
-    Ok(announcements
-        .into_iter()
-        .rfind(|g| !undone.contains_key(&g.id)))
+    Ok(grams
+        .iter()
+        .filter(|g| ids.contains(g.id.as_str()))
+        .find(|g| !undone.contains_key(&g.id)))
+}
+
+/// Whether `gram` refers to one of `ids` or names one in a field: the only
+/// ways a record can revoke another (`revokes: refers_to`, or `revokes:
+/// $<parameter>`).
+fn names_any(gram: &Gram, ids: &BTreeSet<&str>) -> bool {
+    gram.refers_to
+        .as_deref()
+        .is_some_and(|referred| ids.contains(referred))
+        || gram
+            .fields
+            .values()
+            .any(|v| v.as_str().is_some_and(|named| ids.contains(named)))
 }
 
 /// The record `refers_to` names in `grams`, as the act that refers to it

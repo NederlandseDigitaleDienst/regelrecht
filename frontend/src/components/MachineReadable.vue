@@ -270,7 +270,7 @@ const DECISION_TYPES = [
 // The variants the dropdown offers. From schema v0.10.0 a rulework names a
 // variant short only when it declares it itself (RFC-062), and only a
 // variant declared for the act's kind loads, so the list is the variants
-// this law declares for that kind, short, and for a BESLUIT the Awb's, in full.
+// this law declares for that kind, short, and for the Awb's BESLUIT the Awb's, in full.
 const variantChoices = computed<readonly string[]>(() => {
   if (variantKey.value !== 'variant') return DECISION_TYPES;
   const kind = producedDecision(actsOf(execution.value))?.kind;

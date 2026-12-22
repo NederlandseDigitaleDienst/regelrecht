@@ -700,7 +700,8 @@ reads its record as `$record`:
   `$act.refers_to.termijn_einddatum` in Awb 6:9.
   That is one record and no further: the loader refuses
   `$act.refers_to.refers_to`. A record the act concerns beside it is a
-  field of the act's kind, such as `bestreden_besluit`. A name the record
+  field of the act (of its kind or a parameter of the article), such as
+  `bestreden_besluit`. A name the record
   does not hold is unknown, and the trace says so.
 
 Do not declare a field of the act as a hook parameter, and do not add a

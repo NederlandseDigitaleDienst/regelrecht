@@ -783,7 +783,8 @@ announcement makes known, the decision an objection contests), and
 `$act.refers_to.<name>` for a field or output of that record or its
 announcement. That is one record; the loader refuses
 `$act.refers_to.refers_to`. A record the act concerns beside it is a field
-of the act's kind, such as `bestreden_besluit`. Do not repeat such a field as a hook parameter and
+of the act (of its kind or a parameter of the article), such as
+`bestreden_besluit`. Do not repeat such a field as a hook parameter and
 do not add a `decision` parameter to get the decision. Declare as a parameter
 only what the hook asks of the act beyond its fields. A scenario that
 evaluates the hook directly passes the act as the parameter `act`, a JSON
