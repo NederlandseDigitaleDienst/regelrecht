@@ -72,3 +72,41 @@ Feature: Data tables
     expect(result.scenarios).toHaveLength(0);
   });
 });
+
+describe('comments between scenarios', () => {
+  it('go by their indentation', () => {
+    const text = `Feature: F
+
+  Scenario: One
+    Given parameter "a" is 1
+    # Given parameter "b" is 2
+
+  # About two
+  Scenario: Two
+    Given parameter "a" is 1
+    # last
+`;
+    const [one, two] = parseFeature(text).scenarios;
+    expect(one!.comments).toEqual(['# Given parameter "b" is 2']);
+    expect(two!.leadingComments).toEqual(['# About two']);
+    expect(two!.comments).toEqual(['# last']);
+  });
+
+  it('stay with the scenario whose tags they stand below', () => {
+    const text = `Feature: F
+
+  Scenario: One
+    Given parameter "a" is 1
+
+  @t1
+    # About two
+  @t2
+  # Also about two
+  Scenario: Two
+    Given parameter "a" is 1
+`;
+    const [one, two] = parseFeature(text).scenarios;
+    expect(one!.comments).toBeUndefined();
+    expect(two!.leadingComments).toEqual(['# About two', '# Also about two']);
+  });
+});

@@ -72,10 +72,15 @@ export interface FormScenario {
   execution: FormExecution | null;
   assertions: FormAssertion[];
   unmatchedSteps: Step[];
+  /** Comment lines above the scenario, `#` included. */
+  leadingComments?: string[];
+  /** Comment lines of the scenario; a save writes them below its title. */
+  comments?: string[];
 }
 
 export interface FormBackground extends FormSetup {
   unmatchedSteps: Step[];
+  comments?: string[];
 }
 
 /** Structured form state, as mapFeatureToForm() builds it. */
@@ -83,6 +88,10 @@ export interface FormState {
   featureName: string;
   background: FormBackground | null;
   scenarios: FormScenario[];
+  /** Comment lines above `Feature:`. */
+  headerComments?: string[];
+  /** Comment lines after the last step. */
+  trailingComments?: string[];
 }
 
 /**
@@ -422,6 +431,8 @@ export function mapFeatureToForm(parsed: ParsedFeature): FormState {
       execution: result.executions[0] || null,
       assertions: result.assertions,
       unmatchedSteps: result.unmatchedSteps,
+      ...(scenario.leadingComments ? { leadingComments: scenario.leadingComments } : {}),
+      ...(scenario.comments ? { comments: scenario.comments } : {}),
     };
   });
 
@@ -434,9 +445,12 @@ export function mapFeatureToForm(parsed: ParsedFeature): FormState {
           parameters: backgroundResult.setup.parameters,
           dataSources: backgroundResult.setup.dataSources,
           unmatchedSteps: backgroundResult.unmatchedSteps,
+          ...(parsed.backgroundComments ? { comments: parsed.backgroundComments } : {}),
         }
       : null,
     scenarios,
+    ...(parsed.headerComments ? { headerComments: parsed.headerComments } : {}),
+    ...(parsed.trailingComments ? { trailingComments: parsed.trailingComments } : {}),
   };
 }
 
@@ -723,12 +737,17 @@ function formatValue(value: unknown): unknown {
  */
 export function formStateToGherkin(formState: FormState): string {
   const lines: string[] = [];
+  const comment = (indent: string, comments: readonly string[] = []) => {
+    for (const c of comments) lines.push(`${indent}${c}`);
+  };
+  comment('', formState.headerComments);
   lines.push(`Feature: ${formState.featureName}`);
 
   // Background
   if (formState.background) {
     lines.push('');
     lines.push('  Background:');
+    comment('    ', formState.background.comments);
     writeSetupSteps(lines, formState.background, '    ');
     writeUnmatchedSteps(lines, formState.background.unmatchedSteps, '    ');
   }
@@ -736,10 +755,12 @@ export function formStateToGherkin(formState: FormState): string {
   // Scenarios
   for (const scenario of formState.scenarios) {
     lines.push('');
+    comment('  ', scenario.leadingComments);
     if (scenario.tags?.length > 0) {
       lines.push(`  ${scenario.tags.join(' ')}`);
     }
     lines.push(`  Scenario: ${scenario.name}`);
+    comment('    ', scenario.comments);
     writeSetupSteps(lines, scenario.setup, '    ');
 
     // Execution
@@ -756,6 +777,11 @@ export function formStateToGherkin(formState: FormState): string {
 
     // Unmatched steps
     writeUnmatchedSteps(lines, scenario.unmatchedSteps, '    ');
+  }
+
+  if (formState.trailingComments?.length) {
+    lines.push('');
+    comment('  ', formState.trailingComments);
   }
 
   return lines.join('\n') + '\n';
