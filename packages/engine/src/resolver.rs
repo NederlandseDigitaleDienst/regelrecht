@@ -484,19 +484,9 @@ impl RuleResolver {
         &mut self,
         law: ArticleBasedLaw,
     ) -> Result<Vec<crate::typecheck::Finding>> {
-        // RFC-036: an unknown is produced by resolution, never written by a
-        // law. Refuse a document that carries the serialized sentinel.
-        crate::load_check::reject_unknown_literals(&law)?;
-        // RFC-045: a law that produces several things in one article divides
-        // its outputs over them without ambiguity.
-        crate::load_check::reject_ambiguous_produces(&law)?;
-        // RFC-051: a fact an article requires holds parameters it declares.
-        crate::load_check::reject_malformed_facts(&law)?;
-        // Schema v0.8.20: a parameter that declares columns is a table.
-        crate::load_check::reject_malformed_columns(&law)?;
-        // Schema v0.8.14: a projection sits in a reduction and sets its own state.
-        crate::load_check::reject_malformed_projection(&law)?;
-        crate::load_check::reject_unknown_state(&law)?;
+        if let Some(refusal) = crate::load_check::load_refusals(&law).next() {
+            return Err(refusal);
+        }
 
         // RFC-036/RFC-037: hold the law to its own declarations before it can
         // run, so the editor sees the same findings as `just validate`. The
@@ -532,8 +522,9 @@ impl RuleResolver {
             .map_err(|why| EngineError::LoadError(format!("law '{}' {why}", law.id)))?;
         // Schema v0.8.27: a fact required by reference is declared where it
         // points, as far as that regulation is loaded (RFC-061).
-        crate::load_check::check_required_fact_references(&law, &lookup)
-            .map_err(|why| EngineError::LoadError(format!("law '{}' {why}", law.id)))?;
+        if let Some(refusal) = crate::load_check::undeclared_facts(&law, &lookup).next() {
+            return Err(refusal);
+        }
 
         // RFC-037: the loaded set is well-typed whatever the order the laws
         // arrived in. A law already loaded that reads this one (an input with
@@ -655,35 +646,6 @@ impl RuleResolver {
         let law_id = law.id.clone();
         let valid_from = law.valid_from.clone();
 
-        // RFC-019: valid_to is static version-selection metadata. An unparseable
-        // value (e.g. the format-valid but calendar-invalid '2023-02-30') would
-        // silently skip the expiry check in select_in and keep an ended law in
-        // force forever - reject it at load time instead. valid_from keeps its
-        // lenient behaviour (it may be a '#'-reference per RFC-001).
-        if let Some(valid_to) = &law.valid_to {
-            parse_date(valid_to).map_err(|_| {
-                EngineError::LoadError(format!(
-                    "law '{law_id}': valid_to '{valid_to}' is not a valid date (expected YYYY-MM-DD)"
-                ))
-            })?;
-        }
-
-        // Same reasoning for the lower bound, with the one form the schema
-        // allows besides a date: a `#`-reference (RFC-001). Anything else is a
-        // typo, and a typo here reads in `select_in` as "this version has no
-        // start date", which puts it in force on every date there is.
-        if let Some(valid_from) = &law.valid_from
-            && !is_internal_reference(valid_from)
-            && parse_date(valid_from).is_err()
-        {
-            return Err(EngineError::LoadError(format!(
-                "law '{law_id}': valid_from '{valid_from}' is neither a valid date \
-                     (YYYY-MM-DD) nor an internal reference (#...)"
-            )));
-        }
-
-        Self::check_hook_filters(&law)?;
-
         // Count total laws across all versions
         let total_laws: usize = self.law_versions.values().map(|v| v.len()).sum();
 
@@ -731,64 +693,6 @@ impl RuleResolver {
 
         let total_laws: usize = self.law_versions.values().map(|v| v.len()).sum();
         tracing::debug!(law_id = %law_id, total = total_laws, "Law loaded");
-        Ok(())
-    }
-
-    /// Refuse a hook that does not say which legal character or which kind of
-    /// submission it applies to, that says both, or that narrows itself with
-    /// a field of the other kind (RFC-045).
-    ///
-    /// The hooks index is keyed by (hook_point, legal_character) or, for a
-    /// hook on a submission, by (hook_point, kind), so a hook without either
-    /// has no key. Dropping it while loading the rest of the law is
-    /// the worst of the three options: the article declares that it fires on an
-    /// event, the engine keeps that article, and the hook never fires — a
-    /// motiveringsplicht or a bezwaartermijn that quietly does not happen.
-    ///
-    /// Reading it as "applies to every legal character" is the other tempting
-    /// option, and it is guesswork: since schema v0.7.0 `applies_to` requires
-    /// `legal_character` (or, since v0.8.0, `submission`), so nothing in the
-    /// corpus says what an absent one would mean. The model is more
-    /// permissive than the schema, which is exactly why this check exists
-    /// here. Like the unknown `delegation_type`
-    /// in [`Self::matches_delegation`], it is a safety net a schema-conformant
-    /// corpus never trips.
-    fn check_hook_filters(law: &ArticleBasedLaw) -> Result<()> {
-        for article in &law.articles {
-            let Some(hooks) = article.get_hooks() else {
-                continue;
-            };
-            for decl in hooks {
-                let f = &decl.applies_to;
-                let problem = match (&f.legal_character, &f.submission) {
-                    (None, None) => Some(
-                        "hook declares neither applies_to.legal_character nor \
-                         applies_to.submission, so it can never fire",
-                    ),
-                    (Some(_), Some(_)) => Some(
-                        "hook declares both applies_to.legal_character and applies_to.submission; \
-                         a hook applies to a decision or to a submission (RFC-045)",
-                    ),
-                    (Some(_), None) if f.established_by.is_some() => {
-                        Some("applies_to.established_by only narrows a hook on a submission")
-                    }
-                    (None, Some(_)) if f.basis.is_some() => {
-                        Some("applies_to.basis only narrows a hook on a decision")
-                    }
-                    (None, Some(_)) if f.stage.is_some() || f.decision_type.is_some() => Some(
-                        "a hook on a submission takes no stage or decision_type; \
-                         established_by narrows it",
-                    ),
-                    _ => None,
-                };
-                if let Some(problem) = problem {
-                    return Err(EngineError::LoadError(format!(
-                        "law '{}' article {}: {problem}",
-                        law.id, article.number
-                    )));
-                }
-            }
-        }
         Ok(())
     }
 
@@ -1729,7 +1633,7 @@ impl RuleResolver {
     /// File the hooks `article` of a version of `law_id` declares. A hook
     /// with neither a legal_character nor a submission never gets here:
     /// `load_law` refuses the law, because there is no honest key to file it
-    /// under (see `check_hook_filters`).
+    /// under (see `reject_hook_without_filter`).
     fn index_hooks_of(
         hooks_index: &mut HashMap<(HookPoint, HookTarget), Vec<HookEntry>>,
         law_id: &str,
@@ -2099,7 +2003,7 @@ pub(crate) fn submission_filter_admits(
 /// for a law whose commencement is fixed elsewhere ("treedt in werking op een
 /// bij koninklijk besluit te bepalen tijdstip"). The schema pins the two forms:
 /// `^([0-9]{4}-[0-9]{2}-[0-9]{2}|#.+)$`.
-fn is_internal_reference(valid_from: &str) -> bool {
+pub(crate) fn is_internal_reference(valid_from: &str) -> bool {
     valid_from.starts_with('#') && valid_from.len() > 1
 }
 
@@ -2180,7 +2084,7 @@ fn push_once<T: PartialEq>(items: &mut Vec<T>, item: T) {
 }
 
 /// Parse a date string in ISO 8601 format (YYYY-MM-DD).
-fn parse_date(s: &str) -> Result<NaiveDate> {
+pub(crate) fn parse_date(s: &str) -> Result<NaiveDate> {
     NaiveDate::parse_from_str(s, "%Y-%m-%d")
         .map_err(|e| EngineError::InvalidOperation(format!("Failed to parse date '{}': {}", s, e)))
 }
