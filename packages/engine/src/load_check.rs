@@ -1463,8 +1463,12 @@ fn reject_ambiguous_produces(law: &ArticleBasedLaw, articles: &[Article]) -> Res
                 // revokes in one way for every act: `refers_to`, the record
                 // it refers to, or a parameter that holds one its
                 // `refers_to` reaches (RFC-062).
+                let when = match effect_condition(law, effect) {
+                    Ok(when) => when,
+                    Err(why) => return refuse(why),
+                };
                 if name == regelrecht_law_model::RecordEffect::REFERS_TO && law.derives_roles() {
-                    if let Some(when) = &effect.when
+                    if let Some(when) = when
                         && let Err(why) = check_effect_condition(article, &roles, item, when)
                     {
                         return refuse(why);
@@ -1504,7 +1508,7 @@ fn reject_ambiguous_produces(law: &ArticleBasedLaw, articles: &[Article]) -> Res
                 // effect holds or it does not: one of its own outputs, as
                 // for a decision, or a parameter it lists that is never
                 // null, as for a withdrawal of an application (RFC-062).
-                if let Some(when) = &effect.when
+                if let Some(when) = when
                     && let Err(why) = check_effect_condition(article, &roles, item, when)
                 {
                     return refuse(why);
@@ -1525,6 +1529,29 @@ fn reject_ambiguous_produces(law: &ArticleBasedLaw, articles: &[Article]) -> Res
 /// Whether `when`, the condition of an effect of `item`, names a boolean
 /// the item holds: one of its outputs, or a parameter it lists that is not
 /// nullable. Otherwise why not.
+/// The boolean an effect's `when` reads, by name. Schema v0.10.0 writes it
+/// as a reference, `$x`, as every other value an article reads (RFC-062);
+/// an earlier version writes the bare name. Refused in the other form.
+fn effect_condition<'e>(
+    law: &ArticleBasedLaw,
+    effect: &'e regelrecht_law_model::RecordEffect,
+) -> std::result::Result<Option<&'e str>, String> {
+    let Some(when) = effect.when.as_deref() else {
+        return Ok(None);
+    };
+    match (law.derives_roles(), when.starts_with('$')) {
+        (true, false) => Err(format!(
+            "makes an effect depend on '{when}'; from schema v0.10.0 `when` reads it as \
+             '${when}', as every value an article reads"
+        )),
+        (false, true) => Err(format!(
+            "makes an effect depend on '{when}'; before schema v0.10.0 `when` names the \
+             boolean without `$`"
+        )),
+        _ => Ok(effect.condition()),
+    }
+}
+
 fn check_effect_condition(
     article: &Article,
     roles: &ArticleRoles<'_>,
@@ -1631,7 +1658,7 @@ pub(crate) fn check_roles(law_id: &str, roles: &ArticleRoles<'_>) -> Result<()> 
         if let Some(when) = item
             .effects()
             .iter()
-            .filter_map(|e| e.when.as_deref())
+            .filter_map(regelrecht_law_model::RecordEffect::condition)
             .find(|when| !parameters.contains(when) && !outputs.contains(when))
         {
             return refuse(format!(

@@ -1039,11 +1039,17 @@ pub fn marking_discipline(doc: &Value, text_corpus: &str) -> Vec<Finding> {
 /// failure this consolidation exists to fix, moved from a marking that was
 /// reported to an open term that was scored as progress. A gap counts as an
 /// outcome, never as work done.
+///
+/// From schema v0.10.0 an article can model only acts: it declares a kind of
+/// act (`act_kinds`, such as a hearing) or a step of a procedure
+/// (`procedure_transitions`), with no execution of its own (RFC-062). Both
+/// are logic. `requires` is how an article declared a fact before v0.10.0.
 const LOGIC_KEYS: &[&str] = &[
     "execution",
     "definitions",
     "requires",
-    "facts",
+    "act_kinds",
+    "procedure_transitions",
     "implements",
 ];
 
@@ -2874,16 +2880,7 @@ pub fn declared_values_are_produced(doc: &Value) -> Vec<Finding> {
         }
         // A definition, an open term or an implements says where the value
         // comes from without an action of its own.
-        if carries_any(
-            mr,
-            &[
-                "definitions",
-                "open_terms",
-                "implements",
-                "requires",
-                "facts",
-            ],
-        ) {
+        if carries_any(mr, &["definitions", "open_terms", "implements", "requires"]) {
             continue;
         }
         findings.push(Finding::new(
@@ -7436,6 +7433,24 @@ articles:
         )
         .expect("yaml");
         assert!(marking_targets_are_declared(&doc).is_empty());
+    }
+
+    /// From schema v0.10.0 an article can model only acts: a kind of act it
+    /// declares or a step of a procedure (RFC-062). Either is logic.
+    #[test]
+    fn a_declared_kind_of_act_or_a_transition_is_logic() {
+        for model in [
+            "act_kinds:\n  - kind: HOREN",
+            "procedure_transitions:\n  - {from: AANVRAAG, to: BESLUIT}",
+        ] {
+            let mr: Value = serde_yaml_ng::from_str(model).expect("yaml");
+            assert!(carries_logic(&mr), "{model}");
+        }
+        let facts: Value = serde_yaml_ng::from_str("facts:\n  - kind: HOREN").expect("yaml");
+        assert!(
+            !carries_logic(&facts),
+            "`facts` is no key of any schema version"
+        );
     }
 
     #[test]

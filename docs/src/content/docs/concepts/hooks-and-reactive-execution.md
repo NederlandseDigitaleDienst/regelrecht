@@ -113,18 +113,15 @@ machine_readable:
 
 The article records nothing. Whoever does the work, a person or a system the cell couples, records the act once it has succeeded, referring to the record the hook fired on. Until then the cell shows the fact as pending. Because the fact names that record, it is recorded once per record. A pending fact lapses when that record is revoked, or when the record it refers to is revoked by another record. An item without `required_when` is a possibility, never pending. Who records which fact is configuration of the cell, not of the rulework ([Chronolexography](/concepts/chronolexography)).
 
-An act whose kind or item names another body in `by` (`competent_authority` on a fact before v0.10.0) is not this cell's work. It is pending at the cell of that authority, which finds it among its requests and records it in its own chronicle, holding the record it answers as `received`. The cell that holds the record waits for it and reads it there ([RFC-061](/rfcs/rfc-061)). Such a kind is often declared by another regulation, which says what the act holds and who performs it. The hook article then requires it with an item that names only the kind and when:
+An act whose kind or item names another body in `competent_authority` is not this cell's work. It is pending at the cell of that authority, which finds it among its requests and records it in its own chronicle, holding the record it answers as `received`. The cell that holds the record waits for it and reads it there ([RFC-061](/rfcs/rfc-061)). Such a kind is often declared by another regulation, which says what the act holds and who performs it. The hook article then requires it with an item that names only the kind and when:
 
 ```yaml
 acts:
   - kind: regeling_onderzoek_fictief#ONDERZOEK
     required_when: $onderzoek_vragen
-  - kind: UITSLAG_VERWERKT
-    required_when: $onderzoek_vragen
-    after: regeling_onderzoek_fictief#ONDERZOEK
 ```
 
-With `after`, an act is required for a record only once the act of the kind it names, which the same article requires, is recorded for that record (schema v0.8.27, on a fact in `requires` before v0.10.0).
+Before v0.10.0 a fact in `requires` could wait for another with `after` (schema v0.8.27): it was required for a record only once the fact it named was recorded for that record. Version 0.10.0 drops `after`; the order of acts is written in `procedure_transitions`.
 
 A hook on an act can declare a parameter named after the field its kind of act marks with `act_date`, such as `datum_ontvangst` of the AANVRAAG (Awb 1:3). The cell fills it with the day it records the act, unless whoever records the act gives an earlier day. Awb 4:13 and 6:9 read the day of receipt this way.
 

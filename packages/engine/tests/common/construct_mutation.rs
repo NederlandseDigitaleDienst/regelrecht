@@ -237,11 +237,10 @@ pub const NOT_MUTATED: &[(&str, &str)] = &[
     ("act.effects", "no mutation yet"),
     ("act.variant", "no mutation yet"),
     (
-        "act.by",
+        "act.competent_authority",
         "not executed: the cell checks who records an act, the engine does not",
     ),
     ("act.required_when", "no mutation yet"),
-    ("act.after", "no mutation yet"),
 ];
 
 const fn op(from: &'static str, to: &'static str) -> Construct {

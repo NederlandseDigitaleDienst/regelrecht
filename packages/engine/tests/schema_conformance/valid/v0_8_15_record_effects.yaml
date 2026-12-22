@@ -27,7 +27,7 @@ articles:
               - vernietigd
             effects:
               - revokes: refers_to
-                when: vernietigd
+                when: $vernietigd
         parameters:
           - name: vernietigd
             type: boolean

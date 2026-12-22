@@ -2118,7 +2118,8 @@ impl RuleResolver {
     }
 
     /// Who performs an act of the kind `kind`, as the regelwerk that
-    /// declares it says with `by` on its `act_kinds` entry (RFC-062).
+    /// declares it says with `competent_authority` on its `act_kinds` entry
+    /// (RFC-062).
     /// `None` when no regelwerk declares the kind or the kind names no one.
     ///
     /// # Errors
@@ -2140,7 +2141,7 @@ impl RuleResolver {
             .filter_map(|a| a.machine_readable.as_ref()?.act_kinds.as_ref())
             .flatten()
             .filter(|k| k.kind == short)
-            .find_map(|k| k.by.as_ref()))
+            .find_map(|k| k.competent_authority.as_ref()))
     }
 
     /// Like [`Self::find_procedure`], but says *why* no procedure was found.
@@ -2434,8 +2435,8 @@ fn parse_date(s: &str) -> Result<NaiveDate> {
 
 /// Whether a fact of a kind is recorded apart from the procedure its kind
 /// follows: a fact written under `requires` (before schema v0.10.0), or an act of schema
-/// v0.10.0 that is a duty (`required_when`, `after`) or names who performs
-/// it (`by`), such as the order and the issue of a parking card. An act of
+/// v0.10.0 that is a duty (`required_when`) or names who performs it
+/// (`competent_authority`), such as the order and the issue of a parking card. An act of
 /// a kind that a run through a procedure performs, such as an announcement,
 /// is a fact only in that the cell can also record it by its kind.
 fn recorded_apart(fact: &regelrecht_law_model::ArticleFact) -> bool {

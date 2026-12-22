@@ -219,7 +219,7 @@ articles:
       # gebeurt: haar enige veld is de dag ervan. Het college bestelt.
       act_kinds:
         - kind: BESTELLING
-          by:
+          competent_authority:
             - name: college van burgemeester en wethouders
               type: CATEGORY
           fields:
@@ -245,6 +245,6 @@ articles:
       execution:
         acts:
           - kind: AFGIFTE
-            by:
+            competent_authority:
               - name: college van burgemeester en wethouders
                 type: CATEGORY

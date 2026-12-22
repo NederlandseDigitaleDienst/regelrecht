@@ -300,7 +300,7 @@ articles:
         # aanvrager is verricht door de GGD of de aangewezen deskundige: voor wie,
         # op welke dag en door wie. Het houdt geen uitkomst van het onderzoek.
         - kind: GENEESKUNDIG_ONDERZOEK
-          by:
+          competent_authority:
             - name: Gemeentelijke Gezondheidsdienst
               type: CATEGORY
             - name: vanwege het gemeentelijk gezag aangewezen deskundige

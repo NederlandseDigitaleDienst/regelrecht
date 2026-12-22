@@ -3618,7 +3618,7 @@
                 },
                 "description": "The fields every record of this kind carries, declared once for the kind: a type of act has no optional properties (RFC-062), so a field is never null. A value that may be missing, or that only acts under one article hold, is a parameter the item lists under `parameters`. That each field is filled is checked over the corpus (issue #2271), not at run time: the check verifies that every act of the kind can fill every field, as the date of the act (`act_date`), from whoever records it, or from a non-nullable output of the article or of a hook on that act."
               },
-              "by": {
+              "competent_authority": {
                 "oneOf": [
                   {
                     "$ref": "#/definitions/namedAuthority"
@@ -3631,11 +3631,11 @@
                     }
                   }
                 ],
-                "description": "Since v0.10.0 (RFC-062): who performs an act of this kind, one named authority or a list, such as the college for an order of a card. The cell of another authority cannot record it. An item under `acts` may name its own `by` for the acts under its article, in place of this one. Without it the kind says nothing about who performs it: an AANVRAAG is filed by anyone, a BESLUIT is taken by the authority its article names."
+                "description": "Since v0.10.0 (RFC-062): who performs an act of this kind, one named authority or a list, such as the GGD for a medical examination, in the same form as `competent_authority` on an article. Naming it makes every act of the kind under this article a fact, which the cell of that authority records. An item under `acts` may name its own `competent_authority` for the acts under its article, in place of this one. Without it the kind says nothing about who performs it: an AANVRAAG is filed by anyone, a BESLUIT is taken by the authority its article names."
               }
             }
           },
-          "description": "Since v0.10.0 (RFC-062): the kinds of act this article's text defines, such as BESLUIT and AANVRAAG in Awb 1:3, BEKENDMAKING in 3:41, or a medical examination a regulation has the GGD carry out. A beschikking is no kind of its own: it is a BESLUIT with `legal_character: BESCHIKKING` (Awb 1:3 lid 2). A kind is also what a fact is: something someone records and the engine cannot compute is an act of a declared kind. A cell may record an act of a kind with this article as its basis, without an item under `acts`; the kind then says what the act holds (`fields`) and who performs it (`by`). A hook's `applies_to`, a transition's `from` and `to`, and an act's `kind` under `acts` name a declared kind, which a check over the corpus verifies (issue #2271); in an act's `kind` an undeclared value is a label. The list is flat: a kind has no parent.",
+          "description": "Since v0.10.0 (RFC-062): the kinds of act this article's text defines, such as BESLUIT and AANVRAAG in Awb 1:3, BEKENDMAKING in 3:41, or a medical examination a regulation has the GGD carry out. A beschikking is no kind of its own: it is a BESLUIT with `legal_character: BESCHIKKING` (Awb 1:3 lid 2). A kind is also what a fact is: something someone records and the engine cannot compute is an act of a declared kind. A cell may record an act of a kind with this article as its basis, without an item under `acts`; the kind then says what the act holds (`fields`) and who performs it (`competent_authority`). A hook's `applies_to`, a transition's `from` and `to`, and an act's `kind` under `acts` name a declared kind, which a check over the corpus verifies (issue #2271); in an act's `kind` an undeclared value is a label. The list is flat: a kind has no parent.",
           "examples": [
             [
               {
@@ -3818,16 +3818,11 @@
       "required": [
         "kind"
       ],
-      "dependencies": {
-        "after": [
-          "required_when"
-        ]
-      },
       "additionalProperties": false,
       "properties": {
         "kind": {
           "type": "string",
-          "description": "Since v0.10.0 (RFC-062), in place of `type`: the kind of act, such as AANVRAAG or BESLUIT, a free string. A value that a loaded rulework declares under `act_kinds` is a kind the engine acts on; any other value is a label. What the act is to the engine follows from the transitions: it fills the node of its kind and variant, or of its kind, when that is reachable from the start of its procedure, and otherwise stands on its own, such as a withdrawal with `effects`. An act is one by its kind, its `variant` and its `procedure`: an article lists at most one act with the same three. An act that is a fact is addressed by its kind alone (`<law>#<article>#<KIND>`), so an article lists at most one such act of a kind. Since v0.10.0 an item may also be a fact: an act the engine does not compute but someone records, such as a medical examination or the copy of a ruling the registrar sends. Its fields are those of its kind and the parameters it lists; `by` says who performs it and `required_when` makes it a duty."
+          "description": "Since v0.10.0 (RFC-062), in place of `type`: the kind of act, such as AANVRAAG or BESLUIT, a free string. A value that a loaded rulework declares under `act_kinds` is a kind the engine acts on; any other value is a label. What the act is to the engine follows from the transitions: it fills the node of its kind and variant, or of its kind, when that is reachable from the start of its procedure, and otherwise stands on its own, such as a withdrawal with `effects`. An act is one by its kind, its `variant` and its `procedure`: an article lists at most one act with the same three. An act that is a fact is addressed by its kind alone (`<law>#<article>#<KIND>`), so an article lists at most one such act of a kind. An act is a fact, which the engine does not compute but someone records, when it or its kind under this article names `competent_authority`, when it has `required_when`, or when its article has no `output`, such as a medical examination or the copy of a ruling the registrar sends; its fields are those of its kind and the parameters it lists. Every other act is computed: a decision or a submission. Adding an `output` to an article whose acts name neither turns those acts from facts into computed acts."
         },
         "legal_character": {
           "type": "string",
@@ -3881,8 +3876,8 @@
                 "description": "The record this item revokes: it does not count, from the start (ex tunc). Either `refers_to`, the record this act is about, such as the decision a copy of a ruling annuls (Awb 8:72 lid 1, 8:79), or a string or decision parameter (a decision counts by its id) that names a record the `refers_to` chain of this act reaches, such as the contested decision revoked on objection (`revokes: bestreden_besluit`, Awb 7:11 lid 2) or the application a withdrawal revokes. The loader refuses a parameter of another type or one that may be null."
               },
               "when": {
-                "type": "string",
-                "description": "A boolean the item holds: one of its outputs (one its `outputs` lists, or without that list, one no other item lists), a parameter it lists that is not nullable, or a field of its kind, which is never null. The effect holds only when the record holds it as true, such as a revocation that follows only from a well-founded objection (Awb 7:11 lid 2), or a ruling that annuls the decision without keeping its legal effects. Without it the effect always holds. It reads only what this same record holds, never the state or another record, so whether a record counts never depends on the state. The loader checks that it names such a boolean."
+                "$ref": "#/definitions/variableReference",
+                "description": "A `$`-reference, as every value an article reads, to a boolean the item holds: one of its outputs (one its `outputs` lists, or without that list, one no other item lists), a parameter it lists that is not nullable, or a field of its kind, which is never null. The effect holds only when the record holds it as true, such as a revocation that follows only from a well-founded objection (Awb 7:11 lid 2), or a ruling that annuls the decision without keeping its legal effects. Without it the effect always holds. It reads only what this same record holds, never the state or another record, so whether a record counts never depends on the state. The loader checks that it names such a boolean. Up to v0.9.0 it named the boolean without `$`."
               }
             },
             "required": [
@@ -3900,7 +3895,7 @@
             "$soort_besluit"
           ]
         },
-        "by": {
+        "competent_authority": {
           "oneOf": [
             {
               "$ref": "#/definitions/namedAuthority"
@@ -3913,16 +3908,11 @@
               }
             }
           ],
-          "description": "Since v0.10.0 (RFC-062): who performs this act, one named authority or a list, such as the college that hands out a card. It takes the place of the `by` of the kind for acts under this article, and of `competent_authority` on a fact up to v0.9.0. The cell of another authority cannot record the act."
+          "description": "Since v0.10.0 (RFC-062): who performs this act, one named authority or a list, such as the registrar who sends the copy of a ruling, in the same form as `competent_authority` on an article and in place of the one of its kind for acts under this article. Naming it makes the act a fact; the cell of another authority cannot record it."
         },
         "required_when": {
           "$ref": "#/definitions/variableReference",
-          "description": "Since v0.10.0 (RFC-062), in place of `requires[].when` up to v0.9.0, only on an article that fires as a hook: a `$`-reference to a boolean output of this article. When the hook fires on a record and the output is true, the act is a duty for that record: it stands open until the cell that performs it records the act, referring to that record. Without it the act is a possibility: whoever performs it may record it, and nothing waits for it. An item that names a kind another rulework declares and fields nothing, such as a medical examination a decision requires, takes only `kind` and `required_when`."
-        },
-        "after": {
-          "type": "string",
-          "pattern": "^([A-Z][A-Z0-9_]*|[a-z0-9_]+#[A-Z][A-Z0-9_]*)$",
-          "description": "Since v0.10.0 (RFC-062), only with `required_when`: the kind of another item of this article that is required. The act is required for a record only once an act of that kind is recorded for the same record, such as handing out a card after it was ordered. The loader refuses a kind that is no such item and a cycle of `after`s."
+          "description": "Since v0.10.0 (RFC-062), in place of `requires[].when` up to v0.9.0, only on an article that fires as a hook: a `$`-reference to a boolean output of this article. When the hook fires on a record and the output is true, the act is a duty for that record, and so a fact: it stands open until the cell that performs it records the act, referring to that record. Without it the act is a possibility: whoever performs it may record it, and nothing waits for it. An item that names a kind another rulework declares and fields nothing, such as a medical examination a decision requires, takes only `kind` and `required_when`."
         }
       },
       "description": "One act performed under this article (RFC-047, RFC-062): an application with what it contains, a decision with the outputs that belong to it, or an act on its own such as a withdrawal. Acts join a procedure by `procedure`, or belong to the procedure of their article; the transitions say what each act is to it, and the hooks on its kind fire when it is performed.",

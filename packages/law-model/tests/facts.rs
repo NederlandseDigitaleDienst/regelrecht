@@ -93,7 +93,7 @@ articles:
         acts:
           - kind: UITSPRAAK
           - kind: TOEZENDING
-            by: {name: griffier}
+            competent_authority: {name: griffier}
         output:
           - {name: gegrond, type: boolean}
 "#,

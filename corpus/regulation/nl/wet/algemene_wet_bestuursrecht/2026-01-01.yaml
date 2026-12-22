@@ -5800,7 +5800,7 @@ articles:
             # besluit in de kroniek bewaart.
             effects:
               - revokes: bestreden_besluit
-                when: bestreden_besluit_herroepen
+                when: $bestreden_besluit_herroepen
         parameters:
           # Lid 1 en 2: "het bestreden besluit"; het bezwaarschrift omschrijft
           # het (artikel 6:5, eerste lid, onder c). De indiener levert het
@@ -9458,7 +9458,7 @@ articles:
             # (refers_to, RFC-053).
             effects:
               - revokes: refers_to
-                when: rechtsgevolgen_vernietigd
+                when: $rechtsgevolgen_vernietigd
         parameters:
           - name: uitspraak_strekt_tot
             type: string

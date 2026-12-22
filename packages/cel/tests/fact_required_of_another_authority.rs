@@ -844,7 +844,7 @@ articles:
     machine_readable:
       act_kinds:
         - kind: ONDERZOEK
-          by: {name: onderzoeksdienst, type: CATEGORY}
+          competent_authority: {name: onderzoeksdienst, type: CATEGORY}
           fields:
             - {name: datum_onderzoek, type: date, act_date: true}
 "#;

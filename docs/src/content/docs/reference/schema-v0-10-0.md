@@ -260,10 +260,10 @@ An entry under `requires` declared a fact: something someone records and the eng
 | --- | --- |
 | `fact`, a name unique in its article | the `kind` of the act; the address `<law>#<article>#<fact>` becomes `<law>#<article>#<KIND>` |
 | `parameters` | the `fields` of the kind, and `parameters` on an item for what an act under that article holds beyond them |
-| `competent_authority` | `by` on the kind, or on an item where the act under that article has a body the kind does not name |
+| `competent_authority` | `competent_authority` on the kind, or on an item where the act under that article has a body the kind does not name |
 | `when` | `required_when` on an item |
-| `after` | `after` on an item, naming the kind of another required item of the article |
-| `effects` with `revokes: refers_to` | `effects` on the item, with `revokes` naming `refers_to` or a parameter |
+| `after` | nothing; the order of acts is written in `procedure_transitions` |
+| `effects` with `revokes: refers_to` | `effects` on the item, with `revokes` naming `refers_to` or a parameter, and `when` as `$x` |
 | an entry that names another provision | nothing; an article uses another through `source` on an input |
 
 The regeling declares the medical examination by the GGD as a kind, with who performs it. The GGD records it in its own chronicle and answers from there whether the examination took place:
@@ -282,7 +282,7 @@ requires:
 # regeling_gehandicaptenparkeerkaart, article 3 (v0.10.0)
 act_kinds:
   - kind: GENEESKUNDIG_ONDERZOEK
-    by:
+    competent_authority:
       - name: Gemeentelijke Gezondheidsdienst
         type: CATEGORY
 execution:
@@ -290,6 +290,8 @@ execution:
     - kind: GENEESKUNDIG_ONDERZOEK
       parameters: [bsn_aanvrager, datum_onderzoek, verricht_door]
 ```
+
+**Which act is a fact.** An act is a fact, recorded by whoever performs it, when it or its kind under that article names `competent_authority`, when it has `required_when`, or when its article has no `output`: there is then nothing to compute. Every other act is computed by the engine, as a decision or a submission. The third rule means that adding an `output` to an article whose acts name neither turns those acts into computed acts.
 
 **A duty or a possibility.** An item with `required_when` is a duty: on an article that fires as a hook, when the output it names is true, an act of the item's kind is required for the record the hook fired on, and it stands open until it is recorded. An item without `required_when` is a possibility: whoever performs the act may record it, and nothing waits for it. The municipal policy on the card asks the GGD for its advice once an application comes in ([RFC-060](/rfcs/rfc-060)). That policy is still on v0.8.27, so its file says `requires` with `when`; on v0.10.0 the item reads:
 
@@ -306,7 +308,7 @@ acts:
 # beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal, article 5 (v0.10.0)
 act_kinds:
   - kind: BESTELLING
-    by:
+    competent_authority:
       name: college van burgemeester en wethouders
       type: CATEGORY
     fields:
@@ -316,7 +318,7 @@ act_kinds:
 execution:
   acts:
     - kind: AFGIFTE
-      by:
+      competent_authority:
         name: college van burgemeester en wethouders
         type: CATEGORY
 ```
@@ -325,7 +327,7 @@ execution:
 
 **An executogram gets a kind.** The article that describes a fact without a kind declares one now: the withdrawal of an objection or appeal under 6:21 is an INTREKKING, and the copies of a judgment under 8:79, 8:84 and 8:87 are TOEZENDING records, each article with an item for what its copy holds.
 
-**Migrate.** Give each fact a kind, declared under `act_kinds` in the article that describes it, with `by` for who performs it and `fields` for what every act of the kind holds. Where an article holds more than the kind, or names another body, add an item under `acts` with `parameters` or `by`. Write `when` as `required_when` on that item. Rename the address in a reduction from the name of the fact to its kind. An entry that names another provision goes; write the dependency as an input with `source`. The loader refuses `requires` on v0.10.0 and `facts` on every version.
+**Migrate.** Give each fact a kind, declared under `act_kinds` in the article that describes it, with `competent_authority` for who performs it and `fields` for what every act of the kind holds. Where an article holds more than the kind, or names another body, add an item under `acts` with `parameters` or `competent_authority`. Write `when` as `required_when` on that item. Rename the address in a reduction from the name of the fact to its kind. An entry that names another provision goes; write the dependency as an input with `source`. The loader refuses `requires` on v0.10.0 and `facts` on every version.
 
 ## Transitions in place of a procedure block
 
@@ -444,14 +446,14 @@ procedure_transitions:
 
 When the decision on the objection revokes the contested decision and takes a new one in its place (7:11 lid 2), the cell records the new decision as a BESLUIT of its own under the article it rests on, referring to the decision on the objection. Its act fires the hooks like any decision, and it is announced with the decision that took it. In v0.9.0 the new decision lived only inside the output `nieuw_besluit`, and a reduction had to read it from there. The cell also records a second decision on one application and a second replacement of a decision, which it refused before; which one stands is for whoever reads the chronicle to derive ([section 6 of the RFC](/rfcs/rfc-062#6-several-decisions-on-one-application)).
 
-Any act may carry `effects`, not only a decision, such as a withdrawal that revokes the application it is about. `when` reads a boolean the act holds: an output it lists, or a non-nullable boolean parameter it lists ([What a reference to a record means](/rfcs/rfc-062#what-a-reference-to-a-record-means)). Nothing breaks here; an act without outputs that needs `when` lists the boolean as a parameter.
+Any act may carry `effects`, not only a decision, such as a withdrawal that revokes the application it is about. `when` reads a boolean the act holds: an output it lists, or a non-nullable boolean parameter it lists ([What a reference to a record means](/rfcs/rfc-062#what-a-reference-to-a-record-means)). `when` writes the boolean as a reference, `$herroepen`, as every value an article reads; before v0.10.0 it was the bare name, `herroepen`, and the loader refuses the other form on each side. An act without outputs that needs `when` lists the boolean as a parameter.
 
 ## What is gone
 
 | v0.9.0 | v0.10.0 |
 | --- | --- |
 | `produces`, `type` | `acts`, `kind` |
-| `requires`; its entries that name another provision | acts of a declared kind, with `by` and `required_when`; `source` on an input |
+| `requires`; its entries that name another provision | acts of a declared kind, with `competent_authority` and `required_when`; `source` on an input |
 | `applies_to.stage`, `submission`, `established_by` | `applies_to` as an act: a kind, or `kind` narrowed by `basis`, `legal_character` or `variant` |
 | `decision_type` | `variant` |
 | `procedure` with `stages`, `default` and `applies_to`; `procedure_id` | `procedure_transitions` in the article that grounds the step |

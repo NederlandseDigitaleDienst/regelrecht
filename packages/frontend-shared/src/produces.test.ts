@@ -157,12 +157,12 @@ describe('acts in schema v0.10.0', () => {
   it('derives the facts of schema v0.10.0 from the acts and kinds', () => {
     const college = { name: 'college' };
     const facts = factsOf({
-      act_kinds: [{ kind: 'BESTELLING', by: college }, { kind: 'HOREN' }],
+      act_kinds: [{ kind: 'BESTELLING', competent_authority: college }, { kind: 'HOREN' }],
       execution: {
         acts: [
           { kind: 'BESTELLING' },
-          { kind: 'AFGIFTE', by: college, parameters: ['kenmerk'] },
-          { kind: 'regeling#ONDERZOEK', required_when: '$nodig', after: 'regeling#KEURING' },
+          { kind: 'AFGIFTE', competent_authority: college, parameters: ['kenmerk'] },
+          { kind: 'regeling#ONDERZOEK', required_when: '$nodig' },
           { kind: 'BESLUIT' },
         ],
         output: [{ name: 'nodig' }],
@@ -171,7 +171,7 @@ describe('acts in schema v0.10.0', () => {
     expect(facts.map((f) => f.fact)).toEqual(['BESTELLING', 'AFGIFTE', 'ONDERZOEK', 'HOREN']);
     expect(facts[0].competent_authority).toBe(college);
     expect(facts[1].parameters).toEqual(['kenmerk']);
-    expect(facts[2]).toMatchObject({ kind: 'regeling#ONDERZOEK', when: '$nodig', after: 'KEURING' });
+    expect(facts[2]).toMatchObject({ kind: 'regeling#ONDERZOEK', when: '$nodig' });
   });
 
   it('reads every item of an article that computes nothing as a fact', () => {
@@ -185,7 +185,7 @@ describe('acts in schema v0.10.0', () => {
     const facts = factsOf({
       act_kinds: [{ kind: 'UITSPRAAK' }, { kind: 'HOREN' }, { kind: 'TOEZENDING' }],
       execution: {
-        acts: [{ kind: 'UITSPRAAK' }, { kind: 'TOEZENDING', by: { name: 'griffier' } }],
+        acts: [{ kind: 'UITSPRAAK' }, { kind: 'TOEZENDING', competent_authority: { name: 'griffier' } }],
         output: [{ name: 'gegrond', type: 'boolean' }],
       },
     });

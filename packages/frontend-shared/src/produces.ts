@@ -80,8 +80,9 @@ export interface Fact {
   parameters?: string[];
   effects?: unknown[];
   when?: string;
+  /** Up to v0.9.0: the fact it waits for (RFC-061). */
   after?: string;
-  /** Who records it: `competent_authority` up to v0.9.0, `by` from v0.10.0. */
+  /** Who records it, on the entry up to v0.9.0, on the act or its kind from v0.10.0. */
   competent_authority?: unknown;
   [field: string]: unknown;
 }
@@ -89,7 +90,7 @@ export interface Fact {
 /** A kind of act an article declares (schema v0.10.0, RFC-062). */
 interface ActKind {
   kind: string;
-  by?: unknown;
+  competent_authority?: unknown;
 }
 
 /** The part of a machine-readable section that holds its facts, in either version. */
@@ -107,9 +108,9 @@ const shortKind = (kind: string): string => kind.slice(kind.lastIndexOf('#') + 1
  * v0.9.0, or from v0.10.0 the acts that are facts (RFC-062), each named by
  * its short kind, as the engine names them (`<law>#<article>#<KIND>`):
  *
- * - an item that is a duty (`required_when`, `after`) or names who performs
- *   it (`by`, on the item or on its kind where this article declares it),
- *   and every item of an article that computes no output;
+ * - an item that is a duty (`required_when`) or names who performs it
+ *   (`competent_authority`, on the item or on its kind where this article
+ *   declares it), and every item of an article that computes no output;
  * - every kind the article declares that no item of the article has, which
  *   a cell records by its kind alone. A kind the article also computes is
  *   no fact. The cell also refuses a kind that another regelwerk performs
@@ -129,9 +130,8 @@ export function factsOf(section: FactsHolder | null | undefined): Fact[] {
       (i) =>
         !computes ||
         i.required_when != null ||
-        i.after != null ||
-        i.by != null ||
-        declared(String(i.kind ?? ''))?.by != null,
+        i.competent_authority != null ||
+        declared(String(i.kind ?? ''))?.competent_authority != null,
     )
     .map((i) => {
       const kind = String(i.kind ?? '');
@@ -141,13 +141,12 @@ export function factsOf(section: FactsHolder | null | undefined): Fact[] {
         parameters: i.parameters as string[] | undefined,
         effects: i.effects as unknown[] | undefined,
         when: i.required_when as string | undefined,
-        after: i.after == null ? undefined : shortKind(String(i.after)),
-        competent_authority: i.by ?? declared(kind)?.by,
+        competent_authority: i.competent_authority ?? declared(kind)?.competent_authority,
       };
     });
   for (const k of kinds) {
     if (items.some((i) => shortKind(String(i.kind ?? '')) === k.kind)) continue;
-    facts.push({ fact: k.kind, kind: k.kind, competent_authority: k.by });
+    facts.push({ fact: k.kind, kind: k.kind, competent_authority: k.competent_authority });
   }
   return facts;
 }

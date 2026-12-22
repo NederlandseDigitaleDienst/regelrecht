@@ -38,7 +38,7 @@ articles:
       execution:
         acts:
           - kind: UITREIKING
-            by: {name: college van burgemeester en wethouders}
+            competent_authority: {name: college van burgemeester en wethouders}
   - number: '3'
     text: De pas is geldig tot een jaar na de uitreiking.
     machine_readable:
@@ -201,8 +201,8 @@ fn a_kind_of_act_belongs_to_the_regelwerk_that_declares_it() {
 
     let owned = LAW
         .replace(
-            "- kind: UITREIKING\n            by",
-            "- kind: wet_pas_fictief#UITREIKING\n            by",
+            "- kind: UITREIKING\n            competent_authority",
+            "- kind: wet_pas_fictief#UITREIKING\n            competent_authority",
         )
         .replace("{kind: UITREIKING}", "{kind: wet_pas_fictief#UITREIKING}");
     let mut service = LawExecutionService::new();

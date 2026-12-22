@@ -43,7 +43,7 @@ fn load(version: &str, facts: &str) -> Result<(), String> {
 
 /// A fact as schema v0.10.0 writes it: a kind, and an item that names who
 /// performs it.
-const ACT: &str = "      act_kinds:\n        - kind: ONDERZOEK\n<acts>        acts:\n          - kind: ONDERZOEK\n            by: {name: Onderzoeksdienst}\n            parameters: [bsn]\n";
+const ACT: &str = "      act_kinds:\n        - kind: ONDERZOEK\n<acts>        acts:\n          - kind: ONDERZOEK\n            competent_authority: {name: Onderzoeksdienst}\n            parameters: [bsn]\n";
 
 /// Where in [`ACT`] the part under `execution` starts.
 const ACTS: &str = "<acts>";
@@ -88,7 +88,7 @@ fn the_dependency_form_of_requires_still_loads_before_v0_10_0() {
 /// of schema v0.10.0.
 #[test]
 fn two_fact_acts_of_one_kind_in_an_article_are_refused() {
-    let twice = "      act_kinds:\n        - kind: ONDERZOEK\n<acts>        acts:\n          - {kind: ONDERZOEK, variant: EERSTE, by: {name: Onderzoeksdienst}}\n          - {kind: ONDERZOEK, variant: TWEEDE, by: {name: Onderzoeksdienst}}\n";
+    let twice = "      act_kinds:\n        - kind: ONDERZOEK\n<acts>        acts:\n          - {kind: ONDERZOEK, variant: EERSTE, competent_authority: {name: Onderzoeksdienst}}\n          - {kind: ONDERZOEK, variant: TWEEDE, competent_authority: {name: Onderzoeksdienst}}\n";
     let error = load("v0.10.0", twice).unwrap_err();
     assert!(
         error.contains("lists two acts of kind 'ONDERZOEK' that are facts"),
@@ -96,12 +96,12 @@ fn two_fact_acts_of_one_kind_in_an_article_are_refused() {
     );
 }
 
-/// `by` names an authority or a list of them; a string would name nobody,
-/// as a `competent_authority` on a fact before v0.10.0 could not (RFC-051).
+/// `competent_authority` on a kind names an authority or a list of them; a
+/// string would name nobody, as on a fact before v0.10.0 (RFC-051).
 #[test]
-fn by_as_a_string_is_refused() {
-    let by_string = "      act_kinds:\n        - kind: ONDERZOEK\n          by: '#dienst'\n<acts>";
-    let error = load("v0.10.0", by_string).unwrap_err();
+fn a_competent_authority_as_a_string_is_refused() {
+    let as_string = "      act_kinds:\n        - kind: ONDERZOEK\n          competent_authority: '#dienst'\n<acts>";
+    let error = load("v0.10.0", as_string).unwrap_err();
     assert!(
         error.contains("fact 'ONDERZOEK' names its competent_authority as '#dienst'"),
         "{error}"
@@ -114,7 +114,7 @@ fn by_as_a_string_is_refused() {
 fn an_effect_depends_on_a_boolean_field_of_its_kind() {
     let act = |field: &str| {
         format!(
-            "      act_kinds:\n        - kind: ONDERZOEK\n          fields:\n            - {{name: dag, type: date}}\n            - {{name: vervalt, type: boolean}}\n<acts>        acts:\n          - kind: ONDERZOEK\n            by: {{name: Onderzoeksdienst}}\n            parameters: [bsn]\n            effects:\n              - revokes: bsn\n                when: {field}\n"
+            "      act_kinds:\n        - kind: ONDERZOEK\n          fields:\n            - {{name: dag, type: date}}\n            - {{name: vervalt, type: boolean}}\n<acts>        acts:\n          - kind: ONDERZOEK\n            competent_authority: {{name: Onderzoeksdienst}}\n            parameters: [bsn]\n            effects:\n              - revokes: bsn\n                when: ${field}\n"
         )
     };
     load("v0.10.0", &act("vervalt")).unwrap();

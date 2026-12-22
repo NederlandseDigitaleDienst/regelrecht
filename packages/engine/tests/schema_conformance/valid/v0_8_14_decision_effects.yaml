@@ -24,7 +24,7 @@ articles:
               - herroepen
             effects:
               - revokes: bestreden_besluit
-                when: herroepen
+                when: $herroepen
         parameters:
           - name: bestreden_besluit
             type: string

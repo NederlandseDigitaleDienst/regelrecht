@@ -135,7 +135,7 @@ articles:
     machine_readable:
       act_kinds:
         - kind: UITREIKING
-          by:
+          competent_authority:
             name: college van burgemeester en wethouders
             type: CATEGORY
           fields:
@@ -148,7 +148,7 @@ articles:
       execution:
         acts:
           - kind: UITREIKING
-            by:
+            competent_authority:
               - name: college van burgemeester en wethouders
                 type: CATEGORY
             parameters:
@@ -167,15 +167,13 @@ articles:
       hooks:
         - hook_point: post_actions
           applies_to: AANVRAAG
-      # A required act is a duty (`required_when`); one that waits for
-      # another names that act's kind (`after`).
+      # A required act is a duty (`required_when`), and so a fact.
       execution:
         acts:
           - kind: KEURING
             required_when: $keuring_nodig
           - kind: UITREIKING
             required_when: $keuring_nodig
-            after: KEURING
         output:
           - name: keuring_nodig
             type: boolean

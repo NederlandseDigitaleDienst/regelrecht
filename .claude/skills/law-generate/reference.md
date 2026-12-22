@@ -175,35 +175,39 @@ carry the same label under `procedure` (`procedure: vergunning`, or
 
 ## Facts
 
-A fact is an act of a declared kind (v0.10.0, RFC-062). Declare the kind
-under `act_kinds` in the article whose text describes it, with `by` for who
-performs it and `fields` for what every act of the kind holds. Do not repeat
-those fields as parameters of an article or on an item; a run reads them as
-`$act.<field>`. The cell can record a declared kind by itself, with no item
-anywhere (a hearing, a mededeling).
+A fact is an act of a declared kind (v0.10.0, RFC-062). Declare the kind under
+`act_kinds` in the article whose text describes it, with `competent_authority`
+for who performs it and `fields` for what every act of the kind holds. Do not
+repeat those fields as parameters of an article or on an item; a run reads
+them as `$act.<field>`. The cell can record a declared kind by itself, with no
+item anywhere (a hearing, a mededeling).
 
 Add an item under `execution.acts` where an article says more about the act:
 
 - `parameters`: what an act under this article holds beyond the kind's fields;
-- `by`: a body the kind leaves open or names otherwise;
+- `competent_authority`: a body the kind leaves open or names otherwise;
 - `required_when: $output`: on an article that fires as a hook, the act is a
   duty for the record the hook fired on when that boolean output is true.
-  Without it the item is a possibility, and nothing waits for it;
-- `after: KIND`: a duty that waits for another required item of the article.
+  Without it the item is a possibility, and nothing waits for it.
+
+An item is a fact when it or its kind names `competent_authority`, when it has
+`required_when`, or when its article has no `output`. Every other item is
+computed. The order of acts goes in `procedure_transitions`; v0.10.0 has no
+`after`.
 
 A required act of a kind another regelwerk declares needs only `kind` (in
 full, `<law>#<KIND>`) and `required_when`. The address of a fact is
 `<law>#<article>#<KIND>`. Issuing a card is the kind AFGIFTE of BABW 51; the
-policy that lets the college issue it lists `{kind: AFGIFTE, by: {name:
-college van burgemeester en wethouders, type: CATEGORY}}` under `acts`, and
-the hooks on `{kind: AFGIFTE}` fire when it is recorded. A nullable parameter
-of a hook on such an act is not asked at the decision: whoever records the act
-supplies it.
+policy that lets the college issue it lists `{kind: AFGIFTE,
+competent_authority: {name: college van burgemeester en wethouders, type:
+CATEGORY}}` under `acts`, and the hooks on `{kind: AFGIFTE}` fire when it is
+recorded. A nullable parameter of a hook on such an act is not asked at the
+decision: whoever records the act supplies it.
 
 ```yaml
 act_kinds:
   - kind: GENEESKUNDIG_ONDERZOEK
-    by:
+    competent_authority:
       - name: Gemeentelijke Gezondheidsdienst
         type: CATEGORY
 execution:

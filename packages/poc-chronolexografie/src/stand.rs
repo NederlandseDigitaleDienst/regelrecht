@@ -334,9 +334,8 @@ fn revokes<'g>(
     let Some(article) = law.and_then(|l| l.find_article_by_number(article)) else {
         return Ok(Vec::new());
     };
-    let holds = |when: &Option<String>, values: &BTreeMap<String, Value>| {
-        when.as_ref()
-            .is_none_or(|w| values.get(w) == Some(&Value::Bool(true)))
+    let holds = |when: Option<&str>, values: &BTreeMap<String, Value>| {
+        when.is_none_or(|w| values.get(w) == Some(&Value::Bool(true)))
     };
     let targets = match rol {
         Rol::Indiening | Rol::Handeling => Vec::new(),
@@ -349,8 +348,13 @@ fn revokes<'g>(
                 .unwrap_or_default();
             effects
                 .iter()
-                .filter(|e| holds(&e.when, &gram.fields))
-                .filter_map(|e| Some((gram.refers_to.as_deref()?, e.when.clone())))
+                .filter(|e| holds(e.condition(), &gram.fields))
+                .filter_map(|e| {
+                    Some((
+                        gram.refers_to.as_deref()?,
+                        e.condition().map(str::to_string),
+                    ))
+                })
                 .collect()
         }
         Rol::Besluit => {
@@ -363,10 +367,10 @@ fn revokes<'g>(
                 .unwrap_or_default();
             effects
                 .iter()
-                .filter(|e| holds(&e.when, &gram.outputs))
+                .filter(|e| holds(e.condition(), &gram.outputs))
                 .filter_map(|e| {
                     let target = gram.fields.get(&e.parameter).and_then(Value::as_str)?;
-                    Some((target, e.when.clone()))
+                    Some((target, e.condition().map(str::to_string)))
                 })
                 .collect()
         }

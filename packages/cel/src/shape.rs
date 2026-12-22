@@ -699,9 +699,9 @@ pub fn facts_established_by(
 }
 
 /// Who establishes the fact `required` of `article`: the authority its
-/// declaration names (`competent_authority` up to schema v0.9.0, `by` from
-/// v0.10.0), or, for an act of a kind another article declares, the `by` of
-/// that kind (RFC-062). `None` when neither names one.
+/// declaration names (`competent_authority`), or, for an act of a kind
+/// another article declares, the `competent_authority` of that kind
+/// (RFC-062). `None` when neither names one.
 ///
 /// # Errors
 ///
@@ -718,7 +718,8 @@ pub(crate) fn fact_authority<'s>(
     let Some(kind) = required.kind.as_deref().filter(|_| required.from_act) else {
         return Ok(None);
     };
-    // A kind this article declares gave its `by` to the fact already.
+    // A kind this article declares gave its `competent_authority` to the
+    // fact already.
     let declared_here = article
         .machine_readable
         .as_ref()

@@ -1247,7 +1247,7 @@ impl LawExecutionService {
         };
         let mut holding = Vec::new();
         for effect in effects {
-            if let Some(when) = &effect.when {
+            if let Some(when) = effect.condition() {
                 // `when` reads an output of the item, as of a decision, or a
                 // parameter it lists, as of a withdrawal; a fact's fields.
                 let conditions = match produced_by {
@@ -3112,7 +3112,7 @@ articles:
         acts:
           - kind: INTREKKING
             parameters: [aanvraag, definitief]
-            effects: [{revokes: aanvraag, when: definitief}]
+            effects: [{revokes: aanvraag, when: $definitief}]
         parameters: [{name: aanvraag, type: string}, {name: definitief, type: boolean}]
 "#;
 
@@ -3189,8 +3189,8 @@ articles:
     #[test]
     fn an_effect_on_an_item_on_its_own_may_depend_on_an_output_it_holds() {
         let source = WITHDRAWAL.replace(
-            "            parameters: [aanvraag, definitief]\n            effects: [{revokes: aanvraag, when: definitief}]\n        parameters: [{name: aanvraag, type: string}, {name: definitief, type: boolean}]",
-            "            parameters: [aanvraag]\n            effects: [{revokes: aanvraag, when: definitief}]\n        parameters: [{name: aanvraag, type: string}]\n        output: [{name: definitief, type: boolean}]\n        actions: [{output: definitief, value: true}]",
+            "            parameters: [aanvraag, definitief]\n            effects: [{revokes: aanvraag, when: $definitief}]\n        parameters: [{name: aanvraag, type: string}, {name: definitief, type: boolean}]",
+            "            parameters: [aanvraag]\n            effects: [{revokes: aanvraag, when: $definitief}]\n        parameters: [{name: aanvraag, type: string}]\n        output: [{name: definitief, type: boolean}]\n        actions: [{output: definitief, value: true}]",
         );
         assert_ne!(source, WITHDRAWAL);
         let mut service = LawExecutionService::new();

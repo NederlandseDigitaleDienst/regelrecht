@@ -20,7 +20,7 @@ articles:
         type: CATEGORY
       act_kinds:
         - kind: ONDERZOEK
-          by:
+          competent_authority:
             name: Gemeentelijke Gezondheidsdienst
             type: CATEGORY
       open_terms:

@@ -746,7 +746,7 @@ fn an_act_recorded_as_a_fact_is_no_stage_of_the_run() {
     let facts = "      execution:
         acts:
           - kind: UITREIKING
-            by: {name: college van burgemeester en wethouders}
+            competent_authority: {name: college van burgemeester en wethouders}
             parameters: [vergunninghouder]
         parameters:
           - {name: vergunninghouder, type: string}

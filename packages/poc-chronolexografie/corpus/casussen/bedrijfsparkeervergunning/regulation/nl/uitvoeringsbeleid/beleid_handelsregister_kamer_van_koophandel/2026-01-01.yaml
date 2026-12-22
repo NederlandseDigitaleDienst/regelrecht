@@ -40,7 +40,7 @@ articles:
         # welk bezoekadres en welke postcode daarvan, met hoeveel werkzame
         # personen, en op welke dag.
         - kind: INSCHRIJVING
-          by:
+          competent_authority:
             - name: Kamer van Koophandel
       # Het feit is de handeling van de Kamer: zij schrijft de vestiging in
       # (een handeling van de soort INSCHRIJVING, RFC-062). Wie het vastlegt,
@@ -101,7 +101,7 @@ articles:
         # Dat de Kamer de postcode van het bezoekadres en het aantal werkzame
         # personen van de inschrijving waarnaar het verwijst, verbeterde.
         - kind: CORRECTIE
-          by:
+          competent_authority:
             - name: Kamer van Koophandel
       # Een correctie verandert geen gegeven vanaf een latere dag, zoals een
       # nieuwe inschrijving onder artikel 1 dat doet: zij zegt wat de

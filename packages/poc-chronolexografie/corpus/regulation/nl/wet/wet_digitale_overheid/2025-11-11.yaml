@@ -112,7 +112,7 @@ articles:
         # namens welke onderneming, met welk pseudoniem, voor welke dienst, op
         # welk betrouwbaarheidsniveau en op welke dag.
         - kind: AUTHENTICATIE
-          by:
+          competent_authority:
             - name: Erkende dienst voor bedrijfs- en organisatiemiddelen
       # Lid 2: het bestuursorgaan aanvaardt de verklaring van een erkende
       # dienst dat iemand namens de onderneming mag optreden. Het feit is die

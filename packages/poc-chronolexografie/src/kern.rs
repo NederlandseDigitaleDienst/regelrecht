@@ -2511,8 +2511,7 @@ fn gelezen_feiten(service: &LawExecutionService, cell: &Cell, on: NaiveDate) -> 
 }
 
 /// The facts of the regelwerken of the case in force on `on` that name
-/// `cell` as who establishes them (`competent_authority`, or `by` from
-/// schema v0.10.0).
+/// `cell` as who establishes them (`competent_authority`).
 fn benoemde_feiten(
     service: &LawExecutionService,
     corpus: &Corpus,
