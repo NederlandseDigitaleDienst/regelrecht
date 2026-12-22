@@ -961,9 +961,9 @@ pub enum Gate {
     /// A fact about the artefact that must hold: the YAML validates. Not
     /// open to interpretation, so the only answers are repair or stop.
     Schema,
-    /// A fact about the model that must hold: the law passes the engine's type
-    /// check (nullability N1-N5 of RFC-036, typing T1-T5 of RFC-037). The
-    /// engine runs that check when it loads a law and refuses the whole law on
+    /// A fact about the model that must hold: the law passes the engine's load
+    /// rules and its type check (nullability N1-N5 of RFC-036, typing T1-T5 of
+    /// RFC-037). The engine runs both when it loads a law and refuses it on
     /// one finding, every article of it, so a law that is schema-valid and
     /// fails here opens nowhere: not in the editor and not at run time. Hard
     /// like [`Gate::Schema`], because a marking does not make a law load.
@@ -1211,11 +1211,9 @@ pub struct GateFeedback {
     /// an interpretation elsewhere, and recorded here because it is still work.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub outside_corpus: Vec<String>,
-    /// Why the gate could not look at the law at all, when it could not. Not
-    /// a finding and not put to the agent: the type gate reads the law through
-    /// the engine, and a law the engine cannot read for another reason than
-    /// its types is not something a type repair answers. Recorded so that
-    /// "nothing found" and "not looked" stay apart.
+    /// Why the gate could not look at the law, or what the engine refuses in
+    /// it that the agent is not asked to repair ([`type_findings`]). Recorded so
+    /// that "nothing found" and "not looked" stay apart.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unmeasured: Option<String>,
 }
@@ -2373,6 +2371,9 @@ gets a value of the type it declares. Where the two disagree, read the article a
 which declaration is wrong, and correct that one. T5 is about an input that calls an article \
 (`source.article`): without `output` it is of type `decision`, and the article it names \
 exists and produces what the input asks of it.\n\n\
+**Load rules (`load`).** The message says what the engine does not accept. An article takes \
+at most one decision: `produces` holds one item with a legal character, and a further \
+result of the article is an output of it, not a second decision.\n\n\
 **A marking or an open term is not an answer here.** Neither makes the law load.\n\n\
 Touch only the entries the findings name, and change in them only what the finding asks.";
 
@@ -2524,7 +2525,7 @@ fn build_feedback_prompt(yaml_path: &str, feedback: &Feedback, vocabulary: Vocab
             "Fix it in place so it validates. Change as little as possible.".to_string(),
         ),
         (Gate::Types, _) => (
-            "does not pass the engine's type check, so the engine refuses to load it",
+            "breaks a load rule or the type check of the engine, so the engine refuses to load it",
             TYPE_REPAIR.to_string(),
         ),
         (Gate::Marking, Vocabulary::Markings) => (
@@ -3222,6 +3223,7 @@ async fn run_feedback_rounds(
     runner: &dyn LlmRunner,
 ) -> Result<GateFeedback> {
     let reading = read_gate(gate, yaml_abs, corpus_root, guard).await?;
+    let unmeasured = reading.unanswered();
     let mut findings = reading.answerable;
     if !reading.outside_corpus.is_empty() {
         tracing::info!(
@@ -3237,7 +3239,7 @@ async fn run_feedback_rounds(
         findings_final: findings.len(),
         rounds: Vec::new(),
         outside_corpus: reading.outside_corpus,
-        unmeasured: reading.unmeasured,
+        unmeasured,
     };
     let budget = config.feedback_rounds.for_gate(gate);
     if findings.is_empty() || budget == 0 {
@@ -3288,14 +3290,13 @@ async fn run_feedback_rounds(
         }
 
         let reading = read_gate(gate, yaml_abs, corpus_root, guard).await?;
+        progress.unmeasured = reading.unanswered();
         findings = reading.answerable;
         progress.outside_corpus = reading.outside_corpus;
         // A gate that could look before the round and cannot after it has not
         // been cleared: the round is what made the law unreadable to it. Left
         // out, the empty list would read as a clean gate.
-        if let Some(why) = &reading.unmeasured
-            && progress.unmeasured.is_none()
-        {
+        if let Some(why) = reading.unmeasured {
             findings.push(format!(
                 "[load] the engine can no longer read the law after this round: {why}"
             ));
@@ -3373,6 +3374,9 @@ fn settle_gate(gate: Gate, findings: &[String], progress: GateFeedback) -> Resul
     // worker only pushes on `Ok`.
     let what = match gate {
         Gate::Binding => "reference(s) to nothing",
+        Gate::Types if findings.iter().any(|line| line.starts_with("[load]")) => {
+            "type or load finding(s)"
+        }
         Gate::Types => "type finding(s)",
         Gate::Schema | Gate::Checks | Gate::Marking | Gate::Reconcile => "schema error(s)",
     };
@@ -3752,8 +3756,18 @@ struct GateReading {
     /// Findings whose resolution lies outside this file entirely: the law it
     /// binds to is not in the corpus, or is there and carries no model yet.
     outside_corpus: Vec<String>,
-    /// Why the gate could not look at the law, when it could not.
+    /// Why the gate could not look at the law.
     unmeasured: Option<String>,
+    /// What the engine refuses in the law that the agent is not asked to repair.
+    not_asked: Vec<String>,
+}
+
+impl GateReading {
+    /// What the record keeps of the refusals nobody is asked to repair.
+    fn unanswered(&self) -> Option<String> {
+        let standing = || (!self.not_asked.is_empty()).then(|| self.not_asked.join("; "));
+        self.unmeasured.clone().or_else(standing)
+    }
 }
 
 /// What a gate says about the law as it stands.
@@ -3894,36 +3908,49 @@ async fn read_gate(
     evaluate_gate(gate, yaml_abs, corpus_root, guard.map(ScopeGuard::window)).await
 }
 
-/// What the engine's type check says about the law, as lines for the agent.
+/// Why the engine would refuse the law, as lines for the agent: the load
+/// rules that need no other law ([`regelrecht_engine::load_refusals`]) and the
+/// type check.
 ///
 /// The law is checked alone ([`regelrecht_engine::typecheck::check_law_alone`]),
 /// so the cross-law half of N5 stays with `just validate`, which has the corpus.
 ///
-/// Only a finding that refuses the law counts. One the checker reports without
+/// Only what refuses the law counts. A finding the checker reports without
 /// refusing (RFC-055's rules before the switch to refusing) loads, runs, and
 /// passes `just validate`, so the gate does not hold the job on it either: the
 /// agent would spend its rounds on a repair that may only come with the
 /// migration of the corpus.
 ///
 /// A window leaves out one kind of finding about its own articles: a call to
-/// an article of this law (`source.article`) that lies outside the window and
-/// has no model yet. The checker reports that the article takes no decision,
+/// an article of this law (`source.article`), a request for its decision
+/// (`requests`) or a reference to its fact, when that article lies outside the
+/// window and has no model yet. The engine reports what the article lacks,
 /// which is true today and says nothing: a later window has yet to write it.
 /// The window cannot repair it and the job would fail on every attempt, the
 /// reason the binding gate is soft while the walk is under way. The gate over
 /// the whole law, after the walk, reports it.
 ///
-/// # Errors
+/// A load refusal is a finding when it is about an entry of the window. The
+/// entry is matched exactly, not as [`in_window`] does: `3.2` has no say over
+/// `3`. Any other refusal goes in `not_asked`, also one of no article, such as
+/// an unreadable `valid_from`.
 ///
-/// Returns the engine's message when it cannot read the law into its model at
-/// all. That is not a type finding: the file may be over the size the engine
-/// takes, or hold a construct the engine refuses when loading, and neither is
-/// answered by a type repair.
-fn type_findings(raw: &str, window: Option<&[String]>) -> std::result::Result<Vec<String>, String> {
+/// What the engine refuses while reading the text goes in `unmeasured`: there
+/// is no law to check then, and it names one refusal at a time.
+fn type_findings(raw: &str, window: Option<&[String]>) -> GateReading {
     use regelrecht_engine::LawLoad as _;
-    let law = ArticleBasedLaw::from_yaml_str(raw).map_err(|e| e.to_string())?;
-    // The calls a later window may still make good, as the checker names
-    // their target: `<law>#<article>`.
+    use regelrecht_engine::typecheck::{Finding, Rule};
+
+    let mut reading = GateReading::default();
+    let law = match ArticleBasedLaw::from_yaml_str(raw) {
+        Ok(law) => law,
+        Err(why) => {
+            reading.unmeasured = Some(why.to_string());
+            return reading;
+        }
+    };
+    // The articles a later window may still write, as the engine names them:
+    // `<law>#<article>`.
     let pending: Vec<String> = window
         .map(|window| {
             law.articles
@@ -3934,33 +3961,61 @@ fn type_findings(raw: &str, window: Option<&[String]>) -> std::result::Result<Ve
                 .collect()
         })
         .unwrap_or_default();
-    let awaits_a_later_window = |finding: &regelrecht_engine::typecheck::Finding| {
-        finding.rule == regelrecht_engine::typecheck::Rule::T5
-            && pending.iter().any(|target| {
-                finding
-                    .message
-                    .match_indices(target.as_str())
-                    .any(|(at, _)| {
-                        // `wet#1` must not match inside `wet#12`.
-                        finding.message[at + target.len()..]
-                            .chars()
-                            .next()
-                            .is_none_or(|next| !next.is_alphanumeric() && next != '.')
-                    })
+    let awaits_a_later_window = |message: &str| {
+        pending.iter().any(|target| {
+            message.match_indices(target.as_str()).any(|(at, _)| {
+                // `wet#1` must not match inside `wet#12`.
+                message[at + target.len()..]
+                    .chars()
+                    .next()
+                    .is_none_or(|next| !next.is_alphanumeric() && next != '.')
             })
-    };
-    Ok(regelrecht_engine::typecheck::check_law_alone(&law)
-        .into_iter()
-        .filter(regelrecht_engine::typecheck::Finding::refuses)
-        .filter(|finding| in_window(window, Some(finding.article.as_str())))
-        .filter(|finding| !awaits_a_later_window(finding))
-        .map(|finding| {
-            format!(
-                "[{}] art. {} {}: {}",
-                finding.rule, finding.article, finding.location, finding.message
-            )
         })
-        .collect())
+    };
+    for (article, line) in load_lines(&law) {
+        let asked = article.is_some_and(|it| window.is_none_or(|window| window.contains(&it)));
+        if asked && !awaits_a_later_window(&line) {
+            reading.answerable.push(line);
+        } else {
+            reading.not_asked.push(line);
+        }
+    }
+    reading.answerable.extend(
+        regelrecht_engine::typecheck::check_law_alone(&law)
+            .into_iter()
+            .filter(Finding::refuses)
+            .filter(|finding| in_window(window, Some(finding.article.as_str())))
+            .filter(|finding| finding.rule != Rule::T5 || !awaits_a_later_window(&finding.message))
+            .map(|finding| {
+                format!(
+                    "[{}] art. {} {}: {}",
+                    finding.rule, finding.article, finding.location, finding.message
+                )
+            }),
+    );
+    reading
+}
+
+/// Why the engine refuses to load `law`, each refusal with its article and as
+/// a line for the agent. On one line, whatever a name in the law holds.
+fn load_lines(law: &ArticleBasedLaw) -> impl Iterator<Item = (Option<String>, String)> {
+    use regelrecht_engine::EngineError;
+
+    regelrecht_engine::load_refusals(law).map(|refusal| {
+        let (article, line) = match refusal {
+            EngineError::LoadCheck {
+                message, article, ..
+            } => {
+                let line = format!("[load] art. {article}: {message}");
+                (Some(article), line)
+            }
+            why => (None, format!("[load] {why}")),
+        };
+        (
+            article,
+            line.split_whitespace().collect::<Vec<_>>().join(" "),
+        )
+    })
 }
 
 /// The article number a schema error is about, when it is about one.
@@ -4241,16 +4296,15 @@ async fn evaluate_gate(
                 .filter(|error| in_window(window, schema_error_article(&raw, error).as_deref()))
                 .collect();
         }
-        Gate::Types => match type_findings(&raw, window) {
-            Ok(findings) => reading.answerable = findings,
-            Err(why) => {
+        Gate::Types => {
+            reading = type_findings(&raw, window);
+            if let Some(why) = &reading.unmeasured {
                 tracing::warn!(
                     error = %why,
                     "type gate not measured: the engine cannot read the law into its model"
                 );
-                reading.unmeasured = Some(why);
             }
-        },
+        }
         // After a walk the closing gate reads the whole law and is handed no
         // window: the whole point is that it looks at what every earlier
         // window left. A request for articles hands it those articles, and it
@@ -4947,8 +5001,8 @@ pub async fn execute_enrich_with_runner(
                 Some(round) => round.findings_after = record.findings_final,
                 None => record.findings_initial = record.findings_final,
             }
+            record.unmeasured = reading.unanswered();
             record.outside_corpus = reading.outside_corpus;
-            record.unmeasured = reading.unmeasured;
         }
     }
 
@@ -10482,6 +10536,154 @@ articles:
             runner.passes.lock().unwrap().is_empty(),
             "no type repair answers a law the engine cannot read"
         );
+    }
+
+    /// A fictional law whose entries each list `items` under `produces`; an
+    /// entry without items has no model yet.
+    fn law_producing(entries: &[(&str, &[&str])]) -> String {
+        let mut law = r#"---
+$schema: https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.8.9/schema/v0.8.9/schema.json
+$id: test_law
+regulatory_layer: WET
+publication_date: '2025-01-01'
+bwb_id: BWBR0000001
+url: https://wetten.overheid.nl/BWBR0000001/2025-01-01
+valid_from: '2025-01-01'
+articles:
+"#
+        .to_string();
+        for (number, items) in entries {
+            law.push_str(&format!(
+                "  - number: '{number}'
+    text: Article {number}.
+    url: https://wetten.overheid.nl/BWBR0000001/2025-01-01#Artikel{number}
+"
+            ));
+            if items.is_empty() {
+                continue;
+            }
+            law.push_str("    machine_readable:\n      execution:\n        produces:\n");
+            for item in *items {
+                law.push_str(&format!("          - {item}\n"));
+            }
+            law.push_str(&format!(
+                "        output:
+          - name: hoogte_{number}
+            type: amount
+        actions:
+          - output: hoogte_{number}
+            value: 1000
+"
+            ));
+        }
+        law
+    }
+
+    const DECISION: &str = "{type: BESCHIKKING}";
+    const TWO_DECISIONS: &[&str] = &[DECISION, "{type: TOETS}"];
+
+    async fn law_on_disk(law: &str) -> (tempfile::TempDir, PathBuf) {
+        assert_eq!(
+            crate::enrich_v2::checks::schema_errors(law),
+            Vec::<String>::new(),
+            "the schema gate would stop this fixture first"
+        );
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("2025-01-01.yaml");
+        tokio::fs::write(&path, law).await.unwrap();
+        (dir, path)
+    }
+
+    async fn type_reading(law: &str, window: &[&str]) -> GateReading {
+        let (dir, path) = law_on_disk(law).await;
+        let window: Vec<String> = window.iter().map(|&entry| entry.to_string()).collect();
+        evaluate_gate(Gate::Types, &path, dir.path(), Some(&window))
+            .await
+            .unwrap()
+    }
+
+    const REQUESTS_2: &[&str] = &["{type: AANVRAAG, outputs: [hoogte_1], requests: 'test_law#2'}"];
+
+    /// A refusal is a finding of the run whose window names its entry, and of
+    /// no other. An entry inside another (`3.2`) is an entry of its own.
+    #[tokio::test]
+    async fn an_entry_that_produces_two_decisions_is_a_finding_of_its_window() {
+        let law = law_producing(&[
+            ("3", TWO_DECISIONS),
+            ("3.2", TWO_DECISIONS),
+            ("4", &[DECISION]),
+        ]);
+
+        for (window, told) in [("3", "[load] art. 3:"), ("3.2", "[load] art. 3.2:")] {
+            let reading = type_reading(&law, &[window]).await;
+            assert_eq!(reading.answerable.len(), 1, "{reading:?}");
+            assert!(reading.answerable[0].starts_with(told), "{reading:?}");
+        }
+        let other = type_reading(&law, &["4"]).await;
+        assert_eq!(other.answerable, Vec::<String>::new());
+        assert!(other.unmeasured.is_none(), "the engine read the law");
+        assert_eq!(other.not_asked.len(), 2, "{other:?}");
+    }
+
+    /// A submission may request a decision that a later window has yet to
+    /// write. That is recorded, and asked when nothing is still to come.
+    #[tokio::test]
+    async fn a_requested_decision_of_an_unwritten_entry_is_recorded() {
+        let law = law_producing(&[("1", REQUESTS_2), ("2", &[]), ("21", &[])]);
+
+        let windowed = type_reading(&law, &["1"]).await;
+        let inside = type_reading(&law, &["1", "2"]).await;
+
+        assert_eq!(windowed.answerable, Vec::<String>::new());
+        assert_eq!(windowed.not_asked.len(), 1, "{windowed:?}");
+        assert_eq!(inside.answerable.len(), 1, "{inside:?}");
+    }
+
+    /// A date in the head of the law belongs to no entry.
+    #[tokio::test]
+    async fn a_refusal_of_no_entry_is_recorded() {
+        let law = law_producing(&[("1", &[DECISION])])
+            .replace("valid_from: '2025-01-01'", "valid_from: '2025-02-30'");
+
+        let reading = type_reading(&law, &["1"]).await;
+
+        assert_eq!(reading.answerable, Vec::<String>::new());
+        assert_eq!(reading.not_asked.len(), 1, "{reading:?}");
+    }
+
+    async fn load_rounds(law: &str, fix: &[(&'static str, &'static str)]) -> Result<GateFeedback> {
+        let (dir, path) = law_on_disk(law).await;
+        let mut runner = ScriptedRunner::new(Vec::new());
+        runner.types_fix = fix.to_vec();
+        type_rounds(&path, dir.path(), None, FeedbackRounds::default(), &runner).await
+    }
+
+    /// Both faults of one `produces` list are in the first round, each on one
+    /// line whatever its names hold.
+    #[tokio::test]
+    async fn every_fault_of_a_produces_list_is_repaired_in_one_round() {
+        let law = law_producing(&[(
+            "1",
+            &[
+                "{type: BESCHIKKING, outputs: [hoogte_1, \"x\\n\\ny\"]}",
+                "{type: TOETS}",
+            ],
+        )]);
+
+        let progress = load_rounds(
+            &law,
+            &[
+                (", \"x\\n\\ny\"]", "]"),
+                ("          - {type: TOETS}\n", ""),
+            ],
+        )
+        .await
+        .unwrap();
+        let failed = load_rounds(&law, &[]).await.unwrap_err().to_string();
+
+        assert_eq!((progress.findings_initial, progress.findings_final), (2, 0));
+        assert!(failed.contains("2 type or load finding(s)"), "{failed}");
+        assert!(!failed.contains('\n'), "{failed}");
     }
 
     /// Entry 1 calls the decision of entry 2, which no window has written yet.
