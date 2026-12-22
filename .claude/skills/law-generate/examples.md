@@ -615,7 +615,8 @@ machine_readable:
 - `applies_to.stage` is optional (defaults to BESLUIT)
 - This is the form before schema v0.10.0. From v0.10.0 the filter is
   `kind: BESLUIT` with `legal_character: BESCHIKKING`, with `variant` and
-  `basis` as further optional narrowings and no `stage` (RFC-062)
+  `basis` as further optional narrowings and no `stage` (RFC-062). Outside
+  the Awb the kind is written in full, `algemene_wet_bestuursrecht#BESLUIT`
 - This creates a cross-cutting obligation that applies to ALL beschikkingen
 
 ---

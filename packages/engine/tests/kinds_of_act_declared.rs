@@ -190,7 +190,7 @@ fn a_kind_no_regelwerk_declares_is_refused() {
     let found = errors(&[PROCEDURE, &misspelt]);
     assert_eq!(found.len(), 1, "{found:?}");
     assert!(
-        found[0].contains("names the kind of act BESLUT, which wet_besluit_fictief does not declare, and no regelwerk declares it"),
+        found[0].contains("names the kind of act BESLUT, which wet_besluit_fictief does not declare, and no loaded regelwerk declares it"),
         "{found:?}"
     );
 }
@@ -207,7 +207,7 @@ fn a_kind_no_regelwerk_declares_is_refused_in_an_item_and_a_transition() {
     assert!(
         found.iter().any(|e| e.contains(
             "names the kind of act BESLUT, which wet_besluit_fictief does not declare, and no \
-             regelwerk declares it"
+             loaded regelwerk declares it"
         )),
         "{found:?}"
     );
@@ -221,7 +221,7 @@ fn a_kind_no_regelwerk_declares_is_refused_in_an_item_and_a_transition() {
     assert!(
         found[0].contains(
             "names the kind of act BESLUT, which wet_procedure_fictief does not declare, and no \
-             regelwerk declares it"
+             loaded regelwerk declares it"
         ),
         "{found:?}"
     );
@@ -251,8 +251,8 @@ fn a_variant_no_regelwerk_declares_is_refused() {
     let found = errors(&[PROCEDURE, &undeclared]);
     assert!(
         found.iter().any(|e| e.contains(
-            "names the variant of wet_procedure_fictief#BESLUIT VERLENING, which \
-             wet_besluit_fictief does not declare, and no regelwerk declares it"
+            "names the variant VERLENING of wet_procedure_fictief#BESLUIT, which \
+             wet_besluit_fictief does not declare, and no loaded regelwerk declares it"
         )),
         "{found:?}"
     );
@@ -330,7 +330,7 @@ fn a_short_variant_only_another_regelwerk_declares_is_refused() {
         "variant: wet_procedure_fictief#TOEKENNING",
         "variant: TOEKENNING",
     );
-    let expected = "names the variant of wet_procedure_fictief#BESLUIT TOEKENNING, which \
+    let expected = "names the variant TOEKENNING of wet_procedure_fictief#BESLUIT, which \
                     wet_besluit_fictief does not declare itself: wet_procedure_fictief declares \
                     it. A name of another regelwerk is written in full, as \
                     `wet_procedure_fictief#TOEKENNING`";

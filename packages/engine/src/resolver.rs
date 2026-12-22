@@ -1936,35 +1936,33 @@ impl RuleResolver {
             return Ok(());
         };
         let short = short_kind(first.kind);
-        let (what, name, owners): (String, &str, Vec<&str>) = match first.variant.as_deref() {
-            None => (
-                "kind of act".to_string(),
-                first.kind,
-                self.act_kind_index
-                    .get(short)
-                    .into_iter()
-                    .flatten()
-                    .map(String::as_str)
-                    .collect(),
-            ),
-            Some(variant) => {
-                let mut owners: Vec<&str> = Vec::new();
-                for ((kind, name), laws) in &self.act_variant_index {
-                    if name == variant && (first.of_record || kind == short) {
-                        owners.extend(laws.iter().map(String::as_str));
+        let (what, name, of, owners): (&str, &str, Option<&str>, Vec<&str>) =
+            match first.variant.as_deref() {
+                None => (
+                    "kind of act",
+                    first.kind,
+                    None,
+                    self.act_kind_index
+                        .get(short)
+                        .into_iter()
+                        .flatten()
+                        .map(String::as_str)
+                        .collect(),
+                ),
+                Some(variant) => {
+                    let mut owners: Vec<&str> = Vec::new();
+                    for ((kind, name), laws) in &self.act_variant_index {
+                        if name == variant && (first.of_record || kind == short) {
+                            owners.extend(laws.iter().map(String::as_str));
+                        }
                     }
+                    owners.sort_unstable();
+                    owners.dedup();
+                    let of = (!first.of_record).then_some(first.kind);
+                    ("variant", variant, of, owners)
                 }
-                owners.sort_unstable();
-                owners.dedup();
-                let what = if first.of_record {
-                    "variant".to_string()
-                } else {
-                    format!("variant of {}", first.kind)
-                };
-                (what, variant, owners)
-            }
-        };
-        let why = crate::act_names::undeclared(&what, name, &law.id, &law.id, &owners);
+            };
+        let why = crate::act_names::undeclared(what, name, of, &law.id, &law.id, &owners);
         Err(EngineError::LoadError(format!(
             "law '{}' article {}: {why} (RFC-062)",
             law.id, first.article

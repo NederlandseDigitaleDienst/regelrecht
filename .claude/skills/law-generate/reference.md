@@ -63,7 +63,10 @@ machine_readable:
     - hook_point: pre_actions   # pre_actions | post_actions
       applies_to:               # $schema v0.10.0 or later (RFC-062):
         kind: BESLUIT                 # required: the kind of act; without
-                                      # narrowings `applies_to: BESLUIT`
+                                      # narrowings `applies_to: BESLUIT`.
+                                      # Short only in the rulework that
+                                      # declares it (here the Awb); elsewhere
+                                      # `algemene_wet_bestuursrecht#BESLUIT`
         legal_character: BESCHIKKING  # optional
         variant: TOEKENNING           # optional
         basis: 'wet#1'                # optional
@@ -79,8 +82,9 @@ machine_readable:
 
   execution:
     # From $schema v0.10.0 this is `acts`: a list, each act with `kind`
-    # (such as `kind: BESLUIT`) beside the fields below. Before v0.10.0 it is
-    # `produces`, shown here in its object form.
+    # (such as `kind: algemene_wet_bestuursrecht#BESLUIT`, short only in
+    # the rulework that declares the kind) beside the fields below.
+    # Before v0.10.0 it is `produces`, shown here in its object form.
     produces:                   # Legal character (optional)
       legal_character: BESCHIKKING  # BESCHIKKING | TOETS | WAARDEBEPALING |
                                     # BESLUIT_VAN_ALGEMENE_STREKKING | INFORMATIEF
@@ -223,8 +227,9 @@ policy that lets the college issue it lists
 `{kind: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#AFGIFTE,
 competent_authority: {name: college van burgemeester en wethouders, type:
 CATEGORY}}` under `acts`, and the hooks on AFGIFTE fire when it is
-recorded. The record keeps the short kind, `<law>#<article>#AFGIFTE`. A nullable parameter of a hook on such an act is not asked at the
-decision: whoever records the act supplies it.
+recorded. The record keeps the short kind, `<law>#<article>#AFGIFTE`. A
+nullable parameter of a hook on such an act is not asked at the decision:
+whoever records the act supplies it.
 
 ```yaml
 act_kinds:

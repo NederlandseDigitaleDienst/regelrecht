@@ -1657,7 +1657,7 @@ fn extension_error(law_id: &str, kind: &regelrecht_law_model::ActKind) -> Option
     let (owner, short) = kind.kind.rsplit_once('#')?;
     if owner == law_id {
         return Some(format!(
-            "names its own kind {} in full under `act_kinds`; a kind it declares \
+            "names its own kind in full under `act_kinds`, as {}; a kind it declares \
              is written short, `{short}` (RFC-062)",
             kind.kind
         ));

@@ -222,15 +222,15 @@ The Zorgtoeslagwet is on a schema before v0.10.0, where `produces` is one object
 
 ```yaml
 acts:
-  - kind: AANVRAAG
+  - kind: algemene_wet_bestuursrecht#AANVRAAG
     parameters: [bsn_jongere, eerste_verlofdag, laatste_verlofdag]
-  - kind: BESLUIT
+  - kind: algemene_wet_bestuursrecht#BESLUIT
     legal_character: BESCHIKKING
     variant: $soort_besluit
     outputs: [verlofdagen, verlof_raakt_eerste_twee_lesweken, verlof_verleend, soort_besluit]
 ```
 
-The application lists the parameters it contains under `parameters`; the decision lists the outputs it yields under `outputs`. The head grants or refuses, so the variant of the decision follows from the case: `$soort_besluit` names a string output, which an `IF` sets to TOEKENNING when `verlof_verleend` holds and to AFWIJZING otherwise. Which act is the decision follows from the transitions between kinds, and a label under `procedure` joins acts of several articles in one ([Applications, Decisions and Objections](/concepts/administrative-procedures#acts-of-one-procedure-in-several-articles)). [Schema v0.10.0](/reference/schema-v0-10-0#acts-in-place-of-produces) lists what changed against `produces`.
+The application lists the parameters it contains under `parameters`; the decision lists the outputs it yields under `outputs`. The head grants or refuses, so the variant of the decision follows from the case. `$soort_besluit` names a string output, which an `IF` sets to TOEKENNING when `verlof_verleend` holds and to `algemene_wet_bestuursrecht#AFWIJZING` otherwise. The Leerplichtwet declares TOEKENNING itself, so it writes that name short; the kinds and AFWIJZING come from the Awb and are written in full. Which act is the decision follows from the transitions between kinds, and a label under `procedure` joins acts of several articles in one ([Applications, Decisions and Objections](/concepts/administrative-procedures#acts-of-one-procedure-in-several-articles)). [Schema v0.10.0](/reference/schema-v0-10-0#acts-in-place-of-produces) lists what changed against `produces`.
 
 #### Derived data
 
@@ -238,7 +238,7 @@ Not every output of a deciding article is part of what it decides. The decision 
 
 ```yaml
 acts:
-  - kind: BESLUIT
+  - kind: algemene_wet_bestuursrecht#BESLUIT
     legal_character: BESCHIKKING
     outputs: [bedrijfsparkeervergunning_verleend]       # what the college decides
     derived: [vergunning_geldig_tot, dag_van_verlening] # what follows from it (art. 3)

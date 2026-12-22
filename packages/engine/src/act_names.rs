@@ -152,14 +152,14 @@ impl<'l> Declared<'l> {
             .iter()
             .copied()
             .find(|o| *o == named)
-            .ok_or_else(|| undeclared("kind of act", kind, named, from, owners))
+            .ok_or_else(|| undeclared("kind of act", kind, None, named, from, owners))
     }
 
     /// Refuse a variant that `from` names as `variant` of the kind `kind`,
     /// or of whatever kind the record has where `kind` is `None` (a hook or
     /// a transition), unless the regelwerk the name points to declares it.
     fn variant_owner(&self, from: &str, kind: Option<&str>, variant: &str) -> Result<(), String> {
-        let short = short_name(variant);
+        let short = short_kind(variant);
         let named = variant.rsplit_once('#').map_or(from, |(law, _)| law);
         let of_kind = |k: &str| kind.is_none_or(|kind| short_kind(kind) == k);
         let owners: Vec<&str> = self
@@ -171,32 +171,27 @@ impl<'l> Declared<'l> {
         if owners.contains(&named) {
             return Ok(());
         }
-        let what = kind.map_or("variant".to_string(), |kind| format!("variant of {kind}"));
-        Err(undeclared(&what, variant, named, from, &owners))
+        Err(undeclared("variant", variant, kind, named, from, &owners))
     }
 }
 
-/// The short part of a name of a kind or a variant: `TOEKENNING` for
-/// `besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#TOEKENNING`
-/// and for `TOEKENNING` itself.
-pub(crate) fn short_name(name: &str) -> &str {
-    short_kind(name)
-}
-
-/// Why `from` may not write `name`: the regelwerk `named` it points to,
-/// `from` itself for a short name, does not declare it. Names the full
-/// names that would do, one per regelwerk in `owners` that declares it.
+/// Why `from` may not write `name`, a `what` (of the kind `of`, for a
+/// variant): the regelwerk `named` it points to, `from` itself for a short
+/// name, does not declare it. Names the full names that would do, one per
+/// regelwerk in `owners` that declares it.
 pub(crate) fn undeclared(
     what: &str,
     name: &str,
+    of: Option<&str>,
     named: &str,
     from: &str,
     owners: &[&str],
 ) -> String {
-    let short = short_name(name);
+    let short = short_kind(name);
+    let of = of.map(|kind| format!(" of {kind}")).unwrap_or_default();
     let full: Vec<String> = owners.iter().map(|o| format!("`{o}#{short}`")).collect();
     let declared_by = match owners {
-        [] => "no regelwerk declares it".to_string(),
+        [] => "no loaded regelwerk declares it".to_string(),
         [one] => format!("{one} declares it"),
         several => format!("{} declare it", several.join(" and ")),
     };
@@ -207,16 +202,16 @@ pub(crate) fn undeclared(
             format!("; write {}", full.join(" or "))
         };
         return format!(
-            "names the {what} {name}, which {named} does not declare: {declared_by}{instead}"
+            "names the {what} {name}{of}, which {named} does not declare: {declared_by}{instead}"
         );
     }
     if full.is_empty() {
         return format!(
-            "names the {what} {name}, which {from} does not declare, and no regelwerk declares it"
+            "names the {what} {name}{of}, which {from} does not declare, and no loaded regelwerk declares it"
         );
     }
     format!(
-        "names the {what} {name}, which {from} does not declare itself: {declared_by}. A name \
+        "names the {what} {name}{of}, which {from} does not declare itself: {declared_by}. A name \
          of another regelwerk is written in full, as {}",
         full.join(" or ")
     )

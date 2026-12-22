@@ -189,9 +189,9 @@ articles:
             Of aan de aanvrager eerder een gehandicaptenparkeerkaart is
             verstrekt (lid 2, onder a en b).
       # De aanvrager en de dagtekening van de aanvraag staan in het besluit
-      # dat de kaart verstrekt (artikel 49 van het BABW). De afgifte verwijst
-      # naar dat besluit (artikel 51 van het BABW), dus dit artikel leest ze
-      # als `$act.refers_to` (RFC-062).
+      # dat de kaart verstrekt (artikel 49 van het BABW). Eigen keuze: de
+      # afgifte (artikel 51 van het BABW) verwijst naar dat besluit, dus dit
+      # artikel leest ze als `$act.refers_to` (RFC-062).
       # Eigen keuze: de dagtekening van de aanvraag (Awb 4:2, eerste lid,
       # onder b) als begin van wat voor deze aanvraag telt. De dag van
       # ontvangst kent het besluit niet.

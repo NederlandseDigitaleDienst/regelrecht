@@ -123,7 +123,7 @@ execution:
 
 What a hook asks of the act beyond its fields stays a parameter of its own, such as the contents of an application under 4:2: the cell records it with the act. An override of a hook's output and a filling of one of its open terms read the same `$act`.
 
-**Migrate.** Drop a hook parameter that repeats a field of the act's kind or a parameter of the article that performs the act, and read it as `$act.<field>`. Replace a parameter of type `decision` that the host did not pass with `$act.refers_to`, and `$besluit.taken_on` on a decision with `$act.refers_to.basis`. A hook on an objection that took a value of the contested decision under the same name, such as `termijn_einddatum`, reads it as `$act.refers_to.<name>`. On v0.10.0 the cell no longer fills a field of the submission by name. A scenario that evaluates such a hook directly passes the act as the parameter `act`, with the referred record under `refers_to`. The step `I perform the act` passes that object on as the record the act refers to. A value further back comes down the chain: article 2 of the Regeling gehandicaptenparkeerkaart reads the applicant and the date of the application as `$act.refers_to.refers_to.bsn_aanvrager` and `$act.refers_to.refers_to.dagtekening`, because the issue refers to the order and the order to the decision. A scenario nests the chain under `act` as `refers_to` within `refers_to`.
+**Migrate.** Drop a hook parameter that repeats a field of the act's kind or a parameter of the article that performs the act, and read it as `$act.<field>`. Replace a parameter of type `decision` that the host did not pass with `$act.refers_to`, and `$besluit.taken_on` on a decision with `$act.refers_to.basis`. A hook on an objection that took a value of the contested decision under the same name, such as `termijn_einddatum`, reads it as `$act.refers_to.<name>`. On v0.10.0 the cell no longer fills a field of the submission by name. A scenario that evaluates such a hook directly passes the act as the parameter `act`, with the referred record under `refers_to`. The step `I perform the act` passes that object on as the record the act refers to. The issue refers to the decision, so article 2 of the Regeling gehandicaptenparkeerkaart reads the applicant as `$act.refers_to.bsn_aanvrager`. A hook that needs a record further back writes one step per `refers_to`, as `$act.refers_to.refers_to.<name>`. A scenario nests that record under `act` as `refers_to` within `refers_to`.
 
 ## A beschikking is a BESLUIT with a `legal_character`
 
@@ -137,7 +137,7 @@ Awb 1:3 defines the besluit and then says which besluiten are beschikkingen (lid
 
 ```yaml
 # besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw, article 49 (v0.10.0)
-- kind: BESLUIT
+- kind: algemene_wet_bestuursrecht#BESLUIT
   legal_character: BESCHIKKING
 ```
 
@@ -252,7 +252,7 @@ Article 51 fires on every AFGIFTE and reads the day of issue from its record. Ar
 
 The date of an act is the day it is recorded, unless whoever records it gives an earlier day, never a later one, and the record notes that it was given ([section 3 of the RFC](/rfcs/rfc-062#3-the-cell-supplies-only-the-date-of-the-act)). An application received on Friday and recorded on Monday counts from Friday.
 
-**Migrate.** Declare a kind or a variant only in the article whose text defines it, and give it a field only where an article of the law names that value. AANVRAAG has `datum_ontvangst` because 4:13 counts from it; BESLUIT has none, because no article counts from the day a decision is taken. A rulework that uses the Awb's kinds declares nothing and names them. A variant no statute defines, such as TOEKENNING, is declared by each rulework that grants with it, in the article that grants, with a comment that says it is our own choice. BABW 49 and Leerplichtwet 13a each declare TOEKENNING. The two do not clash: the ground of a grant is the declaration in its own rulework.
+**Migrate.** Declare a kind or a variant only in the article whose text defines it, and give it a field only where an article of the law names that value. AANVRAAG has `datum_ontvangst` because 4:13 counts from it; BESLUIT has none, because no article counts from the day a decision is taken. A rulework that uses the Awb's kinds names them in full. It declares only the variants it adds to them ([A variant is listed with its kind](#a-variant-is-listed-with-its-kind)). A variant no statute defines, such as TOEKENNING, is declared by each rulework that grants with it, in the article that grants, with a comment that says it is our own choice. BABW 49 and Leerplichtwet 13a each declare TOEKENNING. The two do not clash: the ground of a grant is the declaration in its own rulework.
 
 A reduction declares none of these. The engine takes kinds, variants and transitions from every rulework it loads, so one declared in a reduction would change every procedure. The schema and the loader refuse `act_kinds` and `procedure_transitions` in a `REDUCTIE`, as they already refused `hooks`, `overrides`, `acts` and `open_terms` there.
 
@@ -281,15 +281,22 @@ execution:
         default: algemene_wet_bestuursrecht#AFWIJZING
 ```
 
-The rule holds in a hook's `applies_to`, in a transition, in the `kind` of an entry under `act_kinds` that adds variants to a kind of another rulework, in an item under `acts` and its `variant`, and in the names an action gives a variant that follows from an output. The Awb writes its own kinds short, in its hooks and transitions as well.
+The rule holds wherever a kind or variant is named:
 
-A short name the rulework does not declare is an error, even when exactly one other rulework declares it. Read short, the name would mean whichever rulework happens to declare it today: a third rulework that declares the same name, or a change to the one that does, would change what Leerplichtwet 13a refers to without anyone touching it. Written in full, the reference holds whatever else is loaded. The loader refuses such a short name per rulework, and the error names the full name to write and the rulework that declares it:
+- a hook's `applies_to` and a transition;
+- the `kind` of an entry under `act_kinds` that adds variants to a kind of another rulework;
+- an item under `acts` and its `variant`;
+- the names an action gives a variant that follows from an output.
+
+The Awb writes its own kinds short, in its hooks and transitions as well.
+
+A short name the rulework does not declare is an error, even when exactly one other rulework declares it. Read short, the name would mean whichever rulework happens to declare it today: a third rulework that declares the same name, or a change to the one that does, would change what Leerplichtwet 13a refers to without anyone touching it. Written in full, the reference holds whatever else is loaded. The loader refuses such a short name per rulework. When the rulework that declares the name is loaded, the error names it and the full name to write:
 
 ```text
-law 'leerplichtwet_1969' article 13a: names the kind of act BESLUIT, which leerplichtwet_1969 does not declare itself: algemene_wet_bestuursrecht declares it. A name of another regelwerk is written in full, as `algemene_wet_bestuursrecht#BESLUIT`
+law 'leerplichtwet_1969' article 13a: names the kind of act BESLUIT, which leerplichtwet_1969 does not declare itself: algemene_wet_bestuursrecht declares it. A name of another regelwerk is written in full, as `algemene_wet_bestuursrecht#BESLUIT` (RFC-062)
 ```
 
-What the cell records does not change. A record keeps the short name of its kind, as its address does (`<law>#<article>#<KIND>`), and `$act.kind`, `$act.variant` and `$record.variant` give short names, so a reduction that compares `$record.variant` with `TOEKENNING` reads the same as before. Which rulework owns the kind, the rulework that performs it says by naming it in full. Two variants compare by their full names where both are known, so a hook in the Awb on `variant: AFWIJZING` fires on a decision of BABW 49 whose output gives `algemene_wet_bestuursrecht#AFWIJZING`, and not on a variant of the same name another rulework declares.
+A record keeps the short name of its kind and its variant, as its address does (`<law>#<article>#<KIND>`). `$act.kind`, `$act.variant` and `$record.variant` give short names, so a reduction that compares `$record.variant` with `TOEKENNING` reads the same as before. A string output that gives the variant, such as `soort_besluit`, holds the name as the action writes it. For a variant of another rulework that is the full name. The rulework that performs the act says which rulework owns the kind, by naming it in full. A hook compares two variants by their full names where both are known; a short name matches any variant with that short part. A hook in the Awb on `variant: AFWIJZING` fires on a decision of BABW 49 whose output gives `algemene_wet_bestuursrecht#AFWIJZING`. It does not fire on an AFWIJZING that another rulework declares.
 
 **Migrate.** Write every kind and variant your rulework does not declare itself as `<$id>#<NAME>`, with the `$id` of the rulework that declares it. That includes the string literals an action gives a variant output. A rulework below v0.10.0 keeps its short names, read as before.
 
@@ -306,7 +313,7 @@ act_kinds:
       - TOEKENNING
 ```
 
-The short name declares the kind, with its `fields`, who performs it (`competent_authority`) and its variants. The full name adds variants to the kind and says nothing else about it, because its fields and who performs it belong to the rulework that declares it. The loader refuses an entry with a full name that has no `variants`, or that has `fields` or `competent_authority`, and it refuses a full name of the rulework's own kind, which is written short. A variant is listed once. The rulework that lists a variant owns it, and the ground of an act of that variant is the article that lists it.
+The short name declares the kind, with its `fields`, who performs it (`competent_authority`) and its variants. The full name adds variants to the kind and says nothing else about it. Its fields and who performs it belong to the rulework that declares it. The loader refuses an entry with a full name that has no `variants`, or that has `fields` or `competent_authority`. It also refuses a full name of the rulework's own kind, which is written short. An entry lists a variant once. The rulework that lists a variant owns it, and the ground of an act of that variant is the article that lists it.
 
 **Migrate.** Write each variant under `variants` of the entry of its kind in the article that defines it. For a kind of another rulework, write an entry with the full name of the kind and only `variants`.
 
@@ -520,7 +527,7 @@ effects:
     when: $bestreden_besluit_herroepen
 ```
 
-The schema and the loader refuse a bare parameter name on v0.10.0, and the loader refuses `$refers_to`, because `refers_to` is a keyword and not a parameter. Before v0.10.0 the loader refuses the `$`.
+The schema and the loader refuse a bare parameter name on v0.10.0. The loader also refuses `$refers_to`, because `refers_to` is a keyword and not a parameter. Before v0.10.0 the loader refuses the `$`.
 
 ## What is gone
 

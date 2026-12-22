@@ -4000,7 +4000,7 @@
             },
             "variant": {
               "type": "string",
-              "description": "Only an act that concerns a record of this variant, the same record `legal_character` reads. On a hook it takes the place of `decision_type` of earlier versions; It is named like a kind: by its short name where this rulework declares it, and otherwise in full, `<$id>#<variant>`. The loader refuses a short name the rulework does not declare, and `just validate` a full name whose rulework does not declare it. In the `to` of a transition it gives the node a variant of its own.",
+              "description": "Only an act that concerns a record of this variant, the same record `legal_character` reads. On a hook it takes the place of `decision_type` of earlier versions. It is named like a kind: by its short name where this rulework declares it, and otherwise in full, `<$id>#<variant>`. The loader refuses a short name the rulework does not declare, and `just validate` a full name whose rulework does not declare it. In the `to` of a transition it gives the node a variant of its own.",
               "pattern": "^([a-z0-9_]+#)?[A-Z][A-Z0-9_]*$"
             }
           }

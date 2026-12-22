@@ -628,9 +628,9 @@ impl<'a> Produced<'a> {
     /// The kind this item names as its own: the `type` of an item of the
     /// list form, by its short name ([`short_kind`]); for the object form
     /// its legal character, else its kind of submission. A record keeps the
-    /// short name, as its address does (`<law>#<article>#<KIND>`); which
-    /// regelwerk owns the kind, the item's own regelwerk says by naming it in
-    /// full. What the item is to its procedure, [`ArticleRoles`] says.
+    /// short name, as its address does (`<law>#<article>#<KIND>`). The
+    /// item's own regelwerk says which regelwerk owns the kind, by naming it
+    /// in full. What the item is to its procedure, [`ArticleRoles`] says.
     pub fn kind(self) -> Option<&'a str> {
         match self {
             Self::Item(i) => Some(short_kind(&i.item_type)),
