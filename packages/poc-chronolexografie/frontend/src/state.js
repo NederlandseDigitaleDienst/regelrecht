@@ -412,8 +412,12 @@ export {
   zonderLeeg,
 } from '@regelrecht/frontend-shared/chronolex/waarden';
 export const kort = (id) => String(id).slice(-8);
-// `beleid_x#5#geneeskundig_advies_uitgebracht` → `Geneeskundig advies uitgebracht`.
-export const factTitle = (fact) => hoofdletter(leesbaar(String(fact).split('#').at(-1)));
+// `beleid_x#5#geneeskundig_advies_uitgebracht` → `Geneeskundig advies uitgebracht`;
+// the fact of an act of a kind by that kind (`beleid_x#5#AFGIFTE` → `Afgifte`).
+export function factTitle(fact) {
+  const naam = String(fact).split('#').at(-1);
+  return naam === naam.toUpperCase() ? soortTitel(naam) : hoofdletter(leesbaar(naam));
+}
 
 /** Een waarde van een aanvraag kort: een tabel als het aantal rijen. */
 const inEenWoord = (w) => (Array.isArray(w) ? `${w.length} ${w.length === 1 ? 'rij' : 'rijen'}` : jaNee(w));

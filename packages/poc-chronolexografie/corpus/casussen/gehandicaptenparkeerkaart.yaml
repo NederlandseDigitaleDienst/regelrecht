@@ -167,7 +167,7 @@ scenarios:
         datum: 2026-10-20
         feit: beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#5#BESTELLING
         tekst: >-
-          Klik bij "Kaart besteld" op Vastleggen.
+          Klik onder "Vastleggen: Bestelling" op Vastleggen.
         gezien: >-
           De bestelling staat in de kroniek en verwijst naar het besluit.
       - &afgifte
@@ -186,7 +186,7 @@ scenarios:
           gehandicaptenparkeerkaart_mag_worden_afgegeven: true
           einde_geldigheidsduur: '2031-10-19'
         tekst: >-
-          Klik bij "Kaart uitgereikt" op Vastleggen.
+          Klik onder "Vastleggen: Afgifte" op Vastleggen.
         gezien: >-
           De kaart is uitgereikt en geldt tot en met 19 oktober 2031.
     eind: >-
@@ -387,7 +387,7 @@ scenarios:
         datum: 2026-10-20
         feit: beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#5#AFGIFTE
         tekst: >-
-          Klik bij "Kaart uitgereikt" op Vastleggen.
+          Klik onder "Vastleggen: Afgifte" op Vastleggen.
         verhaal: >-
           Een medewerker reikt de kaart uit, en artikel 2 van de regeling
           toetst bij de afgifte of er een geneeskundig onderzoek was.
@@ -446,7 +446,7 @@ scenarios:
         titel: Bestelling van de kaart
         feit: beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#5#BESTELLING
         tekst: >-
-          Klik bij "Kaart besteld" op Vastleggen.
+          Klik onder "Vastleggen: Bestelling" op Vastleggen.
         gezien: >-
           De bestelling staat in de kroniek en verwijst naar het besluit.
       - stap: vastleggen
@@ -455,8 +455,8 @@ scenarios:
         feit: beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#5#AFGIFTE
         tekst: >-
           Vul in dat het college het onderzoek achterwege liet en dat het
-          bekend is dat de aanvrager nog steeds voldoet, en klik bij "Kaart
-          uitgereikt" op Vastleggen.
+          bekend is dat de aanvrager nog steeds voldoet, en klik onder
+          "Vastleggen: Afgifte" op Vastleggen.
         verhaal: >-
           Het college laat het onderzoek achterwege, omdat de aanvrager nog
           steeds voldoet, en reikt de nieuwe kaart uit.
