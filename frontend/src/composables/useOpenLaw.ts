@@ -28,6 +28,7 @@ import { useLatest } from '../lib/useLatest';
 import { resolveLawName } from '../lib/lawName';
 import { holdRetryFloor } from '../lib/retryFeedback';
 import { findIncompleteOperation } from '../lib/incompleteOperation';
+import { patchArticle, type ArticleChanges } from '../lib/yamlPatch';
 import {
   applyDelete,
   applySave,
@@ -252,10 +253,10 @@ export function useOpenLaw(
    * engine runs and what a save writes. Only the selected article is
    * swapped; edits are not kept across articles.
    *
-   * Known limitation: the spliced body is a `yaml.dump` of the reconstructed
-   * document, which drops YAML comments and may reorder top-level keys
-   * compared to `rawYaml`. Today's corpus is harvester-generated and
-   * comment-free, so this has no effect yet.
+   * `patchArticle` changes the saved text only where the edits are, so the
+   * comments and layout of the rest survive a save. For a document it cannot
+   * change in place, this falls back to a dump of the whole law, which drops
+   * the comments.
    */
   const currentLawYaml = computed(() => {
     if (!rawYaml.value) return null;
@@ -273,10 +274,12 @@ export function useOpenLaw(
       const baseArticle = docArticles[idx]!;
       const textPristine = editedText.value === (baseArticle.text ?? '');
       const mrPristine = sameJson(baseArticle.machine_readable, machineReadable.value);
-      // Untouched: return the saved text as is. A dump round trip can
-      // reformat it, and a save of a pristine article would then commit a
-      // reformat-only change.
       if (textPristine && mrPristine) return rawYaml.value;
+      const changes: ArticleChanges = {};
+      if (!textPristine) changes.text = editedText.value;
+      if (!mrPristine) changes.machine_readable = machineReadable.value;
+      const patchedYaml = patchArticle(rawYaml.value, String(selectedNumber.value), changes);
+      if (patchedYaml !== null) return patchedYaml;
       const patched = { ...baseArticle };
       if (!textPristine) patched.text = editedText.value;
       if (machineReadable.value != null) {
