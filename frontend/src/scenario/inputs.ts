@@ -20,6 +20,7 @@ import {
   syncEditedValues,
   type CollectionRecord,
   type EditedValues,
+  type FormExecution,
   type FormParameter,
   type FormScenario,
   type FormSetup,
@@ -70,6 +71,8 @@ export interface EngineInputs {
   lawId: string;
   /** The output it asks for; null when the scenario names none. */
   outputName: string | null;
+  /** What its later evaluation steps ask for; absent when it has one step. */
+  alsoEvaluate?: FormExecution[];
   calculationDate: string;
   parameters: Record<string, unknown>;
   dataSources: EngineDataSource[];
@@ -220,6 +223,9 @@ export function engineInputs(
   return {
     lawId: scenario.execution?.lawId || fallbackLawId,
     outputName: outputNameFor(scenario),
+    ...(scenario.laterExecutions?.length
+      ? { alsoEvaluate: scenario.laterExecutions.map(({ outputName, lawId }) => ({ outputName, lawId })) }
+      : {}),
     calculationDate: setup.calculationDate || todayLocalIso(),
     parameters: parameterInputs(setup.parameters),
     dataSources: dataSourceInputs(setup),

@@ -47,6 +47,12 @@ export interface FormExecution {
   lawId: string;
 }
 
+/** A second or later evaluation step, with the assertions that follow it. */
+export interface LaterExecution extends FormExecution {
+  /** Index in the scenario's `assertions` of the first one written after it. */
+  from: number;
+}
+
 export type AssertionType =
   | 'succeeds'
   | 'fails'
@@ -70,6 +76,8 @@ export interface FormScenario {
   tags: string[];
   setup: FormSetup;
   execution: FormExecution | null;
+  /** The evaluation steps after the first, in file order; absent when there are none. */
+  laterExecutions?: LaterExecution[];
   assertions: FormAssertion[];
   unmatchedSteps: Step[];
   /** Comment lines above the scenario, `#` included. */
@@ -342,7 +350,7 @@ function classifyStep(step: Step): Fragment | null {
 
 function classifySteps(steps: Step[]): {
   setup: FormSetup;
-  executions: FormExecution[];
+  executions: LaterExecution[];
   assertions: FormAssertion[];
   unmatchedSteps: Step[];
 } {
@@ -352,7 +360,7 @@ function classifySteps(steps: Step[]): {
     parameters: [],
     dataSources: [],
   };
-  const executions: FormExecution[] = [];
+  const executions: LaterExecution[] = [];
   const assertions: FormAssertion[] = [];
   const unmatchedSteps: Step[] = [];
 
@@ -390,7 +398,7 @@ function classifySteps(steps: Step[]): {
         });
         break;
       case 'execution':
-        executions.push({ outputName: classified.outputName, lawId: classified.lawId });
+        executions.push({ outputName: classified.outputName, lawId: classified.lawId, from: assertions.length });
         break;
       case 'assertion':
         assertions.push({
@@ -418,6 +426,7 @@ export function mapFeatureToForm(parsed: ParsedFeature): FormState {
 
   const scenarios = (parsed.scenarios || []).map((scenario): FormScenario => {
     const result = classifySteps(scenario.steps);
+    const [first, ...later] = result.executions;
 
     return {
       name: scenario.name,
@@ -428,7 +437,8 @@ export function mapFeatureToForm(parsed: ParsedFeature): FormState {
         parameters: result.setup.parameters,
         dataSources: result.setup.dataSources,
       },
-      execution: result.executions[0] || null,
+      execution: first ? { outputName: first.outputName, lawId: first.lawId } : null,
+      ...(later.length > 0 ? { laterExecutions: later } : {}),
       assertions: result.assertions,
       unmatchedSteps: result.unmatchedSteps,
       ...(scenario.leadingComments ? { leadingComments: scenario.leadingComments } : {}),
@@ -764,16 +774,19 @@ export function formStateToGherkin(formState: FormState): string {
     writeSetupSteps(lines, scenario.setup, '    ');
 
     // Execution
-    if (scenario.execution) {
-      const line = TPL.evaluate([scenario.execution.outputName, scenario.execution.lawId]);
-      lines.push(`    ${KW.evaluate} ${line}`);
-    }
+    const evaluate = (e: FormExecution) => lines.push(`    ${KW.evaluate} ${TPL.evaluate([e.outputName, e.lawId])}`);
+    if (scenario.execution) evaluate(scenario.execution);
+    // A later step goes back before the assertions about it: the runner reads
+    // an assertion against the last evaluation above it.
+    const writeLater = (at: number) => scenario.laterExecutions?.filter((e) => e.from === at).forEach(evaluate);
 
     // Assertions
-    for (const assertion of scenario.assertions) {
+    scenario.assertions.forEach((assertion, i) => {
+      writeLater(i);
       const [id, line] = formatAssertion(assertion);
       lines.push(`    ${KW[id]} ${line}`);
-    }
+    });
+    writeLater(scenario.assertions.length);
 
     // Unmatched steps
     writeUnmatchedSteps(lines, scenario.unmatchedSteps, '    ');

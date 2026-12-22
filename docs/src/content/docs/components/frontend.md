@@ -105,6 +105,8 @@ The file and its unsaved edits live in `src/scenario/openScenario.ts`, one per f
 
 A save keeps the comments in the file, except a `# language:` line, which Gherkin reads as a directive. A comment between a scenario's steps moves up to below its title. After the last step the indentation decides: a comment indented deeper than the title belongs to that scenario, any other to the next one.
 
+A scenario may hold several `When I evaluate` steps. The editor runs each of them, judges the expectations of all of them, and keeps every step in front of its own expectations on a save. The trace it shows is the one of the first step.
+
 A tab with unsaved edits, article or scenario file, has a dot in its corner, and its supporting text adds *niet opgeslagen*, so a screen reader says it as well. Closing a scenario tab with unsaved edits, switching traject, and reloading ask first; switching tabs does not, because nothing is lost.
 
 ### Top-level pages

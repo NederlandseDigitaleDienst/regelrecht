@@ -103,6 +103,25 @@ describe('a run before its regelwerk is in the engine', () => {
   });
 });
 
+describe('several evaluation steps', () => {
+  const inputs: EngineInputs = { ...INPUTS, alsoEvaluate: [{ lawId: 'wet_b', outputName: 'bedrag' }] };
+  const expects: FormAssertion[] = [...EXPECTS_TRUE, { assertionType: 'equals', outputName: 'bedrag', value: 12 }];
+  const answers = (bedrag: number): RunEngine['executeWithTrace'] => (_law, output) => ({ outputs: output === 'bedrag' ? { bedrag } : { heeft_recht: true } });
+
+  it('runs each step and judges the expectations of all of them', () => {
+    const e = engine(answers(12));
+    expect(runStatus(runScenario(e, inputs, expects))).toBe('passed');
+    expect(e.executeWithTrace.mock.calls.map(([law, output]) => [law, output])).toEqual([['wet_a', 'heeft_recht'], ['wet_b', 'bedrag']]);
+    expect(runStatus(runScenario(engine(answers(13)), inputs, expects))).toBe('failed');
+  });
+
+  it('waits for the regelwerk of a later step', () => {
+    const e = engine(answers(12));
+    e.hasLaw.mockImplementation((law) => law === 'wet_a');
+    expect(runScenario(e, inputs, expects).pending).toBe(true);
+  });
+});
+
 describe('runStatus', () => {
   it('fails a run whose output differs from the expectation', () => {
     const run = runScenario(engine(() => ({ outputs: { heeft_recht: false } })), INPUTS, EXPECTS_TRUE);

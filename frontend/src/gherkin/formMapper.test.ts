@@ -709,3 +709,22 @@ describe('data-source blank cells (RFC-036)', () => {
     expect(formStateToGherkin(form)).toContain('      | 1 |  |  |\n');
   });
 });
+
+describe('several evaluation steps in one scenario', () => {
+  const STEPS = `    When I evaluate "heeft_recht" of "wet_a"
+    Then output "heeft_recht" is true
+    When I evaluate "bedrag" of "wet_b"
+    Then output "bedrag" equals 12`;
+  const form = () => mapFeatureToForm(parseFeature(`Feature: F\n\n  Scenario: S\n${STEPS}\n`));
+
+  it('keeps each step before its own assertions on a save', () => {
+    const text = formStateToGherkin(form());
+    expect(text).toContain(STEPS);
+    expect(formStateToGherkin(mapFeatureToForm(parseFeature(text)))).toBe(text);
+  });
+
+  it('keeps a last step without assertions', () => {
+    const last = '    When I evaluate "over" of "wet_a"';
+    expect(formStateToGherkin(mapFeatureToForm(parseFeature(`Feature: F\n\n  Scenario: S\n${STEPS}\n${last}\n`)))).toContain(`${STEPS}\n${last}`);
+  });
+});
