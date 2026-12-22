@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { basisNaam, decimaalGetal, hoofdletter, kleineLetter, leesGetal } from './waarden';
+import { basisNaam, decimaalGetal, hoofdletter, kleineLetter, leesGetal, soortNaam, toon, volleNaam, waarde } from './waarden';
 
 describe('kleineLetter', () => {
   it('lowers the first letter of a word, to go on within a sentence', () => {
@@ -59,5 +59,27 @@ describe('leesGetal', () => {
 
   it('reads no number from an empty text or one in another shape', () => {
     for (const t of ['', '  ', '12a', '1.00,50', '1,000.50', '1.234.5']) expect(leesGetal(t)).toBeUndefined();
+  });
+});
+
+describe('a kind or variant written in full', () => {
+  it('reads as its short name with its regelwerk as a label', () => {
+    expect(volleNaam('algemene_wet_bestuursrecht#AFWIJZING')).toEqual({ wet: 'algemene_wet_bestuursrecht', naam: 'AFWIJZING' });
+    expect(soortNaam('algemene_wet_bestuursrecht#AFWIJZING')).toBe('AFWIJZING (Awb)');
+    expect(soortNaam('voorbeeld_regeling#UITREIKING')).toBe('UITREIKING (Voorbeeld regeling)');
+    expect(soortNaam('voorbeeld_regeling#UITREIKING', (w) => `[${w}]`)).toBe('UITREIKING ([voorbeeld_regeling])');
+  });
+
+  it('is shown so wherever a value is shown', () => {
+    expect(toon('algemene_wet_bestuursrecht#AFWIJZING')).toBe('AFWIJZING (Awb)');
+    expect(waarde('algemene_wet_bestuursrecht#AFWIJZING')).toBe('AFWIJZING (Awb)');
+  });
+
+  it('leaves a short name, an article and a fact as they are', () => {
+    expect(soortNaam('TOEKENNING')).toBe('TOEKENNING');
+    expect(volleNaam('voorbeeld_regeling#5')).toBeNull();
+    expect(volleNaam('voorbeeld_regeling#5#AFGIFTE')).toBeNull();
+    expect(volleNaam('voorbeeld_regeling#feit_naam')).toBeNull();
+    expect(toon('TOEKENNING')).toBe('TOEKENNING');
   });
 });

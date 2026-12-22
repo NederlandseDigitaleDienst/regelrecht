@@ -42,6 +42,8 @@ describe('the chain of a decision', () => {
     const overgang: Stap = { soort: 'grondslag', wat: 'overgang', naam: 'BESLUIT', wet: 'babw', artikel: '49' };
     expect(stapTekst(soort, namen).tekst).toBe('Soort handeling BESLUIT: awb artikel 1:3');
     expect(stapTekst(overgang, namen).tekst).toBe('Overgang naar BESLUIT: BABW artikel 49');
+    const variant: Stap = { soort: 'grondslag', wat: 'variant', naam: 'babw#AFWIJZING', wet: 'babw', artikel: '49' };
+    expect(stapTekst(variant, namen).tekst).toBe('Variant AFWIJZING (BABW): BABW artikel 49');
     expect(herkomstVan(overgang, () => 'wet')).toEqual({ soort: 'wet', wet: 'babw', artikel: '49' });
   });
 

@@ -10,7 +10,7 @@
  * article that runs at a stage of the decision), `uitkomst` (an output of the
  * article) or `begrip` (an open term, with who filled it in).
  */
-import { leesbaar, toon } from './waarden';
+import { leesbaar, soortNaam, toon } from './waarden';
 
 /** Who filled in an open term (`FilledBy` of the engine). */
 export type IngevuldDoor =
@@ -76,7 +76,9 @@ export function stapTekst(stap: Stap, namen: Namen): { tekst: string; toelichtin
         ? { tekst: `${veld(stap.uitvoer)} uit ${namen.wet(stap.wet ?? '')}` }
         : { tekst: `${namen.artikel(stap.wet ?? '', stap.artikel ?? '')} wordt uitgevoerd` };
     case 'grondslag':
-      return { tekst: `${GRONDSLAG[stap.wat ?? ''] ?? 'Grondslag'} ${stap.naam ?? ''}: ${namen.artikel(stap.wet ?? '', stap.artikel ?? '')}` };
+      return {
+        tekst: `${GRONDSLAG[stap.wat ?? ''] ?? 'Grondslag'} ${soortNaam(stap.naam ?? '', namen.wet)}: ${namen.artikel(stap.wet ?? '', stap.artikel ?? '')}`,
+      };
     case 'hook':
       return { tekst: `Ook van toepassing: ${namen.artikel(stap.wet ?? '', stap.artikel ?? '')}` };
     case 'uitkomst':

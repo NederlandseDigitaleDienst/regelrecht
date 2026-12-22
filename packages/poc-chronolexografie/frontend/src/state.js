@@ -20,6 +20,7 @@ import {
   isDecimaal,
   jaNee,
   leesbaar,
+  soortNaam,
   waarde,
 } from '@regelrecht/frontend-shared/chronolex/waarden';
 import { reactive } from 'vue';
@@ -400,6 +401,7 @@ export {
   isDecimaal,
   jaNee,
   leesbaar,
+  soortNaam,
   waarde,
   zonderLeeg,
 } from '@regelrecht/frontend-shared/chronolex/waarden';
@@ -470,7 +472,7 @@ export function hoofdvelden(gram) {
   const namen = uitkomst in (gram.outputs ?? {}) ? [uitkomst] : (state.vormen?.eigen_velden?.[gram.id] ?? []);
   const eigen = namen.filter((naam) => !isMetadata(waarden[naam]));
   if (eigen.length > 2) return [];
-  return eigen.map((naam) => `${naam}: ${typeof waarden[naam] === 'string' ? waarden[naam] : waarde(waarden[naam])}`);
+  return eigen.map((naam) => `${naam}: ${typeof waarden[naam] === 'string' ? soortNaam(waarden[naam]) : waarde(waarden[naam])}`);
 }
 
 /**

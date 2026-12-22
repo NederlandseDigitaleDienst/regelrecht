@@ -59,3 +59,10 @@ describe('a view beside a decision', () => {
     expect(soortVan('b#2#saldo')).toEqual({});
   });
 });
+
+describe('toonWaarde', () => {
+  it('shows a variant of another regelwerk by its short name, with the regelwerk as a label', () => {
+    expect(toonWaarde('algemene_wet_bestuursrecht#AFWIJZING')).toBe('AFWIJZING (Awb)');
+    expect(toonWaarde('TOEKENNING')).toBe('TOEKENNING');
+  });
+});
