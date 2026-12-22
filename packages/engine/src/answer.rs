@@ -286,6 +286,13 @@ pub struct Call<'a> {
     /// deciding article the call runs at the top, so a call that asks the
     /// outputs of two such articles gives both the same `taken_on`.
     pub taken_on: Option<String>,
+    /// The record the submission of this execution refers to, as the
+    /// runtime that records it knows it (schema v0.10.0, RFC-062): the
+    /// decision an objection contests, with what that decision and its
+    /// announcement hold. A hook on the submission reads it as
+    /// `$act.refers_to`. `None` when the submission refers to no record, or
+    /// the caller does not say; `$act.refers_to` is then null.
+    pub refers_to: Option<crate::hook_act::Concerning<'a>>,
 }
 
 impl Call<'_> {

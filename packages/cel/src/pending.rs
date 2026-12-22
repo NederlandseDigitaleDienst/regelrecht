@@ -474,6 +474,7 @@ impl Cell {
         let received = Received {
             from: due.from,
             id: due.pending.refers_to.clone(),
+            announced: None,
         };
         self.record_fact_of(service, sphere, &due.pending, supplied, Some(received), on)
     }

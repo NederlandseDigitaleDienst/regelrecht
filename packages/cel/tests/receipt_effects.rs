@@ -132,6 +132,7 @@ fn copy(about: &str, names: &str, vernietigd: bool) -> Afschrift {
         about: Some(Received {
             from: CELL.to_string(),
             id: about.to_string(),
+            announced: None,
         }),
         announcement: None,
     }
@@ -242,6 +243,7 @@ fn a_copy_is_received_beside_an_answer_to_a_request_of_its_sender() {
     answer.received = Some(Received {
         from: COURT.to_string(),
         id: copy.gram.id.clone(),
+        announced: None,
     });
     let mut grams = grants(&["x"]);
     grams.push(answer);
@@ -523,6 +525,7 @@ fn the_trace_of_a_decision_holds_the_projection_under_the_answer() {
         decides_for: None,
         chronicle: Some(&reader),
         sphere: Vec::new(),
+        refers_to: None,
     };
     let result = service
         .evaluate_law_with_trace_in(

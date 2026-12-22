@@ -177,6 +177,15 @@ pub struct Received {
     pub from: String,
     /// Its id in the chronicle of that cell.
     pub id: String,
+    /// What the announcement of that decision held (Awb 3:40), as the copy
+    /// carried it: its fields and its outputs, such as the end of the
+    /// objection period (Awb 6:8). A submission that contests the decision
+    /// keeps it, because a hook on the submission reads it as
+    /// `$act.refers_to` (schema v0.10.0, RFC-062) and this cell holds no
+    /// copy of the announcement itself. `None` for a decision without one,
+    /// and for a record that contests nothing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub announced: Option<BTreeMap<String, Value>>,
 }
 
 /// A copy of a decision that a cell hands to another (RFC-053): the

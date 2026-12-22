@@ -2067,22 +2067,37 @@ pub fn opzoekingen_zonder_veld(corpus: &Corpus, on: NaiveDate) -> Result<Vec<Str
 /// beside it, as Awb 6:9 reads the receipt of an objection
 /// (`datum_ontvangst`, `act_date`) against the end of the period. Below
 /// schema v0.10.0 that article names the moment instead
-/// (`produces.moment`). A submission against a decision takes that field
-/// from the decision, so a screen reads the deadline of a decision from it.
-/// `None` when no article reads such a date, or not exactly one such date.
+/// (`produces.moment`). From schema v0.10.0 that article reads the end of
+/// the period from the decision the submission refers to instead
+/// (`$act.refers_to.termijn_einddatum`, RFC-062), and the name it reads is
+/// the field. A decision or its announcement gives that field as an
+/// output, so a screen reads the deadline of a decision from it. `None`
+/// when no article reads such a date, or not exactly one such date.
 pub(crate) fn termijnveld(vorm: &shape::Shape) -> Option<&str> {
     let lezers: Vec<&str> = match vorm.moment.as_ref() {
         Some(moment) => vec![moment.declared_by.as_str()],
         None => vorm.dated_by.iter().map(String::as_str).collect(),
     };
     let moment = vorm.moment.as_ref().and_then(|m| m.parameter.as_ref());
-    let mut velden = vorm.fields.iter().filter(|f| {
-        f.type_ == ParameterType::Date
-            && f.declared_by.iter().any(|d| lezers.contains(&d.as_str()))
-            && Some(&f.name) != moment
-    });
+    let velden: BTreeSet<&str> = vorm
+        .fields
+        .iter()
+        .filter(|f| {
+            f.type_ == ParameterType::Date
+                && f.declared_by.iter().any(|d| lezers.contains(&d.as_str()))
+                && Some(&f.name) != moment
+        })
+        .map(|f| f.name.as_str())
+        .chain(
+            vorm.referred_read
+                .iter()
+                .filter(|(door, _)| lezers.contains(&door.as_str()))
+                .map(|(_, naam)| naam.as_str()),
+        )
+        .collect();
+    let mut velden = velden.into_iter();
     match (velden.next(), velden.next()) {
-        (Some(veld), None) => Some(veld.name.as_str()),
+        (Some(veld), None) => Some(veld),
         _ => None,
     }
 }
@@ -5570,6 +5585,7 @@ mod tests {
             given: Vec::new(),
             dated: Vec::new(),
             dated_by: Vec::new(),
+            referred_read: Vec::new(),
         }
     }
 

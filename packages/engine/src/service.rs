@@ -184,6 +184,9 @@ struct ResolutionContext<'a> {
     /// [`Call::taken_on`]: the article of the submission the decision of this
     /// execution is taken on.
     taken_on: Option<String>,
+    /// [`Call::refers_to`] as `$act.refers_to`: the record the submission
+    /// of this execution refers to.
+    refers_to: Option<Value>,
     /// The answers each binding took, in the order the engine asked them
     /// ([`Bound`]): how an open term the binding fills came to its value
     /// ([`FilledBy::Answer`]).
@@ -387,6 +390,7 @@ impl<'a> ResolutionContext<'a> {
             sphere: Vec::new(),
             chronicle: None,
             taken_on: None,
+            refers_to: None,
             bound: Vec::new(),
             hook_host: None,
         })
@@ -400,6 +404,10 @@ impl<'a> ResolutionContext<'a> {
         self.sphere = call.sphere;
         self.chronicle = call.chronicle;
         self.taken_on = call.taken_on;
+        self.refers_to = call
+            .refers_to
+            .as_ref()
+            .map(crate::hook_act::Concerning::value);
     }
 
     /// The caller's findings (RFC-045 §5) that apply to `article` of `law`: one
@@ -1074,9 +1082,13 @@ impl ActRecord {
 /// the act's kind (`act_kinds[].fields`), as far as the run has a value for
 /// them; a field of one of the four names is hidden by it. `refers_to` is
 /// the record the act refers to: the decision an act on it concerns, such
-/// as the decision announced; the record a fact act refers to, with its
-/// `basis` and `outputs`; for a decision the submission it is taken on, as
-/// its `basis`, when the caller named it; null otherwise.
+/// as the decision announced, with each of its fields also by name; the
+/// record a fact act refers to, or the record a submission refers to as the
+/// caller names it ([`Call::refers_to`]), with everything it and its
+/// announcement hold by name beside its `basis` and `outputs`
+/// ([`crate::hook_act::Concerning::value`]); for a decision the submission
+/// it is taken on, as its `basis`, when the caller named it; null
+/// otherwise.
 struct ActValue<'a> {
     record: &'a ActRecord,
     kind_fields: &'a [String],
@@ -1099,17 +1111,18 @@ impl ActValue<'_> {
             .collect();
         let record = self.record;
         let refers_to = match self.concerning {
-            Some(concerning) => Value::Object(BTreeMap::from([
-                (
-                    "basis".to_string(),
-                    Value::String(concerning.basis.to_string()),
-                ),
-                (
-                    "outputs".to_string(),
-                    Value::Object(concerning.outputs.clone()),
-                ),
-            ])),
-            None if record.on_decision() => record.value(law, article, parameters, res_ctx),
+            Some(concerning) => concerning.value(),
+            None if record.on_decision() => {
+                let mut value = record.value(law, article, parameters, res_ctx);
+                if let Value::Object(entries) = &mut value
+                    && let Some(Value::Object(fields)) = entries.get("fields").cloned()
+                {
+                    for (name, field) in fields {
+                        entries.entry(name).or_insert(field);
+                    }
+                }
+                value
+            }
             // The decision itself refers to the submission it is taken on,
             // when the caller said which; only at the top, as
             // [`host_decision_value`] pairs it.
@@ -1123,7 +1136,14 @@ impl ActValue<'_> {
                         Value::String(taken_on),
                     )]))
                 }),
-            None => Value::Null,
+            // A submission refers to the record the caller names, such as
+            // the decision an objection contests; only at the top, as
+            // `taken_on` pairs with the decision.
+            None => res_ctx
+                .refers_to
+                .clone()
+                .filter(|_| res_ctx.depth == 0)
+                .unwrap_or(Value::Null),
         };
         let variant = if record.decision && !record.on_decision() {
             record.variant.clone().map_or(Value::Null, Value::String)

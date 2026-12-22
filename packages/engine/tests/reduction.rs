@@ -829,6 +829,7 @@ fn granted_13a_with(
         decides_for: None,
         chronicle: None,
         sphere: Vec::new(),
+        refers_to: None,
     };
     service.evaluate_law_with_trace_in(
         "test_school_leave_act",
@@ -1029,6 +1030,7 @@ fn an_answerer_that_fails_ends_the_execution() {
         decides_for: None,
         chronicle: None,
         sphere: Vec::new(),
+        refers_to: None,
     };
     let e = service
         .evaluate_law_in(
@@ -1123,6 +1125,7 @@ fn revoked_on_objection_with(
         decides_for: None,
         chronicle: None,
         sphere: Vec::new(),
+        refers_to: None,
     };
     service.evaluate_law_with_trace_in(
         AWB,

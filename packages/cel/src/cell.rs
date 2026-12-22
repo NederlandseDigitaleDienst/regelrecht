@@ -340,8 +340,10 @@ impl Cell {
     ///
     /// What the cell takes from the decision it refers to ([`Cell::referred`]):
     /// the field of type `decision`, of which a submission has at most one,
-    /// and every other field that decision holds by name. The submitter
-    /// supplies neither. Without a reference, a `decision` field is left
+    /// and, below schema v0.10.0, every other field that decision holds by
+    /// name. On v0.10.0 a hook on the submission reads those as
+    /// `$act.refers_to.<name>` instead (RFC-062). The submitter supplies
+    /// neither. Without a reference, a `decision` field is left
     /// out. The cell refuses a reference to what is no decision in its
     /// chronicle.
     ///
@@ -363,7 +365,7 @@ impl Cell {
         on: NaiveDate,
     ) -> Result<Gram> {
         let shape = shape::derive(service, law_id, article, on)?;
-        let (filled, from_referred) = self.referred(service, &shape, reference)?;
+        let (filled, from_referred) = self.referred(service, &shape, reference, on)?;
         check_supplied(&shape, supplied, &from_referred)?;
         self.record(service, sphere, &shape, supplied, filled, on)
     }
@@ -381,6 +383,7 @@ impl Cell {
         service: &LawExecutionService,
         shape: &Shape,
         reference: Option<Reference<'_>>,
+        on: NaiveDate,
     ) -> Result<(Filled, Vec<String>)> {
         let decisions: Vec<String> = shape
             .fields
@@ -398,7 +401,7 @@ impl Cell {
                 decisions.join(", ")
             )));
         }
-        let (referred, mut filled, id, announced) = match reference {
+        let (referred, mut filled, announced) = match reference {
             None => return Ok((Filled::default(), decisions)),
             // A record without a field of type `decision`, such as the
             // withdrawal of an application, may refer to any record of the
@@ -413,6 +416,7 @@ impl Cell {
                 }
                 let filled = Filled {
                     refers_to: Some(id.to_string()),
+                    referred: self.concerned(Some(id))?,
                     ..Filled::default()
                 };
                 return Ok((filled, Vec::new()));
@@ -428,7 +432,7 @@ impl Cell {
                         .fields
                         .insert(name.clone(), serde_json::Value::String(id.to_string()));
                 }
-                (referred, filled, id, self.announcement_of(id))
+                (referred, filled, self.announcement_of(id))
             }
             Some(Reference::Received(copy)) => {
                 let referred = self.received_decision(service, copy)?;
@@ -436,18 +440,14 @@ impl Cell {
                     received: Some(Received {
                         from: copy.from.clone(),
                         id: referred.id.clone(),
+                        announced: copy.announcement.as_ref().map(announcement_held),
                     }),
                     ..Filled::default()
                 };
                 if let Some(name) = decisions.first() {
                     filled.fields.insert(name.clone(), copy.value.clone());
                 }
-                (
-                    referred,
-                    filled,
-                    referred.id.as_str(),
-                    copy.announcement.as_ref(),
-                )
+                (referred, filled, copy.announcement.as_ref())
             }
         };
         // Only a submission that holds the decision it refers to as a field
@@ -456,46 +456,22 @@ impl Cell {
         // decision, such as an application for a duplicate of what the
         // decision granted, is about it but is no part of it: it holds its
         // own values under its own day.
+        filled.referred = Some(held_of(referred, announced)?);
         if decisions.is_empty() {
             return Ok((filled, Vec::new()));
         }
-        // What the decision took and gave, in the law it was taken under.
-        // The terms this cell answers count only for a decision of its own:
-        // for a copy they are the other cell's, which this cell does not
-        // hold.
-        let taken_on = referred.recorded_on;
-        let referred_shape = decision_shape_of(service, referred, taken_on)?;
-        let gives = gives(service, &referred_shape, taken_on);
-        // What its announcement holds, a record of its own (Awb 3:40,
-        // RFC-062), such as the day it was announced and the end of the
-        // objection period that runs from it (Awb 6:8).
-        let mut from_referred = decisions.clone();
-        for field in shape.fields.iter().filter(|f| !decisions.contains(&f.name)) {
-            let held = referred
-                .held(&field.name)
-                .or_else(|| announced.and_then(|a| a.held(&field.name)));
-            if let Some(value) = held {
-                // Coupled by name, so checked as a supplied value is: the
-                // two articles may mean another thing by it.
-                if !shape::fits(field, value) {
-                    return Err(setup(format!(
-                        "'{}' of the {} of {} comes from decision '{id}' under {}, which holds \
-                         {value}; that does not fit a {}{:?} ({})",
-                        field.name,
-                        shape.kind,
-                        shape.basis(),
-                        referred.basis,
-                        if field.nullable { "" } else { "non-nullable " },
-                        field.type_,
-                        field.first_declared_by()
-                    )));
-                }
-                filled.fields.insert(field.name.clone(), value.clone());
-            } else if !gives.contains(&field.name) {
-                continue;
-            }
-            from_referred.push(field.name.clone());
+        // From schema v0.10.0 a hook on the submission reads what the
+        // decision and its announcement hold as `$act.refers_to` (RFC-062),
+        // so the cell couples no other field to them by name.
+        if service
+            .resolver()
+            .get_law_for_date(&shape.law_id, Some(on))
+            .is_some_and(|law| law.derives_roles())
+        {
+            return Ok((filled, decisions));
         }
+        let from_referred =
+            couple_by_name(service, shape, referred, announced, &decisions, &mut filled)?;
         Ok((filled, from_referred))
     }
 
@@ -612,6 +588,7 @@ impl Cell {
             shape,
             &fields,
             moment.as_ref(),
+            filled.referred.as_ref(),
             on,
             self.grams().to_vec(),
             &mut law_versions,
@@ -662,6 +639,7 @@ impl Cell {
         shape: &Shape,
         fields: &BTreeMap<String, serde_json::Value>,
         moment: Option<&GramMoment>,
+        referred: Option<&Referred>,
         on: NaiveDate,
         own: Vec<Gram>,
         law_versions: &mut Vec<RegulationRead>,
@@ -693,7 +671,10 @@ impl Cell {
         let date = on.to_string();
         let reader = self.reader(own, None);
         let others = known_on(sphere, on);
-        let call = Answerers::new(&reader, &others).call(BTreeMap::new());
+        let mut call = Answerers::new(&reader, &others).call(BTreeMap::new());
+        // A hook on the submission reads the record it refers to as
+        // `$act.refers_to` (RFC-062).
+        call.refers_to = concerning(referred);
         let result = match &shape.stage {
             // In a procedure, the application is recorded at its own stage,
             // with the outputs that belong to it and the hooks on it; the
@@ -758,12 +739,18 @@ impl Cell {
                 gram.id, gram.kind, gram.basis, shape.kind
             )));
         }
+        let referred = match (&gram.refers_to, &gram.received) {
+            (Some(id), _) => self.concerned(Some(id))?,
+            (None, Some(received)) => received_referred(&shape, &gram.fields, received)?,
+            (None, None) => None,
+        };
         self.given(
             service,
             sphere,
             &shape,
             &gram.fields,
             gram.moment.as_ref(),
+            referred.as_ref(),
             gram.recorded_on,
             self.grams_before(&gram.id),
             &mut Vec::new(),
@@ -1001,21 +988,12 @@ impl Cell {
     }
 
     /// The record `refers_to` names, as the act that refers to it concerns
-    /// it: the article it was taken under and what it gave.
-    fn concerned(
-        &self,
-        refers_to: Option<&str>,
-    ) -> Result<Option<(String, BTreeMap<String, Value>)>> {
+    /// it: the article it was taken under, what it gave, and what it and its
+    /// announcement hold ([`held_of`]).
+    fn concerned(&self, refers_to: Option<&str>) -> Result<Option<Referred>> {
         refers_to
             .and_then(|id| self.grams().iter().find(|g| g.id == id))
-            .map(|g| {
-                let outputs = g
-                    .outputs
-                    .iter()
-                    .map(|(k, v)| Ok((k.clone(), stored::from_stored(v)?)))
-                    .collect::<Result<BTreeMap<String, Value>>>()?;
-                Ok((g.basis.clone(), outputs))
-            })
+            .map(|g| held_of(g, self.announcement_of(&g.id)))
             .transpose()
     }
 
@@ -1202,8 +1180,13 @@ impl Cell {
         let concerns = Received {
             from: self.recording_actor.clone(),
             id: refers_to.to_string(),
+            announced: None,
         };
-        if copy.about.as_ref() != Some(&concerns) {
+        if !copy
+            .about
+            .as_ref()
+            .is_some_and(|a| a.from == concerns.from && a.id == concerns.id)
+        {
             return Err(refused(format!(
                 "the copy of '{}' concerns {}, not the decision '{refers_to}' of '{}'",
                 received.id,
@@ -1250,6 +1233,7 @@ impl Cell {
             received: Some(Received {
                 from: copy.from.clone(),
                 id: received.id.clone(),
+                announced: None,
             }),
             after: None,
             recording_actor: self.recording_actor.clone(),
@@ -3128,6 +3112,7 @@ impl<'r> Answerers<'r> {
             decides_for: self.decides_for,
             chronicle: None,
             sphere: self.sphere.clone(),
+            refers_to: None,
         }
     }
 }
@@ -3188,6 +3173,87 @@ struct Filled {
     fields: Values,
     refers_to: Option<String>,
     received: Option<Received>,
+    /// The record the submission refers to, as a hook on it reads it
+    /// (`$act.refers_to`, [`held_of`]). Not stored: the chronicle gives it.
+    referred: Option<Referred>,
+}
+
+/// A record as an act that refers to it reads it (`$act.refers_to`, schema
+/// v0.10.0): its article, its outputs, and everything it and its
+/// announcement hold by name ([`held_of`]).
+type Referred = (String, BTreeMap<String, Value>, BTreeMap<String, Value>);
+
+/// Below schema v0.10.0: the fields of the submission `shape` that the
+/// decision `referred` it holds as a field of type `decision`, or its
+/// announcement `announced`, holds under the same name, put into `filled`.
+/// Gives the names the submitter does not supply: `decisions`, those it
+/// took over, and those the decision gives.
+fn couple_by_name(
+    service: &LawExecutionService,
+    shape: &Shape,
+    referred: &Gram,
+    announced: Option<&Gram>,
+    decisions: &[String],
+    filled: &mut Filled,
+) -> Result<Vec<String>> {
+    // What the decision took and gave, in the law it was taken under.
+    // The terms this cell answers count only for a decision of its own:
+    // for a copy they are the other cell's, which this cell does not
+    // hold.
+    let taken_on = referred.recorded_on;
+    let referred_shape = decision_shape_of(service, referred, taken_on)?;
+    let gives = gives(service, &referred_shape, taken_on);
+    // What its announcement holds, a record of its own (Awb 3:40,
+    // RFC-062), such as the day it was announced and the end of the
+    // objection period that runs from it (Awb 6:8).
+    let mut from_referred = decisions.to_vec();
+    for field in shape.fields.iter().filter(|f| !decisions.contains(&f.name)) {
+        let held = referred
+            .held(&field.name)
+            .or_else(|| announced.and_then(|a| a.held(&field.name)));
+        if let Some(value) = held {
+            // Coupled by name, so checked as a supplied value is: the
+            // two articles may mean another thing by it.
+            if !shape::fits(field, value) {
+                return Err(setup(format!(
+                    "'{}' of the {} of {} comes from decision '{}' under {}, which holds \
+                     {value}; that does not fit a {}{:?} ({})",
+                    field.name,
+                    shape.kind,
+                    shape.basis(),
+                    referred.id,
+                    referred.basis,
+                    if field.nullable { "" } else { "non-nullable " },
+                    field.type_,
+                    field.first_declared_by()
+                )));
+            }
+            filled.fields.insert(field.name.clone(), value.clone());
+        } else if !gives.contains(&field.name) {
+            continue;
+        }
+        from_referred.push(field.name.clone());
+    }
+    Ok(from_referred)
+}
+
+/// [`Referred`] of `gram`, with its announcement `announcement` if it has
+/// one (Awb 3:40): what the announcement holds, such as the end of the
+/// objection period (Awb 6:8), beside what the record holds; a value of the
+/// record itself goes before one of the same name.
+fn held_of(gram: &Gram, announcement: Option<&Gram>) -> Result<Referred> {
+    let values = |map: &BTreeMap<String, serde_json::Value>| {
+        map.iter()
+            .map(|(k, v)| Ok((k.clone(), stored::from_stored(v)?)))
+            .collect::<Result<BTreeMap<String, Value>>>()
+    };
+    let outputs = values(&gram.outputs)?;
+    let mut held = BTreeMap::new();
+    for record in announcement.into_iter().chain([gram]) {
+        held.extend(values(&record.fields)?);
+        held.extend(values(&record.outputs)?);
+    }
+    Ok((gram.basis.clone(), outputs, held))
 }
 
 /// Take the decision of `shape` on `on` in `service`, with the cell as
@@ -3782,11 +3848,64 @@ fn fact_article(fact: &str) -> Result<(&str, &str, &str)> {
     Ok((law_id, article, name))
 }
 
+/// What the announcement `announcement` of a copied decision holds, as the
+/// submission that contests the decision keeps it ([`Received::announced`]).
+fn announcement_held(announcement: &Gram) -> BTreeMap<String, serde_json::Value> {
+    let mut held = announcement.fields.clone();
+    held.extend(announcement.outputs.clone());
+    held
+}
+
+/// [`Referred`] of the copy of another cell's decision a submission of
+/// `shape` holds in its field of type `decision`, from the decision value
+/// it keeps (its `fields` and `outputs`) and what the copy's announcement
+/// held as `received` keeps it.
+fn received_referred(
+    shape: &Shape,
+    fields: &Values,
+    received: &Received,
+) -> Result<Option<Referred>> {
+    let Some(value) = shape
+        .fields
+        .iter()
+        .filter(|f| f.type_ == ParameterType::Decision)
+        .find_map(|f| fields.get(&f.name))
+    else {
+        return Ok(None);
+    };
+    let part = |key: &str| {
+        value
+            .get(key)
+            .and_then(serde_json::Value::as_object)
+            .into_iter()
+            .flatten()
+            .map(|(k, v)| Ok((k.clone(), stored::from_stored(v)?)))
+            .collect::<Result<BTreeMap<String, Value>>>()
+    };
+    let outputs = part("outputs")?;
+    let mut held = received
+        .announced
+        .iter()
+        .flatten()
+        .map(|(k, v)| Ok((k.clone(), stored::from_stored(v)?)))
+        .collect::<Result<BTreeMap<String, Value>>>()?;
+    held.extend(part("fields")?);
+    held.extend(outputs.clone());
+    let basis = value
+        .get("basis")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or_default()
+        .to_string();
+    Ok(Some((basis, outputs, held)))
+}
+
 /// The record an act concerns ([`Cell::concerned`]) as the engine takes it.
-fn concerning(
-    referred: Option<&(String, BTreeMap<String, Value>)>,
-) -> Option<regelrecht_engine::Concerning<'_>> {
-    referred.map(|(basis, outputs)| regelrecht_engine::Concerning { basis, outputs })
+fn concerning(referred: Option<&Referred>) -> Option<regelrecht_engine::Concerning<'_>> {
+    referred.map(|(basis, outputs, held)| regelrecht_engine::Concerning {
+        basis,
+        outputs,
+        held,
+    })
 }
 
 /// The values `supplied` for `fields`, whole: every name is a field, every

@@ -300,6 +300,7 @@ fn an_act_concerns_the_record_it_refers_to() {
                     refers_to: Some(regelrecht_engine::Concerning {
                         basis: "wet_pas_fictief#6",
                         outputs: &outputs,
+                        held: &outputs,
                     }),
                 },
                 BTreeMap::from([(

@@ -26,7 +26,9 @@ Feature: Het bezwaar en de beslissing erop
   belanghebbende is en of hij bij een te laat bezwaarschrift in verzuim was,
   oordeelt het hoofd per geval; ook dat geeft de uitvoering als bevinding mee.
   De eerste twee scenario's
-  rekenen artikel 6:9 zelf uit, met het bezwaar als `act`. De scenario's daarna geven artikel 7:11
+  rekenen artikel 6:9 zelf uit, met het bezwaar als `act`. Het einde van de
+  termijn staat in `act.refers_to`: artikel 6:9 leest het uit de
+  bekendmaking van het bestreden besluit (`$act.refers_to.termijn_einddatum`). De scenario's daarna geven artikel 7:11
   buiten een procedure de uitkomst van artikel 6:9 mee, niet de gegevens
   daarvan. De keten van bezwaarschrift naar beslissing, met het nieuwe
   besluit in de kroniek, staat in de tests van de cel (packages/cel).
@@ -39,16 +41,14 @@ Feature: Het bezwaar en de beslissing erop
     # Artikel 6:9, eerste lid: "voor het einde van de termijn" is uiterlijk op
     # de laatste dag.
     Given the following parameters:
-      | act                                      | {"kind": "BEZWAAR", "datum_ontvangst": "2026-12-01"} |
-      | termijn_einddatum                        | 2026-12-01 |
+      | act | {"kind": "BEZWAAR", "datum_ontvangst": "2026-12-01", "refers_to": {"termijn_einddatum": "2026-12-01"}} |
     When I evaluate outputs "bezwaar_of_beroepschrift_tijdig_ingediend" of "algemene_wet_bestuursrecht"
     Then the execution succeeds
     Then output "bezwaar_of_beroepschrift_tijdig_ingediend" is true
 
   Scenario: Een bezwaarschrift ontvangen op de dag na de termijn is niet tijdig
     Given the following parameters:
-      | act                                      | {"kind": "BEZWAAR", "datum_ontvangst": "2026-12-02"} |
-      | termijn_einddatum                        | 2026-12-01 |
+      | act | {"kind": "BEZWAAR", "datum_ontvangst": "2026-12-02", "refers_to": {"termijn_einddatum": "2026-12-01"}} |
     When I evaluate outputs "bezwaar_of_beroepschrift_tijdig_ingediend" of "algemene_wet_bestuursrecht"
     Then the execution succeeds
     Then output "bezwaar_of_beroepschrift_tijdig_ingediend" is false
@@ -64,7 +64,6 @@ Feature: Het bezwaar en de beslissing erop
       | datum_ontvangst                           | 2026-11-02               |
       | omschrijving_bestreden_besluit            | weigering vakantieverlof |
       | gronden_bezwaar_of_beroep                 | verklaring werkgever     |
-      | termijn_einddatum                         | 2026-12-01               |
       | bezwaar_of_beroepschrift_tijdig_ingediend | true                     |
       | bestreden_besluit | {"basis": "leerplichtwet_1969#13a", "taken_on": "leerplichtwet_1969#13a", "fields": {"bsn_jongere": "999990019", "eerste_verlofdag": "2027-02-01", "laatste_verlofdag": "2027-02-05"}, "findings": {"verlof_al_verleend_in_schooljaar_volgens_hoofd": false, "specifieke_aard_beroep_ouder": false, "verlof_valt_buiten_schoolvakanties_volgens_hoofd": true}, "outputs": {"verlofdagen": 5, "verlof_raakt_eerste_twee_lesweken": false, "verlof_verleend": false, "soort_besluit": "AFWIJZING"}} |
     Given the following findings:
@@ -87,7 +86,7 @@ Feature: Het bezwaar en de beslissing erop
       | datum_ontvangst                           | 2026-11-02               |
       | omschrijving_bestreden_besluit            | weigering vakantieverlof |
       | gronden_bezwaar_of_beroep                 | verklaring werkgever     |
-      | termijn_einddatum                         | 2026-12-01               |
+      | act                                       | {"refers_to": {"termijn_einddatum": "2026-12-01"}} |
       | bezwaar_of_beroepschrift_tijdig_ingediend | true                     |
       | bestreden_besluit | {"basis": "leerplichtwet_1969#13a", "taken_on": "leerplichtwet_1969#13a", "fields": {"bsn_jongere": "999990019", "eerste_verlofdag": "2027-02-01", "laatste_verlofdag": "2027-02-05"}, "findings": {"verlof_al_verleend_in_schooljaar_volgens_hoofd": false, "specifieke_aard_beroep_ouder": false, "verlof_valt_buiten_schoolvakanties_volgens_hoofd": true}, "outputs": {"verlofdagen": 5, "verlof_raakt_eerste_twee_lesweken": false, "verlof_verleend": false, "soort_besluit": "AFWIJZING"}} |
     Given the following findings:

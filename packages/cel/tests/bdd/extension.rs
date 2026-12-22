@@ -708,6 +708,7 @@ fn cell_receives_ruling(
         about: Some(Received {
             from: CELL.to_string(),
             id: contested.clone(),
+            announced: None,
         }),
         announcement: None,
     };
@@ -850,6 +851,7 @@ fn evaluate_with_cell(
         decides_for: None,
         chronicle: Some(&reader),
         sphere: Vec::new(),
+        refers_to: None,
     };
     let outcome = world.service.evaluate_law_with_trace_in(
         law,

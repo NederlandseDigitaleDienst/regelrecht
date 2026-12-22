@@ -447,13 +447,20 @@ impl<'l> RuleContext<'l> {
                 };
             }
             let base_value = self.resolve_variable(base)?;
+            let value = get_property(&base_value, property, 0);
             // A field the act a hook fires on does not carry is unknown, as
             // an optional parameter nobody passed is (RFC-036, RFC-062): the
             // hook names what it reads of the act, and an act performed
             // without that field leaves the answer open, not the run broken.
+            // So is a value the record it refers to does not hold
+            // (`$act.refers_to.<name>`), such as the end of the objection
+            // period of a decision not yet announced, and every value of a
+            // record when the act refers to none.
+            let through_nothing = property.split_once('.').is_some_and(|(first, _)| {
+                matches!(get_property(&base_value, first, 0), Ok(Value::Null))
+            });
             if base == ACT
-                && let Value::Object(fields) = &base_value
-                && !fields.contains_key(property.split('.').next().unwrap_or(property))
+                && (through_nothing || matches!(value, Err(EngineError::VariableNotFound(_))))
             {
                 self.trace_set_resolve_type(ResolveType::Parameter);
                 return Ok(Value::unknown(
@@ -462,7 +469,7 @@ impl<'l> RuleContext<'l> {
                     MissingKind::NotPassed,
                 ));
             }
-            return get_property(&base_value, property, 0);
+            return value;
         }
 
         // 1. Context variables (cached)

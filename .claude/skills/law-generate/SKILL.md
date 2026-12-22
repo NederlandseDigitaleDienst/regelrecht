@@ -770,11 +770,14 @@ variant, because it fires before the output is known.
 On v0.10.0 a hook reads the act it fires on as `$act`: `$act.<field>` for a
 field of the act's kind or a parameter of the article that performs it,
 `$act.refers_to` for the record the act refers to (the decision an
-announcement makes known). Do not repeat such a field as a hook parameter and
+announcement makes known, the decision an objection contests), and
+`$act.refers_to.<name>` for a field or output of that record or its
+announcement. Do not repeat such a field as a hook parameter and
 do not add a `decision` parameter to get the decision. Declare as a parameter
 only what the hook asks of the act beyond its fields. A scenario that
 evaluates the hook directly passes the act as the parameter `act`, a JSON
-object. See `reference.md` under Hooks.
+object, with the record it refers to under `refers_to`. `I perform the act`
+takes that `refers_to` as the record the act refers to. See `reference.md` under Hooks.
 
 A hook on an application that should fire only for applications for a
 beschikking writes `kind: AANVRAAG` with `legal_character: BESCHIKKING`. The

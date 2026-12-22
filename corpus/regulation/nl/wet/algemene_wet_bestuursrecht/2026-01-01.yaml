@@ -5108,20 +5108,15 @@ articles:
       # (verzending per post) is niet gemodelleerd. Een te laat
       # bezwaar- of beroepschrift blijft een bezwaar- of beroepschrift; of
       # het daarom niet-ontvankelijk is, beslissen de artikelen 7:11 en 8:70,
-      # met artikel 6:11.
+      # met artikel 6:11. Het einde van de termijn (artikelen 6:7 en 6:8)
+      # geeft de bekendmaking van het bestreden besluit, met de hook van
+      # artikel 3:45; de hook leest het als `$act.refers_to.termijn_einddatum`.
       hooks:
         - hook_point: post_actions
           applies_to: BEZWAAR
         - hook_point: post_actions
           applies_to: BEROEP
       execution:
-        parameters:
-          - name: termijn_einddatum
-            type: date
-            required: false
-            description: >-
-              De laatste dag van de termijn voor het indienen van het bezwaar-
-              of beroepschrift (artikelen 6:7 en 6:8).
         output:
           - name: bezwaar_of_beroepschrift_tijdig_ingediend
             type: boolean
@@ -5134,7 +5129,7 @@ articles:
               subject:
                 operation: DATE_DIFF
                 from: $act.datum_ontvangst
-                to: $termijn_einddatum
+                to: $act.refers_to.termijn_einddatum
                 in: days
               value: 0
   - number: '6:10'
@@ -5699,15 +5694,13 @@ articles:
     machine_readable:
       # Lid 1, zonder commissie als bedoeld in artikel 7:13. Opschorting (lid 2),
       # verdaging (lid 3) en verder uitstel (lid 4) zijn niet gemodelleerd.
+      # Het einde van de bezwaartermijn (artikelen 6:7 en 6:8) geeft de
+      # bekendmaking van het bestreden besluit, met de hook van artikel 3:45;
+      # de hook leest het als `$act.refers_to.termijn_einddatum`.
       hooks:
         - hook_point: post_actions
           applies_to: BEZWAAR
       execution:
-        parameters:
-          - name: termijn_einddatum
-            type: date
-            required: false
-            description: De laatste dag van de termijn voor het indienen van het bezwaarschrift (artikelen 6:7 en 6:8).
         output:
           - name: beslistermijn_bezwaar_einddatum
             type: date
@@ -5719,7 +5712,7 @@ articles:
           - output: beslistermijn_bezwaar_einddatum
             value:
               operation: DATE_ADD
-              date: $termijn_einddatum
+              date: $act.refers_to.termijn_einddatum
               weeks: 6
   - number: '7:11'
     text: >-

@@ -73,6 +73,7 @@ mod tests {
         g.received = Some(regelrecht_cel::Received {
             from: "rechtbank".into(),
             id: of.into(),
+            announced: None,
         });
         g
     }

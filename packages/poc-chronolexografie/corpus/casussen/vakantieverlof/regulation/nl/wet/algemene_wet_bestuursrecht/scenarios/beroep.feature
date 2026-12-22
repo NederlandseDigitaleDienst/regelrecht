@@ -24,7 +24,9 @@ Feature: Het beroep bij de bestuursrechter en de uitspraak erop
   rechtsregel schendt en welke, of de rechtsgevolgen in stand blijven, en de
   termijn voor het nieuwe besluit. De eerste twee scenario's rekenen artikel
   6:9 bij het beroepschrift ook uit en geven dezelfde uitkomst mee aan
-  artikel 8:70; de scenario's daarna geven alleen die uitkomst mee.
+  artikel 8:70; de scenario's daarna geven alleen die uitkomst mee. Het
+  einde van de termijn staat in `act.refers_to`, zoals de cel het meegeeft
+  uit de bekendmaking van de beslissing op bezwaar.
 
   Background:
     Given the calculation date is "2027-01-11"
@@ -41,7 +43,7 @@ Feature: Het beroep bij de bestuursrechter en de uitspraak erop
       | omschrijving_bestreden_besluit | beslissing op bezwaar tegen de weigering van vakantieverlof |
       | gronden_bezwaar_of_beroep | de weigering is niet deugdelijk gemotiveerd |
       | datum_ontvangst                          | 2026-12-27 |
-      | termijn_einddatum | 2026-12-27 |
+      | act | {"refers_to": {"termijn_einddatum": "2026-12-27"}} |
       | bezwaar_of_beroepschrift_tijdig_ingediend | true |
       | bestreden_besluit | {"basis": "algemene_wet_bestuursrecht#7:11", "taken_on": "algemene_wet_bestuursrecht#7:11", "fields": {"bezwaar_of_beroepschrift_tijdig_ingediend": true}, "findings": {}, "outputs": {"bezwaar_ontvankelijk": true, "heroverweging_geeft_aanleiding": false, "bestreden_besluit_herroepen": false, "nieuw_besluit": null}} |
     Given the following findings:
@@ -62,7 +64,7 @@ Feature: Het beroep bij de bestuursrechter en de uitspraak erop
     # gronden, dus hij stelt verder niets vast.
     Given the following parameters:
       | datum_ontvangst                          | 2026-12-28 |
-      | termijn_einddatum | 2026-12-27 |
+      | act | {"refers_to": {"termijn_einddatum": "2026-12-27"}} |
       | bezwaar_of_beroepschrift_tijdig_ingediend | false |
       | bestreden_besluit | {"basis": "algemene_wet_bestuursrecht#7:11", "taken_on": "algemene_wet_bestuursrecht#7:11", "fields": {"bezwaar_of_beroepschrift_tijdig_ingediend": true}, "findings": {}, "outputs": {"bezwaar_ontvankelijk": true, "heroverweging_geeft_aanleiding": false, "bestreden_besluit_herroepen": false, "nieuw_besluit": null}} |
     Given the following findings:

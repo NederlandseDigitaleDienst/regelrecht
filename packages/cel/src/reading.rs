@@ -559,6 +559,7 @@ impl<'c> Reader<'c> {
             decides_for: None,
             chronicle: Some(self),
             sphere: Vec::new(),
+            refers_to: None,
         };
         let outputs = [name];
         let date = request.calculation_date;
@@ -1153,6 +1154,7 @@ articles:
             decides_for: None,
             chronicle: None,
             sphere: Vec::new(),
+            refers_to: None,
         };
         service.evaluate_law_with_trace_in(
             "wet_fictief",
@@ -1466,6 +1468,7 @@ articles:
             decides_for: None,
             chronicle: None,
             sphere: Vec::new(),
+            refers_to: None,
         };
         let result = service
             .evaluate_law_in(
@@ -1586,6 +1589,7 @@ articles:
             decides_for: None,
             chronicle: None,
             sphere: Vec::new(),
+            refers_to: None,
         };
         let result = service
             .evaluate_law_in(

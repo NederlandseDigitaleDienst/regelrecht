@@ -81,6 +81,23 @@ pub struct Concerning<'a> {
     pub basis: &'a str,
     /// What the record gave.
     pub outputs: &'a BTreeMap<String, Value>,
+    /// Everything the record holds by name, as a hook reads it under
+    /// `$act.refers_to`: its fields and its outputs, merged with those of
+    /// its announcement where it has one (Awb 3:40), such as the end of the
+    /// objection period a hook on the announcement gives (Awb 6:8).
+    pub held: &'a BTreeMap<String, Value>,
+}
+
+impl Concerning<'_> {
+    /// The record as `$act.refers_to`: every value it holds, by name, and
+    /// beside them its `basis` and its `outputs`, which go before a value
+    /// of the same name.
+    pub(crate) fn value(&self) -> Value {
+        let mut entries = self.held.clone();
+        entries.insert("basis".to_string(), Value::String(self.basis.to_string()));
+        entries.insert("outputs".to_string(), Value::Object(self.outputs.clone()));
+        Value::Object(entries)
+    }
 }
 
 impl RunAt<'_> {

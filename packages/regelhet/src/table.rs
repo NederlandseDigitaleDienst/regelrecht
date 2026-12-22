@@ -768,6 +768,7 @@ mod tests {
         ontvangst.received = Some(Received {
             from: "bureau".into(),
             id: "t1".into(),
+            announced: None,
         });
         let telling = |id: &str, wijk: &str, on: &str| {
             gram(

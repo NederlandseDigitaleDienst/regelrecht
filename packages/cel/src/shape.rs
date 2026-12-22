@@ -113,6 +113,11 @@ pub struct Shape {
     /// from the act they hook onto (`$act.<field>`, RFC-062), such as Awb
     /// 6:9 the receipt of an objection: what counts from the date of the act.
     pub dated_by: Vec<String>,
+    /// Per hook on the submission, the names it reads of the record the
+    /// submission refers to (`$act.refers_to.<name>`, RFC-062), such as Awb
+    /// 6:9 the end of the objection period the announcement of the contested
+    /// decision gives: `(<regulation>#<article>, name)`.
+    pub referred_read: Vec<(String, String)>,
 }
 
 impl Shape {
@@ -163,6 +168,7 @@ pub fn derive(
         given: Vec::new(),
         dated: Vec::new(),
         dated_by: Vec::new(),
+        referred_read: Vec::new(),
     };
     // Per hook on the submission, the fields of the act it reads
     // (`$act.<field>`).
@@ -172,7 +178,21 @@ pub fn derive(
         let found = article_on(service, &part.law_id, &part.article_number, day)
             .ok_or_else(|| setup(format!("{declared_by} has no version in force on {day}")))?;
         if part.hook_point.is_some() {
-            reads_of_act.push((declared_by.clone(), act_fields_read(found)));
+            let read = act_paths_read(found);
+            for path in &read {
+                if let Some(name) = path.strip_prefix("refers_to.") {
+                    let name = name.split('.').next().unwrap_or(name).to_string();
+                    let pair = (declared_by.clone(), name);
+                    if !shape.referred_read.contains(&pair) {
+                        shape.referred_read.push(pair);
+                    }
+                }
+            }
+            let fields = read
+                .iter()
+                .map(|p| p.split('.').next().unwrap_or(p).to_string())
+                .collect();
+            reads_of_act.push((declared_by.clone(), fields));
         }
         let Some(execution) = found.get_execution_spec() else {
             continue;
@@ -286,18 +306,18 @@ pub fn derive(
     Ok(shape)
 }
 
-/// The fields of the act that `article` reads as `$act.<field>` (RFC-062):
-/// every value in its machine-readable part that is such a reference, by
-/// the first name after `$act.`.
-fn act_fields_read(article: &Article) -> Vec<String> {
+/// What `article` reads of the act it hooks onto as `$act.<path>`
+/// (RFC-062): every value in its machine-readable part that is such a
+/// reference, by the path after `$act.`, such as `datum_ontvangst` or
+/// `refers_to.termijn_einddatum`.
+fn act_paths_read(article: &Article) -> Vec<String> {
     fn walk(value: &serde_json::Value, read: &mut Vec<String>) {
         match value {
             serde_json::Value::String(s) => {
-                if let Some(path) = s.strip_prefix("$act.") {
-                    let field = path.split('.').next().unwrap_or(path).to_string();
-                    if !read.contains(&field) {
-                        read.push(field);
-                    }
+                if let Some(path) = s.strip_prefix("$act.")
+                    && !read.iter().any(|r| r == path)
+                {
+                    read.push(path.to_string());
                 }
             }
             serde_json::Value::Array(items) => items.iter().for_each(|v| walk(v, read)),

@@ -390,6 +390,67 @@ fn a_record_names_the_submission_a_decision_is_taken_on() {
     );
 }
 
+/// A submission refers to the record the caller names (`$act.refers_to`):
+/// a hook on it reads what that record and its announcement hold by name,
+/// beside its `basis`. A value the record does not hold is unknown, and so
+/// is every value when the submission refers to nothing.
+#[test]
+fn a_submission_reads_what_the_record_it_refers_to_holds() {
+    let reads = r#"  - number: '1'
+    text: Een eis bij een handeling.
+    machine_readable:
+      hooks:
+        - hook_point: post_actions
+          applies_to: {kind: AANVRAAG}
+      execution:
+        output:
+          - {name: termijn, type: date, nullable: true}
+          - {name: bestreden, type: string, nullable: true}
+          - {name: onbekend, type: string, nullable: true}
+        actions:
+          - {output: termijn, value: $act.refers_to.termijn_einde}
+          - {output: bestreden, value: $act.refers_to.basis}
+          - {output: onbekend, value: $act.refers_to.niet_gegeven}
+"#;
+    let service = service(&[reads.to_string()]);
+    let outputs = BTreeMap::from([("opgelegd".to_string(), Value::Bool(true))]);
+    let mut held = outputs.clone();
+    held.insert(
+        "termijn_einde".to_string(),
+        Value::String("2026-07-13".into()),
+    );
+    let call = Call {
+        refers_to: Some(regelrecht_engine::Concerning {
+            basis: "wet_vergunning#8",
+            outputs: &outputs,
+            held: &held,
+        }),
+        ..Call::default()
+    };
+    let aanvraag = at_stage(&service, "4", "AANVRAAG", call);
+    assert!(
+        matches!(string(&aanvraag, "termijn"), Value::Date(d) if d.to_string() == "2026-07-13"),
+        "{:?}",
+        aanvraag.outputs
+    );
+    assert_eq!(
+        string(&aanvraag, "bestreden"),
+        Value::String("wet_vergunning#8".into())
+    );
+    assert!(
+        matches!(string(&aanvraag, "onbekend"), Value::Unknown(_)),
+        "{:?}",
+        aanvraag.outputs
+    );
+
+    let zonder = at_stage(&service, "4", "AANVRAAG", Call::default());
+    assert!(
+        matches!(string(&zonder, "termijn"), Value::Unknown(_)),
+        "{:?}",
+        zonder.outputs
+    );
+}
+
 /// A hook reads the act it fires on only as `$act`: a field the act does
 /// not carry is unknown, and a parameter of type `decision` is no longer
 /// filled with the decision the act concerns (RFC-062).

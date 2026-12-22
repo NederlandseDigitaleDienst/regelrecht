@@ -665,7 +665,10 @@ reads its record as `$record`:
 - `$act.kind`, `$act.variant`, `$act.basis`: the kind, the variant of a
   decision, the article that performs the act.
 - `$act.refers_to`: the record the act refers to, such as the decision an
-  announcement makes known (a `decision` value), or null.
+  announcement makes known (a `decision` value) or the decision an
+  objection contests, or null. `$act.refers_to.<name>` reads a field or
+  output of that record or of its announcement, such as
+  `$act.refers_to.termijn_einddatum` in Awb 6:9.
 
 Do not declare a field of the act as a hook parameter, and do not add a
 parameter of type `decision` to get the decision: read `$act.refers_to`. A

@@ -183,7 +183,7 @@ acts:
               termijn_nieuw_besluit_einddatum]
 ```
 
-- Awb 6:5 and 6:9 hook onto the appeal just as onto the objection. Their text speaks of the "bezwaar- of beroepschrift", and their output names follow that text: `termijn_einddatum`, `bezwaar_of_beroepschrift_tijdig_ingediend`. On a decision on objection, `termijn_einddatum` is the last day for lodging the appeal.
+- Awb 6:5 and 6:9 hook onto the appeal just as onto the objection. Their text speaks of the "bezwaar- of beroepschrift", and their output names follow that text: `termijn_einddatum`, `bezwaar_of_beroepschrift_tijdig_ingediend`. On a decision on objection, `termijn_einddatum` is the last day for lodging the appeal. 6:9 and 7:10 read it from the announcement of the contested decision, as `$act.refers_to.termijn_einddatum`.
 - An appeal is admissible when all of these hold:
   - it came in on time, or the court finds that the appellant can reasonably not be held at fault for the delay (6:11);
   - the contested decision was taken on objection (`taken_on` is 7:11, Awb 7:1 lid 1);
