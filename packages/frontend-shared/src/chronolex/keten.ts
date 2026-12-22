@@ -5,9 +5,10 @@
  * and RegelHet; each app says how it names
  * a regelwerk and a field, and where a regelwerk sits in its corpus.
  *
- * A step has a `soort`: `artikel` (an article runs), `hook` (an article that
- * runs at a stage of the decision), `uitkomst` (an output of the article) or
- * `begrip` (an open term, with who filled it in).
+ * A step has a `soort`: `artikel` (an article runs), `grondslag` (an article
+ * that grounds the act: its kind, its variant or its transition), `hook` (an
+ * article that runs at a stage of the decision), `uitkomst` (an output of the
+ * article) or `begrip` (an open term, with who filled it in).
  */
 import { leesbaar, toon } from './waarden';
 
@@ -22,7 +23,9 @@ export type IngevuldDoor =
 /** One step of the chain (`kern::Stap`). */
 export interface Stap {
   // `string & {}` keeps the known kinds for narrowing while a newer kern may add one.
-  soort: 'artikel' | 'hook' | 'uitkomst' | 'begrip' | (string & {});
+  soort: 'artikel' | 'grondslag' | 'hook' | 'uitkomst' | 'begrip' | (string & {});
+  /** For a `grondslag`: what the article grounds. */
+  wat?: 'soort' | 'variant' | 'overgang' | (string & {});
   wet?: string;
   artikel?: string;
   uitvoer?: string;
@@ -61,6 +64,9 @@ export interface Namen {
   veld?: (naam: string) => string;
 }
 
+/** What a `grondslag` step grounds, as the start of its line. */
+const GRONDSLAG: Record<string, string> = { soort: 'Soort handeling', variant: 'Variant', overgang: 'Overgang naar' };
+
 /** A step of the chain in words: a line of text and an explanation. */
 export function stapTekst(stap: Stap, namen: Namen): { tekst: string; toelichting?: string } {
   const veld = namen.veld ?? leesbaar;
@@ -69,6 +75,8 @@ export function stapTekst(stap: Stap, namen: Namen): { tekst: string; toelichtin
       return stap.uitvoer
         ? { tekst: `${veld(stap.uitvoer)} uit ${namen.wet(stap.wet ?? '')}` }
         : { tekst: `${namen.artikel(stap.wet ?? '', stap.artikel ?? '')} wordt uitgevoerd` };
+    case 'grondslag':
+      return { tekst: `${GRONDSLAG[stap.wat ?? ''] ?? 'Grondslag'} ${stap.naam ?? ''}: ${namen.artikel(stap.wet ?? '', stap.artikel ?? '')}` };
     case 'hook':
       return { tekst: `Ook van toepassing: ${namen.artikel(stap.wet ?? '', stap.artikel ?? '')}` };
     case 'uitkomst':
@@ -121,7 +129,7 @@ export type Herkomst =
  * regelwerk sits.
  */
 export function herkomstVan(stap: Stap, laag: (wet: string) => Laag): Herkomst | null {
-  if (stap.soort === 'artikel' || stap.soort === 'hook') {
+  if (stap.soort === 'artikel' || stap.soort === 'grondslag' || stap.soort === 'hook') {
     return stap.artikel && stap.wet ? { soort: laag(stap.wet), wet: stap.wet, artikel: stap.artikel } : null;
   }
   if (stap.soort !== 'begrip') return null;

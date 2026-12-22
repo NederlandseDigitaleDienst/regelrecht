@@ -51,7 +51,10 @@ use crate::resolver::{
     DeclarationKind, DeclarationNotInForce, DelegationRefusal, HookEntry, HookFiring,
     ImplementationLookup, LawArticleRef, ProcedureMiss, RuleResolver, SelectionReason,
 };
-use crate::trace::{LegalAnchor, PathNode, TraceBuilder, ValueSource};
+use crate::trace::{
+    ACT_KIND_GROUND, ACT_VARIANT_GROUND, LegalAnchor, PathNode, TRANSITION_GROUND, TraceBuilder,
+    ValueSource,
+};
 use crate::types::{
     Connectivity, LegalStatus, MissingKind, PathNodeType, RegulatoryLayer, ResolveType, TypeSpec,
     UntranslatableMode, Value,
@@ -4178,18 +4181,18 @@ impl LawExecutionService {
         let nodes = grounds
             .kind_declared_in
             .iter()
-            .map(|at| (format!("act kind {kind}"), at))
+            .map(|at| (format!("{ACT_KIND_GROUND} {kind}"), at))
             .chain(
                 grounds
                     .variant_declared_in
                     .iter()
-                    .map(|at| (format!("act variant {variant}"), at)),
+                    .map(|at| (format!("{ACT_VARIANT_GROUND} {variant}"), at)),
             )
             .chain(
                 grounds
                     .led_by
                     .iter()
-                    .map(|at| (format!("transition to {stage}"), at)),
+                    .map(|at| (format!("{TRANSITION_GROUND} {stage}"), at)),
             );
         let mut tb = trace.borrow_mut();
         for (name, at) in nodes {

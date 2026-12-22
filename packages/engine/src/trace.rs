@@ -67,6 +67,18 @@ impl TraceDocument {
     }
 }
 
+/// What a ground node of an act names, before the name it grounds: the
+/// article that declares the act's kind (`act kind BESLUIT`), one that
+/// declares its variant (`act variant TOEKENNING`) and the one that leads
+/// it to its stage (`transition to BESLUIT/BEKENDMAKING`). Each such node is
+/// an article node anchored at that article, with no children. A consumer
+/// that shows the grounds tells them apart by these, not by the message.
+pub const ACT_KIND_GROUND: &str = "act kind";
+/// See [`ACT_KIND_GROUND`].
+pub const ACT_VARIANT_GROUND: &str = "act variant";
+/// See [`ACT_KIND_GROUND`].
+pub const TRANSITION_GROUND: &str = "transition to";
+
 /// A node in the execution trace tree.
 ///
 /// Each node represents a single step in the execution process, such as:

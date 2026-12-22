@@ -3804,6 +3804,17 @@ pub enum Stap {
         uitvoer: Option<String>,
         stappen: Vec<Stap>,
     },
+    /// An article that grounds the act: it declares the act's kind
+    /// (`wat` is `soort`) or its variant (`variant`), or it leads the act
+    /// to its stage (`overgang`). `naam` is the kind, the variant as the
+    /// engine names it (a variant of another regelwerk in full,
+    /// `<$id>#<NAAM>`) or the stage.
+    Grondslag {
+        wat: &'static str,
+        naam: String,
+        wet: String,
+        artikel: String,
+    },
     /// A hook fires: an article that runs at a stage of the decision.
     Hook {
         wet: String,
@@ -3889,6 +3900,11 @@ fn stappen_van(node: &PathNode, spoor: &Spoor<'_>) -> Result<Vec<Stap>> {
     }
     let stap = match node.node_type {
         PathNodeType::Article | PathNodeType::CrossLawReference => {
+            // A ground of the act names its article on itself, not on an
+            // output or hook below it.
+            if let Some(grond) = grondslag(node) {
+                return Ok(grond);
+            }
             match waar(node) {
                 Some((wet, artikel)) => Stap::Artikel {
                     wet,
@@ -3992,6 +4008,36 @@ fn stappen_van(node: &PathNode, spoor: &Spoor<'_>) -> Result<Vec<Stap>> {
         _ => return stappen_onder(node, spoor),
     };
     Ok(vec![stap])
+}
+
+/// The ground of an act the engine traced ([`regelrecht_engine::trace::ACT_KIND_GROUND`]):
+/// a childless article node named after what it grounds, anchored at the
+/// article that does. `None` for any other node; no step for a ground whose
+/// article the engine could not anchor, rather than one read from its name.
+fn grondslag(node: &PathNode) -> Option<Vec<Stap>> {
+    use regelrecht_engine::trace::{ACT_KIND_GROUND, ACT_VARIANT_GROUND, TRANSITION_GROUND};
+    if !node.children.is_empty() {
+        return None;
+    }
+    let (wat, naam) = [
+        (ACT_KIND_GROUND, "soort"),
+        (ACT_VARIANT_GROUND, "variant"),
+        (TRANSITION_GROUND, "overgang"),
+    ]
+    .into_iter()
+    .find_map(|(prefix, wat)| {
+        let naam = node.name.strip_prefix(prefix)?.strip_prefix(' ')?;
+        Some((wat, naam))
+    })?;
+    let stap = node.anchor.as_ref().and_then(|anker| {
+        Some(Stap::Grondslag {
+            wat,
+            naam: naam.to_string(),
+            wet: anker.law_id.clone()?,
+            artikel: anker.article.clone()?,
+        })
+    });
+    Some(stap.into_iter().collect())
 }
 
 /// The law and article an article step runs: where the engine was at the
@@ -7175,6 +7221,55 @@ mod tests {
         assert_eq!(aanroep["stappen"], json!([]));
         // The marking leaves no step: what is under it follows directly.
         assert_eq!(stappen[1]["soort"], json!("begrip"));
+    }
+
+    #[test]
+    fn the_chain_names_each_ground_of_an_act_by_the_article_on_its_node() {
+        use regelrecht_engine::trace::{
+            ACT_KIND_GROUND, ACT_VARIANT_GROUND, LegalAnchor, TRANSITION_GROUND,
+        };
+        let grond = |naam: String, wet: &str, artikel: &str| {
+            PathNode::new(PathNodeType::Article, naam).with_anchor(LegalAnchor {
+                law_id: Some(wet.into()),
+                article: Some(artikel.into()),
+                ..Default::default()
+            })
+        };
+        let root = PathNode::new(PathNodeType::Article, LAW)
+            .with_child(grond(format!("{ACT_KIND_GROUND} BESLUIT"), "awb", "1:3"))
+            .with_child(grond(
+                format!("{ACT_VARIANT_GROUND} TOEKENNING"),
+                LAW,
+                ARTICLE,
+            ))
+            .with_child(grond(
+                format!("{ACT_VARIANT_GROUND} awb#AFWIJZING"),
+                "awb",
+                "4:1",
+            ))
+            .with_child(grond(format!("{TRANSITION_GROUND} BESLUIT"), LAW, ARTICLE))
+            // A ground the engine could not anchor leaves no step, and
+            // is not read as a call by the `#` in its name.
+            .with_child(PathNode::new(
+                PathNodeType::Article,
+                format!("{ACT_VARIANT_GROUND} awb#ANDERS"),
+            ));
+        let spoor = Spoor {
+            ingevuld: &[],
+            beantwoord: Vec::new(),
+            eigen: SCHOOL,
+        };
+        let stappen = serde_json::to_value(stappen_onder(&root, &spoor).unwrap()).unwrap();
+        let stap = |wat: &str, naam: &str, wet: &str, artikel: &str| json!({ "soort": "grondslag", "wat": wat, "naam": naam, "wet": wet, "artikel": artikel });
+        assert_eq!(
+            stappen,
+            json!([
+                stap("soort", "BESLUIT", "awb", "1:3"),
+                stap("variant", "TOEKENNING", LAW, ARTICLE),
+                stap("variant", "awb#AFWIJZING", "awb", "4:1"),
+                stap("overgang", "BESLUIT", LAW, ARTICLE),
+            ])
+        );
     }
 
     /// Per submission the harness derived: its article, kind, the article
