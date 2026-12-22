@@ -496,7 +496,9 @@ pub fn fact_act(
         .resolver()
         .act_date_fields(&kind, Some(law_id), Some(day))
         .map_err(|e| setup(format!("{fact}: {e}")))?;
-    Ok(Some((kind, dated)))
+    // The record keeps the short name, as its address does; the regelwerk
+    // names the owner of the kind where it writes it in full.
+    Ok(Some((short_kind(&kind).to_string(), dated)))
 }
 
 /// Every field a record of the fact `fact` holds: what [`fact_fields`]

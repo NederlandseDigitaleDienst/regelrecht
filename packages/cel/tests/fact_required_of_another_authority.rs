@@ -853,6 +853,9 @@ articles:
 
 /// A policy on v0.10.0 that requires that kind of act when an application
 /// comes in, with an item that names only the kind and when it is required.
+/// The card law, below v0.10.0, declares no kind of act, so the policy
+/// declares the application it hooks on itself: a short name it does not
+/// declare would not load (RFC-062).
 const KIND_POLICY: &str = r#"
 $schema: https://regelrecht.rijks.app/schema/v0.10.0/schema.json
 $id: beleid_onderzoekssoort_fictief
@@ -864,6 +867,8 @@ articles:
   - number: '9'
     text: Komt een aanvraag binnen, dan vraagt het college om een onderzoek.
     machine_readable:
+      act_kinds:
+        - kind: AANVRAAG
       hooks:
         - hook_point: post_actions
           applies_to: {kind: AANVRAAG, basis: 'wet_kaart_fictief#1'}

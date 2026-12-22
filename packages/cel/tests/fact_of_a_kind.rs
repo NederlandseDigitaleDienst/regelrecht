@@ -286,7 +286,10 @@ $id: beleid_pas_fictief
 regulatory_layer: UITVOERINGSBELEID
 publication_date: '2026-06-01'
 valid_from: '2027-01-01'
-articles:{PER_CASE}"#
+articles:{}"#,
+        // The kind is the act of wet_pas_fictief, so the policy names it
+        // in full.
+        PER_CASE.replace("{kind: UITREIKING}", "{kind: wet_pas_fictief#UITREIKING}")
     );
     let mut service = LawExecutionService::new();
     service.load_law(LAW).unwrap();

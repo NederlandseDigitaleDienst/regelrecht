@@ -19,7 +19,7 @@ use crate::resolver::names_or_absent;
 use crate::service::LawExecutionService;
 use crate::types::Value;
 use chrono::NaiveDate;
-use regelrecht_law_model::{ArticleBasedLaw, ArticleRoles, Produced, legacy_kind};
+use regelrecht_law_model::{ArticleBasedLaw, ArticleRoles, Produced, legacy_kind, short_kind};
 use std::collections::BTreeMap;
 
 /// The stage a hook on a decision fires at when its filter names none, before
@@ -259,15 +259,6 @@ impl VariantOf {
         }
     }
 
-    /// Whether a hook narrowed to `variant` may fire on this one.
-    pub(crate) fn admits(&self, variant: &str) -> bool {
-        match self {
-            VariantOf::Is(is) => is.as_deref() == Some(variant),
-            VariantOf::NotYetKnown => true,
-            VariantOf::Missing => false,
-        }
-    }
-
     /// The variant, when known.
     pub(crate) fn known(self) -> Option<String> {
         match self {
@@ -278,18 +269,89 @@ impl VariantOf {
 }
 
 /// A record an act concerns, as a hook narrows on it: its kind, its
-/// characteristic and its variant.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// characteristic and its variant, and the regelwerk of the article that
+/// gives it, where a short name of its variant is read.
+#[derive(Debug, Clone)]
 pub(crate) struct DecisionKind<'a> {
     pub(crate) kind: &'a str,
     pub(crate) legal_character: Option<&'a str>,
     pub(crate) variant: VariantOf,
+    pub(crate) law: &'a ArticleBasedLaw,
+}
+
+/// Whether two names of a variant name the same one (RFC-062). Two full
+/// names `<law>#<VARIANT>` are the same when they are equal; a short name,
+/// as an output gives one that its own regelwerk does not declare or a
+/// regelwerk written before schema v0.10.0 writes one, is the same as any
+/// name with that short part.
+pub(crate) fn same_variant(a: &str, b: &str) -> bool {
+    if a.contains('#') && b.contains('#') {
+        a == b
+    } else {
+        short_kind(a) == short_kind(b)
+    }
+}
+
+/// [`same_variant`] for a variant that may be absent: two absent ones are
+/// the same, and an absent one is no named one.
+pub(crate) fn same_variant_or_none(a: Option<&str>, b: Option<&str>) -> bool {
+    match (a, b) {
+        (Some(a), Some(b)) => same_variant(a, b),
+        (None, None) => true,
+        _ => false,
+    }
+}
+
+// Two records are the same kind of record when their regelwerken have the
+// same id: the regelwerk itself is compared by name, not field by field.
+impl PartialEq for DecisionKind<'_> {
+    fn eq(&self, other: &Self) -> bool {
+        self.kind == other.kind
+            && self.legal_character == other.legal_character
+            && self.variant == other.variant
+            && self.law.id == other.law.id
+    }
+}
+
+impl Eq for DecisionKind<'_> {}
+
+impl DecisionKind<'_> {
+    /// The full name of `variant` as this record's regelwerk gives it: the
+    /// name itself when full, `<law>#<VARIANT>` when the regelwerk is on
+    /// schema v0.10.0 and declares it, and else the short name.
+    fn qualified(&self, variant: &str) -> String {
+        if !variant.contains('#')
+            && self.law.derives_roles()
+            && self.law.declares_variant(Some(self.kind), variant)
+        {
+            format!("{}#{variant}", self.law.id)
+        } else {
+            variant.to_string()
+        }
+    }
+
+    /// Whether a hook of `hook_law` narrowed to `variant` may fire on this
+    /// record. A short name in the hook is the variant of the hook's own
+    /// regelwerk.
+    pub(crate) fn admits_variant(&self, variant: &str, hook_law: &str) -> bool {
+        let wanted = if variant.contains('#') {
+            variant.to_string()
+        } else {
+            format!("{hook_law}#{variant}")
+        };
+        match &self.variant {
+            VariantOf::Is(Some(is)) => same_variant(&wanted, &self.qualified(is)),
+            VariantOf::Is(None) | VariantOf::Missing => false,
+            VariantOf::NotYetKnown => true,
+        }
+    }
 }
 
 impl<'a> DecisionKind<'a> {
     /// The record `item` of the article of `roles` gives, with what its
     /// actions gave in `outputs` once they ran.
     pub(crate) fn of_item(
+        law: &'a ArticleBasedLaw,
         roles: &ArticleRoles<'a>,
         item: Produced<'a>,
         outputs: Option<&BTreeMap<String, Value>>,
@@ -298,16 +360,18 @@ impl<'a> DecisionKind<'a> {
             kind: roles.kind(item)?,
             legal_character: roles.characteristic(item),
             variant: VariantOf::of(item, outputs),
+            law,
         })
     }
 
     /// The record the article of `roles` concludes with
     /// ([`ArticleRoles::concluding`]), if any.
     pub(crate) fn of(
+        law: &'a ArticleBasedLaw,
         roles: &ArticleRoles<'a>,
         outputs: Option<&BTreeMap<String, Value>>,
     ) -> Option<Self> {
-        Self::of_item(roles, roles.concluding()?, outputs)
+        Self::of_item(law, roles, roles.concluding()?, outputs)
     }
 
     /// The record `member` gives; its variant from `outputs` when it is an
@@ -327,6 +391,7 @@ impl<'a> DecisionKind<'a> {
             kind: member.kind()?,
             legal_character: member.characteristic(),
             variant: VariantOf::of(member.item, outputs),
+            law: member.law,
         })
     }
 }
@@ -438,7 +503,11 @@ pub(crate) fn refuse_unknown_variant(
     Ok(())
 }
 
-pub(crate) fn hook_admits(filter: &HookFilter, performed: &ActPerformed<'_>) -> Result<bool> {
+pub(crate) fn hook_admits(
+    filter: &HookFilter,
+    hook_law: &str,
+    performed: &ActPerformed<'_>,
+) -> Result<bool> {
     let number = &performed.article.number;
     match (&filter.kind, &filter.legal_character, &filter.submission) {
         (Some(act), _, _) => {
@@ -467,7 +536,7 @@ pub(crate) fn hook_admits(filter: &HookFilter, performed: &ActPerformed<'_>) -> 
                     && filter
                         .variant
                         .as_deref()
-                        .is_none_or(|v| record.variant.admits(v))
+                        .is_none_or(|v| record.admits_variant(v, hook_law))
             }))
         }
         (None, Some(lc), _) => {
@@ -627,7 +696,7 @@ impl LawExecutionService {
             ));
         };
         match self.resolver().article_roles(law, article, ref_date) {
-            Ok(roles) => DecisionKind::of(&roles, Some(concerning.outputs))
+            Ok(roles) => DecisionKind::of(law, &roles, Some(concerning.outputs))
                 .map_or(Concerns::Nothing, |record| Concerns::Records(vec![record])),
             Err(e) => Concerns::Unresolved(e.to_string()),
         }
@@ -721,7 +790,7 @@ impl LawExecutionService {
                     law_id: &law.id,
                     named_in: &law.id,
                     article,
-                    concerns: DecisionKind::of(&roles, outputs)
+                    concerns: DecisionKind::of(law, &roles, outputs)
                         .map_or(Concerns::Nothing, |record| Concerns::Records(vec![record])),
                     roles: roles.clone(),
                     submission: regelrecht_law_model::legacy_submission_kind(act),

@@ -413,7 +413,11 @@ mod tests {
             ),
             (
                 "haak/2027-01-01.yaml",
-                hooking("wet_haak_fictief", "2027-01-01", "MELDING"),
+                hooking(
+                    "wet_haak_fictief",
+                    "2027-01-01",
+                    "wet_melding_fictief#MELDING",
+                ),
             ),
         ]);
         let report = act_name_errors(&[

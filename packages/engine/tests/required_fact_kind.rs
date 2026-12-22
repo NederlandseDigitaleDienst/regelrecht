@@ -236,9 +236,10 @@ fn a_short_kind_two_other_regelwerken_declare_is_ambiguous() {
     );
 }
 
-/// A pass whose article 6 grants or refuses it, the variant following from
-/// `verleend`, and whose article 7 hooks on a hand-out of a granted pass
-/// only (`variant: TOEKENNING`). Article 1 to 3 are those of [`LAW`].
+/// A pass whose article 6 declares the decision and its variants and grants
+/// or refuses it, the variant following from `verleend`, and whose article
+/// 7 hooks on a hand-out of a granted pass only (`variant: TOEKENNING`).
+/// Article 1 to 3 are those of [`LAW`].
 fn law_with_a_decision() -> String {
     format!(
         "{}{}",
@@ -246,6 +247,11 @@ fn law_with_a_decision() -> String {
         r#"  - number: '6'
     text: De pas wordt verleend of geweigerd.
     machine_readable:
+      act_kinds:
+        - kind: BESLUIT
+      act_variants:
+        - {kind: BESLUIT, variant: TOEKENNING}
+        - {kind: BESLUIT, variant: AFWIJZING}
       execution:
         acts:
           - kind: BESLUIT

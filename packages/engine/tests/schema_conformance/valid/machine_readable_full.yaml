@@ -45,9 +45,9 @@ articles:
       hooks:
         - hook_point: post_actions
           applies_to:
-            kind: BEKENDMAKING
+            kind: algemene_wet_bestuursrecht#BEKENDMAKING
             legal_character: BESCHIKKING
-            variant: TOEKENNING
+            variant: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#TOEKENNING
       overrides:
         - law: test_conformance_hogere_wet
           article: '5'
@@ -64,9 +64,9 @@ articles:
           - kind: ONTVANGST
             parameters:
               - BSN
-          - kind: BESLUIT
+          - kind: algemene_wet_bestuursrecht#BESLUIT
             legal_character: BESCHIKKING
-            variant: TOEKENNING
+            variant: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#TOEKENNING
         parameters:
           - name: BSN
             type: string

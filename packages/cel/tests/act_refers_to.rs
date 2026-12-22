@@ -107,9 +107,9 @@ articles:
     machine_readable:
       execution:
         acts:
-          - kind: AANVRAAG
+          - kind: wet_algemeen_fictief#AANVRAAG
             parameters: [dagen]
-          - kind: BESLUIT
+          - kind: wet_algemeen_fictief#BESLUIT
             legal_character: BESCHIKKING
             outputs: [verlof_verleend]
         parameters:

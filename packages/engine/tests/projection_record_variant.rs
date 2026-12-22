@@ -22,8 +22,9 @@ fn schema(version: &str) -> String {
     )
 }
 
-/// Article 1 grants or refuses a pass, the variant following from
-/// `verleend`; article 2 declares the hand-out of a pass as a fact.
+/// Article 1 declares the decision and grants or refuses a pass, the
+/// variant following from `verleend`; article 2 declares the hand-out of a
+/// pass as a fact.
 fn law() -> String {
     format!(
         r#"
@@ -36,6 +37,8 @@ articles:
   - number: '1'
     text: Het college verleent of weigert de pas.
     machine_readable:
+      act_kinds:
+        - kind: BESLUIT
       act_variants:
         - {{kind: BESLUIT, variant: TOEKENNING}}
         - {{kind: BESLUIT, variant: AFWIJZING}}

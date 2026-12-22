@@ -25,7 +25,7 @@ use regelrecht_law_model::{
 };
 
 use crate::error::{EngineError, Result};
-use crate::hook_act::named_stage_act;
+use crate::hook_act::{named_stage_act, same_variant, same_variant_or_none};
 use crate::resolver::{RuleResolver, short_kind};
 
 /// Which procedure an item belongs to.
@@ -318,7 +318,7 @@ impl<'a> Composed<'a> {
             .count()
             > 1;
         match node.variant {
-            Some(variant) if shared => format!("{kind}/{variant}"),
+            Some(variant) if shared => format!("{kind}/{}", short_kind(variant)),
             _ => kind.to_string(),
         }
     }
@@ -449,9 +449,10 @@ fn names(pattern: &ActPattern, act: &Act<'_>) -> bool {
         && pattern
             .legal_character()
             .is_none_or(|lc| Some(lc) == act.characteristic)
-        && pattern
-            .variant()
-            .is_none_or(|v| Some(v) == act.variant || (act.variant.is_none() && act.variant_open))
+        && pattern.variant().is_none_or(|v| {
+            act.variant.is_some_and(|is| same_variant(v, is))
+                || (act.variant.is_none() && act.variant_open)
+        })
 }
 
 /// The graph the transitions span from a set of seed members.
@@ -662,7 +663,7 @@ impl RuleResolver {
         for m in candidates {
             let same = |other: &usize| {
                 members[*other].kind().map(short_kind) == members[m].kind().map(short_kind)
-                    && members[*other].variant() == members[m].variant()
+                    && same_variant_or_none(members[*other].variant(), members[m].variant())
             };
             if !starts.iter().any(same) {
                 starts.push(m);
@@ -763,9 +764,11 @@ impl RuleResolver {
                         let own_variant = m.variant();
                         short_kind(kind) == short_kind(to.kind())
                             && match to.variant() {
-                                Some(v) => own_variant == Some(v),
+                                Some(v) => own_variant.is_some_and(|own| same_variant(v, own)),
                                 None => own_variant.is_none_or(|v| {
-                                    !variant_nodes.contains(&(short_kind(kind), v))
+                                    !variant_nodes
+                                        .iter()
+                                        .any(|(k, n)| *k == short_kind(kind) && same_variant(n, v))
                                 }),
                             }
                             && to.basis().is_none_or(|b| b == m.basis())
@@ -779,7 +782,8 @@ impl RuleResolver {
                         .variant()
                         .or_else(|| filler.and_then(|m| members[m].variant()));
                     let existing = graph.nodes.iter().position(|n| {
-                        short_kind(n.kind) == short_kind(to.kind()) && n.variant == variant
+                        short_kind(n.kind) == short_kind(to.kind())
+                            && same_variant_or_none(n.variant, variant)
                     });
                     let target = match existing {
                         Some(target) => target,
@@ -1060,7 +1064,7 @@ fn finish<'a>(
             if let Some(at) = graph.nodes.iter().position(|n| {
                 n.filled_by.is_some()
                     && short_kind(n.kind) == short_kind(kind)
-                    && n.variant == variant
+                    && same_variant_or_none(n.variant, variant)
             }) {
                 graph.nodes[at].also.push(m);
                 places[m] = graph.nodes[at].filled_by.map_or(places[m], |f| places[f]);

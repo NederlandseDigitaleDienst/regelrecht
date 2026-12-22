@@ -31,7 +31,7 @@ When the Zorgtoeslagwet calculates a healthcare allowance and produces a *beschi
 
 ## Hooks on acts (schema v0.10.0)
 
-From schema v0.10.0 a hook names the kind of act it fires on, and no stage ([RFC-062](/rfcs/rfc-062)). `applies_to` names that act as a transition does: the kind as a string, such as `applies_to: BESLUIT`, or an object with `kind` and its narrowings. Every hook on that kind fires wherever such an act is performed: when a run through a procedure reaches the node of that kind, and when a cell records the act. The procedure itself follows from the transitions in the articles of the ruleworks in force ([Applications, Decisions and Objections](/concepts/administrative-procedures#stages)).
+From schema v0.10.0 a hook names the kind of act it fires on, and no stage ([RFC-062](/rfcs/rfc-062)). `applies_to` names that act as a transition does: the kind as a string, such as `applies_to: BESLUIT`, or an object with `kind` and its narrowings. A kind or variant of another rulework is written in full, `<$id>#<NAME>`; the Awb names its own kinds short ([What's New in Schema v0.10.0](/reference/schema-v0-10-0#a-name-from-another-rulework-is-written-in-full)). Every hook on that kind fires wherever such an act is performed: when a run through a procedure reaches the node of that kind, and when a cell records the act. The procedure itself follows from the transitions in the articles of the ruleworks in force ([Applications, Decisions and Objections](/concepts/administrative-procedures#stages)).
 
 ```yaml
 # Awb 7:12, on the announcement of the decision on an objection
@@ -73,9 +73,9 @@ For hooks to fire, the target article must declare the acts performed under it, 
 # leerplichtwet_1969, article 13a
 execution:
   acts:
-    - kind: AANVRAAG
+    - kind: algemene_wet_bestuursrecht#AANVRAAG
       parameters: [bsn_jongere, eerste_verlofdag, laatste_verlofdag]
-    - kind: BESLUIT
+    - kind: algemene_wet_bestuursrecht#BESLUIT
       legal_character: BESCHIKKING
       variant: $soort_besluit
       outputs: [verlofdagen, verlof_raakt_eerste_twee_lesweken, verlof_verleend, soort_besluit]
@@ -100,7 +100,7 @@ machine_readable:
   hooks:
     - hook_point: post_actions
       applies_to:
-        kind: AANVRAAG
+        kind: algemene_wet_bestuursrecht#AANVRAAG
         basis: 'besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49'
   act_kinds:
     - kind: VERZOEK_OM_ONDERZOEK

@@ -617,12 +617,14 @@ impl<'a> Produced<'a> {
     }
 
     /// The kind this item names as its own: the `type` of an item of the
-    /// list form; for the object form its legal character, else its kind of
-    /// submission. What the item is to its procedure, [`ArticleRoles`]
-    /// says.
+    /// list form, by its short name ([`short_kind`]); for the object form
+    /// its legal character, else its kind of submission. A record keeps the
+    /// short name, as its address does (`<law>#<article>#<KIND>`); which
+    /// regelwerk owns the kind, the item's own regelwerk says by naming it in
+    /// full. What the item is to its procedure, [`ArticleRoles`] says.
     pub fn kind(self) -> Option<&'a str> {
         match self {
-            Self::Item(i) => Some(i.item_type.as_str()),
+            Self::Item(i) => Some(short_kind(&i.item_type)),
             Self::Object(p) => p
                 .item_type
                 .as_deref()
@@ -792,11 +794,13 @@ pub fn legacy_submission_kind(kind: &str) -> bool {
     LEGACY_SUBMISSION_KINDS.contains(&kind)
 }
 
-/// Whether the kinds `a` and `b` name the same kind of act, each read as
-/// [`legacy_kind`] reads it: a record kept as a `BESCHIKKING` is a
-/// `BESLUIT`.
+/// Whether the kinds `a` and `b` name the same kind of act, each by its
+/// short name ([`short_kind`]) and read as [`legacy_kind`] reads it: a
+/// record kept as a `BESCHIKKING` is a `BESLUIT`, and the address of a
+/// record (`<law>#<article>#<KIND>`) names the kind by its short name where
+/// the item writes it in full.
 pub fn same_kind(a: &str, b: &str) -> bool {
-    legacy_kind(a) == legacy_kind(b)
+    legacy_kind(short_kind(a)) == legacy_kind(short_kind(b))
 }
 
 /// The kind of act a regelwerk below schema v0.10.0 meant by `kind`
@@ -3542,6 +3546,28 @@ impl ArticleBasedLaw {
                 .flatten()
                 .map(move |t| (a.number.as_str(), t))
         })
+    }
+
+    /// Whether this version declares the kind of act `short` under
+    /// `act_kinds` (RFC-062).
+    pub fn declares_kind(&self, short: &str) -> bool {
+        self.articles
+            .iter()
+            .filter_map(|a| a.machine_readable.as_ref()?.act_kinds.as_ref())
+            .flatten()
+            .any(|k| k.kind == short)
+    }
+
+    /// Whether this version declares `variant` of the kind of act `kind`,
+    /// compared by its short name, or of any kind where `kind` is `None`,
+    /// under `act_variants` (RFC-062).
+    pub fn declares_variant(&self, kind: Option<&str>, variant: &str) -> bool {
+        let kind = kind.map(short_kind);
+        self.articles
+            .iter()
+            .filter_map(|a| a.machine_readable.as_ref()?.act_variants.as_ref())
+            .flatten()
+            .any(|v| kind.is_none_or(|k| short_kind(&v.kind) == k) && v.variant == variant)
     }
 
     /// Whether this regelwerk declares schema v0.10.0 or later, from which

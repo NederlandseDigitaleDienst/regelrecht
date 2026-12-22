@@ -13,16 +13,16 @@ An article that establishes an application and decides on it lists both under `a
 
 ```yaml
 acts:
-  - kind: AANVRAAG
+  - kind: algemene_wet_bestuursrecht#AANVRAAG
     parameters: [bsn_aanvrager, gevraagde_datum]
-  - kind: BESLUIT
+  - kind: algemene_wet_bestuursrecht#BESLUIT
     legal_character: BESCHIKKING
     outputs: [vergunning_verleend]
     derived: [vergunning_geldig_tot]
 ```
 
 - The application lists what it contains. Both acts belong to the procedure of their article, and Awb 1:3 lid 3 leads from an application to a besluit, so the application asks for the decision beside it (Awb 4:2 lid 1 onder c).
-- The decision is a BESLUIT, the one kind of besluit Awb 1:3 declares. That it is a beschikking (lid 2) is its `legal_character`, beside its `kind`.
+- The decision is a BESLUIT, the one kind of besluit Awb 1:3 declares. A rulework other than the Awb names the Awb's kinds in full, as here. That it is a beschikking (lid 2) is its `legal_character`, beside its `kind`.
 - The decision lists its `outputs`. `derived` holds values that follow from the decision but are not part of it, such as the end date of a permit.
 - [Law Format](/concepts/law-format#what-the-article-produces) gives the rules for the list. An article with one act lists that one act; `acts` has no object form.
 
@@ -33,12 +33,12 @@ When a law puts the application in one article and the decision in another, both
 ```yaml
 # article 4
 acts:
-  - kind: AANVRAAG
+  - kind: algemene_wet_bestuursrecht#AANVRAAG
     procedure: vergunning
     parameters: [adres]
 # article 6
 acts:
-  - kind: BESLUIT
+  - kind: algemene_wet_bestuursrecht#BESLUIT
     legal_character: BESCHIKKING
     procedure: vergunning
     outputs: [vergunning_verleend]

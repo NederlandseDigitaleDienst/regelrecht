@@ -17,8 +17,9 @@ articles:
     machine_readable:
       execution:
         acts:
-          - kind: BEZWAAR
-          - kind: BESCHIKKING
+          - kind: algemene_wet_bestuursrecht#BEZWAAR
+          - kind: algemene_wet_bestuursrecht#BESLUIT
+            legal_character: BESCHIKKING
             outputs:
               - bestreden_besluit_herroepen
         output:
@@ -33,7 +34,7 @@ articles:
     machine_readable:
       hooks:
         - hook_point: pre_actions
-          applies_to: BEZWAAR
+          applies_to: algemene_wet_bestuursrecht#BEZWAAR
       execution:
         parameters:
           - name: ondertekend

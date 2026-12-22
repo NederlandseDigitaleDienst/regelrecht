@@ -1066,10 +1066,17 @@ impl ActRecord {
             .clone()
             .filter(|_| self.decision && res_ctx.depth == 0);
         let mut entries = record_entries(law, article, parameters, taken_on);
-        entries.insert("kind".to_string(), Value::String(self.kind.clone()));
+        entries.insert(
+            "kind".to_string(),
+            Value::String(crate::resolver::short_kind(&self.kind).to_string()),
+        );
+        // The variant as a value is its short name, as an article that
+        // declares it writes it; a full name is how a regelwerk refers to it.
         entries.insert(
             "variant".to_string(),
-            self.variant.clone().map_or(Value::Null, Value::String),
+            self.variant.as_deref().map_or(Value::Null, |v| {
+                Value::String(crate::resolver::short_kind(v).to_string())
+            }),
         );
         Value::Object(entries)
     }
@@ -1146,11 +1153,16 @@ impl ActValue<'_> {
                 .unwrap_or(Value::Null),
         };
         let variant = if record.decision && !record.on_decision() {
-            record.variant.clone().map_or(Value::Null, Value::String)
+            record.variant.as_deref().map_or(Value::Null, |v| {
+                Value::String(crate::resolver::short_kind(v).to_string())
+            })
         } else {
             Value::Null
         };
-        entries.insert("kind".to_string(), Value::String(record.act.clone()));
+        entries.insert(
+            "kind".to_string(),
+            Value::String(crate::resolver::short_kind(&record.act).to_string()),
+        );
         entries.insert("variant".to_string(), variant);
         entries.insert(
             "basis".to_string(),
@@ -3720,7 +3732,8 @@ impl LawExecutionService {
         )?;
         res_ctx.check_findings_asked()?;
         res_ctx.report_into(&mut result);
-        Ok((kind, result))
+        // The record keeps the short name, as its address does.
+        Ok((crate::resolver::short_kind(&kind).to_string(), result))
     }
 
     /// The open terms the hooks on the act a record of the fact `fact` of

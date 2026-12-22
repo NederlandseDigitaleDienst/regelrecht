@@ -57,7 +57,7 @@ articles:
       hooks:
         - hook_point: post_actions
           applies_to:
-            kind: AANVRAAG
+            kind: algemene_wet_bestuursrecht#AANVRAAG
             basis: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49
       execution:
         output:
@@ -91,11 +91,11 @@ articles:
       hooks:
         - hook_point: post_actions
           applies_to:
-            kind: BEKENDMAKING
+            kind: algemene_wet_bestuursrecht#BEKENDMAKING
             basis: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49
         - hook_point: post_actions
           applies_to:
-            kind: BEKENDMAKING
+            kind: algemene_wet_bestuursrecht#BEKENDMAKING
             basis: algemene_wet_bestuursrecht#7:11
       execution:
         output:

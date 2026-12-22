@@ -131,7 +131,8 @@ articles:
 "#;
 
 /// A law that decides: an item of BESLUIT with a legal character and a
-/// variant, and a hook narrowed to that legal character.
+/// variant, and a hook narrowed to that legal character. The kind and the
+/// variant are those of the procedural law, so it names them in full.
 const DECIDING: &str = r#"
 $id: wet_besluit_fictief
 regulatory_layer: WET
@@ -143,7 +144,7 @@ articles:
     machine_readable:
       execution:
         acts:
-          - {kind: BESLUIT, legal_character: BESCHIKKING, variant: TOEKENNING}
+          - {kind: wet_procedure_fictief#BESLUIT, legal_character: BESCHIKKING, variant: wet_procedure_fictief#TOEKENNING}
         output:
           - {name: verleend, type: boolean}
         actions:
@@ -153,7 +154,7 @@ articles:
     machine_readable:
       hooks:
         - hook_point: post_actions
-          applies_to: {kind: BESLUIT, legal_character: BESCHIKKING}
+          applies_to: {kind: wet_procedure_fictief#BESLUIT, legal_character: BESCHIKKING}
       execution:
         output:
           - {name: termijn, type: number}
@@ -184,13 +185,13 @@ fn a_set_that_declares_every_name_it_uses_passes() {
 #[test]
 fn a_kind_no_regelwerk_declares_is_refused() {
     let misspelt = DECIDING.replace(
-        "{kind: BESLUIT, legal_character: BESCHIKKING}",
+        "{kind: wet_procedure_fictief#BESLUIT, legal_character: BESCHIKKING}",
         "{kind: BESLUT, legal_character: BESCHIKKING}",
     );
     let found = errors(&[PROCEDURE, &misspelt]);
     assert_eq!(found.len(), 1, "{found:?}");
     assert!(
-        found[0].contains("names the kind of act BESLUT, which no regelwerk declares"),
+        found[0].contains("names the kind of act BESLUT, which wet_besluit_fictief does not declare, and no regelwerk declares it"),
         "{found:?}"
     );
 }
@@ -200,14 +201,15 @@ fn a_kind_no_regelwerk_declares_is_refused() {
 #[test]
 fn a_kind_no_regelwerk_declares_is_refused_in_an_item_and_a_transition() {
     let item = DECIDING.replace(
-        "{kind: BESLUIT, legal_character: BESCHIKKING, variant: TOEKENNING}",
-        "{kind: BESLUT, legal_character: BESCHIKKING, variant: TOEKENNING}",
+        "{kind: wet_procedure_fictief#BESLUIT, legal_character: BESCHIKKING, variant:",
+        "{kind: BESLUT, legal_character: BESCHIKKING, variant:",
     );
     let found = errors(&[PROCEDURE, &item]);
     assert!(
-        found
-            .iter()
-            .any(|e| e.contains("names the kind of act BESLUT, which no regelwerk declares")),
+        found.iter().any(|e| e.contains(
+            "names the kind of act BESLUT, which wet_besluit_fictief does not declare, and no \
+             regelwerk declares it"
+        )),
         "{found:?}"
     );
 
@@ -218,7 +220,10 @@ fn a_kind_no_regelwerk_declares_is_refused_in_an_item_and_a_transition() {
     let found = errors(&[&transition, DECIDING]);
     assert_eq!(found.len(), 1, "{found:?}");
     assert!(
-        found[0].contains("names the kind of act BESLUT, which no regelwerk declares"),
+        found[0].contains(
+            "names the kind of act BESLUT, which wet_procedure_fictief does not declare, and no \
+             regelwerk declares it"
+        ),
         "{found:?}"
     );
 }
@@ -226,8 +231,8 @@ fn a_kind_no_regelwerk_declares_is_refused_in_an_item_and_a_transition() {
 #[test]
 fn a_legal_character_no_act_gives_is_refused() {
     let misspelt = DECIDING.replace(
-        "{kind: BESLUIT, legal_character: BESCHIKKING}",
-        "{kind: BESLUIT, legal_character: BESCHIKING}",
+        "legal_character: BESCHIKKING}",
+        "legal_character: BESCHIKING}",
     );
     let found = errors(&[PROCEDURE, &misspelt]);
     assert!(
@@ -240,49 +245,138 @@ fn a_legal_character_no_act_gives_is_refused() {
 
 #[test]
 fn a_variant_no_regelwerk_declares_is_refused() {
-    let undeclared = DECIDING.replace("variant: TOEKENNING", "variant: VERLENING");
+    let undeclared = DECIDING.replace(
+        "variant: wet_procedure_fictief#TOEKENNING",
+        "variant: VERLENING",
+    );
     let found = errors(&[PROCEDURE, &undeclared]);
     assert!(
-        found
-            .iter()
-            .any(|e| e.contains("the variant VERLENING of BESLUIT, which no regelwerk declares")),
+        found.iter().any(|e| e.contains(
+            "names the variant of wet_procedure_fictief#BESLUIT VERLENING, which \
+             wet_besluit_fictief does not declare, and no regelwerk declares it"
+        )),
         "{found:?}"
     );
 }
 
-/// A regelwerk that declares a kind of the same short name as another breaks
-/// no one else's references: a short name names the own kind first. Only a
-/// regelwerk that uses the short name and declares it nowhere itself finds
-/// it ambiguous.
+/// A procedural law and a law that uses its kinds, both on schema
+/// v0.10.0, loaded into an engine: the error of the first that does not
+/// load.
+fn load_set(texts: &[&str]) -> Result<(), String> {
+    let mut service = LawExecutionService::new();
+    for text in texts {
+        service
+            .load_law(&format!("$schema: {V0_10_0}{text}"))
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+/// A law that hooks on HOREN, which it does not declare itself.
+fn hooks_on_short_horen() -> String {
+    DECIDING
+        .replace(
+            "{kind: wet_procedure_fictief#BESLUIT, legal_character: BESCHIKKING}",
+            "HOREN",
+        )
+        .replace("wet_besluit_fictief", "wet_gebruiker_fictief")
+}
+
+/// A law that writes the kind and the variant of another in full loads, and
+/// the check finds nothing in it.
 #[test]
-fn a_short_kind_names_the_own_regelwerk_first() {
+fn a_full_name_of_a_kind_another_regelwerk_declares_loads() {
+    load_set(&[PROCEDURE, DECIDING]).unwrap();
+    assert_eq!(errors(&[PROCEDURE, DECIDING]), Vec::<String>::new());
+}
+
+/// A regelwerk that declares a kind of the same short name as another breaks
+/// no one else's references: a short name names the regelwerk's own kind,
+/// and a kind of another is written in full.
+#[test]
+fn a_kind_of_the_same_short_name_breaks_no_other_reference() {
     let other = "\n$id: wet_ander_fictief\nregulatory_layer: WET\npublication_date: '2026-01-01'\nvalid_from: '2026-01-01'\narticles:\n  - number: '1'\n    text: Ook hier wordt gehoord.\n    machine_readable:\n      act_kinds:\n        - kind: HOREN\n";
     assert_eq!(errors(&[PROCEDURE, DECIDING, other]), Vec::<String>::new());
+    load_set(&[PROCEDURE, other, DECIDING]).unwrap();
+}
 
-    let user = DECIDING
-        .replace("{kind: BESLUIT, legal_character: BESCHIKKING}", "HOREN")
-        .replace("wet_besluit_fictief", "wet_gebruiker_fictief");
-    let found = errors(&[PROCEDURE, other, &user]);
+/// A short name of a kind only another regelwerk declares is refused, also
+/// when exactly one does: a regelwerk added later that declares the same
+/// name would otherwise change what it means. The loader and the check of
+/// the set both refuse it, and say which full name to write and who
+/// declares it.
+#[test]
+fn a_short_kind_only_another_regelwerk_declares_is_refused() {
+    let user = hooks_on_short_horen();
+    let expected = "names the kind of act HOREN, which wet_gebruiker_fictief does not declare \
+                    itself: wet_procedure_fictief declares it. A name of another regelwerk is \
+                    written in full, as `wet_procedure_fictief#HOREN`";
+
+    let found = errors(&[PROCEDURE, &user]);
+    assert!(found.iter().any(|e| e.contains(expected)), "{found:?}");
+
+    let error = load_set(&[PROCEDURE, &user]).unwrap_err();
+    assert!(error.contains(expected), "{error}");
     assert!(
-        found
-            .iter()
-            .any(|e| e.contains("names the kind of act HOREN, which both")
-                && e.contains("wet_ander_fictief")
-                && e.contains("wet_procedure_fictief")),
-        "{found:?}"
+        error.contains("law 'wet_gebruiker_fictief' article 2"),
+        "{error}"
     );
+}
+
+/// A short name of a variant only another regelwerk declares is refused in
+/// the same way, with the full name of the variant.
+#[test]
+fn a_short_variant_only_another_regelwerk_declares_is_refused() {
+    let user = DECIDING.replace(
+        "variant: wet_procedure_fictief#TOEKENNING",
+        "variant: TOEKENNING",
+    );
+    let expected = "names the variant of wet_procedure_fictief#BESLUIT TOEKENNING, which \
+                    wet_besluit_fictief does not declare itself: wet_procedure_fictief declares \
+                    it. A name of another regelwerk is written in full, as \
+                    `wet_procedure_fictief#TOEKENNING`";
+
+    let found = errors(&[PROCEDURE, &user]);
+    assert!(found.iter().any(|e| e.contains(expected)), "{found:?}");
+
+    let error = load_set(&[PROCEDURE, &user]).unwrap_err();
+    assert!(error.contains(expected), "{error}");
+}
+
+/// Where two other regelwerken declare the short name, the message names
+/// both, with the full name for each.
+#[test]
+fn a_short_kind_two_other_regelwerken_declare_names_both() {
+    let other = "\n$id: wet_ander_fictief\nregulatory_layer: WET\npublication_date: '2026-01-01'\nvalid_from: '2026-01-01'\narticles:\n  - number: '1'\n    text: Ook hier wordt gehoord.\n    machine_readable:\n      act_kinds:\n        - kind: HOREN\n";
+    let user = hooks_on_short_horen();
+    let named_both = |e: &str| {
+        e.contains(
+            "names the kind of act HOREN, which wet_gebruiker_fictief does not declare itself",
+        ) && (e.contains("wet_ander_fictief and wet_procedure_fictief declare it")
+            || e.contains("wet_procedure_fictief and wet_ander_fictief declare it"))
+            && e.contains("`wet_ander_fictief#HOREN`")
+            && e.contains("`wet_procedure_fictief#HOREN`")
+    };
+
+    let found = errors(&[PROCEDURE, other, &user]);
+    assert!(found.iter().any(|e| named_both(e)), "{found:?}");
+
+    let error = load_set(&[PROCEDURE, other, &user]).unwrap_err();
+    assert!(named_both(&error), "{error}");
 }
 
 #[test]
 fn a_full_name_whose_law_does_not_declare_the_kind_is_refused() {
     let full = DECIDING.replace(
-        "{kind: BESLUIT, legal_character: BESCHIKKING}",
+        "{kind: wet_procedure_fictief#BESLUIT, legal_character: BESCHIKKING}",
         "{kind: wet_besluit_fictief#BESLUIT, legal_character: BESCHIKKING}",
     );
     let found = errors(&[PROCEDURE, &full]);
     assert!(
-        found.iter().any(|e| e
-            .contains("wet_besluit_fictief#BESLUIT, which wet_besluit_fictief does not declare")),
+        found.iter().any(|e| e.contains(
+            "wet_besluit_fictief#BESLUIT, which wet_besluit_fictief does not declare: \
+             wet_procedure_fictief declares it; write `wet_procedure_fictief#BESLUIT`"
+        )),
         "{found:?}"
     );
 }

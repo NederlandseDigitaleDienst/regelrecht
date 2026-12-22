@@ -15,7 +15,7 @@ articles:
       hooks:
         - hook_point: pre_actions
           applies_to:
-            kind: BEKENDMAKING
+            kind: algemene_wet_bestuursrecht#BEKENDMAKING
             legal_character: BESCHIKKING
             basis: algemene_wet_voorbeeld#7:11
       execution:

@@ -748,22 +748,31 @@ machine_readable:
   hooks:
     - hook_point: pre_actions        # pre_actions | post_actions
       applies_to:
-        kind: BESLUIT                 # required: a declared kind, such as
-                                     # AANVRAAG | BESLUIT | BEKENDMAKING | BEZWAAR
+        kind: algemene_wet_bestuursrecht#BESLUIT  # required: a declared kind
         legal_character: BESCHIKKING # optional: the decision the act concerns
-        variant: TOEKENNING          # optional
+        variant: TOEKENNING          # optional; declared in this rulework
         basis: 'algemene_wet_bestuursrecht#7:11'  # optional: one article's act
   execution:
     acts:
-      - kind: BESLUIT
+      - kind: algemene_wet_bestuursrecht#BESLUIT
         legal_character: BESCHIKKING
         variant: TOEKENNING
 ```
 
+A kind or variant your rulework declares itself is written short
+(`TOEKENNING`). One another rulework declares is written in full,
+`<$id>#<NAME>`, always: `algemene_wet_bestuursrecht#BESLUIT`,
+`algemene_wet_bestuursrecht#AFWIJZING`. The loader and `just validate` refuse
+a short name the rulework does not declare, even when only one other
+rulework declares it, because a third rulework declaring the same name would
+otherwise change what yours refers to. The Awb writes its own kinds short.
+
 `applies_to` has the form of a transition's `from` and `to`: a hook with no
 narrowing may write the kind alone, `applies_to: BEKENDMAKING`. An article
 that both grants and refuses writes `variant: $soort_besluit` and sets that
-string output with an `IF` to TOEKENNING or AFWIJZING; there is no mapping
+string output with an `IF` to TOEKENNING or
+`algemene_wet_bestuursrecht#AFWIJZING` (the same rule: a literal of another
+rulework is written in full); there is no mapping
 from a boolean to a variant. A `pre_actions` hook cannot narrow on such a
 variant, because it fires before the output is known.
 
@@ -783,7 +792,8 @@ under its own `refers_to`). `I perform the act`
 takes that `refers_to` as the record the act refers to. See `reference.md` under Hooks.
 
 A hook on an application that should fire only for applications for a
-beschikking writes `kind: AANVRAAG` with `legal_character: BESCHIKKING`. The
+beschikking writes `kind: AANVRAAG` (in full outside the Awb) with
+`legal_character: BESCHIKKING`. The
 engine then checks the decision the application's procedure leads to, in the
 same article or in the article that shares its `procedure` label.
 

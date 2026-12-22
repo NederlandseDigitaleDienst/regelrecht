@@ -515,6 +515,9 @@ impl RuleResolver {
         if let Some(refusal) = crate::load_check::load_refusals(&law).into_iter().next() {
             return Err(refusal);
         }
+        // Its message names full names from the regelwerken loaded so far,
+        // so it runs here and not in `load_refusals`.
+        self.reject_short_names_not_declared(&law)?;
 
         // RFC-036/RFC-037: hold the law to its own declarations before it can
         // run, so the editor sees the same findings as `just validate`. The
@@ -1915,28 +1918,76 @@ impl RuleResolver {
                 let hook = format!("{}#{}", entry.law_id, entry.article_number);
                 hook_act::refuse_unknown_variant(&entry.filter, &hook, performed)?;
             }
-            if hook_act::hook_admits(&entry.filter, performed)? {
+            if hook_act::hook_admits(&entry.filter, &entry.law_id, performed)? {
                 hooks.push(entry);
             }
         }
         Ok(hooks)
     }
 
+    /// Refuse a regelwerk on schema v0.10.0 that writes a short name of a
+    /// kind or variant it does not declare itself (RFC-062): a name of
+    /// another regelwerk is written in full, `<law>#<NAME>`. The message
+    /// names the full names that would do, from the regelwerken loaded so
+    /// far.
+    fn reject_short_names_not_declared(&self, law: &ArticleBasedLaw) -> Result<()> {
+        let Some(first) = crate::act_names::short_names_not_declared(law)
+            .into_iter()
+            .next()
+        else {
+            return Ok(());
+        };
+        let short = short_kind(first.kind);
+        let (what, name, owners): (String, &str, Vec<&str>) = match first.variant.as_deref() {
+            None => (
+                "kind of act".to_string(),
+                first.kind,
+                self.act_kind_index
+                    .get(short)
+                    .into_iter()
+                    .flatten()
+                    .map(String::as_str)
+                    .collect(),
+            ),
+            Some(variant) => {
+                let mut owners: Vec<&str> = Vec::new();
+                for ((kind, name), laws) in &self.act_variant_index {
+                    if name == variant && (first.of_record || kind == short) {
+                        owners.extend(laws.iter().map(String::as_str));
+                    }
+                }
+                owners.sort_unstable();
+                owners.dedup();
+                let what = if first.of_record {
+                    "variant".to_string()
+                } else {
+                    format!("variant of {}", first.kind)
+                };
+                (what, variant, owners)
+            }
+        };
+        let why = crate::act_names::undeclared(&what, name, &law.id, &law.id, &owners);
+        Err(EngineError::LoadError(format!(
+            "law '{}' article {}: {why} (RFC-062)",
+            law.id, first.article
+        )))
+    }
+
     /// The regelwerk that declares the kind of act `kind` under `act_kinds`
     /// in the version in force on `reference_date` (RFC-062), as the
     /// regelwerk `from` names it: the owner a full name `<law>#<KIND>`
     /// gives, when that regelwerk is in force and declares the kind; for a
-    /// short name `from` itself when it declares the kind, else the one
-    /// regelwerk that declares it. A short name names the kind of its own
-    /// regelwerk first, so a regelwerk that declares a kind of the same name
-    /// as another does not make the other's references ambiguous. `None`
-    /// when no regelwerk in force declares it.
+    /// short name `from` itself when it declares the kind. A regelwerk on
+    /// schema v0.10.0 writes a kind of another regelwerk in full, which the
+    /// loader holds it to, so a short name it does not declare comes from an
+    /// address or a caller on its behalf: it is the kind `from` names in
+    /// full under that name, else the one regelwerk that declares it.
+    /// `None` when no regelwerk in force declares it.
     ///
     /// # Errors
     ///
-    /// When `from` does not declare the short name and two other regelwerken
-    /// do: it is then ambiguous, and only the full name says which kind is
-    /// meant. `just validate` refuses such a reference before it runs.
+    /// When `from` does not declare or name in full the short name and two
+    /// other regelwerken declare it: it is then ambiguous.
     pub fn kind_owner(
         &self,
         kind: &str,
@@ -1968,6 +2019,21 @@ impl RuleResolver {
             .flatten()
             .filter(|law_id| declares(law_id, kind))
             .collect();
+        // A regelwerk on schema v0.10.0 writes a kind of another regelwerk
+        // in full; the loader refuses a short name it does not declare, so
+        // its own text never reaches here. A short name on its behalf does:
+        // the kind in the address of a record (`<law>#<article>#<KIND>`),
+        // which names the kind by its short name, or a stage a caller names.
+        // It means the kind the regelwerk names in full under that short
+        // name, and failing that the one regelwerk that declares it.
+        if let Some(from_law) = from
+            .and_then(|from| self.get_law_for_date(from, reference_date))
+            .filter(|law| law.derives_roles())
+            && let [owner] = crate::act_names::owners_named_in_full(from_law, kind).as_slice()
+            && declares(owner, kind)
+        {
+            return Ok(Some((*owner).to_string()));
+        }
         match owners.as_slice() {
             [] => Ok(None),
             [owner] => Ok(Some((*owner).clone())),
@@ -2013,10 +2079,10 @@ impl RuleResolver {
     /// The articles that declare `variant` of the kind of act `kind` under
     /// `act_variants`, as `<law>#<article>`, in the versions in force on
     /// `reference_date`: the ground of an act of that variant (RFC-062).
-    /// A variant no statute defines, such as TOEKENNING, may be declared by
-    /// several regelwerken, each for its own grants. When the regelwerk
-    /// `from` declares it, its own declaration is the ground and the others
-    /// are not; otherwise every declaring article is.
+    /// A full name `<law>#<VARIANT>` points to the declaration of that
+    /// regelwerk. A short name is the variant of `from` when it declares
+    /// it; otherwise, as for a variant an output gives that its own
+    /// regelwerk does not declare, every declaring article is the ground.
     /// Empty when none does, such as for a variant a regelwerk below schema
     /// v0.10.0 names.
     pub fn variant_articles(
@@ -2027,6 +2093,10 @@ impl RuleResolver {
         reference_date: Option<NaiveDate>,
     ) -> Vec<String> {
         let short = short_kind(kind);
+        let (named, variant) = match variant.rsplit_once('#') {
+            Some((law, short)) => (Some(law), short),
+            None => (None, variant),
+        };
         let key = (short.to_string(), variant.to_string());
         let declared: Vec<(&str, String)> = self
             .act_variant_index
@@ -2049,7 +2119,7 @@ impl RuleResolver {
                     .map(move |a| (law.id.as_str(), format!("{}#{}", law.id, a.number)))
             })
             .collect();
-        let own = from.filter(|from| declared.iter().any(|(id, _)| id == from));
+        let own = named.or(from.filter(|from| declared.iter().any(|(id, _)| id == from)));
         declared
             .into_iter()
             .filter(|(id, _)| own.is_none_or(|own| own == *id))
@@ -6404,7 +6474,7 @@ articles:
             concerns: hook_act::Concerns::Nothing,
         };
         hook_act::act_of_filter(filter) == Some(performed.act)
-            && hook_act::hook_admits(filter, &performed).unwrap_or_else(|e| panic!("{e}"))
+            && hook_act::hook_admits(filter, law_id, &performed).unwrap_or_else(|e| panic!("{e}"))
     }
 
     fn filter(decision_type: Option<&str>, basis: Option<&str>) -> HookFilter {

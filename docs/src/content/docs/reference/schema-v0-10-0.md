@@ -161,9 +161,9 @@ One article often decides both ways. BABW 49 grants the card or refuses it, and 
 
 ```yaml
 # besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw, article 49 (v0.10.0)
-- kind: BESLUIT
+- kind: algemene_wet_bestuursrecht#BESLUIT
   legal_character: BESCHIKKING
-  variant: $soort_besluit   # an IF gives TOEKENNING or AFWIJZING
+  variant: $soort_besluit   # an IF gives TOEKENNING or algemene_wet_bestuursrecht#AFWIJZING
   outputs:
     - gehandicaptenparkeerkaart_verstrekt
     - soort_besluit
@@ -173,9 +173,9 @@ One article often decides both ways. BABW 49 grants the card or refuses it, and 
 # beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal, article 5 (v0.10.0)
 procedure_transitions:
   - from:
-      kind: BESLUIT
+      kind: algemene_wet_bestuursrecht#BESLUIT
       basis: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49
-      variant: TOEKENNING
+      variant: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#TOEKENNING
     to: BESTELLING
 ```
 
@@ -246,9 +246,45 @@ hooks:
       kind: AFGIFTE
 ```
 
-Article 51 fires on every AFGIFTE and reads the day of issue from its record. Article 51 places the issue in no procedure and only counts from its day; the municipal policy places it after the order of the card. A kind belongs to the rulework that declares it, with the full name `<$id>#<kind>`. A short name names the kind of the rulework that uses it first, when that rulework declares it; otherwise the one rulework in force that declares it. A rulework that declares a kind of the same name as another therefore breaks no one else's references. Where a rulework uses a short name it does not declare and two others do, the short name is an error and the full name says which one is meant.
+Article 51 fires on every AFGIFTE and reads the day of issue from its record. Article 51 places the issue in no procedure and only counts from its day; the municipal policy places it after the order of the card.
 
-**`just validate` checks the names across the corpus.** The schema sees one file and cannot know what another rulework declares. `just validate` holds every rulework on v0.10.0 against the set it runs in and refuses a kind no rulework declares, a short name two others declare, a variant no rulework declares under `act_variants`, a narrowing on a legal character no act gives, `$act.<field>` where the act holds no such field, and a name read down `$act.refers_to` that no record of the set can hold. Without this check, a hook on a misspelled kind loads and never fires. The loader refuses, per rulework, a second field marked `act_date` on a kind, a field or parameter named `kind`, `variant`, `basis`, `refers_to` or `act`, which `$act` would hide, and a top-level `procedure`.
+## A name from another rulework is written in full
+
+A kind or a variant belongs to the rulework that declares it, with the full name `<$id>#<NAME>`. A rulework writes the kinds and variants it declares itself by the short name, and those of another rulework by the full name, always:
+
+```yaml
+# leerplichtwet_1969, article 13a (v0.10.0)
+act_variants:
+  - kind: algemene_wet_bestuursrecht#BESLUIT
+    variant: TOEKENNING          # declared here, so short
+execution:
+  acts:
+    - kind: algemene_wet_bestuursrecht#AANVRAAG
+    - kind: algemene_wet_bestuursrecht#BESLUIT
+      variant: $soort_besluit
+  actions:
+    - output: soort_besluit
+      value:
+        operation: IF
+        cases:
+          - when: $verlof_verleend
+            then: TOEKENNING
+        default: algemene_wet_bestuursrecht#AFWIJZING
+```
+
+The rule holds in a hook's `applies_to`, in a transition, in the `kind` of an entry under `act_variants`, in an item under `acts` and its `variant`, and in the names an action gives a variant that follows from an output. The Awb writes its own kinds short, in its hooks and transitions as well.
+
+A short name the rulework does not declare is an error, even when exactly one other rulework declares it. Read short, the name would mean whichever rulework happens to declare it today: a third rulework that declares the same name, or a change to the one that does, would change what Leerplichtwet 13a refers to without anyone touching it. Written in full, the reference holds whatever else is loaded. The loader refuses such a short name per rulework, and the error names the full name to write and the rulework that declares it:
+
+```text
+law 'leerplichtwet_1969' article 13a: names the kind of act BESLUIT, which leerplichtwet_1969 does not declare itself: algemene_wet_bestuursrecht declares it. A name of another regelwerk is written in full, as `algemene_wet_bestuursrecht#BESLUIT`
+```
+
+What the cell records does not change. A record keeps the short name of its kind, as its address does (`<law>#<article>#<KIND>`), and `$act.kind`, `$act.variant` and `$record.variant` give short names, so a reduction that compares `$record.variant` with `TOEKENNING` reads the same as before. Which rulework owns the kind, the rulework that performs it says by naming it in full. Two variants compare by their full names where both are known, so a hook in the Awb on `variant: AFWIJZING` fires on a decision of BABW 49 whose output gives `algemene_wet_bestuursrecht#AFWIJZING`, and not on a variant of the same name another rulework declares.
+
+**Migrate.** Write every kind and variant your rulework does not declare itself as `<$id>#<NAME>`, with the `$id` of the rulework that declares it. That includes the string literals an action gives a variant output. A rulework below v0.10.0 keeps its short names, read as before.
+
+**`just validate` checks the names across the corpus.** The schema sees one file and cannot know what another rulework declares. `just validate` holds every rulework on v0.10.0 against the set it runs in and refuses a kind no rulework declares, a short name the rulework does not declare itself, a variant no rulework declares under `act_variants`, a narrowing on a legal character no act gives, `$act.<field>` where the act holds no such field, and a name read down `$act.refers_to` that no record of the set can hold. Without this check, a hook on a misspelled kind loads and never fires. The loader refuses, per rulework, a second field marked `act_date` on a kind, a field or parameter named `kind`, `variant`, `basis`, `refers_to` or `act`, which `$act` would hide, and a top-level `procedure`.
 
 The date of an act is the day it is recorded, unless whoever records it gives an earlier day, never a later one, and the record notes that it was given ([section 3 of the RFC](/rfcs/rfc-062#3-the-cell-supplies-only-the-date-of-the-act)). An application received on Friday and recorded on Monday counts from Friday.
 

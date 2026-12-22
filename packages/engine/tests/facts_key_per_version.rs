@@ -88,7 +88,7 @@ fn the_dependency_form_of_requires_still_loads_before_v0_10_0() {
 /// of schema v0.10.0.
 #[test]
 fn two_fact_acts_of_one_kind_in_an_article_are_refused() {
-    let twice = "      act_kinds:\n        - kind: ONDERZOEK\n<acts>        acts:\n          - {kind: ONDERZOEK, variant: EERSTE, competent_authority: {name: Onderzoeksdienst}}\n          - {kind: ONDERZOEK, variant: TWEEDE, competent_authority: {name: Onderzoeksdienst}}\n";
+    let twice = "      act_kinds:\n        - kind: ONDERZOEK\n      act_variants:\n        - {kind: ONDERZOEK, variant: EERSTE}\n        - {kind: ONDERZOEK, variant: TWEEDE}\n<acts>        acts:\n          - {kind: ONDERZOEK, variant: EERSTE, competent_authority: {name: Onderzoeksdienst}}\n          - {kind: ONDERZOEK, variant: TWEEDE, competent_authority: {name: Onderzoeksdienst}}\n";
     let error = load("v0.10.0", twice).unwrap_err();
     assert!(
         error.contains("lists two acts of kind 'ONDERZOEK' that are facts"),

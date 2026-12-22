@@ -15,7 +15,7 @@ articles:
     machine_readable:
       hooks:
         - hook_point: post_actions
-          applies_to: AANVRAAG
+          applies_to: algemene_wet_bestuursrecht#AANVRAAG
       act_kinds:
         - kind: ADVIESAANVRAAG
       execution:

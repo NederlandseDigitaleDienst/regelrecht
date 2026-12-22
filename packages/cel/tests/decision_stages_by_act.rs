@@ -99,9 +99,9 @@ articles:
     machine_readable:
       execution:
         acts:
-          - kind: AANVRAAG
+          - kind: wet_algemeen_fictief#AANVRAAG
             parameters: [dagen]
-          - kind: BESLUIT
+          - kind: wet_algemeen_fictief#BESLUIT
             legal_character: BESCHIKKING
             outputs: [verlof_verleend]
         parameters:
@@ -428,13 +428,13 @@ articles:
     text: Het college verleent of weigert op aanvraag een vergunning.
     machine_readable:
       act_variants:
-        - {kind: BESLUIT, variant: TOEKENNING}
-        - {kind: BESLUIT, variant: AFWIJZING}
+        - {kind: wet_algemeen_fictief#BESLUIT, variant: TOEKENNING}
+        - {kind: wet_algemeen_fictief#BESLUIT, variant: AFWIJZING}
       execution:
         acts:
-          - kind: AANVRAAG
+          - kind: wet_algemeen_fictief#AANVRAAG
             parameters: [dagen]
-          - kind: BESLUIT
+          - kind: wet_algemeen_fictief#BESLUIT
             legal_character: BESCHIKKING
             variant: $soort_besluit
             outputs: [verleend, soort_besluit]
@@ -457,7 +457,7 @@ articles:
     machine_readable:
       hooks:
         - hook_point: post_actions
-          applies_to: {kind: BEKENDMAKING, variant: TOEKENNING}
+          applies_to: {kind: wet_algemeen_fictief#BEKENDMAKING, variant: TOEKENNING}
       execution:
         output:
           - {name: inschrijving_vereist, type: boolean}
@@ -468,7 +468,7 @@ articles:
     machine_readable:
       hooks:
         - hook_point: pre_actions
-          applies_to: {kind: BEKENDMAKING, variant: TOEKENNING}
+          applies_to: {kind: wet_algemeen_fictief#BEKENDMAKING, variant: TOEKENNING}
       execution:
         output:
           - {name: geldigheid_vermeld, type: boolean}

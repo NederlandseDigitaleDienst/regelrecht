@@ -18,7 +18,7 @@ articles:
     machine_readable:
       execution:
         acts:
-          - kind: AANVRAAG
+          - kind: algemene_wet_bestuursrecht#AANVRAAG
             legal_character: TOETS
         parameters:
           - name: datum_ontvangst
@@ -35,7 +35,7 @@ articles:
     machine_readable:
       hooks:
         - hook_point: post_actions
-          applies_to: AANVRAAG
+          applies_to: algemene_wet_bestuursrecht#AANVRAAG
       execution:
         output:
           - name: gedagtekend
@@ -50,7 +50,7 @@ articles:
       hooks:
         - hook_point: pre_actions
           applies_to:
-            kind: AANVRAAG
+            kind: algemene_wet_bestuursrecht#AANVRAAG
             basis: test_conformance_submission#1
       execution:
         output:

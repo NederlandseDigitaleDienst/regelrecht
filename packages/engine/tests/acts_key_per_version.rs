@@ -10,6 +10,13 @@
 use regelrecht_engine::LawExecutionService;
 
 fn regelwerk(version: &str, acts: &str) -> String {
+    // From v0.10.0 a regelwerk declares the kinds it names by their short
+    // name; before it there are none to declare.
+    let kinds = if version == "v0.10.0" {
+        "      act_kinds:\n        - {kind: BESLUIT}\n"
+    } else {
+        ""
+    };
     format!(
         r#"$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-{version}/schema/{version}/schema.json
 $id: wet_verlof_fictief
@@ -20,7 +27,7 @@ articles:
   - number: '1'
     text: Het hoofd verleent verlof.
     machine_readable:
-      execution:
+{kinds}      execution:
 {acts}
         output:
           - {{name: verleend, type: boolean}}

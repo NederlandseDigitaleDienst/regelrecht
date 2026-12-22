@@ -1033,7 +1033,8 @@ impl LawExecutionService {
         }
         let article = self.article_of(record)?;
         Ok(item_of_kind(article, &record.kind)
-            .and_then(|item| crate::hook_act::VariantOf::of(item, Some(&record.outputs)).known()))
+            .and_then(|item| crate::hook_act::VariantOf::of(item, Some(&record.outputs)).known())
+            .map(|variant| crate::resolver::short_kind(&variant).to_string()))
     }
 
     /// The records of the chronicle that belong to the key the reduction is
@@ -3078,10 +3079,10 @@ articles:
         );
     }
 
-    /// Article 1 establishes an application. Article 2 withdraws one, an
-    /// act of its own kind that revokes the application it names. Article 3
-    /// does so only `when` the withdrawal says it is final, a parameter the
-    /// withdrawal lists (RFC-062).
+    /// Article 1 declares the kinds and establishes an application.
+    /// Article 2 withdraws one, an act of its own kind that revokes the
+    /// application it names. Article 3 does so only `when` the withdrawal
+    /// says it is final, a parameter the withdrawal lists (RFC-062).
     const WITHDRAWAL: &str = r#"
 $schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: wet_intrekking
@@ -3092,6 +3093,9 @@ articles:
   - number: '1'
     text: t
     machine_readable:
+      act_kinds:
+        - kind: AANVRAAG
+        - kind: INTREKKING
       execution:
         acts:
           - {kind: AANVRAAG, parameters: [aanvrager]}

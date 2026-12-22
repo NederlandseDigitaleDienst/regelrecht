@@ -241,6 +241,7 @@ fn basis_narrows_a_hook_to_the_act_of_one_article() {
 #[test]
 fn the_narrowing_of_a_submission_follows_what_it_requests() {
     let service = service(&[
+        DECISION_VARIANTS.to_string(),
         hook(
             "1",
             "{kind: AANVRAAG, legal_character: BESCHIKKING, variant: TOEKENNING}",
@@ -719,9 +720,11 @@ articles:
   - number: '6'
     text: De vergunning wordt verleend.
     machine_readable:
+      act_variants:
+        - {{kind: wet_procedure#BESLUIT, variant: TOEKENNING}}
       execution:
         acts:
-          - {{kind: BESLUIT, variant: TOEKENNING}}
+          - {{kind: wet_procedure#BESLUIT, variant: TOEKENNING}}
         output:
           - {{name: verleend, type: boolean}}
         actions:
@@ -802,11 +805,23 @@ fn a_run_outside_the_procedure_fires_no_hook() {
     assert!(fired(&staged, "op_besluit"), "{:?}", staged.outputs);
 }
 
+/// The variants of a decision the general law declares: a grant and a
+/// refusal.
+const DECISION_VARIANTS: &str = r#"  - number: varianten
+    text: Een besluit is een toekenning of een afwijzing.
+    machine_readable:
+      act_variants:
+        - {kind: BESLUIT, variant: TOEKENNING}
+        - {kind: BESLUIT, variant: AFWIJZING}
+"#;
+
 /// A rulework on schema v0.10.0 whose article 6 grants or refuses, as its
 /// parameter `aanvaardbaar` says: the variant of the decision follows from
 /// the string output `soort_besluit` (`variant: $soort_besluit`), which an
 /// `IF` derives from `verleend`, and that of article 7 from the string
-/// output `soort`.
+/// output `soort`. The grant and the refusal are the variants of the
+/// general law ([`DECISION_VARIANTS`]), named in full; the exemption is a
+/// variant of its own.
 fn variant_law() -> String {
     format!(
         r#"{V0_10_0}
@@ -820,7 +835,7 @@ articles:
     machine_readable:
       execution:
         acts:
-          - {{kind: BESLUIT, variant: $soort_besluit}}
+          - {{kind: wet_procedure#BESLUIT, variant: $soort_besluit}}
         parameters:
           - {{name: aanvaardbaar, type: boolean}}
         output:
@@ -832,14 +847,16 @@ articles:
             value:
               operation: IF
               cases:
-                - {{when: $verleend, then: TOEKENNING}}
-              default: AFWIJZING
+                - {{when: $verleend, then: wet_procedure#TOEKENNING}}
+              default: wet_procedure#AFWIJZING
   - number: '7'
     text: De ontheffing wordt verleend.
     machine_readable:
+      act_variants:
+        - {{kind: wet_procedure#BESLUIT, variant: ONTHEFFING}}
       execution:
         acts:
-          - {{kind: BESLUIT, variant: $soort}}
+          - {{kind: wet_procedure#BESLUIT, variant: $soort}}
         output:
           - {{name: soort, type: string}}
         actions:
@@ -855,10 +872,9 @@ articles:
 fn the_variant_of_a_decision_may_follow_from_an_output() {
     let mut service = LawExecutionService::new();
     service
-        .load_law(&general_law(&hook(
-            "1",
-            "{kind: BESLUIT, variant: TOEKENNING}",
-            "op_toekenning",
+        .load_law(&general_law(&format!(
+            "{DECISION_VARIANTS}{}",
+            hook("1", "{kind: BESLUIT, variant: TOEKENNING}", "op_toekenning")
         )))
         .unwrap();
     service.load_law(&variant_law()).unwrap();
@@ -908,7 +924,9 @@ fn a_pre_actions_hook_cannot_narrow_on_a_variant_not_known_yet() {
         "voor_toekenning",
     )
     .replace("hook_point: post_actions", "hook_point: pre_actions");
-    service.load_law(&general_law(&pre)).unwrap();
+    service
+        .load_law(&general_law(&format!("{DECISION_VARIANTS}{pre}")))
+        .unwrap();
     service.load_law(&variant_law()).unwrap();
     let run = service.execute_stage_in(
         "wet_variant",
@@ -946,7 +964,7 @@ articles:
     machine_readable:
       execution:
         acts:
-          - {{kind: BESLUIT}}
+          - {{kind: wet_procedure#BESLUIT}}
         output:
           - {{name: verleend, type: boolean}}
         actions:
@@ -1035,13 +1053,17 @@ fn a_node_has_the_kind_of_the_regelwerk_whose_transition_leads_to_it() {
     );
 }
 
-/// A rulework on schema v0.10.0 `id` whose article 6 grants, and declares
-/// the variant TOEKENNING itself when `declares` holds.
-fn granting_law(id: &str, declares: bool) -> String {
-    let variants = if declares {
-        "      act_variants:\n        - {kind: BESLUIT, variant: TOEKENNING}\n"
+/// A rulework on schema v0.10.0 `id` whose article 6 grants: with the
+/// variant TOEKENNING it declares itself when `declared_by` is `id`, and
+/// else with that of `declared_by`, named in full.
+fn granting_law(id: &str, declared_by: &str) -> String {
+    let (variants, variant) = if declared_by == id {
+        (
+            "      act_variants:\n        - {kind: wet_procedure#BESLUIT, variant: TOEKENNING}\n",
+            "TOEKENNING".to_string(),
+        )
     } else {
-        ""
+        ("", format!("{declared_by}#TOEKENNING"))
     };
     format!(
         r#"{V0_10_0}
@@ -1055,7 +1077,7 @@ articles:
     machine_readable:
 {variants}      execution:
         acts:
-          - {{kind: BESLUIT, variant: TOEKENNING}}
+          - {{kind: wet_procedure#BESLUIT, variant: {variant}}}
         output:
           - {{name: verleend, type: boolean}}
         actions:
@@ -1066,14 +1088,18 @@ articles:
 
 /// A variant no statute defines may be declared by several ruleworks, each
 /// for its own grants (RFC-062). The ground of a grant is the declaration in
-/// its own rulework; a rulework that declares none is grounded on every
-/// declaration.
+/// its own rulework; a rulework that declares none names the variant of
+/// another in full, and is grounded on that declaration alone.
 #[test]
 fn a_variant_its_own_rulework_declares_is_grounded_there() {
     let mut service = LawExecutionService::new();
     service.load_law(&general_law("")).unwrap();
-    for (id, declares) in [("wet_een", true), ("wet_twee", true), ("wet_drie", false)] {
-        service.load_law(&granting_law(id, declares)).unwrap();
+    for (id, declared_by) in [
+        ("wet_een", "wet_een"),
+        ("wet_twee", "wet_twee"),
+        ("wet_drie", "wet_een"),
+    ] {
+        service.load_law(&granting_law(id, declared_by)).unwrap();
     }
     let declared_in = |id: &str| {
         let mut articles = service
@@ -1086,7 +1112,7 @@ fn a_variant_its_own_rulework_declares_is_grounded_there() {
     };
     assert_eq!(declared_in("wet_een"), ["wet_een#6"]);
     assert_eq!(declared_in("wet_twee"), ["wet_twee#6"]);
-    assert_eq!(declared_in("wet_drie"), ["wet_een#6", "wet_twee#6"]);
+    assert_eq!(declared_in("wet_drie"), ["wet_een#6"]);
 }
 
 /// The articles that ground an act are those that declare it: its kind,

@@ -132,10 +132,19 @@ From schema v0.10.0 there is no top-level `procedure` block and no template
 - `act_kinds`: the kinds of act the article defines, in the article whose
   text defines them (the Awb declares BESLUIT and AANVRAAG in 1:3, BEZWAAR in
   1:5, HOREN in 7:2, BEKENDMAKING in 3:41, and so on). A rulework that uses
-  the Awb's kinds declares nothing and names them.
+  the Awb's kinds declares nothing and names them in full
+  (`algemene_wet_bestuursrecht#AANVRAAG`).
 - `act_variants`: the variants of a kind the article defines (AFWIJZING on
   BESLUIT). A variant the law names but does not define is declared by the
-  rulework that uses it, with a comment that this is your own choice.
+  rulework that uses it, with a comment that this is your own choice. The
+  `kind` it belongs to is written in full when another rulework declares it.
+
+A name of another rulework is always written in full, `<$id>#<NAME>`, for a
+kind and for a variant: in `applies_to`, in a transition, in `act_variants`,
+in an item under `acts` and in the literals an action gives a variant output.
+A name the rulework declares itself is written short. A short name the
+rulework does not declare is a load error, also when one other rulework
+declares it; the error names the full name to write.
 - `procedure_transitions`: that one act can follow another, in the article
   whose text says so, with the lid in a comment. `from` and `to` are a kind,
   or `from` an object that narrows it like a hook does (`kind`, `basis`,
@@ -198,10 +207,11 @@ An item is a fact when it, or its kind where this article declares it, names
 A required act of a kind another regelwerk declares needs only `kind` (in
 full, `<law>#<KIND>`) and `required_when`. The address of a fact is
 `<law>#<article>#<KIND>`. Issuing a card is the kind AFGIFTE of BABW 51; the
-policy that lets the college issue it lists `{kind: AFGIFTE,
+policy that lets the college issue it lists
+`{kind: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#AFGIFTE,
 competent_authority: {name: college van burgemeester en wethouders, type:
-CATEGORY}}` under `acts`, and the hooks on `{kind: AFGIFTE}` fire when it is
-recorded. A nullable parameter of a hook on such an act is not asked at the
+CATEGORY}}` under `acts`, and the hooks on AFGIFTE fire when it is
+recorded. The record keeps the short kind, `<law>#<article>#AFGIFTE`. A nullable parameter of a hook on such an act is not asked at the
 decision: whoever records the act supplies it.
 
 ```yaml
@@ -639,12 +649,13 @@ machine_readable:
   hooks:
     - hook_point: pre_actions
       applies_to:
-        kind: BESLUIT                  # Required
+        kind: algemene_wet_bestuursrecht#BESLUIT  # Required; in full
+                                       # outside the rulework that declares it
         legal_character: BESCHIKKING   # Optional
         variant: TOEKENNING            # Optional; on post_actions where the
                                        # variant follows from an output
     - hook_point: post_actions
-      applies_to: BEKENDMAKING         # the kind alone, without narrowings
+      applies_to: algemene_wet_bestuursrecht#BEKENDMAKING  # the kind alone
   execution:
     input:
       - name: einde_termijn
@@ -663,7 +674,8 @@ reads its record as `$record`:
   parameter of the article that performs the act. A field the act does not
   carry is unknown.
 - `$act.kind`, `$act.variant`, `$act.basis`: the kind, the variant of a
-  decision, the article that performs the act.
+  decision, the article that performs the act. Kind and variant are short
+  names (`BESLUIT`, `AFWIJZING`), as the record holds them.
 - `$act.refers_to`: the record the act refers to, such as the decision an
   announcement makes known (a `decision` value) or the decision an
   objection contests, or null. `$act.refers_to.<name>` reads a field or

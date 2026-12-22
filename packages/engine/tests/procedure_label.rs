@@ -23,8 +23,10 @@ const V0_10_0: &str = "$schema: https://raw.githubusercontent.com/NederlandseDig
 
 /// The kinds of act and the transitions between them, as a general law
 /// declares them: an application leads to a decision, and a decision to its
-/// announcement. The application and the announcement get the date of the
-/// act. `hooks` are articles beside it.
+/// announcement. A decision grants or refuses. The application and the
+/// announcement get the date of the act. `hooks` are articles beside it.
+/// Another regelwerk names these kinds and variants in full,
+/// `wet_procedures#<NAME>`.
 fn general_law(hooks: &str) -> String {
     format!(
         r#"{V0_10_0}
@@ -45,6 +47,9 @@ articles:
           fields:
             - {{name: bekendmaking_datum, type: date, act_date: true}}
         - kind: BEZWAAR
+      act_variants:
+        - {{kind: BESLUIT, variant: TOEKENNING}}
+        - {{kind: BESLUIT, variant: AFWIJZING}}
       procedure_transitions:
         - {{from: AANVRAAG, to: BESLUIT}}
         - {{from: BESLUIT, to: BEKENDMAKING}}
@@ -66,6 +71,19 @@ fn article(number: &str, items: &str, output: &str) -> String {
         actions:
           - {{output: {output}, value: true}}
 "#
+    )
+}
+
+/// `article` declaring the kinds of act `kinds` itself.
+fn declaring(kinds: &[&str], article: String) -> String {
+    let declared: String = kinds
+        .iter()
+        .map(|kind| format!("        - kind: {kind}\n"))
+        .collect();
+    article.replacen(
+        "    machine_readable:\n",
+        &format!("    machine_readable:\n      act_kinds:\n{declared}"),
+        1,
     )
 }
 
@@ -94,12 +112,12 @@ fn application_and_decision_apart() -> String {
         &[
             article(
                 "4",
-                "          - {kind: AANVRAAG, procedure: vergunning, outputs: [aangevraagd]}",
+                "          - {kind: wet_procedures#AANVRAAG, procedure: vergunning, outputs: [aangevraagd]}",
                 "aangevraagd",
             ),
             article(
                 "6",
-                "          - {kind: BESLUIT, legal_character: BESCHIKKING, procedure: vergunning, variant: TOEKENNING}",
+                "          - {kind: wet_procedures#BESLUIT, legal_character: BESCHIKKING, procedure: vergunning, variant: wet_procedures#TOEKENNING}",
                 "verleend",
             ),
         ],
@@ -147,7 +165,8 @@ fn two_labels_keep_two_procedures_of_one_law_apart() {
         } else {
             String::new()
         };
-        let items = format!("          - {{kind: {ty}, procedure: {label}{outputs}}}");
+        let items =
+            format!("          - {{kind: wet_procedures#{ty}, procedure: {label}{outputs}}}");
         article(number, &items, output)
     })
     .collect();
@@ -232,7 +251,7 @@ fn a_qualified_label_joins_a_procedure_of_another_law() {
         "wet_aanvraag",
         &[article(
             "1",
-            "          - {kind: AANVRAAG, procedure: 'wet_vergunning#vergunning', outputs: [gevraagd]}",
+            "          - {kind: wet_procedures#AANVRAAG, procedure: 'wet_vergunning#vergunning', outputs: [gevraagd]}",
             "gevraagd",
         )],
     );
@@ -264,17 +283,17 @@ fn two_starts_in_one_procedure_are_an_error() {
         &[
             article(
                 "4",
-                "          - {kind: AANVRAAG, procedure: vergunning, outputs: [aangevraagd]}",
+                "          - {kind: wet_procedures#AANVRAAG, procedure: vergunning, outputs: [aangevraagd]}",
                 "aangevraagd",
             ),
             article(
                 "5",
-                "          - {kind: BEZWAAR, procedure: vergunning, outputs: [bezwaard]}",
+                "          - {kind: wet_procedures#BEZWAAR, procedure: vergunning, outputs: [bezwaard]}",
                 "bezwaard",
             ),
             article(
                 "6",
-                "          - {kind: BESLUIT, procedure: vergunning}",
+                "          - {kind: wet_procedures#BESLUIT, procedure: vergunning}",
                 "verleend",
             ),
         ],
@@ -344,7 +363,7 @@ fn a_label_without_a_decision_requests_none() {
         "wet_vergunning",
         &[article(
             "4",
-            "          - {kind: AANVRAAG, procedure: vergunning, outputs: [aangevraagd]}",
+            "          - {kind: wet_procedures#AANVRAAG, procedure: vergunning, outputs: [aangevraagd]}",
             "aangevraagd",
         )],
     );
@@ -366,12 +385,12 @@ fn an_item_without_a_label_stays_in_its_article() {
         &[
             article(
                 "4",
-                "          - {kind: AANVRAAG, procedure: vergunning, outputs: [aangevraagd]}\n          - {kind: BESLUIT, variant: AFWIJZING}",
+                "          - {kind: wet_procedures#AANVRAAG, procedure: vergunning, outputs: [aangevraagd]}\n          - {kind: wet_procedures#BESLUIT, variant: wet_procedures#AFWIJZING}",
                 "aangevraagd",
             ),
             article(
                 "6",
-                "          - {kind: BESLUIT, legal_character: BESCHIKKING, procedure: vergunning, variant: TOEKENNING}",
+                "          - {kind: wet_procedures#BESLUIT, legal_character: BESCHIKKING, procedure: vergunning, variant: wet_procedures#TOEKENNING}",
                 "verleend",
             ),
         ],
@@ -439,10 +458,13 @@ articles:
 fn items_on_their_own_take_no_decision() {
     let two = law(
         "wet_vergunning",
-        &[article(
-            "1",
-            "          - {kind: BESLUIT}\n          - {kind: TOETS}",
-            "verleend",
+        &[declaring(
+            &["BESLUIT", "TOETS"],
+            article(
+                "1",
+                "          - {kind: BESLUIT}\n          - {kind: TOETS}",
+                "verleend",
+            ),
         )],
     );
     let service = service(&[&two]);
@@ -474,7 +496,7 @@ fn an_item_is_one_by_its_type_variant_and_procedure() {
         "wet_vergunning",
         &[article(
             "6",
-            "          - {kind: BESLUIT, procedure: vergunning}\n          - {kind: BESLUIT, procedure: ontheffing}",
+            "          - {kind: wet_procedures#BESLUIT, procedure: vergunning}\n          - {kind: wet_procedures#BESLUIT, procedure: ontheffing}",
             "verleend",
         )],
     );
@@ -484,7 +506,7 @@ fn an_item_is_one_by_its_type_variant_and_procedure() {
         "wet_vergunning",
         &[article(
             "6",
-            "          - {kind: BESLUIT, legal_character: BESCHIKKING, procedure: vergunning, variant: TOEKENNING}\n          - {kind: BESLUIT, legal_character: BESCHIKKING, procedure: vergunning, variant: TOEKENNING}",
+            "          - {kind: wet_procedures#BESLUIT, legal_character: BESCHIKKING, procedure: vergunning, variant: wet_procedures#TOEKENNING}\n          - {kind: wet_procedures#BESLUIT, legal_character: BESCHIKKING, procedure: vergunning, variant: wet_procedures#TOEKENNING}",
             "verleend",
         )],
     );
@@ -501,7 +523,7 @@ fn a_procedure_without_a_label_is_named_after_its_start() {
         "wet_vergunning",
         &[article(
             "6",
-            "          - {kind: AANVRAAG, outputs: [aangevraagd]}\n          - {kind: BESLUIT}",
+            "          - {kind: wet_procedures#AANVRAAG, outputs: [aangevraagd]}\n          - {kind: wet_procedures#BESLUIT}",
             "aangevraagd",
         )],
     );
@@ -526,7 +548,10 @@ fn a_procedure_without_a_label_is_named_after_its_start() {
 fn a_lone_item_follows_no_procedure() {
     let alone = law(
         "wet_vergunning",
-        &[article("6", "          - {kind: TOETS}", "verleend")],
+        &[declaring(
+            &["TOETS"],
+            article("6", "          - {kind: TOETS}", "verleend"),
+        )],
     );
     let service = service(&[&general_law(""), &alone]);
     let law = service
@@ -565,9 +590,9 @@ fn a_decision_on_an_advance_leads_on_to_the_decision_that_settles_it() {
         "wet_vergunning",
         &[article(
             "8",
-            "          - {kind: AANVRAAG, procedure: subsidie}\n          \
-             - {kind: BESLUIT, procedure: subsidie, variant: VOORSCHOT}\n          \
-             - {kind: BESLUIT, procedure: subsidie, variant: VASTSTELLING}",
+            "          - {kind: wet_procedures#AANVRAAG, procedure: subsidie}\n          \
+             - {kind: wet_procedures#BESLUIT, procedure: subsidie, variant: wet_procedures#VOORSCHOT}\n          \
+             - {kind: wet_procedures#BESLUIT, procedure: subsidie, variant: wet_procedures#VASTSTELLING}",
             "verleend",
         )],
     );
@@ -596,7 +621,8 @@ fn a_decision_on_an_advance_leads_on_to_the_decision_that_settles_it() {
         .collect();
     assert_eq!(submissions, ["AANVRAAG"]);
     let concluding = roles.concluding().expect("the article concludes");
-    assert_eq!(concluding.variant(), Some("VASTSTELLING"));
+    // The item keeps the variant as it writes it, in full.
+    assert_eq!(concluding.variant(), Some("wet_procedures#VASTSTELLING"));
 }
 
 /// The advance and the settlement in two articles under one label: each
@@ -621,17 +647,17 @@ fn an_advance_in_an_article_of_its_own_concludes_that_article() {
         &[
             article(
                 "4",
-                "          - {kind: AANVRAAG, procedure: subsidie}",
+                "          - {kind: wet_procedures#AANVRAAG, procedure: subsidie}",
                 "aangevraagd",
             ),
             article(
                 "8",
-                "          - {kind: BESLUIT, procedure: subsidie, variant: VOORSCHOT}",
+                "          - {kind: wet_procedures#BESLUIT, procedure: subsidie, variant: wet_procedures#VOORSCHOT}",
                 "voorschot_verleend",
             ),
             article(
                 "9",
-                "          - {kind: BESLUIT, procedure: subsidie, variant: VASTSTELLING}",
+                "          - {kind: wet_procedures#BESLUIT, procedure: subsidie, variant: wet_procedures#VASTSTELLING}",
                 "vastgesteld",
             ),
         ],
@@ -641,7 +667,10 @@ fn an_advance_in_an_article_of_its_own_concludes_that_article() {
         .resolver()
         .get_law_for_date("wet_vergunning", None)
         .unwrap();
-    for (number, variant) in [("8", "VOORSCHOT"), ("9", "VASTSTELLING")] {
+    for (number, variant) in [
+        ("8", "wet_procedures#VOORSCHOT"),
+        ("9", "wet_procedures#VASTSTELLING"),
+    ] {
         let article = law.find_article_by_number(number).unwrap();
         let roles = service
             .article_roles("wet_vergunning", article, None)
@@ -661,8 +690,8 @@ fn an_advance_in_an_article_of_its_own_concludes_that_article() {
     );
 }
 
-/// The kinds, variants and transitions of [the variant tests]: after a
-/// grant the permit can be handed out (UITREIKING), and after that it can
+/// The kinds and transitions of [the variant tests]: after a grant the
+/// permit can be handed out (UITREIKING), and after that it can
 /// be registered (INSCHRIJVING). `facts` is added to article `uitreiking`:
 /// what it performs as a fact, if anything.
 fn handing_out_law(facts: &str) -> String {
@@ -673,9 +702,6 @@ fn handing_out_law(facts: &str) -> String {
       act_kinds:
         - kind: UITREIKING
         - kind: INSCHRIJVING
-      act_variants:
-        - {{kind: BESLUIT, variant: TOEKENNING}}
-        - {{kind: BESLUIT, variant: AFWIJZING}}
       procedure_transitions:
         - from: {{kind: BESLUIT, variant: TOEKENNING}}
           to: UITREIKING
@@ -694,7 +720,7 @@ fn granting_or_refusing() -> String {
     machine_readable:
       execution:
         acts:
-          - {kind: BESLUIT, variant: $soort_besluit}
+          - {kind: wet_procedures#BESLUIT, variant: $soort_besluit}
         parameters:
           - {name: aanvaardbaar, type: boolean}
         output:
@@ -704,8 +730,8 @@ fn granting_or_refusing() -> String {
             value:
               operation: IF
               cases:
-                - {when: $aanvaardbaar, then: TOEKENNING}
-              default: AFWIJZING
+                - {when: $aanvaardbaar, then: wet_procedures#TOEKENNING}
+              default: wet_procedures#AFWIJZING
 "#
         .to_string()],
     )
