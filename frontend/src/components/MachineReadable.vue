@@ -3,8 +3,9 @@ import { isRawDefinition, type ExecutionAction, type ExecutionField, type Machin
 import { formatDefinitionValue } from '../lib/definitionForm';
 import { computed, inject, ref, watch, nextTick } from 'vue';
 import { humanize } from '../utils/outputFormat';
-import { actsOf, decisionOf } from '@regelrecht/frontend-shared/produces';
-import { splitVariant, variantOptions } from '../lib/actVariants';
+import { actsOf, decisionOf, producedDecision } from '@regelrecht/frontend-shared/produces';
+import { variantOptions } from '../lib/actVariants';
+import { soortNaam, volleNaam } from '@regelrecht/frontend-shared/chronolex/waarden';
 import type { LawDocument } from '../lib/lawFormat';
 import type { Decision, ProducedItem } from '@regelrecht/frontend-shared/produces';
 import { useCorpus } from '../corpus';
@@ -267,19 +268,20 @@ const DECISION_TYPES = [
 ];
 
 // The variants the dropdown offers. From schema v0.10.0 a rulework names a
-// variant short only when it declares it itself (RFC-062), so the list is
-// the variants this law declares, short, and the Awb's, written in full.
-const variantChoices = computed<readonly string[]>(() =>
-  variantKey.value === 'variant'
-    ? variantOptions(props.law as LawDocument | null, props.article)
-    : DECISION_TYPES,
-);
+// variant short only when it declares it itself (RFC-062), and only a
+// variant declared for the act's kind loads, so the list is the variants
+// this law declares for that kind, short, and for a BESLUIT the Awb's, in full.
+const variantChoices = computed<readonly string[]>(() => {
+  if (variantKey.value !== 'variant') return DECISION_TYPES;
+  const kind = producedDecision(actsOf(execution.value))?.kind;
+  return variantOptions(props.law as LawDocument | null, kind, props.article);
+});
 
-// A variant of another rulework shows its short name, with that rulework
-// beside it: "afwijzing (algemene_wet_bestuursrecht)".
+// A variant of another rulework shows as the shared helper writes it, its
+// short name with that rulework beside it: "AFWIJZING (Awb)". A short name
+// shows humanized, as before schema v0.10.0.
 function variantLabel(name: string): string {
-  const { owner, short } = splitVariant(name);
-  return owner ? `${humanize(short)} (${owner})` : humanize(short);
+  return volleNaam(name) ? soortNaam(name) : humanize(name);
 }
 
 // Mutations live in the parent; emit a save with the produces section.

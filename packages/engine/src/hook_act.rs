@@ -295,7 +295,11 @@ pub(crate) fn same_variant(a: &str, b: &str) -> bool {
 /// A name of a variant as a regelwerk writes it, with that regelwerk where
 /// it is on schema v0.10.0. A short name there is the variant that regelwerk
 /// declares (RFC-062), so its full name is `<law>#<VARIANT>`; a short name
-/// below v0.10.0 has no owner and stays short.
+/// below v0.10.0 has no owner and stays short. A transition and an item
+/// write their variants in the regelwerk itself, where the loader refuses a
+/// short name the regelwerk does not declare, so unlike
+/// [`DecisionKind::qualified`], which also reads a variant an output gives
+/// at run time, this needs no check that the regelwerk declares it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct NamedVariant<'a> {
     /// The name as written: short or `<law>#<VARIANT>`.

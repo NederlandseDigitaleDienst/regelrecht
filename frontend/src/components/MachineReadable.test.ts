@@ -216,7 +216,7 @@ describe('MachineReadable', () => {
       expect(options).toContainEqual({ value: 'TOEKENNING', text: 'toekenning' });
       expect(options).toContainEqual({
         value: 'algemene_wet_bestuursrecht#AFWIJZING',
-        text: 'afwijzing (algemene_wet_bestuursrecht)',
+        text: 'AFWIJZING (Awb)',
       });
       expect(options.map((o) => o.value)).not.toContain('AFWIJZING');
 
@@ -227,6 +227,37 @@ describe('MachineReadable', () => {
       await select.setValue('TOEKENNING');
       expect(wrapper.emitted('patch')?.at(-1)).toEqual([
         { section: 'produces', key: 'variant', data: 'TOEKENNING', acts: true },
+      ]);
+    });
+
+    it('offers only the variants declared for the act\'s own kind on schema v0.10.0', () => {
+      const law = {
+        $id: 'fictieve_vergunningsregeling',
+        $schema: 'https://example.org/schema/v0.10.0/schema.json',
+        articles: [
+          {
+            number: '1',
+            machine_readable: {
+              act_kinds: [
+                { kind: 'AFGIFTE', variants: ['UITREIKING'] },
+                { kind: 'algemene_wet_bestuursrecht#BESLUIT', variants: ['TOEKENNING'] },
+              ],
+            },
+          },
+        ],
+      };
+      const optionsFor = (kind: string) => {
+        const article = createArticle();
+        delete article.machine_readable.execution.produces;
+        article.machine_readable.execution.acts = [{ kind, legal_character: 'BESCHIKKING' }];
+        const wrapper = mount(MachineReadable, { props: { article, law, editable: true } });
+        return wrapper.find('select[aria-label="Besluit-type"]').findAll('option').map((o) => o.element.value);
+      };
+      // No Awb variant on an act that is no BESLUIT, and no variant of another kind.
+      expect(optionsFor('AFGIFTE')).toEqual(['', 'UITREIKING']);
+      expect(optionsFor('algemene_wet_bestuursrecht#BESLUIT')).toEqual([
+        '', 'TOEKENNING',
+        'algemene_wet_bestuursrecht#AFWIJZING', 'algemene_wet_bestuursrecht#BELEIDSREGEL', 'algemene_wet_bestuursrecht#GOEDKEURING',
       ]);
     });
 

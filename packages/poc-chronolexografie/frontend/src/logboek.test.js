@@ -202,6 +202,19 @@ describe('a record that is no decision', () => {
     expect(toelichting('TOEZENDING')).toBe('De cel zond het besluit toe waarnaar deze toezending verwijst.');
   });
 
+  it('takes no decision itself, for any other act, and follows the decision it refers to', () => {
+    // Any other kind without a fact counts as a decision (isBesluitSoort), so
+    // this line is reached by a kind the poc knows as no decision that this
+    // case lists as no submission.
+    state.casus.indieningen = [{ soort: 'AANVRAAG' }];
+    expect(geenBesluit({ kind: 'BEZWAAR', basis: 'voorbeeldwet#4', refers_to: 'b1' })?.toelichting).toBe(
+      'Deze handeling volgt op het besluit waarnaar zij verwijst. Zij neemt zelf geen besluit.',
+    );
+    expect(geenBesluit({ kind: 'BEZWAAR', basis: 'voorbeeldwet#4' })?.toelichting).toBe(
+      'Deze handeling neemt zelf geen besluit.',
+    );
+  });
+
   it('says nothing for a decision or a fact', () => {
     expect(geenBesluit({ kind: 'BESCHIKKING', basis: 'voorbeeldwet#2', refers_to: 'a1' })).toBeNull();
     expect(geenBesluit({ kind: 'EXECUTOGRAM', fact: 'voorbeeldwet#3#feit' })).toBeNull();
@@ -283,7 +296,7 @@ describe('an act read through a refers_to it does not have', () => {
     });
     expect(zonderVerwijzing(g)).toEqual(['houder_bsn', 'dagtekening']);
     expect(verwijzingOntbreekt(g)).toBe(
-      'De handeling verwijst naar geen besluit; wat de regeling daar leest (houder bsn en dagtekening) is onbekend.',
+      'De handeling verwijst niet naar een besluit. Wat de regelgeving uit dat besluit leest (houder bsn en dagtekening), is daarom onbekend.',
     );
   });
 

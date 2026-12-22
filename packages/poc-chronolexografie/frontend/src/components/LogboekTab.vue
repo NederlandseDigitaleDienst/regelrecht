@@ -9,7 +9,7 @@
 // die de cel weigerde, legde niets vast en staat er dus niet in.
 import { ref, watch } from 'vue';
 import { api } from '../api.js';
-import { celNaam, geenBesluit, genummerd, toon, uitslag, verwijzingOntbreekt } from '../logboek.js';
+import { basisNaam, celNaam, geenBesluit, genummerd, toon, uitslag, verwijzingOntbreekt } from '../logboek.js';
 import { herroepen, kort, leesbaar, nieuwBesluit, rol, state, toegewezen } from '../state.js';
 import { inBeeld, zoekGram } from '../verwijzingen.js';
 import KetenStap from './KetenStap.vue';
@@ -84,7 +84,7 @@ function regels(h) {
     uit.push({
       naam: 'Reden',
       waarde: 'geen',
-      toelichting: `${celNaam(g.recording_actor)} legde de handeling ${rol(g).toLowerCase()} vast onder ${g.basis}, zonder verwijzing naar een besluit.`,
+      toelichting: `${celNaam(g.recording_actor)} legde de handeling ${rol(g).toLowerCase()} vast onder ${basisNaam(g.basis)}, zonder verwijzing naar een besluit.`,
     });
   } else uit.push({ naam: 'Reden', waarde: 'geen', toelichting: 'dit is het begin van een dossier' });
   // A hook read the record the act refers to, and it refers to none.

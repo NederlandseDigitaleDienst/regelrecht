@@ -101,7 +101,7 @@ export interface FactsHolder {
 }
 
 /** The short name of a kind, without the `<law>#` of its full name. */
-const shortKind = (kind: string): string => kind.slice(kind.lastIndexOf('#') + 1);
+export const shortKind = (kind: string): string => kind.slice(kind.lastIndexOf('#') + 1);
 
 /**
  * The facts an article declares: the entries of `requires` up to schema

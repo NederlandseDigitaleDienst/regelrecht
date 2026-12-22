@@ -126,7 +126,7 @@ async function vastleggen(handeling) {
           <BesluitKeuze
             v-if="vraagtVerwijzing(h)"
             label="Bij besluit"
-            supporting-label="Het besluit waarop dit volgt, zoals het besluit dat een kaart verstrekt, of geen"
+            supporting-label="Het besluit waarop deze handeling volgt, of geen"
             :model-value="verwijzing(h)"
             :besluiten="besluiten"
             @update:model-value="gekozen[formKey(h)] = $event"

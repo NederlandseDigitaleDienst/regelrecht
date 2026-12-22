@@ -150,15 +150,15 @@ export function zonderVerwijzing(g) {
 export function verwijzingOntbreekt(g) {
   const namen = zonderVerwijzing(g);
   if (!namen.length) return null;
-  return `De handeling verwijst naar geen besluit; wat de regeling daar leest (${opsomming(namen.map(leesbaar))}) is onbekend.`;
+  return `De handeling verwijst niet naar een besluit. Wat de regelgeving uit dat besluit leest (${opsomming(namen.map(leesbaar))}), is daarom onbekend.`;
 }
 
 /**
  * Why a record without its own explanation (`waarom`) is no decision, as a
  * line of the log, or null for a decision and a fact: a submission holds
  * what its submitter submitted, an announcement or a sending makes the
- * decision it refers to known, and any other act follows the decision it
- * refers to.
+ * decision it refers to known, and any other act takes no decision itself,
+ * following the decision it refers to if it refers to one.
  */
 export function geenBesluit(g) {
   if (g.kind === 'EXECUTOGRAM' || g.fact) return null;
@@ -169,5 +169,9 @@ export function geenBesluit(g) {
   if (isBesluitSoort(g)) return null;
   if (g.kind === 'BEKENDMAKING') return regel('De cel maakte het besluit bekend waarnaar deze bekendmaking verwijst.');
   if (g.kind === 'TOEZENDING') return regel('De cel zond het besluit toe waarnaar deze toezending verwijst.');
-  return regel('Een handeling bij het besluit waarnaar zij verwijst; zij neemt zelf geen besluit.');
+  return regel(
+    g.refers_to
+      ? 'Deze handeling volgt op het besluit waarnaar zij verwijst. Zij neemt zelf geen besluit.'
+      : 'Deze handeling neemt zelf geen besluit.',
+  );
 }
