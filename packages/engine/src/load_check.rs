@@ -229,12 +229,12 @@ pub(crate) fn reject_malformed_required_when(law: &ArticleBasedLaw) -> Result<()
                         .to_string(),
                 );
             }
+            let key = when_key(requirement);
             if section.hooks.as_deref().unwrap_or_default().is_empty() {
-                return refuse(
-                    "is required `when`, but the article fires as no hook; a required fact \
+                return refuse(format!(
+                    "is required with {key}, but the article fires as no hook; a required fact \
                      follows from a record a hook fires on"
-                        .to_string(),
-                );
+                ));
             }
             let output = section
                 .execution
@@ -245,7 +245,7 @@ pub(crate) fn reject_malformed_required_when(law: &ArticleBasedLaw) -> Result<()
                 .find(|o| when.strip_prefix('$') == Some(o.name.as_str()));
             if !output.is_some_and(|o| o.output_type == ParameterType::Boolean) {
                 return refuse(format!(
-                    "is required when '{when}', which is no boolean output of the article"
+                    "is required with {key} '{when}', which is no boolean output of the article"
                 ));
             }
         }
@@ -254,6 +254,17 @@ pub(crate) fn reject_malformed_required_when(law: &ArticleBasedLaw) -> Result<()
         })?;
     }
     Ok(())
+}
+
+/// The key that says when a fact is required, as `fact` writes it: `when`
+/// on a fact up to schema v0.9.0, `required_when` on an act from v0.10.0
+/// (RFC-062).
+fn when_key(fact: &ArticleFact) -> &'static str {
+    if fact.from_act {
+        "`required_when`"
+    } else {
+        "`when`"
+    }
 }
 
 /// Refuse a reference to a fact another article declares, and an `after`
@@ -297,9 +308,10 @@ fn reject_malformed_after(
         let Some(after) = requirement.after.as_deref() else {
             continue;
         };
+        let key = when_key(requirement);
         if requirement.when.is_none() {
             return Err(format!(
-                "the fact '{fact}' is required after '{after}' but has no `when`; only a fact \
+                "the fact '{fact}' is required after '{after}' but has no {key}; only a fact \
                  required when a hook fires waits for another"
             ));
         }
@@ -309,7 +321,7 @@ fn reject_malformed_after(
         if after == fact || earlier.is_none() {
             return Err(format!(
                 "the fact '{fact}' is required after '{after}', which is no other fact the \
-                 article requires `when`"
+                 article requires with {key}"
             ));
         }
     }
@@ -1196,7 +1208,17 @@ fn reject_malformed_facts(law: &ArticleBasedLaw, articles: &[Article]) -> Result
                 ));
             }
             if names.contains(&fact) {
-                return refuse(format!("requires the fact '{fact}' twice"));
+                // From schema v0.10.0 a fact is an act addressed by its kind
+                // (`<law>#<article>#<KIND>`), so two items of one kind that
+                // are facts could not be told apart (RFC-062).
+                return refuse(if requirement.from_act {
+                    format!(
+                        "lists two acts of kind '{fact}' that are facts; a fact is addressed by \
+                         its kind, so an article lists at most one of each kind"
+                    )
+                } else {
+                    format!("requires the fact '{fact}' twice")
+                });
             }
             names.push(fact);
             // A reference holds what its declaration holds;
@@ -1557,7 +1579,7 @@ fn kind_field<'a>(
     name: &str,
 ) -> Option<&'a regelrecht_law_model::ActField> {
     let kind = item.kind()?;
-    let short = kind.rsplit_once('#').map_or(kind, |(_, k)| k);
+    let short = regelrecht_law_model::short_kind(kind);
     article
         .machine_readable
         .as_ref()?
@@ -5151,18 +5173,18 @@ articles:
         for (entries, says) in [
             (
                 ordered.replace("after: besteld", "after: verzonden"),
-                "no other fact the article requires `when`",
+                "no other fact the article requires with `when`",
             ),
             (
                 ordered.replace("after: besteld", "after: uitgereikt"),
-                "no other fact the article requires `when`",
+                "no other fact the article requires with `when`",
             ),
             (
                 ordered.replace(
                     "{fact: besteld, parameters: [dag], when: $vragen}",
                     "{fact: besteld, parameters: [dag]}",
                 ),
-                "no other fact the article requires `when`",
+                "no other fact the article requires with `when`",
             ),
             (
                 ordered.replace(

@@ -413,7 +413,7 @@ pub struct RuleResolver {
     /// `act_kinds` (schema v0.10.0, RFC-062).
     act_kind_index: HashMap<String, Vec<String>>,
     /// Kind of act, by its short name -> the laws of which a version
-    /// declares a fact of that kind (`facts[].kind`, schema v0.10.0).
+    /// declares a fact of that kind (an act of a declared kind, schema v0.10.0).
     fact_kind_index: HashMap<String, Vec<String>>,
     /// Procedure -> the articles `(law, number)` of which a version has an
     /// item that belongs to it while it is not in the article's own
@@ -1930,7 +1930,7 @@ impl RuleResolver {
     }
 
     /// Whether a regelwerk in force on `reference_date` declares a fact of
-    /// the kind of act `kind` (`facts[].kind`, RFC-062): such an act is
+    /// the kind of act `kind` (an act of a declared kind, RFC-062): such an act is
     /// recorded apart, by the article of the fact, and not performed in the
     /// run of the act it follows.
     pub(crate) fn kind_recorded_apart(
@@ -2418,7 +2418,7 @@ fn recorded_apart(fact: &regelrecht_law_model::ArticleFact) -> bool {
 /// `besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#AFGIFTE`
 /// and for `AFGIFTE` itself (RFC-062).
 pub fn short_kind(kind: &str) -> &str {
-    kind.split_once('#').map_or(kind, |(_, short)| short)
+    regelrecht_law_model::short_kind(kind)
 }
 
 #[cfg(test)]

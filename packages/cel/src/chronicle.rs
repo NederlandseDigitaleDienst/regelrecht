@@ -149,7 +149,7 @@ fn is_unnumbered(sequence: &u64) -> bool {
 impl Gram {
     /// Whether it records a fact an article requires (RFC-051): an
     /// executogram, or a fact recorded as an act of the kind its
-    /// requirement names (`facts[].kind`, schema v0.10.0).
+    /// requirement names (an act of a declared kind, schema v0.10.0).
     pub fn is_fact(&self) -> bool {
         self.fact.is_some()
     }

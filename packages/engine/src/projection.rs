@@ -87,7 +87,7 @@ pub struct ChronicleRecord {
 impl ChronicleRecord {
     /// Whether it records a fact an article requires: an executogram, or a
     /// fact recorded as an act of the kind its requirement names
-    /// (`facts[].kind`, schema v0.10.0). Either names its fact.
+    /// (an act of a declared kind, schema v0.10.0). Either names its fact.
     pub fn is_fact(&self) -> bool {
         self.fact.is_some()
     }
@@ -1671,7 +1671,7 @@ pub(crate) fn check_step<'l>(
                         // hooks those are, other regelwerken say: the loader
                         // cannot tell, and the engine refuses a field the
                         // record does not hold when the projection plays.
-                        None if fact_of_kind(article, fact) => None,
+                        None if fact_by_kind(article, fact) => None,
                         found => Some(found),
                     },
                     None => Some(field_type(article, kind.as_deref(), field)),
@@ -2055,15 +2055,6 @@ fn facts_of(article: &Article) -> Vec<&str> {
 /// The type of the field `name` of an executogram under `article`: a
 /// parameter a fact the article requires holds, of the fact `fact` alone
 /// when one is named (schema v0.8.18), or `None`.
-/// Whether `article` records its fact `fact` as an act of a kind
-/// (`facts[].kind`, schema v0.10.0, RFC-062).
-fn fact_of_kind(article: &Article, fact: &str) -> bool {
-    article
-        .get_facts()
-        .iter()
-        .any(|r| r.fact.as_deref() == Some(fact) && r.kind.is_some())
-}
-
 fn executogram_field_type(
     article: &Article,
     fact: Option<&str>,

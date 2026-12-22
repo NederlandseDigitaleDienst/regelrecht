@@ -56,12 +56,12 @@ pub(crate) enum RunAt<'a> {
     /// acts. No act is performed.
     Outside,
     /// The recording of a required fact as an act of this kind
-    /// (`facts[].kind`, schema v0.10.0), concerning the record it
+    /// (an act of a declared kind, schema v0.10.0), concerning the record it
     /// refers to, if any.
     FactAct(&'a str, Option<Concerning<'a>>),
 }
 
-/// A required fact recorded as an act of a kind (`facts[].kind`, schema
+/// A required fact recorded as an act of a kind (an act of a declared kind, schema
 /// v0.10.0): the name of the fact, and the record it refers to.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct FactAct<'a> {
@@ -193,7 +193,7 @@ pub(crate) enum PerformedBy<'a> {
     /// where the hooks on a submission fire on every run (RFC-045).
     Submission,
     /// A fact an article requires, recorded as an act of a kind
-    /// (`facts[].kind`, schema v0.10.0), outside any procedure.
+    /// (an act of a declared kind, schema v0.10.0), outside any procedure.
     Fact,
 }
 

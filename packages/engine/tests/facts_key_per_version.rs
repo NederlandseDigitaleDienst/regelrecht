@@ -82,3 +82,28 @@ fn the_dependency_form_of_requires_still_loads_before_v0_10_0() {
     let dependency = "      requires:\n        - {law: andere_wet, values: [regio]}";
     load("v0.9.0", dependency).unwrap();
 }
+
+/// A fact is addressed by its kind (`<law>#<article>#<KIND>`), so an article
+/// that lists two acts of one kind that are facts is refused, in the words
+/// of schema v0.10.0.
+#[test]
+fn two_fact_acts_of_one_kind_in_an_article_are_refused() {
+    let twice = "      act_kinds:\n        - kind: ONDERZOEK\n<acts>        acts:\n          - {kind: ONDERZOEK, variant: EERSTE, by: {name: Onderzoeksdienst}}\n          - {kind: ONDERZOEK, variant: TWEEDE, by: {name: Onderzoeksdienst}}\n";
+    let error = load("v0.10.0", twice).unwrap_err();
+    assert!(
+        error.contains("lists two acts of kind 'ONDERZOEK' that are facts"),
+        "{error}"
+    );
+}
+
+/// `by` names an authority or a list of them; a string would name nobody,
+/// as a `competent_authority` on a fact before v0.10.0 could not (RFC-051).
+#[test]
+fn by_as_a_string_is_refused() {
+    let by_string = "      act_kinds:\n        - kind: ONDERZOEK\n          by: '#dienst'\n<acts>";
+    let error = load("v0.10.0", by_string).unwrap_err();
+    assert!(
+        error.contains("fact 'ONDERZOEK' names its competent_authority as '#dienst'"),
+        "{error}"
+    );
+}

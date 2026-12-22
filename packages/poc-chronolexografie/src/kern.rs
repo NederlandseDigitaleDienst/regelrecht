@@ -3310,7 +3310,7 @@ pub(crate) fn leg_vast(
     on: NaiveDate,
 ) -> Result<Gram> {
     // The other cells answer the hooks on a fact recorded as an act of a
-    // kind (`facts[].kind`), as they do for a fact the law required.
+    // kind (an act of a declared kind), as they do for a fact the law required.
     let (cell, sphere) = cellen.splits_voor(cel)?;
     cell.record_fact_referring(service, &sphere, feit, velden, refers_to, on)
 }

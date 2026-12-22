@@ -3612,7 +3612,7 @@ impl LawExecutionService {
     }
 
     /// Record the fact `fact` that article `article_number` of `law_id`
-    /// requires as an act of the kind it names (`facts[].kind`, schema
+    /// requires as an act of the kind it names (an act of a declared kind, schema
     /// v0.10.0), such as the issue of a parking card as AFGIFTE: run the
     /// hooks on that kind of act with `parameters`, the fields of the
     /// record, which include the field of the kind that holds the date of
@@ -3686,39 +3686,14 @@ impl LawExecutionService {
         &self,
         law_id: &str,
         article_number: &str,
-        FactAct {
-            fact,
-            refers_to: concerning,
-        }: FactAct<'_>,
+        act: FactAct<'_>,
         calculation_date: &str,
     ) -> Result<Vec<DecisionTerm>> {
-        let (law, article) = self.article_in_force(law_id, article_number, calculation_date)?;
-        let ref_date = Some(parse_calculation_date(calculation_date)?);
-        let kind = kind_of_fact(article, law_id, fact)?;
-        // The hooks a run of the act fires, as it finds them, without those
-        // not in force on the date ([`Self::taking_part`]); the article
-        // itself computes nothing.
-        let hooks = self.taking_part(law, article, ref_date, |hook_point| {
-            self.hooks_firing_on(
-                hook_point,
-                article,
-                law,
-                Run {
-                    at: RunAt::FactAct(&kind, concerning),
-                    staged: false,
-                    outputs: None,
-                },
-                ref_date,
-            )
-        })?;
+        let hooks = self.fact_act_hooks(law_id, article_number, act, calculation_date)?;
         let mut terms: Vec<DecisionTerm> = Vec::new();
-        for hook in hooks.iter().filter(|h| h.hook_point.is_some()) {
-            let found = self.decision_terms(
-                &hook.law_id,
-                &hook.article_number,
-                calculation_date,
-                &HashMap::new(),
-            )?;
+        for (hook_law, hook_article) in &hooks {
+            let found =
+                self.decision_terms(hook_law, hook_article, calculation_date, &HashMap::new())?;
             for term in found {
                 if !terms
                     .iter()
@@ -3754,6 +3729,9 @@ impl LawExecutionService {
         let (law, article) = self.article_in_force(law_id, article_number, calculation_date)?;
         let ref_date = Some(parse_calculation_date(calculation_date)?);
         let kind = kind_of_fact(article, law_id, fact)?;
+        // The hooks a run of the act fires, as it finds them, without those
+        // not in force on the date ([`Self::taking_part`]); the article
+        // itself computes nothing.
         let hooks = self.taking_part(law, article, ref_date, |hook_point| {
             self.hooks_firing_on(
                 hook_point,
@@ -8546,7 +8524,7 @@ impl ServiceProvider for LawExecutionService {
 }
 
 /// The kind of act the fact `fact` that `article` of `law_id` requires
-/// names (`facts[].kind`, schema v0.10.0).
+/// names (an act of a declared kind, schema v0.10.0).
 fn kind_of_fact(article: &Article, law_id: &str, fact: &str) -> Result<String> {
     article
         .get_facts()

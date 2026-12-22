@@ -823,7 +823,7 @@ impl Cell {
 
     /// [`Cell::record_executogram_referring`], with the cells of `sphere`
     /// answering the hooks on a fact recorded as an act of a kind
-    /// (`facts[].kind`, schema v0.10.0), as they knew it on `on`.
+    /// (an act of a declared kind, schema v0.10.0), as they knew it on `on`.
     ///
     /// # Errors
     ///
@@ -905,7 +905,7 @@ impl Cell {
     }
 
     /// Append the fact `fact` with `fields`, already whole. A fact whose
-    /// requirement names a kind of act (`facts[].kind`, schema v0.10.0,
+    /// requirement names a kind of act (an act of a declared kind, schema v0.10.0,
     /// RFC-062) is recorded as an act of that kind: the field of the kind
     /// that holds the date of the act gets `on`, the hooks on that kind of
     /// act run, with the cells of `sphere` answering as they knew it on
@@ -1482,12 +1482,21 @@ impl Cell {
             parameters.insert(name.clone(), value.clone());
         }
         // The announcement concerns the decision as it was recorded: a hook
-        // on it narrowed by `variant` reads the variant from what the
-        // decision gave, also before the article's actions run (RFC-062).
-        for (name, value) in &gram.outputs {
-            if !value.is_null() && !parameters.contains_key(name) {
-                parameters.insert(name.clone(), value.clone());
-            }
+        // on it narrowed by `variant` reads the variant from the output the
+        // decision gave it, also before the article's actions run (RFC-062).
+        // Only that output: another would reach a hook that declares a
+        // parameter of the same name.
+        let variant_output = shape::article_on(service, law_id, article, gram.recorded_on)
+            .map(|found| service.article_roles(law_id, found, Some(gram.recorded_on)))
+            .transpose()?
+            .and_then(|roles| roles.concluding())
+            .and_then(|decision| decision.variant_spec())
+            .and_then(|variant| variant.output());
+        if let Some(name) = variant_output
+            && let Some(value) = gram.outputs.get(name).filter(|v| !v.is_null())
+            && !parameters.contains_key(name)
+        {
+            parameters.insert(name.to_string(), value.clone());
         }
         // The article runs as it ran for the decision: on the chronicle
         // before it, so the decision does not count itself.
@@ -3651,7 +3660,7 @@ fn check_decision_supplied(
 /// is recorded; the cell opens without the law, so it does not check them
 /// again here.
 fn check_executogram(gram: &Gram, recording_actor: &str) -> Result<()> {
-    // A fact recorded as an act of a kind (`facts[].kind`, schema
+    // A fact recorded as an act of a kind (an act of a declared kind, schema
     // v0.10.0) holds what the hooks on that act gave; whether its article
     // requires the fact under that kind needs the law, which opening does
     // not have.

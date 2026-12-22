@@ -15,7 +15,9 @@
 
 use chrono::NaiveDate;
 use regelrecht_engine::{Article, Authority, LawExecutionService, ParameterType};
-use regelrecht_law_model::{ArticleFact, Column, CompetentAuthority, Parameter, stored};
+use regelrecht_law_model::{
+    ArticleFact, Column, CompetentAuthority, Parameter, short_kind, stored,
+};
 use serde::Serialize;
 
 use crate::error::{Result, refused, setup};
@@ -437,8 +439,8 @@ pub fn fact_fields(
         .collect())
 }
 
-/// The kind of act the fact `fact` is an instance of (`facts[].kind`,
-/// schema v0.10.0, RFC-062), with the fields of that kind that hold the
+/// The kind of act the fact `fact` is an instance of (an act of a
+/// declared kind, schema v0.10.0, RFC-062), with the fields of that kind that hold the
 /// date of the act: the cell fills those with the day it records the fact,
 /// so [`fact_fields`] does not list them. `None` for a fact that names no
 /// kind, and for any fact in a regelwerk below v0.10.0, which records it as
@@ -711,7 +713,7 @@ pub(crate) fn fact_authority<'s>(
         .machine_readable
         .as_ref()
         .and_then(|mr| mr.act_kinds.as_ref())
-        .is_some_and(|kinds| kinds.iter().any(|k| k.kind == kind));
+        .is_some_and(|kinds| kinds.iter().any(|k| k.kind == short_kind(kind)));
     if declared_here {
         return Ok(None);
     }

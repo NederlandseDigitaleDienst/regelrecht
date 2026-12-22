@@ -38,7 +38,7 @@ pub use model::{
     StageRequirement, StateProperty, StepSource, Submission, Temporal, TypeSpec,
     UntranslatableEntry, Variant, foreach_binding, is_article_reference, is_fact_reference,
     is_variable_reference, legacy_kind, legacy_submission_kind, names_fact, names_kind, same_kind,
-    split_projections,
+    short_kind, split_projections,
 };
 pub use number::{Number, ParseNumberError, Rounding};
 /// The engine reads a version through the model, not from `regelrecht-shared`

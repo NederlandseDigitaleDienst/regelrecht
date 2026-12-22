@@ -74,7 +74,7 @@ fn a_required_fact_with_a_kind_fills_its_act_date_field() {
 }
 
 #[test]
-fn a_hook_fires_on_a_required_fact_with_a_kind() {
+fn a_hook_fires_on_a_fact_act_of_a_kind() {
     let service = service();
     let parameters = BTreeMap::from([(
         "dag_van_uitreiking".to_string(),

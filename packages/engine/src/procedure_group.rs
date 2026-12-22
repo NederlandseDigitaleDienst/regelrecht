@@ -234,7 +234,7 @@ pub(crate) struct Node<'a> {
     /// without an item of its own those of the act it follows.
     pub(crate) concerns: Vec<usize>,
     /// Whether the act is recorded apart, as a fact of its kind
-    /// (`facts[].kind`), by the article that declares that fact: it
+    /// (an act of a declared kind), by the article that declares that fact: it
     /// follows the act before it, but the run does not perform it.
     apart: bool,
 }

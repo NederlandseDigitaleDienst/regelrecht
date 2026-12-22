@@ -175,7 +175,7 @@ function opzet(alle, id) {
   });
 
   // Every article in the case's files whose record revokes another
-  // (`acts[].effects`, `facts[].effects`, `requires[].effects` before v0.10.0): what decides which records
+  // (`acts[].effects`; `requires[].effects` before v0.10.0): what decides which records
   // a reduction that plays the chronicle forward counts.
   const effecten = [];
   for (const [lawId] of wetten) {
@@ -186,8 +186,10 @@ function opzet(alle, id) {
       // From v0.10.0 a fact is an act (RFC-062): its effects are those of its
       // item, shown once, under the fact.
       const items = producedItems(actsOf(mr.execution));
-      const vanFeiten = factsOf(mr).filter((r) => r.fact && r.effects?.length);
-      if (vanFeiten.length === 0 && items.some((p) => p?.effects?.length)) effecten.push({ w, artikel: String(a.number) });
+      const feiten = factsOf(mr);
+      const vanFeiten = feiten.filter((r) => r.fact && r.effects?.length);
+      const berekend = items.filter((p) => p?.effects?.length && !feiten.some((f) => f.kind != null && f.kind === p.kind));
+      if (berekend.length) effecten.push({ w, artikel: String(a.number) });
       for (const req of vanFeiten) effecten.push({ w, artikel: String(a.number), feit: req.fact });
     }
   }

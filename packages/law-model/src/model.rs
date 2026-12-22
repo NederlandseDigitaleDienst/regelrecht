@@ -1802,15 +1802,16 @@ fn default_true() -> bool {
     true
 }
 
-/// A fact an article declares, an entry of `facts` (schema v0.10.0) or,
-/// before it, of `requires`.
+/// A fact an article declares: before schema v0.10.0 an entry of
+/// `requires`, from v0.10.0 an act of a declared kind, which the model
+/// derives in this shape ([`MachineReadable::fact_entries`], RFC-062).
 ///
 /// Before v0.10.0 every field is optional, so an entry of `requires` names
 /// either a dependency on another provision (`article`, `law`, `regeling`,
 /// `koninklijk_besluit`, `values`) or, since schema v0.8.7, a fact (`fact`),
-/// with the parameters it holds (RFC-051). Schema v0.10.0 keeps only the
-/// fact form, under `facts`, with `fact` required; the dependency fields stay
-/// here to read older versions.
+/// with the parameters it holds (RFC-051). Schema v0.10.0 drops the list:
+/// a fact is an act, and the dependency fields stay here to read older
+/// versions.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct ArticleFact {
     /// Article number within this law
@@ -1870,7 +1871,7 @@ pub struct ArticleFact {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<String>,
     /// Whether the fact is an act of schema v0.10.0, derived from an item
-    /// or a kind rather than written under `facts` or `requires`.
+    /// or a kind rather than written under `requires`.
     #[serde(skip)]
     pub from_act: bool,
     /// Whether the fact is a kind the article declares with no item for
@@ -2433,11 +2434,12 @@ impl ProcedureDefinition {
     /// (schema v0.10.0, RFC-062): the decisions of the procedure. The kind
     /// is compared by its short name (`<$id>#<kind>` and `<kind>` alike).
     pub fn decision_stages(&self) -> impl Iterator<Item = &Stage> {
-        let short = |k: &str| k.rsplit_once('#').map_or(k, |(_, s)| s).to_string();
-        let character = short(&self.applies_to.legal_character);
-        self.stages
-            .iter()
-            .filter(move |s| s.kind.as_deref().is_some_and(|a| short(a) == character))
+        let character = short_kind(&self.applies_to.legal_character).to_string();
+        self.stages.iter().filter(move |s| {
+            s.kind
+                .as_deref()
+                .is_some_and(|a| short_kind(a) == character)
+        })
     }
 }
 
@@ -2726,9 +2728,9 @@ impl PartialEq for ActsAsFacts {
 
 impl MachineReadable {
     /// The facts this article declares: the entries of `requires` before
-    /// schema v0.10.0 (or of `facts`, which an article on v0.10.0 may not
-    /// write; the loader refuses it), and from v0.10.0 the acts that are
-    /// recorded rather than decided ([`Self::facts_from_acts`]).
+    /// schema v0.10.0, and from v0.10.0 the acts that are recorded rather
+    /// than decided ([`Self::facts_from_acts`]). `facts`, which no version
+    /// has, the loader refuses.
     pub fn fact_entries(&self) -> &[ArticleFact] {
         if let Some(written) = self.requires.as_deref() {
             return written;
@@ -2747,8 +2749,8 @@ impl MachineReadable {
     ///   declares it), and every item of an article that computes no
     ///   output, such as the copy of a judgment under Awb 8:79: what it holds
     ///   beyond the fields of its kind are its `parameters`;
-    /// - every kind the article declares that none of those items has: an
-    ///   act recorded by its kind alone, such as a hearing (Awb 7:2), who
+    /// - every kind the article declares that no item of it has: an act
+    ///   recorded by its kind alone, such as a hearing (Awb 7:2), who
     ///   performs it the kind's `by`.
     fn facts_from_acts(&self) -> Vec<ArticleFact> {
         let items: &[ProducedItem] = match self.execution.as_ref().and_then(|e| e.produces.as_ref())
@@ -2765,7 +2767,7 @@ impl MachineReadable {
             self.act_kinds
                 .iter()
                 .flatten()
-                .find(|k| k.kind == short_kind_name(kind))
+                .find(|k| k.kind == short_kind(kind))
         };
         let mut facts: Vec<ArticleFact> = items
             .iter()
@@ -2777,7 +2779,7 @@ impl MachineReadable {
                     || declared(&i.item_type).is_some_and(|k| k.by.is_some())
             })
             .map(|i| ArticleFact {
-                fact: Some(short_kind_name(&i.item_type).to_string()),
+                fact: Some(short_kind(&i.item_type).to_string()),
                 kind: Some(i.item_type.clone()),
                 parameters: i.parameters.clone(),
                 competent_authority: i
@@ -2786,16 +2788,15 @@ impl MachineReadable {
                     .or_else(|| declared(&i.item_type).and_then(|k| k.by.clone())),
                 effects: i.effects.clone(),
                 when: i.required_when.clone(),
-                after: i.after.as_deref().map(|k| short_kind_name(k).to_string()),
+                after: i.after.as_deref().map(|k| short_kind(k).to_string()),
                 from_act: true,
                 ..ArticleFact::default()
             })
             .collect();
+        // A kind an item of the article has, fact or computed, is not
+        // recorded by its kind alone: the item says how it is performed.
         for kind in self.act_kinds.iter().flatten() {
-            if facts
-                .iter()
-                .any(|f| f.fact.as_deref() == Some(kind.kind.as_str()))
-            {
+            if items.iter().any(|i| short_kind(&i.item_type) == kind.kind) {
                 continue;
             }
             facts.push(ArticleFact {
@@ -2811,8 +2812,10 @@ impl MachineReadable {
     }
 }
 
-/// The short name of a kind of act, without the `<law>#` of its full name.
-fn short_kind_name(kind: &str) -> &str {
+/// The short name of the kind of act `kind`: `AFGIFTE` for
+/// `besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#AFGIFTE`
+/// and for `AFGIFTE` itself (RFC-062).
+pub fn short_kind(kind: &str) -> &str {
     kind.rsplit_once('#').map_or(kind, |(_, short)| short)
 }
 
@@ -3227,7 +3230,8 @@ impl Article {
             .and_then(|mr| mr.definitions.as_ref())
     }
 
-    /// The entries of `facts` (schema v0.10.0) or, before it, `requires`.
+    /// The facts this article declares ([`MachineReadable::fact_entries`]):
+    /// the entries of `requires` before schema v0.10.0, its fact acts from it.
     pub fn get_facts(&self) -> &[ArticleFact] {
         self.machine_readable
             .as_ref()
@@ -3246,7 +3250,7 @@ impl Article {
     }
 
     /// The fact named `fact` this article requires to exist (schema v0.8.7,
-    /// RFC-051), as its entry in `facts` (`requires` before v0.10.0).
+    /// RFC-051), as [`Self::get_facts`] gives it.
     pub fn required_fact(&self, fact: &str) -> Option<&ArticleFact> {
         self.get_facts()
             .iter()
