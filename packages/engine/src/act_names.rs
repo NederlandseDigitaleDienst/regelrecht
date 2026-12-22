@@ -15,8 +15,8 @@
 //!   otherwise change what the name means without this regelwerk
 //!   changing. The loader refuses such a name as well
 //!   ([`short_names_not_declared`]);
-//! - a variant no regelwerk declares under `act_variants` for that kind, in
-//!   a hook, a transition or an item, and a full name `<law>#<VARIANT>`
+//! - a variant no regelwerk declares under `act_kinds[].variants` for
+//!   that kind, in a hook, a transition or an item, and a full name `<law>#<VARIANT>`
 //!   whose law does not declare it;
 //! - a narrowing on a legal character that no item of the set gives;
 //! - `$act.<field>` where the act holds no such field: not a field of its
@@ -65,7 +65,7 @@ struct Declared<'l> {
     kinds: BTreeMap<&'l str, Vec<&'l str>>,
     /// Per (regelwerk, short kind), the fields of the kind.
     fields: BTreeMap<(&'l str, &'l str), Vec<&'l str>>,
-    /// The variants declared under `act_variants`: per regelwerk, the
+    /// The variants declared under `act_kinds[].variants`: per regelwerk, the
     /// short kind and the variant.
     variants: BTreeSet<(&'l str, &'l str, &'l str)>,
     /// The legal characters items of the set give.
@@ -106,7 +106,7 @@ impl<'l> Declared<'l> {
                 let parameters = article.get_parameters().iter().map(|p| p.name.as_str());
                 declared.holdable.extend(parameters);
                 declared.holdable.extend(article.get_output_names());
-                for kind in mr.act_kinds.iter().flatten() {
+                for kind in mr.declared_kinds() {
                     let fields = kind.fields.iter().flatten().map(|f| f.name.as_str());
                     declared.holdable.extend(fields);
                     let owners = declared.kinds.entry(kind.kind.as_str()).or_default();
@@ -120,12 +120,10 @@ impl<'l> Declared<'l> {
                         .or_default()
                         .extend(names);
                 }
-                for variant in mr.act_variants.iter().flatten() {
-                    declared.variants.insert((
-                        law.id.as_str(),
-                        short_kind(&variant.kind),
-                        variant.variant.as_str(),
-                    ));
+                for (kind, variant) in mr.declared_variants() {
+                    declared
+                        .variants
+                        .insert((law.id.as_str(), short_kind(kind), variant));
                 }
                 for item in items(article) {
                     if let Some(character) = &item.legal_character {
@@ -438,8 +436,8 @@ struct Written<'l> {
 }
 
 /// The names of kinds and variants `article` writes (`mr` its section): in
-/// a hook, a transition, an item under `acts` and the kind of an entry
-/// under `act_variants`. For a variant that follows from an output
+/// a hook, a transition, an item under `acts` and the kind an entry under
+/// `act_kinds` adds variants to, named in full. For a variant that follows from an output
 /// (`variant: $<output>`), the names its action can give
 /// ([`output_variants`]).
 fn names_written<'l>(article: &'l Article, mr: &'l MachineReadable) -> Vec<Written<'l>> {
@@ -462,8 +460,8 @@ fn names_written<'l>(article: &'l Article, mr: &'l MachineReadable) -> Vec<Writt
             push(pattern.kind(), pattern.variant().map(Cow::Borrowed), true);
         }
     }
-    for variant in mr.act_variants.iter().flatten() {
-        push(variant.kind.as_str(), None, false);
+    for kind in mr.act_kinds.iter().flatten().filter(|k| k.extends()) {
+        push(kind.kind.as_str(), None, false);
     }
     for item in items(article) {
         let kind = item.item_type.as_str();

@@ -159,6 +159,16 @@ articles:
         # is". Een besluit dat een beschikking is, draagt
         # `legal_character: BESCHIKKING`.
         - kind: BESLUIT
+          variants:
+            # Lid 4 definieert de beleidsregel als een "bij besluit
+            # vastgestelde algemene regel".
+            - BELEIDSREGEL
+            # Lid 2 noemt "de afwijzing van een aanvraag" als beschikking,
+            # zonder haar verder te definiëren. De toekenning noemt de wet
+            # niet, dus die staat hier niet: een regelwerk dat een
+            # beschikking op aanvraag toekent, declareert die variant zelf,
+            # in het artikel dat de toekenning regelt.
+            - AFWIJZING
         # Lid 3: gedefinieerd. Artikel 4:13, eerste lid, telt de
         # beslistermijn vanaf de ontvangst van de aanvraag; dat veld is de
         # datum van de handeling (`act_date`): de cel vult het met de dag
@@ -168,18 +178,6 @@ articles:
             - name: datum_ontvangst
               type: date
               act_date: true
-      act_variants:
-        # Lid 4 definieert de beleidsregel als een "bij besluit vastgestelde
-        # algemene regel".
-        - kind: BESLUIT
-          variant: BELEIDSREGEL
-        # Lid 2 noemt "de afwijzing van een aanvraag" als beschikking, zonder
-        # haar verder te definiëren. De toekenning noemt de wet niet, dus die
-        # staat hier niet: een regelwerk dat een beschikking op aanvraag
-        # toekent, declareert die variant zelf, in het artikel dat de
-        # toekenning regelt.
-        - kind: BESLUIT
-          variant: AFWIJZING
       procedure_transitions:
         # Lid 3: een aanvraag is een verzoek "een besluit te nemen". Dat een
         # besluit een aanvraag nodig heeft, zegt het artikel niet; een besluit
@@ -11726,9 +11724,10 @@ articles:
     machine_readable:
       # De goedkeuring is een besluit (RFC-062), een variant van de soort
       # BESLUIT. Of het een beschikking is, zegt het artikel niet.
-      act_variants:
+      act_kinds:
         - kind: BESLUIT
-          variant: GOEDKEURING
+          variants:
+            - GOEDKEURING
   - number: '10:26'
     text: Besluiten kunnen slechts aan goedkeuring worden onderworpen in bij of krachtens de wet bepaalde gevallen.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel1026

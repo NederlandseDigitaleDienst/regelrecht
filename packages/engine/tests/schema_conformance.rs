@@ -58,6 +58,14 @@ const KNOWN_GAPS: &[&str] = &[
     // than skipping it, so the leniency stops at the model boundary; see
     // `engine.rs`, `execute_actions_traced`.
     "action_without_output.yaml",
+    // Measured 2026-12-22. An entry under `act_kinds` with a full name only
+    // adds `variants`; the model reads the entry as any other, and the loader
+    // refuses it (`load_check`, `extension_error`).
+    "v0_10_0_extension_with_fields.yaml",
+    "v0_10_0_extension_without_variants.yaml",
+    // The model reads `act_variants` as a raw value so that the loader can
+    // refuse it (`reject_facts_of_other_version`), as it does `facts`.
+    "v0_10_0_act_variants.yaml",
     // Measured 2026-08-06, closing the undercount found in the schema↔model
     // review: probing every schema constraint the fixtures did not touch found
     // these fourteen additional shapes the model accepts. Grouped by family.

@@ -40,6 +40,7 @@ articles:
     machine_readable:
       act_kinds:
         - kind: BESLUIT
+          variants: [TOEKENNING, AFWIJZING]
         - kind: AANVRAAG
           fields:
             - {{name: datum_ontvangst, type: date, act_date: true}}
@@ -47,9 +48,6 @@ articles:
           fields:
             - {{name: bekendmaking_datum, type: date, act_date: true}}
         - kind: BEZWAAR
-      act_variants:
-        - {{kind: BESLUIT, variant: TOEKENNING}}
-        - {{kind: BESLUIT, variant: AFWIJZING}}
       procedure_transitions:
         - {{from: AANVRAAG, to: BESLUIT}}
         - {{from: BESLUIT, to: BEKENDMAKING}}
@@ -578,9 +576,9 @@ fn a_decision_on_an_advance_leads_on_to_the_decision_that_settles_it() {
         r#"  - number: voorschot
     text: Na een besluit tot een voorschot volgt het besluit tot vaststelling.
     machine_readable:
-      act_variants:
-        - {kind: BESLUIT, variant: VOORSCHOT}
-        - {kind: BESLUIT, variant: VASTSTELLING}
+      act_kinds:
+        - kind: BESLUIT
+          variants: [VOORSCHOT, VASTSTELLING]
       procedure_transitions:
         - from: {kind: BESLUIT, variant: VOORSCHOT}
           to: {kind: BESLUIT, variant: VASTSTELLING}
@@ -634,9 +632,9 @@ fn an_advance_in_an_article_of_its_own_concludes_that_article() {
         r#"  - number: voorschot
     text: Na een besluit tot een voorschot volgt het besluit tot vaststelling.
     machine_readable:
-      act_variants:
-        - {kind: BESLUIT, variant: VOORSCHOT}
-        - {kind: BESLUIT, variant: VASTSTELLING}
+      act_kinds:
+        - kind: BESLUIT
+          variants: [VOORSCHOT, VASTSTELLING]
       procedure_transitions:
         - from: {kind: BESLUIT, variant: VOORSCHOT}
           to: {kind: BESLUIT, variant: VASTSTELLING}

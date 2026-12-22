@@ -112,11 +112,10 @@ articles:
     machine_readable:
       act_kinds:
         - kind: BESLUIT
+          variants: [TOEKENNING]
         - kind: HOREN
           fields:
             - {name: dag_van_horen, type: date, act_date: true}
-      act_variants:
-        - {kind: BESLUIT, variant: TOEKENNING}
   - number: '2'
     text: Na het horen begint een termijn.
     machine_readable:
@@ -214,8 +213,8 @@ fn a_kind_no_regelwerk_declares_is_refused_in_an_item_and_a_transition() {
     );
 
     let transition = PROCEDURE.replace(
-        "      act_variants:",
-        "      procedure_transitions:\n        - {from: HOREN, to: BESLUT}\n      act_variants:",
+        "      act_kinds:",
+        "      procedure_transitions:\n        - {from: HOREN, to: BESLUT}\n      act_kinds:",
     );
     let found = errors(&[&transition, DECIDING]);
     assert_eq!(found.len(), 1, "{found:?}");

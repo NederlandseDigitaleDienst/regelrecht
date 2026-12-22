@@ -203,10 +203,6 @@ pub const NOT_MUTATED: &[(&str, &str)] = &[
         "declares kinds for the corpus check (#2271); the engine does not read it",
     ),
     (
-        "machineReadableSection.act_variants",
-        "declares variants for the corpus check (#2271); the engine does not read it",
-    ),
-    (
         "machineReadableSection.procedure_transitions",
         "no mutation yet: orders acts across regelwerken, so one drop has no single seam",
     ),

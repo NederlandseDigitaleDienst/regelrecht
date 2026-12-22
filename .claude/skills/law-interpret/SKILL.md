@@ -118,7 +118,7 @@ Before the final report, scan the generated `machine_readable` sections for
 Additionally:
 - If the law declares `hooks`, verify that target laws with matching acts exist in the corpus (`acts[].kind` from schema v0.10.0, `produces` before it)
 - If the law declares `overrides`, verify the target law/article/output exists
-- Before schema v0.10.0: if `produces` has `procedure_id`, verify a loaded rulework defines that procedure under `procedure`. From v0.10.0 an act joins a procedure through `procedure_transitions`; verify that the kinds they name are declared under `act_kinds`, and that every kind or variant another rulework declares is written in full (`<$id>#<NAME>`, also in the literals of a variant output): a short name the rulework does not declare itself fails to load
+- Before schema v0.10.0: if `produces` has `procedure_id`, verify a loaded rulework defines that procedure under `procedure`. From v0.10.0 an act joins a procedure through `procedure_transitions`; verify that the kinds they name are declared under `act_kinds` and the variants under `variants` of a kind's entry there (no `act_variants` on v0.10.0), and that every kind or variant another rulework declares is written in full (`<$id>#<NAME>`, also in the literals of a variant output): a short name the rulework does not declare itself fails to load
 
 This helps the user understand what additional work is needed for full execution.
 

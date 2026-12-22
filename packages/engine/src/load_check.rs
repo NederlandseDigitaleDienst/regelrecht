@@ -875,14 +875,13 @@ fn check_projections_read(
 
 /// The first key of `section` that acts on law: a hook, an override, a
 /// decision, a delegated term, or what the engine takes from every rulework
-/// it loads to compose a procedure: a kind of act, a variant, a transition
-/// or a declared fact (schema v0.10.0, RFC-062).
+/// it loads to compose a procedure: a kind of act or its variants, a
+/// transition or a declared fact (schema v0.10.0, RFC-062).
 fn acts_on_law(section: &MachineReadable) -> Option<&'static str> {
     [
         ("hooks", section.hooks.is_some()),
         ("overrides", section.overrides.is_some()),
         ("act_kinds", section.act_kinds.is_some()),
-        ("act_variants", section.act_variants.is_some()),
         (
             "procedure_transitions",
             section.procedure_transitions.is_some(),
@@ -1601,6 +1600,54 @@ fn check_effect_condition(
     ))
 }
 
+/// Why the entry `kind` under `act_kinds` of the regelwerk `law_id` is
+/// refused, if it is (RFC-062). A short name declares a kind, with its
+/// fields, who performs it and its variants. A full name adds variants to
+/// the kind of another regelwerk and says nothing else about it: it has
+/// `variants`, and no `fields` or `competent_authority`, and does not name
+/// a kind of its own regelwerk. A variant is listed once.
+fn extension_error(law_id: &str, kind: &regelrecht_law_model::ActKind) -> Option<String> {
+    let variants: Vec<&str> = kind.variants().collect();
+    if let Some(twice) = variants
+        .iter()
+        .enumerate()
+        .find_map(|(i, v)| variants[..i].contains(v).then_some(*v))
+    {
+        return Some(format!(
+            "the kind {} lists the variant {twice} twice (RFC-062)",
+            kind.kind
+        ));
+    }
+    let (owner, short) = kind.kind.rsplit_once('#')?;
+    if owner == law_id {
+        return Some(format!(
+            "names its own kind {} in full under `act_kinds`; a kind it declares \
+             is written short, `{short}` (RFC-062)",
+            kind.kind
+        ));
+    }
+    let only_variants = |what: &str| {
+        format!(
+            "`act_kinds` names the kind {} of another regelwerk and gives it `{what}`; \
+             an entry with a full name only adds `variants` to that kind (RFC-062)",
+            kind.kind
+        )
+    };
+    if kind.fields.is_some() {
+        return Some(only_variants("fields"));
+    }
+    if kind.competent_authority.is_some() {
+        return Some(only_variants("competent_authority"));
+    }
+    variants.is_empty().then(|| {
+        format!(
+            "`act_kinds` names the kind {} of another regelwerk without `variants`; an \
+             entry with a full name adds variants to that kind (RFC-062)",
+            kind.kind
+        )
+    })
+}
+
 /// The field `name` of the kind of `item`, where `article` itself declares
 /// that kind (schema v0.10.0, RFC-062). A field of a kind another rulework
 /// declares is not known when one rulework loads.
@@ -1783,6 +1830,9 @@ fn reject_malformed_kinds(law: &ArticleBasedLaw) -> Result<()> {
             Err(where_.refuse(Place::Article, format!("law '{}' {where_}: {why}", law.id)))
         };
         for kind in section.act_kinds.iter().flatten() {
+            if let Some(why) = extension_error(&law.id, kind) {
+                return refuse(why);
+            }
             let fields = kind.fields.as_deref().unwrap_or_default();
             let dated: Vec<&str> = fields
                 .iter()
@@ -1822,13 +1872,19 @@ fn reject_malformed_kinds(law: &ArticleBasedLaw) -> Result<()> {
 /// Schema v0.10.0 writes a fact as an act, an item under `acts` or a kind
 /// under `act_kinds`, where earlier versions wrote `requires` (RFC-062). The
 /// model reads `requires` in every version, and the loader refuses it on
-/// v0.10.0. It refuses `facts`, which no released version has, everywhere.
+/// v0.10.0. It refuses `facts` and `act_variants`, which no released
+/// version has, everywhere.
 /// The dependency form of `requires` (`article`, `law`, `regeling`,
 /// `koninklijk_besluit`, `values`) goes with it, as an article uses another
 /// through `source` on an input.
 fn reject_facts_of_other_version(law: &ArticleBasedLaw, parts: &[Part<'_>]) -> Result<()> {
     let current = law.derives_roles();
     for &(where_, section) in parts {
+        if section.act_variants.is_some() {
+            let why = "gives `act_variants`, which no version has; a variant is listed under \
+                       `variants` of its kind under `act_kinds` (RFC-062)";
+            return Err(where_.refuse(Place::Article, format!("law '{}' {where_}: {why}", law.id)));
+        }
         let why = match (&section.requires, &section.facts) {
             (Some(_), _) if current => {
                 "gives `requires`, which schema v0.10.0 drops: a fact is an act, an item \

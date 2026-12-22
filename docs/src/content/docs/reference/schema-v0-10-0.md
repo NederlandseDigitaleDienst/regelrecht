@@ -224,14 +224,14 @@ The other values of that list were labels the engine acted on only through a sta
 # algemene_wet_bestuursrecht, article 1:3 (v0.10.0)
 act_kinds:
   - kind: BESLUIT
+    variants:
+      - BELEIDSREGEL   # lid 4
+      - AFWIJZING      # lid 2
   - kind: AANVRAAG
     fields:
       - name: datum_ontvangst
         type: date
         act_date: true
-act_variants:
-  - kind: BESLUIT
-    variant: AFWIJZING
 
 # besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw, article 51 (v0.10.0)
 act_kinds:
@@ -248,15 +248,24 @@ hooks:
 
 Article 51 fires on every AFGIFTE and reads the day of issue from its record. Article 51 places the issue in no procedure and only counts from its day; the municipal policy places it after the order of the card.
 
+**`just validate` checks the names across the corpus.** The schema sees one file and cannot know what another rulework declares. `just validate` holds every rulework on v0.10.0 against the set it runs in and refuses a kind no rulework declares, a short name the rulework does not declare itself, a variant no rulework declares under `act_kinds[].variants`, a narrowing on a legal character no act gives, `$act.<field>` where the act holds no such field, and a name read down `$act.refers_to` that no record of the set can hold. Without this check, a hook on a misspelled kind loads and never fires. The loader refuses, per rulework, a second field marked `act_date` on a kind, a field or parameter named `kind`, `variant`, `basis`, `refers_to` or `act`, which `$act` would hide, and a top-level `procedure`.
+
+The date of an act is the day it is recorded, unless whoever records it gives an earlier day, never a later one, and the record notes that it was given ([section 3 of the RFC](/rfcs/rfc-062#3-the-cell-supplies-only-the-date-of-the-act)). An application received on Friday and recorded on Monday counts from Friday.
+
+**Migrate.** Declare a kind or a variant only in the article whose text defines it, and give it a field only where an article of the law names that value. AANVRAAG has `datum_ontvangst` because 4:13 counts from it; BESLUIT has none, because no article counts from the day a decision is taken. A rulework that uses the Awb's kinds declares nothing and names them. A variant no statute defines, such as TOEKENNING, is declared by each rulework that grants with it, in the article that grants, with a comment that says it is our own choice. BABW 49 and Leerplichtwet 13a each declare TOEKENNING. The two do not clash: the ground of a grant is the declaration in its own rulework.
+
+A reduction declares none of these. The engine takes kinds, variants and transitions from every rulework it loads, so one declared in a reduction would change every procedure. The schema and the loader refuse `act_kinds` and `procedure_transitions` in a `REDUCTIE`, as they already refused `hooks`, `overrides`, `acts` and `open_terms` there.
+
 ## A name from another rulework is written in full
 
 A kind or a variant belongs to the rulework that declares it, with the full name `<$id>#<NAME>`. A rulework writes the kinds and variants it declares itself by the short name, and those of another rulework by the full name, always:
 
 ```yaml
 # leerplichtwet_1969, article 13a (v0.10.0)
-act_variants:
+act_kinds:
   - kind: algemene_wet_bestuursrecht#BESLUIT
-    variant: TOEKENNING          # declared here, so short
+    variants:
+      - TOEKENNING               # declared here, so short
 execution:
   acts:
     - kind: algemene_wet_bestuursrecht#AANVRAAG
@@ -272,7 +281,7 @@ execution:
         default: algemene_wet_bestuursrecht#AFWIJZING
 ```
 
-The rule holds in a hook's `applies_to`, in a transition, in the `kind` of an entry under `act_variants`, in an item under `acts` and its `variant`, and in the names an action gives a variant that follows from an output. The Awb writes its own kinds short, in its hooks and transitions as well.
+The rule holds in a hook's `applies_to`, in a transition, in the `kind` of an entry under `act_kinds` that adds variants to a kind of another rulework, in an item under `acts` and its `variant`, and in the names an action gives a variant that follows from an output. The Awb writes its own kinds short, in its hooks and transitions as well.
 
 A short name the rulework does not declare is an error, even when exactly one other rulework declares it. Read short, the name would mean whichever rulework happens to declare it today: a third rulework that declares the same name, or a change to the one that does, would change what Leerplichtwet 13a refers to without anyone touching it. Written in full, the reference holds whatever else is loaded. The loader refuses such a short name per rulework, and the error names the full name to write and the rulework that declares it:
 
@@ -284,13 +293,22 @@ What the cell records does not change. A record keeps the short name of its kind
 
 **Migrate.** Write every kind and variant your rulework does not declare itself as `<$id>#<NAME>`, with the `$id` of the rulework that declares it. That includes the string literals an action gives a variant output. A rulework below v0.10.0 keeps its short names, read as before.
 
-**`just validate` checks the names across the corpus.** The schema sees one file and cannot know what another rulework declares. `just validate` holds every rulework on v0.10.0 against the set it runs in and refuses a kind no rulework declares, a short name the rulework does not declare itself, a variant no rulework declares under `act_variants`, a narrowing on a legal character no act gives, `$act.<field>` where the act holds no such field, and a name read down `$act.refers_to` that no record of the set can hold. Without this check, a hook on a misspelled kind loads and never fires. The loader refuses, per rulework, a second field marked `act_date` on a kind, a field or parameter named `kind`, `variant`, `basis`, `refers_to` or `act`, which `$act` would hide, and a top-level `procedure`.
+## A variant is listed with its kind
 
-The date of an act is the day it is recorded, unless whoever records it gives an earlier day, never a later one, and the record notes that it was given ([section 3 of the RFC](/rfcs/rfc-062#3-the-cell-supplies-only-the-date-of-the-act)). An application received on Friday and recorded on Monday counts from Friday.
+A kind's variants are listed under `variants` of its entry in `act_kinds`, as short names. Awb 1:3 above lists BELEIDSREGEL and AFWIJZING with BESLUIT. A rulework that adds a variant to a kind of another rulework names that kind in full, and the entry then declares no kind of its own: it holds `variants` and nothing else.
 
-**Migrate.** Declare a kind or a variant only in the article whose text defines it, and give it a field only where an article of the law names that value. AANVRAAG has `datum_ontvangst` because 4:13 counts from it; BESLUIT has none, because no article counts from the day a decision is taken. A rulework that uses the Awb's kinds declares nothing and names them. A variant no statute defines, such as TOEKENNING, is declared by each rulework that grants with it, in the article that grants, with a comment that says it is our own choice. BABW 49 and Leerplichtwet 13a each declare TOEKENNING. The two do not clash: the ground of a grant is the declaration in its own rulework.
+```yaml
+# besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw, article 49 (v0.10.0)
+act_kinds:
+  # Eigen keuze: het artikel spreekt van verstrekken; die variant heet TOEKENNING.
+  - kind: algemene_wet_bestuursrecht#BESLUIT
+    variants:
+      - TOEKENNING
+```
 
-A reduction declares none of these. The engine takes kinds, variants and transitions from every rulework it loads, so one declared in a reduction would change every procedure. The schema and the loader refuse `act_kinds`, `act_variants` and `procedure_transitions` in a `REDUCTIE`, as they already refused `hooks`, `overrides`, `acts` and `open_terms` there.
+The short name declares the kind, with its `fields`, who performs it (`competent_authority`) and its variants. The full name adds variants to the kind and says nothing else about it, because its fields and who performs it belong to the rulework that declares it. The loader refuses an entry with a full name that has no `variants`, or that has `fields` or `competent_authority`, and it refuses a full name of the rulework's own kind, which is written short. A variant is listed once. The rulework that lists a variant owns it, and the ground of an act of that variant is the article that lists it.
+
+**Migrate.** Write each variant under `variants` of the entry of its kind in the article that defines it. For a kind of another rulework, write an entry with the full name of the kind and only `variants`.
 
 ## A fact is an act
 
@@ -500,7 +518,7 @@ Any act may carry `effects`, not only a decision, such as a withdrawal that revo
 | `requests` | a transition from the submission to the decision, or a shared `procedure` label |
 | `produces.moment` | `act_date` on a field of the kind |
 | a hook parameter that repeats a field of the act; a parameter of type `decision` filled with the decision | `$act.<field>`; `$act.refers_to` |
-| the enums of `legal_character`, `type` and `submission` | kinds and variants declared in `act_kinds` and `act_variants` |
+| the enums of `legal_character`, `type` and `submission` | kinds and their variants declared in `act_kinds` |
 
 `produces.moment` named the parameter that took the moment of the act. The date belongs to the kind now, so the article no longer says which parameter it is, and the loader refuses a `moment` in `acts`:
 

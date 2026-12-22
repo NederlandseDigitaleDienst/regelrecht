@@ -413,7 +413,8 @@ pub struct RuleResolver {
     /// `act_kinds` (schema v0.10.0, RFC-062).
     act_kind_index: HashMap<String, Vec<String>>,
     /// Variant of a kind of act, as `(short kind, variant)` -> the laws of
-    /// which a version declares it under `act_variants` (schema v0.10.0).
+    /// which a version declares it under `act_kinds[].variants` (schema
+    /// v0.10.0).
     act_variant_index: HashMap<(String, String), Vec<String>>,
     /// Kind of act, by its short name -> the laws of which a version
     /// declares a fact of that kind (an act of a declared kind, schema v0.10.0).
@@ -1692,24 +1693,21 @@ impl RuleResolver {
             for kind in law
                 .articles
                 .iter()
-                .filter_map(|a| a.machine_readable.as_ref()?.act_kinds.as_ref())
-                .flatten()
+                .filter_map(|a| a.machine_readable.as_ref())
+                .flat_map(regelrecht_law_model::MachineReadable::declared_kinds)
             {
                 push_once(
                     self.act_kind_index.entry(kind.kind.clone()).or_default(),
                     law_id.to_string(),
                 );
             }
-            for variant in law
+            for (kind, variant) in law
                 .articles
                 .iter()
-                .filter_map(|a| a.machine_readable.as_ref()?.act_variants.as_ref())
-                .flatten()
+                .filter_map(|a| a.machine_readable.as_ref())
+                .flat_map(regelrecht_law_model::MachineReadable::declared_variants)
             {
-                let key = (
-                    short_kind(&variant.kind).to_string(),
-                    variant.variant.clone(),
-                );
+                let key = (short_kind(kind).to_string(), variant.to_string());
                 push_once(
                     self.act_variant_index.entry(key).or_default(),
                     law_id.to_string(),
@@ -2077,7 +2075,7 @@ impl RuleResolver {
     }
 
     /// The articles that declare `variant` of the kind of act `kind` under
-    /// `act_variants`, as `<law>#<article>`, in the versions in force on
+    /// `act_kinds[].variants`, as `<law>#<article>`, in the versions in force on
     /// `reference_date`: the ground of an act of that variant (RFC-062).
     /// A full name `<law>#<VARIANT>` points to the declaration of that
     /// regelwerk. A short name is the variant of `from` when it declares
@@ -2108,13 +2106,10 @@ impl RuleResolver {
                 law.articles
                     .iter()
                     .filter(|a| {
-                        a.machine_readable
-                            .as_ref()
-                            .and_then(|mr| mr.act_variants.as_ref())
-                            .is_some_and(|vs| {
-                                vs.iter()
-                                    .any(|v| short_kind(&v.kind) == short && v.variant == variant)
-                            })
+                        a.machine_readable.as_ref().is_some_and(|mr| {
+                            mr.declared_variants()
+                                .any(|(k, v)| short_kind(k) == short && v == variant)
+                        })
                     })
                     .map(move |a| (law.id.as_str(), format!("{}#{}", law.id, a.number)))
             })

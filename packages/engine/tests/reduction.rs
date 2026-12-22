@@ -465,9 +465,11 @@ fn a_reduction_does_not_act_on_law() {
 fn a_reduction_declares_no_kind_variant_transition_or_act() {
     for (key, yaml) in [
         ("act_kinds", "      act_kinds:\n        - kind: TELLING\n"),
+        // Variants of another regelwerk's kind are an entry under
+        // `act_kinds` as well.
         (
-            "act_variants",
-            "      act_variants:\n        - {kind: BESLUIT, variant: TOEKENNING}\n",
+            "act_kinds",
+            "      act_kinds:\n        - kind: wet_algemeen#BESLUIT\n          variants: [TOEKENNING]\n",
         ),
         (
             "procedure_transitions",

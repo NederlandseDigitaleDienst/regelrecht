@@ -35,11 +35,9 @@ articles:
       act_kinds:
         - kind: AANVRAAG
         - kind: BESLUIT
+          variants: [AFWIJZING]
       procedure_transitions:
         - {{from: AANVRAAG, to: BESLUIT}}
-      act_variants:
-        - kind: BESLUIT
-          variant: AFWIJZING
   - number: '2'
     text: Een eis bij een afwijzing.
     machine_readable:
@@ -61,10 +59,10 @@ articles:
 /// refuses it: its output gives
 /// TOEKENNING, which the law declares, or `refusal`.
 fn special_law(id: &str, own_refusal: bool, refusal: &str) -> String {
-    let own = if own_refusal {
-        "        - kind: wet_procedure#BESLUIT\n          variant: AFWIJZING\n"
+    let variants = if own_refusal {
+        "TOEKENNING, AFWIJZING"
     } else {
-        ""
+        "TOEKENNING"
     };
     format!(
         r#"{V0_10_0}
@@ -76,10 +74,10 @@ articles:
   - number: '6'
     text: De vergunning wordt verleend of geweigerd.
     machine_readable:
-      act_variants:
+      act_kinds:
         - kind: wet_procedure#BESLUIT
-          variant: TOEKENNING
-{own}      execution:
+          variants: [{variants}]
+      execution:
         acts:
           - kind: wet_procedure#AANVRAAG
           - kind: wet_procedure#BESLUIT

@@ -30,16 +30,12 @@ articles:
     machine_readable:
       act_kinds:
         - kind: BESLUIT
+          variants:
+            - TOEKENNING
+            - AFWIJZING
+            - VOORSCHOT
+            - VASTSTELLING
         - kind: AANVRAAG
-      act_variants:
-        - kind: BESLUIT
-          variant: TOEKENNING
-        - kind: BESLUIT
-          variant: AFWIJZING
-        - kind: BESLUIT
-          variant: VOORSCHOT
-        - kind: BESLUIT
-          variant: VASTSTELLING
       procedure_transitions:
         - from: AANVRAAG
           to: BESLUIT

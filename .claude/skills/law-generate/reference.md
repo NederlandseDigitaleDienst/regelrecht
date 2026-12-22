@@ -134,17 +134,15 @@ From schema v0.10.0 there is no top-level `procedure` block and no template
   1:5, HOREN in 7:2, BEKENDMAKING in 3:41, and so on). A rulework that uses
   the Awb's kinds declares nothing and names them in full
   (`algemene_wet_bestuursrecht#AANVRAAG`).
-- `act_variants`: the variants of a kind the article defines (AFWIJZING on
-  BESLUIT). A variant the law names but does not define is declared by the
-  rulework that uses it, with a comment that this is your own choice. The
-  `kind` it belongs to is written in full when another rulework declares it.
-
-A name of another rulework is always written in full, `<$id>#<NAME>`, for a
-kind and for a variant: in `applies_to`, in a transition, in `act_variants`,
-in an item under `acts` and in the literals an action gives a variant output.
-A name the rulework declares itself is written short. A short name the
-rulework does not declare is a load error, also when one other rulework
-declares it; the error names the full name to write.
+- `variants` on an entry under `act_kinds`: the variants of the kind the
+  article defines (AFWIJZING on BESLUIT in Awb 1:3). A variant the law names
+  but does not define is declared by the rulework that uses it, with a
+  comment that this is your own choice. For a kind of another rulework,
+  write an entry with the full name of the kind and only `variants`
+  (`- kind: algemene_wet_bestuursrecht#BESLUIT` with `variants:
+  [TOEKENNING]`); `fields` or `competent_authority` there, a full name of
+  your own kind, or an entry without `variants` fail to load. There is no
+  `act_variants`.
 - `procedure_transitions`: that one act can follow another, in the article
   whose text says so, with the lid in a comment. `from` and `to` are a kind,
   or `from` an object that narrows it like a hook does (`kind`, `basis`,
@@ -153,11 +151,20 @@ declares it; the error names the full name to write.
   a decision adds `legal_character` and `variant` (a name, or `$<output>`
   when the decision can go either way).
 
+A name of another rulework is always written in full, `<$id>#<NAME>`, for a
+kind and for a variant: in `applies_to`, in a transition, in `act_kinds`,
+in an item under `acts` and in the literals an action gives a variant output.
+A name the rulework declares itself is written short. A short name the
+rulework does not declare is a load error, also when one other rulework
+declares it; the error names the full name to write.
+
 ```yaml
   - number: '1:3'
     machine_readable:
       act_kinds:
         - kind: BESLUIT
+          variants:
+            - AFWIJZING               # lid 2: "de afwijzing van een aanvraag"
         - kind: AANVRAAG
           fields:
             - name: datum_ontvangst   # Awb 4:13 lid 1: "na ontvangst van de aanvraag"

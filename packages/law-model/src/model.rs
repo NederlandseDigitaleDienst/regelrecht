@@ -2676,6 +2676,13 @@ pub struct MachineReadable {
     /// keys without a word and the facts would otherwise vanish.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub facts: Option<serde_yaml_ng::Value>,
+    /// A key no released version has: a draft of schema v0.10.0 listed
+    /// the variants of a kind under it, before they moved to `variants` of
+    /// the kind under `act_kinds` (RFC-062). The model reads it only so that
+    /// the loader can refuse it, as the section takes unknown keys without a
+    /// word and the variants would otherwise vanish.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub act_variants: Option<serde_yaml_ng::Value>,
     #[serde(default)]
     pub competent_authority: Option<CompetentAuthority>,
     /// Open terms that can or must be filled by implementing regulations
@@ -2705,14 +2712,12 @@ pub struct MachineReadable {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub projection: Option<Projection>,
     /// The kinds of act this article's text defines, with the fields every
-    /// record of a kind carries (schema v0.10.0, RFC-062), such as
-    /// `BESCHIKKING` in Awb 1:3 or `BEKENDMAKING` in 3:41.
+    /// record of a kind carries and its variants (schema v0.10.0, RFC-062),
+    /// such as `BESLUIT` in Awb 1:3 or `BEKENDMAKING` in 3:41. An entry
+    /// whose `kind` is a full name of another rulework's kind declares no
+    /// kind: it adds variants to that kind ([`ActKind::extends`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub act_kinds: Option<Vec<ActKind>>,
-    /// The variants of a kind of act this article's text defines (schema
-    /// v0.10.0, RFC-062), such as `BELEIDSREGEL` in Awb 1:3.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub act_variants: Option<Vec<ActVariant>>,
     /// The acts this article's text places after other acts (schema
     /// v0.10.0, RFC-062), such as the announcement after a besluit in Awb
     /// 3:41: the edges of the procedures the acts are in.
@@ -2736,6 +2741,23 @@ impl PartialEq for ActsAsFacts {
 }
 
 impl MachineReadable {
+    /// The kinds of act this article declares under `act_kinds`: the
+    /// entries with a short name, not those that add variants to a kind of
+    /// another rulework (RFC-062).
+    pub fn declared_kinds(&self) -> impl Iterator<Item = &ActKind> {
+        self.act_kinds.iter().flatten().filter(|k| !k.extends())
+    }
+
+    /// The variants this article declares, as (kind as written, variant):
+    /// the `variants` of each entry under `act_kinds`, of its own kind or
+    /// of the kind of another rulework it names in full (RFC-062).
+    pub fn declared_variants(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.act_kinds
+            .iter()
+            .flatten()
+            .flat_map(|k| k.variants().map(move |v| (k.kind.as_str(), v)))
+    }
+
     /// The facts this article declares: the entries of `requires` before
     /// schema v0.10.0, and from v0.10.0 the acts that are recorded rather
     /// than decided ([`Self::facts_from_acts`]). `facts`, which no version
@@ -2806,7 +2828,7 @@ impl MachineReadable {
             .collect();
         // A kind an item of the article has, fact or computed, is not
         // recorded by its kind alone: the item says how it is performed.
-        for kind in self.act_kinds.iter().flatten() {
+        for kind in self.declared_kinds() {
             if items.iter().any(|i| short_kind(&i.item_type) == kind.kind) {
                 continue;
             }
@@ -2921,12 +2943,19 @@ impl ActPattern {
     }
 }
 
-/// A kind of act a rulework declares (schema v0.10.0, RFC-062).
+/// A kind of act a rulework declares (schema v0.10.0, RFC-062), or the
+/// variants it adds to a kind of another rulework.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ActKind {
-    /// The name of the kind, such as `BESCHIKKING`.
+    /// The name of the kind: a short name, such as `BESLUIT`, declares the
+    /// kind; a full name of another rulework's kind, such as
+    /// `algemene_wet_bestuursrecht#BESLUIT`, only adds `variants` to it.
     pub kind: String,
+    /// The variants of the kind this entry declares, such as `AFWIJZING`
+    /// in Awb 1:3: short names, owned by this rulework.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub variants: Option<Vec<String>>,
     /// Who performs an act of this kind: one named authority or a list,
     /// such as the GGD for a medical examination. An item may name another
     /// body for the act under its article. Naming it makes every act of the
@@ -2982,14 +3011,17 @@ impl Variant {
     }
 }
 
-/// A variant of a kind of act a rulework declares (schema v0.10.0, RFC-062).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct ActVariant {
-    /// The kind this is a variant of.
-    pub kind: String,
-    /// The name of the variant, such as `AANSLAG` (AWR article 11).
-    pub variant: String,
+impl ActKind {
+    /// Whether this entry adds variants to a kind of another rulework,
+    /// named in full, rather than declaring a kind of its own.
+    pub fn extends(&self) -> bool {
+        self.kind.contains('#')
+    }
+
+    /// The variants this entry declares, short names.
+    pub fn variants(&self) -> impl Iterator<Item = &str> {
+        self.variants.iter().flatten().map(String::as_str)
+    }
 }
 
 /// A reduction that plays a cell's chronicle forward (schema v0.8.14): the
@@ -3553,21 +3585,21 @@ impl ArticleBasedLaw {
     pub fn declares_kind(&self, short: &str) -> bool {
         self.articles
             .iter()
-            .filter_map(|a| a.machine_readable.as_ref()?.act_kinds.as_ref())
-            .flatten()
+            .filter_map(|a| a.machine_readable.as_ref())
+            .flat_map(MachineReadable::declared_kinds)
             .any(|k| k.kind == short)
     }
 
     /// Whether this version declares `variant` of the kind of act `kind`,
     /// compared by its short name, or of any kind where `kind` is `None`,
-    /// under `act_variants` (RFC-062).
+    /// under `act_kinds[].variants` (RFC-062).
     pub fn declares_variant(&self, kind: Option<&str>, variant: &str) -> bool {
         let kind = kind.map(short_kind);
         self.articles
             .iter()
-            .filter_map(|a| a.machine_readable.as_ref()?.act_variants.as_ref())
-            .flatten()
-            .any(|v| kind.is_none_or(|k| short_kind(&v.kind) == k) && v.variant == variant)
+            .filter_map(|a| a.machine_readable.as_ref())
+            .flat_map(MachineReadable::declared_variants)
+            .any(|(k, v)| kind.is_none_or(|kind| short_kind(k) == kind) && v == variant)
     }
 
     /// Whether this regelwerk declares schema v0.10.0 or later, from which

@@ -249,9 +249,7 @@ fn law_with_a_decision() -> String {
     machine_readable:
       act_kinds:
         - kind: BESLUIT
-      act_variants:
-        - {kind: BESLUIT, variant: TOEKENNING}
-        - {kind: BESLUIT, variant: AFWIJZING}
+          variants: [TOEKENNING, AFWIJZING]
       execution:
         acts:
           - kind: BESLUIT

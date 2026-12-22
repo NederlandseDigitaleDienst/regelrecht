@@ -720,8 +720,9 @@ articles:
   - number: '6'
     text: De vergunning wordt verleend.
     machine_readable:
-      act_variants:
-        - {{kind: wet_procedure#BESLUIT, variant: TOEKENNING}}
+      act_kinds:
+        - kind: wet_procedure#BESLUIT
+          variants: [TOEKENNING]
       execution:
         acts:
           - {{kind: wet_procedure#BESLUIT, variant: TOEKENNING}}
@@ -810,9 +811,9 @@ fn a_run_outside_the_procedure_fires_no_hook() {
 const DECISION_VARIANTS: &str = r#"  - number: varianten
     text: Een besluit is een toekenning of een afwijzing.
     machine_readable:
-      act_variants:
-        - {kind: BESLUIT, variant: TOEKENNING}
-        - {kind: BESLUIT, variant: AFWIJZING}
+      act_kinds:
+        - kind: BESLUIT
+          variants: [TOEKENNING, AFWIJZING]
 "#;
 
 /// A rulework on schema v0.10.0 whose article 6 grants or refuses, as its
@@ -852,8 +853,9 @@ articles:
   - number: '7'
     text: De ontheffing wordt verleend.
     machine_readable:
-      act_variants:
-        - {{kind: wet_procedure#BESLUIT, variant: ONTHEFFING}}
+      act_kinds:
+        - kind: wet_procedure#BESLUIT
+          variants: [ONTHEFFING]
       execution:
         acts:
           - {{kind: wet_procedure#BESLUIT, variant: $soort}}
@@ -1059,7 +1061,7 @@ fn a_node_has_the_kind_of_the_regelwerk_whose_transition_leads_to_it() {
 fn granting_law(id: &str, declared_by: &str) -> String {
     let (variants, variant) = if declared_by == id {
         (
-            "      act_variants:\n        - {kind: wet_procedure#BESLUIT, variant: TOEKENNING}\n",
+            "      act_kinds:\n        - kind: wet_procedure#BESLUIT\n          variants: [TOEKENNING]\n",
             "TOEKENNING".to_string(),
         )
     } else {
@@ -1123,8 +1125,9 @@ fn a_stage_names_the_articles_that_declare_its_act() {
     let variants = r#"  - number: varianten
     text: De varianten van een besluit.
     machine_readable:
-      act_variants:
-        - {kind: BESLUIT, variant: AFWIJZING}
+      act_kinds:
+        - kind: BESLUIT
+          variants: [AFWIJZING]
 "#;
     // A second article that leads to the decision twice: it is named once.
     let again = r#"  - number: herhaling

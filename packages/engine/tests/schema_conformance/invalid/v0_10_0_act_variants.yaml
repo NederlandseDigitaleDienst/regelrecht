@@ -1,0 +1,22 @@
+---
+# Schema v0.10.0 has no `act_variants` (RFC-062): a rulework lists the
+# variants of a kind under `variants` of its entry under `act_kinds`, or, for
+# a kind of another rulework, under an entry that names that kind in full.
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
+$id: test_conformance_act_variants
+regulatory_layer: WET
+publication_date: '2026-12-22'
+valid_from: '2026-12-22'
+bwb_id: BWBR0099994
+name: Testwet varianten
+url: https://example.invalid/act-variants
+articles:
+  - number: '1'
+    url: https://example.invalid/act-variants/1
+    text: Een besluit kan een toekenning zijn.
+    machine_readable:
+      act_kinds:
+        - kind: BESLUIT
+      act_variants:
+        - kind: BESLUIT
+          variant: TOEKENNING

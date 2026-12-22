@@ -2515,7 +2515,8 @@ pub struct ActGrounds {
     /// run only a variant the item or the transitions name, after it also
     /// one that follows from an output.
     pub variant: Option<String>,
-    /// The articles that declare [`Self::variant`] under `act_variants`.
+    /// The articles that declare [`Self::variant`] under
+    /// `act_kinds[].variants`.
     pub variant_declared_in: Vec<String>,
     /// The articles that declare a transition leading to the stage; empty
     /// for the start of the procedure.

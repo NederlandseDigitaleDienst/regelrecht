@@ -427,9 +427,9 @@ articles:
   - number: '1'
     text: Het college verleent of weigert op aanvraag een vergunning.
     machine_readable:
-      act_variants:
-        - {kind: wet_algemeen_fictief#BESLUIT, variant: TOEKENNING}
-        - {kind: wet_algemeen_fictief#BESLUIT, variant: AFWIJZING}
+      act_kinds:
+        - kind: wet_algemeen_fictief#BESLUIT
+          variants: [TOEKENNING, AFWIJZING]
       execution:
         acts:
           - kind: wet_algemeen_fictief#AANVRAAG
