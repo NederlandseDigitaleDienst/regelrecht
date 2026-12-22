@@ -31,7 +31,7 @@ flowchart LR
 3. **Download WTI metadata** - title, regulatory layer, publication date
 4. **Download content XML** - the consolidated law text (with size limit check)
 5. **Parse elements** - via extensible registry of element handlers
-6. **Split articles** - hierarchical splitting into artikel → lid → lijst → li with dot-notation numbering (e.g., `1`, `1.1`, `1.1.a`)
+6. **Split articles** - hierarchical splitting into artikel → lid → lijst → li with dot-notation numbering (e.g., `1`, `1.1`, `1.1.a`), followed by the [annexes](#annexes)
 7. **Normalize text** - fix spacing, wrap at 115 chars (the slug in the output path is ASCII-folded through Unicode NFKD; article text keeps its accents)
 8. **Generate YAML** - schema-compliant output with yamllint compliance
 9. **Atomic write** - temp file → sync → rename
@@ -54,6 +54,7 @@ The harvester uses an extensible **registry system** for XML element handling:
 | **Structural** | `lid`, `lidnr`, `lijst`, `li` | Manage numbering, recurse |
 | **Skip** | `meta-data`, `jci`, `kop`, `brondata` | Excluded from output |
 | **Passthrough** | `sup`, `sub` | Extract without special handling |
+| **Table** | `table` | A markdown table, see [Tables](#tables) |
 | **Marker** | `plaatje`, `illustratie`, `formule` | Text where there is any, otherwise `[formule niet in tekst beschikbaar]` |
 
 The marker matters more than it looks. The BWB XML states some norms as a
@@ -79,6 +80,30 @@ artikel (number from kop/nr)
 ```
 
 Produces dot-notation: `1`, `1.1`, `1.1.a`, `1.1.a.1°`
+
+### Annexes
+
+An annex (`<bijlage>`) is part of the regulation and goes into the same rulework, under `articles`, after the articles and in document order. The schema leaves `number` free, so an annex needs no field of its own.
+
+When an annex consists of articles, those articles are harvested like all others and carry the annex in their number, such as `B2:9`. Any other annex becomes an entry whose number opens with `Bijlage`, followed by what its own heading says: `Bijlage A`, `Bijlage 1`, `Bijlage Lijst I`, or only `Bijlage` when the heading has no number. A second annex with the same name gets ` (2)` behind it. If an annex holds articles and also text outside them, that text gets an entry too; headings around the articles do not count as text. An `<artikel>` without a number cannot be an entry, so inside an annex its text stays part of the annex.
+
+An annex with headings is split at two levels of them. At each level that is the highest kind that occurs: divisions, then subheadings, then titled tables. Each part is named after its annex and its own number or title, for example `Bijlage B, tabel 3a`. The text before the first heading keeps the name of the annex itself. A single heading divides nothing, so an annex with one heading stays whole.
+
+The split depends on the headings alone and never on the length of the text. A number therefore stands for the same part in every version of the regulation, until the legislature changes the headings.
+
+The `url` of an entry points at the annex on wetten.overheid.nl. The harvester derives the anchor from the path of the element in the BWB XML, and falls back to the URL of the version when the XML gives no path.
+
+Other components recognize an annex by that first word (`is_annex_number` in the harvester, `isAnnexNumber` in the editor). The tests of both read `packages/harvester/tests/fixtures/entry-numbers.json`. The [enrichment walk](./pipeline#large-laws-and-agent-sessions) uses the rule to skip annexes.
+
+The text of an annex is stored as the source has it. The harvester adds a space after a comma in articles, where a missing one is a typing error, but not in annexes and tables, where it would change `dibenzo[a,d]`. An image becomes `[afbeelding]` there, and a `<formule>` without readable text gets the formula marker.
+
+### Tables
+
+Tables become markdown tables, in annexes and in articles alike. Markdown has no merged cells, so a merged value is repeated in every cell it covers. A merged value of more than 200 characters is written once, and the other cells refer to it with `[zie cel hierboven]` or `[zie cel links]`. Several header rows become one. A row that spans the full width has its text in the first cell and leaves the rest empty.
+
+Some tables in the source contradict themselves. A cell that names its own column goes in that column, even where a merged cell claims to reach. When two cells in one row name the same column, the text of both is kept in it. That case is logged as a harvest warning, and so is a row with more cells than the table declares.
+
+A table row cannot be wrapped. When a file with tables or annexes has a line longer than yamllint allows, it opens with a comment that turns off the line-length rule.
 
 ## Usage
 
@@ -134,7 +159,9 @@ The regulatory layer is determined from the WTI metadata (`soort-regeling` field
 
 ## Current limitations
 
-- **Text-only extraction** - tables and complex formatting simplified to text
+- **Formatting in articles** - subheadings and footnotes inside an article are left out; in an annex they are kept
+- **Images** - an image becomes a marker, also when an annex consists of images only
+- **Annexes of CVDR regulations** - not harvested as entries; the above applies to BWB
 - **No machine_readable** - output contains text only; executable logic added separately
 - **Reference extraction incomplete** - cross-references detected but not fully resolved
 - **Retroactive amendments to a past version are not included** - BWB often records them as an annotation (`terugwerkende-kracht`) under the article instead of changing its text, and the harvester skips annotations. A harvest for a past date can therefore lack an amendment that applies retroactively to that date
