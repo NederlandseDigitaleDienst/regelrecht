@@ -204,7 +204,11 @@ The harvest worker:
 3. Converts XML to YAML via the harvester library
 4. Writes YAML to the corpus
 5. Creates enrich jobs for each LLM provider, but only when `ENRICH_AUTO_ENQUEUE` is on (it is off by default) and the law is not `enrich_exhausted`
-6. Creates follow-up harvest jobs for the laws the harvested text references
+
+A harvest job harvests one law. The laws its text refers to are not queued:
+the references connect nearly the whole corpus, so following them turns one
+request into thousands of harvests and commits. The ids are in the job result,
+in `referenced_bwb_ids`.
 
 Before the corpus queue it looks at the `traject_harvest` queue, every two
 seconds while it is idle, because someone in the editor waits for those jobs.
@@ -222,18 +226,13 @@ can have five of them going. Jobs with `deliver: "task"`, which chain an
 enrichment, are no longer created; the worker still runs the ones queued
 earlier.
 
-Two mechanisms pull in further laws, each with its own limit:
+One setting lets the pipeline harvest laws nobody asked for. An enrich job
+reports related legislation (delegated regelingen, cross-law sources, legal
+bases), and the worker harvests it while the depth of the enrich job is below
+`RELATED_HARVEST_MAX_DEPTH`. The default is 0, which turns this off.
 
-- **References in the text.** Step 6 follows the external references the
-  harvester finds in the XML. A follow-up job carries its parent's depth plus
-  one, and the chain stops at `MAX_HARVEST_DEPTH` (1000, in `harvest.rs`). That
-  constant guards against runaway recursion and is not a tuning knob; the chain
-  normally ends because every referenced law is already harvested or queued.
-- **Related legislation from enrichment.** After an enrich job, the related
-  legislation the agent reports (delegated regelingen, cross-law sources, legal
-  bases the harvester misses) is harvested only while the enrich job's depth is
-  below `RELATED_HARVEST_MAX_DEPTH` (default 2). This is the limit that bounds
-  how far one enrichment can grow the corpus.
+The editor asks for the laws an opened scenario needs and the corpus does not
+have. Those requests do not lead to further ones by themselves.
 
 ## Enrich Worker
 
@@ -736,7 +735,7 @@ earlier in the same conversation.
 | `WORKER_ORPHAN_TIMEOUT_SECS` | 300 (5 min) | How long a processing job may go without a heartbeat before it is reaped; at least 120 |
 | `WORKER_MAX_CONSECUTIVE_RESOURCE_FAILURES` | 5 | Consecutive fork or out-of-memory failures after which the worker exits, so the platform restarts it with a clean process table |
 | `EXHAUSTED_THRESHOLD` | 10 | Consecutive failures after which a law becomes `harvest_exhausted` or `enrich_exhausted` |
-| `RELATED_HARVEST_MAX_DEPTH` | 2 | Depth up to which related legislation from enrichment is harvested |
+| `RELATED_HARVEST_MAX_DEPTH` | 0 | Depth up to which related legislation from enrichment is harvested; 0 is off |
 | `HEALTH_PORT` | 8000 | Port of the worker's health endpoint |
 | `PORT` | 8000 | Listen port of `pipeline-api` |
 

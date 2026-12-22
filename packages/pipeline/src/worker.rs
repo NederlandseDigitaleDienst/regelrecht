@@ -14,7 +14,7 @@ use crate::enrich::{
     enrich_branch_name, execute_enrich, progress_file_path,
 };
 use crate::error::{PipelineError, Result};
-use crate::harvest::{HarvestPayload, HarvestResult, MAX_HARVEST_DEPTH, execute_harvest};
+use crate::harvest::{HarvestPayload, HarvestResult, execute_harvest};
 use crate::job_queue::{self, CreateJobRequest};
 use crate::law_convert::{self, LawConvertPayload, LlmLawStructurer};
 use crate::law_fetch;
@@ -561,12 +561,11 @@ async fn process_next_job(
             // (only the harvest timestamp differed), no new version was
             // committed — skip the follow-up work that only makes sense for an
             // actual content change (re-enriching identical content wastes LLM
-            // budget; referenced-law harvests were already queued on the run
-            // that first produced this content).
+            // budget).
             if !result.changed {
                 tracing::info!(
                     law_id = %job.law_id,
-                    "no changes detected — law content unchanged; skipped commit, enrich, and follow-up harvests"
+                    "no changes detected — law content unchanged; skipped commit and enrich"
                 );
                 return Ok(JobOutcome::Processed);
             }
@@ -607,12 +606,8 @@ async fn process_next_job(
                         law_id: job.law_id.clone(),
                         yaml_path: result.file_path.clone(),
                         provider: Some((*provider_name).to_string()),
-                        // Inherit the harvest's depth. NB: this is the shared
-                        // extref-recursion counter, so a law reached via
-                        // >= RELATED_HARVEST_MAX_DEPTH extref hops enriches at a
-                        // depth that skips related-legislation discovery. Roots and
-                        // shallow laws (the intended case) are unaffected; a
-                        // dedicated related-depth counter is the follow-up.
+                        // Inherited, so that RELATED_HARVEST_MAX_DEPTH bounds the
+                        // whole chain of harvests and enrichments.
                         depth: payload.depth,
                         requested_by: None,
                         deliver: None,
@@ -680,74 +675,6 @@ async fn process_next_job(
                         }
                     }
                 }
-            }
-
-            // Create follow-up harvest jobs for referenced laws (best-effort).
-            // Respects a depth limit to prevent unbounded recursive harvesting.
-            let current_depth = payload.depth.unwrap_or(0);
-            if !result.referenced_bwb_ids.is_empty() && current_depth < MAX_HARVEST_DEPTH {
-                let next_depth = current_depth + 1;
-                let mut created = 0u32;
-                for bwb_id in &result.referenced_bwb_ids {
-                    // Skip harvest for exhausted laws
-                    match law_status::get_law(pool, bwb_id).await {
-                        Ok(law) if law.status == LawStatusValue::HarvestExhausted => {
-                            tracing::info!(bwb_id = %bwb_id, "skipping follow-up harvest: law is harvest_exhausted");
-                            continue;
-                        }
-                        _ => {}
-                    }
-
-                    // Propagate the original requested date through the chain.
-                    // When None, each law resolves to its own version in force today.
-                    // Follow-up jobs from referenced_bwb_ids are always BWB laws.
-                    let follow_up_payload = HarvestPayload {
-                        bwb_id: Some(bwb_id.clone()),
-                        cvdr_id: None,
-                        date: payload.date.clone(),
-                        max_size_mb: payload.max_size_mb,
-                        depth: Some(next_depth),
-                    };
-                    let payload_json = match serde_json::to_value(&follow_up_payload) {
-                        Ok(v) => v,
-                        Err(e) => {
-                            tracing::warn!(bwb_id = %bwb_id, error = %e, "failed to serialize follow-up payload");
-                            continue;
-                        }
-                    };
-                    let req = CreateJobRequest::new(JobType::Harvest, bwb_id.as_str())
-                        .with_priority(Priority::new(30))
-                        .with_payload(payload_json);
-                    let dedup_date = payload.date.as_deref().unwrap_or(&result.harvest_date);
-                    match job_queue::create_harvest_job_if_not_exists(pool, req, dedup_date).await {
-                        Ok(Some(_)) => created += 1,
-                        Ok(None) => {} // already exists, skip
-                        Err(e) => tracing::warn!(
-                            bwb_id = %bwb_id,
-                            error = %e,
-                            "failed to create follow-up harvest job"
-                        ),
-                    }
-                }
-                if created > 0 {
-                    tracing::info!(
-                        count = created,
-                        total_refs = result.referenced_bwb_ids.len(),
-                        parent_job_id = %job.id,
-                        parent_law_id = %job.law_id,
-                        depth = next_depth,
-                        "created follow-up harvest jobs for referenced laws"
-                    );
-                }
-            } else if !result.referenced_bwb_ids.is_empty() {
-                tracing::info!(
-                    depth = current_depth,
-                    max_depth = MAX_HARVEST_DEPTH,
-                    refs = result.referenced_bwb_ids.len(),
-                    parent_job_id = %job.id,
-                    parent_law_id = %job.law_id,
-                    "skipping follow-up harvest jobs: max depth reached"
-                );
             }
 
             Ok(JobOutcome::Processed)
@@ -1365,7 +1292,7 @@ async fn harvest_related_legislation(
         };
         resolved += 1;
 
-        // Skip harvest for exhausted laws (mirror the follow-up harvest block).
+        // Skip harvest for exhausted laws.
         if let Ok(law) = law_status::get_law(pool, &bwb_id).await
             && law.status == LawStatusValue::HarvestExhausted
         {
@@ -3474,7 +3401,7 @@ async fn process_next_enrich_job(
                     // Enqueue follow-up harvests for the related legislation the
                     // enrichment agent declared (delegated regelingen, cross-law
                     // sources, legal bases the extref-only harvester misses).
-                    // Always on, but depth-capped so the recursion is bounded (and
+                    // Off unless RELATED_HARVEST_MAX_DEPTH allows it (and
                     // the LLM-costly re-enrichment of those harvests is separately
                     // gated by ENRICH_AUTO_ENQUEUE + ENRICH_HOURLY_LIMIT).
                     let enrich_depth = payload.depth.unwrap_or(0);

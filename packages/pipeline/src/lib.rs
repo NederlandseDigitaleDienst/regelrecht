@@ -74,7 +74,7 @@ pub use enrich::{
     progress_file_path,
 };
 pub use error::PipelineError;
-pub use harvest::{HarvestPayload, HarvestResult, MAX_HARVEST_DEPTH};
+pub use harvest::{HarvestPayload, HarvestResult};
 // Deliberately no crate-root re-export of the `request_harvest` fn: the axum
 // handler `api::harvest::request_harvest` shares that name, so callers import
 // it path-qualified via the module.

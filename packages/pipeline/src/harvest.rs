@@ -7,10 +7,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::Result;
 
-/// Maximum recursion depth for follow-up harvest jobs.
-/// Prevents unbounded job creation from circular or deeply nested law references.
-pub const MAX_HARVEST_DEPTH: u32 = 1000;
-
 /// Payload for a harvest job, stored as JSON in the job queue.
 ///
 /// Supports both BWB (national) and CVDR (decentral) law sources.
@@ -33,7 +29,7 @@ pub struct HarvestPayload {
     pub date: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_size_mb: Option<u64>,
-    /// Current recursion depth for follow-up harvests. `None` or `0` means this is a root job.
+    /// How many enrichments led to this harvest. `None` or `0` for one that was asked for.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub depth: Option<u32>,
 }
