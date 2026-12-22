@@ -57,18 +57,106 @@ function startOf(node: unknown): number {
   return range[0];
 }
 
+/** Characters written unescaped that the backend's YAML parser refuses or reads as something else. */
+const NOT_PORTABLE = /[\u007f-\u009f\u2028\u2029\uFEFF]|^ *\t/m;
+
 /** Print `value` the way js-yaml does: single quotes, also around `'2025-01-01'`. */
 function print(value: unknown, style: Style, scalarType?: Scalar.Type): string {
   const options = { compat: 'yaml-1.1', singleQuote: true } as const;
   const doc = new Document(value, options);
   const first = isMap(doc.contents) ? (doc.contents.items[0] as Pair)?.value : null;
   if (scalarType && isScalar(first)) first.type = scalarType;
-  return doc.toString({ ...options, ...style, lineWidth: 0, minContentWidth: 0 }).replace(/\n+$/, '');
+  const text = doc.toString({ ...options, ...style, lineWidth: 0, minContentWidth: 0 });
+  if (NOT_PORTABLE.test(text)) throw REWRITE;
+  // Only the last newline: the ones before it belong to a value that ends in blank lines.
+  return text.replace(/\n$/, '');
 }
 
 /** Indent every line but the first, which lands at a position already indented. */
 function hang(text: string, column: number): string {
   return text.replace(/\n(?=[^\n])/g, `\n${' '.repeat(column)}`);
+}
+
+interface Item {
+  json: string;
+  /** What the item is about, when it says so; comments belong to that, not to a position. */
+  id: string | null;
+  /** The item without its identity. */
+  rest: string;
+}
+
+function describeItem(value: unknown): Item {
+  const json = canonical(value);
+  if (isPlainObject(value)) {
+    const key = ['name', 'output', 'id'].find((k) => typeof value[k] === 'string');
+    if (key) return { json, id: value[key] as string, rest: canonical({ ...value, [key]: null }) };
+  }
+  return { json, id: null, rest: json };
+}
+
+/**
+ * Which old item each new item continues, in the order of both lists; -1 for
+ * none. As many equal items as possible stay, then items with the same
+ * identity. An item left over continues another only when that is clear: as
+ * many old as new ones between two matches, and no sign that they differ.
+ */
+function align(old: Item[], next: Item[]): number[] {
+  const from = new Array<number>(next.length).fill(-1);
+  const shortest = Math.min(old.length, next.length);
+  let head = 0;
+  while (head < shortest && old[head]!.json === next[head]!.json) from[head] = head++; // within both
+  let tail = 0;
+  while (tail < shortest - head && old.at(-1 - tail)!.json === next.at(-1 - tail)!.json) {
+    tail += 1;
+    from[next.length - tail] = old.length - tail;
+  }
+  const a = old.slice(head, old.length - tail);
+  const b = next.slice(head, next.length - tail);
+
+  const weight = (x: Item, y: Item) =>
+    x.json === y.json ? shortest + 1 : x.id !== null && x.id === y.id ? 1 : 0;
+  const best = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0));
+  const at = (i: number, j: number) => best[i]![j]!; // i and j stay within the table
+  for (let i = a.length - 1; i >= 0; i -= 1) {
+    for (let j = b.length - 1; j >= 0; j -= 1) {
+      const w = weight(a[i]!, b[j]!);
+      best[i]![j] = Math.max(w && w + at(i + 1, j + 1), at(i + 1, j), at(i, j + 1));
+    }
+  }
+
+  const keysOf = (items: Item[]) => new Set(items.flatMap((x) => (x.id === null ? [x.json] : [x.json, `id:${x.id}`])));
+  const oldKeys = keysOf(old);
+  const nextKeys = keysOf(next);
+  const isIn = (x: Item, keys: Set<string>) => keys.has(x.json) || (x.id !== null && keys.has(`id:${x.id}`));
+  // Two identities that differ are a rename only when the rest is the same.
+  const continues = (x: Item, y: Item) => (x.id === null ? y.id === null : y.id !== null && x.rest === y.rest);
+  const pairGap = (i: number, iEnd: number, j: number, jEnd: number) => {
+    const olds = a.slice(i, iEnd);
+    const nexts = b.slice(j, jEnd);
+    if (olds.length !== nexts.length) return;
+    if (olds.some((x) => isIn(x, nextKeys)) || nexts.some((y) => isIn(y, oldKeys))) return;
+    olds.forEach((x, k) => {
+      if (continues(x, nexts[k]!)) from[head + j + k] = head + i + k; // same length, checked above
+    });
+  };
+  let i = 0;
+  let j = 0;
+  let gapI = 0;
+  let gapJ = 0;
+  while (i < a.length && j < b.length) {
+    const w = weight(a[i]!, b[j]!);
+    if (w && at(i, j) === w + at(i + 1, j + 1)) {
+      pairGap(gapI, i, gapJ, j);
+      from[head + j] = head + i;
+      i += 1;
+      j += 1;
+      gapI = i;
+      gapJ = j;
+    } else if (at(i + 1, j) >= at(i, j + 1)) i += 1;
+    else j += 1;
+  }
+  pairGap(gapI, a.length, gapJ, b.length);
+  return from;
 }
 
 /** Collects the text replacements that turn the parsed nodes into new values. */
@@ -122,11 +210,12 @@ class Patcher {
    * Cut whole lines, from the one `start` is on to the one `end` is on. With
    * the newline before them, not after: lines may be added at the latter. A
    * comment on the line above stays: it may be about more than these lines.
+   * `above` is the length of the lines above to cut as well.
    */
-  private cutLines(start: number, end: number, before: RegExp): void {
+  private cutLines(start: number, end: number, before: RegExp, above = 0): void {
     const from = this.lineStart(start);
     if (!before.test(this.src.slice(from, start))) throw REWRITE;
-    this.edits.push({ start: this.lineEnd(from - 1), end: this.lineEnd(end), insert: '' });
+    this.edits.push({ start: this.lineEnd(from - above - 1), end: this.lineEnd(end), insert: '' });
   }
 
   /** Add `text` as new lines below the line `offset` is on, after its trailing comment. */
@@ -159,7 +248,10 @@ class Patcher {
   private writePair(pair: Pair, key: string, value: unknown): void {
     const start = startOf(pair.key);
     const previous = isScalar(pair.value) ? pair.value.type : undefined;
-    const type = typeof value === 'string' ? (previous ?? undefined) : undefined;
+    const isBlock = previous === Scalar.BLOCK_LITERAL || previous === Scalar.BLOCK_FOLDED;
+    // Text that gets several lines becomes a block, not a quoted string with line breaks.
+    const keepsStyle = typeof value === 'string' && (isBlock || !value.includes('\n'));
+    const type = keepsStyle ? (previous ?? undefined) : undefined;
     const text = print({ [key]: value }, this.style, type as Scalar.Type | undefined);
     this.replace(start, this.endOfPair(pair), text);
   }
@@ -214,34 +306,69 @@ class Patcher {
   }
 
   /**
-   * Give a block list the items of `next`. Items that are equal at the start
-   * and the end stay; what is between them is changed in place, and the
-   * difference in length is added or cut there.
+   * Give a block list the items of `next`. An item that stays in order is
+   * changed in place. One that moves takes the comment above it along.
    */
   private seq(node: YAMLSeq, next: unknown[]): void {
     const items = node.items;
     if (node.flow || !items.length || !next.length) throw REWRITE;
-    const old = items.map((item) => canonical(this.js(item)));
-    const wanted = next.map(canonical);
-    const shortest = Math.min(old.length, wanted.length);
-    let head = 0;
-    while (head < shortest && old[head] === wanted[head]) head += 1;
-    let tail = 0;
-    while (tail < shortest - head && old.at(-1 - tail) === wanted.at(-1 - tail)) tail += 1;
-
-    const inPlace = shortest - tail;
-    for (let i = head; i < inPlace; i += 1) this.item(items[i], next[i]);
+    const old = items.map((item) => describeItem(this.js(item)));
+    const wanted = next.map(describeItem);
+    const from = align(old, wanted);
+    const kept = new Set(from);
+    // Without an item left there is no line to add below or above.
+    if (!old.some((_, i) => kept.has(i))) throw REWRITE;
     const dash = this.dashColumn(items[0]);
-    if (old.length > wanted.length) {
-      for (const item of items.slice(inPlace, old.length - tail)) {
-        this.cutLines(startOf(item), this.endOf(item), /^ *- +$/);
+    const moved = new Map<number, number>();
+    wanted.forEach((value, j) => {
+      if (from[j] !== -1) return;
+      const candidates = old.flatMap((_, i) => (kept.has(i) || moved.has(i) ? [] : [i]));
+      const i =
+        candidates.find((k) => old[k]!.json === value.json) ?? // an index of old
+        candidates.find((k) => value.id !== null && old[k]!.id === value.id);
+      if (i !== undefined) moved.set(i, j);
+    });
+    const source = new Map([...moved].map(([i, j]) => [j, i]));
+
+    const first = this.lineStart(startOf(items[0])) - this.commentAbove(items[0], dash).length;
+    let at = this.lineEnd(first - 1);
+    next.forEach((value, j) => {
+      const i = from[j]!; // one entry per new item
+      if (i >= 0) {
+        at = this.lineEnd(this.endOf(items[i]));
+        if (old[i]!.json !== wanted[j]!.json) this.item(items[i], value);
+        return;
       }
-    } else if (wanted.length > old.length) {
-      const added = next.slice(inPlace, wanted.length - tail);
-      // Nothing to add below at the very start of the list.
-      if (inPlace === 0) throw REWRITE;
-      this.addBelow(this.endOf(items[inPlace - 1]), dash, print(added, this.style));
+      const origin = source.get(j);
+      const comment = origin === undefined ? '' : this.commentAbove(items[origin], dash);
+      const text =
+        origin !== undefined && old[origin]!.json === wanted[j]!.json
+          ? this.lines(items[origin])
+          : `${' '.repeat(dash)}${hang(print([value], { ...this.style, indentSeq: false }), dash)}`;
+      this.edits.push({ start: at, end: at, insert: `\n${comment}${text}` });
+    });
+    items.forEach((item, i) => {
+      if (kept.has(i)) return;
+      const above = moved.has(i) ? this.commentAbove(item, dash).length : 0;
+      this.cutLines(startOf(item), this.endOf(item), /^ *- +$/, above);
+    });
+  }
+
+  /** The whole lines an item is on. */
+  private lines(item: unknown): string {
+    return this.src.slice(this.lineStart(startOf(item)), this.lineEnd(this.endOf(item)));
+  }
+
+  /** The comment lines right above an item, at its own indentation. */
+  private commentAbove(item: unknown, dash: number): string {
+    const end = this.lineStart(startOf(item));
+    let start = end;
+    while (start > 0) {
+      const previous = this.lineStart(start - 1);
+      if (!new RegExp(`^ {${dash}}#`).test(this.src.slice(previous, start))) break;
+      start = previous;
     }
+    return this.src.slice(start, end);
   }
 
   private dashColumn(item: unknown): number {
@@ -269,10 +396,12 @@ class Patcher {
     let at = 0;
     for (const edit of edits) {
       if (edit.start < at) return null;
-      out += this.src.slice(at, edit.start) + edit.insert.replaceAll('\n', eol);
+      out += this.src.slice(at, edit.start) + edit.insert.replaceAll('\r\n', '\n').replaceAll('\n', eol);
       at = edit.end;
     }
-    return out + this.src.slice(at);
+    out += this.src.slice(at);
+    // YAML readers disagree about a block of text that ends without a newline.
+    return out.endsWith('\n') ? out : out + eol;
   }
 }
 
