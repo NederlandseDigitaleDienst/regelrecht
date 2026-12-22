@@ -17,9 +17,14 @@ struct Parsed {
 /// after every version. A law given twice with the same `valid_from` keeps
 /// the first.
 fn latest_by_id(parsed: &[Parsed]) -> HashMap<&str, &ArticleBasedLaw> {
+    let laws: Vec<&ArticleBasedLaw> = parsed.iter().map(|p| &p.law).collect();
+    latest_by_id_of(&laws)
+}
+
+/// [`latest_by_id`] over laws.
+fn latest_by_id_of<'l>(laws: &[&'l ArticleBasedLaw]) -> HashMap<&'l str, &'l ArticleBasedLaw> {
     let mut latest: HashMap<&str, &ArticleBasedLaw> = HashMap::new();
-    for entry in parsed {
-        let law = &entry.law;
+    for law in laws.iter().copied() {
         match latest.get(law.id.as_str()) {
             Some(existing) if existing.valid_from >= law.valid_from => {}
             _ => {
@@ -28,6 +33,106 @@ fn latest_by_id(parsed: &[Parsed]) -> HashMap<&str, &ArticleBasedLaw> {
         }
     }
     latest
+}
+
+/// The repository root, two levels above this crate.
+fn repo_root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+/// The directories whose regelwerken run together with the one at `path`,
+/// relative to `root`: the set a service loads with it, and so the set its
+/// names of acts are held against. A scenario set (`constructs/<set>`) loads
+/// only its own `regulation/`; the PoC loads its own regulation, its cases
+/// and the corpus; every other tree is a set of its own. `None` for a path
+/// in none of these trees.
+fn set_of(path: &Path, root: &Path) -> Option<Vec<PathBuf>> {
+    let canonical = path.canonicalize().ok()?;
+    let relative = canonical.strip_prefix(root.canonicalize().ok()?).ok()?;
+    let parts: Vec<&str> = relative.iter().filter_map(|p| p.to_str()).collect();
+    if let Some(at) = parts.iter().position(|p| *p == "constructs") {
+        let set: PathBuf = parts.get(..at + 2)?.iter().collect();
+        return Some(vec![root.join(set).join("regulation")]);
+    }
+    if parts.starts_with(&["packages", "poc-chronolexografie", "corpus"]) {
+        let corpus = root.join("packages/poc-chronolexografie/corpus");
+        let mut dirs = vec![corpus.join("regulation"), root.join("corpus/regulation")];
+        let cases = std::fs::read_dir(corpus.join("casussen")).ok()?;
+        dirs.extend(cases.filter_map(|e| Some(e.ok()?.path().join("regulation"))));
+        return Some(dirs);
+    }
+    let trees = [
+        "corpus/demo/regulation",
+        "corpus/regulation",
+        "packages/cel/bdd/fixtures/regulation",
+        "bdd/conformance/fixtures/regulation",
+        "bdd/external-corpus-example/regulation",
+    ];
+    trees
+        .iter()
+        .find(|tree| relative.starts_with(tree))
+        .map(|tree| vec![root.join(tree)])
+}
+
+/// Every regelwerk under `dir`: the `.yaml` files, without dot-prefixed
+/// sidecars and without the reductions and identities of cells.
+fn yaml_files(dir: &Path, found: &mut Vec<PathBuf>) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if name.starts_with('.') {
+            continue;
+        }
+        if path.is_dir() {
+            yaml_files(&path, found);
+        } else if name.ends_with(".yaml") {
+            found.push(path);
+        }
+    }
+}
+
+/// The names of acts the files in `parsed` refer to that the set each runs
+/// in does not declare (RFC-062). The set is read from disk whole, so a run
+/// on a few files holds them against every regelwerk they run with; only
+/// errors in the regelwerken of the given files are reported, for the
+/// version of each that runs last.
+fn act_name_errors(parsed: &[Parsed]) -> Vec<String> {
+    let root = repo_root();
+    let mut sets: Vec<Vec<PathBuf>> = Vec::new();
+    for entry in parsed {
+        if let Some(set) = set_of(&entry.path, &root)
+            && !sets.contains(&set)
+        {
+            sets.push(set);
+        }
+    }
+    let given: std::collections::HashSet<&str> = parsed.iter().map(|p| p.law.id.as_str()).collect();
+    let mut errors = Vec::new();
+    for set in sets {
+        let mut files = Vec::new();
+        for dir in &set {
+            yaml_files(dir, &mut files);
+        }
+        let laws: Vec<ArticleBasedLaw> = files
+            .iter()
+            .filter_map(|f| ArticleBasedLaw::from_yaml_file(f).ok())
+            .filter(|law| !law.id.is_empty())
+            .collect();
+        let refs: Vec<&ArticleBasedLaw> = laws.iter().collect();
+        let in_force: Vec<&ArticleBasedLaw> = latest_by_id_of(&refs).into_values().collect();
+        for error in regelrecht_engine::act_name_errors(&in_force) {
+            if given.contains(error.law_id.as_str()) {
+                errors.push(error.to_string());
+            }
+        }
+    }
+    errors.sort();
+    errors.dedup();
+    errors
 }
 
 fn main() {
@@ -153,6 +258,13 @@ fn main() {
                 failed = true;
             }
         }
+    }
+
+    // Step 5: names of acts the set does not declare, or declares twice
+    // (RFC-062). A FAIL: a hook on a misspelt kind fires on nothing.
+    for error in act_name_errors(&parsed) {
+        eprintln!("FAIL: act names: {error}");
+        failed = true;
     }
 
     // Step 4: couplings between hooks and their hosts in the set that

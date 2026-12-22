@@ -3407,7 +3407,7 @@ impl LawExecutionService {
     ) -> Result<Vec<String>> {
         match stage_act(procedure, stage).unwrap_or_default() {
             "" => Ok(Vec::new()),
-            kind => self.resolver.act_date_fields(kind, reference_date),
+            kind => self.resolver.act_date_fields(kind, None, reference_date),
         }
     }
 
@@ -3644,7 +3644,7 @@ impl LawExecutionService {
         let kind = kind_of_fact(article, law_id, fact)?;
         let missing: Vec<String> = self
             .resolver
-            .act_date_fields(&kind, ref_date)?
+            .act_date_fields(&kind, Some(law_id), ref_date)?
             .into_iter()
             .filter(|name| !parameters.contains_key(name))
             .collect();
@@ -3764,7 +3764,7 @@ impl LawExecutionService {
     /// When `calculation_date` is no date.
     pub fn act_date_of_kind(&self, kind: &str, calculation_date: &str) -> Result<Vec<String>> {
         let ref_date = Some(parse_calculation_date(calculation_date)?);
-        self.resolver.act_date_fields(kind, ref_date)
+        self.resolver.act_date_fields(kind, None, ref_date)
     }
 
     /// Whether a stage of the procedure the article `basis`
@@ -3790,10 +3790,10 @@ impl LawExecutionService {
         let Some(procedure) = self.procedure_of(law_id, article, Some(day))? else {
             return Ok(false);
         };
-        let wanted = self.resolver.qualify_kind(kind, Some(day))?;
+        let wanted = self.resolver.qualify_kind(kind, Some(law_id), Some(day))?;
         for stage in &procedure.stages {
             if let Some(act) = stage_act(&procedure, stage).filter(|act| !act.is_empty())
-                && self.resolver.qualify_kind(act, Some(day))? == wanted
+                && self.resolver.qualify_kind(act, Some(law_id), Some(day))? == wanted
             {
                 return Ok(true);
             }
@@ -3833,11 +3833,16 @@ impl LawExecutionService {
         } else {
             regelrecht_law_model::legacy_kind(act)
         };
-        let wanted = self.resolver.qualify_kind(act, ref_date)?;
+        let wanted = self.resolver.qualify_kind(act, Some(law_id), ref_date)?;
         let mut found = None;
         for stage in &procedure.stages {
             let performs = stage_act(&procedure, stage).unwrap_or_default();
-            if !performs.is_empty() && self.resolver.qualify_kind(performs, ref_date)? == wanted {
+            if !performs.is_empty()
+                && self
+                    .resolver
+                    .qualify_kind(performs, Some(law_id), ref_date)?
+                    == wanted
+            {
                 found = Some(stage.name.clone());
                 break;
             }
@@ -5095,9 +5100,12 @@ impl LawExecutionService {
             // never handed in.
             let fired_on = match &record {
                 Some(record) => {
-                    let kind_fields =
-                        self.resolver
-                            .kind_fields(&record.act, res_ctx.reference_date(), false)?;
+                    let kind_fields = self.resolver.kind_fields(
+                        &record.act,
+                        Some(&law.id),
+                        res_ctx.reference_date(),
+                        false,
+                    )?;
                     let concerning = match &scope.run_at {
                         RunAt::FactAct(_, concerning) => concerning.as_ref(),
                         _ => None,

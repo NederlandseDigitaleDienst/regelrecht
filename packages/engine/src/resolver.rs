@@ -1881,9 +1881,13 @@ impl RuleResolver {
             };
             let performed_kind = match &performed_kind {
                 Some(kind) => kind,
-                None => performed_kind.insert(self.qualify_kind(performed.act, reference_date)?),
+                None => performed_kind.insert(self.qualify_kind(
+                    performed.act,
+                    Some(performed.law_id),
+                    reference_date,
+                )?),
             };
-            if self.qualify_kind(act, reference_date)? != *performed_kind {
+            if self.qualify_kind(act, Some(&entry.law_id), reference_date)? != *performed_kind {
                 continue;
             }
             if hook_point == HookPoint::PreActions {
@@ -1898,18 +1902,24 @@ impl RuleResolver {
     }
 
     /// The regelwerk that declares the kind of act `kind` under `act_kinds`
-    /// in the version in force on `reference_date` (RFC-062): the owner a
-    /// full name `<law>#<KIND>` gives, when that regelwerk is in force and
-    /// declares the kind, or the one regelwerk that declares a short name.
-    /// `None` when no regelwerk in force declares it.
+    /// in the version in force on `reference_date` (RFC-062), as the
+    /// regelwerk `from` names it: the owner a full name `<law>#<KIND>`
+    /// gives, when that regelwerk is in force and declares the kind; for a
+    /// short name `from` itself when it declares the kind, else the one
+    /// regelwerk that declares it. A short name names the kind of its own
+    /// regelwerk first, so a regelwerk that declares a kind of the same name
+    /// as another does not make the other's references ambiguous. `None`
+    /// when no regelwerk in force declares it.
     ///
     /// # Errors
     ///
-    /// When two regelwerken declare the short name: it is then ambiguous,
-    /// and only the full name says which kind is meant.
+    /// When `from` does not declare the short name and two other regelwerken
+    /// do: it is then ambiguous, and only the full name says which kind is
+    /// meant. `just validate` refuses such a reference before it runs.
     pub fn kind_owner(
         &self,
         kind: &str,
+        from: Option<&str>,
         reference_date: Option<NaiveDate>,
     ) -> Result<Option<String>> {
         let declares = |law_id: &str, short: &str| {
@@ -1926,6 +1936,9 @@ impl RuleResolver {
         // the kind: a misspelt full name is no kind of act either.
         if let Some((owner, short)) = kind.split_once('#') {
             return Ok(declares(owner, short).then(|| owner.to_string()));
+        }
+        if let Some(from) = from.filter(|from| declares(from, kind)) {
+            return Ok(Some(from.to_string()));
         }
         let owners: Vec<&String> = self
             .act_kind_index
@@ -1988,9 +2001,14 @@ impl RuleResolver {
     /// # Errors
     ///
     /// As [`Self::kind_owner`].
-    pub fn qualify_kind(&self, kind: &str, reference_date: Option<NaiveDate>) -> Result<String> {
+    pub fn qualify_kind(
+        &self,
+        kind: &str,
+        from: Option<&str>,
+        reference_date: Option<NaiveDate>,
+    ) -> Result<String> {
         let short = short_kind(kind);
-        Ok(match self.kind_owner(kind, reference_date)? {
+        Ok(match self.kind_owner(kind, from, reference_date)? {
             Some(owner) => format!("{owner}#{short}"),
             // A full name keeps its owner, also when that owner is not in
             // force: it then names no kind a short name could match.
@@ -2051,9 +2069,10 @@ impl RuleResolver {
     pub fn act_date_fields(
         &self,
         kind: &str,
+        from: Option<&str>,
         reference_date: Option<NaiveDate>,
     ) -> Result<Vec<String>> {
-        self.kind_fields(kind, reference_date, true)
+        self.kind_fields(kind, from, reference_date, true)
     }
 
     /// The fields the kind of act `kind` declares (`act_kinds[].fields`,
@@ -2067,11 +2086,12 @@ impl RuleResolver {
     pub fn kind_fields(
         &self,
         kind: &str,
+        from: Option<&str>,
         reference_date: Option<NaiveDate>,
         act_date_only: bool,
     ) -> Result<Vec<String>> {
         Ok(self
-            .kind_field_declarations(kind, reference_date)?
+            .kind_field_declarations(kind, from, reference_date)?
             .into_iter()
             .filter(|(_, f)| f.act_date || !act_date_only)
             .map(|(_, f)| f.name.clone())
@@ -2089,10 +2109,11 @@ impl RuleResolver {
     pub fn kind_field_declarations(
         &self,
         kind: &str,
+        from: Option<&str>,
         reference_date: Option<NaiveDate>,
     ) -> Result<Vec<(String, &regelrecht_law_model::ActField)>> {
         let mut fields: Vec<(String, &regelrecht_law_model::ActField)> = Vec::new();
-        let Some(owner) = self.kind_owner(kind, reference_date)? else {
+        let Some(owner) = self.kind_owner(kind, from, reference_date)? else {
             return Ok(fields);
         };
         let kind = short_kind(kind);
@@ -2128,9 +2149,10 @@ impl RuleResolver {
     pub fn kind_performer(
         &self,
         kind: &str,
+        from: Option<&str>,
         reference_date: Option<NaiveDate>,
     ) -> Result<Option<&regelrecht_law_model::CompetentAuthority>> {
-        let Some(owner) = self.kind_owner(kind, reference_date)? else {
+        let Some(owner) = self.kind_owner(kind, from, reference_date)? else {
             return Ok(None);
         };
         let short = short_kind(kind);

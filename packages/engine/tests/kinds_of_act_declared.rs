@@ -1,0 +1,275 @@
+//! What schema v0.10.0 holds of the kinds of act a regelwerk declares
+//! (RFC-062): one date of the act per kind, no field or parameter named
+//! after a key `$act` reads, and no top-level `procedure`.
+//!
+//! The regelwerk here is fictional and written for the engine.
+
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use regelrecht_engine::LawExecutionService;
+
+const V0_10_0: &str = "https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json";
+
+/// A regelwerk that declares the kind ONDERZOEK with `fields`, and whose
+/// article takes `parameter`. `top` goes before `articles`.
+fn regelwerk(top: &str, fields: &str, parameter: &str) -> String {
+    format!(
+        r#"$schema: {V0_10_0}
+$id: wet_onderzoek_fictief
+regulatory_layer: WET
+publication_date: '2026-01-01'
+valid_from: '2026-01-01'
+{top}articles:
+  - number: '1'
+    text: Een onderzoek heeft plaatsgehad.
+    machine_readable:
+      act_kinds:
+        - kind: ONDERZOEK
+          fields:
+{fields}
+      execution:
+        parameters:
+          - {{name: {parameter}, type: string}}
+        output:
+          - {{name: klaar, type: boolean}}
+        actions:
+          - {{output: klaar, value: true}}
+"#
+    )
+}
+
+const ONE_DATE: &str = "            - {name: dag_van_onderzoek, type: date, act_date: true}";
+
+fn load(text: &str) -> Result<(), String> {
+    LawExecutionService::new()
+        .load_law(text)
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
+#[test]
+fn a_kind_with_one_date_of_the_act_loads() {
+    load(&regelwerk("", ONE_DATE, "bsn")).unwrap();
+}
+
+/// The cell fills one date of the act; a second field marked `act_date`
+/// would leave it to guess which.
+#[test]
+fn a_kind_has_one_date_of_the_act() {
+    let two =
+        format!("{ONE_DATE}\n            - {{name: dag_van_verslag, type: date, act_date: true}}");
+    let error = load(&regelwerk("", &two, "bsn")).unwrap_err();
+    assert!(
+        error.contains("marks both 'dag_van_onderzoek' and 'dag_van_verslag' with `act_date`"),
+        "{error}"
+    );
+}
+
+/// `$act` reads `kind`, `variant`, `basis` and `refers_to` as keys of its
+/// own, beside the fields of the act; a field or parameter of such a name
+/// would be hidden.
+#[test]
+fn a_field_or_parameter_is_not_named_after_a_key_of_act() {
+    for name in ["kind", "variant", "basis", "refers_to", "act"] {
+        let field = format!("{ONE_DATE}\n            - {{name: {name}, type: string}}");
+        let error = load(&regelwerk("", &field, "bsn")).unwrap_err();
+        assert!(error.contains(&format!("has a field '{name}'")), "{error}");
+
+        let error = load(&regelwerk("", ONE_DATE, name)).unwrap_err();
+        assert!(
+            error.contains(&format!("has a parameter '{name}'")),
+            "{error}"
+        );
+    }
+}
+
+/// A stage list of an older version still steers a procedure, since the
+/// resolver reads the stage lists of every version; on v0.10.0 the
+/// transitions in the articles make up a procedure.
+#[test]
+fn a_regelwerk_on_v0_10_0_has_no_top_level_procedure() {
+    let procedure = "procedure:\n  - id: onderzoek\n    applies_to: {legal_character: BESCHIKKING}\n    stages:\n      - name: ONDERZOEK\n";
+    let error = load(&regelwerk(procedure, ONE_DATE, "bsn")).unwrap_err();
+    assert!(error.contains("gives a top-level `procedure`"), "{error}");
+}
+
+// The names of acts a set refers to, held against what it declares
+// (`act_name_errors`, run by `just validate` over the corpus).
+
+use regelrecht_engine::act_name_errors;
+use regelrecht_engine::article::{ArticleBasedLaw, LawLoad};
+
+/// A procedural law: it declares BESLUIT and HOREN, the variant TOEKENNING,
+/// gives BESLUIT the legal character BESCHIKKING, and hooks on HOREN.
+const PROCEDURE: &str = r#"
+$id: wet_procedure_fictief
+regulatory_layer: WET
+publication_date: '2026-01-01'
+valid_from: '2026-01-01'
+articles:
+  - number: '1'
+    text: Een besluit, een toekenning en het horen.
+    machine_readable:
+      act_kinds:
+        - kind: BESLUIT
+        - kind: HOREN
+          fields:
+            - {name: dag_van_horen, type: date, act_date: true}
+      act_variants:
+        - {kind: BESLUIT, variant: TOEKENNING}
+  - number: '2'
+    text: Na het horen begint een termijn.
+    machine_readable:
+      hooks:
+        - hook_point: post_actions
+          applies_to: HOREN
+      execution:
+        output:
+          - {name: termijn_begint, type: date}
+        actions:
+          - {output: termijn_begint, value: $act.dag_van_horen}
+"#;
+
+/// A law that decides: an item of BESLUIT with a legal character and a
+/// variant, and a hook narrowed to that legal character.
+const DECIDING: &str = r#"
+$id: wet_besluit_fictief
+regulatory_layer: WET
+publication_date: '2026-01-01'
+valid_from: '2026-01-01'
+articles:
+  - number: '1'
+    text: Het college verleent de vergunning.
+    machine_readable:
+      execution:
+        acts:
+          - {kind: BESLUIT, legal_character: BESCHIKKING, variant: TOEKENNING}
+        output:
+          - {name: verleend, type: boolean}
+        actions:
+          - {output: verleend, value: true}
+  - number: '2'
+    text: Op een beschikking volgt een termijn.
+    machine_readable:
+      hooks:
+        - hook_point: post_actions
+          applies_to: {kind: BESLUIT, legal_character: BESCHIKKING}
+      execution:
+        output:
+          - {name: termijn, type: number}
+        actions:
+          - {output: termijn, value: 6}
+"#;
+
+fn on_v0_10_0(text: &str) -> ArticleBasedLaw {
+    ArticleBasedLaw::from_yaml_str(&format!("$schema: {V0_10_0}{text}")).unwrap()
+}
+
+fn errors(texts: &[&str]) -> Vec<String> {
+    let laws: Vec<ArticleBasedLaw> = texts.iter().map(|t| on_v0_10_0(t)).collect();
+    let refs: Vec<&ArticleBasedLaw> = laws.iter().collect();
+    act_name_errors(&refs)
+        .iter()
+        .map(ToString::to_string)
+        .collect()
+}
+
+#[test]
+fn a_set_that_declares_every_name_it_uses_passes() {
+    assert_eq!(errors(&[PROCEDURE, DECIDING]), Vec::<String>::new());
+}
+
+/// A hook on a misspelt kind loads and fires on nothing: the period it
+/// gives never comes, and nothing says so.
+#[test]
+fn a_kind_no_regelwerk_declares_is_refused() {
+    let misspelt = DECIDING.replace(
+        "{kind: BESLUIT, legal_character: BESCHIKKING}",
+        "{kind: BESLUT, legal_character: BESCHIKKING}",
+    );
+    let found = errors(&[PROCEDURE, &misspelt]);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(
+        found[0].contains("names the kind of act BESLUT, which no regelwerk declares"),
+        "{found:?}"
+    );
+}
+
+#[test]
+fn a_legal_character_no_act_gives_is_refused() {
+    let misspelt = DECIDING.replace(
+        "{kind: BESLUIT, legal_character: BESCHIKKING}",
+        "{kind: BESLUIT, legal_character: BESCHIKING}",
+    );
+    let found = errors(&[PROCEDURE, &misspelt]);
+    assert!(
+        found
+            .iter()
+            .any(|e| e.contains("legal character BESCHIKING, which no act of the set gives")),
+        "{found:?}"
+    );
+}
+
+#[test]
+fn a_variant_no_regelwerk_declares_is_refused() {
+    let undeclared = DECIDING.replace("variant: TOEKENNING", "variant: VERLENING");
+    let found = errors(&[PROCEDURE, &undeclared]);
+    assert!(
+        found
+            .iter()
+            .any(|e| e.contains("the variant VERLENING of BESLUIT, which no regelwerk declares")),
+        "{found:?}"
+    );
+}
+
+/// A regelwerk that declares a kind of the same short name as another breaks
+/// no one else's references: a short name names the own kind first. Only a
+/// regelwerk that uses the short name and declares it nowhere itself finds
+/// it ambiguous.
+#[test]
+fn a_short_kind_names_the_own_regelwerk_first() {
+    let other = "\n$id: wet_ander_fictief\nregulatory_layer: WET\npublication_date: '2026-01-01'\nvalid_from: '2026-01-01'\narticles:\n  - number: '1'\n    text: Ook hier wordt gehoord.\n    machine_readable:\n      act_kinds:\n        - kind: HOREN\n";
+    assert_eq!(errors(&[PROCEDURE, DECIDING, other]), Vec::<String>::new());
+
+    let user = DECIDING
+        .replace("{kind: BESLUIT, legal_character: BESCHIKKING}", "HOREN")
+        .replace("wet_besluit_fictief", "wet_gebruiker_fictief");
+    let found = errors(&[PROCEDURE, other, &user]);
+    assert!(
+        found
+            .iter()
+            .any(|e| e.contains("names the kind of act HOREN, which both")
+                && e.contains("wet_ander_fictief")
+                && e.contains("wet_procedure_fictief")),
+        "{found:?}"
+    );
+}
+
+#[test]
+fn a_full_name_whose_law_does_not_declare_the_kind_is_refused() {
+    let full = DECIDING.replace(
+        "{kind: BESLUIT, legal_character: BESCHIKKING}",
+        "{kind: wet_besluit_fictief#BESLUIT, legal_character: BESCHIKKING}",
+    );
+    let found = errors(&[PROCEDURE, &full]);
+    assert!(
+        found.iter().any(|e| e
+            .contains("wet_besluit_fictief#BESLUIT, which wet_besluit_fictief does not declare")),
+        "{found:?}"
+    );
+}
+
+/// `$act.<field>` reads a field the act holds; a name its kind does not have
+/// reads nothing.
+#[test]
+fn a_field_of_act_the_kind_does_not_have_is_refused() {
+    let unknown = PROCEDURE.replace("$act.dag_van_horen", "$act.dag_van_hoorzitting");
+    let found = errors(&[&unknown, DECIDING]);
+    assert!(
+        found
+            .iter()
+            .any(|e| e
+                .contains("reads `$act.dag_van_hoorzitting`, which an act of HOREN does not hold")),
+        "{found:?}"
+    );
+}

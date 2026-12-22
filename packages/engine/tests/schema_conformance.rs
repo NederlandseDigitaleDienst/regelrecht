@@ -111,6 +111,7 @@ const KNOWN_GAPS: &[&str] = &[
     "eurocent_on_amount_v0_9_0.yaml", // schema v0.9.0 drops `eurocent`; the model reads `type_spec.unit` as a string, because older versions carry `euro` and `eurocent` and RFC-055 reads them there
     "unit_on_amount_v0_9_0.yaml", // schema v0.9.0 allows a unit only on a `number` (`if`/`then`); the model reads a unit on any field, as every older version allowed
     "type_spec_unknown_key_v0_9_0.yaml", // schema v0.9.0 closes `type_spec`; the model's TypeSpec denies no fields and drops the unknown key, as every older version allowed
+    "reject_procedure_of_other_version.yaml", // schema v0.10.0 refuses a top-level `procedure`; the model reads it for the versions that have one, and the loader refuses it on v0.10.0 (`reject_malformed_kinds`)
     "definition_unknown_key.yaml", // schema v0.9.0 closes the structured definition; the model parses it as `Structured` and ignores the unknown key (the untagged enum denies no fields), as every older version allowed
     //
     // -- Required fields the model does not enforce. Metadata-completeness

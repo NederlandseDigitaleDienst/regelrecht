@@ -1030,6 +1030,14 @@
           }
         }
       }
+    },
+    {
+      "not": {
+        "required": [
+          "procedure"
+        ]
+      },
+      "description": "Since v0.10.0 (RFC-062) there is no top-level `procedure`: the `procedure_transitions` of the articles make up a procedure."
     }
   ],
   "definitions": {
@@ -3595,7 +3603,7 @@
                     },
                     "act_date": {
                       "type": "boolean",
-                      "description": "Whether this field holds the date of the act, such as `datum_ontvangst` of an application (Awb 4:13) or `bekendmaking_datum` of an announcement. It defaults to the day the cell records an act of this kind; whoever records the act may give an earlier day, never a later one, and the record notes that it was given. It takes the place of `produces.moment` of earlier versions. Mark only a field an article of the law names. Only on a field of type `date`; at most one field of a kind, which a check over the corpus verifies (issue #2271)."
+                      "description": "Whether this field holds the date of the act, such as `datum_ontvangst` of an application (Awb 4:13) or `bekendmaking_datum` of an announcement. It defaults to the day the cell records an act of this kind; whoever records the act may give an earlier day, never a later one, and the record notes that it was given. It takes the place of `produces.moment` of earlier versions. Mark only a field an article of the law names. Only on a field of type `date`; at most one field of a kind, which the loader refuses otherwise."
                     }
                   },
                   "if": {
@@ -3635,7 +3643,7 @@
               }
             }
           },
-          "description": "Since v0.10.0 (RFC-062): the kinds of act this article's text defines, such as BESLUIT and AANVRAAG in Awb 1:3, BEKENDMAKING in 3:41, or a medical examination a regulation has the GGD carry out. A beschikking is no kind of its own: it is a BESLUIT with `legal_character: BESCHIKKING` (Awb 1:3 lid 2). A kind is also what a fact is: something someone records and the engine cannot compute is an act of a declared kind. A cell may record an act of a kind with this article as its basis, without an item under `acts`; the kind then says what the act holds (`fields`) and who performs it (`competent_authority`). A hook's `applies_to`, a transition's `from` and `to`, and an act's `kind` under `acts` name a declared kind, which a check over the corpus verifies (issue #2271); in an act's `kind` an undeclared value is a label. The list is flat: a kind has no parent.",
+          "description": "Since v0.10.0 (RFC-062): the kinds of act this article's text defines, such as BESLUIT and AANVRAAG in Awb 1:3, BEKENDMAKING in 3:41, or a medical examination a regulation has the GGD carry out. A beschikking is no kind of its own: it is a BESLUIT with `legal_character: BESCHIKKING` (Awb 1:3 lid 2). A kind is also what a fact is: something someone records and the engine cannot compute is an act of a declared kind. A cell may record an act of a kind with this article as its basis, without an item under `acts`; the kind then says what the act holds (`fields`) and who performs it (`competent_authority`). A hook's `applies_to`, a transition's `from` and `to`, and an act's `kind` under `acts` name a declared kind: `just validate` refuses one no rulework declares. A short name names the kind of the rulework that uses it first, when that rulework declares it; a short name the rulework does not declare and two others do is refused, and the full name `<law>#<KIND>` says which is meant. The list is flat: a kind has no parent.",
           "examples": [
             [
               {
@@ -3672,7 +3680,7 @@
               }
             }
           },
-          "description": "Since v0.10.0 (RFC-062): the variants of a kind of act this article's text defines, such as AFWIJZING of a BESLUIT (Awb 1:3 lid 2). There is no central list: a variant no statute defines is declared by the rulework that uses it. Only a hook's `applies_to.variant` must name a declared variant; a check over the corpus reports one that does not (issue #2271)."
+          "description": "Since v0.10.0 (RFC-062): the variants of a kind of act this article's text defines, such as AFWIJZING of a BESLUIT (Awb 1:3 lid 2). There is no central list: a variant no statute defines is declared by the rulework that uses it. A variant a hook, a transition or an item names must be declared by some rulework; `just validate` refuses one that is not, as it refuses a kind no rulework declares under `act_kinds`."
         },
         "procedure_transitions": {
           "type": "array",
@@ -3971,7 +3979,7 @@
           "properties": {
             "kind": {
               "type": "string",
-              "description": "The kind of act, a kind a rulework declares under `act_kinds`, by its short name or in full, `<$id>#<kind>`. Since v0.10.0 (RFC-062) a hook fires wherever an act of this kind is performed: when a cell records it, or when a run through a procedure reaches the node of that kind, for a decision and for a submission alike, and when a cell records an act of this kind as a fact, such as the issue of a card. A run outside a procedure performs no act and fires no hook. A check over the corpus reports an undeclared kind (issue #2271); a misspelled kind matches no act, so a hook on it never fires."
+              "description": "The kind of act, a kind a rulework declares under `act_kinds`, by its short name or in full, `<$id>#<kind>`. Since v0.10.0 (RFC-062) a hook fires wherever an act of this kind is performed: when a cell records it, or when a run through a procedure reaches the node of that kind, for a decision and for a submission alike, and when a cell records an act of this kind as a fact, such as the issue of a card. A run outside a procedure performs no act and fires no hook. `just validate` refuses an undeclared kind: a misspelled kind would match no act, so a hook on it would never fire."
             },
             "basis": {
               "$ref": "#/definitions/articleReference",
@@ -3983,7 +3991,7 @@
             },
             "variant": {
               "type": "string",
-              "description": "Only an act that concerns a record of this variant, the same record `legal_character` reads. On a hook it takes the place of `decision_type` of earlier versions; a check over the corpus reports a variant no rulework declares (issue #2271). In the `to` of a transition it gives the node a variant of its own."
+              "description": "Only an act that concerns a record of this variant, the same record `legal_character` reads. On a hook it takes the place of `decision_type` of earlier versions; `just validate` refuses a variant no rulework declares. In the `to` of a transition it gives the node a variant of its own."
             }
           }
         }

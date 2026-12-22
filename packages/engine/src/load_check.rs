@@ -1129,7 +1129,11 @@ pub fn load_refusals(law: &ArticleBasedLaw) -> Vec<EngineError> {
     });
     of_articles
         .chain(of_parts)
-        .chain([RuleResolver::check_valid_dates(law)])
+        .chain([
+            // Also refuses a top-level `procedure`, so it takes the whole law.
+            reject_malformed_kinds(law),
+            RuleResolver::check_valid_dates(law),
+        ])
         .filter_map(Result::err)
         .collect()
 }
@@ -1747,6 +1751,74 @@ fn reject_acts_of_other_version(law: &ArticleBasedLaw, parts: &[Part<'_>]) -> Re
     Ok(())
 }
 
+/// The names `$act` gives a meaning of its own beside the fields of the act
+/// (schema v0.10.0, RFC-062), and `act` itself. A field or parameter of one
+/// of these names would be hidden by it.
+pub(crate) const ACT_NAMES: [&str; 5] = ["kind", "variant", "basis", "refers_to", "act"];
+
+/// What schema v0.10.0 holds of the kinds of act a regelwerk declares, and
+/// what it drops (RFC-062):
+///
+/// - no top-level `procedure`: the transitions in the articles make up a
+///   procedure, and a stage list would still steer it, since the resolver
+///   reads the stage lists of every version;
+/// - at most one field of a kind marks `act_date: true`, as the cell fills
+///   one date of the act;
+/// - no field of a kind and no parameter is named after a key `$act` reads
+///   ([`ACT_NAMES`]): `$act` would hide it.
+fn reject_malformed_kinds(law: &ArticleBasedLaw) -> Result<()> {
+    if !law.derives_roles() {
+        return Ok(());
+    }
+    if law.procedure.is_some() {
+        return Err(EngineError::LoadError(format!(
+            "law '{}' gives a top-level `procedure`, which schema v0.10.0 drops: the \
+             `procedure_transitions` of the articles make up a procedure (RFC-062)",
+            law.id
+        )));
+    }
+    let reserved = |name: &str| ACT_NAMES.contains(&name);
+    for (where_, section) in sections(law) {
+        let refuse = |why: String| {
+            Err(where_.refuse(Place::Article, format!("law '{}' {where_}: {why}", law.id)))
+        };
+        for kind in section.act_kinds.iter().flatten() {
+            let fields = kind.fields.as_deref().unwrap_or_default();
+            let dated: Vec<&str> = fields
+                .iter()
+                .filter(|f| f.act_date)
+                .map(|f| f.name.as_str())
+                .collect();
+            if let [first, second, ..] = dated.as_slice() {
+                return refuse(format!(
+                    "the kind {} marks both '{first}' and '{second}' with `act_date`; a kind \
+                     has one date of the act (RFC-062)",
+                    kind.kind
+                ));
+            }
+            if let Some(field) = fields.iter().find(|f| reserved(&f.name)) {
+                return refuse(format!(
+                    "the kind {} has a field '{}', which `$act` reads as a key of its own \
+                     and would hide (RFC-062)",
+                    kind.kind, field.name
+                ));
+            }
+        }
+        let mut parameters = section
+            .execution
+            .iter()
+            .flat_map(|e| e.parameters.iter().flatten());
+        if let Some(parameter) = parameters.find(|p| reserved(&p.name)) {
+            return refuse(format!(
+                "has a parameter '{}', which `$act` reads as a key of its own and would hide \
+                 (RFC-062)",
+                parameter.name
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// Schema v0.10.0 writes a fact as an act, an item under `acts` or a kind
 /// under `act_kinds`, where earlier versions wrote `requires` (RFC-062). The
 /// model reads `requires` in every version, and the loader refuses it on
@@ -1775,7 +1847,8 @@ fn reject_facts_of_other_version(law: &ArticleBasedLaw, parts: &[Part<'_>]) -> R
 }
 
 /// The field of `item` that schema v0.10.0 replaced, if it gives one:
-/// `requests` by `procedure`, `procedure_id` by `template` (RFC-062).
+/// `requests` and `procedure_id`, whose place `procedure` and the
+/// transitions take (RFC-062).
 fn replaced_field(item: Produced<'_>) -> Option<&'static str> {
     match item {
         Produced::Item(i) if i.requests.is_some() => Some("requests"),

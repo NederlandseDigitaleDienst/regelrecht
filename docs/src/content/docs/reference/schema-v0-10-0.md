@@ -11,7 +11,7 @@ You do not have to move. A rulework on v0.9.0 or earlier keeps loading unchanged
 
 ## `acts` in place of `produces`
 
-An article lists the acts performed under it in `execution.acts`, always as a list, and each act names its `kind`. The same word now names a kind everywhere: an act says `kind: BEZWAAR`, a hook `act: BEZWAAR`, a transition `from: BEZWAAR`. An article does not produce an act. It is the ground on which the act is performed, and the act cites it as its `basis`.
+An article lists the acts performed under it in `execution.acts`, always as a list, and each act names its `kind`. The same word now names a kind everywhere: an act says `kind: BEZWAAR`, a hook `applies_to: BEZWAAR`, a transition `from: BEZWAAR`. An article does not produce an act. It is the ground on which the act is performed, and the act cites it as its `basis`.
 
 ```yaml
 # algemene_wet_bestuursrecht, article 7:11 (v0.9.0)
@@ -205,7 +205,7 @@ filter:
 
 Before this version a reduction read the output the variant follows from, here `gehandicaptenparkeerkaart_verstrekt`, and so repeated how the article maps it.
 
-**Migrate.** Rename `decision_type` to `variant`. Where the decision can go either way, read the variant from the output that says which way it went, as Leerplichtwet 13a does from `verlof_verleend`. In a reduction, read `$record.variant` rather than that output.
+**Migrate.** Rename `decision_type` to `variant`. Where the decision can go either way, read the variant from the output that says which way it went, as Leerplichtwet 13a does with `variant: $soort_besluit`, an output that is TOEKENNING when `verlof_verleend` holds and AFWIJZING otherwise. In a reduction, read `$record.variant` rather than that output.
 
 ## A rulework declares the kinds of act it defines
 
@@ -217,6 +217,8 @@ In v0.9.0 the kinds were a fixed list in the schema, and a kind such as AFGIFTE 
 // schema v0.9.0, producedItem.type
 "enum": ["AANVRAAG", "BEZWAAR", "BEROEP", "BESCHIKKING", "TOETS", "WAARDEBEPALING", "BESLUIT_VAN_ALGEMENE_STREKKING", "INFORMATIEF", "RECHTSPOSITIE", "UITSPRAAK"]
 ```
+
+The other values of that list were labels the engine acted on only through a stage list. BESCHIKKING becomes a `legal_character` of BESLUIT (see [A beschikking is a BESLUIT with a `legal_character`](#a-beschikking-is-a-besluit-with-a-legal_character)), and AANVRAAG, BEZWAAR and BEROEP are kinds the Awb declares. TOETS, WAARDEBEPALING and INFORMATIEF named what an article computes, not an act anyone performs: in the corpus the asset test of the zorgtoeslag (article 3, `TOETS`), the norm of article 21 of the Participatiewet (`WAARDEBEPALING`) and its kostendelersnorm (article 22a, `INFORMATIEF`). On v0.10.0 such an article lists no act. Where its text does describe an act, the rulework declares a kind for it under `act_kinds`, as BABW 51 does for AFGIFTE. BESLUIT_VAN_ALGEMENE_STREKKING, RECHTSPOSITIE and UITSPRAAK go the same way: a BESLUIT with a `legal_character`, or a kind of the rulework that defines it.
 
 ```yaml
 # algemene_wet_bestuursrecht, article 1:3 (v0.10.0)
@@ -244,7 +246,9 @@ hooks:
       kind: AFGIFTE
 ```
 
-Article 51 fires on every AFGIFTE and reads the day of issue from its record. Article 51 places the issue in no procedure and only counts from its day; the municipal policy places it after the order of the card. A kind belongs to the rulework that declares it, with the full name `<$id>#<kind>`. The short name is enough while one rulework in force declares the kind; when two do, the short name is an error and the full name says which one is meant.
+Article 51 fires on every AFGIFTE and reads the day of issue from its record. Article 51 places the issue in no procedure and only counts from its day; the municipal policy places it after the order of the card. A kind belongs to the rulework that declares it, with the full name `<$id>#<kind>`. A short name names the kind of the rulework that uses it first, when that rulework declares it; otherwise the one rulework in force that declares it. A rulework that declares a kind of the same name as another therefore breaks no one else's references. Where a rulework uses a short name it does not declare and two others do, the short name is an error and the full name says which one is meant.
+
+**`just validate` checks the names across the corpus.** The schema sees one file and cannot know what another rulework declares. `just validate` holds every rulework on v0.10.0 against the set it runs in and refuses a kind no rulework declares, a short name two others declare, a variant no rulework declares under `act_variants`, a narrowing on a legal character no act gives, and `$act.<field>` where the act holds no such field. A hook on a misspelt kind would otherwise load and fire on nothing. The loader refuses, per rulework, a second field marked `act_date` on a kind, a field or parameter named `kind`, `variant`, `basis`, `refers_to` or `act`, which `$act` would hide, and a top-level `procedure`.
 
 The date of an act is the day it is recorded, unless whoever records it gives an earlier day, never a later one, and the record notes that it was given ([section 3 of the RFC](/rfcs/rfc-062#3-the-cell-supplies-only-the-date-of-the-act)). An application received on Friday and recorded on Monday counts from Friday.
 
@@ -296,7 +300,7 @@ execution:
 **A duty or a possibility.** An item with `required_when` is a duty: on an article that fires as a hook, when the output it names is true, an act of the item's kind is required for the record the hook fired on, and it stands open until it is recorded. An item without `required_when` is a possibility: whoever performs the act may record it, and nothing waits for it. The municipal policy on the card asks the GGD for its advice once an application comes in ([RFC-060](/rfcs/rfc-060)). That policy is still on v0.8.27, so its file says `requires` with `when`; on v0.10.0 the item reads:
 
 ```yaml
-# beleid_gehandicaptenparkeerkaart_gemeente_wilgendaal, article 9 (on v0.10.0)
+# beleid_gehandicaptenparkeerkaart_gemeente_wilgendaal, article 9 (an example: the file is on v0.8.27)
 acts:
   - kind: beleid_gehandicaptenparkeerkaart_gemeente_wilgendaal#GENEESKUNDIG_ADVIES
     required_when: $geneeskundig_advies_vragen
@@ -506,11 +510,11 @@ How the cell keeps these records is on [Chronolexography](/concepts/chronolexogr
 
 A rulework on v0.9.0 or earlier keeps loading and runs as before. The engine reads the version from its `$schema` and translates the old forms where it uses them; the rulework itself is not rewritten:
 
-- A hook without `act` is read as the act it comes to. `{legal_character: K, stage: S}` fires on the act stage S performs, with BESLUIT when no stage is named, and `{submission: K}` fires on that submission (`packages/engine/src/hook_act.rs`).
+- A hook whose `applies_to` names no `kind` is read as the act it comes to. `{legal_character: K, stage: S}` fires on the act stage S performs, with BESLUIT when no stage is named, and `{submission: K}` fires on that submission (`packages/engine/src/hook_act.rs`).
 - A stage list under `procedure` is read as a chain of transitions, each stage after the one before. A stage that names no act performs the act its name says, and BESLUIT and UITSPRAAK perform the decision. A later stage that performs a submission, such as BEZWAAR after BEKENDMAKING, starts a run of its own.
 - A kind BESCHIKKING is read as a BESLUIT with that legal character. A record kept as BESCHIKKING, and an address `<law>#<article>#BESCHIKKING` in a reduction, name BESLUIT records.
 - `produces`, as one object or as a list whose items name their kind in `type`, is read onto the same model as `acts`.
 - `requires` is read onto the same facts the acts of v0.10.0 give, and its entries that name another provision still load. An executogram stays an executogram.
 - `decision_type` counts as the variant. An application asks for the decision it names with `requests`, or else for the one beside it (`packages/engine/src/procedure_group.rs`).
 
-The rest of the corpus is still on v0.9.0 and works unchanged. A rulework moves when it needs what this version adds. The translation is local to the engine and goes once the corpus and the demo corpus are on v0.10.0.
+The rest of the corpus is on versions v0.5.0 to v0.8.27 and works unchanged; no rulework in it is on v0.9.0. A rulework moves when it needs what this version adds. The translation is local to the engine and goes once the corpus and the demo corpus are on v0.10.0.

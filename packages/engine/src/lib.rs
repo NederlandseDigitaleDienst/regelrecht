@@ -26,6 +26,7 @@
 //! )?;
 //! ```
 
+mod act_names;
 pub mod annotation;
 pub mod answer;
 pub mod article;
@@ -58,6 +59,7 @@ pub mod uri;
 pub mod wasm;
 
 // Re-export commonly used items
+pub use act_names::{ActNameError, act_name_errors};
 pub use annotation::{
     MatchResult, MatchStatus, SelectorHint, SkipReason, TextMatch, TextQuoteSelector,
     law_id_from_source, resolve as resolve_note,

@@ -207,6 +207,8 @@ Checks that the Rust `law-model` accepts exactly what the JSON schema accepts. I
 
 Every rulework is validated against the JSON schema. Without arguments, `just validate` checks the corpus (`corpus/regulation`), the ruleworks and reductions of the chronolexografie PoC, and the fixtures of the cell's BDD suite (`packages/cel/bdd/fixtures`: its `regulation/` directory and the reductions of its cell), the `regulation/` directory of each construct in `packages/cel/bdd/constructs`, the fictional ruleworks of bucket B in `bdd/conformance/fixtures/regulation`, and the fictional outside corpus in `bdd/external-corpus-example`. It leaves the demo corpus out; `just validate-demo` covers that. The pre-commit hook runs the same recipe on the changed files in all of these directories, the demo corpus included, and CI runs the hooks over the whole tree.
 
+Beyond the schema, `just validate` holds the names of acts a rulework on schema v0.10.0 refers to against the set it runs in: kinds, variants and legal characters, and the fields `$act` reads ([What's New in Schema v0.10.0](/reference/schema-v0-10-0#a-rulework-declares-the-kinds-of-act-it-defines)). The set is the tree the file belongs to, read whole from disk, so a run on one changed file still sees every rulework it runs with. A construct of the cell's BDD suite is a set of its own, and the chronolexografie PoC runs with the corpus.
+
 ```bash
 just validate                     # Validate all
 just validate path/to/law.yaml    # Validate a specific file

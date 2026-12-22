@@ -464,8 +464,10 @@ pub fn fact_act(
     let Some(kind) = required.kind.clone().filter(|_| typed) else {
         return Ok(None);
     };
+    // The kind as this regelwerk names it: its own kind first (RFC-062).
     let dated = service
-        .act_date_of_kind(&kind, &day.to_string())
+        .resolver()
+        .act_date_fields(&kind, Some(law_id), Some(day))
         .map_err(|e| setup(format!("{fact}: {e}")))?;
     Ok(Some((kind, dated)))
 }
@@ -486,7 +488,8 @@ fn fact_record_fields(
     let (basis, _) = split_fact(fact)?;
     let (article, required) = required_fact(service, fact, day)?;
     if let Some(authority) = recorder {
-        let competent = fact_authority(service, article, required, day)?;
+        let (law_id, _, _) = fact_parts(fact)?;
+        let competent = fact_authority(service, law_id, article, required, day)?;
         refuse_incompetent_fact(competent, fact, authority)?;
     }
     let mut fields = kind_fields_of(service, required, fact, day)?;
@@ -590,9 +593,10 @@ fn kind_fields_of(
     let Some(kind) = required.kind.as_deref().filter(|_| required.from_act) else {
         return Ok(Vec::new());
     };
+    let (law_id, _, _) = fact_parts(fact)?;
     let declared = service
         .resolver()
-        .kind_field_declarations(kind, Some(day))
+        .kind_field_declarations(kind, Some(law_id), Some(day))
         .map_err(|e| setup(format!("{fact}: {e}")))?;
     Ok(declared
         .into_iter()
@@ -690,7 +694,8 @@ pub fn facts_established_by(
         let Some(fact) = required.fact.as_ref() else {
             continue;
         };
-        let named = fact_authority(service, article, required, day)?.and_then(|c| c.named());
+        let named =
+            fact_authority(service, law_id, article, required, day)?.and_then(|c| c.named());
         if named.is_some_and(|named| authority.is_named_by(named)) {
             established.push(format!("{law_id}#{}#{fact}", article.number));
         }
@@ -708,6 +713,7 @@ pub fn facts_established_by(
 /// When the kind is a short name two regelwerken declare.
 pub(crate) fn fact_authority<'s>(
     service: &'s LawExecutionService,
+    law_id: &str,
     article: &Article,
     required: &'s ArticleFact,
     day: NaiveDate,
@@ -730,7 +736,7 @@ pub(crate) fn fact_authority<'s>(
     }
     service
         .resolver()
-        .kind_performer(kind, Some(day))
+        .kind_performer(kind, Some(law_id), Some(day))
         .map_err(|e| setup(format!("{}: {e}", required.fact.as_deref().unwrap_or(kind))))
 }
 

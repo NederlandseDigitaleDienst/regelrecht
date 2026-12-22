@@ -177,6 +177,13 @@ articles:
         # haar verder te definiëren.
         - kind: BESLUIT
           variant: AFWIJZING
+        # Eigen keuze: het tegendeel van de afwijzing, een beschikking die
+        # geeft wat is aangevraagd. De wet noemt het niet; het staat hier
+        # naast de afwijzing, zodat de regelwerken die een beschikking op
+        # aanvraag toekennen (BABW 49, Leerplichtwet 13a, verordeningen) één
+        # variant delen en hem niet elk zelf declareren.
+        - kind: BESLUIT
+          variant: TOEKENNING
       procedure_transitions:
         # Lid 3: een aanvraag is een verzoek "een besluit te nemen". Dat een
         # besluit een aanvraag nodig heeft, zegt het artikel niet; een besluit

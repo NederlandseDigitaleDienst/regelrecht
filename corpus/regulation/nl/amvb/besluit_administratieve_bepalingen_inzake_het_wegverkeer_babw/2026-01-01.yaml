@@ -960,10 +960,7 @@ articles:
       # artikel spreekt van verstrekken; die variant heet TOEKENNING, zoals in
       # de andere regelwerken die een beschikking op aanvraag toekennen. Wie
       # niet aan de criteria voldoet, krijgt geen kaart: dat is een
-      # AFWIJZING, die Awb 1:3, tweede lid, declareert.
-      act_variants:
-        - kind: BESLUIT
-          variant: TOEKENNING
+      # AFWIJZING. Awb 1:3 declareert ze allebei.
       # Lid 1: het college verstrekt de kaart aan een gehandicapte "overeenkomstig
       # de bij ministeriële regeling gestelde criteria". Die criteria staan in
       # artikel 1 van de Regeling gehandicaptenparkeerkaart. Lid 2 (de

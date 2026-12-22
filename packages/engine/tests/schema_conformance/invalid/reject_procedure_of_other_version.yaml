@@ -1,0 +1,20 @@
+---
+# A top-level `procedure` is a stage list of a version before v0.10.0; from
+# v0.10.0 the transitions in the articles make up a procedure (RFC-062).
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
+$id: test_conformance_reject_procedure_of_other_version
+regulatory_layer: WET
+bwb_id: BWBR9999958
+publication_date: '2026-12-22'
+valid_from: '2026-12-22'
+url: https://example.invalid/procedure-of-other-version
+procedure:
+  - id: onderzoek
+    applies_to:
+      legal_character: BESCHIKKING
+    stages:
+      - name: ONDERZOEK
+articles:
+  - number: '1'
+    url: https://example.invalid/procedure-of-other-version/1
+    text: Een onderzoek heeft plaatsgehad.

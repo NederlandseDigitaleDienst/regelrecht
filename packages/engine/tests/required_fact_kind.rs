@@ -184,29 +184,15 @@ fn handed_out(service: &LawExecutionService) -> regelrecht_engine::Result<Value>
         })
 }
 
-/// A kind of act has an owner (RFC-062). Where two regelwerken declare a
-/// kind of one short name, the short name is ambiguous where it is used, and
-/// the error names both; the full name `<law>#<KIND>` says which is meant,
-/// and its date fields and hooks are its owner's only.
+/// A kind of act has an owner (RFC-062). A short name names the kind of its
+/// own regelwerk first: another regelwerk that declares a kind of the same
+/// short name does not make it ambiguous. The full name `<law>#<KIND>` says
+/// which is meant from anywhere, and its date fields and hooks are its
+/// owner's only.
 #[test]
 fn a_kind_of_act_belongs_to_the_regelwerk_that_declares_it() {
     let mut service = LawExecutionService::new();
     service.load_law(LAW).unwrap();
-    service.load_law(OTHER_LAW).unwrap();
-    let e = handed_out(&service).unwrap_err().to_string();
-    assert!(
-        e.contains("wet_pas_fictief") && e.contains("wet_vergunning_fictief"),
-        "{e}"
-    );
-
-    let owned = LAW
-        .replace(
-            "- kind: UITREIKING\n            competent_authority",
-            "- kind: wet_pas_fictief#UITREIKING\n            competent_authority",
-        )
-        .replace("{kind: UITREIKING}", "{kind: wet_pas_fictief#UITREIKING}");
-    let mut service = LawExecutionService::new();
-    service.load_law(&owned).unwrap();
     service.load_law(OTHER_LAW).unwrap();
     assert_eq!(
         handed_out(&service).unwrap(),
@@ -223,6 +209,23 @@ fn a_kind_of_act_belongs_to_the_regelwerk_that_declares_it() {
             .act_date_of_kind("wet_vergunning_fictief#UITREIKING", DATE)
             .unwrap(),
         ["dag_van_overhandiging"]
+    );
+}
+
+/// Where a regelwerk names a short kind it does not declare itself and two
+/// others do, the short name is ambiguous, and the error names both.
+#[test]
+fn a_short_kind_two_other_regelwerken_declare_is_ambiguous() {
+    let mut service = LawExecutionService::new();
+    service.load_law(LAW).unwrap();
+    service.load_law(OTHER_LAW).unwrap();
+    let e = service
+        .act_date_of_kind("UITREIKING", DATE)
+        .unwrap_err()
+        .to_string();
+    assert!(
+        e.contains("wet_pas_fictief") && e.contains("wet_vergunning_fictief"),
+        "{e}"
     );
 }
 

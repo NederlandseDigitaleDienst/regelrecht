@@ -737,7 +737,10 @@ impl RuleResolver {
                     continue;
                 }
                 for to in grounded.transition.to.iter() {
-                    if self.kind_owner(to.kind(), ref_date)?.is_none() {
+                    if self
+                        .kind_owner(to.kind(), Some(grounded.law_id), ref_date)?
+                        .is_none()
+                    {
                         return Err(EngineError::InvalidOperation(format!(
                             "the transition in {} leads to the kind of act {}, which no \
                              regelwerk in force on this date declares (RFC-062)",
