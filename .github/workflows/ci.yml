@@ -743,6 +743,17 @@ jobs:
           export REGULATION_PATH BDD_SCENARIO_PATH
           cargo test --test bdd -- --nocapture
 
+      # Zoals `just bdd-zorgtoeslag-zuiver`: het zorgtoeslag-experiment, met de
+      # standaardpremie uit het gewone corpus.
+      - name: Run zorgtoeslag-zuiver bucket (${{ matrix.leg }} actions)
+        working-directory: packages/engine
+        env:
+          BDD_BUCKET: corpus
+          BDD_REVERSE_ACTIONS: ${{ matrix.reverse }}
+          REGULATION_PATH: ${{ github.workspace }}/corpus-poc/zorgtoeslag-zuiver/regulation:${{ github.workspace }}/corpus/regulation/nl/ministeriele_regeling/regeling_standaardpremie
+          RUSTFLAGS: -Dwarnings -C link-arg=-fuse-ld=mold
+        run: cargo test --test bdd -- --nocapture
+
   nldd-imports:
     name: Ontwerpsysteem-imports
     needs: changes

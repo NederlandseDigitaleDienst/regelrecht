@@ -1,0 +1,297 @@
+---
+# EXPERIMENT, geen geldend corpus. De tekst is door de harvester opgehaald bij de officiële bron.
+# Alleen de artikelen waar de zorgtoeslag op steunt. Zie de README voor wat niet is vertaald.
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.9.0/schema/v0.9.0/schema.json
+$id: wet_minimumloon_en_minimumvakantiebijslag
+regulatory_layer: WET
+publication_date: '2017-03-28'
+valid_from: '2025-01-01'
+bwb_id: BWBR0002638
+url: https://wetten.overheid.nl/BWBR0002638/2025-01-01
+name: Wet minimumloon en minimumvakantiebijslag
+articles:
+- number: '8'
+  text: |-
+    1 Het minimumloon bedraagt:
+
+    a. voor de toepassing van deze wet: per uur € 10,60;
+
+    b. voor de toepassing van wetten die ten aanzien van de berekening van uitkeringen of tegemoetkomingen naar deze
+    wet verwijzen: over elke uitbetalingstermijn van een maand € 1.653,60;
+
+    c. voor de toepassing van de [artikelen 7][ref1], [7a][ref2], [11][ref3], [13][ref4], [13a][ref5], [15][ref6]
+    en [16][ref7] wordt naar evenredigheid met een werkweek van 36 uren gerekend met inachtneming van een
+    uitbetalingstermijn van een dag, een week of een maand.
+
+    2 Waar in deze wet wordt verwezen naar de in het vorige lid genoemde bedragen, worden als zodanig, indien
+    toepassing is gegeven aan [artikel 14][ref8], de daarbij laatstelijk in hun plaats gestelde bedragen aangemerkt.
+
+    3 In afwijking van het eerste lid bedraagt het minimumloon voor werknemers aan wie het in
+    [artikel 7, eerste lid][ref9], bedoelde recht is toegekend bij een algemene maatregel van bestuur als bedoeld
+    in het derde lid van dat artikel, een bij die maatregel vast te stellen percentage van de in het eerste lid van
+    het onderhavige artikel genoemde bedragen. Dit percentage kan voor naar leeftijd en tak van bedrijf of beroep te
+    onderscheiden categorieën van deze werknemers verschillend zijn.
+
+    4 Bij algemene maatregel van bestuur kan ten aanzien van de werknemer die werkzaam is op basis van
+    een arbeidsovereenkomst die is aangegaan in verband met een beroepsbegeleidende leerweg als bedoeld in
+    [artikel 7.2.2 van de Wet educatie en beroepsonderwijs][ref10] een percentage van de in het eerste lid genoemde
+    bedragen worden vastgesteld. Dit percentage kan voor naar leeftijd te onderscheiden categorieën van deze werknemers
+    verschillend zijn.
+
+
+    [ref1]: https://wetten.overheid.nl/BWBR0002638#Artikel7
+    [ref2]: https://wetten.overheid.nl/BWBR0002638#Artikel7a
+    [ref3]: https://wetten.overheid.nl/BWBR0002638#Artikel11
+    [ref4]: https://wetten.overheid.nl/BWBR0002638#Artikel13
+    [ref5]: https://wetten.overheid.nl/BWBR0002638#Artikel13a
+    [ref6]: https://wetten.overheid.nl/BWBR0002638#Artikel15
+    [ref7]: https://wetten.overheid.nl/BWBR0002638#Artikel16
+    [ref8]: https://wetten.overheid.nl/BWBR0002638#Artikel14
+    [ref9]: https://wetten.overheid.nl/BWBR0002638#Artikel7
+    [ref10]: https://wetten.overheid.nl/BWBR0007625#Artikel7.2.2
+  url: https://wetten.overheid.nl/BWBR0002638/2025-01-01#Artikel8
+  references:
+  - id: ref1
+    bwb_id: BWBR0002638
+    artikel: '7'
+    hoofdstuk: II
+  - id: ref2
+    bwb_id: BWBR0002638
+    artikel: 7a
+    hoofdstuk: II
+  - id: ref3
+    bwb_id: BWBR0002638
+    artikel: '11'
+    hoofdstuk: II
+  - id: ref4
+    bwb_id: BWBR0002638
+    artikel: '13'
+    hoofdstuk: II
+  - id: ref5
+    bwb_id: BWBR0002638
+    artikel: 13a
+    hoofdstuk: II
+  - id: ref6
+    bwb_id: BWBR0002638
+    artikel: '15'
+    hoofdstuk: III
+  - id: ref7
+    bwb_id: BWBR0002638
+    artikel: '16'
+    hoofdstuk: III
+  - id: ref8
+    bwb_id: BWBR0002638
+    artikel: '14'
+    hoofdstuk: II
+  - id: ref9
+    bwb_id: BWBR0002638
+    artikel: '7'
+    hoofdstuk: II
+  - id: ref10
+    bwb_id: BWBR0007625
+    artikel: 7.2.2
+  machine_readable:
+    execution:
+      input:
+      - name: herzien_minimumloon_per_maand
+        type: amount
+        source:
+          output: herzien_minimumloon_per_maand
+      output:
+      - name: minimumloon_per_maand
+        type: amount
+        description: Voor wetten die voor uitkeringen of tegemoetkomingen naar deze wet verwijzen. Het
+          bedrag in de tekst is het beginbedrag; het herziene bedrag komt daarvoor in de plaats.
+      actions:
+      - output: minimumloon_per_maand
+        value: $herzien_minimumloon_per_maand
+        legal_basis:
+          law: Wet minimumloon en minimumvakantiebijslag
+          article: '8'
+          paragraph: '2'
+          explanation: '"de daarbij laatstelijk in hun plaats gestelde bedragen".'
+- number: '14'
+  text: |-
+    1 Het bedrag, genoemd in [artikel 8, eerste lid, onder b][ref1], wordt telkens met ingang van 1 januari door Onze
+    Minister herzien overeenkomstig:
+
+    a. de helft van de ontwikkeling van de contractlonen zoals deze voor het betrokken jaar, blijkens bekendmaking in
+    de Macro-Economische Verkenningen in het voorafgaande jaar, is geraamd; en
+
+    b. het verschil tussen de ontwikkeling van de contractlonen zoals deze voor het voorafgaande jaar, blijkens
+    bekendmaking in het Centraal Economisch Plan in dat jaar, was geraamd en de ontwikkeling van de contractlonen zoals
+    deze voor het voorafgaande jaar, blijkens bekendmaking in de Macro-Economische Verkenningen in dat jaar, nader
+    is geraamd.
+
+    2 Het bedrag, genoemd in [artikel 8, eerste lid, onder b][ref2], wordt telkens met ingang van 1 juli door Onze
+    Minister opnieuw herzien overeenkomstig het verschil tussen de helft van de ontwikkeling van de contractlonen zoals
+    deze voor het betrokken jaar, blijkens bekendmaking in de Macro-Economische Verkenningen in het voorafgaande jaar,
+    was geraamd en de ontwikkeling van de contractlonen zoals deze voor het betrokken jaar, blijkens bekendmaking in
+    het Centraal Economisch Plan in dat jaar, nader is geraamd.
+
+    3 Voor de toepassing van het eerste en tweede lid wordt onder ontwikkeling van de contractlonen verstaan: het
+    gemiddelde van de procentuele ontwikkeling van de contractlonen in marktsector, gepremieerde en gesubsidieerde
+    sector, en bij de overheid, zoals deze door het Centraal Planbureau wordt bekend gemaakt.
+
+    4 Indien de toepassing van het eerste, dan wel het tweede lid zou leiden tot verlaging van het bedrag, genoemd
+    in [artikel 8, eerste lid, onder b][ref3], wordt dat bedrag ongewijzigd vastgesteld. Voor zover hierdoor geen
+    toepassing wordt gegeven aan het eerste, dan wel het tweede lid wordt het daarmee gemoeide percentage bij de
+    eerstvolgende herziening en voor zover nodig tevens bij de daarop volgende herzieningen, alsnog in aanmerking
+    genomen.
+
+    5 Het bedrag, genoemd in [artikel 8, eerste lid, onder b][ref4], kan met ingang van 1 januari en van 1 juli bij
+    algemene maatregel van bestuur in afwijking van het eerste tot en met het vierde lid worden vastgesteld, naar
+    gelang sprake is van een bovenmatige loonontwikkeling zodanig dat hiervan schade voor de werkgelegenheid kan
+    worden verwacht dan wel van een zodanige volume-ontwikkeling in de sociale zekerheidsregelingen dat daardoor een
+    betekenende premie- of belastingdrukverhoging noodzakelijk is.
+
+    6 Indien per 1 januari toepassing is gegeven aan het vijfde lid, blijft per 1 juli van hetzelfde jaar de toepassing
+    van het tweede lid achterwege. Indien echter inmiddels gebleken is dat de grond voor de toepassing van het vijfde
+    lid niet langer aanwezig is, wordt het bedrag, genoemd in [artikel 8, eerste lid, onder b][ref5], met ingang van
+    1 juli van hetzelfde jaar alsnog door Onze Minister herzien overeenkomstig het verschil tussen de ontwikkeling van
+    de contractlonen zoals deze voor het betrokken jaar, blijkens bekendmaking in het Centraal Economisch Plan in dat
+    jaar, is geraamd en de herziening die per 1 januari heeft plaatsgevonden.
+
+    7 Indien per 1 juli toepassing wordt gegeven aan het vijfde lid dan wel het zesde lid, eerste volzin, toepassing
+    heeft gevonden, blijft per 1 januari van het eerstvolgende jaar de toepassing van het eerste lid, onder b,
+    achterwege.
+
+    8 Indien een algemene maatregel van bestuur als bedoeld in het vijfde lid wordt voorbereid legt Onze Minister
+    het ontwerp van die maatregel met de daarbij behorende nota van toelichting over aan de beide Kamers der Staten-
+    Generaal. De voordracht tot de maatregel kan worden gedaan nadat tien dagen na de overlegging zijn verstreken of
+    zoveel eerder als beide Kamers te kennen hebben gegeven dat geen verdere inlichtingen worden verlangd.
+
+    9 Het overeenkomstig het eerste tot en met het vierde en het zesde lid herziene bedrag wordt afgerond op het
+    dichtstbijzijnde veelvoud van € 0,60. Indien het restbedrag € 0,30 bedraagt, geschiedt de afronding naar boven.
+
+    10 Bij een herziening overeenkomstig het eerste tot en met zesde lid wordt tevens het minimumuurloon, genoemd in
+    artikel 8, eerste lid, onder a, herzien overeenkomstig de volgende formule, waarbij het resultaat naar boven wordt
+    afgerond op een veelvoud van € 0,01:
+
+    [formule niet in tekst beschikbaar]
+
+    waarbij:
+
+    A = het herziene minimummaandloon overeenkomstig het eerste tot en met zesde lid.
+
+    B = het aantal weken per maand dat wordt gesteld op 4 1/3.
+
+    C = het aantal uren per week dat wordt gesteld op 36.
+
+    11 De overeenkomstig het eerste tot en met het zesde en het tiende lid herziene bedragen treden in de plaats van
+    de bedragen, genoemd in [artikel 8, eerste lid][ref6], met dien verstande dat de afronding, bedoeld in het negende
+    lid, bij de eerstvolgende herziening buiten beschouwing blijft.
+
+    12 Indien te voorzien valt dat een algemene maatregel van bestuur als bedoeld in het vijfde lid niet tijdig
+    voor 1 januari respectievelijk 1 juli tot stand zal kunnen komen, kan Onze Minister bepalen dat de laatstelijk
+    vastgestelde bedragen, genoemd in [artikel 8, eerste lid][ref7], nog gedurende een bij zijn besluit vast te stellen
+    periode van ten hoogste drie maanden van kracht blijven en kan een algemene maatregel van bestuur in aansluiting op
+    die periode worden vastgesteld.
+
+    13 Onze Minister gaat telkens na verloop van een termijn van ten hoogste vier jaar, voor het eerst uiterlijk in
+    1994, na of er omstandigheden aanwezig zijn die een bijzondere wijziging wenselijk maken van de bedragen, genoemd
+    in [artikel 8, eerste lid][ref8]. Bij algemene maatregel van bestuur kunnen vervolgens bedragen worden vastgesteld
+    die in de plaats treden van de bedragen, genoemd in [artikel 8, eerste lid][ref9]. Het achtste lid is van
+    overeenkomstige toepassing.
+
+    14 Het bedrag, genoemd in [artikel 8, eerste lid, onder b][ref10], wordt bij algemene maatregel van bestuur
+    verlaagd in de mate waarin en met ingang van het tijdstip waarop de minimumvakantiebijslag met toepassing van
+    [artikel 15, vierde lid][ref11], wordt verhoogd. Het negende, tiende en elfde lid zijn van overeenkomstige
+    toepassing. Wanneer een verlaging op grond van dit lid samenvalt met een bijzondere wijziging op grond van het
+    dertiende lid, worden de in [artikel 8, eerste lid][ref12], genoemde bedragen in één algemene maatregel van bestuur
+    opnieuw vastgesteld en is tevens het achtste lid van overeenkomstige toepassing.
+
+    15 Wanneer een bijzondere wijziging of een verlaging op grond van het dertiende en veertiende lid samenvalt met
+    een toepassing van het eerste tot en met het zesde en het tiende lid, worden de in [artikel 8, eerste lid][ref13],
+    genoemde bedragen in één algemene maatregel van bestuur opnieuw vastgesteld, met dien verstande dat in dat geval
+    voor de toepassing van het eerste tot en met het zesde en het tiende lid wordt uitgegaan van de op grond van het
+    dertiende en veertiende lid herziene bedragen.
+
+
+    [ref1]: https://wetten.overheid.nl/BWBR0002638#Artikel8
+    [ref2]: https://wetten.overheid.nl/BWBR0002638#Artikel8
+    [ref3]: https://wetten.overheid.nl/BWBR0002638#Artikel8
+    [ref4]: https://wetten.overheid.nl/BWBR0002638#Artikel8
+    [ref5]: https://wetten.overheid.nl/BWBR0002638#Artikel8
+    [ref6]: https://wetten.overheid.nl/BWBR0002638#Artikel8
+    [ref7]: https://wetten.overheid.nl/BWBR0002638#Artikel8
+    [ref8]: https://wetten.overheid.nl/BWBR0002638#Artikel8
+    [ref9]: https://wetten.overheid.nl/BWBR0002638#Artikel8
+    [ref10]: https://wetten.overheid.nl/BWBR0002638#Artikel8
+    [ref11]: https://wetten.overheid.nl/BWBR0002638#Artikel15
+    [ref12]: https://wetten.overheid.nl/BWBR0002638#Artikel8
+    [ref13]: https://wetten.overheid.nl/BWBR0002638#Artikel8
+  url: https://wetten.overheid.nl/BWBR0002638/2025-01-01#Artikel14
+  references:
+  - id: ref1
+    bwb_id: BWBR0002638
+    artikel: '8'
+    hoofdstuk: II
+  - id: ref2
+    bwb_id: BWBR0002638
+    artikel: '8'
+    hoofdstuk: II
+  - id: ref3
+    bwb_id: BWBR0002638
+    artikel: '8'
+    hoofdstuk: II
+  - id: ref4
+    bwb_id: BWBR0002638
+    artikel: '8'
+    hoofdstuk: II
+  - id: ref5
+    bwb_id: BWBR0002638
+    artikel: '8'
+    hoofdstuk: II
+  - id: ref6
+    bwb_id: BWBR0002638
+    artikel: '8'
+    hoofdstuk: II
+  - id: ref7
+    bwb_id: BWBR0002638
+    artikel: '8'
+    hoofdstuk: II
+  - id: ref8
+    bwb_id: BWBR0002638
+    artikel: '8'
+    hoofdstuk: II
+  - id: ref9
+    bwb_id: BWBR0002638
+    artikel: '8'
+    hoofdstuk: II
+  - id: ref10
+    bwb_id: BWBR0002638
+    artikel: '8'
+    hoofdstuk: II
+  - id: ref11
+    bwb_id: BWBR0002638
+    artikel: '15'
+    hoofdstuk: III
+  - id: ref12
+    bwb_id: BWBR0002638
+    artikel: '8'
+    hoofdstuk: II
+  - id: ref13
+    bwb_id: BWBR0002638
+    artikel: '8'
+    hoofdstuk: II
+  machine_readable:
+    open_terms:
+    - id: herzien_minimumloon_per_maand
+      type: amount
+      required: true
+      description: Het bedrag van artikel 8, eerste lid, onder b, zoals herzien per 1 januari en 1 juli.
+      delegated_to: Onze Minister
+      delegation_type: MINISTERIELE_REGELING
+      legal_basis: artikel 14, eerste en tweede lid, Wet minimumloon en minimumvakantiebijslag
+    execution:
+      output:
+      - name: herzien_minimumloon_per_maand
+        type: amount
+      actions:
+      - output: herzien_minimumloon_per_maand
+        value: $herzien_minimumloon_per_maand
+        legal_basis:
+          law: Wet minimumloon en minimumvakantiebijslag
+          article: '14'
+          paragraph: '1'
