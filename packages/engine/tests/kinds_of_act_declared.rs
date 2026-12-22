@@ -311,17 +311,61 @@ fn a_field_of_act_the_kind_does_not_have_is_refused() {
 fn a_name_no_record_holds_down_the_chain_is_refused() {
     let reads = |name: &str| {
         PROCEDURE.replace(
-            "          - {output: termijn_begint, value: $act.dag_van_horen}",
+            "          - {name: termijn_begint, type: date}\n        actions:\n          \
+             - {output: termijn_begint, value: $act.dag_van_horen}",
             &format!(
-                "          - {{output: termijn_begint, value: $act.dag_van_horen}}\n          \
-                 - {{output: termijn_begint, value: $act.refers_to.refers_to.{name}}}"
+                "          - {{name: termijn_begint, type: date}}\n          \
+                 - {{name: gelezen, type: boolean}}\n        actions:\n          \
+                 - {{output: termijn_begint, value: $act.dag_van_horen}}\n          \
+                 - {{output: gelezen, value: $act.refers_to.refers_to.{name}}}"
             ),
         )
     };
     let held = reads("verleend");
+    assert!(held.contains("{output: gelezen"), "{held}");
     assert_eq!(errors(&[&held, DECIDING]), Vec::<String>::new());
+    // A key every record value carries is no name a record holds.
+    assert_eq!(errors(&[&reads("variant"), DECIDING]), Vec::<String>::new());
     let misspelt = reads("verleent");
     let found = errors(&[&misspelt, DECIDING]);
+    assert!(
+        found.iter().any(|e| e.contains(
+            "reads `$act.refers_to.refers_to.verleent`, but no record of the set holds `verleent`"
+        )),
+        "{found:?}"
+    );
+}
+
+/// An article that fills an open term of a hook reads the same `$act` as
+/// the hook, without being a hook or performing an act itself; a name down
+/// the chain that no record can hold is refused there too.
+#[test]
+fn a_name_no_record_holds_is_refused_in_an_article_that_fills_an_open_term() {
+    let filling = |name: &str| {
+        format!(
+            r#"
+$id: wet_invulling_fictief
+regulatory_layer: WET
+publication_date: '2026-01-01'
+valid_from: '2026-01-01'
+articles:
+  - number: '1'
+    text: De termijn hangt af van het besluit.
+    machine_readable:
+      implements:
+        - {{law: wet_besluit_fictief, article: '2', open_term: termijn_gegeven}}
+      execution:
+        output:
+          - {{name: termijn_gegeven, type: boolean}}
+        actions:
+          - {{output: termijn_gegeven, value: $act.refers_to.refers_to.{name}}}
+"#
+        )
+    };
+    let held = filling("verleend");
+    assert_eq!(errors(&[PROCEDURE, DECIDING, &held]), Vec::<String>::new());
+    let misspelt = filling("verleent");
+    let found = errors(&[PROCEDURE, DECIDING, &misspelt]);
     assert!(
         found.iter().any(|e| e.contains(
             "reads `$act.refers_to.refers_to.verleent`, but no record of the set holds `verleent`"

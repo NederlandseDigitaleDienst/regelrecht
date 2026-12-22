@@ -679,8 +679,13 @@ fn get_property(value: &Value, property_path: &str, depth: usize) -> Result<Valu
 /// Where `$act.<property>` breaks, for a `property` that starts with
 /// `refers_to.`: a `refers_to` down the chain that names no record, or a
 /// name the record at the end does not hold. `None` when the path reaches a
-/// value. Each step follows the `refers_to` of the record before it; nothing
-/// searches the chain.
+/// value, also a record when it ends at a `refers_to`, and when reading the
+/// name fails otherwise than by its absence: that error is the read's own.
+/// Each step follows the `refers_to` of the record before it; nothing
+/// searches the chain. A step past the last record is a gap even when the
+/// path ends there (`$act.refers_to.refers_to` on a record that refers to
+/// none): a chain that reaches further than the records is not read as a
+/// silent null.
 fn referred_gap(act: &Value, property: &str) -> Option<String> {
     let mut record = act;
     let mut walked = "act".to_string();
@@ -697,17 +702,63 @@ fn referred_gap(act: &Value, property: &str) -> Option<String> {
         }
     }
     let rest: Vec<&str> = segments.collect();
-    let name = rest.join(".");
-    match get_property(record, &name, 0) {
-        Ok(_) => None,
-        Err(_) => Some(format!("the record at `{walked}` holds no `{name}`")),
+    if rest.is_empty() {
+        return None;
     }
+    let name = rest.join(".");
+    matches!(
+        get_property(record, &name, 0),
+        Err(EngineError::VariableNotFound(_))
+    )
+    .then(|| format!("the record at `{walked}` holds no `{name}`"))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::config;
+
+    /// An act that refers to a record holding `houder`, which refers to
+    /// none in turn.
+    fn act_with_chain() -> Value {
+        let record = Value::Object(BTreeMap::from([
+            ("houder".to_string(), Value::String("H-7".to_string())),
+            ("aantal".to_string(), Value::Int(2)),
+            ("refers_to".to_string(), Value::Null),
+        ]));
+        Value::Object(BTreeMap::from([("refers_to".to_string(), record)]))
+    }
+
+    #[test]
+    fn a_chain_that_ends_at_a_record_has_no_gap() {
+        let act = act_with_chain();
+        let wrapper = Value::Object(BTreeMap::from([("refers_to".to_string(), act)]));
+        assert_eq!(referred_gap(&wrapper, "refers_to.refers_to"), None);
+        assert_eq!(referred_gap(&act_with_chain(), "refers_to.houder"), None);
+    }
+
+    #[test]
+    fn a_chain_past_its_records_or_to_a_name_not_held_is_a_gap() {
+        let act = act_with_chain();
+        assert_eq!(
+            referred_gap(&act, "refers_to.refers_to.houder").as_deref(),
+            Some("`act.refers_to.refers_to` names no record")
+        );
+        assert_eq!(
+            referred_gap(&act, "refers_to.naam").as_deref(),
+            Some("the record at `act.refers_to` holds no `naam`")
+        );
+    }
+
+    #[test]
+    fn a_read_through_a_value_that_is_no_record_is_no_gap_but_an_error() {
+        let act = act_with_chain();
+        assert_eq!(referred_gap(&act, "refers_to.aantal.deel"), None);
+        assert!(matches!(
+            get_property(&act, "refers_to.aantal.deel", 0),
+            Err(EngineError::TypeMismatch { .. })
+        ));
+    }
 
     fn make_context() -> RuleContext<'static> {
         let mut params = BTreeMap::new();

@@ -257,6 +257,27 @@ impl<'l> ArticleCheck<'_, 'l> {
         acts
     }
 
+    /// Refuse `$act.refers_to.<name>`, also down a chain, where no record of
+    /// the set can hold the name. This needs no kind of `$act`, so it holds
+    /// for every article that reads it: a hook, and also an article that
+    /// fills one of a hook's open terms or overrides its output, which read
+    /// the same `$act`.
+    fn referred_names(&mut self, mr: &MachineReadable) {
+        let mut referred = BTreeSet::new();
+        if let Ok(value) = serde_json::to_value(mr) {
+            referred_reads(&value, &mut referred);
+        }
+        for path in referred {
+            let name = path.rsplit('.').next().unwrap_or(&path);
+            if !self.declared.holdable.contains(name) {
+                self.refuse(format!(
+                    "reads `${path}`, but no record of the set holds `{name}`: no kind \
+                     declares it as a field, and no article as a parameter or an output"
+                ));
+            }
+        }
+    }
+
     /// Refuse `$act.<field>` where none of `acts` holds the field.
     fn act_fields(&mut self, mr: &MachineReadable, acts: &[(&str, &str)]) {
         let mut read = BTreeSet::new();
@@ -274,19 +295,6 @@ impl<'l> ArticleCheck<'_, 'l> {
             held.extend(fields.into_iter().flatten().copied());
             let performed = self.declared.performed_with.get(kind);
             held.extend(performed.into_iter().flatten().copied());
-        }
-        let mut referred = BTreeSet::new();
-        if let Ok(value) = serde_json::to_value(mr) {
-            referred_reads(&value, &mut referred);
-        }
-        for path in referred {
-            let name = path.rsplit('.').next().unwrap_or(&path);
-            if !self.declared.holdable.contains(name) {
-                self.refuse(format!(
-                    "reads `${path}`, but no record of the set holds `{name}`: no kind \
-                     declares it as a field, and no article as a parameter or an output"
-                ));
-            }
         }
         for field in read {
             if !held.contains(field.as_str()) {
@@ -316,8 +324,9 @@ fn act_reads(value: &serde_json::Value, read: &mut BTreeSet<String>) {
 }
 
 /// The paths `value` reads down `$act.refers_to`, to the first name that is
-/// no `refers_to`: `act.refers_to.refers_to.<name>`. A path to `basis` or
-/// `outputs`, which every record has, is left out.
+/// no `refers_to`: `act.refers_to.refers_to.<name>`. A path to a key every
+/// record value carries (`basis`, `outputs`, `kind`, `variant`, `fields`,
+/// `findings`) is left out.
 fn referred_reads(value: &serde_json::Value, read: &mut BTreeSet<String>) {
     match value {
         serde_json::Value::String(s) => {
@@ -330,7 +339,11 @@ fn referred_reads(value: &serde_json::Value, read: &mut BTreeSet<String>) {
                 rest = next;
             }
             let name = rest.split('.').next().unwrap_or(rest);
-            if !matches!(name, "basis" | "outputs" | "refers_to") {
+            // Keys every record value carries, not names it holds.
+            if !matches!(
+                name,
+                "basis" | "outputs" | "refers_to" | "kind" | "variant" | "fields" | "findings"
+            ) {
                 read.insert(format!("{path}.{name}"));
             }
         }
@@ -359,6 +372,7 @@ pub fn act_name_errors(laws: &[&ArticleBasedLaw]) -> Vec<ActNameError> {
             if !acts.is_empty() && check.errors.is_empty() {
                 check.act_fields(mr, &acts);
             }
+            check.referred_names(mr);
             errors.append(&mut check.errors);
         }
     }

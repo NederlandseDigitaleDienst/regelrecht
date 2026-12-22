@@ -49,8 +49,13 @@ articles:
       execution:
         output:
           - {name: pas_op_naam_van, type: string}
+          - {name: houder_van_de_bestelling, type: string}
+          - {name: houder_voorbij_de_aanwijzing, type: string}
         actions:
           - {output: pas_op_naam_van, value: $act.refers_to.refers_to.houder}
+          - {output: houder_van_de_bestelling, value: $act.refers_to.houder}
+          - output: houder_voorbij_de_aanwijzing
+            value: $act.refers_to.refers_to.refers_to.houder
 "#;
 
 fn service() -> LawExecutionService {
@@ -99,4 +104,19 @@ fn a_hook_on_an_act_reads_a_record_two_steps_down_the_chain() {
         handed_out.fields
     );
     assert_eq!(handed_out.outputs["pas_op_naam_van"], json!("H-7"));
+    // Each step is explicit: the order the hand-out refers to holds no
+    // holder, and the engine does not look further down the chain for one.
+    assert_eq!(
+        handed_out.outputs["houder_van_de_bestelling"]["__unknown"],
+        json!(true),
+        "{:?}",
+        handed_out.outputs
+    );
+    // The designation refers to no record, so a step past it reads nothing.
+    assert_eq!(
+        handed_out.outputs["houder_voorbij_de_aanwijzing"]["__unknown"],
+        json!(true),
+        "{:?}",
+        handed_out.outputs
+    );
 }
