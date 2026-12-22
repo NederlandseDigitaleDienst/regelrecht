@@ -76,6 +76,23 @@ describe('patchArticle on text', () => {
   });
 });
 
+describe('patchArticle on text with unusual ends', () => {
+  it('writes text that ends in blank lines', () => {
+    const out = patched(LAW, '1', { text: 'Lid 1\n\n' });
+    expect(articles(out)[0]!.text).toBe('Lid 1\n\n');
+    expect(out).toContain('# Tussen tekst en model.');
+  });
+
+  it('turns quoted text with a comment behind it into a block', () => {
+    const source = swap(LAW, 'text: Korte tekst.', "text: 'Korte tekst.'");
+    expect(patched(source, '2', { text: 'Een.\nTwee.\n' })).toContain('text: | # kort\n      Een.\n      Twee.\n');
+  });
+
+  it('ends the file with a newline', () => {
+    expect(patched(LAW.trimEnd(), '2', { text: 'Een.\nTwee.\n' })).toMatch(/Twee\.\n$/);
+  });
+});
+
 describe('patchArticle on machine_readable', () => {
   it('changes a value and keeps the comment behind it', () => {
     expect(edited(LAW, (mr) => (mr.definitions.drempel.value = 250))).toBe(
@@ -125,6 +142,94 @@ describe('patchArticle on machine_readable', () => {
     expect(edited(LAW, (mr) => mr.execution.output.pop())).toBe(
       swap(LAW, '          - name: hoogte\n            type: amount\n', ''),
     );
+  });
+
+  describe('in a list where items shift', () => {
+    const LIST = `articles:
+  - number: '1'
+    machine_readable:
+      actions:
+        # Over a.
+        - output: a
+          value: 1 # een
+        # Over b.
+        - output: b
+          value: 2 # twee
+        # Over c.
+        - output: c
+          value: 3 # drie
+      rates:
+        - 100 # tarief 2024
+        - 200 # tarief 2025
+        - 300 # tarief 2026
+`;
+    const A = '        # Over a.\n        - output: a\n          value: 1 # een\n';
+    const B = '        # Over b.\n        - output: b\n          value: 2 # twee\n';
+
+    it('moves an item with its comments', () => {
+      expect(edited(LIST, (mr) => mr.actions.splice(0, 2, mr.actions[1], mr.actions[0]))).toBe(
+        swap(LIST, A + B, B + A),
+      );
+    });
+
+    it('takes the comment above along when the moved item changed too', () => {
+      const out = edited(LIST, (mr) => {
+        const [a] = mr.actions.splice(0, 1);
+        mr.actions.splice(1, 0, { ...a, value: 9 });
+      });
+      expect(out).toBe(swap(LIST, A + B, B + '        # Over a.\n        - output: a\n          value: 9\n'));
+    });
+
+    it('keeps comments at their own item when one goes and another changes', () => {
+      const out = edited(LIST, (mr) => {
+        mr.actions.splice(0, 1);
+        mr.actions[0].value = 9;
+        mr.rates = [200, 350];
+      });
+      expect(out).toContain('        - output: b\n          value: 9 # twee\n');
+      expect(out).toContain('      rates:\n        - 200 # tarief 2025\n        - 350 # tarief 2026\n');
+      expect(out).not.toMatch(/een|2024/);
+    });
+
+    it('drops a comment when it is unclear which item it was about', () => {
+      const out = edited(LIST, (mr) => (mr.rates = [100, 250]));
+      expect(out).toContain('      rates:\n        - 100 # tarief 2024\n        - 250\n');
+    });
+
+    it('gives a new item no comment of the one it replaces', () => {
+      const out = edited(LIST, (mr) => mr.actions.splice(1, 1, { output: 'd', value: 4 }));
+      expect(out).toContain('        - output: d\n          value: 4\n');
+      expect(out).not.toContain('# twee');
+    });
+
+    it('keeps the comments of an item that is only renamed', () => {
+      expect(edited(LIST, (mr) => (mr.actions[1].output = 'd'))).toBe(swap(LIST, 'output: b', 'output: d'));
+    });
+
+    it('adds an item above the first', () => {
+      expect(edited(LIST, (mr) => mr.actions.unshift({ output: 'd' }))).toBe(
+        swap(LIST, A, `        - output: d\n${A}`),
+      );
+    });
+
+    it('moves the last item to the front', () => {
+      const C = '        # Over c.\n        - output: c\n          value: 3 # drie\n';
+      expect(edited(LIST, (mr) => mr.actions.unshift(mr.actions.pop()))).toBe(swap(LIST, A + B + C, C + A + B));
+    });
+
+    it('swaps two items with the same name together with their comments', () => {
+      const twice = swap(LIST, 'output: b', 'output: a');
+      const second = B.replace('output: b', 'output: a');
+      expect(edited(twice, (mr) => mr.actions.splice(0, 2, mr.actions[1], mr.actions[0]))).toBe(
+        swap(twice, A + second, second + A),
+      );
+    });
+
+    it('moves items in a file with Windows line endings', () => {
+      const out = edited(LIST.replaceAll('\n', '\r\n'), (mr) => mr.actions.reverse());
+      expect(out.replaceAll('\r\n', '')).not.toMatch(/[\r\n]/);
+      expect(out).toContain(B.replaceAll('\n', '\r\n'));
+    });
   });
 
   it('writes an emptied block as {} or [], not as null', () => {
@@ -182,6 +287,14 @@ describe('patchArticle refusing', () => {
   ])('returns null for %s', (_what, source, number) => {
     expect(patchArticle(source, number, { text: 'x' })).toBeNull();
   });
+
+  // js-yaml reads these back; the backend's parser refuses or changes them.
+  it.each(['a\u2028b', 'a\u2029b', 'a\u0085b', 'a\u007fb', 'a\u0092b', '\tEen.\nTwee.\n', '\tEen.'])(
+    'returns null for characters not every parser reads the same: %j',
+    (text) => {
+      expect(patchArticle(LAW, '1', { text })).toBeNull();
+    },
+  );
 
   it('returns null when the change would reach another value, here the blank line `|+` keeps', () => {
     const source = "articles:\n  - number: '1'\n    machine_readable:\n      a: |+\n        x\n\n";
