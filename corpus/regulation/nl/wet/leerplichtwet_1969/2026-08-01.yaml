@@ -972,9 +972,13 @@ articles:
         name: het hoofd
         type: CATEGORY
       # De variant van het besluit hieronder (RFC-062). Eigen keuze: het
-      # artikel spreekt van verlenen; die variant heet TOEKENNING, zoals in de
-      # andere regelwerken die een beschikking op aanvraag toekennen. Awb 1:3
-      # declareert hem, naast de AFWIJZING voor wie geen verlof krijgt.
+      # artikel spreekt van verlenen; die variant heet TOEKENNING, en dit
+      # artikel declareert hem, omdat het de toekenning regelt. De Awb noemt
+      # geen toekenning. Wie geen verlof krijgt, krijgt een AFWIJZING, die
+      # Awb 1:3 declareert (lid 2).
+      act_variants:
+        - kind: BESLUIT
+          variant: TOEKENNING
       # Wat het hoofd naast de aanvraag nodig heeft om te beslissen. Geen
       # parameters: die vormen de aanvraag (RFC-045).
       open_terms:

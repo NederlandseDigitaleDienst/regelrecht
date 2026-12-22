@@ -4129,7 +4129,10 @@ impl LawExecutionService {
         });
         let variant_declared_in = variant
             .as_deref()
-            .map(|v| self.resolver.variant_articles(node.kind, v, ref_date))
+            .map(|v| {
+                self.resolver
+                    .variant_articles(node.kind, v, Some(&law.id), ref_date)
+            })
             .unwrap_or_default();
         Ok(ActGrounds {
             kind_declared_in: self.resolver.kind_article(

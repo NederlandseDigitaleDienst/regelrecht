@@ -2013,17 +2013,23 @@ impl RuleResolver {
     /// The articles that declare `variant` of the kind of act `kind` under
     /// `act_variants`, as `<law>#<article>`, in the versions in force on
     /// `reference_date`: the ground of an act of that variant (RFC-062).
+    /// A variant no statute defines, such as TOEKENNING, may be declared by
+    /// several regelwerken, each for its own grants. When the regelwerk
+    /// `from` declares it, its own declaration is the ground and the others
+    /// are not; otherwise every declaring article is.
     /// Empty when none does, such as for a variant a regelwerk below schema
     /// v0.10.0 names.
     pub fn variant_articles(
         &self,
         kind: &str,
         variant: &str,
+        from: Option<&str>,
         reference_date: Option<NaiveDate>,
     ) -> Vec<String> {
         let short = short_kind(kind);
         let key = (short.to_string(), variant.to_string());
-        self.act_variant_index
+        let declared: Vec<(&str, String)> = self
+            .act_variant_index
             .get(&key)
             .into_iter()
             .flatten()
@@ -2040,8 +2046,14 @@ impl RuleResolver {
                                     .any(|v| short_kind(&v.kind) == short && v.variant == variant)
                             })
                     })
-                    .map(move |a| format!("{}#{}", law.id, a.number))
+                    .map(move |a| (law.id.as_str(), format!("{}#{}", law.id, a.number)))
             })
+            .collect();
+        let own = from.filter(|from| declared.iter().any(|(id, _)| id == from));
+        declared
+            .into_iter()
+            .filter(|(id, _)| own.is_none_or(|own| own == *id))
+            .map(|(_, article)| article)
             .collect()
     }
 

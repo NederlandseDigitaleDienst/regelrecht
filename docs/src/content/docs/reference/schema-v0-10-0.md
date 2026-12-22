@@ -179,7 +179,7 @@ procedure_transitions:
     to: BESTELLING
 ```
 
-A variant that follows from an output is known once the article's actions ran, so a hook narrowed by `variant` fires on the decision and not before. The transition says that the card can be ordered after a grant, and after no refusal. A variant is declared with its kind, as the next section shows: AFWIJZING and TOEKENNING both in Awb 1:3.
+A variant that follows from an output is known once the article's actions ran, so a hook narrowed by `variant` fires on the decision and not before. The transition says that the card can be ordered after a grant, and after no refusal. A variant is declared with its kind, as the next section shows: AFWIJZING in Awb 1:3, and TOEKENNING in BABW 49 itself, because the Awb does not name it.
 
 A reduction reads the same variant. In a step, `$record.variant` is the variant the article of the record gives it, by the rule a hook narrows on; it is null for a fact and for an act without a variant. The municipality's reduction keeps it per decision and lists the granted cards that are not ordered yet:
 
@@ -252,7 +252,7 @@ Article 51 fires on every AFGIFTE and reads the day of issue from its record. Ar
 
 The date of an act is the day it is recorded, unless whoever records it gives an earlier day, never a later one, and the record notes that it was given ([section 3 of the RFC](/rfcs/rfc-062#3-the-cell-supplies-only-the-date-of-the-act)). An application received on Friday and recorded on Monday counts from Friday.
 
-**Migrate.** Declare a kind or a variant only in the article whose text defines it, and give it a field only where an article of the law names that value. AANVRAAG has `datum_ontvangst` because 4:13 counts from it; BESLUIT has none, because no article counts from the day a decision is taken. A rulework that uses the Awb's kinds declares nothing and names them. A variant no statute defines but several use, such as TOEKENNING, is declared once, in Awb 1:3 next to AFWIJZING, with a comment that says it is our own choice. A variant only one rulework uses is declared by that rulework, with the same comment.
+**Migrate.** Declare a kind or a variant only in the article whose text defines it, and give it a field only where an article of the law names that value. AANVRAAG has `datum_ontvangst` because 4:13 counts from it; BESLUIT has none, because no article counts from the day a decision is taken. A rulework that uses the Awb's kinds declares nothing and names them. A variant no statute defines, such as TOEKENNING, is declared by each rulework that uses it, in the article that grants, with a comment that says it is our own choice. BABW 49 and Leerplichtwet 13a each declare TOEKENNING. The two do not clash: a short name points to the declaration in the rulework itself first.
 
 A reduction declares none of these. The engine takes kinds, variants and transitions from every rulework it loads, so one declared in a reduction would change every procedure. The schema and the loader refuse `act_kinds`, `act_variants` and `procedure_transitions` in a `REDUCTIE`, as they already refused `hooks`, `overrides`, `acts` and `open_terms` there.
 

@@ -1035,6 +1035,60 @@ fn a_node_has_the_kind_of_the_regelwerk_whose_transition_leads_to_it() {
     );
 }
 
+/// A rulework on schema v0.10.0 `id` whose article 6 grants, and declares
+/// the variant TOEKENNING itself when `declares` holds.
+fn granting_law(id: &str, declares: bool) -> String {
+    let variants = if declares {
+        "      act_variants:\n        - {kind: BESLUIT, variant: TOEKENNING}\n"
+    } else {
+        ""
+    };
+    format!(
+        r#"{V0_10_0}
+$id: {id}
+regulatory_layer: WET
+publication_date: '2026-01-01'
+valid_from: '2026-01-01'
+articles:
+  - number: '6'
+    text: De vergunning wordt verleend.
+    machine_readable:
+{variants}      execution:
+        acts:
+          - {{kind: BESLUIT, variant: TOEKENNING}}
+        output:
+          - {{name: verleend, type: boolean}}
+        actions:
+          - {{output: verleend, value: true}}
+"#
+    )
+}
+
+/// A variant no statute defines may be declared by several ruleworks, each
+/// for its own grants (RFC-062). The ground of a grant is the declaration in
+/// its own rulework; a rulework that declares none is grounded on every
+/// declaration.
+#[test]
+fn a_variant_its_own_rulework_declares_is_grounded_there() {
+    let mut service = LawExecutionService::new();
+    service.load_law(&general_law("")).unwrap();
+    for (id, declares) in [("wet_een", true), ("wet_twee", true), ("wet_drie", false)] {
+        service.load_law(&granting_law(id, declares)).unwrap();
+    }
+    let declared_in = |id: &str| {
+        let mut articles = service
+            .procedure_stage(id, "6", "BESLUIT", DATE)
+            .unwrap()
+            .grounds
+            .variant_declared_in;
+        articles.sort();
+        articles
+    };
+    assert_eq!(declared_in("wet_een"), ["wet_een#6"]);
+    assert_eq!(declared_in("wet_twee"), ["wet_twee#6"]);
+    assert_eq!(declared_in("wet_drie"), ["wet_een#6", "wet_twee#6"]);
+}
+
 /// The articles that ground an act are those that declare it: its kind,
 /// its variant and the transition that leads to it (RFC-062). The stage
 /// names them, and so does a node per article in its trace, anchored there.
