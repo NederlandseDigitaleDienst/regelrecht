@@ -107,3 +107,20 @@ fn by_as_a_string_is_refused() {
         "{error}"
     );
 }
+
+/// An effect of an act may depend on a field of its kind, which has to be a
+/// boolean: `when` names an outcome that holds or does not (RFC-062).
+#[test]
+fn an_effect_depends_on_a_boolean_field_of_its_kind() {
+    let act = |field: &str| {
+        format!(
+            "      act_kinds:\n        - kind: ONDERZOEK\n          fields:\n            - {{name: dag, type: date}}\n            - {{name: vervalt, type: boolean}}\n<acts>        acts:\n          - kind: ONDERZOEK\n            by: {{name: Onderzoeksdienst}}\n            parameters: [bsn]\n            effects:\n              - revokes: bsn\n                when: {field}\n"
+        )
+    };
+    load("v0.10.0", &act("vervalt")).unwrap();
+    let error = load("v0.10.0", &act("dag")).unwrap_err();
+    assert!(
+        error.contains("depend on 'dag', which is not a boolean"),
+        "{error}"
+    );
+}

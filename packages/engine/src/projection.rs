@@ -1480,7 +1480,12 @@ fn selects(selector: Option<&str>, record: &ChronicleRecord) -> bool {
     match selector {
         None => true,
         Some(fact) if names_fact(fact) => record.fact.as_deref() == Some(fact),
-        Some(kind) => same_kind(kind, &record.kind),
+        // A kind matches by its short name: an item may name its kind in
+        // full (`<law>#<KIND>`), and the record keeps that name (RFC-062).
+        Some(kind) => same_kind(
+            regelrecht_law_model::short_kind(kind),
+            regelrecht_law_model::short_kind(&record.kind),
+        ),
     }
 }
 
@@ -2728,6 +2733,17 @@ articles:
         service.load_law(LAW).unwrap();
         service.load_law(REDUCTION).unwrap();
         service
+    }
+
+    /// A step on a kind matches a record whose item named the kind in
+    /// full, as `<law>#<KIND>` (RFC-062), and not a record of another kind.
+    #[test]
+    fn a_step_on_a_kind_matches_a_record_of_its_full_name() {
+        let mut onderzoek = record("o1", "3", &[], &[]);
+        onderzoek.kind = "regeling_x#ONDERZOEK".to_string();
+        assert!(selects(Some("ONDERZOEK"), &onderzoek));
+        assert!(selects(Some("regeling_x#ONDERZOEK"), &onderzoek));
+        assert!(!selects(Some("TOEZENDING"), &onderzoek));
     }
 
     fn record(

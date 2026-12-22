@@ -11,7 +11,7 @@
 //! append. The cell knows no article that does this; the law names it with
 //! the type.
 
-use regelrecht_law_model::same_kind;
+use regelrecht_law_model::{same_kind, short_kind};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -1484,19 +1484,27 @@ impl Cell {
         // The announcement concerns the decision as it was recorded: a hook
         // on it narrowed by `variant` reads the variant from the output the
         // decision gave it, also before the article's actions run (RFC-062).
-        // Only that output: another would reach a hook that declares a
-        // parameter of the same name.
-        let variant_output = shape::article_on(service, law_id, article, gram.recorded_on)
-            .map(|found| service.article_roles(law_id, found, Some(gram.recorded_on)))
-            .transpose()?
-            .and_then(|roles| roles.concluding())
-            .and_then(|decision| decision.variant_spec())
-            .and_then(|variant| variant.output());
-        if let Some(name) = variant_output
-            && let Some(value) = gram.outputs.get(name).filter(|v| !v.is_null())
-            && !parameters.contains_key(name)
-        {
-            parameters.insert(name.to_string(), value.clone());
+        // Only such an output, of an act of the decision's kind: another
+        // would reach a hook that declares a parameter of the same name. An
+        // article may hold two decisions of a kind, such as an advance and
+        // a settlement, so every one of them counts.
+        let variant_outputs: Vec<&str> =
+            shape::article_on(service, law_id, article, gram.recorded_on)
+                .map(|found| found.get_produced())
+                .unwrap_or_default()
+                .into_iter()
+                .filter(|p| {
+                    p.kind()
+                        .is_some_and(|kind| same_kind(short_kind(kind), short_kind(&gram.kind)))
+                })
+                .filter_map(|p| p.variant_spec()?.output())
+                .collect();
+        for name in variant_outputs {
+            if let Some(value) = gram.outputs.get(name).filter(|v| !v.is_null())
+                && !parameters.contains_key(name)
+            {
+                parameters.insert(name.to_string(), value.clone());
+            }
         }
         // The article runs as it ran for the decision: on the chronicle
         // before it, so the decision does not count itself.

@@ -321,7 +321,7 @@ execution:
         type: CATEGORY
 ```
 
-**An act is recorded by its kind.** A kind declared under `act_kinds` can be recorded without an item anywhere, such as a hearing (7:2) or a mededeling (7:12). The record holds the fields of the kind, its `basis` is the article that declares the kind, and the hooks on its kind fire. The order above is recorded that way.
+**An act is recorded by its kind.** A kind declared under `act_kinds` can be recorded without an item anywhere, such as a hearing (7:2) or a mededeling (7:12). The record holds the fields of the kind, its `basis` is the article that declares the kind, and the hooks on its kind fire. The order above is recorded that way. A kind that some regelwerk performs as a decision or a submission, such as BESLUIT or AANVRAAG, is not recorded by its kind alone: it takes the path of that decision or submission.
 
 **An executogram gets a kind.** The article that describes a fact without a kind declares one now: the withdrawal of an objection or appeal under 6:21 is an INTREKKING, and the copies of a judgment under 8:79, 8:84 and 8:87 are TOEZENDING records, each article with an item for what its copy holds.
 

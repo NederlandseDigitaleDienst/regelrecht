@@ -111,8 +111,10 @@ const shortKind = (kind: string): string => kind.slice(kind.lastIndexOf('#') + 1
  * - an item that is a duty (`required_when`, `after`) or names who performs
  *   it (`by`, on the item or on its kind where this article declares it),
  *   and every item of an article that computes no output;
- * - every kind the article declares that none of those items has, which a
- *   cell records by its kind alone.
+ * - every kind the article declares that no item of the article has, which
+ *   a cell records by its kind alone. A kind the article also computes is
+ *   no fact. The cell also refuses a kind that another regelwerk performs
+ *   as a decision or a submission, which this article alone cannot show.
  *
  * An empty list when the section declares none.
  */
@@ -145,7 +147,7 @@ export function factsOf(section: FactsHolder | null | undefined): Fact[] {
       };
     });
   for (const k of kinds) {
-    if (facts.some((f) => f.fact === k.kind)) continue;
+    if (items.some((i) => shortKind(String(i.kind ?? '')) === k.kind)) continue;
     facts.push({ fact: k.kind, kind: k.kind, competent_authority: k.by });
   }
   return facts;

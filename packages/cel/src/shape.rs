@@ -625,6 +625,16 @@ pub(crate) fn required_fact<'s>(
             "{basis} requires no fact '{name}' (requires, fact) on {day}"
         ))
     })?;
+    // A kind recorded by its kind alone is one no item of its article
+    // performs. When another regelwerk lists it as a decision or a
+    // submission, such as a besluit, it takes that path, with its outputs
+    // and variant, and is no fact (RFC-062).
+    if required.by_kind_alone && service.resolver().kind_computed(name, Some(day)) {
+        return Err(refused(format!(
+            "{basis} declares the kind {name}, which a regelwerk performs as a decision or a \
+             submission; record it on that path, not as a fact"
+        )));
+    }
     Ok((article, required))
 }
 

@@ -298,3 +298,43 @@ articles:{PER_CASE}"#
         .unwrap();
     assert!(asked.is_empty(), "{asked:?}");
 }
+
+/// A kind another regelwerk lists as an act it computes, such as a
+/// decision, takes the path of that act, with its outputs and variant: the
+/// cell does not record it as a fact on its kind alone.
+#[test]
+fn a_kind_another_regelwerk_computes_is_not_recorded_by_its_kind_alone() {
+    let mut service = service(LAW);
+    service
+        .load_law(
+            r#"
+$schema: https://regelrecht.rijks.app/schema/v0.10.0/schema.json
+$id: regeling_bestelling_fictief
+regulatory_layer: MINISTERIELE_REGELING
+publication_date: '2026-01-01'
+valid_from: '2026-01-01'
+articles:
+  - number: '1'
+    text: De bestelling wordt aangenomen als het pasnummer bekend is.
+    machine_readable:
+      execution:
+        acts:
+          - kind: wet_pas_fictief#BESTELLING
+        parameters:
+          - {name: pasnummer, type: string}
+        output:
+          - {name: aangenomen, type: boolean}
+        actions:
+          - output: aangenomen
+            value: true
+"#,
+        )
+        .unwrap();
+    let dir = cell_tempdir();
+    let mut cell = Cell::in_memory(ACTOR, dir.path()).unwrap();
+    let e = cell
+        .record_executogram(&service, ORDERED, &pass(), day("2026-03-02"))
+        .unwrap_err()
+        .to_string();
+    assert!(e.contains("performs as a decision or a submission"), "{e}");
+}

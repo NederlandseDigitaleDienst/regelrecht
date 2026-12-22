@@ -176,6 +176,17 @@ describe('acts in schema v0.10.0', () => {
     ]);
   });
 
+  it('reads no fact for a kind the article declares and also computes', () => {
+    const facts = factsOf({
+      act_kinds: [{ kind: 'UITSPRAAK' }, { kind: 'HOREN' }, { kind: 'TOEZENDING' }],
+      execution: {
+        acts: [{ kind: 'UITSPRAAK' }, { kind: 'TOEZENDING', by: { name: 'griffier' } }],
+        output: [{ name: 'gegrond', type: 'boolean' }],
+      },
+    });
+    expect(facts.map((f) => f.fact)).toEqual(['TOEZENDING', 'HOREN']);
+  });
+
   it('reads an act by its kind', () => {
     expect(producedSubmission(acts)).toBe(acts[0]);
     expect(submissionKindOf(acts[0])).toBe('AANVRAAG');

@@ -415,6 +415,10 @@ pub struct RuleResolver {
     /// Kind of act, by its short name -> the laws of which a version
     /// declares a fact of that kind (an act of a declared kind, schema v0.10.0).
     fact_kind_index: HashMap<String, Vec<String>>,
+    /// Kind of act, by its short name -> the laws of which a version lists
+    /// an act of that kind that is no fact: a decision or a submission the
+    /// engine computes (schema v0.10.0, RFC-062).
+    computed_kind_index: HashMap<String, Vec<String>>,
     /// Procedure -> the articles `(law, number)` of which a version has an
     /// item that belongs to it while it is not in the article's own
     /// procedure: a labelled item, and below schema v0.10.0 a submission
@@ -466,6 +470,7 @@ impl RuleResolver {
             procedure_defaults: HashMap::new(),
             act_kind_index: HashMap::new(),
             fact_kind_index: HashMap::new(),
+            computed_kind_index: HashMap::new(),
             group_index: HashMap::new(),
             transition_laws: Vec::new(),
         }
@@ -1702,6 +1707,14 @@ impl RuleResolver {
                     law_id.to_string(),
                 );
             }
+            for kind in law.articles.iter().flat_map(computed_kinds) {
+                push_once(
+                    self.computed_kind_index
+                        .entry(short_kind(kind).to_string())
+                        .or_default(),
+                    law_id.to_string(),
+                );
+            }
             for article in &law.articles {
                 for decl in article.get_overrides().into_iter().flatten() {
                     let key = (decl.law.clone(), decl.article.clone(), decl.output.clone());
@@ -1807,6 +1820,7 @@ impl RuleResolver {
             .chain(self.procedure_defaults.values_mut())
             .chain(self.act_kind_index.values_mut())
             .chain(self.fact_kind_index.values_mut())
+            .chain(self.computed_kind_index.values_mut())
         {
             declarers.retain(|declarer| declarer != law_id);
         }
@@ -1814,6 +1828,7 @@ impl RuleResolver {
         self.procedure_defaults.retain(|_, v| !v.is_empty());
         self.act_kind_index.retain(|_, v| !v.is_empty());
         self.fact_kind_index.retain(|_, v| !v.is_empty());
+        self.computed_kind_index.retain(|_, v| !v.is_empty());
 
         // Remove this law's items from the procedures they belong to
         for articles in self.group_index.values_mut() {
@@ -1947,6 +1962,22 @@ impl RuleResolver {
             .flat_map(|law| law.articles.iter().flat_map(|a| a.get_facts()))
             .filter(|f| recorded_apart(f))
             .filter_map(|f| f.kind.as_deref())
+            .any(|k| short_kind(k) == short)
+    }
+
+    /// Whether a regelwerk in force on `reference_date` lists an act of the
+    /// kind `kind` that is no fact, such as a decision or a submission
+    /// (schema v0.10.0, RFC-062). An act of such a kind takes the path of
+    /// its decision or submission, with its outputs and variant, and is not
+    /// recorded as a fact on its kind alone.
+    pub fn kind_computed(&self, kind: &str, reference_date: Option<NaiveDate>) -> bool {
+        let short = short_kind(kind);
+        self.computed_kind_index
+            .get(short)
+            .into_iter()
+            .flatten()
+            .filter_map(|law_id| self.get_law_for_date(law_id, reference_date))
+            .flat_map(|law| law.articles.iter().flat_map(computed_kinds))
             .any(|k| short_kind(k) == short)
     }
 
@@ -2412,6 +2443,27 @@ fn recorded_apart(fact: &regelrecht_law_model::ArticleFact) -> bool {
         || fact.when.is_some()
         || fact.after.is_some()
         || fact.competent_authority.is_some()
+}
+
+/// The kinds of the acts `article` lists that are no fact: the decisions and
+/// submissions it computes (schema v0.10.0, RFC-062).
+fn computed_kinds(article: &Article) -> impl Iterator<Item = &str> {
+    let facts = article.get_facts();
+    article
+        .get_produced()
+        .into_iter()
+        .filter_map(|p| match p {
+            regelrecht_law_model::Produced::Item(i) => Some(i.item_type.as_str()),
+            regelrecht_law_model::Produced::Object(_) => None,
+        })
+        .filter(move |kind| {
+            !facts.iter().any(|f| {
+                f.from_act
+                    && f.kind
+                        .as_deref()
+                        .is_some_and(|k| short_kind(k) == short_kind(kind))
+            })
+        })
 }
 
 /// The short name of the kind of act `kind`: `AFGIFTE` for

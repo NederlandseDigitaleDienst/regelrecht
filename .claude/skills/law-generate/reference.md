@@ -193,10 +193,11 @@ Add an item under `execution.acts` where an article says more about the act:
 A required act of a kind another regelwerk declares needs only `kind` (in
 full, `<law>#<KIND>`) and `required_when`. The address of a fact is
 `<law>#<article>#<KIND>`. Issuing a card is the kind AFGIFTE of BABW 51; the
-policy that lets the college issue it lists `{kind: AFGIFTE, by: college}`
-under `acts`, and the hooks on `{kind: AFGIFTE}` fire when it is recorded. A
-nullable parameter of a hook on such an act is not asked at the decision:
-whoever records the act supplies it.
+policy that lets the college issue it lists `{kind: AFGIFTE, by: {name:
+college van burgemeester en wethouders, type: CATEGORY}}` under `acts`, and
+the hooks on `{kind: AFGIFTE}` fire when it is recorded. A nullable parameter
+of a hook on such an act is not asked at the decision: whoever records the act
+supplies it.
 
 ```yaml
 act_kinds:

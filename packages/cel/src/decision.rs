@@ -651,7 +651,12 @@ fn act_fields<'a>(
         let Some(fact) = required.fact_reference(law_id, number) else {
             continue;
         };
-        if required.kind.is_none() || shape::fact_act(service, &fact, day)?.is_none() {
+        // A kind recorded by its kind alone carries no parameters; asking
+        // for it could only fail where another regelwerk computes the kind.
+        if required.kind.is_none()
+            || required.by_kind_alone
+            || shape::fact_act(service, &fact, day)?.is_none()
+        {
             continue;
         }
         names.extend(required.parameters.iter().flatten().map(String::as_str));
