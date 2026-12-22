@@ -401,7 +401,7 @@ fn a_chain_steps_from_a_submission_to_the_copy_it_holds() {
     let copy = school.afschrift(&service, &[], &decided.id).unwrap();
 
     let mut other = bare_cell("fictieve_instantie");
-    let on = common::day("2026-11-24");
+    let on = common::day("2026-11-20");
     let objection = other
         .record_submission(
             &service,

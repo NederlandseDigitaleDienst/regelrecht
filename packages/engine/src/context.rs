@@ -744,6 +744,11 @@ mod tests {
             referred_gap(&act, "refers_to.refers_to.houder").as_deref(),
             Some("`act.refers_to.refers_to` names no record")
         );
+        // Also where the path ends at the step past the last record.
+        assert_eq!(
+            referred_gap(&act, "refers_to.refers_to").as_deref(),
+            Some("`act.refers_to.refers_to` names no record")
+        );
         assert_eq!(
             referred_gap(&act, "refers_to.naam").as_deref(),
             Some("the record at `act.refers_to` holds no `naam`")

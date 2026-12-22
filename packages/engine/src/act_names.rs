@@ -325,8 +325,9 @@ fn act_reads(value: &serde_json::Value, read: &mut BTreeSet<String>) {
 
 /// The paths `value` reads down `$act.refers_to`, to the first name that is
 /// no `refers_to`: `act.refers_to.refers_to.<name>`. A path to a key every
-/// record value carries (`basis`, `outputs`, `kind`, `variant`, `fields`,
-/// `findings`) is left out.
+/// record value carries (`basis`, `outputs`) is left out, and so is one to a
+/// key only the decision an announcement concerns carries (`kind`,
+/// `variant`, `fields`, `findings`, `taken_on`), one step down.
 fn referred_reads(value: &serde_json::Value, read: &mut BTreeSet<String>) {
     match value {
         serde_json::Value::String(s) => {
@@ -339,11 +340,16 @@ fn referred_reads(value: &serde_json::Value, read: &mut BTreeSet<String>) {
                 rest = next;
             }
             let name = rest.split('.').next().unwrap_or(rest);
-            // Keys every record value carries, not names it holds.
-            if !matches!(
-                name,
-                "basis" | "outputs" | "refers_to" | "kind" | "variant" | "fields" | "findings"
-            ) {
+            // Keys a record value carries, not names it holds. Only the
+            // decision one step down, as an announcement concerns it,
+            // carries its kind, variant, fields and findings.
+            let carried = matches!(name, "basis" | "outputs" | "refers_to")
+                || (path == "act.refers_to"
+                    && matches!(
+                        name,
+                        "kind" | "variant" | "fields" | "findings" | "taken_on"
+                    ));
+            if !carried {
                 read.insert(format!("{path}.{name}"));
             }
         }

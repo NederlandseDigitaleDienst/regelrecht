@@ -325,7 +325,18 @@ fn a_name_no_record_holds_down_the_chain_is_refused() {
     assert!(held.contains("{output: gelezen"), "{held}");
     assert_eq!(errors(&[&held, DECIDING]), Vec::<String>::new());
     // A key every record value carries is no name a record holds.
-    assert_eq!(errors(&[&reads("variant"), DECIDING]), Vec::<String>::new());
+    assert_eq!(errors(&[&reads("basis"), DECIDING]), Vec::<String>::new());
+    // A variant only the decision one step down carries: further down the
+    // chain no record holds one.
+    assert!(
+        errors(&[&reads("variant"), DECIDING])
+            .iter()
+            .any(|e| e.contains("`$act.refers_to.refers_to.variant`")),
+        "a variant two steps down is refused"
+    );
+    // One step down, the decision an announcement concerns carries it.
+    let one_step = reads("variant").replace("$act.refers_to.refers_to.", "$act.refers_to.");
+    assert_eq!(errors(&[&one_step, DECIDING]), Vec::<String>::new());
     let misspelt = reads("verleent");
     let found = errors(&[&misspelt, DECIDING]);
     assert!(
