@@ -20,7 +20,7 @@ use regelrecht_editor_api::state::AppState;
 use regelrecht_pipeline::error::PipelineError;
 use regelrecht_pipeline::job_queue::claim_job;
 use regelrecht_pipeline::law_convert::{GeneratedLaw, validate_law_yaml};
-use regelrecht_pipeline::law_fetch::{LawFetchError, finish};
+use regelrecht_pipeline::law_fetch::{LawFetchError, NoTextReason, finish};
 use regelrecht_pipeline::models::JobType;
 use regelrecht_pipeline::test_utils::TestDb;
 use regelrecht_shared::SCHEMA_URL;
@@ -214,7 +214,10 @@ async fn a_law_that_reads_differently_in_the_traject_is_left_alone() {
 #[tokio::test]
 async fn a_law_that_cannot_be_fetched_leaves_nothing_behind() {
     for (error, expected) in [
-        (LawFetchError::NoText, StatusCode::UNPROCESSABLE_ENTITY),
+        (
+            LawFetchError::NoText(NoTextReason::Announced),
+            StatusCode::UNPROCESSABLE_ENTITY,
+        ),
         (
             LawFetchError::Failed(PipelineError::Worker("outage".to_string())),
             StatusCode::BAD_GATEWAY,

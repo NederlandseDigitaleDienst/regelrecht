@@ -7,6 +7,7 @@
 //! A correction or a retroactive amendment adds a text for the same period under
 //! a higher `n` and ends the visibility of the earlier one.
 
+use chrono::NaiveDate;
 use reqwest::Client;
 use roxmltree::{Document, Node};
 use serde::Serialize;
@@ -23,6 +24,9 @@ const OPEN_END: &str = "9999-12-31";
 pub struct BwbManifest {
     /// The BWB identifier the manifest was fetched for (e.g. "BWBR0015703").
     pub bwb_id: String,
+    /// Last date on which the law applies, when BWB has a repeal for it. That
+    /// can be a repeal still to come.
+    pub last_day: Option<String>,
     /// All consolidation expressions with their validity periods.
     pub expressions: Vec<Consolidation>,
 }
@@ -68,7 +72,12 @@ impl Consolidation {
 /// # Arguments
 /// * `client` - HTTP client to use
 /// * `bwb_id` - The BWB identifier (e.g., "BWBR0015703")
-pub async fn download_manifest(client: &Client, bwb_id: &str) -> Result<BwbManifest> {
+/// * `today` - Decides why a law without a text has none
+///
+/// # Errors
+/// Returns an error when the manifest cannot be downloaded or parsed, and
+/// [`HarvesterError::NoConsolidatedText`] when the law has no text.
+pub async fn download_manifest(client: &Client, bwb_id: &str, today: &str) -> Result<BwbManifest> {
     let url = manifest_url(bwb_id);
     let bytes = download_bytes(client, &url, DEFAULT_MAX_RESPONSE_SIZE)
         .await
@@ -84,11 +93,11 @@ pub async fn download_manifest(client: &Client, bwb_id: &str) -> Result<BwbManif
         })?;
 
     let xml = bytes_to_string(bytes, &format!("manifest for {bwb_id}"));
-    parse_manifest(&xml, bwb_id)
+    parse_manifest(&xml, bwb_id, today)
 }
 
 /// Parse manifest XML into a `BwbManifest`.
-fn parse_manifest(xml: &str, bwb_id: &str) -> Result<BwbManifest> {
+fn parse_manifest(xml: &str, bwb_id: &str, today: &str) -> Result<BwbManifest> {
     let doc = Document::parse(xml)?;
     let root = doc.root_element();
 
@@ -137,13 +146,32 @@ fn parse_manifest(xml: &str, bwb_id: &str) -> Result<BwbManifest> {
     }
 
     if expressions.is_empty() {
-        return Err(no_expressions_error(work, bwb_id));
+        return Err(no_expressions_error(work, bwb_id, today));
     }
 
     Ok(BwbManifest {
         bwb_id: bwb_id.to_string(),
+        last_day: metadata_date(work, "datum_intrekking").and_then(|date| day_before(&date)),
         expressions,
     })
+}
+
+/// A date in the metadata of the work itself, not of one of its texts.
+fn metadata_date(work: Node<'_, '_>, tag: &str) -> Option<String> {
+    work.children()
+        .find(|n| n.has_tag_name("metadata"))?
+        .children()
+        .find(|n| n.has_tag_name(tag))
+        .and_then(|n| n.text())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+}
+
+/// The day before an ISO date; `None` when `date` is not one.
+fn day_before(date: &str) -> Option<String> {
+    let day = date.parse::<NaiveDate>().ok()?.pred_opt()?;
+    Some(day.to_string())
 }
 
 /// Why a manifest lists no consolidated text.
@@ -151,7 +179,7 @@ fn parse_manifest(xml: &str, bwb_id: &str) -> Result<BwbManifest> {
 /// BWB sets `_latestItem` once a work has a text, so a manifest with the
 /// attribute but without expressions is malformed (retryable). Without it, the
 /// work has no text at all, which the pipeline skips terminally.
-fn no_expressions_error(work: Node<'_, '_>, bwb_id: &str) -> HarvesterError {
+fn no_expressions_error(work: Node<'_, '_>, bwb_id: &str, today: &str) -> HarvesterError {
     if work.has_attribute("_latestItem") {
         return HarvesterError::MissingElement {
             element: "expression".to_string(),
@@ -159,19 +187,15 @@ fn no_expressions_error(work: Node<'_, '_>, bwb_id: &str) -> HarvesterError {
         };
     }
 
-    let metadata_date = |tag: &str| {
-        work.descendants()
-            .find(|n| n.has_tag_name(tag))
-            .and_then(|n| n.text())
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(str::to_string)
-    };
-    // Intrekking takes precedence: a law withdrawn on its own
-    // in-force date (intrekking == inwerkingtreding) never applied.
-    let reason = if let Some(date) = metadata_date("datum_intrekking") {
+    let starts = metadata_date(work, "datum_inwerkingtreding");
+    // A temporary law has a repeal date before it starts. A law repealed on or
+    // before its start never applies.
+    let repealed = metadata_date(work, "datum_intrekking").filter(|date| {
+        date.as_str() <= today || starts.as_ref().is_some_and(|starts| date <= starts)
+    });
+    let reason = if let Some(date) = repealed {
         NoTextReason::Withdrawn { date }
-    } else if let Some(date) = metadata_date("datum_inwerkingtreding") {
+    } else if let Some(date) = starts {
         NoTextReason::NotYetInForce { date }
     } else {
         NoTextReason::Announced
@@ -194,6 +218,13 @@ impl BwbManifest {
             visible
         }
     }
+
+    /// The last day of the law when it is repealed as of `today`. BWB does not
+    /// always end the last text of a repealed law, so its `einddatum` alone
+    /// does not tell.
+    fn repealed_last_day(&self, today: &str) -> Option<&str> {
+        self.last_day.as_deref().filter(|day| *day < today)
+    }
 }
 
 /// Whether a law applies on a date.
@@ -214,6 +245,12 @@ impl BwbManifest {
     #[must_use]
     pub fn validity(&self, today: &str) -> Option<Validity> {
         let texts = self.current_texts(today);
+        if let Some(last_day) = self.repealed_last_day(today) {
+            let last_end = texts.iter().map(|c| c.einddatum.as_str()).max()?;
+            return Some(Validity::Ended {
+                last_day: Some(last_end.min(last_day).to_string()),
+            });
+        }
         if texts.iter().any(|c| c.is_in_force_on(today)) {
             return Some(Validity::InForce);
         }
@@ -239,7 +276,11 @@ impl BwbManifest {
 /// Returns an error when the manifest cannot be downloaded or parsed, and
 /// [`HarvesterError::NoConsolidation`] when every text is deleted.
 pub async fn download_validity(client: &Client, bwb_id: &str, today: &str) -> Result<Validity> {
-    validity_of(download_manifest(client, bwb_id).await, bwb_id, today)
+    validity_of(
+        download_manifest(client, bwb_id, today).await,
+        bwb_id,
+        today,
+    )
 }
 
 fn validity_of(manifest: Result<BwbManifest>, bwb_id: &str, today: &str) -> Result<Validity> {
@@ -301,7 +342,8 @@ pub fn resolve_consolidation<'a>(
 /// per RFC-019, as BWB shows the law on `today`.
 ///
 /// Returns `Some(einddatum)` only when that consolidation is the **final** one
-/// (no later `datum_inwerkingtreding`) and its `einddatum` is finite. An
+/// (no later `datum_inwerkingtreding`) and its `einddatum` is finite, or the
+/// day before the repeal when the law is repealed and that comes first. An
 /// intermediate consolidation's `einddatum` is merely the day before the next
 /// version begins and does **not** mean the law ended, so it yields `None`.
 pub fn resolve_valid_to(
@@ -314,8 +356,12 @@ pub fn resolve_valid_to(
         .iter()
         .any(|c| c.datum_inwerkingtreding > consolidation.datum_inwerkingtreding);
 
-    (is_final && consolidation.einddatum != OPEN_END && !consolidation.einddatum.is_empty())
-        .then(|| consolidation.einddatum.clone())
+    let end = consolidation.einddatum.as_str();
+    let end = manifest
+        .repealed_last_day(today)
+        .map_or(end, |last_day| end.min(last_day));
+
+    (is_final && end != OPEN_END && !end.is_empty()).then(|| end.to_string())
 }
 
 #[cfg(test)]
@@ -356,13 +402,13 @@ mod tests {
 
     #[test]
     fn test_resolve_picks_the_text_in_force_over_latest_item() {
-        let manifest = parse_manifest(RETROACTIVE_MANIFEST, "BWBR0000001").unwrap();
+        let manifest = parse_manifest(RETROACTIVE_MANIFEST, "BWBR0000001", TODAY).unwrap();
         assert_eq!(resolved_label(&manifest, TODAY), "2026-07-01_0");
     }
 
     #[test]
     fn test_resolve_past_date_picks_the_text_visible_today() {
-        let manifest = parse_manifest(RETROACTIVE_MANIFEST, "BWBR0000001").unwrap();
+        let manifest = parse_manifest(RETROACTIVE_MANIFEST, "BWBR0000001", TODAY).unwrap();
         assert_eq!(resolved_label(&manifest, "2026-03-01"), "2026-01-01_1");
         // Before the amendment was published, BWB still showed the first text.
         let earlier = resolve_consolidation(&manifest, "2026-03-01", "2026-04-01").unwrap();
@@ -384,6 +430,7 @@ mod tests {
         parse_manifest(
             &format!(r#"<work _latestItem="x">{expressions}</work>"#),
             "BWBR0000001",
+            TODAY,
         )
     }
 
@@ -419,9 +466,61 @@ mod tests {
         }
     }
 
+    /// A law with one text, which BWB gives this end date, and a repeal.
+    fn repealed_manifest(einddatum: &str, repealed_from: &str) -> BwbManifest {
+        parse_manifest(
+            &format!(
+                r#"<work _latestItem="x"><metadata>
+                <datum_intrekking>{repealed_from}</datum_intrekking></metadata>
+                <expression label="2019-05-01_0"><metadata>
+                <datum_inwerkingtreding>2019-05-01</datum_inwerkingtreding>
+                <einddatum>{einddatum}</einddatum></metadata></expression></work>"#
+            ),
+            "BWBR0000001",
+            TODAY,
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn test_a_repealed_law_has_ended_although_its_text_has_not() {
+        for (einddatum, repealed_from, last_day) in [
+            (OPEN_END, "2024-01-01", "2023-12-31"),
+            // Repealed as of today.
+            (OPEN_END, TODAY, "2026-12-20"),
+            // The text ended before the repeal.
+            ("2020-06-30", "2024-01-01", "2020-06-30"),
+        ] {
+            let manifest = repealed_manifest(einddatum, repealed_from);
+            let ended = Validity::Ended {
+                last_day: Some(last_day.to_string()),
+            };
+            assert_eq!(manifest.validity(TODAY), Some(ended));
+            let text = resolve_consolidation(&manifest, TODAY, TODAY).unwrap();
+            assert_eq!(
+                resolve_valid_to(&manifest, text, TODAY).as_deref(),
+                Some(last_day)
+            );
+        }
+    }
+
+    #[test]
+    fn test_a_repeal_still_to_come_changes_nothing_yet() {
+        let manifest = repealed_manifest(OPEN_END, "2026-12-22");
+        assert_eq!(manifest.validity(TODAY), Some(Validity::InForce));
+        let text = resolve_consolidation(&manifest, TODAY, TODAY).unwrap();
+        assert_eq!(resolve_valid_to(&manifest, text, TODAY), None);
+    }
+
     #[test]
     fn test_validity_of_a_law_without_text_follows_the_reason() {
-        let work = |metadata: &str| parse_manifest(&format!("<work>{metadata}</work>"), "x");
+        let work = |metadata: &str| {
+            parse_manifest(
+                &format!("<work><metadata>{metadata}</metadata></work>"),
+                "x",
+                TODAY,
+            )
+        };
         assert_eq!(
             validity(work("<datum_intrekking>2020-01-01</datum_intrekking>")),
             Validity::Ended { last_day: None }
@@ -430,8 +529,31 @@ mod tests {
     }
 
     #[test]
+    fn test_a_law_without_text_is_repealed_only_once_the_repeal_has_come() {
+        let withdrawn = |date: &str| NoTextReason::Withdrawn { date: date.into() };
+        let starts_on = |date: &str| NoTextReason::NotYetInForce { date: date.into() };
+        for (starts, repealed_from, expected) in [
+            // A temporary law that has yet to start.
+            ("2027-01-01", "2030-01-01", starts_on("2027-01-01")),
+            ("2027-01-01", "2027-01-01", withdrawn("2027-01-01")),
+            ("2020-01-01", TODAY, withdrawn(TODAY)),
+        ] {
+            let xml = format!(
+                "<work><metadata><datum_inwerkingtreding>{starts}</datum_inwerkingtreding>\
+                 <datum_intrekking>{repealed_from}</datum_intrekking></metadata></work>"
+            );
+            let Err(HarvesterError::NoConsolidatedText { reason, .. }) =
+                parse_manifest(&xml, "BWBR0000001", TODAY)
+            else {
+                panic!("expected no text");
+            };
+            assert_eq!(reason, expected);
+        }
+    }
+
+    #[test]
     fn test_validity_is_unknown_when_the_manifest_is_unusable() {
-        assert!(validity_of(parse_manifest("<other/>", "x"), "x", TODAY).is_err());
+        assert!(validity_of(parse_manifest("<other/>", "x", TODAY), "x", TODAY).is_err());
     }
 
     /// Withdrawn with retroactive effect: BWB no longer shows the last text.
@@ -447,7 +569,7 @@ mod tests {
     <zichtdatum_start>2019-03-15</zichtdatum_start><zichtdatum_eind>2019-04-01</zichtdatum_eind>
   </metadata></expression>
 </work>"#;
-        let manifest = parse_manifest(xml, "BWBR0000001").unwrap();
+        let manifest = parse_manifest(xml, "BWBR0000001", TODAY).unwrap();
         for date in [TODAY, "2019-03-20"] {
             assert_eq!(resolved_label(&manifest, date), "2018-02-20_0");
             assert_eq!(
@@ -471,7 +593,7 @@ mod tests {
             expression("2005-03-11_0", "2005-03-11"),
             expression("2005-03-01_3", "2005-03-01")
         );
-        let manifest = parse_manifest(&xml, "BWBR0000001").unwrap();
+        let manifest = parse_manifest(&xml, "BWBR0000001", TODAY).unwrap();
         assert_eq!(resolved_label(&manifest, TODAY), "2005-03-11_0");
     }
 
@@ -488,7 +610,7 @@ mod tests {
             expression(10),
             expression(9)
         );
-        let manifest = parse_manifest(&xml, "BWBR0000001").unwrap();
+        let manifest = parse_manifest(&xml, "BWBR0000001", TODAY).unwrap();
         assert_eq!(resolved_label(&manifest, TODAY), "2024-01-01_10");
     }
 
@@ -498,7 +620,7 @@ mod tests {
             <metadata><datum_inwerkingtreding>2024-01-01</datum_inwerkingtreding></metadata>
             <manifestation label="xml"><item label="x.xml" _deleted="true" /></manifestation>
             </expression></work>"#;
-        let manifest = parse_manifest(xml, "BWBR0000001").unwrap();
+        let manifest = parse_manifest(xml, "BWBR0000001", TODAY).unwrap();
         assert!(matches!(
             resolve_consolidation(&manifest, TODAY, TODAY),
             Err(HarvesterError::NoConsolidation { .. })
@@ -534,7 +656,7 @@ mod tests {
 
     #[test]
     fn test_parse_manifest() {
-        let manifest = parse_manifest(SAMPLE_MANIFEST, "BWBR0015703").unwrap();
+        let manifest = parse_manifest(SAMPLE_MANIFEST, "BWBR0015703", TODAY).unwrap();
 
         assert_eq!(manifest.bwb_id, "BWBR0015703");
         assert_eq!(manifest.expressions.len(), 3);
@@ -549,7 +671,7 @@ mod tests {
 
     #[test]
     fn test_resolve_valid_to_in_force_law_has_none() {
-        let manifest = parse_manifest(SAMPLE_MANIFEST, "BWBR0015703").unwrap();
+        let manifest = parse_manifest(SAMPLE_MANIFEST, "BWBR0015703", TODAY).unwrap();
         // Final consolidation is still in force (9999-12-31) → no end date.
         assert_eq!(valid_to_on(&manifest, "2026-02-04"), None);
         // An intermediate consolidation's einddatum is mere succession → no end date.
@@ -571,7 +693,7 @@ mod tests {
     </expression>
   </work>
 </repository>"#;
-        let manifest = parse_manifest(xml, "BWBR0001234").unwrap();
+        let manifest = parse_manifest(xml, "BWBR0001234", TODAY).unwrap();
         assert_eq!(
             valid_to_on(&manifest, "2005-01-01"),
             Some("2007-06-30".to_string())
@@ -583,7 +705,7 @@ mod tests {
         // BWBR0025304 (Wet ambulancezorg): withdrawn, no consolidated text.
         let xml = r#"<?xml version="1.0" encoding="utf-8"?><work label="BWBR0025304">
             <metadata><datum_intrekking>2013-01-01</datum_intrekking></metadata></work>"#;
-        match parse_manifest(xml, "BWBR0025304") {
+        match parse_manifest(xml, "BWBR0025304", TODAY) {
             Err(HarvesterError::NoConsolidatedText { bwb_id, reason }) => {
                 assert_eq!(bwb_id, "BWBR0025304");
                 assert_eq!(
@@ -602,7 +724,7 @@ mod tests {
         // BWBR0051692: adopted, in force 2027-01-01, no text yet.
         let xml = r#"<?xml version="1.0" encoding="utf-8"?><work label="BWBR0051692">
             <metadata><datum_inwerkingtreding>2027-01-01</datum_inwerkingtreding></metadata></work>"#;
-        match parse_manifest(xml, "BWBR0051692") {
+        match parse_manifest(xml, "BWBR0051692", TODAY) {
             Err(HarvesterError::NoConsolidatedText {
                 reason: NoTextReason::NotYetInForce { date },
                 ..
@@ -617,7 +739,7 @@ mod tests {
         let xml = r#"<?xml version="1.0" encoding="utf-8"?><work label="BWBR0045723"><metadata>
             <datum_intrekking>2022-01-01</datum_intrekking>
             <datum_inwerkingtreding>2022-01-01</datum_inwerkingtreding></metadata></work>"#;
-        match parse_manifest(xml, "BWBR0045723") {
+        match parse_manifest(xml, "BWBR0045723", TODAY) {
             Err(HarvesterError::NoConsolidatedText {
                 reason: NoTextReason::Withdrawn { date },
                 ..
@@ -631,7 +753,7 @@ mod tests {
         // BWBR0051671: only WTI metadata, no dates.
         let xml = r#"<?xml version="1.0" encoding="utf-8"?><work label="BWBR0051671">
             <metadata><wti_locatie>BWBR0051671.WTI</wti_locatie></metadata></work>"#;
-        match parse_manifest(xml, "BWBR0051671") {
+        match parse_manifest(xml, "BWBR0051671", TODAY) {
             Err(HarvesterError::NoConsolidatedText {
                 reason: NoTextReason::Announced,
                 ..
@@ -643,7 +765,7 @@ mod tests {
     #[test]
     fn test_parse_manifest_latest_item_without_expressions_is_malformed() {
         let xml = r#"<work label="BWBR0000001" _latestItem="2024-01-01_0/xml/x.xml" />"#;
-        match parse_manifest(xml, "BWBR0000001") {
+        match parse_manifest(xml, "BWBR0000001", TODAY) {
             Err(HarvesterError::MissingElement { element, .. }) => {
                 assert_eq!(element, "expression");
             }
@@ -653,7 +775,7 @@ mod tests {
 
     #[test]
     fn test_resolve_date_within_period() {
-        let manifest = parse_manifest(SAMPLE_MANIFEST, "BWBR0015703").unwrap();
+        let manifest = parse_manifest(SAMPLE_MANIFEST, "BWBR0015703", TODAY).unwrap();
 
         // Date falls in the 2025-07-01 to 2025-12-31 period
         assert_eq!(resolved_label(&manifest, "2025-09-15"), "2025-07-01_0");
@@ -667,7 +789,7 @@ mod tests {
 
     #[test]
     fn test_resolve_date_on_boundary() {
-        let manifest = parse_manifest(SAMPLE_MANIFEST, "BWBR0015703").unwrap();
+        let manifest = parse_manifest(SAMPLE_MANIFEST, "BWBR0015703", TODAY).unwrap();
 
         // Exactly on datum_inwerkingtreding
         assert_eq!(resolved_label(&manifest, "2025-07-01"), "2025-07-01_0");
@@ -678,7 +800,7 @@ mod tests {
 
     #[test]
     fn test_resolve_date_no_match_falls_back_to_latest() {
-        let manifest = parse_manifest(SAMPLE_MANIFEST, "BWBR0015703").unwrap();
+        let manifest = parse_manifest(SAMPLE_MANIFEST, "BWBR0015703", TODAY).unwrap();
 
         // Date before any consolidation — falls back to latest (highest einddatum = 9999-12-31)
         assert_eq!(resolved_label(&manifest, "2023-01-01"), "2026-02-04_0");
@@ -686,7 +808,7 @@ mod tests {
 
     #[test]
     fn test_resolve_date_in_gap_falls_back_to_latest() {
-        let manifest = parse_manifest(SAMPLE_MANIFEST, "BWBR0015703").unwrap();
+        let manifest = parse_manifest(SAMPLE_MANIFEST, "BWBR0015703", TODAY).unwrap();
 
         // Date between two periods (2025-01-01 to 2025-06-30 is a gap)
         // Falls back to latest consolidation (highest einddatum = 9999-12-31)
@@ -716,7 +838,7 @@ mod tests {
   </work>
 </repository>"#;
 
-        let manifest = parse_manifest(xml, "BWBR0002089").unwrap();
+        let manifest = parse_manifest(xml, "BWBR0002089", TODAY).unwrap();
 
         // Target date 2021 is well after withdrawal (2007-06-30)
         // Should fall back to the consolidation with highest einddatum (2006-01-01)
@@ -745,7 +867,7 @@ mod tests {
   </work>
 </repository>"#;
 
-        let manifest = parse_manifest(xml, "BWBR0029244").unwrap();
+        let manifest = parse_manifest(xml, "BWBR0029244", TODAY).unwrap();
 
         assert_eq!(resolved_label(&manifest, "2026-01-20"), "2026-01-01_0");
     }
@@ -772,7 +894,7 @@ mod tests {
   </work>
 </repository>"#;
 
-        let manifest = parse_manifest(xml, "BWBR0029244").unwrap();
+        let manifest = parse_manifest(xml, "BWBR0029244", TODAY).unwrap();
         assert_eq!(manifest.expressions.len(), 2);
         assert!(manifest.expressions[0].deleted);
         assert!(!manifest.expressions[1].deleted);
@@ -793,7 +915,7 @@ mod tests {
   </work>
 </repository>"#;
 
-        let manifest = parse_manifest(xml, "BWBR0029244").unwrap();
+        let manifest = parse_manifest(xml, "BWBR0029244", TODAY).unwrap();
         assert!(!manifest.expressions[0].deleted);
     }
 }

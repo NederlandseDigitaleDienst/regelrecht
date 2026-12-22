@@ -280,7 +280,7 @@ describe('AddLawSheet', () => {
 
   it.each([
     [409, 'law_exists', 'Staat al in dit traject of in het centrale corpus'],
-    [422, '', 'wetten.overheid.nl heeft geen tekst van deze regeling'],
+    [422, '', SERVER_TEXT],
     [502, 'law_fetch_failed', 'Ophalen mislukt. Probeer het opnieuw.'],
     [403, 'repo_access_denied', SERVER_TEXT],
     [429, '', SERVER_TEXT],

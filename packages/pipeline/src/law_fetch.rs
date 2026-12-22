@@ -15,6 +15,8 @@ use reqwest::Client;
 use sqlx::PgPool;
 use uuid::Uuid;
 
+pub use regelrecht_harvester::error::NoTextReason;
+
 use crate::error::{PipelineError, Result};
 use crate::job_queue::{self, CreateJobRequest};
 use crate::law_convert::GeneratedLaw;
@@ -52,7 +54,7 @@ pub enum FetchProgress {
     /// The regelwerk with this `$id` is in the traject, and [`forget_text`] ran.
     PickedUp(String),
     /// BWB has no text of this law.
-    NoText,
+    NoText(NoTextReason),
     Failed,
 }
 
@@ -129,8 +131,8 @@ pub async fn progress(
     traject_id: Uuid,
     account_id: Uuid,
 ) -> Result<Option<FetchProgress>> {
-    let job: Option<(JobStatus, bool, bool, Option<String>)> = sqlx::query_as(
-        "SELECT status, COALESCE((result->>'no_text')::boolean, false), \
+    let job: Option<(JobStatus, Option<serde_json::Value>, bool, Option<String>)> = sqlx::query_as(
+        "SELECT status, result->'no_text', \
                 COALESCE(started_at < now() - make_interval(secs => $5), false), \
                 result->>'law_id' \
          FROM jobs \
@@ -147,6 +149,7 @@ pub async fn progress(
     let Some((status, no_text, lost, law_id)) = job else {
         return Ok(None);
     };
+    let no_text = no_text.and_then(|reason| serde_json::from_value(reason).ok());
     Ok(Some(match status {
         JobStatus::Pending => FetchProgress::Waiting,
         JobStatus::Processing if lost => FetchProgress::Failed,
@@ -157,8 +160,9 @@ pub async fn progress(
             .map(|blob| FetchProgress::Ready(blob.content))
             .or(law_id.map(FetchProgress::PickedUp))
             .unwrap_or(FetchProgress::Failed),
-        JobStatus::Failed | JobStatus::Cancelled if no_text => FetchProgress::NoText,
-        JobStatus::Failed | JobStatus::Cancelled => FetchProgress::Failed,
+        JobStatus::Failed | JobStatus::Cancelled => {
+            no_text.map_or(FetchProgress::Failed, FetchProgress::NoText)
+        }
     }))
 }
 
@@ -174,8 +178,8 @@ pub async fn forget_text(pool: &PgPool, job_id: Uuid) -> Result<()> {
 /// Why there is no regelwerk to give.
 #[derive(Debug, thiserror::Error)]
 pub enum LawFetchError {
-    #[error("no consolidated text")]
-    NoText,
+    #[error("no consolidated text ({0:?})")]
+    NoText(NoTextReason),
     #[error(transparent)]
     Failed(PipelineError),
 }
@@ -184,8 +188,8 @@ impl From<PipelineError> for LawFetchError {
     fn from(error: PipelineError) -> Self {
         match error {
             PipelineError::Harvester(
-                regelrecht_harvester::HarvesterError::NoConsolidatedText { .. },
-            ) => Self::NoText,
+                regelrecht_harvester::HarvesterError::NoConsolidatedText { reason, .. },
+            ) => Self::NoText(reason),
             other => Self::Failed(other),
         }
     }
@@ -225,10 +229,11 @@ pub async fn finish(
         }
         Err(e) => {
             tracing::warn!(job_id = %job_id, error = %e, "fetching a law failed");
-            let result = serde_json::json!({
-                "error": e.to_string(),
-                "no_text": matches!(e, LawFetchError::NoText),
-            });
+            let no_text = match &e {
+                LawFetchError::NoText(reason) => Some(reason),
+                LawFetchError::Failed(_) => None,
+            };
+            let result = serde_json::json!({ "error": e.to_string(), "no_text": no_text });
             job_queue::fail_job_terminal(&mut *tx, job_id, Some(result)).await?;
         }
     }

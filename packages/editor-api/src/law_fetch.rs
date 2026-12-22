@@ -8,11 +8,12 @@
 use axum::Json;
 use axum::extract::{Extension, Path, State};
 use axum::http::{HeaderMap, StatusCode};
+use chrono::Datelike;
 use serde::{Deserialize, Serialize};
 use tower_sessions::Session;
 use uuid::Uuid;
 
-use regelrecht_pipeline::law_fetch::{self, FetchProgress};
+use regelrecht_pipeline::law_fetch::{self, FetchProgress, NoTextReason};
 
 use crate::accounts::AccountRecord;
 use crate::corpus_handlers::{
@@ -129,12 +130,8 @@ pub async fn finish_fetch(
         }
         // The answer that said so got lost.
         Some(FetchProgress::PickedUp(law_id)) => return Ok(done(law_id)),
-        Some(FetchProgress::NoText) => {
-            return Err((
-                StatusCode::UNPROCESSABLE_ENTITY,
-                "wetten.overheid.nl heeft geen tekst van deze regeling.".to_string(),
-            )
-                .into());
+        Some(FetchProgress::NoText(reason)) => {
+            return Err((StatusCode::UNPROCESSABLE_ENTITY, no_text_message(&reason)).into());
         }
         Some(FetchProgress::Failed) => {
             return Err(HandlerError::law_fetch_failed());
@@ -178,6 +175,51 @@ pub async fn finish_fetch(
     Ok(done(law_id))
 }
 
+/// Why there is nothing to fetch, for the member who asked.
+fn no_text_message(reason: &NoTextReason) -> String {
+    match reason {
+        // BWB usually has the text on the day itself, at times up to a week later.
+        NoTextReason::NotYetInForce { date } => format!(
+            "Deze regeling geldt vanaf {}. De tekst is op te halen vanaf die dag, soms een paar \
+             dagen later.",
+            dutch_date(date)
+        ),
+        NoTextReason::Withdrawn { date } => format!(
+            "Deze regeling is ingetrokken met ingang van {} en heeft geen tekst om op te halen.",
+            dutch_date(date)
+        ),
+        NoTextReason::Announced => {
+            "Van deze regeling is nog geen tekst om op te halen.".to_string()
+        }
+    }
+}
+
+/// `2027-01-01` as `1 januari 2027`; anything else as it is.
+fn dutch_date(iso: &str) -> String {
+    const MONTHS: [&str; 12] = [
+        "januari",
+        "februari",
+        "maart",
+        "april",
+        "mei",
+        "juni",
+        "juli",
+        "augustus",
+        "september",
+        "oktober",
+        "november",
+        "december",
+    ];
+    let Ok(date) = iso.parse::<chrono::NaiveDate>() else {
+        return iso.to_string();
+    };
+    let month = MONTHS
+        .get(date.month0() as usize)
+        .copied()
+        .unwrap_or_default();
+    format!("{} {month} {}", date.day(), date.year())
+}
+
 fn done(law_id: String) -> (StatusCode, Json<FetchState>) {
     (StatusCode::CREATED, Json(FetchState::Done { law_id }))
 }
@@ -207,6 +249,26 @@ pub(crate) fn normalize_bwb_id(raw: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_law_without_text_says_why() {
+        let date = || "2027-01-01".to_string();
+        for (reason, text) in [
+            (
+                NoTextReason::NotYetInForce { date: date() },
+                "geldt vanaf 1 januari 2027",
+            ),
+            (
+                NoTextReason::Withdrawn { date: date() },
+                "ingetrokken met ingang van 1 januari 2027",
+            ),
+            (NoTextReason::Announced, "nog geen tekst"),
+        ] {
+            let message = no_text_message(&reason);
+            assert!(message.contains(text), "{message}");
+        }
+        assert_eq!(dutch_date("onbekend"), "onbekend");
+    }
 
     #[test]
     fn normalize_bwb_id_accepts_and_uppercases_valid_ids() {

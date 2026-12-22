@@ -105,14 +105,20 @@ async fn the_text_is_there_from_the_end_of_the_job_until_it_is_picked_up() {
 #[tokio::test]
 async fn a_law_without_text_is_told_apart_from_a_failure() {
     let member = Member::new().await;
-    let no_text = HarvesterError::NoConsolidatedText {
-        bwb_id: "BWBR0000001".to_string(),
-        reason: NoTextReason::Announced,
-    };
-    assert_eq!(
-        member.failed_with("BWBR0000001", no_text.into()).await,
-        Some(FetchProgress::NoText)
-    );
+    let date = "2027-01-01".to_string();
+    for reason in [
+        NoTextReason::Announced,
+        NoTextReason::NotYetInForce { date },
+    ] {
+        let no_text = HarvesterError::NoConsolidatedText {
+            bwb_id: "BWBR0000001".to_string(),
+            reason: reason.clone(),
+        };
+        assert_eq!(
+            member.failed_with("BWBR0000001", no_text.into()).await,
+            Some(FetchProgress::NoText(reason))
+        );
+    }
     let outage = PipelineError::Worker("BWB does not answer".to_string());
     assert_eq!(
         member.failed_with("BWBR0000002", outage).await,

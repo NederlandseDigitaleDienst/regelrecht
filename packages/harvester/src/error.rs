@@ -3,7 +3,7 @@
 //! Uses the dual-error pattern: `HarvesterError` for library consumers
 //! with detailed error context, and specific error types for internal use.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 /// Why a BWB *work* has no consolidated text available to harvest.
@@ -12,10 +12,11 @@ use thiserror::Error;
 /// it has at least one consolidated version. Some works legitimately have none:
 /// they were withdrawn, are not yet in force, or are only registered. This
 /// distinguishes those expected cases from a genuinely malformed manifest.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum NoTextReason {
-    /// Withdrawn (`datum_intrekking` set): no current consolidated text exists.
+    /// Repealed (`datum_intrekking` has come, or is not after the start): no
+    /// current consolidated text exists.
     Withdrawn { date: String },
     /// Adopted but not yet in force (`datum_inwerkingtreding` in the future):
     /// consolidated text appears on/after that date.
