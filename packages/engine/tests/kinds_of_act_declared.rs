@@ -65,8 +65,8 @@ fn a_kind_has_one_date_of_the_act() {
     );
 }
 
-/// `$act` reads `kind`, `variant`, `basis` and `refers_to` as keys of its
-/// own, beside the fields of the act; a field or parameter of such a name
+/// `$act` reads `kind`, `variant`, `basis`, `refers_to` and `act` as keys of
+/// its own, beside the fields of the act; a field or parameter of such a name
 /// would be hidden.
 #[test]
 fn a_field_or_parameter_is_not_named_after_a_key_of_act() {
@@ -188,6 +188,34 @@ fn a_kind_no_regelwerk_declares_is_refused() {
         "{kind: BESLUT, legal_character: BESCHIKKING}",
     );
     let found = errors(&[PROCEDURE, &misspelt]);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(
+        found[0].contains("names the kind of act BESLUT, which no regelwerk declares"),
+        "{found:?}"
+    );
+}
+
+/// An item under `acts` and a transition name a kind as a hook does, and
+/// the same check holds them.
+#[test]
+fn a_kind_no_regelwerk_declares_is_refused_in_an_item_and_a_transition() {
+    let item = DECIDING.replace(
+        "{kind: BESLUIT, legal_character: BESCHIKKING, variant: TOEKENNING}",
+        "{kind: BESLUT, legal_character: BESCHIKKING, variant: TOEKENNING}",
+    );
+    let found = errors(&[PROCEDURE, &item]);
+    assert!(
+        found
+            .iter()
+            .any(|e| e.contains("names the kind of act BESLUT, which no regelwerk declares")),
+        "{found:?}"
+    );
+
+    let transition = PROCEDURE.replace(
+        "      act_variants:",
+        "      procedure_transitions:\n        - {from: HOREN, to: BESLUT}\n      act_variants:",
+    );
+    let found = errors(&[&transition, DECIDING]);
     assert_eq!(found.len(), 1, "{found:?}");
     assert!(
         found[0].contains("names the kind of act BESLUT, which no regelwerk declares"),

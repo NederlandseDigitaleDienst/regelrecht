@@ -3380,6 +3380,7 @@ impl LawExecutionService {
             act: &kind,
             by: PerformedBy::Submission,
             law_id,
+            named_in: law_id,
             article,
             concerns: self.concerned_by_submission(law, article, &roles, ref_date),
             roles,
@@ -3398,8 +3399,10 @@ impl LawExecutionService {
     /// The fields of the act `stage` of `procedure` performs that get the
     /// date of the act, as the kinds of act loaded and in force on
     /// `reference_date` declare them (`act_date: true`, schema v0.10.0,
-    /// RFC-062), a short kind read in `law_id` first. Empty for a stage that
-    /// performs no act.
+    /// RFC-062), a short kind read in `law_id` first: a stage whose kind
+    /// another regelwerk names differently carries it in full
+    /// ([`Self::name_foreign_stage_kinds`]). Empty for a stage that performs
+    /// no act.
     fn act_date_of(
         &self,
         law_id: &str,
@@ -3799,7 +3802,7 @@ impl LawExecutionService {
         else {
             return Ok(false);
         };
-        let Some(procedure) = self.procedure_of(law_id, article, Some(day))? else {
+        let Some(procedure) = self.procedure_of_own_first(law_id, article, Some(day))? else {
             return Ok(false);
         };
         let wanted = self.resolver.qualify_kind(kind, Some(law_id), Some(day))?;
@@ -3831,7 +3834,7 @@ impl LawExecutionService {
         let (law, article) = self.article_in_force(law_id, article_number, calculation_date)?;
         let ref_date = Some(parse_calculation_date(calculation_date)?);
         let procedure = self
-            .procedure_of(law_id, article, ref_date)?
+            .procedure_of_own_first(law_id, article, ref_date)?
             .ok_or_else(|| {
                 EngineError::InvalidOperation(format!(
                     "{law_id} article {article_number} follows no procedure, so no stage \
@@ -4082,6 +4085,33 @@ impl LawExecutionService {
         article: &Article,
         reference_date: Option<NaiveDate>,
     ) -> Result<Option<ProcedureDefinition>> {
+        self.composed_procedure(law_id, article, reference_date, false)
+    }
+
+    /// [`Self::procedure_of`] for the engine's own stage paths, which read
+    /// the kind of a stage own-first in `law_id`: a stage whose kind another
+    /// regelwerk names carries it in full where `law_id` would read the short
+    /// name differently ([`Self::name_foreign_stage_kinds`]). The full name
+    /// stays inside the engine; [`Self::procedure_of`] gives the kinds as
+    /// written.
+    fn procedure_of_own_first(
+        &self,
+        law_id: &str,
+        article: &Article,
+        reference_date: Option<NaiveDate>,
+    ) -> Result<Option<ProcedureDefinition>> {
+        self.composed_procedure(law_id, article, reference_date, true)
+    }
+
+    /// [`Self::procedure_of`], with the stage kinds named in full where
+    /// `own_first` asks for it.
+    fn composed_procedure(
+        &self,
+        law_id: &str,
+        article: &Article,
+        reference_date: Option<NaiveDate>,
+        own_first: bool,
+    ) -> Result<Option<ProcedureDefinition>> {
         let Some(law) = self.resolver.get_law_for_date(law_id, reference_date) else {
             return Err(EngineError::ResolutionError(format!(
                 "{law_id} has no version in force on this date, so the procedure of its \
@@ -4098,7 +4128,16 @@ impl LawExecutionService {
         };
         match self.resolver.compose(&key, reference_date) {
             Ok(composed) if composed.has_edges || composed.is_legacy() => {
-                Ok(Some(composed.definition()))
+                let mut definition = composed.definition();
+                if own_first && !composed.is_legacy() {
+                    self.name_foreign_stage_kinds(
+                        law_id,
+                        &composed,
+                        &mut definition,
+                        reference_date,
+                    );
+                }
+                Ok(Some(definition))
             }
             Ok(_) => Ok(None),
             // Below schema v0.10.0 an article without a stage list and
@@ -4115,6 +4154,40 @@ impl LawExecutionService {
                 Ok(None)
             }
             Err(e) => Err(e),
+        }
+    }
+
+    /// Write the kind of a stage in full where `law_id` would read its short
+    /// name differently, or not at all, than the regelwerk that names it: a
+    /// node an Awb transition leads to, of a short kind `law_id` also
+    /// declares for something else (RFC-062). Every other stage keeps its
+    /// kind as written, so a caller that reads a stage's kind own-first in
+    /// `law_id` gets the kind the procedure means.
+    fn name_foreign_stage_kinds(
+        &self,
+        law_id: &str,
+        composed: &crate::procedure_group::Composed<'_>,
+        definition: &mut ProcedureDefinition,
+        reference_date: Option<NaiveDate>,
+    ) {
+        for (stage, at) in definition.stages.iter_mut().zip(&composed.order) {
+            let node = &composed.nodes[*at];
+            if node.named_in == law_id {
+                continue;
+            }
+            let Ok(theirs) =
+                self.resolver
+                    .qualify_kind(node.kind, Some(node.named_in), reference_date)
+            else {
+                continue;
+            };
+            let ours = self
+                .resolver
+                .qualify_kind(node.kind, Some(law_id), reference_date)
+                .ok();
+            if ours.as_deref() != Some(theirs.as_str()) {
+                stage.kind = Some(theirs);
+            }
         }
     }
 
@@ -4173,7 +4246,7 @@ impl LawExecutionService {
         reference_date: Option<NaiveDate>,
     ) -> Result<(ProcedureDefinition, Stage)> {
         let procedure = self
-            .procedure_of(law_id, article, reference_date)?
+            .procedure_of_own_first(law_id, article, reference_date)?
             .ok_or_else(|| {
                 EngineError::InvalidOperation(format!(
                     "{law_id} article {} follows no procedure, so it has no stage '{stage_name}'",
@@ -4219,7 +4292,7 @@ impl LawExecutionService {
             })?;
 
         // If no procedure, fall through to normal single-stage execution
-        let Some(procedure) = self.procedure_of(law_id, article, ref_date)? else {
+        let Some(procedure) = self.procedure_of_own_first(law_id, article, ref_date)? else {
             let result = if let Some(tb) = trace {
                 self.evaluate_law_output_with_shared_trace(
                     law_id,

@@ -860,3 +860,115 @@ fn a_pre_actions_hook_cannot_narrow_on_a_variant_not_known_yet() {
     let error = run.unwrap_err().to_string();
     assert!(error.contains("pre_actions"), "{error}");
 }
+
+/// A rulework on schema v0.10.0 that declares a kind BEKENDMAKING of its
+/// own, apart from the one of the general law, with a hook on it in
+/// article 2, and whose article 6 takes a decision.
+fn law_with_a_kind_of_the_same_name() -> String {
+    format!(
+        r#"{V0_10_0}
+$id: wet_eigen_bekendmaking
+regulatory_layer: WET
+publication_date: '2026-01-01'
+valid_from: '2026-01-01'
+articles:
+  - number: '1'
+    text: Een bekendmaking in de zin van deze wet is een vermelding in het register.
+    machine_readable:
+      act_kinds:
+        - kind: BEKENDMAKING
+          fields:
+            - {{name: vermeld_op, type: date, act_date: true}}
+{hook}  - number: '6'
+    text: De vergunning wordt verleend.
+    machine_readable:
+      execution:
+        acts:
+          - {{kind: BESLUIT}}
+        output:
+          - {{name: verleend, type: boolean}}
+        actions:
+          - {{output: verleend, value: true}}
+"#,
+        hook = hook("2", "BEKENDMAKING", "op_eigen_bekendmaking"),
+    )
+}
+
+/// The announcement after a decision is the node a transition of the
+/// general law leads to, so it is the general law's BEKENDMAKING, also in
+/// a rulework that declares a kind of that short name for something else.
+/// The hook on the general law's kind fires there; the rulework's own hook
+/// on its own BEKENDMAKING does not.
+#[test]
+fn a_node_has_the_kind_of_the_regelwerk_whose_transition_leads_to_it() {
+    let mut service = LawExecutionService::new();
+    let general = general_law(&hook("1", "{kind: BEKENDMAKING}", "op_bekendmaking")).replace(
+        "        - kind: BEKENDMAKING\n",
+        "        - kind: BEKENDMAKING\n          fields:\n            - {name: bekendmaking_datum, type: date, act_date: true}\n",
+    );
+    service.load_law(&general).unwrap();
+    service
+        .load_law(&law_with_a_kind_of_the_same_name())
+        .unwrap();
+    let result = service
+        .execute_stage_in(
+            "wet_eigen_bekendmaking",
+            "6",
+            "BEKENDMAKING",
+            None,
+            BTreeMap::from([(
+                "bekendmaking_datum".to_string(),
+                Value::Date(DATE.parse().unwrap()),
+            )]),
+            Call::default(),
+            DATE,
+        )
+        .unwrap();
+    assert!(fired(&result, "op_bekendmaking"), "{:?}", result.outputs);
+    assert!(
+        !result.outputs.contains_key("op_eigen_bekendmaking"),
+        "{:?}",
+        result.outputs
+    );
+
+    // The stage paths read the node's kind as the general law means it,
+    // and what the engine gives out keeps the kind as the transition
+    // writes it.
+    let stage = service
+        .procedure_stage("wet_eigen_bekendmaking", "6", "BEKENDMAKING", DATE)
+        .unwrap();
+    assert_eq!(stage.act_date, ["bekendmaking_datum"]);
+    assert_eq!(
+        service
+            .stage_performing(
+                "wet_eigen_bekendmaking",
+                "6",
+                "wet_procedure#BEKENDMAKING",
+                DATE
+            )
+            .unwrap(),
+        "BEKENDMAKING"
+    );
+    let article = service
+        .resolver()
+        .get_law_for_date("wet_eigen_bekendmaking", Some(DATE.parse().unwrap()))
+        .and_then(|law| law.find_article_by_number("6"))
+        .unwrap();
+    let procedure = service
+        .procedure_of(
+            "wet_eigen_bekendmaking",
+            article,
+            Some(DATE.parse().unwrap()),
+        )
+        .unwrap()
+        .unwrap();
+    assert!(
+        procedure.stages.iter().all(|stage| !stage
+            .kind
+            .as_deref()
+            .unwrap_or_default()
+            .contains('#')),
+        "{:?}",
+        procedure.stages
+    );
+}

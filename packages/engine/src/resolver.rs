@@ -1883,7 +1883,7 @@ impl RuleResolver {
                 Some(kind) => kind,
                 None => performed_kind.insert(self.qualify_kind(
                     performed.act,
-                    Some(performed.law_id),
+                    Some(performed.named_in),
                     reference_date,
                 )?),
             };
@@ -6241,6 +6241,7 @@ articles:
                 act,
                 by: hook_act::PerformedBy::NamedStage(stage),
                 law_id,
+                named_in: law_id,
                 article: &article,
                 roles: regelrecht_law_model::ArticleRoles::new(&article, true, |_| {
                     regelrecht_law_model::Place {
@@ -6290,6 +6291,7 @@ articles:
             act: hook_act::named_stage_act(stage, Some("BESCHIKKING")).unwrap_or(stage),
             by: hook_act::PerformedBy::NamedStage(stage),
             law_id,
+            named_in: law_id,
             article: &article,
             roles: regelrecht_law_model::ArticleRoles::new(&article, true, |_| {
                 regelrecht_law_model::Place {

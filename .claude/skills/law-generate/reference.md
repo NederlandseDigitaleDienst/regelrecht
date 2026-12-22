@@ -190,10 +190,10 @@ Add an item under `execution.acts` where an article says more about the act:
   duty for the record the hook fired on when that boolean output is true.
   Without it the item is a possibility, and nothing waits for it.
 
-An item is a fact when it or its kind names `competent_authority`, when it has
-`required_when`, or when its article has no `output`. Every other item is
-computed. The order of acts goes in `procedure_transitions`; v0.10.0 has no
-`after`.
+An item is a fact when it, or its kind where this article declares it, names
+`competent_authority`, when it has `required_when`, or when its article has no
+`output`. Every other item is computed. The order of acts goes in
+`procedure_transitions`; v0.10.0 has no `after`.
 
 A required act of a kind another regelwerk declares needs only `kind` (in
 full, `<law>#<KIND>`) and `required_when`. The address of a fact is

@@ -139,9 +139,12 @@ fn act_name_errors(parsed: &[Parsed]) -> ActNameReport {
         });
         let others: Vec<&ArticleBasedLaw> =
             laws.iter().filter(|law| law.id != entry.law.id).collect();
-        let mut in_force: Vec<&ArticleBasedLaw> = latest_by_id_of(&others).into_values().collect();
-        in_force.push(&entry.law);
-        for error in regelrecht_engine::act_name_errors(&in_force) {
+        // The latest version of every other regelwerk, not the one in force
+        // on this file's date: an approximation that holds while kinds are
+        // added and not renamed.
+        let mut latest: Vec<&ArticleBasedLaw> = latest_by_id_of(&others).into_values().collect();
+        latest.push(&entry.law);
+        for error in regelrecht_engine::act_name_errors(&latest) {
             if error.law_id == entry.law.id {
                 report
                     .errors
@@ -279,7 +282,7 @@ fn main() {
         }
     }
 
-    // Step 5: names of acts the set does not declare, or declares twice
+    // Step 4: names of acts the set does not declare, or declares twice
     // (RFC-062). A FAIL: a hook on a misspelt kind fires on nothing.
     let act_names = act_name_errors(&parsed);
     for error in act_names.errors {
@@ -292,7 +295,7 @@ fn main() {
         );
     }
 
-    // Step 4: couplings between hooks and their hosts in the set that
+    // Step 5: couplings between hooks and their hosts in the set that
     // cannot work as written, hosts (RFC-058) the hook never reaches, and
     // fillings that ask for a parameter their host does not hand on. A
     // WARN: the regulation still runs, and a host may be outside the set.

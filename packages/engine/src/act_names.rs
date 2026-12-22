@@ -24,7 +24,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-use regelrecht_law_model::{ActPattern, Article, ArticleBasedLaw, MachineReadable, Produced};
+use regelrecht_law_model::{
+    ActPattern, Article, ArticleBasedLaw, MachineReadable, Produced, short_kind,
+};
 
 use crate::load_check::ACT_NAMES;
 
@@ -45,11 +47,6 @@ impl fmt::Display for ActNameError {
             self.law_id, self.article, self.message
         )
     }
-}
-
-/// The short name of a kind, without the `<law>#` of its full name.
-fn short(kind: &str) -> &str {
-    kind.rsplit_once('#').map_or(kind, |(_, short)| short)
 }
 
 /// What the set declares and gives, collected once.
@@ -106,7 +103,7 @@ impl<'l> Declared<'l> {
                 for variant in mr.act_variants.iter().flatten() {
                     declared
                         .variants
-                        .insert((short(&variant.kind), variant.variant.as_str()));
+                        .insert((short_kind(&variant.kind), variant.variant.as_str()));
                 }
                 for item in items(article) {
                     if let Some(character) = &item.legal_character {
@@ -115,7 +112,7 @@ impl<'l> Declared<'l> {
                     let parameters = article.get_parameters().iter().map(|p| p.name.as_str());
                     declared
                         .performed_with
-                        .entry(short(&item.item_type))
+                        .entry(short_kind(&item.item_type))
                         .or_default()
                         .extend(parameters);
                 }
@@ -128,7 +125,10 @@ impl<'l> Declared<'l> {
     /// of a full name, which must declare it; for a short name, `from`
     /// itself when it declares it, else the one regelwerk that does.
     fn owner(&self, from: &'l str, kind: &str) -> Result<&'l str, String> {
-        let owners = self.kinds.get(short(kind)).map_or(&[][..], Vec::as_slice);
+        let owners = self
+            .kinds
+            .get(short_kind(kind))
+            .map_or(&[][..], Vec::as_slice);
         if let Some((law, _)) = kind.rsplit_once('#') {
             return owners.iter().copied().find(|o| *o == law).ok_or_else(|| {
                 format!("names the kind of act {kind}, which {law} does not declare")
@@ -179,7 +179,11 @@ impl<'l> ArticleCheck<'_, 'l> {
     }
 
     fn variant(&mut self, kind: &str, variant: &str) {
-        if !self.declared.variants.contains(&(short(kind), variant)) {
+        if !self
+            .declared
+            .variants
+            .contains(&(short_kind(kind), variant))
+        {
             self.refuse(format!(
                 "names the variant {variant} of {kind}, which no regelwerk declares under \
                  `act_variants`"
@@ -217,7 +221,7 @@ impl<'l> ArticleCheck<'_, 'l> {
                 variant: hook.applies_to.variant.clone(),
             });
             if let Some(owner) = self.pattern(&pattern) {
-                acts.push((owner, short(kind)));
+                acts.push((owner, short_kind(kind)));
             }
         }
         for transition in mr.procedure_transitions.iter().flatten() {
@@ -232,7 +236,7 @@ impl<'l> ArticleCheck<'_, 'l> {
                 self.variant(&item.item_type, variant);
             }
             if let (Some(owner), false) = (owner, has_hooks) {
-                acts.push((owner, short(&item.item_type)));
+                acts.push((owner, short_kind(&item.item_type)));
             }
         }
         acts

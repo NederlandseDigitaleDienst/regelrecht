@@ -217,6 +217,9 @@ fn members_of<'a>(
 pub(crate) struct Node<'a> {
     /// The kind of act, as the item or the transition names it.
     pub(crate) kind: &'a str,
+    /// The regelwerk whose text names `kind`: that of the item, or of the
+    /// transition that leads to the node. A short kind is read there first.
+    pub(crate) named_in: &'a str,
     pub(crate) variant: Option<&'a str>,
     /// The article whose run performs the act: the article of the item
     /// that fills it, or for an act without an item of its own that of the
@@ -712,6 +715,7 @@ impl RuleResolver {
             .collect();
         graph.nodes.push(Node {
             kind,
+            named_in: first.law.id.as_str(),
             variant: first.variant(),
             basis: first.basis(),
             characteristic: first.characteristic(),
@@ -777,6 +781,7 @@ impl RuleResolver {
                             let node = match filler {
                                 Some(m) => Node {
                                     kind: to.kind(),
+                                    named_in: grounded.law_id,
                                     variant,
                                     basis: members[m].basis(),
                                     characteristic: members[m].characteristic(),
@@ -787,6 +792,7 @@ impl RuleResolver {
                                 },
                                 None => Node {
                                     kind: to.kind(),
+                                    named_in: grounded.law_id,
                                     variant,
                                     basis: to
                                         .basis()
@@ -859,6 +865,7 @@ impl RuleResolver {
             });
             graph.nodes.push(Node {
                 kind: act,
+                named_in: decision.law.id.as_str(),
                 variant: None,
                 basis: decision.basis(),
                 characteristic: decision.characteristic(),

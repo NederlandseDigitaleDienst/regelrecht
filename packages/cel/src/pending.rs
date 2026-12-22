@@ -351,7 +351,7 @@ impl Cell {
         day: NaiveDate,
     ) -> Result<RecordedBy> {
         let (article, declared) = shape::required_fact(service, fact, day)?;
-        let law_id = fact.split_once('#').map_or(fact, |(law, _)| law);
+        let (law_id, _, _) = shape::fact_parts(fact)?;
         let named = shape::fact_authority(service, law_id, article, declared, day)?
             .and_then(|competent| competent.named())
             .filter(|named| !self.authority().is_named_by(named));

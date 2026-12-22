@@ -572,7 +572,7 @@ fn asked_by_hooks(
 }
 
 /// The law, the article number and the fact name of a fact reference.
-fn fact_parts(fact: &str) -> Result<(&str, &str, &str)> {
+pub(crate) fn fact_parts(fact: &str) -> Result<(&str, &str, &str)> {
     let (basis, name) = split_fact(fact)?;
     let (law_id, number) = basis
         .split_once('#')

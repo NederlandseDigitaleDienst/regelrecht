@@ -338,6 +338,10 @@ pub(crate) struct ActPerformed<'a> {
     pub(crate) by: PerformedBy<'a>,
     /// The law and article whose run performs it.
     pub(crate) law_id: &'a str,
+    /// The regelwerk whose text names `act`, where a short name is read
+    /// first: `law_id`, except for an act at a node a transition of another
+    /// regelwerk leads to, such as an announcement after the decision.
+    pub(crate) named_in: &'a str,
     pub(crate) article: &'a Article,
     /// What each item of the article is to its procedure (RFC-062).
     pub(crate) roles: ArticleRoles<'a>,
@@ -650,6 +654,7 @@ impl LawExecutionService {
                     act,
                     by: PerformedBy::Fact,
                     law_id: &law.id,
+                    named_in: &law.id,
                     article,
                     concerns: concerning
                         .map_or(Concerns::Nothing, |c| self.concerned_record(c, ref_date)),
@@ -688,6 +693,7 @@ impl LawExecutionService {
                     act,
                     by: PerformedBy::NamedStage(stage),
                     law_id: &law.id,
+                    named_in: &law.id,
                     article,
                     concerns: DecisionKind::of(&roles, outputs)
                         .map_or(Concerns::Nothing, |record| Concerns::Records(vec![record])),
@@ -700,6 +706,7 @@ impl LawExecutionService {
                     act: kind,
                     by: PerformedBy::Submission,
                     law_id: &law.id,
+                    named_in: &law.id,
                     article,
                     concerns: self.concerned_by_submission(law, article, &roles, ref_date),
                     roles: roles.clone(),
@@ -738,6 +745,7 @@ impl LawExecutionService {
                 PerformedBy::Stage
             },
             law_id: &law.id,
+            named_in: node.named_in,
             article,
             concerns: if records.is_empty() {
                 Concerns::Nothing

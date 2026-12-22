@@ -124,3 +124,16 @@ fn an_effect_depends_on_a_boolean_field_of_its_kind() {
         "{error}"
     );
 }
+
+/// On schema v0.10.0 `when` reads its boolean as a reference, `$x`, as
+/// every value an article reads; the bare name of earlier versions is
+/// refused.
+#[test]
+fn an_effect_condition_on_v0_10_0_is_a_reference() {
+    let bare = "      act_kinds:\n        - kind: ONDERZOEK\n          fields:\n            - {name: vervalt, type: boolean}\n<acts>        acts:\n          - kind: ONDERZOEK\n            competent_authority: {name: Onderzoeksdienst}\n            parameters: [bsn]\n            effects:\n              - revokes: bsn\n                when: vervalt\n";
+    let error = load("v0.10.0", bare).unwrap_err();
+    assert!(
+        error.contains("from schema v0.10.0 `when` reads it as '$vervalt'"),
+        "{error}"
+    );
+}
