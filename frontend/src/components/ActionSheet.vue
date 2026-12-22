@@ -10,6 +10,7 @@ import { useCorpus } from '../corpus';
 import { humanize } from '../utils/outputFormat';
 import RegelRijmText from '../regelrijm/RegelRijmText.vue';
 import { followReference, isNavigable, originHint, rawAt, resolveReference, type NavigableTarget } from '../regelrijm/regelrijmNav';
+import { articleReference } from '../lib/articleLabel';
 
 /** An execution action: an operation node (or a `value`) plus its output name. */
 interface SheetAction extends Partial<OperationNode> {
@@ -218,7 +219,7 @@ function destinationOf(target: NavigableTarget) {
   if (target.kind !== 'action') return humanize(target.lawId);
   const sameLaw = target.lawId === (props.law?.$id ?? props.lawId);
   if (sameLaw && String(target.articleNumber) === String((props.article as { number?: string | number } | null)?.number)) return 'dit artikel';
-  return `${humanize(target.lawId)}, artikel ${target.articleNumber}`;
+  return `${humanize(target.lawId)}, ${articleReference(target.articleNumber)}`;
 }
 
 function selectPath(path: Path) {

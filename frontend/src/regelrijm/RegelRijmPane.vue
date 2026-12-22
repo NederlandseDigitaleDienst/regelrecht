@@ -22,6 +22,7 @@ import type { NavigableTarget, ReferenceTarget } from './regelrijmNav';
 import type { LinkedFragment } from './regelrijmLinks';
 import type { ExecutionAction, MachineReadableSection } from '../lib/lawFormat';
 import { scrollBehavior } from '../lib/motion';
+import { articleReference } from '../lib/articleLabel';
 
 /** The article as the pane reads it. */
 interface PaneArticle {
@@ -196,13 +197,13 @@ function destination(target: NavigableTarget): string {
     const sameLaw = target.lawId === (props.law?.$id ?? props.lawId);
     if (sameLaw && String(target.articleNumber) === String(props.article?.number)) return 'dit artikel';
     const law = sameLaw ? (ownName.value ?? humanize(props.lawId ?? target.lawId)) : humanize(target.lawId);
-    return `${law}, artikel ${target.articleNumber}`;
+    return `${law}, ${articleReference(target.articleNumber)}`;
   }
   const e = elsewhere[`${target.lawId}|${target.output}`];
   if (!e || e.loading) return `${humanize(target.lawId)} (wordt opgezocht…)`;
   if (e.error) return `${humanize(target.lawId)} (niet geladen)`;
   if (!e.articleNumber) return `${e.lawName} (geen rekenregel gevonden)`;
-  return `${e.lawName}, artikel ${e.articleNumber}`;
+  return `${e.lawName}, ${articleReference(e.articleNumber)}`;
 }
 
 // The tooltip of a name: where its value comes from.

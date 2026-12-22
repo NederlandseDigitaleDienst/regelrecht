@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, inject } from 'vue';
+import { articleReference } from '../lib/articleLabel';
 
 // De lege staat van de Machine- en YAML-panes, op één plek.
 //
@@ -87,7 +88,7 @@ const emptyText = computed(() => {
     icon="ai"
     text="Er ligt een voorstel klaar"
     :supporting-text="reviewArticle
-      ? `Beoordeel het voorstel voor artikel ${reviewArticle} en sla het op, of verwerp het.`
+      ? `Beoordeel het voorstel voor ${articleReference(reviewArticle)} en sla het op, of verwerp het.`
       : 'Beoordeel de wijzigingen en sla ze op, of verwerp ze.'"
   >
     <nldd-button
@@ -120,7 +121,7 @@ const emptyText = computed(() => {
   <nldd-inline-dialog
     v-else
     data-testid="no-machine-readable"
-    text="Geen machine-leesbare gegevens voor dit artikel"
+    text="Geen machine-leesbare gegevens"
     :supporting-text="canEnrich ? emptyText : undefined"
   >
     <!-- Where the enrichment runs here the button opens the sheet that asks
