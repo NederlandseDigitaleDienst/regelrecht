@@ -29,7 +29,6 @@ export type { MoneyUnit } from './money';
 // The acts of an article: `acts` (schema v0.10.0), or `produces` in the
 // object form or as a list (schema v0.8.1).
 export {
-  SUBMISSION_KINDS,
   actsKeyOf,
   actsOf,
   decisionOf,
@@ -39,7 +38,9 @@ export {
   producedDecision,
   producedItems,
   producedSubmission,
+  recordedActsOf,
   submissionKindOf,
+  transitionsOf,
   withDecisionField,
 } from './produces';
-export type { ActsHolder, Decision, ProducedItem, Produces } from './produces';
+export type { ActsHolder, Decision, ProducedItem, Produces, RecordedAct, Transition } from './produces';

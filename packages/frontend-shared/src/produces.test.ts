@@ -3,12 +3,13 @@ import {
   actsKeyOf,
   actsOf,
   decisionOf,
-  factsOf,
   legalCharacterOf,
   producedDecision,
   producedItems,
   producedSubmission,
+  recordedActsOf,
   submissionKindOf,
+  transitionsOf,
   withDecisionField,
   type ProducedItem,
   variantName,
@@ -147,54 +148,52 @@ describe('acts in schema v0.10.0', () => {
     expect(actsKeyOf({})).toBeNull();
   });
 
-  it('reads the facts of either version', () => {
-    const facts = [{ fact: 'onderzoek' }];
-    expect(factsOf({ requires: facts })).toBe(facts);
-    expect(factsOf({})).toEqual([]);
-    expect(factsOf(undefined)).toEqual([]);
-  });
-
-  it('derives the facts of schema v0.10.0 from the acts and kinds', () => {
-    const college = { name: 'college' };
-    const facts = factsOf({
-      act_kinds: [{ kind: 'BESTELLING', competent_authority: college }, { kind: 'HOREN' }],
-      execution: {
-        acts: [
-          { kind: 'BESTELLING' },
-          { kind: 'AFGIFTE', competent_authority: college, parameters: ['kenmerk'] },
-          { kind: 'regeling#ONDERZOEK', required_when: '$nodig' },
-          { kind: 'BESLUIT' },
-        ],
-        output: [{ name: 'nodig' }],
-      },
-    });
-    expect(facts.map((f) => f.fact)).toEqual(['BESTELLING', 'AFGIFTE', 'ONDERZOEK', 'HOREN']);
-    expect(facts[0].competent_authority).toBe(college);
-    expect(facts[1].parameters).toEqual(['kenmerk']);
-    expect(facts[2]).toMatchObject({ kind: 'regeling#ONDERZOEK', when: '$nodig' });
-  });
-
-  it('reads every item of an article that computes nothing as a fact', () => {
-    const facts = factsOf({ execution: { acts: [{ kind: 'TOEZENDING', parameters: ['dagtekening'] }] } });
-    expect(facts).toEqual([
-      expect.objectContaining({ fact: 'TOEZENDING', kind: 'TOEZENDING', parameters: ['dagtekening'] }),
+  it('reads what an article records, on either version', () => {
+    expect(recordedActsOf({ requires: [{ fact: 'onderzoek', parameters: ['bsn'] }, {}] })).toEqual([
+      { name: 'onderzoek', kind: undefined, parameters: ['bsn'], effects: undefined },
     ]);
+    expect(recordedActsOf({})).toEqual([]);
+    expect(recordedActsOf(undefined)).toEqual([]);
   });
 
-  it('reads no fact for a kind the article declares and also computes', () => {
-    const facts = factsOf({
+  it('reads an act without outputs as recorded, also in an article with outputs', () => {
+    const recorded = recordedActsOf({
       act_kinds: [{ kind: 'UITSPRAAK' }, { kind: 'HOREN' }, { kind: 'TOEZENDING' }],
       execution: {
-        acts: [{ kind: 'UITSPRAAK' }, { kind: 'TOEZENDING', competent_authority: { name: 'griffier' } }],
-        output: [{ name: 'gegrond', type: 'boolean' }],
+        acts: [
+          { kind: 'UITSPRAAK', outputs: ['gegrond'] },
+          { kind: 'TOEZENDING', competent_authority: { name: 'griffier' }, parameters: ['dagtekening'] },
+          { kind: 'regeling#ONDERZOEK', required_when: '$nodig' },
+        ],
       },
     });
-    expect(facts.map((f) => f.fact)).toEqual(['TOEZENDING', 'HOREN']);
+    expect(recorded.map((r) => r.name)).toEqual(['TOEZENDING', 'ONDERZOEK', 'HOREN']);
+    expect(recorded[0].parameters).toEqual(['dagtekening']);
+    expect(recorded[1].kind).toBe('regeling#ONDERZOEK');
+  });
+
+  it('reads a submission by the transitions, not as recorded', () => {
+    const transitions = transitionsOf([
+      { procedure_transitions: [{ from: { kind: 'AANVRAAG' }, to: { kind: 'BESLUIT' } }] },
+      null,
+    ]);
+    const section = {
+      execution: {
+        acts: [{ kind: 'awb#AANVRAAG', parameters: ['bsn'] }, { kind: 'awb#BESLUIT', outputs: ['verleend'] }],
+      },
+    };
+    expect(submissionKindOf(section.execution.acts[0], transitions, section.execution.acts)).toBe('awb#AANVRAAG');
+    expect(submissionKindOf(section.execution.acts[1], transitions, section.execution.acts)).toBeNull();
+    expect(recordedActsOf(section, transitions)).toEqual([]);
+    // Without the transitions the application leads nowhere and is recorded.
+    expect(recordedActsOf(section).map((r) => r.name)).toEqual(['AANVRAAG']);
   });
 
   it('reads an act by its kind', () => {
-    expect(producedSubmission(acts)).toBe(acts[0]);
-    expect(submissionKindOf(acts[0])).toBe('AANVRAAG');
+    const transitions = [{ from: { kind: 'AANVRAAG' }, to: { kind: 'BESLUIT' } }];
+    expect(producedSubmission(acts, transitions)).toBe(acts[0]);
+    expect(submissionKindOf(acts[0], transitions, acts)).toBe('AANVRAAG');
+    expect(producedSubmission(acts)).toBeNull();
     expect(decisionOf(acts)).toEqual({
       legal_character: 'BESCHIKKING',
       variant: 'TOEKENNING',

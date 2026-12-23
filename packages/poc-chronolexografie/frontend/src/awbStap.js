@@ -26,8 +26,8 @@ const soortVan = (casus, artikel) =>
   casus?.indieningen?.find((i) => i.artikel === artikel)?.soort ??
   (artikel && artikel === casus?.artikel ? 'AANVRAAG' : null);
 
-// Per soort van een indiening, zoals het schema de soorten noemt
-// (`SUBMISSION_KINDS`): het formulier van deze pagina dat haar indient. De
+// Per soort van een indiening die de Awb kent: het formulier van deze
+// pagina dat haar indient. De
 // pagina heeft vaste formulieren; welke soort een indiening is, zegt de wet.
 const INDIENEN = { AANVRAAG: 'aanvraag', BEZWAAR: 'bezwaar', BEROEP: 'beroep' };
 // Per formulier van een indiening: het formulier dat erop beslist.

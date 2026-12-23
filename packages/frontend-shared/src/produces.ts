@@ -11,13 +11,13 @@
  */
 
 /**
- * The kinds a list item's `type` names that this module reads as a
- * submission; any other is read as a legal character. In the engine the role
- * of an item follows from the transitions of its procedure (schema v0.10.0,
- * RFC-062), and no list says it. These helpers read YAML without an engine,
- * to show and edit it, so they keep this reading of the kinds the Awb uses.
+ * The kinds a list item's `type` under `produces` names as a submission,
+ * below schema v0.10.0; any other is read as a legal character. It mirrors
+ * the engine's reading of that version (`LEGACY_SUBMISSION_KINDS`). From
+ * v0.10.0 the transitions say which act is a submission, and no list does
+ * ([`submissionKindOf`], RFC-062).
  */
-export const SUBMISSION_KINDS: readonly string[] = ['AANVRAAG', 'BEZWAAR', 'BEROEP'];
+const LEGACY_SUBMISSION_KINDS: readonly string[] = ['AANVRAAG', 'BEZWAAR', 'BEROEP'];
 
 /**
  * One produced item, in either form. The list form names what it is with
@@ -69,22 +69,38 @@ export function actsKeyOf(execution: ActsHolder | null | undefined): 'acts' | 'p
 }
 
 /**
- * A fact an article declares: something someone records and the engine
- * cannot compute. Up to schema v0.9.0 an entry of `requires`; from v0.10.0
- * an act of a declared kind (RFC-062), which [`factsOf`] derives with the
- * shape of such an entry, named by its kind.
+ * One transition between kinds of act (`procedure_transitions`, schema
+ * v0.10.0, RFC-062): an act of `from` may be followed by an act of `to`.
  */
-export interface Fact {
-  fact?: string;
+export interface Transition {
+  from?: { kind?: string; variant?: string } | null;
+  to?: { kind?: string; variant?: string } | null;
+}
+
+/** The short name of a kind, without the `<law>#` of its full name. */
+export const shortKind = (kind: string): string => kind.slice(kind.lastIndexOf('#') + 1);
+
+/** The transitions of `sections`, each a machine-readable section, in order. */
+export function transitionsOf(
+  sections: Iterable<{ procedure_transitions?: Transition[] | null } | null | undefined>,
+): Transition[] {
+  const all: Transition[] = [];
+  for (const section of sections) all.push(...(section?.procedure_transitions ?? []));
+  return all;
+}
+
+/**
+ * Something an article records rather than computes, named as the engine
+ * addresses it (`<law>#<article>#<name>`). Up to schema v0.9.0 an entry of
+ * `requires`, named by its `fact`; from v0.10.0 an act that lists no
+ * `outputs` and is no submission, or a kind the article declares and no act
+ * of it performs, each named by its short kind (RFC-062).
+ */
+export interface RecordedAct {
+  name: string;
   kind?: string;
   parameters?: string[];
   effects?: unknown[];
-  when?: string;
-  /** Up to v0.9.0: the fact it waits for (RFC-061). */
-  after?: string;
-  /** Who records it, on the entry up to v0.9.0, on the act or its kind from v0.10.0. */
-  competent_authority?: unknown;
-  [field: string]: unknown;
 }
 
 /**
@@ -95,67 +111,51 @@ export interface Fact {
 interface ActKind {
   kind?: string;
   extends?: string;
-  competent_authority?: unknown;
 }
 
-/** The part of a machine-readable section that holds its facts, in either version. */
-export interface FactsHolder {
-  requires?: Fact[] | null;
+/** The part of a machine-readable section that holds what it records, in either version. */
+export interface RecordsHolder {
+  requires?: { fact?: string; kind?: string; parameters?: string[]; effects?: unknown[] }[] | null;
   act_kinds?: ActKind[] | null;
-  execution?: (ActsHolder & { output?: unknown[] | null }) | null;
+  execution?: ActsHolder | null;
 }
-
-/** The short name of a kind, without the `<law>#` of its full name. */
-export const shortKind = (kind: string): string => kind.slice(kind.lastIndexOf('#') + 1);
 
 /**
- * The facts an article declares: the entries of `requires` up to schema
- * v0.9.0, or from v0.10.0 the acts that are facts (RFC-062), each named by
- * its short kind, as the engine names them (`<law>#<article>#<KIND>`):
- *
- * - an item that is a duty (`required_when`) or names who performs it
- *   (`competent_authority`, on the item or on its kind where this article
- *   declares it), and every item of an article that computes no output;
- * - every kind the article declares that no item of the article has, which
- *   a cell records by its kind alone. A kind the article also computes is
- *   no fact. The cell also refuses a kind that another regelwerk performs
- *   as a decision or a submission, which this article alone cannot show.
- *
- * An empty list when the section declares none.
+ * What an article records rather than computes ([`RecordedAct`]). From
+ * schema v0.10.0 an act computes exactly the outputs it lists, so an act
+ * without `outputs` records what is given; a submission lists none either,
+ * and which act is one the `transitions` say ([`submissionKindOf`]). A kind
+ * the article declares that no act of it performs is recorded by its kind
+ * alone. Up to v0.9.0 the entries of `requires` that name a fact. An empty
+ * list when the section records nothing.
  */
-export function factsOf(section: FactsHolder | null | undefined): Fact[] {
-  if (section?.requires) return section.requires;
-  const kinds = (section?.act_kinds ?? []).filter(
-    (k): k is ActKind & { kind: string } => typeof k.kind === 'string',
-  );
+export function recordedActsOf(
+  section: RecordsHolder | null | undefined,
+  transitions: readonly Transition[] = [],
+): RecordedAct[] {
+  if (section?.requires) {
+    return section.requires
+      .filter((r): r is typeof r & { fact: string } => typeof r.fact === 'string')
+      .map((r) => ({ name: r.fact, kind: r.kind, parameters: r.parameters, effects: r.effects }));
+  }
   const items = section?.execution?.acts ?? [];
-  if (kinds.length === 0 && items.length === 0) return [];
-  const declared = (kind: string) => kinds.find((k) => k.kind === shortKind(kind));
-  const computes = (section?.execution?.output ?? []).length > 0;
-  const facts: Fact[] = items
-    .filter(
-      (i) =>
-        !computes ||
-        i.required_when != null ||
-        i.competent_authority != null ||
-        declared(String(i.kind ?? ''))?.competent_authority != null,
-    )
+  const recorded: RecordedAct[] = items
+    .filter((i) => i.outputs == null && submissionKindOf(i, transitions, items) == null)
     .map((i) => {
       const kind = String(i.kind ?? '');
       return {
-        fact: shortKind(kind),
+        name: shortKind(kind),
         kind,
         parameters: i.parameters as string[] | undefined,
         effects: i.effects as unknown[] | undefined,
-        when: i.required_when as string | undefined,
-        competent_authority: i.competent_authority ?? declared(kind)?.competent_authority,
       };
     });
-  for (const k of kinds) {
+  for (const k of section?.act_kinds ?? []) {
+    if (typeof k.kind !== 'string') continue;
     if (items.some((i) => shortKind(String(i.kind ?? '')) === k.kind)) continue;
-    facts.push({ fact: k.kind, kind: k.kind, competent_authority: k.competent_authority });
+    recorded.push({ name: k.kind, kind: k.kind });
   }
-  return facts;
+  return recorded;
 }
 
 /** The decision in the object form's terms, as `decisionOf` returns it. */
@@ -198,15 +198,46 @@ export function legalCharacterOf(item: ProducedItem | null | undefined): string 
   if (item == null) return null;
   if (item.kind !== undefined) return item.legal_character ?? null;
   const kind = kindOf(item);
-  if (kind !== undefined) return SUBMISSION_KINDS.includes(kind) ? null : (item.legal_character ?? kind);
+  if (kind !== undefined) return LEGACY_SUBMISSION_KINDS.includes(kind) ? null : (item.legal_character ?? kind);
   return item.legal_character ?? null;
 }
 
-/** The kind of submission `item` establishes, or `null`. */
-export function submissionKindOf(item: ProducedItem | null | undefined): string | null {
+/**
+ * The kind of submission `item` establishes, or `null`. Under `acts`
+ * (schema v0.10.0) an act is a submission when a transition leads from its
+ * kind to the kind of another act among `items`, as from an application to
+ * the decision on it (RFC-062), as the engine reads `leads_on`. Under
+ * `produces` its `type` names a submission kind of that version, and the
+ * object form says it with `submission.kind`.
+ */
+export function submissionKindOf(
+  item: ProducedItem | null | undefined,
+  transitions: readonly Transition[] = [],
+  items: readonly ProducedItem[] = [],
+): string | null {
   if (item == null) return null;
+  if (typeof item.kind === 'string') {
+    const own = shortKind(item.kind);
+    const others = new Set(
+      items
+        .map((i) => (typeof i.kind === 'string' ? shortKind(i.kind) : null))
+        .filter((k): k is string => k != null && k !== own),
+    );
+    const leadsOn = transitions.some((t) => {
+      const from = t.from?.kind;
+      const to = t.to?.kind;
+      return (
+        typeof from === 'string' &&
+        typeof to === 'string' &&
+        shortKind(from) === own &&
+        (t.from?.variant == null || t.from.variant === item.variant) &&
+        others.has(shortKind(to))
+      );
+    });
+    return leadsOn ? item.kind : null;
+  }
   const kind = kindOf(item);
-  if (kind !== undefined) return SUBMISSION_KINDS.includes(kind) ? kind : null;
+  if (kind !== undefined) return LEGACY_SUBMISSION_KINDS.includes(kind) ? kind : null;
   return item.submission?.kind ?? null;
 }
 
@@ -221,9 +252,16 @@ export function producedDecision(produces: Produces): ProducedItem | null {
   return produces.find((p) => legalCharacterOf(p) != null) ?? null;
 }
 
-/** The item that establishes a submission, or `null`. */
-export function producedSubmission(produces: Produces): ProducedItem | null {
-  return producedItems(produces).find((p) => submissionKindOf(p) != null) ?? null;
+/**
+ * The item that establishes a submission, or `null`; under `acts` as the
+ * `transitions` say ([`submissionKindOf`]).
+ */
+export function producedSubmission(
+  produces: Produces,
+  transitions: readonly Transition[] = [],
+): ProducedItem | null {
+  const items = producedItems(produces);
+  return items.find((p) => submissionKindOf(p, transitions, items) != null) ?? null;
 }
 
 /**
