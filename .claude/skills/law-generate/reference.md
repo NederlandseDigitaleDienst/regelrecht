@@ -700,8 +700,10 @@ reads its record as `$record`:
   parameter of the article that performs the act. A field the act does not
   carry is unknown.
 - `$act.kind`, `$act.variant`, `$act.article`: the kind, the variant of a
-  decision, the article under which the act is performed. Kind and variant are short
-  names (`BESLUIT`, `AFWIJZING`), as the record holds them.
+  decision, the article under which the act is performed. The kind is a short
+  name (`BESLUIT`), as the record holds it; the variant is a full name
+  (`algemene_wet_bestuursrecht#AFWIJZING`), so compare it with the full name.
+  A decision of a rulework below v0.10.0 gives the short name.
 - `$act.refers_to`: the record the act refers to, such as the decision an
   announcement makes known (a `decision` value) or the decision an
   objection contests, or null. `$act.refers_to.<name>` reads a field or

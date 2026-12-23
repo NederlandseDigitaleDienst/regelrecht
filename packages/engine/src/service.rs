@@ -1034,7 +1034,7 @@ impl ActRecord {
         match performed.concerns.first() {
             Some(record) if !submission => Self {
                 kind: record.kind.to_string(),
-                variant: record.variant.clone().known(),
+                variant: record.full_variant(),
                 decision: true,
                 act,
                 article,
@@ -1079,13 +1079,11 @@ impl ActRecord {
             "kind".to_string(),
             Value::String(crate::resolver::short_kind(&self.kind).to_string()),
         );
-        // The variant as a value is its short name, as an article that
-        // declares it writes it; a full name is how a regelwerk refers to it.
+        // The variant as a value is its full name, `<law>#<VARIANT>`, so
+        // whoever reads it knows which regelwerk declares it (RFC-062).
         entries.insert(
             "variant".to_string(),
-            self.variant.as_deref().map_or(Value::Null, |v| {
-                Value::String(crate::resolver::short_kind(v).to_string())
-            }),
+            self.variant.clone().map_or(Value::Null, Value::String),
         );
         Value::Object(entries)
     }
@@ -1171,9 +1169,7 @@ impl ActValue<'_> {
                 .unwrap_or(Value::Null),
         };
         let variant = if record.decision && !record.on_decision() {
-            record.variant.as_deref().map_or(Value::Null, |v| {
-                Value::String(crate::resolver::short_kind(v).to_string())
-            })
+            record.variant.clone().map_or(Value::Null, Value::String)
         } else {
             Value::Null
         };

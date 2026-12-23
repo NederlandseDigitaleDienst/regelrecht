@@ -334,6 +334,17 @@ impl DecisionKind<'_> {
         }
     }
 
+    /// The variant of this record by its full name, as `$act.variant`
+    /// gives it: `<law>#<VARIANT>` where [`Self::qualified`] knows the
+    /// owner, and else the name as it is written. `None` when the record
+    /// has no variant or it is not known yet.
+    pub(crate) fn full_variant(&self) -> Option<String> {
+        match &self.variant {
+            VariantOf::Is(Some(is)) => Some(self.qualified(is)),
+            VariantOf::Is(None) | VariantOf::NotYetKnown | VariantOf::Missing => None,
+        }
+    }
+
     /// Whether a hook of `hook_law` narrowed to `variant` may fire on this
     /// record. A short name in the hook is the variant of the hook's own
     /// regelwerk.

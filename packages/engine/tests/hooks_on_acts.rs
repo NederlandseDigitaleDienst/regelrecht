@@ -904,7 +904,7 @@ fn the_variant_of_a_decision_may_follow_from_an_output() {
     assert!(fired(&granted, "op_toekenning"), "{:?}", granted.outputs);
     assert_eq!(
         string(&granted, "op_toekenning_variant"),
-        Value::String("TOEKENNING".into())
+        Value::String("wet_procedure#TOEKENNING".into())
     );
     let refused = run("6", false);
     assert!(
@@ -917,6 +917,59 @@ fn the_variant_of_a_decision_may_follow_from_an_output() {
         !other.outputs.contains_key("op_toekenning"),
         "{:?}",
         other.outputs
+    );
+}
+
+/// `$act.variant` and `$act.refers_to.variant` give the variant by its full
+/// name, `<law>#<VARIANT>` (RFC-062): a hook that reads the value knows
+/// which rulework declares the variant, also one a rulework adds to a kind
+/// of another with `extends`.
+#[test]
+fn the_variant_an_act_reads_is_its_full_name() {
+    let refers_to = r#"  - number: '3'
+    text: Een eis bij een bekendmaking.
+    machine_readable:
+      hooks:
+        - hook_point: post_actions
+          applies_to: {kind: BEKENDMAKING}
+      execution:
+        output:
+          - {name: bekendgemaakte_variant, type: string, nullable: true}
+        actions:
+          - {output: bekendgemaakte_variant, value: $act.refers_to.variant}
+"#;
+    let mut service = LawExecutionService::new();
+    service
+        .load_law(&general_law(&format!(
+            "{DECISION_VARIANTS}{}{refers_to}",
+            hook("1", "{kind: BESLUIT}", "op_besluit")
+        )))
+        .unwrap();
+    service.load_law(&variant_law()).unwrap();
+    let run = |article: &str, stage: &str| {
+        service
+            .execute_stage_in(
+                "wet_variant",
+                article,
+                stage,
+                None,
+                BTreeMap::from([("aanvaardbaar".to_string(), Value::Bool(true))]),
+                Call::default(),
+                DATE,
+            )
+            .unwrap()
+    };
+    assert_eq!(
+        string(&run("6", "BESLUIT"), "op_besluit_variant"),
+        Value::String("wet_procedure#TOEKENNING".into())
+    );
+    assert_eq!(
+        string(&run("7", "BESLUIT"), "op_besluit_variant"),
+        Value::String("wet_variant#ONTHEFFING".into())
+    );
+    assert_eq!(
+        string(&run("6", "BEKENDMAKING"), "bekendgemaakte_variant"),
+        Value::String("wet_procedure#TOEKENNING".into())
     );
 }
 
