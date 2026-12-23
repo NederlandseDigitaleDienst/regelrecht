@@ -9,6 +9,7 @@ const { isOpen, close, notifyCreated } = useNewHarvestJob();
 
 const sheetRef = ref<NLDDSheet | null>(null);
 const inputRef = ref<NLDDTextField | null>(null);
+const includeReferences = ref(false);
 const submitting = ref(false);
 const errorId = ref('');
 const networkError = ref('');
@@ -18,6 +19,7 @@ watch(isOpen, async (open) => {
   if (open) {
     errorId.value = '';
     networkError.value = '';
+    includeReferences.value = false;
     sheetRef.value?.show();
     await nextTick();
     inputRef.value?.focus();
@@ -62,7 +64,7 @@ async function submit({ keepOpen = false }: { keepOpen?: boolean } = {}) {
     const response = await apiFetch('/api/harvest-admin/harvest-jobs', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ law_id: lawId }),
+      body: JSON.stringify({ law_id: lawId, include_references: includeReferences.value }),
       allowStatuses: [401, 409],
     });
     // 401 is handled by the editor's global apiAuthGuard (redirect to login).
@@ -74,6 +76,7 @@ async function submit({ keepOpen = false }: { keepOpen?: boolean } = {}) {
     }
     await response.json();
     setFieldValue(el, '');
+    includeReferences.value = false;
     notifyCreated();
     if (keepOpen) {
       el.focus?.();
@@ -152,6 +155,13 @@ function onSheetClose() {
                   Failed to submit harvest job: {{ networkError }}
                 </nldd-validation-item>
               </nldd-validation-list>
+            </nldd-form-field>
+            <nldd-form-field>
+              <nldd-checkbox-field
+                label="Also harvest the laws this one refers to"
+                :checked="includeReferences || undefined"
+                @change="includeReferences = Boolean($event.detail?.checked)"
+              />
             </nldd-form-field>
             <nldd-form-actions>
               <nldd-button-group orientation="vertical">

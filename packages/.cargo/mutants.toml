@@ -231,7 +231,7 @@ exclude_re = [
     # lookup_failed en de rest) bestaan alleen voor de samenvattende logregel;
     # de functie heeft geen terugwaarde en ze sturen niets. Welke uitkomst als
     # welke soort telt ligt vast in classify_sru_result en wordt daar gedood.
-    'worker\.rs.*replace \+= with .* in harvest_related_legislation',
+    'worker\.rs.*replace \+= with .* in harvest_(related_legislation|referenced_laws)',
 
     # run_enrich_worker and run_harvest_worker are the workers' endless poll
     # loops: they read the config, start the reaper and call the

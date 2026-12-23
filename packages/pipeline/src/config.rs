@@ -104,8 +104,7 @@ pub struct WorkerConfig {
     pub auto_enrich_enqueue: bool,
     /// Maximum recursion depth for related-legislation follow-up harvests.
     /// A depth-0 enrichment may enqueue harvests at depth 1, whose enrichments
-    /// may enqueue at depth 2, etc., up to this cap. Default: 0, so that no
-    /// law is harvested that nobody asked for. Configurable
+    /// may enqueue at depth 2, etc., up to this cap. Default: 2. Configurable
     /// via `RELATED_HARVEST_MAX_DEPTH`.
     pub related_harvest_max_depth: u32,
 }
@@ -233,7 +232,7 @@ impl WorkerConfig {
         let related_harvest_max_depth: u32 = std::env::var("RELATED_HARVEST_MAX_DEPTH")
             .ok()
             .and_then(|v| v.parse().ok())
-            .unwrap_or(0);
+            .unwrap_or(2);
 
         Ok(Self {
             database_url,

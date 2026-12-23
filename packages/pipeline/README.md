@@ -185,13 +185,14 @@ Workers claim the next job with `ORDER BY priority DESC, created_at ASC`
 priorities are served oldest-first. `Priority` clamps to `0–100` (default 50).
 
 Priorities are chosen so that work a human explicitly asked for runs ahead of
-speculative work the pipeline discovered on its own (related legislation pulled in
-by enrichment, off by default).
+speculative work the pipeline discovered on its own (referenced laws pulled in by
+harvesting, related legislation pulled in by enrichment).
 
 | Job | Created by | Priority |
 |-----|-----------|----------|
 | Harvest — editor request (BWB search / dependency walker) | `api/harvest.rs` (`EDITOR_HARVEST_PRIORITY`) | 80 |
 | Harvest — admin `POST /api/harvest-jobs` | `admin::handlers` | 50 default (caller may override) |
+| Harvest — referenced laws, when the request asks for them | `worker.rs` | 30 |
 | Harvest — related legislation (spawned by enrichment) | `worker.rs` (`related_harvest_priority`) | 39 and below (`RELATED_HARVEST_BASE 40 − (depth + 1)`) |
 | Enrich — admin `POST /api/enrich-jobs` | `admin::handlers` | 50 default (caller may override) |
 | Enrich — auto after a **direct** harvest | `worker.rs` (`auto_enrich_priority`) | 50 |

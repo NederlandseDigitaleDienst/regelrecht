@@ -29,9 +29,14 @@ pub struct HarvestPayload {
     pub date: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_size_mb: Option<u64>,
-    /// How many enrichments led to this harvest. `None` or `0` for one that was asked for.
+    /// Current recursion depth for follow-up harvests. `None` or `0` means this is a root job.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub depth: Option<u32>,
+    /// Also harvest the laws the text refers to. Only on a request that asks
+    /// for it, never on a follow-up job: the references connect nearly the
+    /// whole corpus.
+    #[serde(default)]
+    pub include_references: bool,
 }
 
 impl HarvestPayload {
@@ -50,6 +55,7 @@ impl HarvestPayload {
                 date,
                 max_size_mb: None,
                 depth: None,
+                include_references: false,
             }
         } else {
             Self {
@@ -58,6 +64,7 @@ impl HarvestPayload {
                 date,
                 max_size_mb: None,
                 depth: None,
+                include_references: false,
             }
         }
     }
@@ -255,6 +262,7 @@ mod tests {
             date: Some("2025-01-01".to_string()),
             max_size_mb: Some(100),
             depth: Some(2),
+            include_references: true,
         };
 
         let json = serde_json::to_string(&payload).unwrap();
@@ -264,6 +272,7 @@ mod tests {
         assert_eq!(deserialized.date.as_deref(), Some("2025-01-01"));
         assert_eq!(deserialized.max_size_mb, Some(100));
         assert_eq!(deserialized.depth, Some(2));
+        assert!(deserialized.include_references);
     }
 
     #[test]
@@ -276,6 +285,7 @@ mod tests {
         assert!(payload.date.is_none());
         assert!(payload.max_size_mb.is_none());
         assert!(payload.depth.is_none());
+        assert!(!payload.include_references);
     }
 
     #[test]
@@ -295,6 +305,7 @@ mod tests {
             date: None,
             max_size_mb: None,
             depth: None,
+            include_references: false,
         };
         assert_eq!(bwb_payload.law_id(), Some("BWBR0018451"));
 
@@ -304,6 +315,7 @@ mod tests {
             date: None,
             max_size_mb: None,
             depth: None,
+            include_references: false,
         };
         assert_eq!(cvdr_payload.law_id(), Some("CVDR681386"));
 
@@ -313,6 +325,7 @@ mod tests {
             date: None,
             max_size_mb: None,
             depth: None,
+            include_references: false,
         };
         assert_eq!(empty_payload.law_id(), None);
     }

@@ -178,6 +178,7 @@ async fn create_harvest_job(state: &ApiState, bwb_id: &str, slug: Option<&str>) 
         date: None,
         law_name: None,
         slug: slug.map(|s| s.to_string()),
+        include_references: false,
     };
 
     let status = match harvest_request::request_harvest(&state.pool, bwb_id, opts).await {

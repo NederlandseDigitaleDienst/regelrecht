@@ -32,6 +32,7 @@ async fn creates_job_and_bookkeeping() {
     let payload: HarvestPayload = serde_json::from_value(job.payload.clone().unwrap()).unwrap();
     assert_eq!(payload.bwb_id.as_deref(), Some(LAW_ID));
     assert!(payload.date.is_none());
+    assert!(!payload.include_references);
 
     // Law entry was upserted, queued, and linked to the job.
     let entry = law_status::get_law(&db.pool, LAW_ID).await.unwrap();
@@ -51,6 +52,7 @@ async fn stores_priority_date_and_slug() {
             date: Some("2024-01-01".to_string()),
             law_name: Some("Zorgtoeslagwet".to_string()),
             slug: Some("wet_op_de_zorgtoeslag".to_string()),
+            include_references: true,
         },
     )
     .await
@@ -63,6 +65,7 @@ async fn stores_priority_date_and_slug() {
 
     let payload: HarvestPayload = serde_json::from_value(job.payload.clone().unwrap()).unwrap();
     assert_eq!(payload.date.as_deref(), Some("2024-01-01"));
+    assert!(payload.include_references);
 
     let entry = law_status::get_law(&db.pool, LAW_ID).await.unwrap();
     assert_eq!(entry.law_name.as_deref(), Some("Zorgtoeslagwet"));

@@ -1414,7 +1414,7 @@ async fn create_harvest_job_rejects_empty_bwb_id() {
 }
 
 #[tokio::test]
-async fn create_harvest_job_with_priority_and_date() {
+async fn create_harvest_job_passes_its_options_to_the_job() {
     let db = TestDb::new().await;
     let app = test_app(db.pool.clone());
 
@@ -1425,7 +1425,7 @@ async fn create_harvest_job_with_priority_and_date() {
                 .uri("/api/harvest-jobs")
                 .header("content-type", "application/json")
                 .body(Body::from(
-                    r#"{"bwb_id": "BWBR0018451", "priority": 80, "date": "2024-01-01"}"#,
+                    r#"{"bwb_id": "BWBR0018451", "priority": 80, "date": "2024-01-01", "include_references": true}"#,
                 ))
                 .unwrap(),
         )
@@ -1434,13 +1434,14 @@ async fn create_harvest_job_with_priority_and_date() {
 
     assert_eq!(response.status(), StatusCode::CREATED);
 
-    // Verify priority was set on the job
-    let job: (i32,) = sqlx::query_as("SELECT priority FROM jobs WHERE law_id = $1")
-        .bind("BWBR0018451")
-        .fetch_one(&db.pool)
-        .await
-        .unwrap();
+    let job: (i32, serde_json::Value) =
+        sqlx::query_as("SELECT priority, payload FROM jobs WHERE law_id = $1")
+            .bind("BWBR0018451")
+            .fetch_one(&db.pool)
+            .await
+            .unwrap();
     assert_eq!(job.0, 80);
+    assert_eq!(job.1["include_references"], true);
 }
 
 #[tokio::test]

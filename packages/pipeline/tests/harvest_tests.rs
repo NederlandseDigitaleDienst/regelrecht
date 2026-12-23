@@ -61,6 +61,7 @@ fn test_harvest_payload_roundtrip() {
         date: Some("2025-01-01".to_string()),
         max_size_mb: None,
         depth: Some(1),
+        include_references: false,
     };
 
     let json = serde_json::to_value(&payload).unwrap();
@@ -80,6 +81,7 @@ fn test_harvest_payload_roundtrip_cvdr() {
         date: Some("2025-06-01".to_string()),
         max_size_mb: None,
         depth: None,
+        include_references: false,
     };
 
     let json = serde_json::to_value(&payload).unwrap();
@@ -96,6 +98,7 @@ fn test_harvest_payload_skip_none_fields() {
         date: None,
         max_size_mb: None,
         depth: None,
+        include_references: false,
     };
 
     let json = serde_json::to_string(&payload).unwrap();
@@ -113,6 +116,7 @@ fn test_harvest_payload_law_id_helper() {
         date: None,
         max_size_mb: None,
         depth: None,
+        include_references: false,
     };
     assert_eq!(bwb.law_id(), Some("BWBR0018451"));
 
@@ -122,6 +126,7 @@ fn test_harvest_payload_law_id_helper() {
         date: None,
         max_size_mb: None,
         depth: None,
+        include_references: false,
     };
     assert_eq!(cvdr.law_id(), Some("CVDR681386"));
 }
@@ -214,6 +219,7 @@ async fn test_execute_harvest_real_law() {
         date: Some("2025-01-01".to_string()),
         max_size_mb: Some(50),
         depth: None,
+        include_references: false,
     };
 
     let client = regelrecht_harvester::http::create_client().unwrap();

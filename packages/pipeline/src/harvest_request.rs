@@ -35,6 +35,8 @@ pub struct HarvestRequestOptions {
     pub law_name: Option<String>,
     /// Law slug to store on the law entry, if known.
     pub slug: Option<String>,
+    /// Also harvest the laws the text refers to, one level deep.
+    pub include_references: bool,
 }
 
 /// Outcome of a harvest request. Designed so each HTTP layer can map it onto
@@ -141,7 +143,10 @@ pub async fn request_harvest(
     )
     .await?;
 
-    let payload = HarvestPayload::for_law(law_id, opts.date.clone());
+    let payload = HarvestPayload {
+        include_references: opts.include_references,
+        ..HarvestPayload::for_law(law_id, opts.date.clone())
+    };
     let req = CreateJobRequest::new(JobType::Harvest, law_id)
         .with_priority(opts.priority)
         .with_payload(serde_json::to_value(&payload).map_err(|e| {

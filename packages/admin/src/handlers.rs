@@ -1203,6 +1203,9 @@ pub struct CreateJobBody {
     pub bwb_id: Option<String>,
     pub priority: Option<i32>,
     pub date: Option<String>,
+    /// Also harvest the laws the text refers to, one level deep.
+    #[serde(default)]
+    pub include_references: bool,
 }
 
 #[derive(Serialize)]
@@ -1244,6 +1247,7 @@ pub async fn create_harvest_job(
         date: body.date,
         law_name: None,
         slug: None,
+        include_references: body.include_references,
     };
 
     match request_harvest(&state.pool, &law_id, opts).await {

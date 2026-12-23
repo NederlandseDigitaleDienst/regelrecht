@@ -204,11 +204,7 @@ The harvest worker:
 3. Converts XML to YAML via the harvester library
 4. Writes YAML to the corpus
 5. Creates enrich jobs for each LLM provider, but only when `ENRICH_AUTO_ENQUEUE` is on (it is off by default) and the law is not `enrich_exhausted`
-
-A harvest job harvests one law. The laws its text refers to are not queued:
-the references connect nearly the whole corpus, so following them turns one
-request into thousands of harvests and commits. The ids are in the job result,
-in `referenced_bwb_ids`.
+6. Creates harvest jobs for the laws the text refers to, but only when the request asks for them
 
 Before the corpus queue it looks at the `traject_harvest` queue, every two
 seconds while it is idle, because someone in the editor waits for those jobs.
@@ -226,13 +222,20 @@ can have five of them going. Jobs with `deliver: "task"`, which chain an
 enrichment, are no longer created; the worker still runs the ones queued
 earlier.
 
-One setting lets the pipeline harvest laws nobody asked for. An enrich job
-reports related legislation (delegated regelingen, cross-law sources, legal
-bases), and the worker harvests it while the depth of the enrich job is below
-`RELATED_HARVEST_MAX_DEPTH`. The default is 0, which turns this off.
+Two mechanisms pull in further laws, each with its own limit:
 
-The editor asks for the laws an opened scenario needs and the corpus does not
-have. Those requests do not lead to further ones by themselves.
+- **References in the text.** Step 6 follows the external references the
+  harvester finds in the XML, one level deep: `include_references` on
+  `POST /api/harvest-jobs`, or the checkbox in the sheet for a new harvest job.
+  It is off by default, because the references connect nearly the whole corpus.
+  The follow-up jobs do not follow references themselves. It also works for a
+  law that was harvested before and has not changed. Only references to
+  national regulations (BWB) are followed, also from a municipal one.
+- **Related legislation from enrichment.** After an enrich job, the related
+  legislation the agent reports (delegated regelingen, cross-law sources, legal
+  bases the harvester misses) is harvested only while the enrich job's depth is
+  below `RELATED_HARVEST_MAX_DEPTH` (default 2). This is the limit that bounds
+  how far one enrichment can grow the corpus.
 
 ## Enrich Worker
 
@@ -735,7 +738,7 @@ earlier in the same conversation.
 | `WORKER_ORPHAN_TIMEOUT_SECS` | 300 (5 min) | How long a processing job may go without a heartbeat before it is reaped; at least 120 |
 | `WORKER_MAX_CONSECUTIVE_RESOURCE_FAILURES` | 5 | Consecutive fork or out-of-memory failures after which the worker exits, so the platform restarts it with a clean process table |
 | `EXHAUSTED_THRESHOLD` | 10 | Consecutive failures after which a law becomes `harvest_exhausted` or `enrich_exhausted` |
-| `RELATED_HARVEST_MAX_DEPTH` | 0 | Depth up to which related legislation from enrichment is harvested; 0 is off |
+| `RELATED_HARVEST_MAX_DEPTH` | 2 | Depth up to which related legislation from enrichment is harvested |
 | `HEALTH_PORT` | 8000 | Port of the worker's health endpoint |
 | `PORT` | 8000 | Listen port of `pipeline-api` |
 

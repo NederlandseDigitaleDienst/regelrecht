@@ -476,6 +476,7 @@ async fn process_next_job(
                 date: None,
                 max_size_mb: None,
                 depth: None,
+                include_references: false,
             }
         }
     };
@@ -556,6 +557,10 @@ async fn process_next_job(
             {
                 tracing::warn!(error = %e, law_id = %job.law_id, "failed to upsert law name/slug");
             }
+
+            // Ahead of the check for a change: the request may be about a law
+            // that was harvested before.
+            harvest_referenced_laws(pool, &payload, &result).await;
 
             // When the re-harvest was byte-identical to the existing version
             // (only the harvest timestamp differed), no new version was
@@ -1237,6 +1242,68 @@ async fn resolve_related_bwb_id(
     classify_sru_result(results)
 }
 
+/// Create follow-up harvest jobs for the laws a harvested text refers to
+/// (best-effort), when the request asks for them. The follow-up jobs do not ask
+/// again, so this goes one level deep.
+async fn harvest_referenced_laws(pool: &PgPool, payload: &HarvestPayload, result: &HarvestResult) {
+    if !payload.include_references {
+        return;
+    }
+    let next_depth = payload.depth.unwrap_or(0) + 1;
+    let mut created = 0u32;
+    for bwb_id in &result.referenced_bwb_ids {
+        // Skip harvest for exhausted laws
+        match law_status::get_law(pool, bwb_id).await {
+            Ok(law) if law.status == LawStatusValue::HarvestExhausted => {
+                tracing::info!(bwb_id = %bwb_id, "skipping follow-up harvest: law is harvest_exhausted");
+                continue;
+            }
+            _ => {}
+        }
+
+        // Propagate the requested date.
+        // When None, each law resolves to its own version in force today.
+        // Follow-up jobs from referenced_bwb_ids are always BWB laws.
+        let follow_up_payload = HarvestPayload {
+            bwb_id: Some(bwb_id.clone()),
+            cvdr_id: None,
+            date: payload.date.clone(),
+            max_size_mb: payload.max_size_mb,
+            depth: Some(next_depth),
+            include_references: false,
+        };
+        let payload_json = match serde_json::to_value(&follow_up_payload) {
+            Ok(v) => v,
+            Err(e) => {
+                tracing::warn!(bwb_id = %bwb_id, error = %e, "failed to serialize follow-up payload");
+                continue;
+            }
+        };
+        let req = CreateJobRequest::new(JobType::Harvest, bwb_id.as_str())
+            .with_priority(Priority::new(30))
+            .with_payload(payload_json);
+        let dedup_date = payload.date.as_deref().unwrap_or(&result.harvest_date);
+        match job_queue::create_harvest_job_if_not_exists(pool, req, dedup_date).await {
+            Ok(Some(_)) => created += 1,
+            Ok(None) => {} // already exists, skip
+            Err(e) => tracing::warn!(
+                bwb_id = %bwb_id,
+                error = %e,
+                "failed to create follow-up harvest job"
+            ),
+        }
+    }
+    if created > 0 {
+        tracing::info!(
+            count = created,
+            total_refs = result.referenced_bwb_ids.len(),
+            parent_law_id = payload.law_id(),
+            depth = next_depth,
+            "created follow-up harvest jobs for referenced laws"
+        );
+    }
+}
+
 /// Resolve every related-legislation entry declared by an enrichment and enqueue
 /// a follow-up harvest for each resolved BWB id at `enrich_depth + 1`. Emits one
 /// summary log with the total/resolved/enqueued/needs_confirmation/unresolved
@@ -1292,7 +1359,7 @@ async fn harvest_related_legislation(
         };
         resolved += 1;
 
-        // Skip harvest for exhausted laws.
+        // Skip harvest for exhausted laws (mirror the follow-up harvest block).
         if let Ok(law) = law_status::get_law(pool, &bwb_id).await
             && law.status == LawStatusValue::HarvestExhausted
         {
@@ -1310,6 +1377,7 @@ async fn harvest_related_legislation(
             date: None,
             max_size_mb: None,
             depth: Some(child_depth),
+            include_references: false,
         };
         let payload_json = match serde_json::to_value(&follow_up_payload) {
             Ok(v) => v,
@@ -3401,7 +3469,7 @@ async fn process_next_enrich_job(
                     // Enqueue follow-up harvests for the related legislation the
                     // enrichment agent declared (delegated regelingen, cross-law
                     // sources, legal bases the extref-only harvester misses).
-                    // Off unless RELATED_HARVEST_MAX_DEPTH allows it (and
+                    // Always on, but depth-capped so the recursion is bounded (and
                     // the LLM-costly re-enrichment of those harvests is separately
                     // gated by ENRICH_AUTO_ENQUEUE + ENRICH_HOURLY_LIMIT).
                     let enrich_depth = payload.depth.unwrap_or(0);
@@ -4478,6 +4546,7 @@ articles:
             date: None,
             max_size_mb: None,
             depth: Some(2),
+            include_references: false,
         };
         let json = serde_json::to_value(&payload).unwrap();
         assert_eq!(json["depth"], 2);
@@ -4777,6 +4846,60 @@ mod contract_tests {
 
         process_one(&db).await;
         assert_rejected_without_delivery(&db, job_id).await;
+    }
+
+    /// Runs the follow-up step of a harvest of `BWBR0000001`, a text that has
+    /// not changed and refers to three laws of which the last is exhausted, and
+    /// returns the queued payloads.
+    async fn references_queued_for(include_references: bool) -> Vec<HarvestPayload> {
+        let db = TestDb::new().await;
+        let payload = HarvestPayload {
+            include_references,
+            ..HarvestPayload::for_law("BWBR0000001", None)
+        };
+        let result: HarvestResult = serde_json::from_value(json!({
+            "law_name": "Voorbeeldwet", "slug": "voorbeeldwet", "layer": "WET",
+            "file_path": "voorbeeldwet.yaml", "article_count": 1,
+            "warning_count": 0, "warnings": [], "harvest_date": "2026-01-01",
+            "referenced_bwb_ids": ["BWBR0000002", "BWBR0000003", "BWBR0000004"], "changed": false,
+        }))
+        .expect("result");
+
+        law_status::upsert_law(&db.pool, "BWBR0000004", None, None)
+            .await
+            .expect("law");
+        law_status::update_status(&db.pool, "BWBR0000004", LawStatusValue::HarvestExhausted)
+            .await
+            .expect("status");
+
+        harvest_referenced_laws(&db.pool, &payload, &result).await;
+
+        sqlx::query_as::<_, (serde_json::Value,)>(
+            "SELECT payload FROM jobs WHERE status = 'pending' ORDER BY law_id",
+        )
+        .fetch_all(&db.pool)
+        .await
+        .expect("query jobs")
+        .into_iter()
+        .map(|(payload,)| serde_json::from_value(payload).expect("payload"))
+        .collect()
+    }
+
+    #[tokio::test]
+    async fn a_harvest_leaves_the_referenced_laws_alone_by_default() {
+        assert!(references_queued_for(false).await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_harvest_queues_the_referenced_laws_on_request_and_no_further() {
+        let queued = references_queued_for(true).await;
+
+        let ids: Vec<_> = queued.iter().map(HarvestPayload::law_id).collect();
+        assert_eq!(ids, [Some("BWBR0000002"), Some("BWBR0000003")]);
+        for payload in &queued {
+            assert_eq!(payload.depth, Some(1));
+            assert!(!payload.include_references);
+        }
     }
 
     #[tokio::test]
