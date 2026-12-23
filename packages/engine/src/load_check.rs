@@ -4186,7 +4186,9 @@ articles:
     /// law on the first.
     #[test]
     fn load_refusals_names_every_article_and_loading_stops_at_the_first() {
-        let one = law_producing("          - type: BESCHIKKING\n          - type: TOETS");
+        // Since schema v0.10.0 an article may take more than one decision
+        // (RFC-062), so the refusal here is an output it does not declare.
+        let one = law_producing("          - type: BESCHIKKING\n            outputs: [y]");
         let (_, article) = one.split_once("articles:\n").unwrap();
         let second = article.replace("number: '1'", "number: '2'");
         let yaml = format!("{one}{}", second.trim_start_matches('\n'));
