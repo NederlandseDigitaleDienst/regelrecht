@@ -1443,6 +1443,10 @@ const validityNotices = computed(
     return notice ? [[lawId, notice] as const] : [];
   })),
 );
+function listNotice(lawId: string, sectionKey: string) {
+  const notice = sectionKey === 'traject' ? validityNotices.value.get(lawId) : undefined;
+  return notice?.inList ? notice : undefined;
+}
 const openLawNotice = computed(
   () => (selectedLawId.value ? validityNotices.value.get(selectedLawId.value) : undefined),
 );
@@ -2758,23 +2762,27 @@ watch(activeTrajectRef, () => {
                       :data-law-id="law.law_id"
                       :data-section="section.key"
                       :current="(law.law_id === selectedLawId && section.key === highlightSection) || undefined"
+                      :accessible-label="listNotice(law.law_id, section.key) ? `${displayName(law)}, ${listNotice(law.law_id, section.key)?.text}` : undefined"
                       @click="selectLawFromSection(law.law_id, section.key)"
                     >
                       <!-- In the public library the source sets the example
                            rulework apart; in a traject it is nearly always
                            the traject's own repository. -->
-                      <nldd-text-cell :text="displayName(law)" :supporting-text="activeTrajectRef ? undefined : law.source_name">
-                        <!-- Under the name, so a marker that arrives after
-                             the list does not narrow and rewrap it. -->
-                        <p v-if="section.key === 'traject' && validityNotices.get(law.law_id)?.inList" slot="supporting-text">
-                          <nldd-badge
-                            size="sm"
-                            data-testid="law-validity-badge"
-                            :color="validityNotices.get(law.law_id)?.ended ? 'warning' : 'neutral'"
-                            :text="validityNotices.get(law.law_id)?.text"
-                          ></nldd-badge>
-                        </p>
-                      </nldd-text-cell>
+                      <nldd-text-cell :text="displayName(law)" :supporting-text="activeTrajectRef ? undefined : law.source_name"></nldd-text-cell>
+                      <template v-if="listNotice(law.law_id, section.key)">
+                        <nldd-spacer-cell size="8"></nldd-spacer-cell>
+                        <nldd-cell>
+                          <nldd-tooltip :text="listNotice(law.law_id, section.key)?.text">
+                            <nldd-badge
+                              size="sm"
+                              data-testid="law-validity-badge"
+                              text="!"
+                              :color="listNotice(law.law_id, section.key)?.ended ? 'warning' : 'neutral'"
+                              decorative
+                            ></nldd-badge>
+                          </nldd-tooltip>
+                        </nldd-cell>
+                      </template>
                       <nldd-spacer-cell size="8"></nldd-spacer-cell>
                       <nldd-icon-cell size="20">
                         <nldd-icon icon="chevron-right"></nldd-icon>

@@ -314,8 +314,10 @@ test('a rulework that no longer applies is marked in the list and on the rulewor
 
   // The answer arrives after the list, and the row says it to a screen reader.
   await expect(sectionRows(page, 'traject')).toHaveCount(3);
-  await expect(page.getByRole('button', { name: /Wet 001.*Vervallen per 1 januari 2026/s })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Wet 001, Vervallen per 1 januari 2026' })).toBeVisible();
   await expect(badges).toHaveCount(1);
+  await badges.first().hover();
+  await expect(page.locator('nldd-tooltip [popover]:popover-open')).toHaveText(/Vervallen per 1 januari 2026/);
 
   await sectionRows(page, 'traject').first().click();
   await expect(banner).toContainText('Regeling vervallen per 1 januari 2026');

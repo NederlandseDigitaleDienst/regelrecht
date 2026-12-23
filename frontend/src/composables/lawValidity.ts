@@ -53,7 +53,7 @@ export async function corpusLawValidity(
 
 export interface ValidityNotice {
   ended: boolean;
-  /** On the row in the list, and on the open regelwerk. */
+  /** What the badge on the row in the list stands for. */
   text: string;
   bannerText: string;
   /** Whether the row in the list carries it. */
