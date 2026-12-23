@@ -221,9 +221,12 @@ Add an item under `execution.acts` where an article says more about the act:
   (Awb 7:11); a bare parameter name fails to load. `when: $x` makes the effect
   depend on a boolean the act holds.
 
-An item is a fact when it, or its kind where this article declares it, names
-`competent_authority`, when it has `required_when`, or when its article has no
-`output`. Every other item is computed. The order of acts goes in
+An item computes exactly the outputs it lists under `outputs`, so list them
+on every decision. An item without `outputs` computes nothing and records what
+is given, such as a medical examination. `competent_authority` says who
+performs an act and `required_when` when it is pending work; neither decides
+whether it is computed. An output no item lists is an ordinary output of the
+article: a `source` that asks for it computes it. The order of acts goes in
 `procedure_transitions`; v0.10.0 has no `after`.
 
 A required act of a kind another regelwerk declares needs only `kind` (in
