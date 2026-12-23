@@ -4847,8 +4847,8 @@ mod contract_tests {
     }
 
     /// Runs the follow-up step of a harvest of `BWBR0000001`, a text that has
-    /// not changed and refers to three laws of which the last is exhausted, and
-    /// returns the queued payloads.
+    /// not changed and refers to a law not seen before, a known one and an
+    /// exhausted one, and returns the queued payloads.
     async fn references_queued_for(include_references: bool) -> Vec<HarvestPayload> {
         let db = TestDb::new().await;
         let payload = HarvestPayload {
@@ -4863,9 +4863,11 @@ mod contract_tests {
         }))
         .expect("result");
 
-        law_status::upsert_law(&db.pool, "BWBR0000004", None, None)
-            .await
-            .expect("law");
+        for known in ["BWBR0000003", "BWBR0000004"] {
+            law_status::upsert_law(&db.pool, known, None, None)
+                .await
+                .expect("law");
+        }
         law_status::update_status(&db.pool, "BWBR0000004", LawStatusValue::HarvestExhausted)
             .await
             .expect("status");
