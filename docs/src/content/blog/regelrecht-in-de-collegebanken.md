@@ -118,8 +118,8 @@ voor een specifiek taalmodel.
 In [Before the
 Logic](https://jurisinformaticscenter.github.io/LEGATO2026/LEGATO2026proceedings.pdf#page=63)
 onderzochten Tomáš Polák en zijn collega's hoe taalmodellen de structuur van
-Tsjechische belastingwetgeving herkennen. Over de vraag op wie een bepaling
-betrekking heeft, waren de modellen het doorgaans eens. Bij het afbakenen van
+Tsjechische belastingwetgeving herkennen. Over de vraag om wat voor soort norm
+het gaat, waren de modellen het doorgaans eens. Bij het afbakenen van
 voorwaarden en opsommingen daalde de overeenstemming soms tot 38 procent.
 
 Taalmodellen kunnen dus helpen om de structuur van juridische teksten bloot te
@@ -196,12 +196,13 @@ omstandigheden in dat specifieke geval de doorslag gaven. [Flora
 Bos](/research/citizen-explanation) onderzocht hoe taalmodellen de stappen van
 een berekening aan burgers kunnen uitleggen. In een fictief voorbeeld uit haar
 onderzoek kreeg een 68-jarige terecht zorgtoeslag toegekend. Het taalmodel
-vermeldde daarbij dat de aanvrager vanwege haar leeftijd extra ondersteuning
-kreeg. In werkelijkheid speelde haar leeftijd alleen een rol bij de vraag of ze
-aan de minimumleeftijd van 18 jaar voldeed.
+vermeldde daarbij dat de aanvrager vanwege de leeftijd extra ondersteuning
+kreeg. In werkelijkheid speelde die leeftijd alleen een rol bij de vraag of de
+aanvrager aan de minimumleeftijd van 18 jaar voldeed.
 
 Wanneer het taalmodel expliciet meekreeg welke wettelijke voorwaarden
-doorslaggevend waren, sloot de uitleg beter aan bij de berekening.
+doorslaggevend waren, sloot de uitleg gemiddeld beter aan bij de berekening, al
+ging het in dit voorbeeld ook dan mis.
 Tegelijkertijd beoordeelden juridische deskundigen een uitleg die burgers
 begrijpelijk vonden niet altijd als juridisch correct.
 
