@@ -747,11 +747,11 @@ and the variant of a decision is `variant`:
 machine_readable:
   hooks:
     - hook_point: pre_actions        # pre_actions | post_actions
-      applies_to:
+      applies_to:                    # always an object, the address of an act
         kind: algemene_wet_bestuursrecht#BESLUIT  # required: a declared kind
-        legal_character: BESCHIKKING # optional: the decision the act concerns
+        article: '12'                # optional: the article it is performed under
+        legal_character: BESCHIKKING # optional: of the act itself
         variant: TOEKENNING          # optional; declared in this rulework
-        basis: 'algemene_wet_bestuursrecht#7:11'  # optional: one article's act
   execution:
     acts:
       - kind: algemene_wet_bestuursrecht#BESLUIT
@@ -759,16 +759,23 @@ machine_readable:
         variant: TOEKENNING
 ```
 
-A kind or variant your rulework declares itself is written short
-(`TOEKENNING`). One another rulework declares is written in full,
-`<$id>#<NAME>`, always: `algemene_wet_bestuursrecht#BESLUIT`,
+A kind, article or variant of your own rulework is written short
+(`TOEKENNING`, `'12'`). One of another rulework is written in full,
+`<$id>#<NAME>`, always. A short article is an article of your rulework, also
+beside a kind of another one: `algemene_wet_bestuursrecht#BESLUIT`,
 `algemene_wet_bestuursrecht#AFWIJZING`. The loader and `just validate` refuse
 a short name the rulework does not declare, even when only one other
 rulework declares it, because a third rulework declaring the same name would
 otherwise change what yours refers to. The Awb writes its own kinds short.
 
-`applies_to` has the form of a transition's `from` and `to`: a hook with no
-narrowing may write the kind alone, `applies_to: BEKENDMAKING`. An article
+`applies_to` has the form of a transition's `from` and `to`, and is always an
+object: a hook with no narrowing writes `applies_to: {kind: BEKENDMAKING}`.
+Two narrowings point away from the act. `refers_to` narrows the record the
+act is about, such as the decision an announcement makes known or an
+objection contests (`{kind: BEKENDMAKING, refers_to: {kind: BESLUIT, article:
+'7:11'}}`). `leads_to` narrows an item the act leads to through the
+transitions, such as the decision an application asks for. Both take `kind`,
+`article`, `legal_character` and `variant`. A transition takes neither. An article
 that both grants and refuses writes `variant: $soort_besluit` and sets that
 string output with an `IF` to TOEKENNING or
 `algemene_wet_bestuursrecht#AFWIJZING` (the same rule: a literal of another
@@ -793,9 +800,16 @@ takes that `refers_to` as the record the act refers to. See `reference.md` under
 
 A hook on an application that should fire only for applications for a
 beschikking writes `kind: AANVRAAG` (in full outside the Awb) with
-`legal_character: BESCHIKKING`. The
+`leads_to: {kind: BESLUIT, legal_character: BESCHIKKING}`. The
 engine then checks the decision the application's procedure leads to, in the
 same article or in the article that shares its `procedure` label.
+
+Under `act_kinds`, `kind: <SHORT>` declares a kind, with its `fields`,
+`competent_authority` and `variants`; a full name there is refused. An entry
+that only adds variants to a kind writes `extends: <name>` with `variants`
+and nothing else: short for a kind of your own rulework
+(`extends: BESLUIT` in Awb 10:25), in full for another's
+(`extends: algemene_wet_bestuursrecht#BESLUIT`).
 
 On an earlier version (most of the corpus; the Awb, the BABW and the Regeling
 gehandicaptenparkeerkaart are on v0.10.0) a hook names a legal character and

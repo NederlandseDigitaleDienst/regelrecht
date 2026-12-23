@@ -62,14 +62,18 @@ machine_readable:
   hooks:                        # Reactive execution (optional, RFC-007)
     - hook_point: pre_actions   # pre_actions | post_actions
       applies_to:               # $schema v0.10.0 or later (RFC-062):
+                                      # always an object, never a string
         kind: BESLUIT                 # required: the kind of act; without
-                                      # narrowings `applies_to: BESLUIT`.
+                                      # narrowings `applies_to: {kind: BESLUIT}`.
                                       # Short only in the rulework that
                                       # declares it (here the Awb); elsewhere
                                       # `algemene_wet_bestuursrecht#BESLUIT`
-        legal_character: BESCHIKKING  # optional
-        variant: TOEKENNING           # optional
-        basis: 'wet#1'                # optional
+        article: '1'                  # optional: the article it is performed
+                                      # under; short = an article of this rulework
+        legal_character: BESCHIKKING  # optional: of the act itself
+        variant: TOEKENNING           # optional: of the act itself
+        refers_to: {kind: BESLUIT}    # optional: the record the act is about
+        leads_to: {kind: BESLUIT}     # optional: an item the act leads to
       # before v0.10.0 instead: legal_character (required),
       # decision_type (optional), stage (optional, default BESLUIT)
 
@@ -141,22 +145,24 @@ From schema v0.10.0 there is no top-level `procedure` block and no template
 - `variants` on an entry under `act_kinds`: the variants of the kind the
   article defines (AFWIJZING on BESLUIT in Awb 1:3). A variant the law names
   but does not define is declared by the rulework that uses it, with a
-  comment that this is your own choice. For a kind of another rulework,
-  write an entry with the full name of the kind and only `variants`
-  (`- kind: algemene_wet_bestuursrecht#BESLUIT` with `variants:
-  [TOEKENNING]`); `fields` or `competent_authority` there, a full name of
-  your own kind, or an entry without `variants` fail to load. There is no
+  comment that this is your own choice. To add variants to a kind, write
+  an entry with `extends` and only `variants`
+  (`- extends: algemene_wet_bestuursrecht#BESLUIT` with `variants:
+  [TOEKENNING]`, or `extends: BESLUIT` for a kind of your own); `fields` or
+  `competent_authority` there, a full name in `kind`, a full name of your
+  own kind, or an entry without `variants` fail to load. There is no
   `act_variants`.
 - `procedure_transitions`: that one act can follow another, in the article
-  whose text says so, with the lid in a comment. `from` and `to` are a kind,
-  or `from` an object that narrows it like a hook does (`kind`, `basis`,
-  `legal_character`, `variant`).
+  whose text says so, with the lid in a comment. `from` and `to` are the
+  address of an act, one object or a list: `kind`, optionally narrowed by
+  `article`, `legal_character` and `variant`. A transition takes no
+  `refers_to` or `leads_to`.
 - `execution.acts`: the acts performed under the article, each with `kind`;
   a decision adds `legal_character` and `variant` (a name, or `$<output>`
   when the decision can go either way).
 
 A name of another rulework is always written in full, `<$id>#<NAME>`, for a
-kind and for a variant: in `applies_to`, in a transition, in `act_kinds`,
+kind, an article and a variant: in `applies_to`, in a transition, in `act_kinds`,
 in an item under `acts` and in the literals an action gives a variant output.
 A name the rulework declares itself is written short. A short name the
 rulework does not declare is a load error, also when one other rulework
@@ -175,8 +181,8 @@ declares it; the error names the full name to write.
               type: date
               act_date: true
       procedure_transitions:
-        - from: AANVRAAG
-          to: BESLUIT
+        - from: {kind: AANVRAAG}
+          to: {kind: BESLUIT}
 ```
 
 A kind of act declares a date field only when an article of the law names that
@@ -672,7 +678,7 @@ machine_readable:
         variant: TOEKENNING            # Optional; on post_actions where the
                                        # variant follows from an output
     - hook_point: post_actions
-      applies_to: algemene_wet_bestuursrecht#BEKENDMAKING  # the kind alone
+      applies_to: {kind: algemene_wet_bestuursrecht#BEKENDMAKING}  # the kind alone
   execution:
     input:
       - name: einde_termijn
@@ -690,8 +696,8 @@ reads its record as `$record`:
 - `$act.<field>`: a field of the act's kind (`act_kinds[].fields`) or a
   parameter of the article that performs the act. A field the act does not
   carry is unknown.
-- `$act.kind`, `$act.variant`, `$act.basis`: the kind, the variant of a
-  decision, the article that performs the act. Kind and variant are short
+- `$act.kind`, `$act.variant`, `$act.article`: the kind, the variant of a
+  decision, the article under which the act is performed. Kind and variant are short
   names (`BESLUIT`, `AFWIJZING`), as the record holds them.
 - `$act.refers_to`: the record the act refers to, such as the decision an
   announcement makes known (a `decision` value) or the decision an

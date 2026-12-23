@@ -154,7 +154,7 @@ state:
 
 The engine plays the chronicle forward, record by record, one aggregate per record of a kind (`per`, see [One aggregate per decision](#one-aggregate-per-decision-experimental)). A read model answers from their last states.
 
-A step names the article its records rest on, such as `test_chronicle_effects#3`. Where the article gives more than one kind of record, a third segment names the kind (`#BESLUIT`; in a reduction below schema v0.10.0 `#BESCHIKKING`, which names the same records). Where it requires more than one fact, the third segment is the name of the fact in lower case (`#plaats_gehuurd`). `per` takes the same notation. The loader refuses a step that could apply to more than one of them. The rules per schema version are in the [version history](/reference/schema#version-history).
+A step names the article its records rest on, such as `test_chronicle_effects#3`. Where the article gives more than one kind of record, a third segment names the kind (`#BESLUIT`; in a reduction below schema v0.10.0 `#BESCHIKKING`, which names the same records). Where it requires more than one fact, the third segment is the name of the fact in lower case (`#plaats_gehuurd`). `per` takes the same notation. The loader refuses a step that could apply to more than one of them. From schema v0.10.0 a step and `per` name their record as the address of an act instead, in full names: `{kind: algemene_wet_bestuursrecht#BESLUIT, article: parkeerverordening_gemeente_wilgendaal#2}`. The rules per schema version are in the [version history](/reference/schema#version-history).
 
 What a record does with the state is law, so a step does not compute it. It is written like an article: its `input` takes outputs of a law through `source.regulation`, with parameters from a field of the record (`$record.<field>`) or a property of the state (`$state.<property>`). Its `actions` give properties of the state their values. A value is a bare reference: an input of the step, a field of the record or a property of the state. A property no action names keeps its value. In the parking-card test, article 7 of the test law says that a grant gives the applicant a card, and article 8 says that a card handed in is gone:
 
@@ -220,12 +220,16 @@ A state holds one value per property. One state per person breaks down once a pe
 ```yaml
 # reductie_bedrijfsparkeervergunning (PoC), article vergunning
 projection:
-  per: parkeerverordening_gemeente_wilgendaal#2#BESLUIT
+  per:
+    kind: algemene_wet_bestuursrecht#BESLUIT
+    article: parkeerverordening_gemeente_wilgendaal#2
   state:
     - {name: besluit_datum, type: date}
     - {name: vergunning_geldig_tot, type: date}
   steps:
-    - record: parkeerverordening_gemeente_wilgendaal#2#BESLUIT
+    - record:
+        kind: algemene_wet_bestuursrecht#BESLUIT
+        article: parkeerverordening_gemeente_wilgendaal#2
       actions:
         - {output: besluit_datum, value: $record.dag_van_verlening}
         - {output: vergunning_geldig_tot, value: $record.vergunning_geldig_tot}
@@ -237,7 +241,7 @@ A projection per record answers no question of its own and has no `execution`. A
 
 A decision put in the place of another on objection is a decision of its own, so it is the root of an aggregate of its own. It refers to the decision on the objection that took it, and counts only while that decision counts: when the court annuls the decision on the objection, the contested decision counts again and the new decision in its place is gone (`a_grant_on_objection_the_court_annulled_no_longer_counts` in `packages/cel/tests/appeal_across_cells.rs`). The engine reads this from the records: the decision on the objection holds the new decision as a value under the article the new one rests on. A step reads the id of its own record as `$record.id`, the record it refers to as `$record.refers_to`, and from schema v0.10.0 its variant, such as TOEKENNING, as `$record.variant`. An aggregate can keep which of its records grants the permit, and the record it rests on, by storing those ids in its state.
 
-A step may also name an act the article performs at a stage of its procedure without producing it, such as `<article>#BEKENDMAKING`. The announcement refers to its decision, so it joins the decision's aggregate. That is how a reduction applies Awb 3:40: the step on the decision keeps what it decided, and the step on the announcement makes it count.
+A step may also name an act the article performs at a stage of its procedure without producing it, such as `<article>#BEKENDMAKING`. From schema v0.10.0 that step names the announcement by the decision it refers to: `{kind: algemene_wet_bestuursrecht#BEKENDMAKING, refers_to: {kind: algemene_wet_bestuursrecht#BESLUIT, article: <article>}}`. The announcement refers to its decision, so it joins the decision's aggregate. That is how a reduction applies Awb 3:40: the step on the decision keeps what it decided, and the step on the announcement makes it count.
 
 A row does not say whether its root counts. A root that does not count applies no step, so a property its step sets keeps its start value. A reduction that needs to know therefore has its step on the root set a property of its own, such as `verleend`, which a revoked root leaves false.
 
