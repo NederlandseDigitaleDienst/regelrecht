@@ -6579,6 +6579,7 @@ articles:
                 submission: false,
                 concerns: hook_act::Concerns::Nothing,
                 relation: hook_act::Relation::Own,
+                referred: hook_act::Concerns::Nothing,
                 act_article: format!("{law_id}#{article_number}"),
             };
             self.hooks_on_act(hook_point, &performed, None)
@@ -6631,6 +6632,7 @@ articles:
             submission: false,
             concerns: hook_act::Concerns::Nothing,
             relation: hook_act::Relation::Own,
+            referred: hook_act::Concerns::Nothing,
             act_article: format!("{law_id}#{article_number}"),
         };
         hook_act::act_of_filter(filter) == Some(performed.act)

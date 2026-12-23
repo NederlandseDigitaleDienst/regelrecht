@@ -154,7 +154,7 @@ state:
 
 The engine plays the chronicle forward, record by record, one aggregate per record of a kind (`per`, see [One aggregate per decision](#one-aggregate-per-decision-experimental)). A read model answers from their last states.
 
-A step names the article its records rest on, such as `test_chronicle_effects#3`. Where the article gives more than one kind of record, a third segment names the kind (`#BESLUIT`; in a reduction below schema v0.10.0 `#BESCHIKKING`, which names the same records). Where it requires more than one fact, the third segment is the name of the fact in lower case (`#plaats_gehuurd`). `per` takes the same notation. The loader refuses a step that could apply to more than one of them. From schema v0.10.0 a step and `per` name their record as the address of an act instead, in full names: `{kind: algemene_wet_bestuursrecht#BESLUIT, article: parkeerverordening_gemeente_wilgendaal#2}`. The rules per schema version are in the [version history](/reference/schema#version-history).
+A step names the article its records rest on, such as `test_chronicle_effects#3`. Where the article gives more than one kind of record, a third segment names the kind (`#BESLUIT`; in a reduction below schema v0.10.0 `#BESCHIKKING`, which names the same records). Where it requires more than one fact, the third segment is the name of the fact in lower case (`#plaats_gehuurd`). `per` takes the same notation. The loader refuses a step that could apply to more than one of them. From schema v0.10.0 a step and `per` name their record as the address of an act instead, in full names: `{kind: algemene_wet_bestuursrecht#BESLUIT, article: parkeerverordening_fictief#2}`. The rules per schema version are in the [version history](/reference/schema#version-history).
 
 What a record does with the state is law, so a step does not compute it. It is written like an article: its `input` takes outputs of a law through `source.regulation`, with parameters from a field of the record (`$record.<field>`) or a property of the state (`$state.<property>`). Its `actions` give properties of the state their values. A value is a bare reference: an input of the step, a field of the record or a property of the state. A property no action names keeps its value. In the parking-card test, article 7 of the test law says that a grant gives the applicant a card, and article 8 says that a card handed in is gone:
 
@@ -222,14 +222,14 @@ A state holds one value per property. One state per person breaks down once a pe
 projection:
   per:
     kind: algemene_wet_bestuursrecht#BESLUIT
-    article: parkeerverordening_gemeente_wilgendaal#2
+    article: parkeerverordening_fictief#2
   state:
     - {name: besluit_datum, type: date}
     - {name: vergunning_geldig_tot, type: date}
   steps:
     - record:
         kind: algemene_wet_bestuursrecht#BESLUIT
-        article: parkeerverordening_gemeente_wilgendaal#2
+        article: parkeerverordening_fictief#2
       actions:
         - {output: besluit_datum, value: $record.dag_van_verlening}
         - {output: vergunning_geldig_tot, value: $record.vergunning_geldig_tot}

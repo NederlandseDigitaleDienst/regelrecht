@@ -2988,7 +2988,7 @@
                 "$ref": "#/definitions/act"
               },
               "minItems": 1,
-              "description": "Since v0.10.0 (RFC-062), in place of `produces`: the acts performed under this article, which they have as their `basis`, such as an application (AANVRAAG) and the decision on it (BESLUIT). Always a list, also with one act, and each act names its `kind`. A hook's `applies_to`, a transition's `from` and `to`, name the same kinds. An act computes exactly the outputs it lists under `outputs`. An act without `outputs` computes nothing: it records what is given, the fields of its kind and the parameters it lists, such as the copy of a ruling (Awb 8:79) or a medical examination; up to v0.9.0 such a fact went under `requires`. An output of the article that no act lists is an ordinary output: it is computed when a call asks for it (`source: {regulation, output}`), never when an act is recorded. Up to v0.9.0 the field was `produces`: one object, or a list of items that named their kind in `type`.",
+              "description": "Since v0.10.0 (RFC-062), in place of `produces`: the acts performed under this article, which an address and `$act.article` name by this `article`, such as an application (AANVRAAG) and the decision on it (BESLUIT). Always a list, also with one act, and each act names its `kind`. A hook's `applies_to`, a transition's `from` and `to`, name the same kinds. An act computes exactly the outputs it lists under `outputs`. An act without `outputs` computes nothing: it records what is given, the fields of its kind and the parameters it lists, such as the copy of a ruling (Awb 8:79) or a medical examination; up to v0.9.0 such a fact went under `requires`. An output of the article that no act lists is an ordinary output: it is computed when a call asks for it (`source: {regulation, output}`), never when an act is recorded. Up to v0.9.0 the field was `produces`: one object, or a list of items that named their kind in `type`.",
               "examples": [
                 [
                   {
@@ -3690,7 +3690,7 @@
             "additionalProperties": false,
             "properties": {
               "from": {
-                "description": "The act, or acts, the act in `to` can follow. Its `kind`, `article` and `legal_character` pick the acts; a `variant`, `refers_to` or `leads_to` is a condition on the transition, apart from the kind, article and legal character under `refers_to` of an act without an item (see `procedure_transitions`), such as a variant TOEKENNING before an order, or the announcement of the decision under Awb 7:11 before the notice of Awb 7:12. The condition picks no act and refuses none: a record that does not meet it is still recorded.",
+                "description": "The act, or acts, the act in `to` can follow. Its `kind`, `article` and `legal_character` pick the acts. A `variant`, `refers_to` or `leads_to` is a condition on the transition, such as a variant TOEKENNING before an order: it picks no act and refuses none, and a record that does not meet it is still recorded. Under `refers_to` of an act without an item, the kind, article and legal character pick the acts as well (see `procedure_transitions`), such as the announcement of the decision under Awb 7:11 before the notice of Awb 7:12.",
                 "oneOf": [
                   {
                     "$ref": "#/definitions/actPattern"
@@ -3826,7 +3826,7 @@
       "properties": {
         "kind": {
           "type": "string",
-          "description": "Since v0.10.0 (RFC-062), in place of `type`: the kind of act, such as AANVRAAG or BESLUIT: by its short name where this rulework declares it under `act_kinds`, and otherwise in full, `<$id>#<kind>`, such as `algemene_wet_bestuursrecht#BESLUIT`. The loader refuses a short name the rulework does not declare; `just validate` also refuses a full name whose rulework does not declare it. What the act is to the engine follows from the transitions: it is a node of its procedure, known by its kind and its article, when that is reachable from the start of its procedure, and otherwise stands on its own, such as a withdrawal with `effects`. The acts of an article belong to the procedure of that article, which a transition naming an article in both its `from` and its `to` joins to the procedure of the other, so an article lists at most one act of a kind, and a `variant` does not tell two apart. An act computes the outputs it lists under `outputs` and nothing else. An act without `outputs` records what is given: its fields are those of its kind and the parameters it lists, such as a medical examination or the copy of a ruling the registrar sends. Such an act is addressed by its kind alone (`<law>#<article>#<KIND>`), so an article lists at most one act without `outputs` of each kind. `competent_authority` and `required_when` say who performs an act and when it is pending work; neither decides whether it is computed.",
+          "description": "Since v0.10.0 (RFC-062), in place of `type`: the kind of act, such as AANVRAAG or BESLUIT: by its short name where this rulework declares it under `act_kinds`, and otherwise in full, `<$id>#<kind>`, such as `algemene_wet_bestuursrecht#BESLUIT`. The loader refuses a short name the rulework does not declare; `just validate` also refuses a full name whose rulework does not declare it. What the act is to the engine follows from the transitions: it is a node of its procedure, known by its kind and its article, when that is reachable from the start of its procedure, and otherwise stands on its own, such as a withdrawal with `effects`. The acts of an article belong to the procedure of that article, which a transition naming an article in both its `from` and its `to` joins to the procedure of the other, so an article lists at most one act of a kind, and a `variant` does not tell two apart. An act computes the outputs it lists under `outputs` and nothing else. An act without `outputs` records what is given: its fields are those of its kind and the parameters it lists, such as a medical examination or the copy of a ruling the registrar sends. Such an act is addressed like any other, by its kind and its article: an article lists at most one act of each kind, with or without `outputs`, and the loader refuses a second. `competent_authority` and `required_when` say who performs an act and when it is pending work; neither decides whether it is computed.",
           "pattern": "^([a-z0-9_]+#)?[A-Z][A-Z0-9_]*$"
         },
         "legal_character": {
@@ -3982,7 +3982,7 @@
         },
         "refers_to": {
           "$ref": "#/definitions/actRelation",
-          "description": "Only an act about a record that matches: the decision an announcement makes known (Awb 7:12 on the decision under 7:11), the decision an objection contests, the record a fact refers to. In a transition it is a condition, and picks no act."
+          "description": "Only an act about a record that matches: the decision an announcement makes known (Awb 7:12 on the decision under 7:11), the decision an objection contests, the submission a decision is taken on, the record a fact refers to. In a transition it is a condition, and picks no act."
         },
         "leads_to": {
           "$ref": "#/definitions/actRelation",
@@ -4048,7 +4048,7 @@
     },
     "recordAddress": {
       "type": "object",
-      "description": "Since v0.10.0 (RFC-062): the records a step (`steps[].record`) or a projection (`per`) is about, as the address of an act in full names, since a reduction is a rulework of its own. Either `article`, the article the act is performed under, such as `{kind: algemene_wet_bestuursrecht#BESLUIT, article: parkeerverordening_gemeente_wilgendaal#2}`, or for an act without an item of its own, such as an announcement, `refers_to`, the record it is about with that record's kind and article: such an act rests on the article of that record. Up to v0.9 a record address was a string, `<regulation>#<article>[#<KIND>|#<fact>]`.",
+      "description": "Since v0.10.0 (RFC-062): the records a step (`steps[].record`) or a projection (`per`) is about, as the address of an act in full names, since a reduction is a rulework of its own. Either `article`, the article the act is performed under, such as `{kind: algemene_wet_bestuursrecht#BESLUIT, article: parkeerverordening_fictief#2}`, or for an act without an item of its own, such as an announcement, `refers_to`, the record it is about with that record's kind and article: such an act rests on the article of that record. Up to v0.9 a record address was a string, `<regulation>#<article>[#<KIND>|#<fact>]`.",
       "required": [
         "kind"
       ],
@@ -4099,13 +4099,13 @@
       "examples": [
         {
           "kind": "algemene_wet_bestuursrecht#BESLUIT",
-          "article": "parkeerverordening_gemeente_wilgendaal#2"
+          "article": "parkeerverordening_fictief#2"
         },
         {
           "kind": "algemene_wet_bestuursrecht#BEKENDMAKING",
           "refers_to": {
             "kind": "algemene_wet_bestuursrecht#BESLUIT",
-            "article": "parkeerverordening_gemeente_wilgendaal#2"
+            "article": "parkeerverordening_fictief#2"
           }
         }
       ]

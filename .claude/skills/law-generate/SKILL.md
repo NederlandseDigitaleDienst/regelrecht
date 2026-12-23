@@ -802,7 +802,7 @@ A hook on an application that should fire only for applications for a
 beschikking writes `kind: AANVRAAG` (in full outside the Awb) with
 `leads_to: {kind: BESLUIT, legal_character: BESCHIKKING}`. The
 engine then checks the decision the application's procedure leads to, in the
-same article or in the article that shares its `procedure` label.
+same article or in an article a transition joins to it.
 
 Under `act_kinds`, `kind: <SHORT>` declares a kind, with its `fields`,
 `competent_authority` and `variants`; a full name there is refused. An entry

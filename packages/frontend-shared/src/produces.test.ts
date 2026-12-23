@@ -189,6 +189,12 @@ describe('acts in schema v0.10.0', () => {
     expect(recordedActsOf(section).map((r) => r.name)).toEqual(['AANVRAAG']);
   });
 
+  it('reads a variant on a transition as a condition, not as a part of the act', () => {
+    const transitions = [{ from: { kind: 'AANVRAAG', variant: 'SPOED' }, to: { kind: 'BESLUIT' } }];
+    const items = [{ kind: 'AANVRAAG' }, { kind: 'BESLUIT', outputs: ['verleend'] }];
+    expect(submissionKindOf(items[0], transitions, items)).toBe('AANVRAAG');
+  });
+
   it('reads an act by its kind', () => {
     const transitions = [{ from: { kind: 'AANVRAAG' }, to: { kind: 'BESLUIT' } }];
     expect(producedSubmission(acts, transitions)).toBe(acts[0]);

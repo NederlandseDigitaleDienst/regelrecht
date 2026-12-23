@@ -1286,3 +1286,266 @@ fn a_read_down_refers_to_twice_is_refused() {
         );
     }
 }
+
+/// A rulework on schema v0.10.0 with a decision in article 2 and one in
+/// article 3, and an objection in article 5 that leads on to the decision
+/// on it in the same article.
+fn objection_law(hooks: &str) -> String {
+    format!(
+        r#"{V0_10_0}
+$id: wet_bezwaar_fictief
+regulatory_layer: WET
+publication_date: '2026-01-01'
+valid_from: '2026-01-01'
+articles:
+  - number: soorten
+    text: De soorten handeling.
+    machine_readable:
+      act_kinds:
+        - kind: BEZWAAR
+        - kind: BESLUIT
+  - number: '2'
+    text: De vergunning wordt verleend.
+    machine_readable:
+      execution:
+        acts:
+          - {{kind: BESLUIT, outputs: [verleend]}}
+        output:
+          - {{name: verleend, type: boolean}}
+        actions:
+          - {{output: verleend, value: true}}
+  - number: '3'
+    text: De heffing wordt opgelegd.
+    machine_readable:
+      execution:
+        acts:
+          - {{kind: BESLUIT, outputs: [opgelegd]}}
+        output:
+          - {{name: opgelegd, type: boolean}}
+        actions:
+          - {{output: opgelegd, value: true}}
+  - number: '5'
+    text: Op het bezwaar beslist het bestuursorgaan.
+    machine_readable:
+      procedure_transitions:
+        - from: {{kind: BEZWAAR}}
+          to: {{kind: BESLUIT, article: '5'}}
+      execution:
+        acts:
+          - {{kind: BEZWAAR}}
+          - {{kind: BESLUIT, outputs: [herzien]}}
+        output:
+          - {{name: herzien, type: boolean}}
+        actions:
+          - {{output: herzien, value: true}}
+{hooks}"#
+    )
+}
+
+/// `refers_to` narrows a hook on a submission that leads on, such as an
+/// objection, to the record the caller says it refers to (`Call::refers_to`):
+/// the decision contested. It does not fire on an objection against
+/// another decision, nor on one that refers to nothing.
+#[test]
+fn refers_to_narrows_a_hook_on_a_submission_to_the_record_it_refers_to() {
+    let mut service = LawExecutionService::new();
+    service
+        .load_law(&objection_law(&hook(
+            "10",
+            "{kind: BEZWAAR, refers_to: {kind: BESLUIT, article: '2'}}",
+            "op_bezwaar",
+        )))
+        .unwrap();
+    let outputs = BTreeMap::new();
+    let held = BTreeMap::new();
+    let objection = |basis: Option<&'static str>| {
+        let call = Call {
+            refers_to: basis.map(|basis| regelrecht_engine::Concerning {
+                basis,
+                outputs: &outputs,
+                held: &held,
+            }),
+            ..Call::default()
+        };
+        service
+            .execute_stage_in(
+                "wet_bezwaar_fictief",
+                "5",
+                "BEZWAAR",
+                None,
+                BTreeMap::new(),
+                call,
+                DATE,
+            )
+            .unwrap_or_else(|e| panic!("{e}"))
+    };
+    let contested = objection(Some("wet_bezwaar_fictief#2"));
+    assert!(fired(&contested, "op_bezwaar"), "{:?}", contested.outputs);
+    let other = objection(Some("wet_bezwaar_fictief#3"));
+    assert!(
+        !other.outputs.contains_key("op_bezwaar"),
+        "{:?}",
+        other.outputs
+    );
+    let nothing = objection(None);
+    assert!(
+        !nothing.outputs.contains_key("op_bezwaar"),
+        "{:?}",
+        nothing.outputs
+    );
+    // Before any call the record is not known yet, so the listing of the
+    // stage names the hook as one that may take part.
+    let stage = service
+        .procedure_stage("wet_bezwaar_fictief", "5", "BEZWAAR", DATE)
+        .unwrap();
+    assert!(
+        stage
+            .articles
+            .iter()
+            .any(|a| a.article_number == "10" && a.hook_point.is_some()),
+        "{:?}",
+        stage.articles
+    );
+}
+
+/// `refers_to` narrows a hook on a decision to the submission it is taken
+/// on, the record `$act.refers_to` reads (`Call::taken_on`). It does not
+/// fire on a decision taken on an article that establishes no such
+/// submission, nor on one the caller names no submission for.
+#[test]
+fn refers_to_narrows_a_hook_on_a_decision_to_the_submission_it_is_taken_on() {
+    let mut service = LawExecutionService::new();
+    service
+        .load_law(&objection_law(&hook(
+            "10",
+            "{kind: BESLUIT, refers_to: {kind: BEZWAAR, article: '5'}}",
+            "op_beslissing",
+        )))
+        .unwrap();
+    let decision = |taken_on: Option<&str>| {
+        let call = Call {
+            taken_on: taken_on.map(str::to_string),
+            ..Call::default()
+        };
+        service
+            .execute_stage_in(
+                "wet_bezwaar_fictief",
+                "5",
+                "BESLUIT",
+                None,
+                BTreeMap::new(),
+                call,
+                DATE,
+            )
+            .unwrap_or_else(|e| panic!("{e}"))
+    };
+    let on_objection = decision(Some("wet_bezwaar_fictief#5"));
+    assert!(
+        fired(&on_objection, "op_beslissing"),
+        "{:?}",
+        on_objection.outputs
+    );
+    for taken_on in [Some("wet_bezwaar_fictief#2"), None] {
+        let other = decision(taken_on);
+        assert!(
+            !other.outputs.contains_key("op_beslissing"),
+            "{taken_on:?}: {:?}",
+            other.outputs
+        );
+    }
+}
+
+/// A record the caller names under an article that is not loaded cannot be
+/// found, yet a hook narrowed to another article cannot match it whatever it
+/// is: the run goes on without it. Only a hook narrowed to that article, or
+/// to none, cannot be matched, and that is an error.
+#[test]
+fn a_record_under_an_article_not_loaded_matches_no_narrowing_to_another_article() {
+    let mut service = LawExecutionService::new();
+    service
+        .load_law(&objection_law(&format!(
+            "{}{}",
+            hook(
+                "10",
+                "{kind: BESLUIT, refers_to: {kind: BEZWAAR, article: '5'}}",
+                "op_beslissing",
+            ),
+            hook(
+                "11",
+                "{kind: BEZWAAR, refers_to: {kind: BESLUIT, article: '2'}}",
+                "op_bezwaar",
+            ),
+        )))
+        .unwrap();
+    let run = |stage: &str, call: Call<'_>| {
+        service.execute_stage_in(
+            "wet_bezwaar_fictief",
+            "5",
+            stage,
+            None,
+            BTreeMap::new(),
+            call,
+            DATE,
+        )
+    };
+    let decision = run(
+        "BESLUIT",
+        Call {
+            taken_on: Some("wet_elders_fictief#9".into()),
+            ..Call::default()
+        },
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    assert!(
+        !decision.outputs.contains_key("op_beslissing"),
+        "{:?}",
+        decision.outputs
+    );
+
+    let outputs = BTreeMap::new();
+    let held = BTreeMap::new();
+    let objection = run(
+        "BEZWAAR",
+        Call {
+            refers_to: Some(regelrecht_engine::Concerning {
+                basis: "wet_elders_fictief#9",
+                outputs: &outputs,
+                held: &held,
+            }),
+            ..Call::default()
+        },
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    assert!(
+        !objection.outputs.contains_key("op_bezwaar"),
+        "{:?}",
+        objection.outputs
+    );
+
+    // A narrowing to the article that is not loaded could match the record,
+    // so the run cannot tell.
+    let mut naming_it = LawExecutionService::new();
+    naming_it
+        .load_law(&objection_law(&hook(
+            "10",
+            "{kind: BESLUIT, refers_to: {kind: BEZWAAR, article: 'wet_elders_fictief#9'}}",
+            "op_beslissing",
+        )))
+        .unwrap();
+    let error = naming_it
+        .execute_stage_in(
+            "wet_bezwaar_fictief",
+            "5",
+            "BESLUIT",
+            None,
+            BTreeMap::new(),
+            Call {
+                taken_on: Some("wet_elders_fictief#9".into()),
+                ..Call::default()
+            },
+            DATE,
+        )
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("no article in force"), "{error}");
+}

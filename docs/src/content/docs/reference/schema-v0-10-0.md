@@ -11,7 +11,7 @@ You do not have to move. A rulework on v0.9.0 or earlier keeps loading unchanged
 
 ## `acts` in place of `produces`
 
-An article lists the acts performed under it in `execution.acts`, always as a list, and each act names its `kind`. The same word now names a kind everywhere: an act says `kind: BEZWAAR`, a hook `applies_to: {kind: BEZWAAR}`, a transition `from: {kind: BEZWAAR}`. An article does not produce an act. It is the ground on which the act is performed, and the act cites it as its `basis`.
+An article lists the acts performed under it in `execution.acts`, always as a list, and each act names its `kind`. The same word now names a kind everywhere: an act says `kind: BEZWAAR`, a hook `applies_to: {kind: BEZWAAR}`, a transition `from: {kind: BEZWAAR}`. An article does not produce an act. It is the ground on which the act is performed, and an address and `$act.article` name the act by that `article`.
 
 ```yaml
 # algemene_wet_bestuursrecht, article 7:11 (v0.9.0)
@@ -183,7 +183,7 @@ One article often decides both ways. BABW 49 grants the card or refuses it, and 
     - kaart_vermeldt_bestuurder
     - kaart_vermeldt_passagier
 
-# beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal, article 5 (v0.10.0)
+# beleid_verstrekte_gehandicaptenparkeerkaarten_fictief, article 5 (v0.10.0)
 procedure_transitions:
   - from:
       kind: algemene_wet_bestuursrecht#BESLUIT
@@ -229,7 +229,7 @@ steps:
       kind: algemene_wet_bestuursrecht#BEKENDMAKING
       refers_to:
         kind: algemene_wet_bestuursrecht#BESLUIT
-        article: parkeerverordening_gemeente_wilgendaal#2
+        article: parkeerverordening_fictief#2
 ```
 
 Such a step takes only an act that refers to a record of that article and of that kind. The kind is compared by its full name, so a BESLUIT of another rulework is not this one. Two steps on the same kind of act may therefore name records of different kinds under one article, such as the notice of an application and the notice of the decision on it.
@@ -279,9 +279,9 @@ hooks:
 
 Article 51 fires on every AFGIFTE and reads the day of issue from its record. Article 51 places the issue in no procedure and only counts from its day; the municipal policy places it after the order of the card.
 
-**`just validate` checks the names across the corpus.** The schema sees one file and cannot know what another rulework declares. `just validate` holds every rulework on v0.10.0 against the set it runs in and refuses a kind no rulework declares, a short name the rulework does not declare itself, a variant no rulework declares under `act_kinds[].variants` of that kind, a narrowing on a legal character no act gives, `$act.<field>` where the act holds no such field, and a name read as `$act.refers_to.<name>` that no record of the set can hold. A variant belongs to the kind it is declared under, by the full name of that kind: when two ruleworks each declare a BESLUIT with a variant TOEKENNING, the one's TOEKENNING is not a variant of the other's BESLUIT. Without this check, a hook on a misspelled kind loads and never fires. The loader refuses, per rulework, a second field marked `act_date` on a kind, a field or parameter named `kind`, `variant`, `basis`, `refers_to` or `act`, which `$act` would hide, a read down `$act.refers_to.refers_to`, and a top-level `procedure`.
+**`just validate` checks the names across the corpus.** The schema sees one file and cannot know what another rulework declares. `just validate` holds every rulework on v0.10.0 against the set it runs in and refuses a kind no rulework declares, a short name the rulework does not declare itself, a variant no rulework declares under `act_kinds[].variants` of that kind, a narrowing on a legal character no act gives, `$act.<field>` where the act holds no such field, and a name read as `$act.refers_to.<name>` that no record of the set can hold. A variant belongs to the kind it is declared under, by the full name of that kind: when two ruleworks each declare a BESLUIT with a variant TOEKENNING, the one's TOEKENNING is not a variant of the other's BESLUIT. Without this check, a hook on a misspelled kind loads and never fires. The loader refuses, per rulework, a second field marked `act_date` on a kind, a field or parameter named `kind`, `variant`, `article`, `refers_to` or `act`, which `$act` would hide, a read down `$act.refers_to.refers_to`, and a top-level `procedure`.
 
-**The loader holds a full name to the rulework it names.** When that rulework is loaded, the loader reads the version in force on the `valid_from` of the rulework that writes the name, and refuses a kind, a variant or an article that version does not have. That holds wherever a full name stands: `applies_to` with its `refers_to` and `leads_to`, the `from` and `to` of a transition with their variants, `extends`, the kind and a fixed variant of an item, and `per` and `record` in a reduction. A typo such as `algemene_wet_bestuursrecht#BESLUTI` in a transition then fails at load, although the transition's variant is not yet compared when the procedure runs. A name of a rulework that is not loaded yet loads. When that rulework loads later, the loader checks the ruleworks that name it again and refuses it while one of them names something it does not have, so a typo is found whatever the order of loading.
+**The loader holds a full name to the rulework it names.** When that rulework is loaded, the loader reads the version in force on the `valid_from` of the rulework that writes the name, and refuses a kind, a variant or an article that version does not have. That holds wherever a full name stands: `applies_to` with its `refers_to` and `leads_to`, the `from` and `to` of a transition with their variants, `extends`, the kind and a fixed variant of an item, and `per` and `record` in a reduction. A typo such as `algemene_wet_bestuursrecht#BESLUTI` in a transition now fails at load. Without this check it would go unnoticed, because the procedure does not compare a transition's variant when it runs. A name of a rulework that is not loaded yet loads. When that rulework loads later, the loader checks the ruleworks that name it again, and while one of them names something it does not have, the loader refuses the named rulework, not the one that writes the name ([issue #2335](https://github.com/NederlandseDigitaleDienst/regelrecht/issues/2335)). A typo is found whatever the order of loading.
 
 The date of an act is the day it is recorded, unless whoever records it gives an earlier day, never a later one, and the record notes that it was given ([section 3 of the RFC](/rfcs/rfc-062#3-the-cell-supplies-only-the-date-of-the-act)). An application received on Friday and recorded on Monday counts from Friday.
 
@@ -348,7 +348,7 @@ act_kinds:
 
 `kind` declares the kind by its short name, with its `fields`, who performs it (`competent_authority`) and its variants. `extends` adds variants to the kind and says nothing else about it. Its fields and who performs it belong to the rulework that declares it. The loader refuses a full name in `kind`, an `extends` without `variants` or with `fields` or `competent_authority`, and an `extends` of a short name the rulework does not declare. It also refuses a full name of the rulework's own kind, which is written short. An entry lists a variant once. The rulework that lists a variant owns it, and the ground of an act of that variant is the article that lists it.
 
-**Migrate.** Write each variant under `variants` of the entry of its kind in the article that defines it. For a kind of another rulework, write an entry with the full name of the kind and only `variants`.
+**Migrate.** Write each variant under `variants` of the entry of its kind in the article that defines it. For a kind of another rulework, write `extends: <law>#<KIND>` with only `variants`.
 
 ## A fact is an act
 
@@ -393,19 +393,19 @@ execution:
 
 **Migrate.** Under `produces`, an item without `outputs` yielded every output that no other item listed, unless it was a submission. Under `acts` it yields none, so list the outputs of each decision under `outputs`. A version on an older schema keeps its old reading.
 
-**A duty or a possibility.** An item with `required_when` is a duty: on an article that fires as a hook, when the output it names is true, an act of the item's kind is required for the record the hook fired on, and it stands open until it is recorded. An item without `required_when` is a possibility: whoever performs the act may record it, and nothing waits for it. The municipal policy on the card asks the GGD for its advice once an application comes in ([RFC-060](/rfcs/rfc-060)). That policy is still on v0.8.27, so its file says `requires` with `when`; on v0.10.0 the item reads:
+**A duty or a possibility.** An item with `required_when` is a duty: on an article that fires as a hook, when the output it names is true, an act of the item's kind is required for the record the hook fired on, and it stands open until it is recorded. An item without `required_when` is a possibility: whoever performs the act may record it, and nothing waits for it. A municipal policy on the card asks the GGD for its advice once an application comes in ([RFC-060](/rfcs/rfc-060)). On v0.8.27 such a policy writes `requires` with `when`; on v0.10.0 the item reads:
 
 ```yaml
-# beleid_gehandicaptenparkeerkaart_gemeente_wilgendaal, article 9 (an example: the file is on v0.8.27)
+# beleid_gehandicaptenparkeerkaart_fictief, article 9 (v0.10.0)
 acts:
-  - kind: beleid_gehandicaptenparkeerkaart_gemeente_wilgendaal#GENEESKUNDIG_ADVIES
+  - kind: beleid_gehandicaptenparkeerkaart_fictief#GENEESKUNDIG_ADVIES
     required_when: $geneeskundig_advies_vragen
 ```
 
 **A kind declares its fields once.** An article that performs an act of a kind does not declare the fields of that kind again, and its item does not list them. The municipal policy declares the order of the card and names the college that issues it; the day of the order belongs to the kind, and the day of issue to AFGIFTE, which BABW 51 declares:
 
 ```yaml
-# beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal, article 5 (v0.10.0)
+# beleid_verstrekte_gehandicaptenparkeerkaarten_fictief, article 5 (v0.10.0)
 act_kinds:
   - kind: BESTELLING
     competent_authority:
@@ -474,7 +474,9 @@ procedure_transitions:
 
 `from` and `to` take the address of an act, one object or a list. Its `kind`, `article` and `legal_character` pick the acts the transition orders. A `variant`, `refers_to` or `leads_to` is a condition on the transition: it picks no act and refuses none. One exception: for an act without an item, such as an announcement, the `kind`, `article` and `legal_character` under `refers_to` decide whether the transition exists, while its `variant` and `leads_to` stay conditions.
 
-The engine composes a procedure from the transitions in force when it runs. Its start is the item no transition leads to: for BABW 49 the AANVRAAG, followed by the BESLUIT and then the BEKENDMAKING. A transition is a possibility, not a duty, and has no `when`. A period is no act, so a deadline stays an output of a hook on the act it counts from; the stage BEHANDELING is gone for that reason. A node is an item, known by its kind and its article, so one procedure can hold two decisions of one kind in two articles, such as an advance and a final settlement (`packages/engine/tests/schema_conformance/valid/v0_10_0_acts.yaml`). One article cannot hold two acts of one kind; the loader refuses them, also when their variants differ. A transition whose `from` and `to` each name an article joins the items there in one procedure, so the advance and the settlement there are one procedure through the transition of article 10; an item no such transition joins belongs to the procedure of its own article. Two starts, a cycle or a transition to an undeclared kind are errors when the procedure runs. Loading does not check the first two. It refuses a transition to a kind written in full that the loaded rulework it names does not declare. It also refuses a transition whose `from` and `to` name the same item by kind and article, since a node has any number of records and an edge to itself orders nothing. A `to` without an article that also matches the item of `from` keeps its other edges and loses only that one. How items join a procedure and fill its nodes is on [Applications, Decisions and Objections](/concepts/administrative-procedures#acts-of-one-procedure-in-several-articles).
+The engine composes a procedure from the transitions in force when it runs. Its start is the item no transition leads to: for BABW 49 the AANVRAAG, followed by the BESLUIT and then the BEKENDMAKING. A transition is a possibility, not a duty, and has no `when`. A period is no act, so a deadline stays an output of a hook on the act it counts from; the stage BEHANDELING is gone for that reason. A node is an item, known by its kind and its article, so one procedure can hold two decisions of one kind in two articles, such as an advance and a final settlement (`packages/engine/tests/schema_conformance/valid/v0_10_0_acts.yaml`).
+
+One article cannot hold two acts of one kind; the loader refuses them, also when their variants differ. A transition whose `from` and `to` each name an article joins the items there in one procedure, so the advance and the settlement there are one procedure through the transition of article 10; an item no such transition joins belongs to the procedure of its own article. Two starts, a cycle or a transition to an undeclared kind are errors when the procedure runs. Loading does not check the first two. It refuses a transition to a kind written in full that the loaded rulework it names does not declare. It also refuses a transition whose `from` and `to` name the same item by kind and article, since a node has any number of records and an edge to itself orders nothing. A broad `to` without an `article` that also matches the item of `from` gives no edge back to that item; its other edges stay. How items join a procedure and fill its nodes is on [Applications, Decisions and Objections](/concepts/administrative-procedures#acts-of-one-procedure-in-several-articles).
 
 **Migrate.** Remove `procedure`, `procedure_id` and `requests`. Drop a `requests` that names its own article. For one that names another article, add a transition from the submission to the decision that names both articles, `{from: {kind: AANVRAAG, article: '4'}, to: {kind: BESLUIT, article: '6'}}`, with the other article in full, `<law>#<article>`, when it is in another rulework. The loader refuses the label `procedure` on an act. A rulework that uses the Awb's acts adds no transitions, and one that defines an order of its own adds them in the article that grounds it.
 

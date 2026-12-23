@@ -448,8 +448,18 @@ pub(crate) enum Concerns<'a> {
     /// that leads nowhere.
     Nothing,
     /// The record the act concerns cannot be found on the date: the error
-    /// a hook narrowed to it reports.
-    Unresolved(String),
+    /// a hook narrowed to it reports. `under` is the article
+    /// (`<law>#<article>`) the record is said to be under, where that is
+    /// known: a hook narrowed to another article does not match it, and
+    /// reports nothing.
+    Unresolved {
+        under: Option<String>,
+        message: String,
+    },
+    /// The record is one the caller names, and the question is which hooks
+    /// may take part in a run, before any call: a hook narrowed to it may,
+    /// as with [`VariantOf::NotYetKnown`].
+    NotYetKnown,
 }
 
 impl<'a> Concerns<'a> {
@@ -511,13 +521,35 @@ pub(crate) struct ActPerformed<'a> {
     pub(crate) concerns: Concerns<'a>,
     /// What `concerns` are to the act.
     pub(crate) relation: Relation,
+    /// The record the caller says the act refers to, which a narrowing by
+    /// `refers_to` matches where `concerns` are no records under
+    /// `refers_to` (RFC-062): for a submission, whose `concerns` are the
+    /// items it leads to, the record it refers to ([`Referred::Given`]); for
+    /// a decision, whose `concerns` are its own record, the submission it is
+    /// taken on. [`Concerns::Nothing`] otherwise.
+    pub(crate) referred: Concerns<'a>,
     /// The article the act is performed under, `<law>#<article>`: the
     /// article of its item, or for an act without one the article that
     /// declares its kind (RFC-062). `$act.article` reads it.
     pub(crate) act_article: String,
 }
 
-impl ActPerformed<'_> {
+impl<'a> ActPerformed<'a> {
+    /// The records the narrowing under `key` (`refers_to` or `leads_to`)
+    /// matches: those of the act's relation, and under `refers_to` of a
+    /// submission or a decision the record the caller says it refers to
+    /// ([`Self::referred`]). `None` when the act has no records of that
+    /// relation.
+    fn records_under(&self, key: &str) -> Option<&Concerns<'a>> {
+        if self.relation.key() == Some(key) {
+            Some(&self.concerns)
+        } else if key == "refers_to" && self.relation != Relation::RefersTo {
+            Some(&self.referred)
+        } else {
+            None
+        }
+    }
+
     /// Whether the act is the submission the running article establishes.
     pub(crate) fn is_own_submission(&self) -> bool {
         self.roles.submission_kind_of_article().is_some_and(|k| {
@@ -618,39 +650,26 @@ pub(crate) fn hook_admits(
             {
                 return Ok(false);
             }
-            // Each narrowing is on records of one relation; the act's
-            // records have one, so a narrowing on another matches nothing.
             let own_narrowed = filter.legal_character.is_some() || filter.variant.is_some();
-            let narrowed = own_narrowed || filter.relations().next().is_some();
-            if !narrowed {
-                return Ok(true);
-            }
-            let other_relation = filter
-                .relations()
-                .any(|(key, _)| Some(key) != performed.relation.key());
-            if other_relation || (own_narrowed && performed.relation != Relation::Own) {
+            if own_narrowed && performed.relation != Relation::Own {
                 return Ok(false);
             }
-            let Some(wanted) = narrowing_on(filter, performed.relation) else {
+            if let Some(wanted) = narrowing_on(filter, Relation::Own)
+                && !any_record_is(&performed.concerns, &wanted, true, hook_law)?
+            {
                 return Ok(false);
-            };
-            let records = match &performed.concerns {
-                Concerns::Records(records) => records,
-                Concerns::Nothing => return Ok(false),
-                Concerns::Unresolved(message) => {
-                    return Err(EngineError::ResolutionError(message.clone()));
-                }
-            };
-            let own = performed.relation == Relation::Own;
-            Ok(records.iter().any(|record| {
-                // The kind of the act's own record is the act's, which the
-                // hooks index matched already.
-                let wanted = NamedAct {
-                    kind: if own { record.kind } else { wanted.kind },
-                    ..wanted
+            }
+            // Each other narrowing is on the records of its relation; an act
+            // without records of that relation matches none of it.
+            for (key, related) in filter.relations() {
+                let Some(records) = performed.records_under(key) else {
+                    return Ok(false);
                 };
-                record.is(&wanted, hook_law)
-            }))
+                if !any_record_is(records, &related.named(), false, hook_law)? {
+                    return Ok(false);
+                }
+            }
+            Ok(true)
         }
         (None, Some(lc), _) => {
             let at_stage = match performed.by {
@@ -680,6 +699,45 @@ pub(crate) fn hook_admits(
     }
 }
 
+/// Whether one of `concerns` is the act `wanted` names, as a hook of
+/// `hook_law` writes it. The kind of the act's own record (`own`) is the
+/// act's, which the hooks index matched already.
+///
+/// # Errors
+///
+/// When the records cannot be found on the date.
+fn any_record_is(
+    concerns: &Concerns<'_>,
+    wanted: &NamedAct<'_>,
+    own: bool,
+    hook_law: &str,
+) -> Result<bool> {
+    let records = match concerns {
+        Concerns::Records(records) => records,
+        Concerns::Nothing => return Ok(false),
+        Concerns::NotYetKnown => return Ok(true),
+        Concerns::Unresolved { under, message } => {
+            // A narrowing to another article cannot match, whatever the
+            // record turns out to be.
+            let elsewhere = under
+                .as_deref()
+                .zip(wanted.article)
+                .is_some_and(|(under, wanted)| full_article(wanted, hook_law) != under);
+            if elsewhere {
+                return Ok(false);
+            }
+            return Err(EngineError::ResolutionError(message.clone()));
+        }
+    };
+    Ok(records.iter().any(|record| {
+        let wanted = NamedAct {
+            kind: if own { record.kind } else { wanted.kind },
+            ..*wanted
+        };
+        record.is(&wanted, hook_law)
+    }))
+}
+
 /// A run of an article, as the hooks on it see it: where it stands, whether
 /// it reached there through its procedure, and what its actions gave once
 /// they ran.
@@ -688,6 +746,35 @@ pub(crate) struct Run<'a> {
     pub(crate) at: RunAt<'a>,
     pub(crate) staged: bool,
     pub(crate) outputs: Option<&'a BTreeMap<String, Value>>,
+    /// What the caller says the act of the run refers to: what a hook on
+    /// it narrowed by `refers_to` matches.
+    pub(crate) refers_to: Referred<'a>,
+}
+
+/// What the caller says an act refers to (RFC-062), as `$act.refers_to`
+/// reads it.
+#[derive(Clone, Copy)]
+pub(crate) enum Referred<'a> {
+    /// In a run: the record a submission refers to
+    /// ([`crate::Call::refers_to`]), such as the decision an objection
+    /// contests, and the article of the submission a decision is taken on
+    /// ([`crate::Call::taken_on`]). Either is absent when the caller does
+    /// not say.
+    Given {
+        refers_to: Option<Concerning<'a>>,
+        taken_on: Option<&'a str>,
+    },
+    /// In a listing of the hooks that may take part, before any call
+    /// ([`Concerns::NotYetKnown`]).
+    NotYetKnown,
+}
+
+impl Referred<'_> {
+    /// A run whose caller names nothing the act refers to.
+    pub(crate) const NONE: Referred<'static> = Referred::Given {
+        refers_to: None,
+        taken_on: None,
+    };
 }
 
 /// Which acts a run performs, and which records they concern (RFC-062).
@@ -785,6 +872,39 @@ impl LawExecutionService {
         )))
     }
 
+    /// The article `reference` (`<law>#<article>`) in force on `ref_date`,
+    /// with the roles of its items, as the record of `what` under it needs
+    /// them. A reference that is no article in force, or whose roles cannot
+    /// be established, gives [`Concerns::Unresolved`] under `reference`.
+    fn record_at<'a>(
+        &'a self,
+        reference: &str,
+        what: &str,
+        ref_date: Option<NaiveDate>,
+    ) -> std::result::Result<(&'a ArticleBasedLaw, &'a Article, ArticleRoles<'a>), Concerns<'a>>
+    {
+        let unresolved = |message: String| Concerns::Unresolved {
+            under: Some(reference.to_string()),
+            message,
+        };
+        let (law, article) = reference
+            .split_once('#')
+            .and_then(|(law_id, number)| {
+                let law = self.resolver().get_law_for_date(law_id, ref_date)?;
+                Some((law, law.find_article_by_number(number)?))
+            })
+            .ok_or_else(|| {
+                unresolved(format!(
+                    "{what} under '{reference}', which is no article in force"
+                ))
+            })?;
+        let roles = self
+            .resolver()
+            .article_roles(law, article, ref_date)
+            .map_err(|e| unresolved(e.to_string()))?;
+        Ok((law, article, roles))
+    }
+
     /// The record the record `concerning` refers to: what the article it
     /// was taken under concludes with, the variant as its outputs give it
     /// (RFC-062). Nothing when that article concludes with nothing, and
@@ -794,23 +914,33 @@ impl LawExecutionService {
         concerning: Concerning<'_>,
         ref_date: Option<NaiveDate>,
     ) -> Concerns<'a> {
-        let found = concerning
-            .basis
-            .split_once('#')
-            .and_then(|(law_id, number)| {
-                let law = self.resolver().get_law_for_date(law_id, ref_date)?;
-                Some((law, law.find_article_by_number(number)?))
-            });
-        let Some((law, article)) = found else {
-            return Concerns::Unresolved(format!(
-                "the act refers to a record under '{}', which is no article in force",
-                concerning.basis
-            ));
-        };
-        match self.resolver().article_roles(law, article, ref_date) {
-            Ok(roles) => DecisionKind::of(law, article, &roles, Some(concerning.outputs))
+        match self.record_at(concerning.basis, "the act refers to a record", ref_date) {
+            Ok((law, article, roles)) => {
+                DecisionKind::of(law, article, &roles, Some(concerning.outputs))
+                    .map_or(Concerns::Nothing, |record| Concerns::Records(vec![record]))
+            }
+            Err(unresolved) => unresolved,
+        }
+    }
+
+    /// The submission a decision is taken on, from the article `taken_on`
+    /// (`<law>#<article>`) the caller names ([`crate::Call::taken_on`]): the
+    /// submission that article establishes, as `$act.refers_to` of the
+    /// decision names it. Nothing when it establishes none, and unresolved
+    /// when it is no article in force on `ref_date`.
+    pub(crate) fn taken_on_record<'a>(
+        &'a self,
+        taken_on: &str,
+        ref_date: Option<NaiveDate>,
+    ) -> Concerns<'a> {
+        match self.record_at(taken_on, "the decision is taken on a submission", ref_date) {
+            Ok((law, article, roles)) => roles
+                .submission()
+                .and_then(|item| {
+                    DecisionKind::of_item(law, article, &roles, item, Some(&BTreeMap::new()))
+                })
                 .map_or(Concerns::Nothing, |record| Concerns::Records(vec![record])),
-            Err(e) => Concerns::Unresolved(e.to_string()),
+            Err(unresolved) => unresolved,
         }
     }
 
@@ -828,7 +958,10 @@ impl LawExecutionService {
             Ok(Some(member)) => DecisionKind::of_member(&member, article, Some(&BTreeMap::new()))
                 .map_or(Concerns::Nothing, |record| Concerns::Records(vec![record])),
             Ok(None) => Concerns::Nothing,
-            Err(e) => Concerns::Unresolved(e.to_string()),
+            Err(e) => Concerns::Unresolved {
+                under: None,
+                message: e.to_string(),
+            },
         }
     }
 
@@ -849,6 +982,7 @@ impl LawExecutionService {
             at: run_at,
             staged,
             outputs,
+            refers_to,
         }: Run<'a>,
         ref_date: Option<NaiveDate>,
     ) -> Result<Vec<ActPerformed<'a>>> {
@@ -868,6 +1002,7 @@ impl LawExecutionService {
                     roles,
                     submission: true,
                     relation: Relation::RefersTo,
+                    referred: Concerns::Nothing,
                     act_article: format!("{}#{}", law.id, article.number),
                 }]);
             }
@@ -875,6 +1010,18 @@ impl LawExecutionService {
             RunAt::Outside => return Ok(Vec::new()),
             RunAt::Unstaged if law.derives_roles() => return Ok(Vec::new()),
             RunAt::Unstaged => DEFAULT_STAGE,
+        };
+        // What a submission refers to, and the submission a decision is
+        // taken on, as the caller names them.
+        let referred = |relation: Relation| match (refers_to, relation) {
+            (Referred::NotYetKnown, _) => Concerns::NotYetKnown,
+            (Referred::Given { refers_to, .. }, Relation::LeadsTo) => {
+                refers_to.map_or(Concerns::Nothing, |c| self.concerned_record(c, ref_date))
+            }
+            (Referred::Given { taken_on, .. }, Relation::Own) => {
+                taken_on.map_or(Concerns::Nothing, |a| self.taken_on_record(a, ref_date))
+            }
+            (Referred::Given { .. }, Relation::RefersTo) => Concerns::Nothing,
         };
         let mut acts: Vec<ActPerformed<'a>> = Vec::new();
         if staged {
@@ -887,9 +1034,10 @@ impl LawExecutionService {
                 ))
             })?;
             let composed = self.resolver().compose(&key, ref_date)?;
-            if let Some(performed) =
+            if let Some(mut performed) =
                 self.act_at_node(&composed, stage, law, article, &roles, outputs, ref_date)?
             {
+                performed.referred = referred(performed.relation);
                 acts.push(performed);
             }
         } else {
@@ -911,6 +1059,7 @@ impl LawExecutionService {
                     roles: roles.clone(),
                     submission,
                     relation: legacy_relation(act, own, submission),
+                    referred: referred(legacy_relation(act, own, submission)),
                     act_article: running.clone(),
                 });
             }
@@ -925,6 +1074,7 @@ impl LawExecutionService {
                     roles: roles.clone(),
                     submission: true,
                     relation: Relation::LeadsTo,
+                    referred: referred(Relation::LeadsTo),
                     act_article: running,
                 });
             }
@@ -1017,6 +1167,7 @@ impl LawExecutionService {
             roles: roles.clone(),
             submission,
             relation,
+            referred: Concerns::Nothing,
             act_article,
         }))
     }

@@ -206,9 +206,17 @@ export function legalCharacterOf(item: ProducedItem | null | undefined): string 
  * The kind of submission `item` establishes, or `null`. Under `acts`
  * (schema v0.10.0) an act is a submission when a transition leads from its
  * kind to the kind of another act among `items`, as from an application to
- * the decision on it (RFC-062), as the engine reads `leads_on`. Under
- * `produces` its `type` names a submission kind of that version, and the
- * object form says it with `submission.kind`.
+ * the decision on it (RFC-062), as the engine reads `leads_on`. A `variant`
+ * on the transition is a condition on the edge, as in the engine, so it does
+ * not decide whether the act leads on. Under `produces` its `type` names a
+ * submission kind of that version, and the object form says it with
+ * `submission.kind`.
+ *
+ * Limit: only `items`, the acts of one article, are looked at, and the
+ * `article` of a transition's `from` and `to` is not compared, because the
+ * transitions come without the article and rulework they are written in. A
+ * submission that a transition joins to a decision in another article is
+ * therefore not recognized here; the engine composes that procedure.
  */
 export function submissionKindOf(
   item: ProducedItem | null | undefined,
@@ -230,7 +238,6 @@ export function submissionKindOf(
         typeof from === 'string' &&
         typeof to === 'string' &&
         shortKind(from) === own &&
-        (t.from?.variant == null || t.from.variant === item.variant) &&
         others.has(shortKind(to))
       );
     });

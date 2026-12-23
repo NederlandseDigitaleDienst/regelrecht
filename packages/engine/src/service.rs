@@ -190,6 +190,9 @@ struct ResolutionContext<'a> {
     /// [`Call::refers_to`] as `$act.refers_to`: the record the submission
     /// of this execution refers to.
     refers_to: Option<Value>,
+    /// [`Call::refers_to`] itself, which a hook on the submission narrowed
+    /// by `refers_to` matches.
+    refers_to_record: Option<crate::hook_act::Concerning<'a>>,
     /// The answers each binding took, in the order the engine asked them
     /// ([`Bound`]): how an open term the binding fills came to its value
     /// ([`FilledBy::Answer`]).
@@ -394,6 +397,7 @@ impl<'a> ResolutionContext<'a> {
             chronicle: None,
             taken_on: None,
             refers_to: None,
+            refers_to_record: None,
             bound: Vec::new(),
             hook_host: None,
         })
@@ -411,6 +415,7 @@ impl<'a> ResolutionContext<'a> {
             .refers_to
             .as_ref()
             .map(crate::hook_act::Concerning::value);
+        self.refers_to_record = call.refers_to;
     }
 
     /// The caller's findings (RFC-045 §5) that apply to `article` of `law`: one
@@ -1105,8 +1110,8 @@ impl ActRecord {
 /// announcement hold by name beside its `article` and `outputs`
 /// ([`crate::hook_act::Concerning::value`]); for a decision the submission
 /// it is taken on, as its `article`, when the caller named it; null
-/// otherwise. A record value keeps `basis` beside `article`, as a decision
-/// value holds it.
+/// otherwise. A record value names its article as `article` only: the
+/// `basis` a decision value holds becomes `article` there.
 struct ActValue<'a> {
     record: &'a ActRecord,
     kind_fields: &'a [String],
@@ -3475,6 +3480,9 @@ impl LawExecutionService {
             roles,
             submission: true,
             relation: crate::hook_act::Relation::LeadsTo,
+            // A listing without a call does not know yet which record the
+            // submission refers to, so a hook narrowed to it may take part.
+            referred: crate::hook_act::Concerns::NotYetKnown,
             act_article: format!("{law_id}#{article_number}"),
         }];
         let articles = self.taking_part(law, article, ref_date, |hook_point| {
@@ -3551,6 +3559,7 @@ impl LawExecutionService {
                     at: RunAt::Stage(&stage.name),
                     staged: true,
                     outputs: None,
+                    refers_to: crate::hook_act::Referred::NotYetKnown,
                 },
                 ref_date,
             )
@@ -3842,6 +3851,7 @@ impl LawExecutionService {
                     at: RunAt::FactAct(&kind, concerning),
                     staged: false,
                     outputs: None,
+                    refers_to: crate::hook_act::Referred::NONE,
                 },
                 ref_date,
             )
@@ -5068,6 +5078,11 @@ impl LawExecutionService {
                 at: run_at,
                 staged,
                 outputs: scope.outputs,
+                // As `$act.refers_to` reads it: only at the top.
+                refers_to: crate::hook_act::Referred::Given {
+                    refers_to: res_ctx.refers_to_record.filter(|_| res_ctx.depth == 0),
+                    taken_on: res_ctx.taken_on.as_deref().filter(|_| res_ctx.depth == 0),
+                },
             },
             res_ctx.reference_date(),
         )?;
@@ -15047,6 +15062,7 @@ articles:
                         at: RunAt::Unstaged,
                         staged: false,
                         outputs: None,
+                        refers_to: crate::hook_act::Referred::NONE,
                     },
                     ref_date,
                 )

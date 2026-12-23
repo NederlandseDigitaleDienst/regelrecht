@@ -1142,7 +1142,10 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
                 // From schema v0.10.0 an act computes the outputs it lists,
                 // so whichever item the article concludes with computes
                 // nothing, and a call to its decision would be empty
-                // (RFC-062).
+                // (RFC-062). Which item concludes follows from transitions
+                // another regelwerk may hold, which this check does not
+                // compose; where only some items list `outputs`, the run
+                // refuses a call whose concluding item lists none.
                 self.report(
                     Rule::T5,
                     format!(
