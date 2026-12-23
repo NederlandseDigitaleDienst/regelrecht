@@ -356,6 +356,10 @@ articles:
             betrekking tot de handicap van de aanvrager (artikel 2, eerste
             lid).
       execution:
+        # Het onderzoek noemt geen `outputs`: wie het vastlegt, berekent
+        # niets (RFC-062). Of het plaatsvond is een gewone uitvoer van dit
+        # artikel, die artikel 2 met `source` vraagt en die de GGD met een
+        # reductie beantwoordt.
         acts:
           - kind: GENEESKUNDIG_ONDERZOEK
             parameters:

@@ -25,6 +25,7 @@ articles:
               cases:
                 'true': TOEKENNING
                 'false': AFWIJZING
+            outputs: [verleend]
         output:
           - name: verleend
             type: boolean

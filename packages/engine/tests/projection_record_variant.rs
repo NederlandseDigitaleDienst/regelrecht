@@ -45,6 +45,7 @@ articles:
           - kind: BESLUIT
             legal_character: BESCHIKKING
             variant: $soort
+            outputs: [verleend, soort]
         parameters:
           - {{name: bsn, type: string}}
           - {{name: verleend, type: boolean}}

@@ -83,15 +83,15 @@ fn the_dependency_form_of_requires_still_loads_before_v0_10_0() {
     load("v0.9.0", dependency).unwrap();
 }
 
-/// A fact is addressed by its kind (`<law>#<article>#<KIND>`), so an article
-/// that lists two acts of one kind that are facts is refused, in the words
-/// of schema v0.10.0.
+/// An act without `outputs` is recorded and addressed by its kind
+/// (`<law>#<article>#<KIND>`), so an article that lists two such acts of one
+/// kind is refused, in the words of schema v0.10.0.
 #[test]
 fn two_fact_acts_of_one_kind_in_an_article_are_refused() {
     let twice = "      act_kinds:\n        - kind: ONDERZOEK\n          variants: [EERSTE, TWEEDE]\n<acts>        acts:\n          - {kind: ONDERZOEK, variant: EERSTE, competent_authority: {name: Onderzoeksdienst}}\n          - {kind: ONDERZOEK, variant: TWEEDE, competent_authority: {name: Onderzoeksdienst}}\n";
     let error = load("v0.10.0", twice).unwrap_err();
     assert!(
-        error.contains("lists two acts of kind 'ONDERZOEK' that are facts"),
+        error.contains("lists two acts of kind 'ONDERZOEK' without `outputs`"),
         "{error}"
     );
 }
@@ -145,7 +145,7 @@ fn an_effect_condition_on_v0_10_0_is_a_reference() {
 fn the_record_an_effect_revokes_on_v0_10_0_is_a_reference() {
     let revoking = |revokes: &str| {
         format!(
-            "<acts>        acts:\n          - kind: BESLUIT\n            parameters: [bsn]\n            effects:\n              - revokes: {revokes}\n"
+            "<acts>        acts:\n          - kind: BESLUIT\n            parameters: [bsn]\n            outputs: [klaar]\n            effects:\n              - revokes: {revokes}\n"
         )
     };
     let declared = |acts: String| format!("      act_kinds:\n        - kind: BESLUIT\n{acts}");

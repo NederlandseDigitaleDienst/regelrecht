@@ -2719,24 +2719,26 @@ fn feiten_van_record(
         .resolver()
         .get_law_for_date(law, Some(on))?
         .find_article_by_number(nummer)?;
+    // From v0.10.0 an act without `outputs` is recorded as a fact, but a
+    // submission lists none either and is recorded on its own path; the
+    // transitions tell them apart (RFC-062).
+    let rollen = service.article_roles(law, article, Some(on)).ok();
+    let feiten: Vec<&regelrecht_law_model::ArticleFact> = article
+        .get_facts()
+        .iter()
+        .filter(|f| rollen.as_ref().is_none_or(|r| r.records_fact(f)))
+        .collect();
     // A fact named by name (schema v0.8.18), or from v0.10.0 by its kind
     // (RFC-062), is that fact alone.
     let genoemd = kind.filter(|k| {
-        regelrecht_law_model::names_fact(k)
-            || article
-                .get_facts()
-                .iter()
-                .any(|f| f.fact.as_deref() == Some(*k))
+        regelrecht_law_model::names_fact(k) || feiten.iter().any(|f| f.fact.as_deref() == Some(*k))
     });
-    let besluit = service
-        .article_roles(law, article, Some(on))
-        .is_ok_and(|r| r.concluding().is_some());
+    let besluit = rollen.as_ref().is_some_and(|r| r.concluding().is_some());
     if genoemd.is_none() && kind != Some(EXECUTOGRAM) && besluit {
         return Some(Vec::new());
     }
     Some(
-        article
-            .get_facts()
+        feiten
             .iter()
             .filter_map(|r| r.fact.as_deref())
             .filter(|feit| genoemd.is_none_or(|g| g == *feit))

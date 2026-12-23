@@ -255,6 +255,7 @@ fn law_with_a_decision() -> String {
           - kind: BESLUIT
             legal_character: BESCHIKKING
             variant: $soort
+            outputs: [verleend, soort]
         output:
           - {name: verleend, type: boolean}
           - {name: soort, type: string}

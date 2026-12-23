@@ -19,6 +19,7 @@ articles:
       execution:
         acts:
           - kind: BESCHIKKING
+            outputs: [herroepen]
             effects:
               - revokes: bestreden_besluit
         parameters:

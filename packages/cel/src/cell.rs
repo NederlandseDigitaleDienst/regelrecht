@@ -659,6 +659,12 @@ impl Cell {
     ) -> Result<BTreeMap<String, serde_json::Value>> {
         let law_id = shape.law_id.as_str();
         let article = shape.article.as_str();
+        // An act of schema v0.10.0 that lists no outputs and is performed at
+        // no stage computes nothing: it is recorded with what is given
+        // (RFC-062).
+        if shape.stage.is_none() && shape.outputs.is_empty() {
+            return Ok(BTreeMap::new());
+        }
         // The engine gets the fields and the moment.
         let day = json_date(on);
         let mut parameters: BTreeMap<String, Value> = fields

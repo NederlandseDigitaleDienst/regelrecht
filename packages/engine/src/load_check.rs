@@ -1213,13 +1213,15 @@ fn reject_malformed_facts(law: &ArticleBasedLaw, articles: &[Article]) -> Result
                 ));
             }
             if names.contains(&fact) {
-                // From schema v0.10.0 a fact is an act addressed by its kind
-                // (`<law>#<article>#<KIND>`), so two items of one kind that
-                // are facts could not be told apart (RFC-062).
+                // From schema v0.10.0 an act without `outputs` is recorded
+                // and addressed by its kind (`<law>#<article>#<KIND>`), so
+                // two such items of one kind could not be told apart
+                // (RFC-062).
                 return refuse(if requirement.from_act {
                     format!(
-                        "lists two acts of kind '{fact}' that are facts; a fact is addressed by \
-                         its kind, so an article lists at most one of each kind"
+                        "lists two acts of kind '{fact}' without `outputs`; such an act is \
+                         recorded and addressed by its kind, so an article lists at most one \
+                         of each kind"
                     )
                 } else {
                     format!("requires the fact '{fact}' twice")
@@ -1841,8 +1843,11 @@ pub(crate) fn check_roles(law_id: &str, roles: &ArticleRoles<'_>) -> Result<()> 
     // Without a decision, an output no submission lists would be read by
     // nothing the article produces: refused, so a forgotten or misspelt
     // output fails. Beside a decision that lists its outputs, it belongs to
-    // no item (RFC-045 §1).
-    if roles.concluding().is_none()
+    // no item (RFC-045 §1). From schema v0.10.0 an output no item lists is
+    // an ordinary output of the article: a call to it computes it, and no
+    // act does (RFC-062).
+    if !roles.acts_form()
+        && roles.concluding().is_none()
         && let Some(name) = article
             .get_outputs()
             .iter()

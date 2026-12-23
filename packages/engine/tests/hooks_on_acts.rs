@@ -724,7 +724,7 @@ articles:
           variants: [TOEKENNING]
       execution:
         acts:
-          - {{kind: wet_procedure#BESLUIT, variant: TOEKENNING}}
+          - {{kind: wet_procedure#BESLUIT, variant: TOEKENNING, outputs: [verleend]}}
         output:
           - {{name: verleend, type: boolean}}
         actions:
@@ -835,7 +835,7 @@ articles:
     machine_readable:
       execution:
         acts:
-          - {{kind: wet_procedure#BESLUIT, variant: $soort_besluit}}
+          - {{kind: wet_procedure#BESLUIT, variant: $soort_besluit, outputs: [verleend, soort_besluit]}}
         parameters:
           - {{name: aanvaardbaar, type: boolean}}
         output:
@@ -857,7 +857,7 @@ articles:
           variants: [ONTHEFFING]
       execution:
         acts:
-          - {{kind: wet_procedure#BESLUIT, variant: $soort}}
+          - {{kind: wet_procedure#BESLUIT, variant: $soort, outputs: [soort]}}
         output:
           - {{name: soort, type: string}}
         actions:
@@ -965,7 +965,7 @@ articles:
     machine_readable:
       execution:
         acts:
-          - {{kind: wet_procedure#BESLUIT}}
+          - {{kind: wet_procedure#BESLUIT, outputs: [verleend]}}
         output:
           - {{name: verleend, type: boolean}}
         actions:
@@ -1078,7 +1078,7 @@ articles:
     machine_readable:
 {variants}      execution:
         acts:
-          - {{kind: wet_procedure#BESLUIT, variant: {variant}}}
+          - {{kind: wet_procedure#BESLUIT, variant: {variant}, outputs: [verleend]}}
         output:
           - {{name: verleend, type: boolean}}
         actions:

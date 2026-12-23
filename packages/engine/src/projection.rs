@@ -3192,13 +3192,13 @@ articles:
     }
 
     /// An item on its own, such as a withdrawal, may make its effect depend
-    /// on an output it holds as well as on a parameter it lists: there is no
-    /// outcome left to reserve outputs for (RFC-062, section 4).
+    /// on an output it lists as well as on a parameter it lists (RFC-062,
+    /// section 4).
     #[test]
     fn an_effect_on_an_item_on_its_own_may_depend_on_an_output_it_holds() {
         let source = WITHDRAWAL.replace(
             "            parameters: [aanvraag, definitief]\n            effects: [{revokes: $aanvraag, when: $definitief}]\n        parameters: [{name: aanvraag, type: string}, {name: definitief, type: boolean}]",
-            "            parameters: [aanvraag]\n            effects: [{revokes: $aanvraag, when: $definitief}]\n        parameters: [{name: aanvraag, type: string}]\n        output: [{name: definitief, type: boolean}]\n        actions: [{output: definitief, value: true}]",
+            "            parameters: [aanvraag]\n            outputs: [definitief]\n            effects: [{revokes: $aanvraag, when: $definitief}]\n        parameters: [{name: aanvraag, type: string}]\n        output: [{name: definitief, type: boolean}]\n        actions: [{output: definitief, value: true}]",
         );
         assert_ne!(source, WITHDRAWAL);
         let mut service = LawExecutionService::new();

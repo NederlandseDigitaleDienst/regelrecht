@@ -44,7 +44,7 @@ fn load(version: &str, acts: &str) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
-const ACTS: &str = "        acts:\n          - {kind: BESLUIT}";
+const ACTS: &str = "        acts:\n          - {kind: BESLUIT, outputs: [verleend]}";
 const PRODUCES: &str = "        produces:\n          - {type: BESLUIT}";
 
 #[test]

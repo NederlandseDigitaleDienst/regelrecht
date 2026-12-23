@@ -57,6 +57,7 @@ articles:
       execution:
         acts:
           - kind: wet_soorten_fictief#BESLUIT
+            outputs: [beslist]
         output:
           - {{name: beslist, type: boolean}}
         actions:

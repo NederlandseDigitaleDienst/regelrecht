@@ -1131,6 +1131,25 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
                     return;
                 }
                 self.check_nullable_call_output(input, target_article, output, name, target);
+            } else if target_article
+                .get_execution_spec()
+                .is_some_and(|e| e.acts_form)
+                && target_article
+                    .get_produced()
+                    .iter()
+                    .all(|p| p.listed_outputs().is_none())
+            {
+                // From schema v0.10.0 an act computes the outputs it lists,
+                // so whichever item the article concludes with computes
+                // nothing, and a call to its decision would be empty
+                // (RFC-062).
+                self.report(
+                    Rule::T5,
+                    format!(
+                        "'{name}' calls the decision of {target}, but no act of it lists \
+                         `outputs`; it computes nothing, so name the output to take"
+                    ),
+                );
             }
             return;
         }

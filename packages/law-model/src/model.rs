@@ -481,9 +481,11 @@ pub struct ProducedItem {
     /// an application.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parameters: Option<Vec<String>>,
-    /// The article's outputs this item yields. Without it, a submission
-    /// yields none and the decision every output no other item lists or
-    /// derives.
+    /// The article's outputs this item yields. Under `acts` (schema
+    /// v0.10.0) an item computes exactly these, and without them it computes
+    /// nothing and records what is given. Under `produces`, without it a
+    /// submission yields none and the decision every output no other item
+    /// lists or derives.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub outputs: Option<Vec<String>>,
     /// For a decision: the article's outputs that are data derived for it
@@ -537,15 +539,17 @@ pub struct ProducedItem {
     pub effects: Option<Vec<RecordEffect>>,
     /// Who performs the act under this article (schema v0.10.0, RFC-062),
     /// where the kind names no body or another one: one named authority or
-    /// a list. Naming it makes the act a fact, recorded by that body.
+    /// a list. It says who performs the act, not whether the act is
+    /// computed: that follows from `outputs`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub competent_authority: Option<CompetentAuthority>,
     /// On an article that fires as a hook (schema v0.10.0, RFC-062): a
     /// `$`-reference to a boolean output. When the hook fires on a record
     /// and the output is true, an act of this item's kind is required for
     /// that record and stands open until it is recorded: the item is a duty,
-    /// and so a fact. Without it the item is a possibility. It takes the
-    /// place of `when` on a fact (RFC-060).
+    /// pending work. Without it the item is a possibility. It does not say
+    /// whether the act is computed: that follows from `outputs`. It takes
+    /// the place of `when` on a fact (RFC-060).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub required_when: Option<String>,
 }
@@ -905,6 +909,14 @@ impl<'a> ArticleRoles<'a> {
         self.legacy
     }
 
+    /// Whether the article writes its items under `execution.acts` (schema
+    /// v0.10.0), where an item computes exactly the outputs it lists.
+    pub fn acts_form(&self) -> bool {
+        self.article
+            .get_execution_spec()
+            .is_some_and(|exec| exec.acts_form)
+    }
+
     /// The place of `item`, an item of this article; `None` for the object
     /// form and for an item of another article.
     pub fn place(&self, item: Produced<'_>) -> Option<Place> {
@@ -1015,15 +1027,19 @@ impl<'a> ArticleRoles<'a> {
     }
 
     /// The names of the outputs that belong to `item`: those it lists under
-    /// `outputs`. An item that lists none yields nothing if it is a
-    /// submission, and otherwise every output of the article that no other
-    /// item lists and that it does not list as derived. For the object form
-    /// that is every output.
+    /// `outputs`. An item under `execution.acts` (schema v0.10.0) that lists
+    /// none computes nothing: it records what is given. Below v0.10.0 an
+    /// item that lists none yields nothing if it is a submission, and
+    /// otherwise every output of the article that no other item lists and
+    /// that it does not list as derived. For the object form that is every
+    /// output.
     pub fn outputs_of(&self, item: Produced<'a>) -> Vec<&'a str> {
         if let Some(listed) = item.listed_outputs() {
             return listed.iter().map(String::as_str).collect();
         }
-        if matches!(item, Produced::Item(_)) && self.submission_kind(item).is_some() {
+        if matches!(item, Produced::Item(_))
+            && (self.acts_form() || self.submission_kind(item).is_some())
+        {
             return Vec::new();
         }
         let produced = self.article.get_produced();
@@ -1039,6 +1055,28 @@ impl<'a> ArticleRoles<'a> {
                     })
             })
             .collect()
+    }
+
+    /// Whether `fact`, a fact of this article ([`MachineReadable::fact_entries`]),
+    /// is recorded on the path of a fact. A fact written under `requires` and
+    /// a kind recorded by its kind alone are. An act of schema v0.10.0 is
+    /// when an item of its kind lists no `outputs` and is no submission: a
+    /// submission lists none either, but it is recorded on its own path, as
+    /// what its procedure decides on (RFC-062). An item that stands on its
+    /// own may take either path: a duty on a hook article (`required_when`)
+    /// stands on its own as well, and is recorded as a fact.
+    pub fn records_fact(&self, fact: &ArticleFact) -> bool {
+        if !fact.from_act || fact.by_kind_alone {
+            return true;
+        }
+        let Some(kind) = fact.kind.as_deref() else {
+            return true;
+        };
+        self.items.iter().any(|(item, place)| {
+            short_kind(&item.item_type) == short_kind(kind)
+                && item.outputs.is_none()
+                && !place.leads_on
+        })
     }
 
     /// The outputs `item` lists as data derived for it, `derived` (schema
@@ -2728,32 +2766,31 @@ impl MachineReadable {
         self.acts_as_facts.0.get_or_init(|| self.facts_from_acts())
     }
 
-    /// A fact is an act (schema v0.10.0, RFC-062). Each is named by its
-    /// short kind, so its address is `<law>#<article>#<KIND>`:
+    /// The acts of schema v0.10.0 that are recorded rather than computed
+    /// (RFC-062). Each is named by its short kind, so its address is
+    /// `<law>#<article>#<KIND>`:
     ///
-    /// - an item that is a duty (`required_when`) or names who performs it
-    ///   (`competent_authority`, on the item or on its kind where this
-    ///   article declares it);
-    /// - every item of an article that computes no output, such as the copy
-    ///   of a judgment under Awb 8:79: there is nothing to compute, so the
-    ///   act is recorded. What it holds beyond the fields of its kind are
-    ///   its `parameters`;
+    /// - every item that lists no `outputs`, such as the copy of a judgment
+    ///   under Awb 8:79 or a medical examination: it computes nothing, so
+    ///   the act records what is given, the fields of its kind and its
+    ///   `parameters`. Who performs it is its `competent_authority`, or
+    ///   that of its kind where this article declares it;
     /// - every kind the article declares that no item of it has: an act
     ///   recorded by its kind alone, such as a hearing (Awb 7:2), who
     ///   performs it the kind's `competent_authority`.
     ///
-    /// Every other item is computed: a decision or a submission.
+    /// An item that lists `outputs` computes them, also when it names who
+    /// performs it or is a duty (`required_when`). A submission and an item
+    /// that stands on its own list no `outputs` either; only the
+    /// transitions tell them from an item that fills a node, so the engine
+    /// keeps them off the path of a fact where it records one
+    /// ([`ArticleRoles::records_fact`]).
     fn facts_from_acts(&self) -> Vec<ArticleFact> {
         let items: &[ProducedItem] = match self.execution.as_ref().and_then(|e| e.produces.as_ref())
         {
             Some(ProducesList::Many(items)) => items,
             _ => &[],
         };
-        let computes = self
-            .execution
-            .as_ref()
-            .and_then(|e| e.output.as_ref())
-            .is_some_and(|o| !o.is_empty());
         let declared = |kind: &str| {
             self.act_kinds
                 .iter()
@@ -2762,12 +2799,7 @@ impl MachineReadable {
         };
         let mut facts: Vec<ArticleFact> = items
             .iter()
-            .filter(|i| {
-                !computes
-                    || i.required_when.is_some()
-                    || i.competent_authority.is_some()
-                    || declared(&i.item_type).is_some_and(|k| k.competent_authority.is_some())
-            })
+            .filter(|i| i.outputs.is_none())
             .map(|i| ArticleFact {
                 fact: Some(short_kind(&i.item_type).to_string()),
                 kind: Some(i.item_type.clone()),

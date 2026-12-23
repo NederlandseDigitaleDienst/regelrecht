@@ -2162,8 +2162,47 @@ impl RuleResolver {
             .into_iter()
             .flatten()
             .filter_map(|law_id| self.get_law_for_date(law_id, reference_date))
-            .flat_map(|law| law.articles.iter().flat_map(computed_kinds))
-            .any(|k| short_kind(k) == short)
+            .flat_map(|law| law.articles.iter().map(move |a| (law, a)))
+            .any(|(law, article)| self.article_computes_kind(law, article, short, reference_date))
+    }
+
+    /// Whether an item of `article` of the kind `short` is no fact: it lists
+    /// `outputs`, or it is a submission or stands on its own (RFC-062).
+    /// Below schema v0.10.0 every item is.
+    fn article_computes_kind(
+        &self,
+        law: &ArticleBasedLaw,
+        article: &Article,
+        short: &str,
+        reference_date: Option<NaiveDate>,
+    ) -> bool {
+        let items: Vec<&regelrecht_law_model::ProducedItem> = article
+            .get_produced()
+            .into_iter()
+            .filter_map(|p| match p {
+                regelrecht_law_model::Produced::Item(i) => Some(i),
+                regelrecht_law_model::Produced::Object(_) => None,
+            })
+            .filter(|i| short_kind(&i.item_type) == short)
+            .collect();
+        if items.is_empty() {
+            return false;
+        }
+        if !article.get_execution_spec().is_some_and(|e| e.acts_form)
+            || items.iter().any(|i| i.outputs.is_some())
+        {
+            return true;
+        }
+        // An item that lists no outputs is a fact only where it fills a node;
+        // roles that cannot be established leave it a fact, as before.
+        self.article_roles(law, article, reference_date)
+            .is_ok_and(|roles| {
+                items.iter().any(|i| {
+                    let item = regelrecht_law_model::Produced::Item(i);
+                    roles.submission_kind(item).is_some()
+                        || roles.role(item) == Some(regelrecht_law_model::Role::Alone)
+                })
+            })
     }
 
     /// The full name `<law>#<KIND>` of the kind of act `kind`
@@ -2639,25 +2678,14 @@ fn recorded_apart(fact: &regelrecht_law_model::ArticleFact) -> bool {
         || fact.competent_authority.is_some()
 }
 
-/// The kinds of the acts `article` lists that are no fact: the decisions and
-/// submissions it computes (schema v0.10.0, RFC-062).
+/// The kinds of the acts `article` lists that may be no fact: every item
+/// of the list form. Which of them are decisions or submissions follows from
+/// their outputs and the transitions ([`RuleResolver::kind_computed`]).
 fn computed_kinds(article: &Article) -> impl Iterator<Item = &str> {
-    let facts = article.get_facts();
-    article
-        .get_produced()
-        .into_iter()
-        .filter_map(|p| match p {
-            regelrecht_law_model::Produced::Item(i) => Some(i.item_type.as_str()),
-            regelrecht_law_model::Produced::Object(_) => None,
-        })
-        .filter(move |kind| {
-            !facts.iter().any(|f| {
-                f.from_act
-                    && f.kind
-                        .as_deref()
-                        .is_some_and(|k| short_kind(k) == short_kind(kind))
-            })
-        })
+    article.get_produced().into_iter().filter_map(|p| match p {
+        regelrecht_law_model::Produced::Item(i) => Some(i.item_type.as_str()),
+        regelrecht_law_model::Produced::Object(_) => None,
+    })
 }
 
 /// The short name of the kind of act `kind`: `AFGIFTE` for

@@ -19,7 +19,9 @@ const ACTOR: &str = "gemeente_fictief";
 /// A fictional permit. Article 1 declares the kinds, article 2 establishes
 /// the application, article 3 decides on it, and article 4 lets the
 /// applicant withdraw it: an INTREKKING, to and from which no transition
-/// leads, so it stands on its own.
+/// leads, so it stands on its own. The withdrawal lists no `outputs`, so
+/// recording it computes nothing (schema v0.10.0): the article's output
+/// `ingetrokken` is computed only when asked for.
 const LAW: &str = r#"
 $schema: https://regelrecht.rijks.app/schema/v0.10.0/schema.json
 $id: wet_vergunning_fictief
@@ -51,7 +53,7 @@ articles:
     machine_readable:
       execution:
         acts:
-          - {kind: BESLUIT, legal_character: BESCHIKKING, procedure: vergunning}
+          - {kind: BESLUIT, legal_character: BESCHIKKING, procedure: vergunning, outputs: [verleend]}
         output:
           - {name: verleend, type: boolean}
         actions:
@@ -104,6 +106,8 @@ fn a_record_on_its_own_may_refer_to_an_application_and_decides_nothing() {
         )
         .unwrap();
     assert_eq!(withdrawal.kind, "INTREKKING");
+    assert!(withdrawal.outputs.is_empty(), "{:?}", withdrawal.outputs);
+    assert_eq!(withdrawal.fields["reden"], json!("verhuisd"));
     assert_eq!(
         withdrawal.refers_to.as_deref(),
         Some(application.id.as_str())

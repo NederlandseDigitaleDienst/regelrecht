@@ -82,6 +82,7 @@ articles:
           - kind: wet_procedure#AANVRAAG
           - kind: wet_procedure#BESLUIT
             variant: $soort
+            outputs: [soort]
         parameters:
           - {{name: verleend, type: boolean, required: true}}
         output:

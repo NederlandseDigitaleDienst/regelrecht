@@ -8134,23 +8134,48 @@ impl LawExecutionService {
         let roles = self
             .resolver
             .article_roles(target_law, article, res_ctx.reference_date())?;
+        // From schema v0.10.0 an output no item lists is an ordinary output
+        // of the article: a call computes it, where no act does (RFC-062).
+        let unlisted = |name: &str| {
+            roles.acts_form()
+                && article.has_output(name)
+                && !article.get_produced().into_iter().any(|p| {
+                    p.listed_outputs()
+                        .is_some_and(|l| l.iter().any(|n| n == name))
+                })
+        };
         // A call to the decision of a whole article (RFC-045 §6) reads the
         // item the article concludes with: the one item from which the
         // transitions lead to no other item of its procedure (RFC-062).
-        let Some(decision) = roles.concluding() else {
-            return refuse(
-                res_ctx,
-                format!(
-                    "{caller} calls the decision of {target}, which concludes with no single \
-                     item: it takes no decision, or several without an order between them"
-                ),
-            );
-        };
-        let decided = roles.outputs_of(decision);
-        let computed: Vec<&str> = match output {
-            None => decided.clone(),
-            Some(output) if decided.contains(&output) => vec![output],
-            Some(output) => {
+        let concluding = roles.concluding();
+        let computed: Vec<&str> = match (output, concluding) {
+            (Some(output), _) if unlisted(output) => vec![output],
+            (_, None) => {
+                return refuse(
+                    res_ctx,
+                    format!(
+                        "{caller} calls the decision of {target}, which concludes with no single \
+                         item: it takes no decision, or several without an order between them"
+                    ),
+                );
+            }
+            // A decision that lists no outputs computes nothing, so a call
+            // to it as a whole would give an empty decision.
+            (None, Some(decision)) if roles.acts_form() && decision.listed_outputs().is_none() => {
+                return refuse(
+                    res_ctx,
+                    format!(
+                        "{caller} calls the decision of {target}, whose {} lists no `outputs`; \
+                         it computes nothing, so name the output to take",
+                        roles.kind(decision).unwrap_or("item")
+                    ),
+                );
+            }
+            (None, Some(decision)) => roles.outputs_of(decision),
+            (Some(output), Some(decision)) if roles.outputs_of(decision).contains(&output) => {
+                vec![output]
+            }
+            (Some(output), Some(_)) => {
                 return refuse(
                     res_ctx,
                     format!(

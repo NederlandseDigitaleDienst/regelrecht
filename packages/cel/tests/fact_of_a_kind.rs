@@ -323,6 +323,7 @@ articles:
       execution:
         acts:
           - kind: wet_pas_fictief#BESTELLING
+            outputs: [aangenomen]
         parameters:
           - {name: pasnummer, type: string}
         output:
@@ -340,4 +341,42 @@ articles:
         .unwrap_err()
         .to_string();
     assert!(e.contains("performs as a decision or a submission"), "{e}");
+}
+
+/// An act computes exactly the outputs it lists (schema v0.10.0, RFC-062).
+/// An item that lists none fills a node all the same and records what is
+/// given, also where its article has an output of its own: recording it
+/// computes nothing, and the hooks on its kind still fire.
+#[test]
+fn an_act_without_outputs_in_an_article_with_outputs_is_recorded_not_computed() {
+    let with_output = LAW.replace(
+        "        parameters:\n          - {name: pasnummer, type: string}\n  - number: '3'",
+        "        parameters:\n          - {name: pasnummer, type: string}\n        output:\n          - {name: pas_bekend, type: boolean}\n        actions:\n          - {output: pas_bekend, value: true}\n  - number: '3'",
+    );
+    assert_ne!(with_output, LAW);
+    let service = service(&with_output);
+    let law = service
+        .resolver()
+        .get_law_for_date("wet_pas_fictief", None)
+        .unwrap();
+    let article = law.find_article_by_number("2").unwrap();
+    let roles = service
+        .article_roles("wet_pas_fictief", article, None)
+        .unwrap();
+    let item = article.get_produced()[0];
+    assert_eq!(roles.role(item), Some(regelrecht_law_model::Role::Node));
+    assert!(roles.outputs_of(item).is_empty());
+
+    let dir = cell_tempdir();
+    let mut cell = Cell::in_memory(ACTOR, dir.path()).unwrap();
+    let gram = cell
+        .record_executogram(&service, HANDED_OUT, &pass(), day("2026-03-02"))
+        .unwrap();
+    assert_eq!(gram.kind, "UITREIKING");
+    assert!(
+        !gram.outputs.contains_key("pas_bekend"),
+        "{:?}",
+        gram.outputs
+    );
+    assert_eq!(gram.outputs["geldig_tot"], json!("2027-03-02"));
 }

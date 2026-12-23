@@ -166,7 +166,9 @@ articles:
       hooks:
         - hook_point: post_actions
           applies_to: {kind: AANVRAAG}
-      # A required act is a duty (`required_when`), and so a fact.
+      # A required act is a duty (`required_when`): pending work. These acts
+      # list no `outputs`, so recording one computes nothing; the output
+      # `keuring_nodig` is an ordinary output of the article.
       execution:
         acts:
           - kind: KEURING
@@ -188,6 +190,7 @@ articles:
           - kind: BESLUIT
             legal_character: BESCHIKKING
             variant: $soort
+            outputs: [verleend, soort]
         output:
           - name: verleend
             type: boolean
@@ -212,12 +215,18 @@ articles:
           - kind: BESLUIT
             procedure: subsidie
             variant: VOORSCHOT
+            outputs: [voorschot_verleend]
           - kind: BESLUIT
             procedure: subsidie
             variant: VASTSTELLING
+            outputs: [subsidie_vastgesteld]
         output:
           - name: voorschot_verleend
             type: boolean
+          - name: subsidie_vastgesteld
+            type: boolean
         actions:
           - output: voorschot_verleend
+            value: true
+          - output: subsidie_vastgesteld
             value: true

@@ -68,11 +68,11 @@ articles:
     assert!(article.required_fact("andere_wet").is_none());
 }
 
-/// From schema v0.10.0 a fact is an act (RFC-062). A kind the article
-/// declares and also computes, as a court ruling is both declared and given
-/// under one article, is no fact; a kind it declares and performs nowhere
-/// is recorded by its kind alone; an item that names who performs it is a
-/// fact named by its kind.
+/// From schema v0.10.0 an act computes the outputs it lists (RFC-062). An
+/// item that lists outputs, as a court ruling does, is computed, and names
+/// no fact; a kind the article declares and performs nowhere is recorded by
+/// its kind alone; an item that lists no outputs records what is given, a
+/// fact named by its kind, also in an article that has outputs.
 #[test]
 fn the_facts_of_an_article_follow_from_its_kinds_and_acts() {
     let law: ArticleBasedLaw = serde_yaml_ng::from_str(
@@ -92,6 +92,7 @@ articles:
       execution:
         acts:
           - kind: UITSPRAAK
+            outputs: [gegrond]
           - kind: TOEZENDING
             competent_authority: {name: griffier}
         output:

@@ -56,6 +56,8 @@ articles:
 }
 
 /// One article of `wet_vergunning` under which the acts `items` are performed, with one output.
+/// An item computes only the outputs it lists (schema v0.10.0); an output no
+/// item lists is computed only when it is asked for.
 fn article(number: &str, items: &str, output: &str) -> String {
     format!(
         r#"  - number: '{number}'
@@ -115,7 +117,7 @@ fn application_and_decision_apart() -> String {
             ),
             article(
                 "6",
-                "          - {kind: wet_procedures#BESLUIT, legal_character: BESCHIKKING, procedure: vergunning, variant: wet_procedures#TOEKENNING}",
+                "          - {kind: wet_procedures#BESLUIT, legal_character: BESCHIKKING, procedure: vergunning, variant: wet_procedures#TOEKENNING, outputs: [verleend]}",
                 "verleend",
             ),
         ],
@@ -149,7 +151,7 @@ fn a_label_joins_an_application_and_a_decision_in_two_articles() {
 /// application requests its own decision and not the other.
 #[test]
 fn two_labels_keep_two_procedures_of_one_law_apart() {
-    // An application lists the output it yields; a decision yields the rest.
+    // Each item lists the output it yields.
     let articles: Vec<String> = [
         ("1", "AANVRAAG", "standplaats", "standplaats_gevraagd"),
         ("2", "BESLUIT", "standplaats", "standplaats_verleend"),
@@ -158,11 +160,7 @@ fn two_labels_keep_two_procedures_of_one_law_apart() {
     ]
     .into_iter()
     .map(|(number, ty, label, output)| {
-        let outputs = if ty == "AANVRAAG" {
-            format!(", outputs: [{output}]")
-        } else {
-            String::new()
-        };
+        let outputs = format!(", outputs: [{output}]");
         let items =
             format!("          - {{kind: wet_procedures#{ty}, procedure: {label}{outputs}}}");
         article(number, &items, output)
@@ -291,7 +289,7 @@ fn two_starts_in_one_procedure_are_an_error() {
             ),
             article(
                 "6",
-                "          - {kind: wet_procedures#BESLUIT, procedure: vergunning}",
+                "          - {kind: wet_procedures#BESLUIT, procedure: vergunning, outputs: [verleend]}",
                 "verleend",
             ),
         ],
@@ -388,7 +386,7 @@ fn an_item_without_a_label_stays_in_its_article() {
             ),
             article(
                 "6",
-                "          - {kind: wet_procedures#BESLUIT, legal_character: BESCHIKKING, procedure: vergunning, variant: wet_procedures#TOEKENNING}",
+                "          - {kind: wet_procedures#BESLUIT, legal_character: BESCHIKKING, procedure: vergunning, variant: wet_procedures#TOEKENNING, outputs: [verleend]}",
                 "verleend",
             ),
         ],
@@ -494,8 +492,16 @@ fn an_item_is_one_by_its_type_variant_and_procedure() {
         "wet_vergunning",
         &[article(
             "6",
-            "          - {kind: wet_procedures#BESLUIT, procedure: vergunning}\n          - {kind: wet_procedures#BESLUIT, procedure: ontheffing}",
+            "          - {kind: wet_procedures#BESLUIT, procedure: vergunning, outputs: [verleend]}\n          - {kind: wet_procedures#BESLUIT, procedure: ontheffing, outputs: [ontheffing_verleend]}",
             "verleend",
+        )
+        .replace(
+            "        output:\n",
+            "        output:\n          - {name: ontheffing_verleend, type: boolean}\n",
+        )
+        .replace(
+            "        actions:\n",
+            "        actions:\n          - {output: ontheffing_verleend, value: true}\n",
         )],
     );
     service(&[&general_law(""), &two]);
@@ -589,9 +595,17 @@ fn a_decision_on_an_advance_leads_on_to_the_decision_that_settles_it() {
         &[article(
             "8",
             "          - {kind: wet_procedures#AANVRAAG, procedure: subsidie}\n          \
-             - {kind: wet_procedures#BESLUIT, procedure: subsidie, variant: wet_procedures#VOORSCHOT}\n          \
-             - {kind: wet_procedures#BESLUIT, procedure: subsidie, variant: wet_procedures#VASTSTELLING}",
+             - {kind: wet_procedures#BESLUIT, procedure: subsidie, variant: wet_procedures#VOORSCHOT, outputs: [verleend]}\n          \
+             - {kind: wet_procedures#BESLUIT, procedure: subsidie, variant: wet_procedures#VASTSTELLING, outputs: [vastgesteld]}",
             "verleend",
+        )
+        .replace(
+            "        output:\n",
+            "        output:\n          - {name: vastgesteld, type: boolean}\n",
+        )
+        .replace(
+            "        actions:\n",
+            "        actions:\n          - {output: vastgesteld, value: true}\n",
         )],
     );
     let service = service(&[&general, &subsidy]);
@@ -650,12 +664,12 @@ fn an_advance_in_an_article_of_its_own_concludes_that_article() {
             ),
             article(
                 "8",
-                "          - {kind: wet_procedures#BESLUIT, procedure: subsidie, variant: wet_procedures#VOORSCHOT}",
+                "          - {kind: wet_procedures#BESLUIT, procedure: subsidie, variant: wet_procedures#VOORSCHOT, outputs: [voorschot_verleend]}",
                 "voorschot_verleend",
             ),
             article(
                 "9",
-                "          - {kind: wet_procedures#BESLUIT, procedure: subsidie, variant: wet_procedures#VASTSTELLING}",
+                "          - {kind: wet_procedures#BESLUIT, procedure: subsidie, variant: wet_procedures#VASTSTELLING, outputs: [vastgesteld]}",
                 "vastgesteld",
             ),
         ],
@@ -718,7 +732,7 @@ fn granting_or_refusing() -> String {
     machine_readable:
       execution:
         acts:
-          - {kind: wet_procedures#BESLUIT, variant: $soort_besluit}
+          - {kind: wet_procedures#BESLUIT, variant: $soort_besluit, outputs: [soort_besluit]}
         parameters:
           - {name: aanvaardbaar, type: boolean}
         output:
@@ -762,7 +776,7 @@ fn a_transition_from_a_variant_leads_on_from_a_variant_that_follows_from_an_outp
     );
 }
 
-/// An act someone else performs (`by`) is a fact: a cell records it apart,
+/// An act that lists no outputs computes nothing: a cell records it apart,
 /// with its article as the basis. The run of the decision does not perform
 /// it, nor the act that follows only it (RFC-062).
 #[test]
@@ -796,7 +810,7 @@ fn a_transition_compares_a_variant_by_its_full_name() {
           variants: [TOEKENNING]
       execution:
         acts:
-          - {kind: wet_procedures#BESLUIT, variant: TOEKENNING}
+          - {kind: wet_procedures#BESLUIT, variant: TOEKENNING, outputs: [verleend]}
         output:
           - {name: verleend, type: boolean}
         actions:

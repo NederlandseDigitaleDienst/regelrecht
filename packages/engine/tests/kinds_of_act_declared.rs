@@ -143,7 +143,7 @@ articles:
     machine_readable:
       execution:
         acts:
-          - {kind: wet_procedure_fictief#BESLUIT, legal_character: BESCHIKKING, variant: wet_procedure_fictief#TOEKENNING}
+          - {kind: wet_procedure_fictief#BESLUIT, legal_character: BESCHIKKING, variant: wet_procedure_fictief#TOEKENNING, outputs: [verleend]}
         output:
           - {name: verleend, type: boolean}
         actions:
@@ -500,7 +500,7 @@ fn a_variant_of_a_kind_of_the_same_short_name_is_no_variant_of_the_other() {
 #[test]
 fn a_short_variant_declared_under_the_own_kind_is_no_variant_of_another_kind() {
     let mixed = OWN_BESLUIT.to_string()
-        + "  - number: '2'\n    text: Het college beslist.\n    machine_readable:\n      execution:\n        acts:\n          - {kind: wet_procedure_fictief#BESLUIT, variant: TOEKENNING}\n        output:\n          - {name: verleend, type: boolean}\n        actions:\n          - {output: verleend, value: true}\n";
+        + "  - number: '2'\n    text: Het college beslist.\n    machine_readable:\n      execution:\n        acts:\n          - {kind: wet_procedure_fictief#BESLUIT, variant: TOEKENNING, outputs: [verleend]}\n        output:\n          - {name: verleend, type: boolean}\n        actions:\n          - {output: verleend, value: true}\n";
     let error = load_set(&[PROCEDURE, &mixed]).unwrap_err();
     assert!(
         error.contains("names the variant TOEKENNING of wet_procedure_fictief#BESLUIT"),

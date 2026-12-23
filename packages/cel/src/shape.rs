@@ -305,7 +305,13 @@ pub fn derive(
     let given = std::mem::take(&mut shape.given);
     shape.fields.retain(|f| !given.contains(&f.name));
     shape.given = given;
-    if shape.outputs.is_empty() && shape.stage.is_none() {
+    // Below schema v0.10.0 a submission computes what it yields. From
+    // v0.10.0 an act that lists no outputs records what is given and
+    // computes nothing (RFC-062).
+    let acts_form = article_on(service, law_id, article, day)
+        .and_then(Article::get_execution_spec)
+        .is_some_and(|e| e.acts_form);
+    if shape.outputs.is_empty() && shape.stage.is_none() && !acts_form {
         return Err(setup(format!(
             "{reference} establishes a submission but has no output to execute it by"
         )));
@@ -658,6 +664,15 @@ pub(crate) fn required_fact<'s>(
             "{basis} requires no fact '{name}' (requires, fact) on {day}"
         ))
     })?;
+    // An item that lists no outputs records what is given, but a submission
+    // does so on its own path, as what its procedure decides on (RFC-062).
+    let roles = service.article_roles(law_id, article, Some(day))?;
+    if !roles.records_fact(required) {
+        return Err(refused(format!(
+            "{basis} establishes {name} as a submission; record it with record_submission, not \
+             as a fact"
+        )));
+    }
     // A kind recorded by its kind alone is one no item of its article
     // performs. When another regelwerk lists it as a decision or a
     // submission, such as a besluit, it takes that path, with its outputs
