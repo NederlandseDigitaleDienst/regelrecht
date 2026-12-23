@@ -297,4 +297,22 @@ const werkpakketten = defineCollection({
   }),
 });
 
-export const collections = { docs, rfcs, werkpakketten };
+/*
+ * The blog (/blog): personal stories for a general audience, in Dutch. The
+ * filename is the address: `my-story.md` is served at /blog/my-story.
+ */
+const blog = defineCollection({
+  loader: glob({ pattern: '*.md', base: 'src/content/blog' }),
+  schema: z.object({
+    title: z.string(),
+    /** Publication date as YYYY-MM-DD. */
+    date: z.iso.date(),
+    author: z.string(),
+    role: z.string(),
+    affiliation: z.string(),
+    /** Shown on the card in the overview and as the page description. */
+    summary: z.string(),
+  }),
+});
+
+export const collections = { docs, rfcs, werkpakketten, blog };

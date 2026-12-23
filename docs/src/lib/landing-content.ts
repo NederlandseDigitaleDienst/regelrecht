@@ -48,6 +48,7 @@ export interface LandingContent {
     signup: string
     docs: string
     research: string
+    blog: string
     roadmap: string
   }
   hero: { title: string; intro: string; tour: string; tourHref: string }
@@ -200,6 +201,7 @@ export const content: Record<'nl' | 'en', LandingContent> = {
       signup: 'Aanmelden',
       docs: 'Documentatie',
       research: 'Onderzoek',
+      blog: 'Blog',
       roadmap: 'Roadmap',
     },
     hero: {
@@ -658,6 +660,7 @@ export const content: Record<'nl' | 'en', LandingContent> = {
         { label: 'Basiswerk recht', href: '/basiswerk/' },
         { label: 'Documentatie (Engels)', href: '/docs/' },
         { label: 'Onderzoek (Engels)', href: '/research/' },
+        { label: 'Blog', href: '/blog/' },
       ],
       partOf: [
         {
@@ -718,6 +721,7 @@ export const content: Record<'nl' | 'en', LandingContent> = {
       signup: 'Sign up',
       docs: 'Documentation',
       research: 'Research',
+      blog: 'Blog (Dutch)',
       roadmap: 'Roadmap',
     },
     hero: {
@@ -1171,6 +1175,7 @@ export const content: Record<'nl' | 'en', LandingContent> = {
         { label: 'Roadmap (Dutch)', href: '/roadmap' },
         { label: 'Documentation', href: '/docs/' },
         { label: 'Research', href: '/research/' },
+        { label: 'Blog (Dutch)', href: '/blog/' },
         { label: 'Basiswerk recht (Dutch)', href: '/basiswerk/' },
       ],
       partOf: [

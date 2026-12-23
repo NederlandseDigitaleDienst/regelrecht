@@ -1,0 +1,49 @@
+---
+/*
+ * One blog post, in the layout of the research papers (ResearchPaper.astro):
+ * the outline in the sidebar, and the byline above the text.
+ */
+import { getCollection, render } from 'astro:content';
+import Base from '~/layouts/Base.astro';
+import DocsOutline from '~/components/DocsOutline.astro';
+import { longDate } from '~/lib/long-date';
+
+export async function getStaticPaths() {
+  const posts = await getCollection('blog');
+  return posts.map((post) => ({ params: { slug: post.id }, props: { post } }));
+}
+
+const { post } = Astro.props;
+const { title, date, author, role, affiliation, summary } = post.data;
+const { Content, headings } = await render(post);
+---
+
+<Base
+  lang="nl"
+  kind="docs"
+  pathname={`/blog/${post.id}`}
+  title={`${title} · RegelRecht`}
+  description={summary}
+>
+  <nldd-sidebar-section
+    no-collapse
+    sidebar-label="Op deze pagina"
+    sm-padding-bottom="32"
+    md-padding-bottom="64"
+    lg-padding-bottom="96"
+  >
+    <nldd-title slot="header" size="display-1">
+      <h1>{title}</h1>
+    </nldd-title>
+    <nldd-container slot="sidebar" padding="16">
+      <DocsOutline headings={headings} label="Op deze pagina" />
+    </nldd-container>
+    <nldd-rich-text centered>
+      <p>
+        <strong>{author}</strong>, <em>{role}, {affiliation}</em><br />
+        Blog, {longDate(date)}
+      </p>
+      <Content />
+    </nldd-rich-text>
+  </nldd-sidebar-section>
+</Base>
