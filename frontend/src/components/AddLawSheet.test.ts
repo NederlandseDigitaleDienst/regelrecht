@@ -269,7 +269,7 @@ describe('AddLawSheet', () => {
     const harvests = () => fetchMock().mock.calls.filter((c) => String(c[0]).includes('/corpus/fetches'));
     const dialog = wrapper.get('[data-testid="ended-law-dialog"]');
     expect(harvests()).toHaveLength(0);
-    expect(dialog.attributes('supporting-text')).toContain('Voorbeeldregeling gold tot en met 31 december 2025');
+    expect(dialog.attributes('supporting-text')).toContain('Je kunt Voorbeeldregeling nog wel toevoegen');
 
     await dialog.get(`nldd-button[text="${choice}"]`).trigger('click');
     await request;

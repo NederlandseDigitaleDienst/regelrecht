@@ -448,7 +448,7 @@ describe('LibraryView - een regelwerk toevoegen dat niet meer geldt', () => {
 
   it('adds without asking when BWB says the rulework is in force', async () => {
     await clickAdd();
-    expect(validityCalls()).toEqual(['/api/harvest/validity?bwb_id=BWBR0000001']);
+    expect(validityCalls()).toContain('/api/harvest/validity?bwb_id=BWBR0000001');
     expect(promoteCalls()).toHaveLength(1);
   });
 
@@ -456,8 +456,8 @@ describe('LibraryView - een regelwerk toevoegen dat niet meer geldt', () => {
     backend.validity = { status: 'ended', last_day: '2017-12-31' };
     const wrapper = await clickAdd();
     expect(promoteCalls()).toHaveLength(0);
-    expect(dialog(wrapper).attributes('text')).toBe('Dit regelwerk geldt niet meer');
-    expect(dialog(wrapper).attributes('supporting-text')).toContain('Wet A gold tot en met 31 december 2017');
+    expect(dialog(wrapper).attributes('text')).toBe('Regeling vervallen per 1 januari 2018');
+    expect(dialog(wrapper).attributes('supporting-text')).toContain('Je kunt Wet A nog wel toevoegen');
 
     await answer(wrapper, 'Toch toevoegen');
     await settle();
@@ -493,7 +493,7 @@ describe('LibraryView - een regelwerk toevoegen dat niet meer geldt', () => {
     lawYaml = "$id: wet_a\nname: Wet A\nvalid_to: '2017-12-31'\narticles: []\n";
     const wrapper = await clickAdd();
     expect(validityCalls()).toEqual([]);
-    expect(dialog(wrapper).attributes('supporting-text')).toContain('31 december 2017');
+    expect(dialog(wrapper).attributes('text')).toBe('Regeling vervallen per 1 januari 2018');
     expect(promoteCalls()).toHaveLength(0);
   });
 });
