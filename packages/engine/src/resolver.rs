@@ -1697,7 +1697,9 @@ impl RuleResolver {
                 .flat_map(regelrecht_law_model::MachineReadable::declared_kinds)
             {
                 push_once(
-                    self.act_kind_index.entry(kind.kind.clone()).or_default(),
+                    self.act_kind_index
+                        .entry(kind.name().to_string())
+                        .or_default(),
                     law_id.to_string(),
                 );
             }
@@ -1952,14 +1954,13 @@ impl RuleResolver {
                 Some(variant) => {
                     let mut owners: Vec<&str> = Vec::new();
                     for ((kind, name), laws) in &self.act_variant_index {
-                        if name == variant && (first.of_record || kind == short) {
+                        if name == variant && kind == short {
                             owners.extend(laws.iter().map(String::as_str));
                         }
                     }
                     owners.sort_unstable();
                     owners.dedup();
-                    let of = (!first.of_record).then_some(first.kind);
-                    ("variant", variant, of, owners)
+                    ("variant", variant, Some(first.kind), owners)
                 }
             };
         let why = crate::act_names::undeclared(what, name, of, &law.id, &law.id, &owners);
@@ -1997,7 +1998,7 @@ impl RuleResolver {
                         .iter()
                         .filter_map(|a| a.machine_readable.as_ref()?.act_kinds.as_ref())
                         .flatten()
-                        .any(|k| k.kind == short)
+                        .any(|k| k.declared() == Some(short))
                 })
         };
         // A full name gives its owner, which must be in force and declare
@@ -2066,7 +2067,7 @@ impl RuleResolver {
                     a.machine_readable
                         .as_ref()
                         .and_then(|mr| mr.act_kinds.as_ref())
-                        .is_some_and(|kinds| kinds.iter().any(|k| k.kind == short))
+                        .is_some_and(|kinds| kinds.iter().any(|k| k.declared() == Some(short)))
                 })
             })
             .map(|article| format!("{owner}#{}", article.number)))
@@ -2298,7 +2299,7 @@ impl RuleResolver {
                 .and_then(|mr| mr.act_kinds.as_ref())
                 .into_iter()
                 .flatten()
-                .filter(|k| k.kind == kind)
+                .filter(|k| k.declared() == Some(kind))
                 .flat_map(|k| k.fields.iter().flatten());
             for field in declared {
                 if !fields.iter().any(|(_, f)| f.name == field.name) {
@@ -2333,7 +2334,7 @@ impl RuleResolver {
             .flat_map(|law| &law.articles)
             .filter_map(|a| a.machine_readable.as_ref()?.act_kinds.as_ref())
             .flatten()
-            .filter(|k| k.kind == short)
+            .filter(|k| k.declared() == Some(short))
             .find_map(|k| k.competent_authority.as_ref()))
     }
 
@@ -2513,24 +2514,23 @@ pub fn names_or_absent(reference: Option<&str>, law_id: &str, article_number: &s
     })
 }
 
-/// Whether a hook filter on a submission admits the submission that article
-/// `article_number` of `law_id` establishes, apart from its kind (which the
-/// hooks index is keyed on): without `established_by` every submission of the
-/// kind, with it only the submission of that article (RFC-045). A filter
-/// that names its act (schema v0.10.0) narrows the same way with `basis`.
-/// An old filter on a decision is filed under an act too, at the stage it
-/// names, and fires on no submission.
+/// Whether a hook filter on a submission written before schema v0.10.0
+/// admits the submission that article `article_number` of `law_id`
+/// establishes, apart from its kind (which the hooks index is keyed on):
+/// without `established_by` every submission of the kind, with it only the
+/// submission of that article (RFC-045). A filter that names its act
+/// (schema v0.10.0) is matched by [`crate::hook_act::hook_admits`], and an
+/// old filter on a decision fires on no submission.
 pub(crate) fn submission_filter_admits(
     filter: &HookFilter,
     law_id: &str,
     article_number: &str,
 ) -> bool {
     match (&filter.kind, &filter.submission) {
-        (Some(_), _) => names_or_absent(filter.basis.as_deref(), law_id, article_number),
         (None, Some(_)) => {
             names_or_absent(filter.established_by.as_deref(), law_id, article_number)
         }
-        (None, None) => false,
+        _ => false,
     }
 }
 
@@ -6423,6 +6423,8 @@ articles:
                 }),
                 submission: false,
                 concerns: hook_act::Concerns::Nothing,
+                relation: hook_act::Relation::Own,
+                act_article: format!("{law_id}#{article_number}"),
             };
             self.hooks_on_act(hook_point, &performed, None)
                 .unwrap_or_else(|e| panic!("{e}"))
@@ -6473,6 +6475,8 @@ articles:
             }),
             submission: false,
             concerns: hook_act::Concerns::Nothing,
+            relation: hook_act::Relation::Own,
+            act_article: format!("{law_id}#{article_number}"),
         };
         hook_act::act_of_filter(filter) == Some(performed.act)
             && hook_act::hook_admits(filter, law_id, &performed).unwrap_or_else(|e| panic!("{e}"))
@@ -6488,6 +6492,7 @@ articles:
             submission: None,
             established_by: None,
             basis: basis.map(str::to_string),
+            ..HookFilter::default()
         }
     }
 

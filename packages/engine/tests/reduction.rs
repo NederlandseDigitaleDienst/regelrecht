@@ -469,11 +469,11 @@ fn a_reduction_declares_no_kind_variant_transition_or_act() {
         // `act_kinds` as well.
         (
             "act_kinds",
-            "      act_kinds:\n        - kind: wet_algemeen#BESLUIT\n          variants: [TOEKENNING]\n",
+            "      act_kinds:\n        - extends: wet_algemeen#BESLUIT\n          variants: [TOEKENNING]\n",
         ),
         (
             "procedure_transitions",
-            "      procedure_transitions:\n        - {from: AANVRAAG, to: BESLUIT}\n",
+            "      procedure_transitions:\n        - {from: {kind: AANVRAAG}, to: {kind: BESLUIT}}\n",
         ),
     ] {
         refused(&acting(yaml), &format!("does not act on law ({key})"));

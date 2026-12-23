@@ -45,10 +45,10 @@ articles:
             - {name: datum_ontvangst, type: date, act_date: true}
         - kind: INTREKKING_BEKENDMAKING
       procedure_transitions:
-        - {from: AANVRAAG, to: BESLUIT}
-        - {from: BESLUIT, to: BEKENDMAKING}
-        - from: BEZWAAR
-          to: {kind: BESLUIT, basis: 'wet_bekendmaking_fictief#4'}
+        - {from: {kind: AANVRAAG}, to: {kind: BESLUIT}}
+        - {from: {kind: BESLUIT}, to: {kind: BEKENDMAKING}}
+        - from: {kind: BEZWAAR}
+          to: {kind: BESLUIT, article: '4'}
   - number: '1'
     text: Het hoofd verleent op aanvraag verlof.
     machine_readable:

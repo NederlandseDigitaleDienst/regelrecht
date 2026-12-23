@@ -871,7 +871,7 @@ articles:
         - kind: AANVRAAG
       hooks:
         - hook_point: post_actions
-          applies_to: {kind: AANVRAAG, basis: 'wet_kaart_fictief#1'}
+          applies_to: {kind: AANVRAAG, article: 'wet_kaart_fictief#1'}
       execution:
         acts:
           - kind: regeling_onderzoekssoort_fictief#ONDERZOEK

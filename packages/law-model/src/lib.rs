@@ -26,19 +26,19 @@ mod value;
 pub use date::{Date, ParseDateError};
 pub use header::{LawHeader, parse_law_header};
 pub use model::{
-    ActField, ActKind, ActNarrowing, ActPattern, ActPatterns, Action, ActionOperation, ActionValue,
+    ActField, ActKind, ActPattern, ActPatterns, ActRelation, Action, ActionOperation, ActionValue,
     Article, ArticleBasedLaw, ArticleFact, ArticleReference, ArticleRoles, AuthorityType, Case,
     Column, CombineOp, CompetentAuthority, DEFAULT_FOREACH_AS, Declaration, DeclaredProperty,
     Definition, Execution, HookDeclaration, HookFilter, HookHostReference, HookPoint,
     ImplementsDeclaration, Input, LegalBasis, MachineReadable, Marking, MarkingResolution, Moment,
-    NamedAuthority, OpenTerm, OpenTermDefault, Output, OverrideDeclaration, Parameter, Place,
-    Placement, PlacementContainer, Preamble, ProcedureAppliesTo, ProcedureDefinition,
+    NamedAct, NamedAuthority, OpenTerm, OpenTermDefault, Output, OverrideDeclaration, Parameter,
+    Place, Placement, PlacementContainer, Preamble, ProcedureAppliesTo, ProcedureDefinition,
     ProcedureTransition, Produced, ProducedItem, Produces, ProducesList, Projection,
-    ProjectionStep, ProvisionReference, RecordEffect, ResolveSpec, Role, Source, Stage,
-    StageRequirement, StateProperty, StepSource, Submission, Temporal, TypeSpec,
-    UntranslatableEntry, Variant, foreach_binding, is_article_reference, is_fact_reference,
-    is_variable_reference, legacy_kind, legacy_submission_kind, names_fact, names_kind, same_kind,
-    short_kind, split_projections,
+    ProjectionStep, ProvisionReference, RecordAddress, RecordEffect, ResolveSpec, Role, Source,
+    Stage, StageRequirement, StateProperty, StepSource, Submission, Temporal, TypeSpec,
+    UntranslatableEntry, Variant, foreach_binding, full_article, is_article_address,
+    is_article_reference, is_fact_reference, is_variable_reference, legacy_kind,
+    legacy_submission_kind, names_fact, names_kind, same_kind, short_kind, split_projections,
 };
 pub use number::{Number, ParseNumberError, Rounding};
 /// The engine reads a version through the model, not from `regelrecht-shared`

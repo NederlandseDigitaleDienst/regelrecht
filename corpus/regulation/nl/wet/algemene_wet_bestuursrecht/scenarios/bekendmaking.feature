@@ -25,7 +25,7 @@ Feature: What the announcement of a decision states
 
   Scenario: The announcement states the statutory basis and the last day of the period
     Given the following parameters:
-      | act | {"kind": "BEKENDMAKING", "bekendmaking_datum": "2026-03-12", "refers_to": {"basis": "fictieve_vergunningswet#3", "taken_on": "fictieve_vergunningswet#3", "fields": {}, "findings": {}, "outputs": {}}} |
+      | act | {"kind": "BEKENDMAKING", "bekendmaking_datum": "2026-03-12", "refers_to": {"article": "fictieve_vergunningswet#3", "basis": "fictieve_vergunningswet#3", "taken_on": "fictieve_vergunningswet#3", "fields": {}, "findings": {}, "outputs": {}}} |
     When I evaluate outputs "termijn_einddatum, wettelijk_voorschrift" of "algemene_wet_bestuursrecht"
     Then the execution succeeds
     Then output "termijn_einddatum" equals "2026-04-23"

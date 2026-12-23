@@ -46,8 +46,10 @@ articles:
         - hook_point: post_actions
           applies_to:
             kind: algemene_wet_bestuursrecht#BEKENDMAKING
-            legal_character: BESCHIKKING
-            variant: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#TOEKENNING
+            refers_to:
+              kind: algemene_wet_bestuursrecht#BESLUIT
+              legal_character: BESCHIKKING
+              variant: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#TOEKENNING
       overrides:
         - law: test_conformance_hogere_wet
           article: '5'

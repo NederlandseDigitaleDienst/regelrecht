@@ -1,5 +1,7 @@
 ---
-# A hook on the decision of one article (`applies_to.basis`, schema v0.8.25).
+# A hook on the announcement of the decision of one article (schema v0.8.25
+# wrote `applies_to.basis`; from v0.10.0 the record it refers to,
+# `applies_to.refers_to`).
 $schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: test_conformance_v0_8_25_hook_basis
 regulatory_layer: WET
@@ -16,8 +18,10 @@ articles:
         - hook_point: pre_actions
           applies_to:
             kind: algemene_wet_bestuursrecht#BEKENDMAKING
-            legal_character: BESCHIKKING
-            basis: algemene_wet_voorbeeld#7:11
+            refers_to:
+              kind: algemene_wet_bestuursrecht#BESLUIT
+              article: algemene_wet_voorbeeld#7:11
+              legal_character: BESCHIKKING
       execution:
         output:
           - name: grond_vermelden

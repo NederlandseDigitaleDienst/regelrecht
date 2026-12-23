@@ -1991,32 +1991,51 @@ impl HookPoint {
 
 /// Filter that determines when a hook fires
 ///
-/// From schema v0.10.0 (RFC-062) it is an act as a transition names one
-/// (`actPattern`): the kind as a string, such as `BEKENDMAKING`, or an
-/// object with `kind` and the narrowings `basis`, `legal_character` and
-/// `variant`. Before that version it names a legal character and a stage,
-/// or a kind of submission.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Deserialize)]
-#[serde(from = "HookFilterForm")]
+/// From schema v0.10.0 (RFC-062) it is the address of an act
+/// (`actPattern`): an object with `kind` and the narrowings `article`,
+/// `legal_character`, `variant`, `refers_to` and `leads_to`. Before that
+/// version it names a legal character and a stage, or a kind of submission.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct HookFilter {
     /// The kind of act this hook fires on, such as `AANVRAAG` or
     /// `BEKENDMAKING` (schema v0.10.0, RFC-062). Required from that version,
     /// where it replaces `stage` and `submission`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<String>,
-    /// Match articles that produce this legal character (e.g., "BESCHIKKING")
-    #[serde(default)]
+    /// With `kind`: only the act performed under this article (schema
+    /// v0.10.0), short for an article of the hook's own regelwerk or
+    /// `<regulation>#<article>`: the article of its item, or for an act
+    /// without one the article that declares its kind.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "optional_article_address"
+    )]
+    pub article: Option<String>,
+    /// Match articles that produce this legal character (e.g., "BESCHIKKING");
+    /// with `kind`, only an act whose own record has it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub legal_character: Option<String>,
     /// Optionally narrow to a specific decision type (e.g., "TOEKENNING")
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub decision_type: Option<String>,
-    /// Optionally narrow to an act that concerns a decision of this variant
+    /// Optionally narrow to an act whose own record is of this variant
     /// (schema v0.10.0, RFC-062), in place of `decision_type`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub variant: Option<String>,
+    /// With `kind`: only an act that refers to a record that matches, such
+    /// as the decision an announcement makes known (schema v0.10.0).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refers_to: Option<ActRelation>,
+    /// With `kind`: only an act that leads through the transitions to an
+    /// item that matches, such as the decision an application asks for
+    /// (schema v0.10.0).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub leads_to: Option<ActRelation>,
     /// Lifecycle stage at which this hook fires (e.g., "BESLUIT", "BEKENDMAKING")
     /// When absent, defaults to BESLUIT for backward compatibility.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stage: Option<String>,
     /// Match articles that establish a submission of this kind (RFC-045),
     /// such as `AANVRAAG`: Awb 4:2 applies to every application. A hook names
@@ -2034,134 +2053,15 @@ pub struct HookFilter {
     pub established_by: Option<String>,
     /// With `legal_character`: only the decision that this article takes
     /// (`<regulation>#<article>`, without a paragraph), such as the decision
-    /// on an objection, since schema v0.8.25. A hook without it applies to
-    /// every decision of the legal character.
+    /// on an objection, from schema v0.8.25 up to v0.9. A hook without it
+    /// applies to every decision of the legal character. Schema v0.10.0
+    /// replaces it with `article` and `refers_to`.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
         deserialize_with = "optional_article_reference"
     )]
     pub basis: Option<String>,
-}
-
-/// How `applies_to` is written: a kind of act as a string (schema v0.10.0,
-/// the short form of `actPattern`), or an object. A visitor rather than an
-/// untagged enum, so an unknown key in the object keeps its own message.
-enum HookFilterForm {
-    Kind(String),
-    Object(HookFilterFields),
-}
-
-impl<'de> Deserialize<'de> for HookFilterForm {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: serde::Deserializer<'de>,
-    {
-        struct FormVisitor;
-        impl<'de> serde::de::Visitor<'de> for FormVisitor {
-            type Value = HookFilterForm;
-
-            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-                f.write_str("a kind of act, or an object with `kind` and its narrowings")
-            }
-
-            fn visit_str<E: serde::de::Error>(self, v: &str) -> Result<Self::Value, E> {
-                Ok(HookFilterForm::Kind(v.to_string()))
-            }
-
-            fn visit_map<A>(self, map: A) -> Result<Self::Value, A::Error>
-            where
-                A: serde::de::MapAccess<'de>,
-            {
-                HookFilterFields::deserialize(serde::de::value::MapAccessDeserializer::new(map))
-                    .map(HookFilterForm::Object)
-            }
-        }
-        deserializer.deserialize_any(FormVisitor)
-    }
-}
-
-/// The object form of `applies_to`, as [`HookFilter`] holds it.
-#[derive(Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct HookFilterFields {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    kind: Option<String>,
-    #[serde(default)]
-    legal_character: Option<String>,
-    #[serde(default)]
-    decision_type: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    variant: Option<String>,
-    #[serde(default)]
-    stage: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    submission: Option<String>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "optional_article_reference"
-    )]
-    established_by: Option<String>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "optional_article_reference"
-    )]
-    basis: Option<String>,
-}
-
-impl Serialize for HookFilter {
-    /// The short form, the kind as a string, when the filter names only a
-    /// kind; otherwise the object form. A regelwerk round-trips in the form
-    /// it was written in.
-    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        let only_kind = HookFilter {
-            kind: self.kind.clone(),
-            ..HookFilter::default()
-        };
-        match &self.kind {
-            Some(kind) if *self == only_kind => serializer.serialize_str(kind),
-            _ => HookFilterFields {
-                kind: self.kind.clone(),
-                legal_character: self.legal_character.clone(),
-                decision_type: self.decision_type.clone(),
-                variant: self.variant.clone(),
-                stage: self.stage.clone(),
-                submission: self.submission.clone(),
-                established_by: self.established_by.clone(),
-                basis: self.basis.clone(),
-            }
-            .serialize(serializer),
-        }
-    }
-}
-
-impl From<HookFilterForm> for HookFilter {
-    fn from(form: HookFilterForm) -> Self {
-        match form {
-            HookFilterForm::Kind(kind) => HookFilter {
-                kind: Some(kind),
-                legal_character: None,
-                decision_type: None,
-                variant: None,
-                stage: None,
-                submission: None,
-                established_by: None,
-                basis: None,
-            },
-            HookFilterForm::Object(f) => HookFilter {
-                kind: f.kind,
-                legal_character: f.legal_character,
-                decision_type: f.decision_type,
-                variant: f.variant,
-                stage: f.stage,
-                submission: f.submission,
-                established_by: f.established_by,
-                basis: f.basis,
-            },
-        }
-    }
 }
 
 /// Whether `s` is an article reference of the schema (`articleReference`):
@@ -2187,6 +2087,30 @@ pub fn is_article_reference(s: &str) -> bool {
             .chars()
             .all(|c| alnum(c) || matches!(c, ':' | '.' | '_' | ' ' | '-'))
         && !names_paragraph
+}
+
+/// Whether `s` is an article as an act's address names it (schema v0.10.0,
+/// RFC-062): an article reference (`<regulation>#<article>`,
+/// [`is_article_reference`]), or the number alone, short for an article of
+/// the regelwerk that writes it, such as `7:11`.
+pub fn is_article_address(s: &str) -> bool {
+    if s.contains('#') {
+        is_article_reference(s)
+    } else {
+        is_article_reference(&format!("r#{s}"))
+    }
+}
+
+/// The full name of the article `article` as the regelwerk `own_law` writes
+/// it in an act's address: `<own_law>#<article>` for a short number, and a
+/// full reference as it is. A short number never takes over the regelwerk of
+/// the kind beside it (RFC-062).
+pub fn full_article<'a>(article: &'a str, own_law: &str) -> std::borrow::Cow<'a, str> {
+    if article.contains('#') {
+        std::borrow::Cow::Borrowed(article)
+    } else {
+        std::borrow::Cow::Owned(format!("{own_law}#{article}"))
+    }
 }
 
 /// A reference to aggregates (`source.projections`) split into the
@@ -2252,6 +2176,26 @@ where
             } else {
                 Err(serde::de::Error::custom(format!(
                     "'{s}' is not <regulation>#<article> without a paragraph"
+                )))
+            }
+        })
+        .transpose()
+}
+
+/// Deserialize an optional article of an act's address
+/// ([`is_article_address`]).
+fn optional_article_address<'de, D>(deserializer: D) -> Result<Option<String>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    Option::<String>::deserialize(deserializer)?
+        .map(|s| {
+            if is_article_address(&s) {
+                Ok(s)
+            } else {
+                Err(serde::de::Error::custom(format!(
+                    "'{s}' is not an article number or <regulation>#<article>, without a \
+                     paragraph"
                 )))
             }
         })
@@ -2754,7 +2698,10 @@ impl MachineReadable {
     /// entries with a short name, not those that add variants to a kind of
     /// another rulework (RFC-062).
     pub fn declared_kinds(&self) -> impl Iterator<Item = &ActKind> {
-        self.act_kinds.iter().flatten().filter(|k| !k.extends())
+        self.act_kinds
+            .iter()
+            .flatten()
+            .filter(|k| k.declared().is_some())
     }
 
     /// The variants this article declares, as (kind as written, variant):
@@ -2764,7 +2711,7 @@ impl MachineReadable {
         self.act_kinds
             .iter()
             .flatten()
-            .flat_map(|k| k.variants().map(move |v| (k.kind.as_str(), v)))
+            .flat_map(|k| k.variants().map(move |v| (k.name(), v)))
     }
 
     /// The facts this article declares: the entries of `requires` before
@@ -2811,7 +2758,7 @@ impl MachineReadable {
             self.act_kinds
                 .iter()
                 .flatten()
-                .find(|k| k.kind == short_kind(kind))
+                .find(|k| k.declared() == Some(short_kind(kind)))
         };
         let mut facts: Vec<ArticleFact> = items
             .iter()
@@ -2838,12 +2785,13 @@ impl MachineReadable {
         // A kind an item of the article has, fact or computed, is not
         // recorded by its kind alone: the item says how it is performed.
         for kind in self.declared_kinds() {
-            if items.iter().any(|i| short_kind(&i.item_type) == kind.kind) {
+            let name = kind.name();
+            if items.iter().any(|i| short_kind(&i.item_type) == name) {
                 continue;
             }
             facts.push(ArticleFact {
-                fact: Some(kind.kind.clone()),
-                kind: Some(kind.kind.clone()),
+                fact: Some(name.to_string()),
+                kind: Some(name.to_string()),
                 competent_authority: kind.competent_authority.clone(),
                 from_act: true,
                 by_kind_alone: true,
@@ -2891,29 +2839,60 @@ impl ActPatterns {
     }
 }
 
-/// An act a transition names (schema v0.10.0, RFC-062): a kind, as a
-/// string, or a kind with the narrowings a hook has.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(untagged)]
-pub enum ActPattern {
-    Kind(String),
-    Narrowed(ActNarrowing),
-}
-
-/// A kind of act with narrowings: the article whose run performs it, and
-/// the characteristic and variant of the record it concerns.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// The address of an act (schema v0.10.0, RFC-062, `actPattern`), as a
+/// hook (`applies_to`) and a transition (`from`, `to`) name it: its kind,
+/// and narrowings. `article`, `legal_character` and `variant` narrow the act
+/// itself; `refers_to` narrows the record it is about and `leads_to` an item
+/// it leads to through the transitions.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct ActNarrowing {
+pub struct ActPattern {
+    /// The kind of act, short for one of the writing regelwerk, else full.
     pub kind: String,
+    /// Only the act performed under this article: the article of its item,
+    /// or for an act without one the article that declares its kind. Short
+    /// for an article of the writing regelwerk, else `<regulation>#<article>`.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
-        deserialize_with = "optional_article_reference"
+        deserialize_with = "optional_article_address"
     )]
-    pub basis: Option<String>,
+    pub article: Option<String>,
+    /// Only an act whose own record has this characteristic.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub legal_character: Option<String>,
+    /// Only an act whose own record is of this variant.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub variant: Option<String>,
+    /// Only an act about a record that matches: the decision an
+    /// announcement makes known, the record a fact refers to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refers_to: Option<Box<ActRelation>>,
+    /// Only an act that leads through the transitions to an item that
+    /// matches, such as the decision an application asks for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub leads_to: Option<Box<ActRelation>>,
+}
+
+/// The other act an address narrows to (`refers_to`, `leads_to`): its kind
+/// and the narrowings of that act itself. It has no relation of its own, so
+/// an address names no chain (#2322).
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ActRelation {
+    /// The kind of the other act.
+    pub kind: String,
+    /// Only a record under this article, as in [`ActPattern::article`].
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "optional_article_address"
+    )]
+    pub article: Option<String>,
+    /// Only a record with this characteristic.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub legal_character: Option<String>,
+    /// Only a record of this variant.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub variant: Option<String>,
 }
@@ -2921,46 +2900,118 @@ pub struct ActNarrowing {
 impl ActPattern {
     /// The kind of act.
     pub fn kind(&self) -> &str {
-        match self {
-            Self::Kind(kind) => kind,
-            Self::Narrowed(n) => &n.kind,
-        }
+        &self.kind
     }
 
-    /// The article whose run performs the act, if narrowed to one.
-    pub fn basis(&self) -> Option<&str> {
-        match self {
-            Self::Kind(_) => None,
-            Self::Narrowed(n) => n.basis.as_deref(),
-        }
+    /// The article the act is performed under, if narrowed to one, as
+    /// written: short or full ([`full_article`]).
+    pub fn article(&self) -> Option<&str> {
+        self.article.as_deref()
     }
 
-    /// The characteristic of the record the act concerns, if narrowed.
+    /// The characteristic of the act's own record, if narrowed.
     pub fn legal_character(&self) -> Option<&str> {
-        match self {
-            Self::Kind(_) => None,
-            Self::Narrowed(n) => n.legal_character.as_deref(),
-        }
+        self.legal_character.as_deref()
     }
 
-    /// The variant of the record the act concerns, if narrowed.
+    /// The variant of the act's own record, if narrowed.
     pub fn variant(&self) -> Option<&str> {
-        match self {
-            Self::Kind(_) => None,
-            Self::Narrowed(n) => n.variant.as_deref(),
+        self.variant.as_deref()
+    }
+
+    /// The relations it narrows on, by key: `refers_to` and `leads_to`.
+    pub fn relations(&self) -> impl Iterator<Item = (&'static str, &ActRelation)> {
+        relations(self.refers_to.as_deref(), self.leads_to.as_deref())
+    }
+
+    /// The acts the address names: the act itself, then the one under
+    /// `refers_to` and the one under `leads_to`, each with its own
+    /// narrowings.
+    pub fn named_acts(&self) -> impl Iterator<Item = NamedAct<'_>> {
+        std::iter::once(NamedAct {
+            kind: &self.kind,
+            article: self.article.as_deref(),
+            legal_character: self.legal_character.as_deref(),
+            variant: self.variant.as_deref(),
+        })
+        .chain(self.relations().map(|(_, r)| r.named()))
+    }
+}
+
+impl ActRelation {
+    /// The act it names, with its narrowings.
+    pub fn named(&self) -> NamedAct<'_> {
+        NamedAct {
+            kind: &self.kind,
+            article: self.article.as_deref(),
+            legal_character: self.legal_character.as_deref(),
+            variant: self.variant.as_deref(),
         }
     }
 }
 
-/// A kind of act a rulework declares (schema v0.10.0, RFC-062), or the
-/// variants it adds to a kind of another rulework.
+/// One act an address names (an [`ActPattern`] or a hook's `applies_to`):
+/// the act itself or the one a relation names, with the narrowings on that
+/// act alone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NamedAct<'a> {
+    pub kind: &'a str,
+    pub article: Option<&'a str>,
+    pub legal_character: Option<&'a str>,
+    pub variant: Option<&'a str>,
+}
+
+/// The relations of an address that are present, by key.
+fn relations<'a>(
+    refers_to: Option<&'a ActRelation>,
+    leads_to: Option<&'a ActRelation>,
+) -> impl Iterator<Item = (&'static str, &'a ActRelation)> {
+    [("refers_to", refers_to), ("leads_to", leads_to)]
+        .into_iter()
+        .filter_map(|(key, relation)| relation.map(|r| (key, r)))
+}
+
+impl HookFilter {
+    /// The relations the filter narrows on, by key (schema v0.10.0).
+    pub fn relations(&self) -> impl Iterator<Item = (&'static str, &ActRelation)> {
+        relations(self.refers_to.as_ref(), self.leads_to.as_ref())
+    }
+
+    /// The acts the filter names when it names its act (schema v0.10.0):
+    /// as [`ActPattern::named_acts`]. Empty for a filter written before.
+    pub fn named_acts(&self) -> impl Iterator<Item = NamedAct<'_>> {
+        self.kind
+            .as_deref()
+            .map(|kind| NamedAct {
+                kind,
+                article: self.article.as_deref(),
+                legal_character: self.legal_character.as_deref(),
+                variant: self.variant.as_deref(),
+            })
+            .into_iter()
+            .chain(
+                self.relations()
+                    .filter(|_| self.kind.is_some())
+                    .map(|(_, r)| r.named()),
+            )
+    }
+}
+
+/// An entry under `act_kinds` (schema v0.10.0, RFC-062): either it declares
+/// a kind of its own (`kind`, a short name, with its variants, fields and
+/// who performs it), or it adds variants to a kind declared elsewhere
+/// (`extends`, short for a kind of the same regelwerk, else full). The
+/// loader refuses an entry with both or neither.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ActKind {
-    /// The name of the kind: a short name, such as `BESLUIT`, declares the
-    /// kind; a full name of another rulework's kind, such as
-    /// `algemene_wet_bestuursrecht#BESLUIT`, only adds `variants` to it.
-    pub kind: String,
+    /// The short name of the kind this entry declares, such as `BESLUIT`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
+    /// The kind this entry adds `variants` to, such as `BESLUIT` in Awb
+    /// 10:25 or `algemene_wet_bestuursrecht#BESLUIT` in another regelwerk.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub extends: Option<String>,
     /// The variants of the kind this entry declares, such as `AFWIJZING`
     /// in Awb 1:3: short names, owned by this rulework.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3021,10 +3072,27 @@ impl Variant {
 }
 
 impl ActKind {
-    /// Whether this entry adds variants to a kind of another rulework,
-    /// named in full, rather than declaring a kind of its own.
+    /// Whether this entry adds variants to a kind (`extends`) rather than
+    /// declaring a kind of its own.
     pub fn extends(&self) -> bool {
-        self.kind.contains('#')
+        self.extends.is_some()
+    }
+
+    /// The short name of the kind this entry declares, if it declares one.
+    /// A full name in `kind` declares nothing; the loader refuses it.
+    pub fn declared(&self) -> Option<&str> {
+        self.kind
+            .as_deref()
+            .filter(|k| !self.extends() && !k.contains('#'))
+    }
+
+    /// The kind as this entry names it: the one it declares, or the one it
+    /// extends as written.
+    pub fn name(&self) -> &str {
+        self.extends
+            .as_deref()
+            .or(self.kind.as_deref())
+            .unwrap_or_default()
     }
 
     /// The variants this entry declares, short names.
@@ -3049,12 +3117,8 @@ pub struct Projection {
     /// the article gives more than one kind: that record, its root, and the
     /// records that refer to it. Another reduction reads the last state of
     /// each aggregate through `source.projections`.
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "optional_step_record"
-    )]
-    pub per: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub per: Option<RecordAddress>,
     pub state: Vec<StateProperty>,
     pub steps: Vec<ProjectionStep>,
 }
@@ -3119,12 +3183,8 @@ impl StateProperty {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ProjectionStep {
-    /// The article the record rests on, `<regulation>#<article>`, with a
-    /// third segment `#<KIND>` when the article produces or requires more
-    /// than one kind of record: a submission kind, a legal character or
-    /// `EXECUTOGRAM`, such as `wet#1#BESCHIKKING`.
-    #[serde(deserialize_with = "step_record")]
-    pub record: String,
+    /// The records the step is about ([`RecordAddress`]).
+    pub record: RecordAddress,
     /// The outputs of a law the step takes, each as an article input with
     /// `source: {regulation, output, parameters}`. A parameter is
     /// `$record.<field>` or `$state.<property>`. A step without inputs, whose
@@ -3196,7 +3256,7 @@ impl ProjectionStep {
     /// any: `wet#1` and `BESCHIKKING` for `wet#1#BESCHIKKING`, `wet#4` and
     /// `ingeleverd` for `wet#4#ingeleverd` ([`names_fact`]).
     pub fn basis_and_kind(&self) -> (&str, Option<&str>) {
-        split_kind(&self.record)
+        self.record.basis_and_kind()
     }
 }
 
@@ -3204,16 +3264,164 @@ impl Projection {
     /// The article and the kind or the fact of the roots of a projection
     /// with `per`.
     pub fn per_basis_and_kind(&self) -> Option<(&str, Option<&str>)> {
-        self.per.as_deref().map(split_kind)
+        self.per.as_ref().map(RecordAddress::basis_and_kind)
     }
 }
 
-/// [`step_record`] for an optional field.
-fn optional_step_record<'de, D>(deserializer: D) -> Result<Option<String>, D::Error>
-where
-    D: serde::Deserializer<'de>,
-{
-    step_record(deserializer).map(Some)
+/// The records a step (`steps[].record`) or a projection (`per`) is about.
+///
+/// Up to schema v0.9 a string, `<regulation>#<article>` with an optional
+/// third segment: `#<KIND>` where the article gives more than one kind of
+/// record, or the name of a fact in lower case (v0.8.18). From v0.10.0 the
+/// address of an act (RFC-062), in full names: its kind with the article it
+/// is performed under (`article`), or for an act without an item of its own,
+/// such as an announcement, the record it refers to (`refers_to`, with that
+/// record's kind and article). Such an act carries the article of that
+/// record as its own basis. The loader holds each form to its versions.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(untagged)]
+pub enum RecordAddress {
+    /// The string form, up to schema v0.9.
+    Legacy(String),
+    /// The address of an act, from schema v0.10.0.
+    Act(ActPattern),
+}
+
+impl RecordAddress {
+    /// The article the records rest on (their `basis`) and the kind or the
+    /// fact they are of, if named: for an act its short kind, under its own
+    /// article or under the article of the record it refers to.
+    pub fn basis_and_kind(&self) -> (&str, Option<&str>) {
+        match self {
+            Self::Legacy(record) => split_kind(record),
+            Self::Act(act) => {
+                let basis = act
+                    .article
+                    .as_deref()
+                    .or_else(|| act.refers_to.as_ref()?.article.as_deref())
+                    .unwrap_or_default();
+                (basis, Some(short_kind(&act.kind)))
+            }
+        }
+    }
+
+    /// Whether this is the address form of schema v0.10.0.
+    pub fn is_act(&self) -> bool {
+        matches!(self, Self::Act(_))
+    }
+}
+
+impl std::fmt::Display for RecordAddress {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Legacy(record) => f.write_str(record),
+            Self::Act(act) => match (&act.article, &act.refers_to) {
+                (Some(article), _) => write!(f, "{} under {article}", act.kind),
+                (None, Some(to)) => write!(
+                    f,
+                    "{} of the {} under {}",
+                    act.kind,
+                    to.kind,
+                    to.article.as_deref().unwrap_or_default()
+                ),
+                (None, None) => f.write_str(&act.kind),
+            },
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for RecordAddress {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        struct AddressVisitor;
+        impl<'de> serde::de::Visitor<'de> for AddressVisitor {
+            type Value = RecordAddress;
+
+            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+                f.write_str(
+                    "<regulation>#<article>[#<KIND>|#<fact>], or the address of an act with \
+                     `kind` and `article` or `refers_to`",
+                )
+            }
+
+            fn visit_str<E: serde::de::Error>(self, v: &str) -> Result<Self::Value, E> {
+                legacy_record(v)
+                    .map(RecordAddress::Legacy)
+                    .map_err(E::custom)
+            }
+
+            fn visit_map<A>(self, map: A) -> Result<Self::Value, A::Error>
+            where
+                A: serde::de::MapAccess<'de>,
+            {
+                let act =
+                    ActPattern::deserialize(serde::de::value::MapAccessDeserializer::new(map))?;
+                record_act_problem(&act).map_or(Ok(RecordAddress::Act(act)), |why| {
+                    Err(serde::de::Error::custom(why))
+                })
+            }
+        }
+        deserializer.deserialize_any(AddressVisitor)
+    }
+}
+
+/// What is wrong with `act` as the address of the records of a step or a
+/// projection, if anything. A reduction is a regelwerk of its own, so every
+/// name in it is full. It names the article its records rest on once: under
+/// `article` for an act with an item, or under `refers_to.article` for an
+/// act that carries the article of the record it refers to. It does not
+/// narrow further.
+fn record_act_problem(act: &ActPattern) -> Option<String> {
+    let full_kind = |kind: &str| {
+        kind.split_once('#').is_some_and(|(law, short)| {
+            is_article_reference(&format!("{law}#x"))
+                && short.starts_with(|c: char| c.is_ascii_uppercase())
+                && short
+                    .chars()
+                    .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_')
+        })
+    };
+    let full_article =
+        |article: &Option<String>| article.as_deref().is_some_and(is_article_reference);
+    if !full_kind(&act.kind) {
+        return Some(format!(
+            "the kind '{}' of a record address is not a full name <regulation>#<KIND>",
+            act.kind
+        ));
+    }
+    if act.legal_character.is_some() || act.variant.is_some() || act.leads_to.is_some() {
+        return Some(
+            "a record address names a kind and an article, or the record it refers to; it takes \
+             no legal_character, variant or leads_to"
+                .to_string(),
+        );
+    }
+    match (&act.article, &act.refers_to) {
+        (Some(_), Some(_)) | (None, None) => Some(
+            "a record address names the article of its act (`article`) or the record it refers \
+             to (`refers_to`), one of the two"
+                .to_string(),
+        ),
+        (Some(_), None) if !full_article(&act.article) => Some(format!(
+            "the article of a record address is <regulation>#<article>, not '{}'",
+            act.article.as_deref().unwrap_or_default()
+        )),
+        (None, Some(to))
+            if !full_kind(&to.kind)
+                || !full_article(&to.article)
+                || to.legal_character.is_some()
+                || to.variant.is_some() =>
+        {
+            Some(
+                "the `refers_to` of a record address names the full kind and the article \
+                 (<regulation>#<article>) of that record, and nothing else"
+                    .to_string(),
+            )
+        }
+        _ => None,
+    }
 }
 
 /// Split `<regulation>#<article>[#<KIND>|#<fact>]` into the article and the
@@ -3227,25 +3435,21 @@ fn split_kind(record: &str) -> (&str, Option<&str>) {
     }
 }
 
-/// Deserialize `<regulation>#<article>`, optionally followed by `#<KIND>`,
-/// a kind in capitals, or by `#<fact>`, the name of a fact in lower case
-/// (schema v0.8.18; the loader refuses it in a file on an earlier version).
-fn step_record<'de, D>(deserializer: D) -> Result<String, D::Error>
-where
-    D: serde::Deserializer<'de>,
-{
-    let s = String::deserialize(deserializer)?;
-    let (basis, kind) = split_kind(&s);
+/// Check `<regulation>#<article>`, optionally followed by `#<KIND>`, a kind
+/// in capitals, or by `#<fact>`, the name of a fact in lower case (schema
+/// v0.8.18; the loader refuses it in a file on an earlier version).
+fn legacy_record(s: &str) -> Result<String, String> {
+    let (basis, kind) = split_kind(s);
     let kind_ok = kind.is_none_or(|k| {
         names_fact(k) || (!k.is_empty() && k.chars().all(|c| c.is_ascii_uppercase() || c == '_'))
     });
     if is_article_reference(basis) && kind_ok {
-        Ok(s)
+        Ok(s.to_string())
     } else {
-        Err(serde::de::Error::custom(format!(
+        Err(format!(
             "'{s}' is not <regulation>#<article>, optionally with #<KIND> or #<fact>, without a \
              paragraph"
-        )))
+        ))
     }
 }
 
@@ -3596,7 +3800,7 @@ impl ArticleBasedLaw {
             .iter()
             .filter_map(|a| a.machine_readable.as_ref())
             .flat_map(MachineReadable::declared_kinds)
-            .any(|k| k.kind == short)
+            .any(|k| k.declared() == Some(short))
     }
 
     /// Whether this version declares `variant` of the kind of act `kind`,
@@ -3637,7 +3841,8 @@ impl ArticleBasedLaw {
             .filter_map(|a| a.machine_readable.as_ref())
             .flat_map(|mr| mr.act_kinds.iter().flatten())
             .filter_map(|k| {
-                k.kind
+                k.extends
+                    .as_deref()?
                     .rsplit_once('#')
                     .filter(|(_, short)| *short == kind)
                     .map(|(owner, _)| owner)

@@ -14,7 +14,9 @@ articles:
     text: Per besluit de termijn in maanden en het bedrag.
     machine_readable:
       projection:
-        per: test_conformance_parameter_columns#1
+        per:
+          kind: test_conformance_parameter_columns#UITSLAG
+          article: test_conformance_parameter_columns#1
         state:
           - name: termijn
             type: number
@@ -26,7 +28,9 @@ articles:
             type_spec:
               precision: 0
         steps:
-          - record: test_conformance_parameter_columns#1
+          - record:
+              kind: test_conformance_parameter_columns#UITSLAG
+              article: test_conformance_parameter_columns#1
             actions:
               - output: termijn
                 value: $state.termijn

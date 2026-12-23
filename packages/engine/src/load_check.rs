@@ -66,8 +66,8 @@ use crate::resolver::RuleResolver;
 use crate::typecheck::UnitOn;
 use regelrecht_law_model::{
     Action, ActionOperation, ActionValue, Article, ArticleFact, ArticleRoles, Column, CombineOp,
-    CompetentAuthority, HookDeclaration, HookPoint, MachineReadable, ParameterType, Produced,
-    RegulatoryLayer, Role, StateProperty, names_fact,
+    CompetentAuthority, HookDeclaration, HookPoint, MachineReadable, NamedAct, ParameterType,
+    Produced, RegulatoryLayer, Role, StateProperty, names_fact,
 };
 
 /// Refuse a construct that a later schema version removed, naming what
@@ -1120,6 +1120,7 @@ pub fn load_refusals(law: &ArticleBasedLaw) -> Vec<EngineError> {
         [
             reject_acts_of_other_version(law, &[part]),
             reject_facts_of_other_version(law, &[part]),
+            reject_malformed_addresses(law, &[part]),
             reject_refers_to_chain(law, &[part]),
             reject_malformed_columns(law, &[part]),
             reject_malformed_projection(law, &[part]),
@@ -1691,11 +1692,11 @@ fn check_effect_condition(
 }
 
 /// Why the entry `kind` under `act_kinds` of the regelwerk `law_id` is
-/// refused, if it is (RFC-062). A short name declares a kind, with its
-/// fields, who performs it and its variants. A full name adds variants to
-/// the kind of another regelwerk and says nothing else about it: it has
-/// `variants`, and no `fields` or `competent_authority`, and does not name
-/// a kind of its own regelwerk. A variant is listed once.
+/// refused, if it is (RFC-062). An entry either declares a kind (`kind`, a
+/// short name, with its fields, who performs it and its variants) or adds
+/// variants to one (`extends`, with `variants` and nothing else): short for
+/// a kind of its own regelwerk, in full for one of another. A variant is
+/// listed once.
 fn extension_error(law_id: &str, kind: &regelrecht_law_model::ActKind) -> Option<String> {
     let variants: Vec<&str> = kind.variants().collect();
     if let Some(twice) = variants
@@ -1705,22 +1706,42 @@ fn extension_error(law_id: &str, kind: &regelrecht_law_model::ActKind) -> Option
     {
         return Some(format!(
             "the kind {} lists the variant {twice} twice (RFC-062)",
-            kind.kind
+            kind.name()
         ));
     }
-    let (owner, short) = kind.kind.rsplit_once('#')?;
-    if owner == law_id {
+    let Some(extended) = kind.extends.as_deref() else {
+        return match kind.kind.as_deref() {
+            None => Some(
+                "an entry under `act_kinds` gives `kind`, to declare a kind, or `extends`, to \
+                 add variants to one (RFC-062)"
+                    .to_string(),
+            ),
+            Some(full) if full.contains('#') => Some(format!(
+                "`act_kinds` declares the kind {full} by a full name; `kind` declares a kind of \
+                 this regelwerk by its short name, and `extends: {full}` adds variants to a kind \
+                 of another (RFC-062)"
+            )),
+            Some(_) => None,
+        };
+    };
+    if kind.kind.is_some() {
         return Some(format!(
-            "names its own kind in full under `act_kinds`, as {}; a kind it declares \
-             is written short, `{short}` (RFC-062)",
-            kind.kind
+            "an entry under `act_kinds` gives both `kind` and `extends: {extended}`; it declares \
+             a kind or adds variants to one (RFC-062)"
+        ));
+    }
+    if let Some((owner, short)) = extended.rsplit_once('#')
+        && owner == law_id
+    {
+        return Some(format!(
+            "`extends` names its own kind in full, as {extended}; a kind of this regelwerk is \
+             written short, `extends: {short}` (RFC-062)"
         ));
     }
     let only_variants = |what: &str| {
         format!(
-            "`act_kinds` names the kind {} of another regelwerk and gives it `{what}`; \
-             an entry with a full name only adds `variants` to that kind (RFC-062)",
-            kind.kind
+            "`act_kinds` extends the kind {extended} and gives it `{what}`; an entry with \
+             `extends` only adds `variants` to that kind (RFC-062)"
         )
     };
     if kind.fields.is_some() {
@@ -1731,9 +1752,8 @@ fn extension_error(law_id: &str, kind: &regelrecht_law_model::ActKind) -> Option
     }
     variants.is_empty().then(|| {
         format!(
-            "`act_kinds` names the kind {} of another regelwerk without `variants`; an \
-             entry with a full name adds variants to that kind (RFC-062)",
-            kind.kind
+            "`act_kinds` extends the kind {extended} without `variants`; an entry with \
+             `extends` adds variants to that kind (RFC-062)"
         )
     })
 }
@@ -1754,7 +1774,7 @@ fn kind_field<'a>(
         .act_kinds
         .iter()
         .flatten()
-        .filter(|k| k.kind == short)
+        .filter(|k| k.declared() == Some(short))
         .flat_map(|k| k.fields.iter().flatten())
         .find(|f| f.name == name)
 }
@@ -1888,10 +1908,62 @@ fn reject_acts_of_other_version(law: &ArticleBasedLaw, parts: &[Part<'_>]) -> Re
     Ok(())
 }
 
+/// Refuse the address of an act (schema v0.10.0, RFC-062) that a hook's
+/// `applies_to` or a transition writes in a form the loader cannot follow:
+///
+/// - `refers_to` or `leads_to` in a transition's `from` or `to`: a
+///   transition orders two acts of a procedure, each by its own kind,
+///   article and variant;
+/// - a short `article` that is no article of the regelwerk itself: a short
+///   number names an article of the regelwerk that writes it, never one of
+///   the regelwerk of the kind beside it.
+fn reject_malformed_addresses(law: &ArticleBasedLaw, parts: &[Part<'_>]) -> Result<()> {
+    if !law.derives_roles() {
+        return Ok(());
+    }
+    for &(where_, section) in parts {
+        let refuse = |why: String| {
+            Err(where_.refuse(Place::Article, format!("law '{}' {where_}: {why}", law.id)))
+        };
+        let patterns = section
+            .procedure_transitions
+            .iter()
+            .flatten()
+            .flat_map(|t| t.from.iter().chain(t.to.iter()));
+        let mut named: Vec<NamedAct<'_>> = Vec::new();
+        for pattern in patterns {
+            if let Some((key, _)) = pattern.relations().next() {
+                return refuse(format!(
+                    "a transition names the act {} with `{key}`; a transition orders acts by \
+                     their own kind, article and variant, and takes no `refers_to` or \
+                     `leads_to` (RFC-062)",
+                    pattern.kind
+                ));
+            }
+            named.extend(pattern.named_acts());
+        }
+        for hook in section.hooks.iter().flatten() {
+            named.extend(hook.applies_to.named_acts());
+        }
+        let unknown = named
+            .iter()
+            .filter_map(|n| n.article)
+            .find(|a| !a.contains('#') && law.find_article_by_number(a).is_none());
+        if let Some(article) = unknown {
+            return refuse(format!(
+                "names the article '{article}', which this regelwerk does not have; a short \
+                 article is one of the regelwerk that writes it, and an article of another is \
+                 written in full, as <law>#{article} (RFC-062)"
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// The names `$act` gives a meaning of its own beside the fields of the act
 /// (schema v0.10.0, RFC-062), and `act` itself. A field or parameter of one
 /// of these names would be hidden by it.
-pub(crate) const ACT_NAMES: [&str; 5] = ["kind", "variant", "basis", "refers_to", "act"];
+pub(crate) const ACT_NAMES: [&str; 5] = ["kind", "variant", "article", "refers_to", "act"];
 
 /// What schema v0.10.0 holds of the kinds of act a regelwerk declares, and
 /// what it drops (RFC-062):
@@ -1933,14 +2005,15 @@ fn reject_malformed_kinds(law: &ArticleBasedLaw) -> Result<()> {
                 return refuse(format!(
                     "the kind {} marks both '{first}' and '{second}' with `act_date`; a kind \
                      has one date of the act (RFC-062)",
-                    kind.kind
+                    kind.name()
                 ));
             }
             if let Some(field) = fields.iter().find(|f| reserved(&f.name)) {
                 return refuse(format!(
                     "the kind {} has a field '{}', which `$act` reads as a key of its own \
                      and would hide (RFC-062)",
-                    kind.kind, field.name
+                    kind.name(),
+                    field.name
                 ));
             }
         }
@@ -2045,6 +2118,28 @@ fn reject_malformed_projection(law: &ArticleBasedLaw, parts: &[Part<'_>]) -> Res
                         .to_string(),
                 );
             }
+        }
+        // From schema v0.10.0 a record address is the address of an act
+        // (RFC-062); before it, a string.
+        let addresses = projection
+            .per
+            .iter()
+            .chain(projection.steps.iter().map(|s| &s.record));
+        let current = law.derives_roles();
+        if let Some(address) = addresses.into_iter().find(|a| a.is_act() != current) {
+            let why = if current {
+                format!(
+                    "names its records as '{address}'; from schema v0.10.0 a record address is \
+                     the address of an act, `{{kind: <law>#<KIND>, article: <law>#<article>}}`, \
+                     or with `refers_to` for an act that has no item of its own (RFC-062)"
+                )
+            } else {
+                format!(
+                    "names its records as {address}; the address of an act is from schema \
+                     v0.10.0 on, this version writes <regulation>#<article>[#<KIND>]"
+                )
+            };
+            return refuse(where_, why);
         }
         // A record address may name a fact since schema v0.8.18.
         if !from_version(law, (0, 8, 18)) {
@@ -2523,7 +2618,11 @@ pub(crate) fn check_projection_wiring<'l>(
         .map_err(|why| {
             format!(
                 "{where_}: per {}: {why}",
-                projection.per.as_deref().unwrap_or_default()
+                projection
+                    .per
+                    .as_ref()
+                    .map(ToString::to_string)
+                    .unwrap_or_default()
             )
         })?;
         for step in &projection.steps {
@@ -2699,30 +2798,54 @@ impl std::fmt::Display for HookCouplingWarning {
     }
 }
 
-/// Whether hook declaration `decl` fires on `article` of `law`, on any
-/// stage: the stage decides when the hook fires, not what the host offers
-/// it.
-fn hook_applies_to(decl: &HookDeclaration, law: &ArticleBasedLaw, article: &Article) -> bool {
+/// Whether hook declaration `decl` of the regelwerk `hook_law` fires on
+/// `article` of `law`, on any stage: the stage decides when the hook fires,
+/// not what the host offers it.
+fn hook_applies_to(
+    decl: &HookDeclaration,
+    hook_law: &str,
+    law: &ArticleBasedLaw,
+    article: &Article,
+) -> bool {
     let f = &decl.applies_to;
-    if let Some(act) = f.kind.as_deref() {
+    if f.kind.is_some() {
         // A hook on an act (RFC-062) fires on an act in the run of an
-        // article: a submission of that kind it establishes, or the acts of
-        // the procedure of its decision, which may include a submission.
-        // Whether that procedure performs the act, and what a submission
-        // requests, the corpus says.
-        // Which of the article's items fills which stage its template says,
-        // which another regelwerk may define; this check reads the kinds the
-        // items name.
+        // article: an act of an item it holds, or an act of the procedure
+        // of its decision, which may refer to that decision or lead to it.
+        // Which of the article's items fills which node the transitions
+        // say, which another regelwerk may hold; this check reads the kinds
+        // the items name.
+        let host = format!("{}#{}", law.id, article.number);
+        let under_host = |a: Option<&str>| {
+            a.is_none_or(|a| regelrecht_law_model::full_article(a, hook_law) == host)
+        };
+        let item_is = |p: &regelrecht_law_model::Produced<'_>, named: &NamedAct<'_>| {
+            p.names_kind(named.kind)
+                && under_host(named.article)
+                && named.legal_character.is_none_or(|lc| p.names_kind(lc))
+                && named.variant.is_none_or(|v| {
+                    p.variant().is_some_and(|own| {
+                        regelrecht_law_model::short_kind(own) == regelrecht_law_model::short_kind(v)
+                    })
+                })
+        };
         let produced = article.get_produced();
-        let own_submission = produced.iter().any(|p| p.names_kind(act));
-        let decision = produced.iter().any(|p| {
-            f.legal_character
-                .as_deref()
-                .is_none_or(|lc| p.names_kind(lc))
-                && f.variant.as_deref().is_none_or(|v| p.variant() == Some(v))
-        });
-        return crate::resolver::names_or_absent(f.basis.as_deref(), &law.id, &article.number)
-            && (own_submission || decision);
+        let mut named = f.named_acts();
+        let Some(own) = named.next() else {
+            return false;
+        };
+        let related: Vec<NamedAct<'_>> = named.collect();
+        if related.is_empty() {
+            let unnarrowed =
+                own.article.is_none() && own.legal_character.is_none() && own.variant.is_none();
+            return produced.iter().any(|p| item_is(p, &own))
+                || (unnarrowed && !produced.is_empty());
+        }
+        // An act about a record of the host, or leading to one, such as its
+        // announcement: its own article is not the host's.
+        return related
+            .iter()
+            .all(|r| produced.iter().any(|p| item_is(p, r)));
     }
     // A filter written before v0.10.0 names a kind; which item is the
     // decision its template says, so this reads the kinds the items name.
@@ -2851,7 +2974,7 @@ impl<'l> CouplingSet<'l> {
                 let matching: Vec<&HookDeclaration> = hook
                     .decls
                     .iter()
-                    .filter(|d| hook_applies_to(d, law, a))
+                    .filter(|d| hook_applies_to(d, &hook.law.id, law, a))
                     .collect();
                 (!matching.is_empty()).then_some((law, a, matching))
             })
@@ -2870,7 +2993,8 @@ impl<'l> CouplingSet<'l> {
         if post {
             for pre in &self.hooks {
                 let fires = pre.decls.iter().any(|d| {
-                    d.hook_point == HookPoint::PreActions && hook_applies_to(d, host_law, host)
+                    d.hook_point == HookPoint::PreActions
+                        && hook_applies_to(d, &pre.law.id, host_law, host)
                 });
                 if fires {
                     offered.extend(pre.article.get_outputs().iter().map(|o| o.name.as_str()));
@@ -3071,7 +3195,7 @@ fn filling_warnings(
                 };
                 let matching: Vec<&HookDeclaration> = decls
                     .iter()
-                    .filter(|d| hook_applies_to(d, host_law, host))
+                    .filter(|d| hook_applies_to(d, &hook.law.id, host_law, host))
                     .collect();
                 if matching.is_empty() {
                     let message = format!(
@@ -5523,8 +5647,8 @@ articles:
         )
         .unwrap();
         let hook = &law.articles[0].get_hooks().unwrap()[0];
-        assert!(!hook_applies_to(hook, &law, &law.articles[1]));
-        assert!(hook_applies_to(hook, &law, &law.articles[2]));
+        assert!(!hook_applies_to(hook, &law.id, &law, &law.articles[1]));
+        assert!(hook_applies_to(hook, &law.id, &law, &law.articles[2]));
     }
 
     /// A hook on an act (RFC-062) applies to an article that establishes a
@@ -5545,7 +5669,7 @@ articles:
         - hook_point: pre_actions
           applies_to: {kind: AANVRAAG}
         - hook_point: pre_actions
-          applies_to: {kind: BEKENDMAKING, variant: TOEKENNING}
+          applies_to: {kind: BEKENDMAKING, refers_to: {kind: BESLUIT, variant: TOEKENNING}}
   - number: '2'
     text: Artikel 2.
     machine_readable:
@@ -5570,11 +5694,16 @@ articles:
         let [_, only_application, granting, refusal] = &law.articles[..] else {
             panic!("four articles");
         };
-        assert!(hook_applies_to(aanvraag, &law, only_application));
-        assert!(hook_applies_to(aanvraag, &law, granting));
-        assert!(!hook_applies_to(bekendmaking, &law, only_application));
-        assert!(hook_applies_to(bekendmaking, &law, granting));
-        assert!(!hook_applies_to(bekendmaking, &law, refusal));
+        assert!(hook_applies_to(aanvraag, &law.id, &law, only_application));
+        assert!(hook_applies_to(aanvraag, &law.id, &law, granting));
+        assert!(!hook_applies_to(
+            bekendmaking,
+            &law.id,
+            &law,
+            only_application
+        ));
+        assert!(hook_applies_to(bekendmaking, &law.id, &law, granting));
+        assert!(!hook_applies_to(bekendmaking, &law.id, &law, refusal));
     }
 
     /// The helpers of the coupling check: which submission a hook on a
@@ -5610,8 +5739,8 @@ articles:
         )
         .unwrap();
         let hook = &law.articles[0].get_hooks().unwrap()[0];
-        assert!(hook_applies_to(hook, &law, &law.articles[1]));
-        assert!(!hook_applies_to(hook, &law, &law.articles[2]));
+        assert!(hook_applies_to(hook, &law.id, &law, &law.articles[1]));
+        assert!(!hook_applies_to(hook, &law.id, &law, &law.articles[2]));
 
         let hooks = <ArticleBasedLaw as crate::article::LawLoad>::from_yaml_str(
             r#"

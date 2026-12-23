@@ -977,7 +977,7 @@ articles:
       # geen toekenning. Wie geen verlof krijgt, krijgt een AFWIJZING, die
       # Awb 1:3 declareert (lid 2).
       act_kinds:
-        - kind: algemene_wet_bestuursrecht#BESLUIT
+        - extends: algemene_wet_bestuursrecht#BESLUIT
           variants:
             - TOEKENNING
       # Wat het hoofd naast de aanvraag nodig heeft om te beslissen. Geen

@@ -15,12 +15,16 @@ articles:
     text: Per verlening of de kaart er nog is.
     machine_readable:
       projection:
-        per: test_conformance_decision_effects#2#BESCHIKKING
+        per:
+          kind: algemene_wet_bestuursrecht#BESLUIT
+          article: test_conformance_decision_effects#2
         state:
           - name: in_bezit
             type: boolean
         steps:
-          - record: test_conformance_decision_effects#2#BESCHIKKING
+          - record:
+              kind: algemene_wet_bestuursrecht#BESLUIT
+              article: test_conformance_decision_effects#2
             actions:
               - output: in_bezit
                 value: $record.verleend

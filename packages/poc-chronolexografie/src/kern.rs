@@ -5359,7 +5359,7 @@ fn lezingen_van(
         };
         for bron in bronnen {
             let lezing = Lezing {
-                naam: step.record.clone(),
+                naam: step.record.to_string(),
                 reductie: reduction.id.clone(),
                 bron,
             };

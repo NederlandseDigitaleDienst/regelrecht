@@ -21,7 +21,7 @@ use std::fmt;
 use chrono::NaiveDate;
 use regelrecht_law_model::{
     ActPattern, Article, ArticleBasedLaw, ArticleRoles, Place, ProcedureAppliesTo,
-    ProcedureDefinition, ProcedureTransition, Produced, ProducedItem, Role, Stage,
+    ProcedureDefinition, ProcedureTransition, Produced, ProducedItem, Role, Stage, full_article,
 };
 
 use crate::error::{EngineError, Result};
@@ -438,18 +438,24 @@ struct Act<'s> {
     /// Whether the variant follows from an output, and so is not known
     /// before the article runs ([`Member::variant_follows_output`]).
     variant_open: bool,
-    basis: &'s str,
+    /// The article the act is performed under (`<law>#<article>`): the
+    /// article of the item that fills its node, or for an act without one
+    /// the article that declares its kind (RFC-062).
+    article: &'s str,
     characteristic: Option<&'s str>,
 }
 
 /// Whether `pattern` names `act`: the same kind, by its short name, and
 /// every narrowing it has matches. An act whose variant follows from an
 /// output may be of the variant a pattern names: the transition holds when
-/// it is (RFC-062). A short variant in the pattern is one of `pattern_law`,
-/// the regelwerk of the transition, and variants compare by full name.
+/// it is (RFC-062). A short variant or article in the pattern is one of
+/// `pattern_law`, the regelwerk of the transition, and variants compare by
+/// full name.
 fn names(pattern: &ActPattern, pattern_law: &str, act: &Act<'_>) -> bool {
     short_kind(pattern.kind()) == short_kind(act.kind)
-        && pattern.basis().is_none_or(|b| b == act.basis)
+        && pattern
+            .article()
+            .is_none_or(|a| full_article(a, pattern_law) == act.article)
         && pattern
             .legal_character()
             .is_none_or(|lc| Some(lc) == act.characteristic)
@@ -751,13 +757,17 @@ impl RuleResolver {
         let mut queue = VecDeque::from([0usize]);
         while let Some(at) = queue.pop_front() {
             let from = graph.nodes[at].clone();
+            let declared_under = match from.filled_by {
+                Some(_) => None,
+                None => self.kind_article(from.kind, Some(from.named_in), ref_date)?,
+            };
             let act = Act {
                 kind: from.kind,
                 variant: from.variant,
                 variant_open: from
                     .filled_by
                     .is_some_and(|m| members[m].variant_follows_output()),
-                basis: &from.basis,
+                article: declared_under.as_deref().unwrap_or(&from.basis),
                 characteristic: from.characteristic,
             };
             for grounded in transitions {
@@ -797,7 +807,9 @@ impl RuleResolver {
                                         .any(|(k, n)| *k == short_kind(kind) && n.same(&v))
                                 }),
                             }
-                            && to.basis().is_none_or(|b| b == m.basis())
+                            && to
+                                .article()
+                                .is_none_or(|a| full_article(a, grounded.law_id) == m.basis())
                             && to
                                 .legal_character()
                                 .is_none_or(|lc| Some(lc) == m.characteristic())
@@ -829,9 +841,10 @@ impl RuleResolver {
                                     kind: to.kind(),
                                     named_in: grounded.law_id,
                                     variant,
-                                    basis: to
-                                        .basis()
-                                        .map_or_else(|| from.basis.clone(), str::to_string),
+                                    // An act without an item of its own
+                                    // is performed in the run of the act
+                                    // it follows.
+                                    basis: from.basis.clone(),
                                     characteristic: to.legal_character().or(from.characteristic),
                                     filled_by: None,
                                     also: Vec::new(),

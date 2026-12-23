@@ -63,7 +63,9 @@ articles:
     url: https://lokaleregelgeving.overheid.nl/CVDR642699
     machine_readable:
       projection:
-        per: parkeerverordening_gemeente_wilgendaal#2#BESLUIT
+        per:
+          kind: algemene_wet_bestuursrecht#BESLUIT
+          article: parkeerverordening_gemeente_wilgendaal#2
         state:
           # Of het besluit een vergunning verleent. Telt het besluit niet
           # mee, dan zet zijn stap niets en blijft dit onwaar.
@@ -90,7 +92,9 @@ articles:
           - name: berust_op
             type: string
         steps:
-          - record: parkeerverordening_gemeente_wilgendaal#2#BESLUIT
+          - record:
+              kind: algemene_wet_bestuursrecht#BESLUIT
+              article: parkeerverordening_gemeente_wilgendaal#2
             actions:
               - output: besloten_verleend
                 value: $record.bedrijfsparkeervergunning_verleend
@@ -107,20 +111,28 @@ articles:
                 value: $record.refers_to
           # Een besluit treedt niet in werking voordat het is bekendgemaakt
           # (Awb 3:40): pas de bekendmaking laat het een vergunning verlenen.
-          - record: parkeerverordening_gemeente_wilgendaal#2#BEKENDMAKING
+          - record:
+              kind: algemene_wet_bestuursrecht#BEKENDMAKING
+              refers_to:
+                kind: algemene_wet_bestuursrecht#BESLUIT
+                article: parkeerverordening_gemeente_wilgendaal#2
             actions:
               - output: verleend
                 value: $state.besloten_verleend
           # De intrekking van het bezwaar tegen dit besluit, of van het beroep
           # tegen de beslissing erop (6:21); de voorziening vervalt op die dag
           # (8:85, tweede lid, onder b).
-          - record: algemene_wet_bestuursrecht#6:21#INTREKKING
+          - record:
+              kind: algemene_wet_bestuursrecht#INTREKKING
+              article: algemene_wet_bestuursrecht#6:21
             actions:
               - output: ingetrokken_op
                 value: $record.ingetrokken_op
           # De uitspraak in de hoofdzaak (8:79); de voorziening vervalt op de
           # dag ervan (8:85, tweede lid, onder c).
-          - record: algemene_wet_bestuursrecht#8:79#TOEZENDING
+          - record:
+              kind: algemene_wet_bestuursrecht#TOEZENDING
+              article: algemene_wet_bestuursrecht#8:79
             actions:
               - output: uitspraak_hoofdzaak_op
                 value: $record.dagtekening
@@ -134,7 +146,9 @@ articles:
     url: https://lokaleregelgeving.overheid.nl/CVDR642699
     machine_readable:
       projection:
-        per: algemene_wet_bestuursrecht#8:84#TOEZENDING
+        per:
+          kind: algemene_wet_bestuursrecht#TOEZENDING
+          article: algemene_wet_bestuursrecht#8:84
         state:
           - name: besluit
             type: string
@@ -147,7 +161,9 @@ articles:
           - name: voorziening_opgeheven_op
             type: date
         steps:
-          - record: algemene_wet_bestuursrecht#8:84#TOEZENDING
+          - record:
+              kind: algemene_wet_bestuursrecht#TOEZENDING
+              article: algemene_wet_bestuursrecht#8:84
             actions:
               - output: besluit
                 value: $record.refers_to
@@ -158,7 +174,9 @@ articles:
               - output: voorziening_vervalt_op
                 value: $record.voorziening_vervalt_op
           # De voorzieningenrechter heft de voorziening op (8:87).
-          - record: algemene_wet_bestuursrecht#8:87#TOEZENDING
+          - record:
+              kind: algemene_wet_bestuursrecht#TOEZENDING
+              article: algemene_wet_bestuursrecht#8:87
             actions:
               - output: voorziening_opgeheven_op
                 value: $record.voorziening_opgeheven_op

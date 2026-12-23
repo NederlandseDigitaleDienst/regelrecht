@@ -16,7 +16,7 @@ articles:
     machine_readable:
       hooks:
         - hook_point: post_actions
-          applies_to: algemene_wet_bestuursrecht#AANVRAAG
+          applies_to: {kind: algemene_wet_bestuursrecht#AANVRAAG}
       act_kinds:
         - kind: UITREIKING
       # A required act of a kind another rulework declares names only its

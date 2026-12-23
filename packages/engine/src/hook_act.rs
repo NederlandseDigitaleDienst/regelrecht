@@ -1,8 +1,11 @@
 //! Hooks fire on acts (RFC-062).
 //!
-//! When a stage performs an act of kind K in the run of article X, every hook
-//! whose `applies_to.kind` is K fires, if its narrowings match: `basis` names
-//! X, and `legal_character` and `variant` match the decision the act concerns.
+//! When a stage performs an act of kind K, every hook whose `applies_to.kind`
+//! is K fires, if its narrowings match: `article` names the article the act
+//! is performed under (the article of its item, or for an act without one
+//! the article that declares its kind), `legal_character` and `variant` match
+//! the act's own record, `refers_to` the record it is about and `leads_to`
+//! an item it leads to through the transitions.
 //!
 //! A hook written before schema v0.10.0 names no act. It names a legal
 //! character and a stage (BESLUIT when absent), or a kind of submission. This
@@ -20,6 +23,7 @@ use crate::service::LawExecutionService;
 use crate::types::Value;
 use chrono::NaiveDate;
 use regelrecht_law_model::{ArticleBasedLaw, ArticleRoles, Produced, legacy_kind, short_kind};
+use regelrecht_law_model::{NamedAct, full_article};
 use std::collections::BTreeMap;
 
 /// The stage a hook on a decision fires at when its filter names none, before
@@ -90,13 +94,14 @@ pub struct Concerning<'a> {
 
 impl Concerning<'_> {
     /// The record as `$act.refers_to`: every value it holds, by name, and
-    /// beside them its `basis` and its `outputs`, which go before a value of
-    /// the same name. It carries no record of its own that it refers to in
+    /// beside them its `article` (also as `basis`, as a decision value holds
+    /// it) and its `outputs`, which go before a value of the same name. It carries no record of its own that it refers to in
     /// turn: `$act.refers_to` is what is established about the one record
     /// the act refers to (RFC-062).
     pub fn value(&self) -> Value {
         let mut entries = self.held.clone();
         entries.insert("basis".to_string(), Value::String(self.basis.to_string()));
+        entries.insert("article".to_string(), Value::String(self.basis.to_string()));
         entries.insert("outputs".to_string(), Value::Object(self.outputs.clone()));
         Value::Object(entries)
     }
@@ -162,7 +167,15 @@ pub(crate) fn filter_problem(filter: &HookFilter, act_required: bool) -> Option<
                  applies_to.kind replaces both (RFC-062)",
             )
         } else if filter.established_by.is_some() {
-            Some("a hook on an act takes no applies_to.established_by; basis narrows it (RFC-062)")
+            Some(
+                "a hook on an act takes no applies_to.established_by; article narrows it \
+                 (RFC-062)",
+            )
+        } else if filter.basis.is_some() {
+            Some(
+                "a hook on an act takes no applies_to.basis; article narrows the act itself and \
+                 refers_to the record it is about (RFC-062)",
+            )
         } else if filter.decision_type.is_some() {
             Some("a hook on an act takes no applies_to.decision_type; variant narrows it (RFC-062)")
         } else {
@@ -176,6 +189,11 @@ pub(crate) fn filter_problem(filter: &HookFilter, act_required: bool) -> Option<
     }
     if filter.variant.is_some() {
         return Some("applies_to.variant only narrows a hook on an act (RFC-062)");
+    }
+    if filter.article.is_some() || filter.relations().next().is_some() {
+        return Some(
+            "applies_to.article, refers_to and leads_to only narrow a hook on an act (RFC-062)",
+        );
     }
     match (&filter.legal_character, &filter.submission) {
         (None, None) => Some(
@@ -270,6 +288,8 @@ pub(crate) struct DecisionKind<'a> {
     pub(crate) legal_character: Option<&'a str>,
     pub(crate) variant: VariantOf,
     pub(crate) law: &'a ArticleBasedLaw,
+    /// The number of the article of the record, in `law`.
+    pub(crate) article: &'a str,
 }
 
 /// Whether two names of a variant name the same one (RFC-062). Two full
@@ -336,6 +356,7 @@ impl PartialEq for DecisionKind<'_> {
             && self.legal_character == other.legal_character
             && self.variant == other.variant
             && self.law.id == other.law.id
+            && self.article == other.article
     }
 }
 
@@ -374,10 +395,11 @@ impl DecisionKind<'_> {
 }
 
 impl<'a> DecisionKind<'a> {
-    /// The record `item` of the article of `roles` gives, with what its
-    /// actions gave in `outputs` once they ran.
+    /// The record `item` of `article`, whose items have `roles`, gives, with
+    /// what its actions gave in `outputs` once they ran.
     pub(crate) fn of_item(
         law: &'a ArticleBasedLaw,
+        article: &'a Article,
         roles: &ArticleRoles<'a>,
         item: Produced<'a>,
         outputs: Option<&BTreeMap<String, Value>>,
@@ -387,17 +409,36 @@ impl<'a> DecisionKind<'a> {
             legal_character: roles.characteristic(item),
             variant: VariantOf::of(item, outputs),
             law,
+            article: &article.number,
         })
     }
 
-    /// The record the article of `roles` concludes with
+    /// The record `article`, whose items have `roles`, concludes with
     /// ([`ArticleRoles::concluding`]), if any.
     pub(crate) fn of(
         law: &'a ArticleBasedLaw,
+        article: &'a Article,
         roles: &ArticleRoles<'a>,
         outputs: Option<&BTreeMap<String, Value>>,
     ) -> Option<Self> {
-        Self::of_item(law, roles, roles.concluding()?, outputs)
+        Self::of_item(law, article, roles, roles.concluding()?, outputs)
+    }
+
+    /// Whether this record is the act `wanted` names, as a hook of
+    /// `hook_law` writes it: its kind, by short name, and each narrowing,
+    /// a short article or variant being one of `hook_law` (RFC-062).
+    pub(crate) fn is(&self, wanted: &NamedAct<'_>, hook_law: &str) -> bool {
+        short_kind(wanted.kind) == short_kind(self.kind)
+            && wanted.article.is_none_or(|a| {
+                full_article(a, hook_law).split_once('#')
+                    == Some((self.law.id.as_str(), self.article))
+            })
+            && wanted
+                .legal_character
+                .is_none_or(|lc| Some(lc) == self.legal_character)
+            && wanted
+                .variant
+                .is_none_or(|v| self.admits_variant(v, hook_law))
     }
 
     /// The record `member` gives; its variant from `outputs` when it is an
@@ -418,6 +459,7 @@ impl<'a> DecisionKind<'a> {
             legal_character: member.characteristic(),
             variant: VariantOf::of(member.item, outputs),
             law: member.law,
+            article: &member.article.number,
         })
     }
 }
@@ -447,6 +489,33 @@ impl<'a> Concerns<'a> {
     }
 }
 
+/// What the records an act concerns are to it (RFC-062), which decides the
+/// narrowing of `applies_to` they answer to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Relation {
+    /// The act's own record, such as a decision: `legal_character` and
+    /// `variant` at the top of the address.
+    Own,
+    /// The record the act is about, such as the decision an announcement
+    /// makes known or the record a fact refers to: `refers_to`.
+    RefersTo,
+    /// The items the act leads to through the transitions, such as the
+    /// decision an application asks for: `leads_to`.
+    LeadsTo,
+}
+
+impl Relation {
+    /// The key of `applies_to` that narrows on records of this relation;
+    /// `None` for the act's own record, narrowed at the top.
+    fn key(self) -> Option<&'static str> {
+        match self {
+            Relation::Own => None,
+            Relation::RefersTo => Some("refers_to"),
+            Relation::LeadsTo => Some("leads_to"),
+        }
+    }
+}
+
 /// An act performed in the run of an article, as the hooks on it see it.
 #[derive(Debug, Clone)]
 pub(crate) struct ActPerformed<'a> {
@@ -467,6 +536,12 @@ pub(crate) struct ActPerformed<'a> {
     /// application does. Its record is one of its own kind.
     pub(crate) submission: bool,
     pub(crate) concerns: Concerns<'a>,
+    /// What `concerns` are to the act.
+    pub(crate) relation: Relation,
+    /// The article the act is performed under, `<law>#<article>`: the
+    /// article of its item, or for an act without one the article that
+    /// declares its kind (RFC-062). `$act.article` reads it.
+    pub(crate) act_article: String,
 }
 
 impl ActPerformed<'_> {
@@ -492,7 +567,10 @@ pub(crate) fn refuse_unknown_variant(
     hook: &str,
     performed: &ActPerformed<'_>,
 ) -> Result<()> {
-    let Some(variant) = filter.variant.as_deref() else {
+    let Some(wanted) = narrowing_on(filter, performed.relation) else {
+        return Ok(());
+    };
+    let Some(variant) = wanted.variant else {
         return Ok(());
     };
     let Concerns::Records(records) = &performed.concerns else {
@@ -500,9 +578,8 @@ pub(crate) fn refuse_unknown_variant(
     };
     let unknown = records.iter().any(|record| {
         record.variant == VariantOf::Missing
-            && filter
+            && wanted
                 .legal_character
-                .as_deref()
                 .is_none_or(|lc| Some(lc) == record.legal_character)
     });
     if unknown {
@@ -516,19 +593,40 @@ pub(crate) fn refuse_unknown_variant(
     Ok(())
 }
 
+/// The narrowing of `filter` on the records of `relation` to an act, if it
+/// has one: its own `legal_character` and `variant` for the act's own
+/// record, and the act under `refers_to` or `leads_to` otherwise. The kind
+/// is left out of it for the act's own record, which the hooks index
+/// matched already.
+fn narrowing_on(filter: &HookFilter, relation: Relation) -> Option<NamedAct<'_>> {
+    match relation.key() {
+        None => (filter.legal_character.is_some() || filter.variant.is_some()).then(|| NamedAct {
+            kind: filter.kind.as_deref().unwrap_or_default(),
+            article: None,
+            legal_character: filter.legal_character.as_deref(),
+            variant: filter.variant.as_deref(),
+        }),
+        Some(key) => filter
+            .relations()
+            .find(|(k, _)| *k == key)
+            .map(|(_, related)| related.named()),
+    }
+}
+
 /// Whether a hook with `filter` fires on `performed`.
 ///
 /// A filter that names its act fires on that act, wherever it is performed,
-/// narrowed by `basis` to the running article and by `legal_character` and
-/// `variant` to the decision the act concerns. A filter written before schema
-/// v0.10.0 fires where it fired before: on a decision of its legal character
-/// at the stage it names, or on the submission the running article
-/// establishes.
+/// narrowed by `article` to the article the act is performed under, by
+/// `legal_character` and `variant` to its own record, by `refers_to` to the
+/// record it is about and by `leads_to` to an item it leads to (RFC-062). A
+/// filter written before schema v0.10.0 fires where it fired before: on a
+/// decision of its legal character at the stage it names, or on the
+/// submission the running article establishes.
 ///
 /// # Errors
 ///
-/// When the filter narrows to the decision a submission requests and that
-/// decision cannot be found on the date.
+/// When the filter narrows to the records the act concerns and those cannot
+/// be found on the date.
 pub(crate) fn hook_admits(
     filter: &HookFilter,
     hook_law: &str,
@@ -539,14 +637,30 @@ pub(crate) fn hook_admits(
         (Some(act), _, _) => {
             // Which regelwerk owns the kind, the hooks index has checked
             // (`RuleResolver::hooks_on_act`).
-            if crate::resolver::short_kind(act) != crate::resolver::short_kind(performed.act)
-                || !names_or_absent(filter.basis.as_deref(), performed.law_id, number)
+            if short_kind(act) != short_kind(performed.act)
+                || filter
+                    .article
+                    .as_deref()
+                    .is_some_and(|a| full_article(a, hook_law) != performed.act_article)
             {
                 return Ok(false);
             }
-            if filter.legal_character.is_none() && filter.variant.is_none() {
+            // Each narrowing is on records of one relation; the act's
+            // records have one, so a narrowing on another matches nothing.
+            let own_narrowed = filter.legal_character.is_some() || filter.variant.is_some();
+            let narrowed = own_narrowed || filter.relations().next().is_some();
+            if !narrowed {
                 return Ok(true);
             }
+            let other_relation = filter
+                .relations()
+                .any(|(key, _)| Some(key) != performed.relation.key());
+            if other_relation || (own_narrowed && performed.relation != Relation::Own) {
+                return Ok(false);
+            }
+            let Some(wanted) = narrowing_on(filter, performed.relation) else {
+                return Ok(false);
+            };
             let records = match &performed.concerns {
                 Concerns::Records(records) => records,
                 Concerns::Nothing => return Ok(false),
@@ -554,15 +668,15 @@ pub(crate) fn hook_admits(
                     return Err(EngineError::ResolutionError(message.clone()));
                 }
             };
+            let own = performed.relation == Relation::Own;
             Ok(records.iter().any(|record| {
-                filter
-                    .legal_character
-                    .as_deref()
-                    .is_none_or(|lc| Some(lc) == record.legal_character)
-                    && filter
-                        .variant
-                        .as_deref()
-                        .is_none_or(|v| record.admits_variant(v, hook_law))
+                // The kind of the act's own record is the act's, which the
+                // hooks index matched already.
+                let wanted = NamedAct {
+                    kind: if own { record.kind } else { wanted.kind },
+                    ..wanted
+                };
+                record.is(&wanted, hook_law)
             }))
         }
         (None, Some(lc), _) => {
@@ -586,8 +700,7 @@ pub(crate) fn hook_admits(
                     .is_none_or(|dt| decision.variant() == Some(dt))
                 && names_or_absent(filter.basis.as_deref(), performed.law_id, number))
         }
-        (None, None, Some(kind)) => Ok(crate::resolver::short_kind(kind)
-            == crate::resolver::short_kind(performed.act)
+        (None, None, Some(kind)) => Ok(short_kind(kind) == short_kind(performed.act)
             && performed.is_own_submission()
             && names_or_absent(filter.established_by.as_deref(), performed.law_id, number)),
         (None, None, None) => Ok(false),
@@ -722,7 +835,7 @@ impl LawExecutionService {
             ));
         };
         match self.resolver().article_roles(law, article, ref_date) {
-            Ok(roles) => DecisionKind::of(law, &roles, Some(concerning.outputs))
+            Ok(roles) => DecisionKind::of(law, article, &roles, Some(concerning.outputs))
                 .map_or(Concerns::Nothing, |record| Concerns::Records(vec![record])),
             Err(e) => Concerns::Unresolved(e.to_string()),
         }
@@ -781,6 +894,8 @@ impl LawExecutionService {
                         .map_or(Concerns::Nothing, |c| self.concerned_record(c, ref_date)),
                     roles,
                     submission: true,
+                    relation: Relation::RefersTo,
+                    act_article: format!("{}#{}", law.id, article.number),
                 }]);
             }
             RunAt::Stage(name) => name,
@@ -800,7 +915,7 @@ impl LawExecutionService {
             })?;
             let composed = self.resolver().compose(&key, ref_date)?;
             if let Some(performed) =
-                self.act_at_node(&composed, stage, law, article, &roles, outputs)
+                self.act_at_node(&composed, stage, law, article, &roles, outputs, ref_date)?
             {
                 acts.push(performed);
             }
@@ -809,17 +924,21 @@ impl LawExecutionService {
             // the run stands at, then the submission the article
             // establishes.
             let own = roles.concluding().and_then(|item| roles.kind(item));
+            let running = format!("{}#{}", law.id, article.number);
             if let Some(act) = named_stage_act(stage, own) {
+                let submission = regelrecht_law_model::legacy_submission_kind(act);
                 acts.push(ActPerformed {
                     act,
                     by: PerformedBy::NamedStage(stage),
                     law_id: &law.id,
                     named_in: &law.id,
                     article,
-                    concerns: DecisionKind::of(law, &roles, outputs)
+                    concerns: DecisionKind::of(law, article, &roles, outputs)
                         .map_or(Concerns::Nothing, |record| Concerns::Records(vec![record])),
                     roles: roles.clone(),
-                    submission: regelrecht_law_model::legacy_submission_kind(act),
+                    submission,
+                    relation: legacy_relation(act, own, submission),
+                    act_article: running.clone(),
                 });
             }
             if let Some(kind) = roles.submission_kind_of_article() {
@@ -832,6 +951,8 @@ impl LawExecutionService {
                     concerns: self.concerned_by_submission(law, article, &roles, ref_date),
                     roles: roles.clone(),
                     submission: true,
+                    relation: Relation::LeadsTo,
+                    act_article: running,
                 });
             }
         }
@@ -840,6 +961,12 @@ impl LawExecutionService {
 
     /// The act performed at the node named `stage` of `composed`, in the
     /// run of `article` of `law`; `None` when it has no such node.
+    ///
+    /// # Errors
+    ///
+    /// When the kind of an act without an item of its own is declared by
+    /// two regelwerken under its short name ([`crate::resolver::RuleResolver::kind_article`]).
+    #[allow(clippy::too_many_arguments)]
     fn act_at_node<'a>(
         &'a self,
         composed: &Composed<'a>,
@@ -848,23 +975,52 @@ impl LawExecutionService {
         article: &'a Article,
         roles: &ArticleRoles<'a>,
         outputs: Option<&'a BTreeMap<String, Value>>,
-    ) -> Option<ActPerformed<'a>> {
-        let node = composed.node_at_stage(stage)?;
+        ref_date: Option<NaiveDate>,
+    ) -> Result<Option<ActPerformed<'a>>> {
+        let Some(node) = composed.node_at_stage(stage) else {
+            return Ok(None);
+        };
         let legacy = composed.is_legacy();
         let records: Vec<DecisionKind<'a>> = node
             .concerns
             .iter()
             .filter_map(|m| DecisionKind::of_member(&composed.members[*m], article, outputs))
             .collect();
-        let submission = node.filled_by.is_some_and(|m| composed.leads_on(m))
-            || (legacy && regelrecht_law_model::legacy_submission_kind(node.kind));
-        Some(ActPerformed {
+        let leads_on = node.filled_by.is_some_and(|m| composed.leads_on(m));
+        let submission =
+            leads_on || (legacy && regelrecht_law_model::legacy_submission_kind(node.kind));
+        let by = if legacy {
+            let Some(name) = composed.stage_name(stage) else {
+                return Ok(None);
+            };
+            PerformedBy::NamedStage(name)
+        } else {
+            PerformedBy::Stage
+        };
+        // An act with an item is performed under the item's article; one
+        // without, under the article that declares its kind (RFC-062).
+        let filler = node.filled_by.map(|m| &composed.members[m]);
+        let act_article = match filler {
+            Some(member) => member.basis(),
+            None if legacy => format!("{}#{}", law.id, article.number),
+            None => self
+                .resolver()
+                .kind_article(node.kind, Some(node.named_in), ref_date)?
+                .unwrap_or_else(|| format!("{}#{}", law.id, article.number)),
+        };
+        let relation = if legacy {
+            // Every stage of the list concerns its decision.
+            legacy_relation(node.kind, records.first().map(|r| r.kind), submission)
+        } else if leads_on {
+            Relation::LeadsTo
+        } else if filler.is_some() {
+            Relation::Own
+        } else {
+            Relation::RefersTo
+        };
+        Ok(Some(ActPerformed {
             act: node.kind,
-            by: if legacy {
-                PerformedBy::NamedStage(composed.stage_name(stage)?)
-            } else {
-                PerformedBy::Stage
-            },
+            by,
             law_id: &law.id,
             named_in: node.named_in,
             article,
@@ -875,7 +1031,23 @@ impl LawExecutionService {
             },
             roles: roles.clone(),
             submission,
-        })
+            relation,
+            act_article,
+        }))
+    }
+}
+
+/// What the decision a stage list written before schema v0.10.0 is for is
+/// to the act `act` of one of its stages: the act's own record when the act
+/// is that decision, the item it leads to for a submission, and else the
+/// record it is about, as for its announcement.
+fn legacy_relation(act: &str, decision: Option<&str>, submission: bool) -> Relation {
+    if submission {
+        Relation::LeadsTo
+    } else if decision.is_some_and(|d| short_kind(d) == short_kind(act)) {
+        Relation::Own
+    } else {
+        Relation::RefersTo
     }
 }
 
@@ -917,7 +1089,10 @@ mod tests {
         assert_eq!(filter_problem(&filter("{kind: AANVRAAG}"), true), None);
         assert_eq!(
             filter_problem(
-                &filter("{kind: AANVRAAG, basis: 'w#1', legal_character: B, variant: V}"),
+                &filter(
+                    "{kind: AANVRAAG, article: '1', legal_character: B, variant: V, \
+                     refers_to: {kind: BESLUIT, article: 'w#2'}}"
+                ),
                 true
             ),
             None
@@ -926,6 +1101,9 @@ mod tests {
             "{kind: AANVRAAG, stage: AANVRAAG}",
             "{kind: AANVRAAG, submission: AANVRAAG}",
             "{kind: AANVRAAG, established_by: 'w#1'}",
+            "{kind: BEKENDMAKING, basis: 'w#1'}",
+            "{legal_character: BESCHIKKING, article: '1'}",
+            "{legal_character: BESCHIKKING, refers_to: {kind: BESLUIT}}",
             "{kind: BESCHIKKING, decision_type: TOEKENNING}",
             "{legal_character: BESCHIKKING, variant: TOEKENNING}",
         ] {

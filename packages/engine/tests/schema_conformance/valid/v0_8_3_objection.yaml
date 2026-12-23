@@ -34,7 +34,7 @@ articles:
     machine_readable:
       hooks:
         - hook_point: pre_actions
-          applies_to: algemene_wet_bestuursrecht#BEZWAAR
+          applies_to: {kind: algemene_wet_bestuursrecht#BEZWAAR}
       execution:
         parameters:
           - name: ondertekend

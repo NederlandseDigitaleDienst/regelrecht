@@ -20,15 +20,15 @@ articles:
         - kind: BESLUIT
         - kind: BEKENDMAKING
       procedure_transitions:
-        - {from: AANVRAAG, to: BESLUIT}
-        - {from: BESLUIT, to: BEKENDMAKING}
+        - {from: {kind: AANVRAAG}, to: {kind: BESLUIT}}
+        - {from: {kind: BESLUIT}, to: {kind: BEKENDMAKING}}
   - number: '2'
     text: Op een bezwaar beslist het bestuursorgaan opnieuw.
     machine_readable:
       act_kinds:
         - kind: BEZWAAR
       procedure_transitions:
-        - {from: BEZWAAR, to: BESLUIT}
+        - {from: {kind: BEZWAAR}, to: {kind: BESLUIT}}
   - number: '3'
     text: Op een beroep doet de rechter uitspraak.
     machine_readable:
@@ -36,4 +36,4 @@ articles:
         - kind: BEROEP
         - kind: UITSPRAAK
       procedure_transitions:
-        - {from: BEROEP, to: UITSPRAAK}
+        - {from: {kind: BEROEP}, to: {kind: UITSPRAAK}}

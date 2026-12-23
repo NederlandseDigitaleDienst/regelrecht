@@ -28,14 +28,18 @@ articles:
     url: https://wetten.overheid.nl/BWBR0048156/2025-11-11#Artikel15
     machine_readable:
       projection:
-        per: wet_digitale_overheid#15#AUTHENTICATIE
+        per:
+          kind: wet_digitale_overheid#AUTHENTICATIE
+          article: wet_digitale_overheid#15
         state:
           - name: betrouwbaarheidsniveau
             type: string
           - name: datum_authenticatie
             type: date
         steps:
-          - record: wet_digitale_overheid#15#AUTHENTICATIE
+          - record:
+              kind: wet_digitale_overheid#AUTHENTICATIE
+              article: wet_digitale_overheid#15
             actions:
               - output: betrouwbaarheidsniveau
                 value: $record.betrouwbaarheidsniveau

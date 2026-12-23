@@ -74,6 +74,15 @@ articles:
 /// One aggregate per decision that keeps its variant and the hand-out, and
 /// a read model that counts the granted passes not handed out yet.
 fn reduction(version: &str) -> String {
+    // From v0.10.0 a record is the address of an act (RFC-062).
+    let (decision, hand_out) = if version == "v0.10.0" {
+        (
+            "{kind: wet_pas_fictief#BESLUIT, article: wet_pas_fictief#1}",
+            "{kind: wet_pas_fictief#UITREIKING, article: wet_pas_fictief#2}",
+        )
+    } else {
+        ("wet_pas_fictief#1#BESLUIT", "wet_pas_fictief#2")
+    };
     format!(
         r#"
 $schema: {}
@@ -86,15 +95,15 @@ articles:
     text: t
     machine_readable:
       projection:
-        per: wet_pas_fictief#1#BESLUIT
+        per: {decision}
         state:
           - {{name: variant, type: string}}
           - {{name: uitgereikt, type: string}}
         steps:
-          - record: wet_pas_fictief#1#BESLUIT
+          - record: {decision}
             actions:
               - {{output: variant, value: $record.variant}}
-          - record: wet_pas_fictief#2
+          - record: {hand_out}
             actions:
               - {{output: uitgereikt, value: $record.id}}
   - number: uit_te_reiken

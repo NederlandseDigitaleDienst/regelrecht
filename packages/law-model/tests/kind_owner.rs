@@ -36,7 +36,7 @@ fn a_full_name_gives_its_law_and_an_own_kind_this_regelwerk() {
 
 #[test]
 fn a_short_name_of_one_extended_kind_is_that_kind() {
-    let law = law("        - kind: wet_a_fictief#BESLUIT\n          variants: [TOEKENNING]\n");
+    let law = law("        - extends: wet_a_fictief#BESLUIT\n          variants: [TOEKENNING]\n");
     assert_eq!(law.kind_owner("BESLUIT"), "wet_a_fictief");
 }
 
@@ -46,7 +46,7 @@ fn a_short_name_of_one_extended_kind_is_that_kind() {
 #[test]
 fn a_short_name_of_two_extended_kinds_is_no_one_of_them() {
     let law = law(
-        "        - kind: wet_a_fictief#BESLUIT\n          variants: [TOEKENNING]\n        - kind: wet_b_fictief#BESLUIT\n          variants: [TOEKENNING]\n",
+        "        - extends: wet_a_fictief#BESLUIT\n          variants: [TOEKENNING]\n        - extends: wet_b_fictief#BESLUIT\n          variants: [TOEKENNING]\n",
     );
     assert_eq!(law.kind_owner("BESLUIT"), "wet_eigenaar_fictief");
 }

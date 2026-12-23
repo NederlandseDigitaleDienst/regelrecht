@@ -15,7 +15,9 @@ articles:
     text: Per uitslag het stembureau en de lijsten met hun stemmen.
     machine_readable:
       projection:
-        per: test_conformance_parameter_columns#1
+        per:
+          kind: test_conformance_parameter_columns#UITSLAG
+          article: test_conformance_parameter_columns#1
         state:
           - name: stembureau
             type: string
@@ -29,7 +31,9 @@ articles:
                 type: number
                 description: Het aantal stemmen op de lijst.
         steps:
-          - record: test_conformance_parameter_columns#1
+          - record:
+              kind: test_conformance_parameter_columns#UITSLAG
+              article: test_conformance_parameter_columns#1
             actions:
               - output: stembureau
                 value: $record.stembureau

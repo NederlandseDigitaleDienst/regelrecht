@@ -39,8 +39,8 @@ articles:
         - kind: BESLUIT
         - kind: BEKENDMAKING
       procedure_transitions:
-        - {{from: AANVRAAG, to: BESLUIT}}
-        - {{from: BESLUIT, to: BEKENDMAKING}}
+        - {{from: {{kind: AANVRAAG}}, to: {{kind: BESLUIT}}}}
+        - {{from: {{kind: BESLUIT}}, to: {{kind: BEKENDMAKING}}}}
 {hooks}"#
     )
 }
@@ -66,7 +66,7 @@ fn hook(number: &str, applies_to: &str, output: &str) -> String {
           - {{output: {output}, value: true}}
           - {{output: {output}_soort, value: $act.kind}}
           - {{output: {output}_variant, value: $act.variant}}
-          - {{output: {output}_grondslag, value: $act.basis}}
+          - {{output: {output}_grondslag, value: $act.article}}
 "#
     )
 }
@@ -215,12 +215,12 @@ fn a_decision_in_a_procedure_without_an_application_fires_no_hook_on_one() {
     ));
 }
 
-/// `basis` narrows a hook to the act in the run of one article.
+/// `article` narrows a hook to the act performed under one article.
 #[test]
-fn basis_narrows_a_hook_to_the_act_of_one_article() {
+fn article_narrows_a_hook_to_the_act_of_one_article() {
     let service = service(&[hook(
         "1",
-        "{kind: BESLUIT, basis: 'wet_vergunning#7'}",
+        "{kind: BESLUIT, article: 'wet_vergunning#7'}",
         "op_zeven",
     )]);
     assert!(
@@ -234,22 +234,22 @@ fn basis_narrows_a_hook_to_the_act_of_one_article() {
     ));
 }
 
-/// `legal_character` and `variant` narrow a hook to acts that concern a
-/// decision of that kind and variant. For a submission that is the decision
-/// it requests, also in another article; for a submission in the article of
-/// its decision, that decision.
+/// `leads_to` narrows a hook on a submission to the decision it leads to,
+/// by legal character and variant: the decision it requests, also in another
+/// article, or for a submission in the article of its decision, that
+/// decision.
 #[test]
 fn the_narrowing_of_a_submission_follows_what_it_requests() {
     let service = service(&[
         DECISION_VARIANTS.to_string(),
         hook(
             "1",
-            "{kind: AANVRAAG, legal_character: BESCHIKKING, variant: TOEKENNING}",
+            "{kind: AANVRAAG, leads_to: {kind: BESLUIT, legal_character: BESCHIKKING, variant: TOEKENNING}}",
             "voor_toekenning",
         ),
         hook(
             "2",
-            "{kind: AANVRAAG, variant: AFWIJZING}",
+            "{kind: AANVRAAG, leads_to: {kind: BESLUIT, variant: AFWIJZING}}",
             "voor_afwijzing",
         ),
     ]);
@@ -281,7 +281,7 @@ fn a_narrowing_to_a_requested_decision_that_is_not_there_is_an_error() {
     service
         .load_law(&general_law(&hook(
             "1",
-            "{kind: AANVRAAG, legal_character: BESCHIKKING}",
+            "{kind: AANVRAAG, leads_to: {kind: BESLUIT, legal_character: BESCHIKKING}}",
             "voor_beschikking",
         )))
         .unwrap();
@@ -375,7 +375,7 @@ fn a_record_names_the_submission_a_decision_is_taken_on() {
         output:
           - {{name: {output}, type: string, nullable: true}}
         actions:
-          - {{output: {output}, value: $act.refers_to.basis}}
+          - {{output: {output}, value: $act.refers_to.article}}
 "#
         )
     };
@@ -410,7 +410,7 @@ fn a_submission_reads_what_the_record_it_refers_to_holds() {
           - {name: onbekend, type: string, nullable: true}
         actions:
           - {output: termijn, value: $act.refers_to.termijn_einde}
-          - {output: bestreden, value: $act.refers_to.basis}
+          - {output: bestreden, value: $act.refers_to.article}
           - {output: onbekend, value: $act.refers_to.niet_gegeven}
 "#;
     let service = service(&[reads.to_string()]);
@@ -720,7 +720,7 @@ articles:
     text: De vergunning wordt verleend.
     machine_readable:
       act_kinds:
-        - kind: wet_procedure#BESLUIT
+        - extends: wet_procedure#BESLUIT
           variants: [TOEKENNING]
       execution:
         acts:
@@ -853,7 +853,7 @@ articles:
     text: De ontheffing wordt verleend.
     machine_readable:
       act_kinds:
-        - kind: wet_procedure#BESLUIT
+        - extends: wet_procedure#BESLUIT
           variants: [ONTHEFFING]
       execution:
         acts:
@@ -971,7 +971,7 @@ articles:
         actions:
           - {{output: verleend, value: true}}
 "#,
-        hook = hook("2", "BEKENDMAKING", "op_eigen_bekendmaking"),
+        hook = hook("2", "{kind: BEKENDMAKING}", "op_eigen_bekendmaking"),
     )
 }
 
@@ -1060,7 +1060,7 @@ fn a_node_has_the_kind_of_the_regelwerk_whose_transition_leads_to_it() {
 fn granting_law(id: &str, declared_by: &str) -> String {
     let (variants, variant) = if declared_by == id {
         (
-            "      act_kinds:\n        - kind: wet_procedure#BESLUIT\n          variants: [TOEKENNING]\n",
+            "      act_kinds:\n        - extends: wet_procedure#BESLUIT\n          variants: [TOEKENNING]\n",
             "TOEKENNING".to_string(),
         )
     } else {
@@ -1133,8 +1133,8 @@ fn a_stage_names_the_articles_that_declare_its_act() {
     text: Na een aanvraag volgt een besluit.
     machine_readable:
       procedure_transitions:
-        - {from: AANVRAAG, to: BESLUIT}
-        - {from: [AANVRAAG], to: BESLUIT}
+        - {from: {kind: AANVRAAG}, to: {kind: BESLUIT}}
+        - {from: [{kind: AANVRAAG}], to: {kind: BESLUIT}}
 "#;
     let service = service(&[variants.to_string(), again.to_string()]);
     let stage = service

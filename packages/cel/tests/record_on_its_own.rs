@@ -37,7 +37,7 @@ articles:
           fields:
             - {name: datum_ontvangst, type: date, act_date: true}
       procedure_transitions:
-        - {from: AANVRAAG, to: BESLUIT}
+        - {from: {kind: AANVRAAG}, to: {kind: BESLUIT}}
   - number: '2'
     text: Een vergunning wordt aangevraagd.
     machine_readable:

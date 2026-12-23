@@ -271,7 +271,7 @@ fn law_with_a_decision() -> String {
     machine_readable:
       hooks:
         - hook_point: post_actions
-          applies_to: {kind: UITREIKING, variant: TOEKENNING}
+          applies_to: {kind: UITREIKING, refers_to: {kind: BESLUIT, variant: TOEKENNING}}
       execution:
         output:
           - {name: geregistreerd, type: boolean}
@@ -282,7 +282,8 @@ fn law_with_a_decision() -> String {
 }
 
 /// An act refers to the record it concerns, such as the beschikking an
-/// issue hands out (RFC-062): a hook on the act narrowed by `variant` fires
+/// issue hands out (RFC-062): a hook on the act narrowed by
+/// `refers_to.variant` fires
 /// when that record's decision is of that variant, which may follow from
 /// its outputs.
 #[test]

@@ -2,9 +2,10 @@
 # Tier C: kinds of act and their variants, declared by the rulework that
 # defines them, and the transitions between them that order a procedure
 # (`procedure_transitions`, schema v0.10.0, RFC-062): from a kind, from a kind
-# narrowed to one article (`basis`), a legal character or a variant, or from
+# narrowed to one article (`article`), a legal character or a variant, or from
 # a list. The announcement marks its field that holds the date of the act
-# (`act_date`). A hook fires on the announcement of a decision of one variant.
+# (`act_date`). A hook fires on the announcement of a decision of one variant
+# (`refers_to`).
 # Articles 4 and 5 share a procedure through a label (`procedure`): the
 # application in article 4, the decision in article 5, which carries its
 # legal character beside its kind. Article 6 requires a fact that is an act
@@ -37,8 +38,8 @@ articles:
             - VASTSTELLING
         - kind: AANVRAAG
       procedure_transitions:
-        - from: AANVRAAG
-          to: BESLUIT
+        - from: {kind: AANVRAAG}
+          to: {kind: BESLUIT}
         - from:
             kind: BESLUIT
             variant: VOORSCHOT
@@ -57,11 +58,11 @@ articles:
               act_date: true
       procedure_transitions:
         - from:
-            - BESLUIT
+            - {kind: BESLUIT}
             - kind: BESLUIT
               legal_character: BESCHIKKING
-              basis: test_conformance_acts#5
-          to: BEKENDMAKING
+              article: '5'
+          to: {kind: BEKENDMAKING}
   - number: '3'
     url: https://example.invalid/acts/3
     text: De bekendmaking van een toekenning vermeldt de termijn voor bezwaar.
@@ -70,7 +71,9 @@ articles:
         - hook_point: post_actions
           applies_to:
             kind: BEKENDMAKING
-            variant: TOEKENNING
+            refers_to:
+              kind: BESLUIT
+              variant: TOEKENNING
       execution:
         output:
           - name: termijn_vermeld
@@ -162,7 +165,7 @@ articles:
         - kind: KEURING
       hooks:
         - hook_point: post_actions
-          applies_to: AANVRAAG
+          applies_to: {kind: AANVRAAG}
       # A required act is a duty (`required_when`), and so a fact.
       execution:
         acts:

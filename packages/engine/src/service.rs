@@ -1017,6 +1017,9 @@ struct ActRecord {
     /// The kind of the act itself, such as BEKENDMAKING for the
     /// announcement of a decision whose record is a BESLUIT.
     act: String,
+    /// The article the act is performed under, as `$act.article` reads it
+    /// ([`ActPerformed::act_article`]).
+    article: String,
 }
 
 impl ActRecord {
@@ -1027,18 +1030,21 @@ impl ActRecord {
     fn of(performed: &ActPerformed<'_>) -> Self {
         let submission = performed.is_own_submission() || performed.submission;
         let act = performed.act.to_string();
+        let article = performed.act_article.clone();
         match performed.concerns.first() {
             Some(record) if !submission => Self {
                 kind: record.kind.to_string(),
                 variant: record.variant.clone().known(),
                 decision: true,
                 act,
+                article,
             },
             _ => Self {
                 kind: performed.act.to_string(),
                 variant: None,
                 decision: false,
                 act,
+                article,
             },
         }
     }
@@ -1087,7 +1093,10 @@ impl ActRecord {
 
 /// The act a hook fires on, as it reads it with `$act` (schema v0.10.0,
 /// RFC-062): each field of the act, under its own name, and beside them
-/// `kind`, `variant`, `basis` and `refers_to`. The fields are the
+/// `kind`, `variant`, `article` and `refers_to`. `article` is the article
+/// the act is performed under: the article of its item, or for an act
+/// without one, such as an announcement, the article that declares its
+/// kind. The fields are the
 /// parameters the article that performs the act declares and the fields of
 /// the act's kind (`act_kinds[].fields`), as far as the run has a value for
 /// them; a field of one of the four names is hidden by it. `refers_to` is
@@ -1095,10 +1104,11 @@ impl ActRecord {
 /// as the decision announced, with each of its fields also by name; the
 /// record a fact act refers to, or the record a submission refers to as the
 /// caller names it ([`Call::refers_to`]), with everything it and its
-/// announcement hold by name beside its `basis` and `outputs`
+/// announcement hold by name beside its `article` and `outputs`
 /// ([`crate::hook_act::Concerning::value`]); for a decision the submission
-/// it is taken on, as its `basis`, when the caller named it; null
-/// otherwise.
+/// it is taken on, as its `article`, when the caller named it; null
+/// otherwise. A record value keeps `basis` beside `article`, as a decision
+/// value holds it.
 struct ActValue<'a> {
     record: &'a ActRecord,
     kind_fields: &'a [String],
@@ -1124,11 +1134,14 @@ impl ActValue<'_> {
             Some(concerning) => concerning.value(),
             None if record.on_decision() => {
                 let mut value = record.value(law, article, parameters, res_ctx);
-                if let Value::Object(entries) = &mut value
-                    && let Some(Value::Object(fields)) = entries.get("fields").cloned()
-                {
-                    for (name, field) in fields {
-                        entries.entry(name).or_insert(field);
+                if let Value::Object(entries) = &mut value {
+                    if let Some(basis) = entries.get("basis").cloned() {
+                        entries.insert("article".to_string(), basis);
+                    }
+                    if let Some(Value::Object(fields)) = entries.get("fields").cloned() {
+                        for (name, field) in fields {
+                            entries.entry(name).or_insert(field);
+                        }
                     }
                 }
                 value
@@ -1141,10 +1154,10 @@ impl ActValue<'_> {
                 .clone()
                 .filter(|_| res_ctx.depth == 0)
                 .map_or(Value::Null, |taken_on| {
-                    Value::Object(BTreeMap::from([(
-                        "basis".to_string(),
-                        Value::String(taken_on),
-                    )]))
+                    Value::Object(BTreeMap::from([
+                        ("basis".to_string(), Value::String(taken_on.clone())),
+                        ("article".to_string(), Value::String(taken_on)),
+                    ]))
                 }),
             // A submission refers to the record the caller names, such as
             // the decision an objection contests; only at the top, as
@@ -1167,10 +1180,7 @@ impl ActValue<'_> {
             Value::String(crate::resolver::short_kind(&record.act).to_string()),
         );
         entries.insert("variant".to_string(), variant);
-        entries.insert(
-            "basis".to_string(),
-            Value::String(format!("{}#{}", law.id, article.number)),
-        );
+        entries.insert("article".to_string(), Value::String(record.article.clone()));
         entries.insert("refers_to".to_string(), refers_to);
         Value::Object(entries)
     }
@@ -3444,6 +3454,8 @@ impl LawExecutionService {
             concerns: self.concerned_by_submission(law, article, &roles, ref_date),
             roles,
             submission: true,
+            relation: crate::hook_act::Relation::LeadsTo,
+            act_article: format!("{law_id}#{article_number}"),
         }];
         let articles = self.taking_part(law, article, ref_date, |hook_point| {
             self.hooks_on_acts(hook_point, &performed, ref_date)

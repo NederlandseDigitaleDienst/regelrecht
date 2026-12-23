@@ -421,8 +421,8 @@ articles:
         # Lid 3: een aanvraag is een verzoek "een besluit te nemen". Dat een
         # besluit een aanvraag nodig heeft, zegt het artikel niet; een besluit
         # zonder aanvraag begint zijn eigen procedure.
-        - from: AANVRAAG
-          to: BESLUIT
+        - from: {kind: AANVRAAG}
+          to: {kind: BESLUIT}
 
   - number: '3:41'
     text: >-
@@ -445,8 +445,8 @@ articles:
         # de andere. Hoe bekendgemaakt wordt, laat de overgang aan het
         # regelwerk; dat er na een besluit een bekendmaking komt, geldt voor
         # elk besluit.
-        - from: BESLUIT
-          to: BEKENDMAKING
+        - from: {kind: BESLUIT}
+          to: {kind: BEKENDMAKING}
 
   - number: '3:46'
     text: |-
@@ -457,7 +457,7 @@ articles:
       # (RFC-062), zonder vernauwing tot de beschikking.
       hooks:
         - hook_point: pre_actions
-          applies_to: BESLUIT
+          applies_to: {kind: BESLUIT}
       execution:
         output:
           - name: motivering_vereist
@@ -476,7 +476,7 @@ articles:
       # de hook op elk besluit (RFC-062).
       hooks:
         - hook_point: post_actions
-          applies_to: BESLUIT
+          applies_to: {kind: BESLUIT}
       execution:
         output:
           - name: termijn_weken
@@ -496,7 +496,7 @@ articles:
       # vuurt (`$act.bekendmaking_datum`, artikel 3:41).
       hooks:
         - hook_point: post_actions
-          applies_to: BEKENDMAKING
+          applies_to: {kind: BEKENDMAKING}
       execution:
         input:
           - name: termijn_weken

@@ -36,7 +36,9 @@ use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-use regelrecht_law_model::{Article, ArticleBasedLaw, MachineReadable, Produced, short_kind};
+use regelrecht_law_model::{
+    ActPattern, Article, ArticleBasedLaw, MachineReadable, Produced, short_kind,
+};
 
 use crate::load_check::ACT_NAMES;
 
@@ -109,14 +111,14 @@ impl<'l> Declared<'l> {
                 for kind in mr.declared_kinds() {
                     let fields = kind.fields.iter().flatten().map(|f| f.name.as_str());
                     declared.holdable.extend(fields);
-                    let owners = declared.kinds.entry(kind.kind.as_str()).or_default();
+                    let owners = declared.kinds.entry(kind.name()).or_default();
                     if !owners.contains(&law.id.as_str()) {
                         owners.push(law.id.as_str());
                     }
                     let names = kind.fields.iter().flatten().map(|f| f.name.as_str());
                     declared
                         .fields
-                        .entry((law.id.as_str(), kind.kind.as_str()))
+                        .entry((law.id.as_str(), kind.name()))
                         .or_default()
                         .extend(names);
                 }
@@ -272,16 +274,20 @@ impl<'l> ArticleCheck<'_, 'l> {
         for written in names_written(self.article, mr) {
             self.kind(written.kind);
             if let Some(variant) = written.variant {
-                let kind = (!written.of_record).then_some(written.kind);
-                self.variant(kind, &variant);
+                self.variant(Some(written.kind), &variant);
             }
         }
         for hook in mr.hooks.iter().flatten() {
             self.character(hook.applies_to.legal_character.as_deref());
+            for related in hook.applies_to.relations() {
+                self.character(related.1.legal_character.as_deref());
+            }
         }
         for transition in mr.procedure_transitions.iter().flatten() {
             for pattern in transition.from.iter().chain(transition.to.iter()) {
-                self.character(pattern.legal_character());
+                for named in pattern.named_acts() {
+                    self.character(named.legal_character);
+                }
             }
         }
         // `$act` is the act a hook fires on, or failing a hook the act of
@@ -375,7 +381,7 @@ fn act_reads(value: &serde_json::Value, read: &mut BTreeSet<String>) {
 }
 
 /// The paths `value` reads as `$act.refers_to.<name>`. A path to a key
-/// every record value carries (`basis`, `outputs`) is left out, and so is
+/// every record value carries (`article`, `basis`, `outputs`) is left out, and so is
 /// one to a key the decision an announcement concerns carries (`kind`,
 /// `variant`, `fields`, `findings`, `taken_on`). A path down `refers_to`
 /// again is the loader's to refuse.
@@ -390,6 +396,7 @@ fn referred_reads(value: &serde_json::Value, read: &mut BTreeSet<String>) {
             let carried = matches!(
                 name,
                 "basis"
+                    | "article"
                     | "outputs"
                     | "refers_to"
                     | "kind"
@@ -418,21 +425,14 @@ pub(crate) struct ShortName<'l> {
     pub(crate) kind: &'l str,
     /// The variant, when the name is one.
     pub(crate) variant: Option<Cow<'l, str>>,
-    /// Whether the variant is that of the record the act concerns, of
-    /// whatever kind, rather than a variant of `kind`.
-    pub(crate) of_record: bool,
 }
 
 /// A name of a kind of act as written, with the name of a variant where
 /// one is written beside it.
 struct Written<'l> {
     kind: &'l str,
+    /// A variant of `kind`.
     variant: Option<Cow<'l, str>>,
-    /// Whether the variant is that of the record the act concerns, as in a
-    /// hook or a transition: for an application or an announcement the
-    /// decision's, of a kind the name does not say. Otherwise it is a
-    /// variant of `kind`.
-    of_record: bool,
 }
 
 /// The names of kinds and variants `article` writes (`mr` its section): in
@@ -442,26 +442,28 @@ struct Written<'l> {
 /// ([`output_variants`]).
 fn names_written<'l>(article: &'l Article, mr: &'l MachineReadable) -> Vec<Written<'l>> {
     let mut names: Vec<Written<'l>> = Vec::new();
-    let mut push = |kind: &'l str, variant: Option<Cow<'l, str>>, of_record: bool| {
-        names.push(Written {
-            kind,
-            variant,
-            of_record,
-        });
+    let mut push = |kind: &'l str, variant: Option<Cow<'l, str>>| {
+        names.push(Written { kind, variant });
     };
-    for hook in mr.hooks.iter().flatten() {
-        if let Some(kind) = hook.applies_to.kind.as_deref() {
-            let variant = hook.applies_to.variant.as_deref().map(Cow::Borrowed);
-            push(kind, variant, true);
-        }
-    }
-    for transition in mr.procedure_transitions.iter().flatten() {
-        for pattern in transition.from.iter().chain(transition.to.iter()) {
-            push(pattern.kind(), pattern.variant().map(Cow::Borrowed), true);
-        }
+    // Each act an address names carries its own variant (RFC-062): the
+    // act's own at the top, the other act's under `refers_to` or `leads_to`.
+    let addresses = mr
+        .hooks
+        .iter()
+        .flatten()
+        .flat_map(|hook| hook.applies_to.named_acts())
+        .chain(
+            mr.procedure_transitions
+                .iter()
+                .flatten()
+                .flat_map(|t| t.from.iter().chain(t.to.iter()))
+                .flat_map(ActPattern::named_acts),
+        );
+    for named in addresses {
+        push(named.kind, named.variant.map(Cow::Borrowed));
     }
     for kind in mr.act_kinds.iter().flatten().filter(|k| k.extends()) {
-        push(kind.kind.as_str(), None, false);
+        push(kind.name(), None);
     }
     for item in items(article) {
         let kind = item.item_type.as_str();
@@ -469,12 +471,12 @@ fn names_written<'l>(article: &'l Article, mr: &'l MachineReadable) -> Vec<Writt
             Some(variant) => match variant.output() {
                 Some(output) => {
                     for name in output_variants(mr, output) {
-                        push(kind, Some(Cow::Owned(name)), false);
+                        push(kind, Some(Cow::Owned(name)));
                     }
                 }
-                None => push(kind, Some(Cow::Borrowed(&variant.0)), false),
+                None => push(kind, Some(Cow::Borrowed(&variant.0))),
             },
-            None => push(kind, None, false),
+            None => push(kind, None),
         }
     }
     names
@@ -563,28 +565,21 @@ pub(crate) fn short_names_not_declared(law: &ArticleBasedLaw) -> Vec<ShortName<'
     }
     let mut found = Vec::new();
     for (article, mr) in sections(law) {
-        for Written {
-            kind,
-            variant,
-            of_record,
-        } in names_written(article, mr)
-        {
+        for Written { kind, variant } in names_written(article, mr) {
             if !kind.contains('#') && !law.declares_kind(kind) {
                 found.push(ShortName {
                     article: &article.number,
                     kind,
                     variant: None,
-                    of_record,
                 });
             }
             if let Some(variant) = variant.filter(|v| !v.contains('#'))
-                && !law.declares_variant((!of_record).then_some(kind), &variant)
+                && !law.declares_variant(Some(kind), &variant)
             {
                 found.push(ShortName {
                     article: &article.number,
                     kind,
                     variant: Some(variant),
-                    of_record,
                 });
             }
         }

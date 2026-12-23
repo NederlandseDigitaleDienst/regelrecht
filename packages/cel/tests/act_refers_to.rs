@@ -41,10 +41,10 @@ articles:
           fields:
             - {name: datum_ontvangst, type: date, act_date: true}
       procedure_transitions:
-        - {from: AANVRAAG, to: BESLUIT}
-        - {from: BESLUIT, to: BEKENDMAKING}
-        - from: BEZWAAR
-          to: {kind: BESLUIT, basis: 'wet_algemeen_fictief#2'}
+        - {from: {kind: AANVRAAG}, to: {kind: BESLUIT}}
+        - {from: {kind: BESLUIT}, to: {kind: BEKENDMAKING}}
+        - from: {kind: BEZWAAR}
+          to: {kind: BESLUIT, article: '2'}
   - number: '1'
     text: De bezwaartermijn eindigt zes weken na de bekendmaking.
     machine_readable:

@@ -755,7 +755,11 @@ impl LawExecutionService {
         check_per(projection, &law_of, Versions::InForce(day), since_v0_8_18).map_err(|why| {
             EngineError::InvalidOperation(format!(
                 "'{law_id}' per {}: {why}",
-                projection.per.as_deref().unwrap_or_default()
+                projection
+                    .per
+                    .as_ref()
+                    .map(ToString::to_string)
+                    .unwrap_or_default()
             ))
         })?;
         for step in &projection.steps {
@@ -4614,7 +4618,7 @@ articles:
         let step = projection
             .steps
             .iter()
-            .find(|s| s.record == "wet#1#BEKENDMAKING")
+            .find(|s| s.record.to_string() == "wet#1#BEKENDMAKING")
             .unwrap();
         let check = |performs: Option<&Performs>| {
             check_step(

@@ -16,15 +16,19 @@ articles:
     text: Per besluit of het de pas verleent.
     machine_readable:
       procedure_transitions:
-        - from: AANVRAAG
-          to: BESLUIT
+        - from: {kind: AANVRAAG}
+          to: {kind: BESLUIT}
       projection:
-        per: test_conformance_pas#1#BESLUIT
+        per:
+          kind: algemene_wet_bestuursrecht#BESLUIT
+          article: test_conformance_pas#1
         state:
           - name: variant
             type: string
         steps:
-          - record: test_conformance_pas#1#BESLUIT
+          - record:
+              kind: algemene_wet_bestuursrecht#BESLUIT
+              article: test_conformance_pas#1
             actions:
               - output: variant
                 value: $record.variant

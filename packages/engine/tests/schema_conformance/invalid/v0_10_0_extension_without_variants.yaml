@@ -16,4 +16,4 @@ articles:
     text: De vergunning wordt verleend.
     machine_readable:
       act_kinds:
-        - kind: algemene_wet_bestuursrecht#BESLUIT
+        - extends: algemene_wet_bestuursrecht#BESLUIT

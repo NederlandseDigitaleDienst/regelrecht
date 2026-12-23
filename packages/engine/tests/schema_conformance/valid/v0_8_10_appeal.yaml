@@ -19,8 +19,8 @@ articles:
     text: De bestuursrechter doet uitspraak op het beroep.
     machine_readable:
       procedure_transitions:
-        - from: BEROEP
-          to: UITSPRAAK
+        - from: {kind: BEROEP}
+          to: {kind: UITSPRAAK}
       execution:
         acts:
           - kind: BEROEP
@@ -39,7 +39,7 @@ articles:
     machine_readable:
       hooks:
         - hook_point: pre_actions
-          applies_to: BEROEP
+          applies_to: {kind: BEROEP}
       execution:
         parameters:
           - name: ondertekend

@@ -232,12 +232,12 @@ articles:
         # Lid 1: na een besluit onder artikel 49 dat een kaart verstrekt.
         - from:
             kind: algemene_wet_bestuursrecht#BESLUIT
-            basis: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49
             variant: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#TOEKENNING
-          to: BESTELLING
+            article: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49
+          to: {kind: BESTELLING}
         # Lid 2: na de bestelling.
-        - from: BESTELLING
-          to: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#AFGIFTE
+        - from: {kind: BESTELLING}
+          to: {kind: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#AFGIFTE}
       # De cel legt de bestelling vast op haar soort, zonder item. De
       # uitreiking heeft een item, omdat dit artikel zegt wie haar verricht
       # (lid 2), wat artikel 51 van het BABW openlaat. Het item noemt geen

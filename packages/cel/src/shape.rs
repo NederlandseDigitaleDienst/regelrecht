@@ -759,7 +759,7 @@ pub(crate) fn fact_authority<'s>(
         .machine_readable
         .as_ref()
         .and_then(|mr| mr.act_kinds.as_ref())
-        .is_some_and(|kinds| kinds.iter().any(|k| k.kind == short_kind(kind)));
+        .is_some_and(|kinds| kinds.iter().any(|k| k.declared() == Some(short_kind(kind))));
     if declared_here {
         return Ok(None);
     }

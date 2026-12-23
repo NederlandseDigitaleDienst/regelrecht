@@ -43,7 +43,9 @@ articles:
     url: https://wetten.overheid.nl/BWBR0002628/2026-08-01#Artikel13a
     machine_readable:
       projection:
-        per: leerplichtwet_1969#13a#BESLUIT
+        per:
+          kind: algemene_wet_bestuursrecht#BESLUIT
+          article: leerplichtwet_1969#13a
         state:
           - name: besloten_verleend
             type: boolean
@@ -58,7 +60,9 @@ articles:
         steps:
           # Het besluit: op de aanvraag, of in de plaats van een herroepen
           # besluit genomen op bezwaar (Awb 7:11, tweede lid).
-          - record: leerplichtwet_1969#13a#BESLUIT
+          - record:
+              kind: algemene_wet_bestuursrecht#BESLUIT
+              article: leerplichtwet_1969#13a
             actions:
               - output: besloten_verleend
                 value: $record.verlof_verleend
@@ -66,14 +70,20 @@ articles:
                 value: $record.eerste_verlofdag
           # Een besluit treedt niet in werking voordat het is bekendgemaakt
           # (Awb 3:40): pas de bekendmaking laat het verlof verlenen.
-          - record: leerplichtwet_1969#13a#BEKENDMAKING
+          - record:
+              kind: algemene_wet_bestuursrecht#BEKENDMAKING
+              refers_to:
+                kind: algemene_wet_bestuursrecht#BESLUIT
+                article: leerplichtwet_1969#13a
             actions:
               - output: verlof_verleend
                 value: $state.besloten_verleend
           # De ontvangst van een uitspraak (Awb 8:79) over dit besluit:
           # voorzag de bestuursrechter zelf in de zaak (Awb 8:72, derde lid,
           # onder b), dan telt het verlof dat zijn uitspraak verleent.
-          - record: algemene_wet_bestuursrecht#8:79#TOEZENDING
+          - record:
+              kind: algemene_wet_bestuursrecht#TOEZENDING
+              article: algemene_wet_bestuursrecht#8:79
             input:
               - name: verleent_verlof
                 type: boolean

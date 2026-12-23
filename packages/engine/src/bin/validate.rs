@@ -344,7 +344,7 @@ mod tests {
     /// A fictional regelwerk on v0.10.0 whose article 1 hooks on `kind`.
     fn hooking(id: &str, valid_from: &str, kind: &str) -> String {
         format!(
-            "$schema: {V0_10_0}\n$id: {id}\nregulatory_layer: WET\npublication_date: '2026-01-01'\nvalid_from: '{valid_from}'\narticles:\n  - number: '1'\n    text: Bij een melding.\n    machine_readable:\n      hooks:\n        - hook_point: post_actions\n          applies_to: {kind}\n      execution:\n        output:\n          - {{name: gemeld, type: boolean}}\n        actions:\n          - {{output: gemeld, value: true}}\n"
+            "$schema: {V0_10_0}\n$id: {id}\nregulatory_layer: WET\npublication_date: '2026-01-01'\nvalid_from: '{valid_from}'\narticles:\n  - number: '1'\n    text: Bij een melding.\n    machine_readable:\n      hooks:\n        - hook_point: post_actions\n          applies_to: {{kind: {kind}}}\n      execution:\n        output:\n          - {{name: gemeld, type: boolean}}\n        actions:\n          - {{output: gemeld, value: true}}\n"
         )
     }
 

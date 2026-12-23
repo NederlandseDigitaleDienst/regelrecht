@@ -3264,17 +3264,8 @@
                 ],
                 "properties": {
                   "record": {
-                    "type": "string",
-                    "pattern": "^[a-z0-9_]+#[A-Za-z0-9]([A-Za-z0-9:._ -]*[A-Za-z0-9])?(#([A-Z][A-Z_]*|[a-z][a-z0-9_]*))?$",
-                    "not": {
-                      "pattern": " lid [0-9]"
-                    },
-                    "description": "The article the record rests on (its `basis`), as `<regulation>#<article>`. When the article performs or requires more than one kind of record, a third segment names the kind: a kind of record or `EXECUTOGRAM`, such as `test_chronicle_effects#1#BESLUIT` for the decision of an article that also establishes an application. Without it the article must give one kind of record; with it, the kind must be one the article gives. A step on an article that requires a fact applies to the instances of that fact. Since v0.8.18 the third segment may instead be the name of a fact the article requires, in lower case, such as `test_chronicle_corrections#4#plaats_gehuurd`: the step applies to the instances of that fact alone, and `$record` reads the fields of that fact. An article that requires more than one fact has a step per fact, each by its name; without a name, or with `EXECUTOGRAM`, it cannot have a step. Since v0.10.0 a fact is an act of a kind (RFC-062), so the third segment of a fact of a v0.10.0 rulework is its kind in upper case, such as `regeling_gehandicaptenparkeerkaart#3#GENEESKUNDIG_ONDERZOEK`; the lower-case name of a fact remains for a rulework of an earlier version. Since v0.8.16 the loader checks this when the reduction loads, against the newest version it holds of that law, and the engine again when it plays the projection, against the version in force on the calculation date.",
-                    "examples": [
-                      "test_chronicle_effects#3",
-                      "test_chronicle_effects#1#BESLUIT",
-                      "test_chronicle_corrections#4#plaats_gehuurd"
-                    ]
+                    "$ref": "#/definitions/recordAddress",
+                    "description": "The records the step is about (`recordAddress`), such as the decision of an article, its announcement, or the acts of a kind of fact under the article that declares it, such as `{kind: regeling_gehandicaptenparkeerkaart#GENEESKUNDIG_ONDERZOEK, article: regeling_gehandicaptenparkeerkaart#3}`: `$record` then reads the fields of that act. A step on an article applies to the records of its kind under it alone. The loader checks this when the reduction loads, against the newest version it holds of that law, and the engine again when it plays the projection, against the version in force on the calculation date. Up to v0.9 a string, `<regulation>#<article>` with `#<KIND>` or the lower-case name of a fact (v0.8.18) as a third segment."
                   },
                   "input": {
                     "type": "array",
@@ -3364,15 +3355,8 @@
               }
             },
             "per": {
-              "type": "string",
-              "pattern": "^[a-z0-9_]+#[A-Za-z0-9]([A-Za-z0-9:._ -]*[A-Za-z0-9])?(#([A-Z][A-Z_]*|[a-z][a-z0-9_]*))?$",
-              "not": {
-                "pattern": " lid [0-9]"
-              },
-              "description": "Since v0.8.17: the projection plays one aggregate per record that rests on this article (`<regulation>#<article>`, with `#<KIND>` where the article gives more than one kind, or since v0.8.18 `#<fact>`, the name of a fact the article requires, for the instances of that fact alone, and since v0.10.0 the kind of a fact of a v0.10.0 rulework (RFC-062); since v0.8.18 the loader holds `per` to its article as it holds a step), such as a decision that grants a permit or the copy of a ruling that suspends one. The aggregate holds that record, its root, and every record that refers to it through `refers_to`, directly or through another record of the aggregate. Another record of the root's kind that refers in is an aggregate of its own: in this one it counts for its effects only, so a decision in the place of the root revokes it here, while its step is not applied. A state property is not called `id`: a row of the aggregates holds the id of its root under that name.",
-              "examples": [
-                "parkeerverordening_gemeente_wilgendaal#2#BESLUIT"
-              ]
+              "$ref": "#/definitions/recordAddress",
+              "description": "Since v0.8.17: the projection plays one aggregate per record of this address (`recordAddress`, the same address as a step's `record`), such as a decision that grants a permit or the copy of a ruling that suspends one; the loader holds `per` to its article as it holds a step. The aggregate holds that record, its root, and every record that refers to it through `refers_to`, directly or through another record of the aggregate. Another record of the root's kind that refers in is an aggregate of its own: in this one it counts for its effects only, so a decision in the place of the root revokes it here, while its step is not applied. A state property is not called `id`: a row of the aggregates holds the id of its root under that name. Up to v0.9 a string, as a step's `record` was."
             }
           }
         },
@@ -3396,7 +3380,7 @@
               },
               "applies_to": {
                 "$ref": "#/definitions/actPattern",
-                "description": "Since v0.10.0 (RFC-062): the act this hook fires on, as a transition names one (`actPattern`): its kind as a string, such as `BEKENDMAKING`, or an object with `kind` and optionally `basis`, `legal_character` and `variant`. The hook fires wherever an act of that kind is performed and its narrowings match. The article reads the act it fires on as `$act`: `$act.<field>` is a field of the act, a field its kind declares (`act_kinds[].fields`) or a parameter of the article that performs it, and a field the act does not carry is unknown. `$act.kind` and `$act.variant` are its kind and, for a decision, its variant; `$act.basis` is the article that performs it (`<regulation>#<article>`); `$act.refers_to` is the one record the act refers to, such as the decision an announcement makes known, as a `decision` value, or the decision an objection contests, or null. It says what the act is about, not which procedure the act belongs to. `$act.refers_to.<name>` is what is established about that record; in v0.10.0 that is the record itself and its announcement: on an announcement a field of the decision announced, and on a submission or a fact a field or output of the record it refers to or of that record's announcement. It reads no further: `$act.refers_to.refers_to` is not valid. A record the act concerns beside the one it refers to is a named field of the act (one its kind declares or a parameter of the article that performs it), such as `bestreden_besluit`. When the act refers to no record, or the record does not hold the name, the value is unknown and the trace says which; `just validate` refuses a name that no record of the set can hold. A hook does not redeclare a field of the act as a parameter, and a parameter of type `decision` is not filled with the decision the act concerns. What the hook asks of the act beyond its fields, it declares as a parameter of its own, which the act then holds. An override of the hook's output and a filling of one of its open terms read the same `$act`."
+                "description": "Since v0.10.0 (RFC-062): the act this hook fires on, as an address (`actPattern`): an object with `kind` and optionally `article`, `legal_character` and `variant`, which narrow the act itself, and `refers_to` or `leads_to`, which narrow the record it is about or an item it leads to. There is no short form as a string. The hook fires wherever an act of that kind is performed and its narrowings match. The article reads the act it fires on as `$act`: `$act.<field>` is a field of the act, a field its kind declares (`act_kinds[].fields`) or a parameter of the article that performs it, and a field the act does not carry is unknown. `$act.kind` and `$act.variant` are its kind and, for a decision, its variant; `$act.article` is the article the act is performed under (`<regulation>#<article>`): the article of its item, or for an act without one, such as an announcement, the article that declares its kind; `$act.refers_to` is the one record the act refers to, such as the decision an announcement makes known, as a `decision` value, or the decision an objection contests, or null, with that record's article as `$act.refers_to.article`. It says what the act is about, not which procedure the act belongs to. `$act.refers_to.<name>` is what is established about that record; in v0.10.0 that is the record itself and its announcement: on an announcement a field of the decision announced, and on a submission or a fact a field or output of the record it refers to or of that record's announcement. It reads no further: `$act.refers_to.refers_to` is not valid. A record the act concerns beside the one it refers to is a named field of the act (one its kind declares or a parameter of the article that performs it), such as `bestreden_besluit`. When the act refers to no record, or the record does not hold the name, the value is unknown and the trace says which; `just validate` refuses a name that no record of the set can hold. A hook does not redeclare a field of the act as a parameter, and a parameter of type `decision` is not filled with the decision the act concerns. What the hook asks of the act beyond its fields, it declares as a parameter of its own, which the act then holds. An override of the hook's output and a filling of one of its open terms read the same `$act`."
               }
             },
             "additionalProperties": false
@@ -3556,124 +3540,129 @@
           "type": "array",
           "minItems": 1,
           "items": {
-            "type": "object",
-            "required": [
-              "kind"
-            ],
-            "additionalProperties": false,
-            "properties": {
-              "kind": {
-                "type": "string",
-                "description": "The name of the kind, such as BESLUIT (Awb 1:3 lid 1) or BEKENDMAKING (Awb 3:41), in capitals. A short name declares the kind: the rulework that declares a kind owns it (RFC-062), and its full name is `<$id>#<kind>`, such as `algemene_wet_bestuursrecht#BESLUIT`. The rulework itself names its own kind by the short name; every other rulework names it in full, also where it is the only rulework that declares it, so that a rulework added later that declares the same name changes nothing in the others. The loader and `just validate` refuse a short name the rulework does not declare. Date fields and hooks belong to one owner and do not merge across two. A full name of the kind of another rulework declares no kind: the entry adds its `variants` to that kind and holds nothing else. The loader refuses a full name of the rulework's own kind.",
-                "pattern": "^([a-z0-9_]+#)?[A-Z][A-Z0-9_]*$"
-              },
-              "variants": {
-                "type": "array",
-                "minItems": 1,
-                "uniqueItems": true,
-                "items": {
-                  "type": "string",
-                  "pattern": "^[A-Z][A-Z0-9_]*$"
-                },
-                "description": "The variants of the kind this rulework declares, such as AFWIJZING of a BESLUIT (Awb 1:3 lid 2), by their short names in capitals. There is no central list: a variant no statute defines is declared by the rulework that uses it, in the article that grants with it, such as TOEKENNING in BABW 49 under `algemene_wet_bestuursrecht#BESLUIT`. The rulework that lists a variant owns it: its full name is `<$id>#<variant>`, and the ground of an act of that variant is the article that lists it. A rulework names its own variant by the short name and a variant of another rulework in full; the loader and `just validate` refuse a short name the rulework does not declare, and `just validate` a full name whose rulework does not declare it. Each variant is listed once. Required on an entry that names the kind of another rulework in full."
-              },
-              "fields": {
-                "type": "array",
-                "minItems": 1,
-                "items": {
-                  "type": "object",
-                  "required": [
-                    "name",
-                    "type"
-                  ],
-                  "additionalProperties": false,
-                  "properties": {
-                    "name": {
+            "oneOf": [
+              {
+                "type": "object",
+                "description": "An entry that declares a kind of this rulework.",
+                "required": [
+                  "kind"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "pattern": "^[A-Z][A-Z0-9_]*$",
+                    "description": "The short name of the kind this rulework declares, such as BESLUIT (Awb 1:3 lid 1) or BEKENDMAKING (Awb 3:41), in capitals. The rulework that declares a kind owns it (RFC-062), and its full name is `<$id>#<kind>`, such as `algemene_wet_bestuursrecht#BESLUIT`. The rulework itself names its own kind by the short name; every other rulework names it in full, also where it is the only rulework that declares it, so that a rulework added later that declares the same name changes nothing in the others. The loader and `just validate` refuse a short name the rulework does not declare, and a full name here. Date fields and hooks belong to one owner and do not merge across two."
+                  },
+                  "variants": {
+                    "type": "array",
+                    "minItems": 1,
+                    "uniqueItems": true,
+                    "items": {
                       "type": "string",
-                      "description": "Name of the field."
+                      "pattern": "^[A-Z][A-Z0-9_]*$"
                     },
-                    "type": {
-                      "type": "string",
-                      "enum": [
-                        "string",
-                        "number",
-                        "boolean",
-                        "amount",
-                        "date",
-                        "array",
-                        "object"
-                      ],
-                      "description": "Value type of the field."
-                    },
-                    "act_date": {
-                      "type": "boolean",
-                      "description": "Whether this field holds the date of the act, such as `datum_ontvangst` of an application (Awb 4:13) or `bekendmaking_datum` of an announcement. It defaults to the day the cell records an act of this kind; whoever records the act may give an earlier day, never a later one, and the record notes that it was given. It takes the place of `produces.moment` of earlier versions. Mark only a field an article of the law names. Only on a field of type `date`; at most one field of a kind, which the loader refuses otherwise."
-                    }
+                    "description": "The variants of the kind, such as AFWIJZING of a BESLUIT (Awb 1:3 lid 2), by their short names in capitals. There is no central list: a variant no statute defines is declared by the rulework that uses it, in the article that grants with it, such as TOEKENNING in BABW 49 under `extends: algemene_wet_bestuursrecht#BESLUIT`. The rulework that lists a variant owns it: its full name is `<$id>#<variant>`, and the ground of an act of that variant is the article that lists it. A rulework names its own variant by the short name and a variant of another rulework in full; the loader and `just validate` refuse a short name the rulework does not declare, and `just validate` a full name whose rulework does not declare it. Each variant is listed once."
                   },
-                  "if": {
-                    "required": [
-                      "act_date"
-                    ],
-                    "properties": {
-                      "act_date": {
-                        "const": true
-                      }
-                    }
-                  },
-                  "then": {
-                    "properties": {
-                      "type": {
-                        "const": "date"
-                      }
-                    }
-                  }
-                },
-                "description": "The fields every record of this kind carries, declared once for the kind: a type of act has no optional properties (RFC-062), so a field is never null. A value that may be missing, or that only acts under one article hold, is a parameter the item lists under `parameters`. That each field is filled is checked over the corpus (issue #2271), not at run time: the check verifies that every act of the kind can fill every field, as the date of the act (`act_date`), from whoever records it, or from a non-nullable output of the article or of a hook on that act."
-              },
-              "competent_authority": {
-                "oneOf": [
-                  {
-                    "$ref": "#/definitions/namedAuthority"
-                  },
-                  {
+                  "fields": {
                     "type": "array",
                     "minItems": 1,
                     "items": {
-                      "$ref": "#/definitions/namedAuthority"
-                    }
+                      "type": "object",
+                      "required": [
+                        "name",
+                        "type"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "description": "Name of the field."
+                        },
+                        "type": {
+                          "type": "string",
+                          "enum": [
+                            "string",
+                            "number",
+                            "boolean",
+                            "amount",
+                            "date",
+                            "array",
+                            "object"
+                          ],
+                          "description": "Value type of the field."
+                        },
+                        "act_date": {
+                          "type": "boolean",
+                          "description": "Whether this field holds the date of the act, such as `datum_ontvangst` of an application (Awb 4:13) or `bekendmaking_datum` of an announcement. It defaults to the day the cell records an act of this kind; whoever records the act may give an earlier day, never a later one, and the record notes that it was given. It takes the place of `produces.moment` of earlier versions. Mark only a field an article of the law names. Only on a field of type `date`; at most one field of a kind, which the loader refuses otherwise."
+                        }
+                      },
+                      "if": {
+                        "required": [
+                          "act_date"
+                        ],
+                        "properties": {
+                          "act_date": {
+                            "const": true
+                          }
+                        }
+                      },
+                      "then": {
+                        "properties": {
+                          "type": {
+                            "const": "date"
+                          }
+                        }
+                      }
+                    },
+                    "description": "The fields every record of this kind carries, declared once for the kind: a type of act has no optional properties (RFC-062), so a field is never null. A value that may be missing, or that only acts under one article hold, is a parameter the item lists under `parameters`. That each field is filled is checked over the corpus (issue #2271), not at run time: the check verifies that every act of the kind can fill every field, as the date of the act (`act_date`), from whoever records it, or from a non-nullable output of the article or of a hook on that act."
+                  },
+                  "competent_authority": {
+                    "oneOf": [
+                      {
+                        "$ref": "#/definitions/namedAuthority"
+                      },
+                      {
+                        "type": "array",
+                        "minItems": 1,
+                        "items": {
+                          "$ref": "#/definitions/namedAuthority"
+                        }
+                      }
+                    ],
+                    "description": "Since v0.10.0 (RFC-062): who performs an act of this kind, one named authority or a list, such as the GGD for a medical examination, in the same form as `competent_authority` on an article. Naming it makes every act of the kind under this article a fact, which the cell of that authority records. An item under `acts` may name its own `competent_authority` for the acts under its article, in place of this one. Without it the kind says nothing about who performs it: an AANVRAAG is filed by anyone, a BESLUIT is taken by the authority its article names."
                   }
+                }
+              },
+              {
+                "type": "object",
+                "description": "An entry that adds variants to a kind, such as Awb 10:25, which adds GOEDKEURING to the BESLUIT of the Awb.",
+                "required": [
+                  "extends",
+                  "variants"
                 ],
-                "description": "Since v0.10.0 (RFC-062): who performs an act of this kind, one named authority or a list, such as the GGD for a medical examination, in the same form as `competent_authority` on an article. Naming it makes every act of the kind under this article a fact, which the cell of that authority records. An item under `acts` may name its own `competent_authority` for the acts under its article, in place of this one. Without it the kind says nothing about who performs it: an AANVRAAG is filed by anyone, a BESLUIT is taken by the authority its article names."
-              }
-            },
-            "if": {
-              "properties": {
-                "kind": {
-                  "pattern": "#"
+                "additionalProperties": false,
+                "properties": {
+                  "extends": {
+                    "type": "string",
+                    "pattern": "^([a-z0-9_]+#)?[A-Z][A-Z0-9_]*$",
+                    "description": "The kind this entry adds `variants` to: by its short name where this rulework declares it, such as `BESLUIT` in Awb 10:25, and in full for a kind of another rulework, such as `algemene_wet_bestuursrecht#BESLUIT` in BABW 49. The loader refuses a short name the rulework does not declare and a full name of its own kind."
+                  },
+                  "variants": {
+                    "type": "array",
+                    "minItems": 1,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[A-Z][A-Z0-9_]*$"
+                    },
+                    "description": "The variants of the kind, such as AFWIJZING of a BESLUIT (Awb 1:3 lid 2), by their short names in capitals. There is no central list: a variant no statute defines is declared by the rulework that uses it, in the article that grants with it, such as TOEKENNING in BABW 49 under `extends: algemene_wet_bestuursrecht#BESLUIT`. The rulework that lists a variant owns it: its full name is `<$id>#<variant>`, and the ground of an act of that variant is the article that lists it. A rulework names its own variant by the short name and a variant of another rulework in full; the loader and `just validate` refuse a short name the rulework does not declare, and `just validate` a full name whose rulework does not declare it. Each variant is listed once."
+                  }
                 }
               }
-            },
-            "then": {
-              "required": [
-                "variants"
-              ],
-              "not": {
-                "anyOf": [
-                  {
-                    "required": [
-                      "fields"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "competent_authority"
-                    ]
-                  }
-                ]
-              }
-            }
+            ]
           },
-          "description": "Since v0.10.0 (RFC-062): the kinds of act this article's text defines, such as BESLUIT and AANVRAAG in Awb 1:3, BEKENDMAKING in 3:41, or a medical examination a regulation has the GGD carry out. A beschikking is no kind of its own: it is a BESLUIT with `legal_character: BESCHIKKING` (Awb 1:3 lid 2). A kind is also what a fact is: something someone records and the engine cannot compute is an act of a declared kind. A cell may record an act of a kind with this article as its basis, without an item under `acts`; the kind then says what the act holds (`fields`) and who performs it (`competent_authority`). A hook's `applies_to`, a transition's `from` and `to`, and an act's `kind` under `acts` name a declared kind: `just validate` refuses one no rulework declares. A rulework names its own kind by the short name and a kind of another rulework in full, `<law>#<KIND>`; the loader refuses a short name the rulework does not declare. An entry whose `kind` is a full name adds `variants` to that kind and declares nothing else. The list is flat: a kind has no parent.",
+          "description": "Since v0.10.0 (RFC-062): the kinds of act this article's text defines, such as BESLUIT and AANVRAAG in Awb 1:3, BEKENDMAKING in 3:41, or a medical examination a regulation has the GGD carry out. A beschikking is no kind of its own: it is a BESLUIT with `legal_character: BESCHIKKING` (Awb 1:3 lid 2). A kind is also what a fact is: something someone records and the engine cannot compute is an act of a declared kind. A cell may record an act of a kind with this article as its basis, without an item under `acts`; the kind then says what the act holds (`fields`) and who performs it (`competent_authority`). A hook's `applies_to`, a transition's `from` and `to`, and an act's `kind` under `acts` name a declared kind: `just validate` refuses one no rulework declares. A rulework names its own kind by the short name and a kind of another rulework in full, `<law>#<KIND>`; the loader refuses a short name the rulework does not declare. An entry either declares a kind (`kind`) or adds `variants` to one (`extends`). The list is flat: a kind has no parent.",
           "examples": [
             [
               {
@@ -3704,13 +3693,13 @@
                 "description": "The act, or acts, the act in `to` can follow.",
                 "oneOf": [
                   {
-                    "$ref": "#/definitions/actPattern"
+                    "$ref": "#/definitions/transitionActPattern"
                   },
                   {
                     "type": "array",
                     "minItems": 1,
                     "items": {
-                      "$ref": "#/definitions/actPattern"
+                      "$ref": "#/definitions/transitionActPattern"
                     }
                   }
                 ]
@@ -3719,13 +3708,13 @@
                 "description": "The act, or acts, that can follow the act in `from`. A `variant` here sets apart the nodes of one kind, such as an advance and a grant on one application.",
                 "oneOf": [
                   {
-                    "$ref": "#/definitions/actPattern"
+                    "$ref": "#/definitions/transitionActPattern"
                   },
                   {
                     "type": "array",
                     "minItems": 1,
                     "items": {
-                      "$ref": "#/definitions/actPattern"
+                      "$ref": "#/definitions/transitionActPattern"
                     }
                   }
                 ]
@@ -3975,45 +3964,182 @@
       }
     },
     "actPattern": {
-      "description": "Since v0.10.0 (RFC-062): an act, as a hook (`applies_to`) and a transition (`from`, `to`) name it. A kind of act as a string, by its short name where this rulework declares it and otherwise in full, `<$id>#<kind>` (see `act_kinds`), or an object with `kind` and the narrowings `basis`, `legal_character` and `variant`. Whose act it is goes here; what holds legally, such as whether objection is open, goes in the logic of the hook or the article.",
-      "oneOf": [
-        {
+      "type": "object",
+      "description": "Since v0.10.0 (RFC-062): the address of an act, as a hook (`applies_to`) and a transition (`from`, `to`) name it. `kind` names the kind; `article`, `legal_character` and `variant` narrow the act itself. `refers_to` narrows the record the act is about, such as the decision an announcement makes known or an objection contests; `leads_to` an item the act leads to through the transitions, such as the decision an application asks for. A kind, an article and a variant are short within the rulework that writes them and full outside it. Whose act it is goes here; what holds legally, such as whether objection is open, goes in the logic of the hook or the article.",
+      "required": [
+        "kind"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
           "type": "string",
-          "pattern": "^([a-z0-9_]+#)?[A-Z][A-Z0-9_]*$"
+          "pattern": "^([a-z0-9_]+#)?[A-Z][A-Z0-9_]*$",
+          "description": "The kind of act, a kind a rulework declares under `act_kinds`: by its short name where this rulework declares it, and otherwise in full, `<$id>#<kind>`. The loader refuses a short name the rulework does not declare. A hook fires wherever an act of this kind is performed: when a cell records it, or when a run through a procedure reaches the node of that kind, for a decision and for a submission alike, and when a cell records an act of this kind as a fact, such as the issue of a card. A run outside a procedure performs no act and fires no hook. `just validate` refuses an undeclared kind: a misspelled kind would match no act, so a hook on it would never fire."
+        },
+        "article": {
+          "$ref": "#/definitions/articleAddress",
+          "description": "Only an act performed under this article: the article of its item, such as BABW 49 or Awb 7:11, or for an act without an item the article that declares its kind, such as Awb 3:41 for BEKENDMAKING. Without it every article matches."
+        },
+        "legal_character": {
+          "type": "string",
+          "description": "Only an act whose own record has this characteristic, such as a BESLUIT with BESCHIKKING (Awb 1:3 lid 2). An act that has no record of its own, such as an announcement, narrows the record it is about under `refers_to` instead."
+        },
+        "variant": {
+          "type": "string",
+          "pattern": "^([a-z0-9_]+#)?[A-Z][A-Z0-9_]*$",
+          "description": "Only an act whose own record is of this variant. It takes the place of `decision_type` of earlier versions. It is named like a kind: by its short name where this rulework declares it, and otherwise in full, `<$id>#<variant>`. The loader refuses a short name the rulework does not declare, and `just validate` a full name whose rulework does not declare it. In the `to` of a transition it gives the node a variant of its own."
+        },
+        "refers_to": {
+          "$ref": "#/definitions/actRelation",
+          "description": "Only an act about a record that matches: the decision an announcement makes known (Awb 7:12 on the decision under 7:11), the decision an objection contests, the record a fact refers to. Not in a transition."
+        },
+        "leads_to": {
+          "$ref": "#/definitions/actRelation",
+          "description": "Only an act that leads through the transitions to an item that matches, such as an application for a beschikking (Awb 4:2, 4:13). Not in a transition."
+        }
+      },
+      "examples": [
+        {
+          "kind": "BEKENDMAKING",
+          "refers_to": {
+            "kind": "BESLUIT",
+            "article": "7:11"
+          }
         },
         {
+          "kind": "AANVRAAG",
+          "leads_to": {
+            "kind": "BESLUIT",
+            "legal_character": "BESCHIKKING"
+          }
+        }
+      ]
+    },
+    "articleAddress": {
+      "type": "string",
+      "pattern": "^([a-z0-9_]+#)?[A-Za-z0-9]([A-Za-z0-9:._ -]*[A-Za-z0-9])?$",
+      "not": {
+        "pattern": " lid [0-9]"
+      },
+      "description": "Since v0.10.0 (RFC-062): an article as the address of an act names it. The number alone, such as `7:11`, is an article of the rulework that writes it, also where the kind beside it is of another rulework; an article of another rulework is written in full, `<regulation>#<article>`. The loader refuses a short number that is no article of the rulework itself.",
+      "examples": [
+        "7:11",
+        "besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49"
+      ]
+    },
+    "actRelation": {
+      "type": "object",
+      "description": "Since v0.10.0 (RFC-062): the other act an address narrows to under `refers_to` or `leads_to`: its kind and the narrowings of that act itself. It has no `refers_to` or `leads_to` of its own, so an address names no chain.",
+      "required": [
+        "kind"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "type": "string",
+          "pattern": "^([a-z0-9_]+#)?[A-Z][A-Z0-9_]*$",
+          "description": "The kind of the other act, by its short name where this rulework declares it and otherwise in full."
+        },
+        "article": {
+          "$ref": "#/definitions/articleAddress",
+          "description": "Only an act performed under this article: the article of its item, such as BABW 49 or Awb 7:11, or for an act without an item the article that declares its kind, such as Awb 3:41 for BEKENDMAKING. Without it every article matches."
+        },
+        "legal_character": {
+          "type": "string",
+          "description": "Only a record with this characteristic, such as BESCHIKKING (Awb 1:3 lid 2)."
+        },
+        "variant": {
+          "type": "string",
+          "pattern": "^([a-z0-9_]+#)?[A-Z][A-Z0-9_]*$",
+          "description": "Only a record of this variant, short where this rulework declares it and otherwise in full."
+        }
+      }
+    },
+    "transitionActPattern": {
+      "description": "Since v0.10.0 (RFC-062): an act as a transition names it, an address (`actPattern`) without `refers_to` and `leads_to`: a transition orders acts by their own kind, article and variant.",
+      "allOf": [
+        {
+          "$ref": "#/definitions/actPattern"
+        },
+        {
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "refers_to"
+                ]
+              },
+              {
+                "required": [
+                  "leads_to"
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "recordAddress": {
+      "type": "object",
+      "description": "Since v0.10.0 (RFC-062): the records a step (`steps[].record`) or a projection (`per`) is about, as the address of an act in full names, since a reduction is a rulework of its own. Either `article`, the article the act is performed under, such as `{kind: algemene_wet_bestuursrecht#BESLUIT, article: parkeerverordening_gemeente_wilgendaal#2}`, or for an act without an item of its own, such as an announcement, `refers_to`, the record it is about with that record's kind and article: such an act rests on the article of that record. Up to v0.9 a record address was a string, `<regulation>#<article>[#<KIND>|#<fact>]`.",
+      "required": [
+        "kind"
+      ],
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "required": [
+            "article"
+          ]
+        },
+        {
+          "required": [
+            "refers_to"
+          ]
+        }
+      ],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "pattern": "^[a-z0-9_]+#[A-Z][A-Z0-9_]*$",
+          "description": "The kind of the record in full, `<$id>#<KIND>`, such as a kind of fact: `regeling_gehandicaptenparkeerkaart#GENEESKUNDIG_ONDERZOEK`."
+        },
+        "article": {
+          "$ref": "#/definitions/articleReference",
+          "description": "The article the record rests on, `<regulation>#<article>`."
+        },
+        "refers_to": {
           "type": "object",
           "required": [
-            "kind"
+            "kind",
+            "article"
           ],
           "additionalProperties": false,
+          "description": "For an act without an item of its own: the record it is about, whose article it rests on.",
           "properties": {
             "kind": {
               "type": "string",
-              "description": "The kind of act, a kind a rulework declares under `act_kinds`: by its short name where this rulework declares it, and otherwise in full, `<$id>#<kind>`. The loader refuses a short name the rulework does not declare. Since v0.10.0 (RFC-062) a hook fires wherever an act of this kind is performed: when a cell records it, or when a run through a procedure reaches the node of that kind, for a decision and for a submission alike, and when a cell records an act of this kind as a fact, such as the issue of a card. A run outside a procedure performs no act and fires no hook. `just validate` refuses an undeclared kind: a misspelled kind would match no act, so a hook on it would never fire.",
-              "pattern": "^([a-z0-9_]+#)?[A-Z][A-Z0-9_]*$"
+              "pattern": "^[a-z0-9_]+#[A-Z][A-Z0-9_]*$",
+              "description": "The kind of that record in full."
             },
-            "basis": {
+            "article": {
               "$ref": "#/definitions/articleReference",
-              "description": "Only the act performed in the run of this article (`<regulation>#<article>`). For an act without an item of its own, such as an announcement, that is the article of the act it follows: `algemene_wet_bestuursrecht#7:11` for the announcement of a decision on an objection. On a hook it takes the place of `established_by` of earlier versions: both name the article whose run performs the act. Without it every act of the kind matches."
-            },
-            "legal_character": {
-              "type": "string",
-              "description": "Only an act that concerns a record with this characteristic, such as BESCHIKKING (Awb 1:3 lid 2). For a BESLUIT that is its own `legal_character`. For an act that refers to a record, such as an announcement or a medical examination a decision requires, it is the characteristic of that record. For an act that refers to nothing yet, such as an application, it is the characteristic of an item of its procedure that the transitions lead to from it: Awb 4:2 narrows to an application for a beschikking (afdeling 4.1.1)."
-            },
-            "variant": {
-              "type": "string",
-              "description": "Only an act that concerns a record of this variant, the same record `legal_character` reads. On a hook it takes the place of `decision_type` of earlier versions. It is named like a kind: by its short name where this rulework declares it, and otherwise in full, `<$id>#<variant>`. The loader refuses a short name the rulework does not declare, and `just validate` a full name whose rulework does not declare it. In the `to` of a transition it gives the node a variant of its own.",
-              "pattern": "^([a-z0-9_]+#)?[A-Z][A-Z0-9_]*$"
+              "description": "The article of that record, `<regulation>#<article>`."
             }
           }
         }
-      ],
+      },
       "examples": [
-        "BEKENDMAKING",
         {
-          "kind": "BESLUIT",
-          "basis": "algemene_wet_bestuursrecht#7:11"
+          "kind": "algemene_wet_bestuursrecht#BESLUIT",
+          "article": "parkeerverordening_gemeente_wilgendaal#2"
+        },
+        {
+          "kind": "algemene_wet_bestuursrecht#BEKENDMAKING",
+          "refers_to": {
+            "kind": "algemene_wet_bestuursrecht#BESLUIT",
+            "article": "parkeerverordening_gemeente_wilgendaal#2"
+          }
         }
       ]
     }

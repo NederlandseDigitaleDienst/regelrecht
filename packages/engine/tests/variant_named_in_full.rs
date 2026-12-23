@@ -37,7 +37,7 @@ articles:
         - kind: BESLUIT
           variants: [AFWIJZING]
       procedure_transitions:
-        - {{from: AANVRAAG, to: BESLUIT}}
+        - {{from: {{kind: AANVRAAG}}, to: {{kind: BESLUIT}}}}
   - number: '2'
     text: Een eis bij een afwijzing.
     machine_readable:
@@ -75,7 +75,7 @@ articles:
     text: De vergunning wordt verleend of geweigerd.
     machine_readable:
       act_kinds:
-        - kind: wet_procedure#BESLUIT
+        - extends: wet_procedure#BESLUIT
           variants: [{variants}]
       execution:
         acts:

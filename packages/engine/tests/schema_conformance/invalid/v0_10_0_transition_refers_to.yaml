@@ -1,0 +1,29 @@
+---
+# A transition names an act by its own kind, article and variant, not by the
+# record it refers to or the item it leads to (schema v0.10.0). The schema
+# refuses `refers_to` in `from`; the model reads the act pattern, and the
+# loader refuses the narrowing (`reject_malformed_addresses`).
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
+$id: test_conformance_transition_refers_to
+regulatory_layer: WET
+publication_date: '2026-12-23'
+valid_from: '2026-12-23'
+bwb_id: BWBR0099987
+name: Testwet mededeling na bekendmaking
+url: https://example.invalid/transition-refers-to
+articles:
+  - number: '1'
+    url: https://example.invalid/transition-refers-to/1
+    text: Na de bekendmaking van het besluit volgt een mededeling.
+    machine_readable:
+      act_kinds:
+        - kind: BESLUIT
+        - kind: BEKENDMAKING
+        - kind: MEDEDELING
+      procedure_transitions:
+        - from:
+            kind: BEKENDMAKING
+            refers_to:
+              kind: BESLUIT
+              article: '1'
+          to: {kind: MEDEDELING}

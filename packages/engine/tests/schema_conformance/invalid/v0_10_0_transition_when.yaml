@@ -20,6 +20,6 @@ articles:
         - kind: AANVRAAG
         - kind: BESLUIT
       procedure_transitions:
-        - from: AANVRAAG
-          to: BESLUIT
+        - from: {kind: AANVRAAG}
+          to: {kind: BESLUIT}
           when: aanvraag_volledig

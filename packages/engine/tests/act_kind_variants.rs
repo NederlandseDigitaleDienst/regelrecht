@@ -1,8 +1,9 @@
 //! The variants of a kind of act sit under `act_kinds` (schema v0.10.0,
-//! RFC-062). An entry with a short name declares a kind and may list its
-//! `variants`; an entry with the full name of another regelwerk's kind,
-//! `<law>#<KIND>`, is an extension: it only adds `variants` to that kind,
-//! and the article that lists them is their ground. `act_variants`, which
+//! RFC-062). An entry `kind: <KIND>` declares a kind and may list its
+//! `variants`; an entry `extends: <name>` is an extension: it only adds
+//! `variants` to that kind, and the article that lists them is their
+//! ground. It names a kind of the own regelwerk short and another
+//! regelwerk's kind in full, `<law>#<KIND>`. `act_variants`, which
 //! a draft of v0.10.0 had, is gone.
 //!
 //! The regelwerken here are fictional and written for the engine.
@@ -66,7 +67,7 @@ articles:
 
 /// An extension of the general law's BESLUIT with the variant AFWIJZING.
 const EXTENSION: &str =
-    "        - kind: wet_soorten_fictief#BESLUIT\n          variants: [AFWIJZING]";
+    "        - extends: wet_soorten_fictief#BESLUIT\n          variants: [AFWIJZING]";
 
 /// Load the general law and the special law with `entry`; the error of
 /// the first that does not load.
@@ -137,25 +138,35 @@ fn an_extension_gives_no_competent_authority() {
 #[test]
 fn an_extension_lists_variants() {
     refused(
-        "        - kind: wet_soorten_fictief#BESLUIT",
+        "        - extends: wet_soorten_fictief#BESLUIT",
         &["wet_soorten_fictief#BESLUIT", "without `variants`"],
     );
 }
 
-/// A regelwerk writes a kind it declares itself short; a full name of its
-/// own kind under `act_kinds` is refused.
+/// `kind` declares a kind, so it takes a short name; a full name there is
+/// refused.
+#[test]
+fn a_full_name_in_kind_is_refused() {
+    refused(
+        "        - kind: wet_soorten_fictief#BESLUIT\n          variants: [AFWIJZING]",
+        &["wet_soorten_fictief#BESLUIT", "`kind` declares a kind"],
+    );
+}
+
+/// An extension of a kind the regelwerk declares itself names it short; the
+/// full name of its own kind is refused.
 #[test]
 fn a_full_name_of_the_own_kind_is_refused() {
     refused(
-        "        - kind: wet_uitbreiding_fictief#BESLUIT\n          variants: [AFWIJZING]",
-        &["wet_uitbreiding_fictief#BESLUIT", "`BESLUIT`"],
+        "        - extends: wet_uitbreiding_fictief#BESLUIT\n          variants: [AFWIJZING]",
+        &["wet_uitbreiding_fictief#BESLUIT", "`extends: BESLUIT`"],
     );
 }
 
 #[test]
 fn a_variant_listed_twice_is_refused() {
     refused(
-        "        - kind: wet_soorten_fictief#BESLUIT\n          variants: [AFWIJZING, AFWIJZING]",
+        "        - extends: wet_soorten_fictief#BESLUIT\n          variants: [AFWIJZING, AFWIJZING]",
         &["wet_soorten_fictief#BESLUIT", "AFWIJZING twice"],
     );
 }
@@ -189,8 +200,9 @@ fn the_check_of_the_set_holds_an_extension_against_its_owner() {
         Vec::<String>::new()
     );
 
-    let undeclared =
-        special_law("        - kind: wet_soorten_fictief#HOREN\n          variants: [MONDELING]");
+    let undeclared = special_law(
+        "        - extends: wet_soorten_fictief#HOREN\n          variants: [MONDELING]",
+    );
     let found = errors(&[general_law(), undeclared]);
     assert!(
         found.iter().any(|e| e.contains("wet_soorten_fictief#HOREN")

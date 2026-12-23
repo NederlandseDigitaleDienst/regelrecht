@@ -1801,7 +1801,7 @@ fn fasen(
         .flat_map(|w| w.artikelen())
         .filter_map(|a| a.machine_readable.as_ref()?.act_kinds.as_ref())
         .flatten()
-        .filter(|k| acts.contains(k.kind.as_str()))
+        .filter(|k| k.declared().is_some_and(|kind| acts.contains(kind)))
         .flat_map(|k| k.fields.iter().flatten())
         .filter(|f| f.act_date)
         .map(|f| f.name.clone());
@@ -1887,14 +1887,14 @@ fn leest<'a>(artikelen: impl Iterator<Item = &'a Article>) -> BTreeSet<String> {
             .as_ref()
             .and_then(|m| m.projection.as_ref());
         if let Some((id, _)) = projection
-            .and_then(|p| p.per.as_deref())
-            .and_then(|per| per.split_once('#'))
+            .and_then(|p| p.per_basis_and_kind())
+            .and_then(|(basis, _)| basis.split_once('#'))
         {
             uit.insert(id.to_string());
         }
         let steps = projection.map(|p| p.steps.as_slice()).unwrap_or_default();
         for step in steps {
-            if let Some((id, _)) = step.record.split_once('#') {
+            if let Some((id, _)) = step.basis_and_kind().0.split_once('#') {
                 uit.insert(id.to_string());
             }
             for source in step.input.iter().filter_map(|i| i.source.as_ref()) {
@@ -1945,7 +1945,10 @@ fn handelt_op(ander: &Regelwerk, werk: &Regelwerk) -> bool {
     let haakt = ander
         .artikelen()
         .flat_map(|a| a.get_hooks().into_iter().flatten())
-        .any(|h| werk.artikelen().any(|a| past(&h.applies_to, id, a)));
+        .any(|h| {
+            werk.artikelen()
+                .any(|a| past(&h.applies_to, ander.id(), id, a))
+        });
     let procedure = ander
         .versies
         .iter()
@@ -1960,46 +1963,47 @@ fn handelt_op(ander: &Regelwerk, werk: &Regelwerk) -> bool {
     vult || haakt || procedure
 }
 
-/// Whether the hook filter `filter` applies to what the article `a` of the
-/// law `id` produces. A hook on an act (schema v0.10.0, RFC-062) applies to
-/// an item whose kind is that act: a decision of that legal character and
-/// variant, or a submission of that kind, in the article `basis` names. An
-/// act no item names, such as the announcement, is performed by a stage of
-/// the decision's procedure; a hook on it applies to the decision of the
-/// article its `basis` names, within its `legal_character` and `variant`.
-/// Without `basis` it fires on every decision of the procedure, and the
-/// edge to the deciding rulework runs through that procedure. Which item is
-/// the decision follows from the template of its procedure (RFC-062), which
-/// this reach does not resolve: it reads the kinds the items name, and does
-/// not narrow a submission by the decision of its procedure, which may be in
-/// another regelwerk. So it may say a hook applies where the engine would
-/// not fire it, which only widens what a case reaches. A hook written before
-/// v0.10.0 matches on its own fields.
-fn past(filter: &HookFilter, id: &str, a: &Article) -> bool {
-    if let Some(act) = filter.kind.as_deref() {
-        if !names_or_absent(filter.basis.as_deref(), id, &a.number) {
-            return false;
-        }
-        let variant = |p: &Produced<'_>| {
-            filter
-                .variant
-                .as_deref()
-                .is_none_or(|v| p.variant() == Some(v))
+/// Whether the hook filter `filter` of the regelwerk `hook_law` applies to
+/// what the article `a` of the law `id` produces. A hook on an act (schema
+/// v0.10.0, RFC-062) applies to an item whose kind is that act, within its
+/// `article`, `legal_character` and `variant`: a decision, or a submission
+/// of that kind. An act no item of the article names, such as the
+/// announcement, is performed by a node of the decision's procedure; a hook
+/// on it applies to the record it names with `refers_to` or `leads_to`,
+/// such as the decision of the article it names there. Without either it
+/// fires on every decision of the procedure, and the edge to the deciding
+/// rulework runs through that procedure. Which item is the decision follows
+/// from the transitions (RFC-062), which this reach does not resolve: it
+/// reads the kinds the items name, and does not narrow a submission by the
+/// decision of its procedure, which may be in another regelwerk. So it may
+/// say a hook applies where the engine would not fire it, which only widens
+/// what a case reaches. A hook written before v0.10.0 matches on its own
+/// fields.
+fn past(filter: &HookFilter, hook_law: &str, id: &str, a: &Article) -> bool {
+    let mut named = filter.named_acts();
+    if let Some(own) = named.next() {
+        let host = format!("{id}#{}", a.number);
+        let item_is = |p: &Produced<'_>, act: &regelrecht_law_model::NamedAct<'_>| {
+            p.names_kind(act.kind)
+                && act
+                    .article
+                    .is_none_or(|n| regelrecht_law_model::full_article(n, hook_law) == host)
+                && act.legal_character.is_none_or(|lc| p.names_kind(lc))
+                && act.variant.is_none_or(|v| {
+                    p.variant().is_some_and(|w| {
+                        regelrecht_law_model::short_kind(w) == regelrecht_law_model::short_kind(v)
+                    })
+                })
         };
         let produced = a.get_produced();
-        if produced.iter().any(|p| p.names_kind(act)) {
-            return produced
-                .into_iter()
-                .any(|p| p.names_kind(act) && variant(&p));
+        if produced.iter().any(|p| p.names_kind(own.kind)) {
+            return produced.iter().any(|p| item_is(p, &own));
         }
-        return filter.basis.is_some()
-            && produced.into_iter().any(|p| {
-                filter
-                    .legal_character
-                    .as_deref()
-                    .is_none_or(|lc| p.names_kind(lc))
-                    && variant(&p)
-            });
+        let related: Vec<_> = named.collect();
+        return !related.is_empty()
+            && related
+                .iter()
+                .all(|r| produced.iter().any(|p| item_is(p, r)));
     }
     a.get_produced().into_iter().any(|p| {
         let besluit = filter.legal_character.as_deref().is_some_and(|lc| {
@@ -2123,47 +2127,68 @@ articles:
     }
 
     /// A hook on an act (schema v0.10.0) applies to an article that produces
-    /// an item of that kind, within its `basis` and `variant`.
+    /// an item of that kind, within its `article` and `variant`.
     #[test]
     fn a_hook_on_an_act_applies_to_the_item_of_that_kind() {
         let law = verlening();
         let a = &law.articles[0];
-        assert!(past(&filter("kind: AANVRAAG"), "wet_v", a));
+        assert!(past(&filter("kind: AANVRAAG"), "wet_v", "wet_v", a));
         assert!(past(
             &filter("kind: BESCHIKKING\nvariant: TOEKENNING"),
             "wet_v",
+            "wet_v",
             a
         ));
-        assert!(past(&filter("kind: AANVRAAG\nbasis: wet_v#3"), "wet_v", a));
+        assert!(past(
+            &filter("kind: AANVRAAG\narticle: '3'"),
+            "wet_v",
+            "wet_v",
+            a
+        ));
         assert!(!past(
             &filter("kind: BESCHIKKING\nvariant: AFWIJZING"),
             "wet_v",
+            "wet_v",
             a
         ));
-        assert!(!past(&filter("kind: AANVRAAG\nbasis: wet_v#4"), "wet_v", a));
-        assert!(!past(&filter("kind: BEZWAAR"), "wet_v", a));
+        assert!(!past(
+            &filter("kind: AANVRAAG\narticle: wet_v#4"),
+            "wet_v",
+            "wet_v",
+            a
+        ));
+        assert!(!past(&filter("kind: BEZWAAR"), "wet_v", "wet_v", a));
     }
 
     /// A hook on an act no item names, such as the announcement, applies to
-    /// the decision of the article its `basis` names; without `basis` the
-    /// edge runs through the procedure, not through the article.
+    /// the decision its `refers_to` names; without it the edge runs through
+    /// the procedure, not through the article.
     #[test]
-    fn a_hook_on_the_announcement_applies_to_the_decision_its_basis_names() {
+    fn a_hook_on_the_announcement_applies_to_the_decision_it_refers_to() {
         let law = verlening();
         let a = &law.articles[0];
         assert!(past(
-            &filter("kind: BEKENDMAKING\nbasis: wet_v#3"),
+            &filter("kind: BEKENDMAKING\nrefers_to: {kind: BESCHIKKING, article: '3'}"),
+            "wet_v",
             "wet_v",
             a
         ));
         assert!(past(
-            &filter("kind: BEKENDMAKING\nbasis: wet_v#3\nlegal_character: BESCHIKKING"),
+            &filter(
+                "kind: BEKENDMAKING\nrefers_to: {kind: BESCHIKKING, article: '3', \
+                 legal_character: BESCHIKKING}"
+            ),
+            "wet_v",
             "wet_v",
             a
         ));
-        assert!(!past(&filter("kind: BEKENDMAKING"), "wet_v", a));
+        assert!(!past(&filter("kind: BEKENDMAKING"), "wet_v", "wet_v", a));
         assert!(!past(
-            &filter("kind: BEKENDMAKING\nbasis: wet_v#3\nvariant: AFWIJZING"),
+            &filter(
+                "kind: BEKENDMAKING\nrefers_to: {kind: BESCHIKKING, article: '3', \
+                 variant: AFWIJZING}"
+            ),
+            "wet_v",
             "wet_v",
             a
         ));

@@ -41,7 +41,7 @@ articles:
     machine_readable:
       hooks:
         - hook_point: post_actions
-          applies_to: algemene_wet_bestuursrecht#AANVRAAG
+          applies_to: {kind: algemene_wet_bestuursrecht#AANVRAAG}
       execution:
         output:
           - name: gedagtekend
@@ -57,7 +57,7 @@ articles:
         - hook_point: pre_actions
           applies_to:
             kind: algemene_wet_bestuursrecht#AANVRAAG
-            basis: test_conformance_submission#1
+            article: test_conformance_submission#1
       execution:
         output:
           - name: school_gevraagd

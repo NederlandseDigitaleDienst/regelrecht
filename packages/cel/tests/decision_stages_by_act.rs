@@ -39,8 +39,8 @@ articles:
             - {name: bekendmaking_datum, type: date, act_date: true}
         - kind: BEZWAAR
       procedure_transitions:
-        - {from: AANVRAAG, to: BESLUIT}
-        - {from: BESLUIT, to: BEKENDMAKING}
+        - {from: {kind: AANVRAAG}, to: {kind: BESLUIT}}
+        - {from: {kind: BESLUIT}, to: {kind: BEKENDMAKING}}
   - number: '1'
     text: Een besluit wordt gemotiveerd.
     machine_readable:
@@ -82,7 +82,7 @@ articles:
         actions:
           - {output: verzending_vastgelegd, value: true}
           - {output: bekendgemaakt_op, value: $act.bekendmaking_datum}
-          - {output: bekendgemaakt_besluit, value: $act.refers_to.basis}
+          - {output: bekendgemaakt_besluit, value: $act.refers_to.article}
           - {output: bekendgemaakt_door, value: $verzonden_door}
           - {output: aangevraagde_dagen, value: $act.dagen}
 "#;
@@ -314,8 +314,8 @@ fn a_decision_and_its_announcement_are_two_records() {
 #[test]
 fn a_procedure_with_two_starts_is_an_error() {
     let general = GENERAL_LAW.replace(
-        "{from: AANVRAAG, to: BESLUIT}",
-        "{from: AANVRAAG, to: BEZWAAR}",
+        "{from: {kind: AANVRAAG}, to: {kind: BESLUIT}}",
+        "{from: {kind: AANVRAAG}, to: {kind: BEZWAAR}}",
     );
     let service = service_of(&[&general, SPECIAL_LAW]);
     let e = decision::derive(&service, LAW, "1", day()).unwrap_err();
@@ -428,7 +428,7 @@ articles:
     text: Het college verleent of weigert op aanvraag een vergunning.
     machine_readable:
       act_kinds:
-        - kind: wet_algemeen_fictief#BESLUIT
+        - extends: wet_algemeen_fictief#BESLUIT
           variants: [TOEKENNING, AFWIJZING]
       execution:
         acts:
@@ -457,7 +457,7 @@ articles:
     machine_readable:
       hooks:
         - hook_point: post_actions
-          applies_to: {kind: wet_algemeen_fictief#BEKENDMAKING, variant: TOEKENNING}
+          applies_to: {kind: wet_algemeen_fictief#BEKENDMAKING, refers_to: {kind: wet_algemeen_fictief#BESLUIT, variant: TOEKENNING}}
       execution:
         output:
           - {name: inschrijving_vereist, type: boolean}
@@ -468,7 +468,7 @@ articles:
     machine_readable:
       hooks:
         - hook_point: pre_actions
-          applies_to: {kind: wet_algemeen_fictief#BEKENDMAKING, variant: TOEKENNING}
+          applies_to: {kind: wet_algemeen_fictief#BEKENDMAKING, refers_to: {kind: wet_algemeen_fictief#BESLUIT, variant: TOEKENNING}}
       execution:
         output:
           - {name: geldigheid_vermeld, type: boolean}

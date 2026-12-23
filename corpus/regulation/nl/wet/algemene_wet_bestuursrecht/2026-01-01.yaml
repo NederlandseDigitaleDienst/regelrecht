@@ -182,8 +182,8 @@ articles:
         # Lid 3: een aanvraag is een verzoek "een besluit te nemen". Dat een
         # besluit een aanvraag nodig heeft, zegt het artikel niet; een besluit
         # zonder aanvraag begint zijn eigen procedure.
-        - from: AANVRAAG
-          to: BESLUIT
+        - from: {kind: AANVRAAG}
+          to: {kind: BESLUIT}
   - number: '1:4'
     text: |-
       1 Onder bestuursrechter wordt verstaan: een onafhankelijk, bij de wet ingesteld orgaan dat met bestuursrechtspraak
@@ -1399,8 +1399,8 @@ articles:
         # de andere. Hoe bekendgemaakt wordt, laat de overgang aan het
         # regelwerk; dat er na een besluit een bekendmaking komt, geldt voor
         # elk besluit.
-        - from: BESLUIT
-          to: BEKENDMAKING
+        - from: {kind: BESLUIT}
+          to: {kind: BEKENDMAKING}
   - number: '3:42'
     text: |-
       De bekendmaking van besluiten die niet tot een of meer belanghebbenden zijn gericht, geschiedt op de in de
@@ -1543,7 +1543,7 @@ articles:
       # besluit dat bekend wordt gemaakt als `$act.refers_to`.
       hooks:
         - hook_point: pre_actions
-          applies_to: BEKENDMAKING
+          applies_to: {kind: BEKENDMAKING}
       execution:
         input:
           - name: bezwaar_gaat_voor
@@ -1628,7 +1628,7 @@ articles:
       # (RFC-062), zonder vernauwing tot de beschikking.
       hooks:
         - hook_point: pre_actions
-          applies_to: BESLUIT
+          applies_to: {kind: BESLUIT}
       execution:
         output:
           - name: motivering_vereist
@@ -1670,7 +1670,7 @@ articles:
       # (RFC-062).
       hooks:
         - hook_point: pre_actions
-          applies_to: BEKENDMAKING
+          applies_to: {kind: BEKENDMAKING}
       execution:
         output:
           # Lid 2: het artikel waarop het besluit is genomen.
@@ -1679,7 +1679,7 @@ articles:
             nullable: true
         actions:
           - output: wettelijk_voorschrift
-            value: $act.refers_to.basis
+            value: $act.refers_to.article
   - number: '3:48'
     text: >-
       1 De vermelding van de motivering kan achterwege blijven indien redelijkerwijs kan worden aangenomen dat daaraan
@@ -1730,7 +1730,9 @@ articles:
         - hook_point: pre_actions
           applies_to:
             kind: AANVRAAG
-            legal_character: BESCHIKKING
+            leads_to:
+              kind: BESLUIT
+              legal_character: BESCHIKKING
       execution:
         parameters:
           - name: aanvraag_ondertekend
@@ -2022,7 +2024,9 @@ articles:
         - hook_point: post_actions
           applies_to:
             kind: AANVRAAG
-            legal_character: BESCHIKKING
+            leads_to:
+              kind: BESLUIT
+              legal_character: BESCHIKKING
       # Lid 1: "binnen de bij wettelijk voorschrift bepaalde termijn". De wet
       # van het besluit vult dit begrip in met implements, en noemt daarbij
       # het artikel van de aanvraag als host; alleen dan krijgt de invulling
@@ -4916,9 +4920,9 @@ articles:
       # gemodelleerd.
       hooks:
         - hook_point: pre_actions
-          applies_to: BEZWAAR
+          applies_to: {kind: BEZWAAR}
         - hook_point: pre_actions
-          applies_to: BEROEP
+          applies_to: {kind: BEROEP}
       execution:
         parameters:
           - name: bezwaar_of_beroepschrift_ondertekend
@@ -5008,7 +5012,7 @@ articles:
       # de hook op elk besluit (RFC-062).
       hooks:
         - hook_point: post_actions
-          applies_to: BESLUIT
+          applies_to: {kind: BESLUIT}
       execution:
         output:
           - name: termijn_weken
@@ -5107,9 +5111,9 @@ articles:
       # artikel 3:45; de hook leest het als `$act.refers_to.termijn_einddatum`.
       hooks:
         - hook_point: post_actions
-          applies_to: BEZWAAR
+          applies_to: {kind: BEZWAAR}
         - hook_point: post_actions
-          applies_to: BEROEP
+          applies_to: {kind: BEROEP}
       execution:
         output:
           - name: bezwaar_of_beroepschrift_tijdig_ingediend
@@ -5316,7 +5320,7 @@ articles:
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel623
     machine_readable:
       # Lid 1 eist bij de bekendmaking van de beslissing op het bezwaar
-      # (`basis` 7:11) een vermelding "indien" daartegen beroep kan worden
+      # (`refers_to` het besluit onder 7:11) een vermelding "indien" daartegen beroep kan worden
       # ingesteld; lid 2 zegt dan door wie, binnen welke termijn en bij welk
       # orgaan. Of beroep openstaat, volgt uit artikel 8:1 met de
       # uitzonderingen van 8:4 en 8:5 (via 7:1, tweede lid), en die zijn niet
@@ -5334,7 +5338,9 @@ articles:
         - hook_point: pre_actions
           applies_to:
             kind: BEKENDMAKING
-            basis: algemene_wet_bestuursrecht#7:11
+            refers_to:
+              kind: BESLUIT
+              article: '7:11'
       execution:
         input:
           # Het einde van de termijn (artikelen 6:7 en 6:8), vanaf de dag van
@@ -5536,12 +5542,12 @@ articles:
       act_kinds:
         - kind: HOREN
       procedure_transitions:
-        - from: BEZWAAR
-          to: HOREN
-        - from: HOREN
+        - from: {kind: BEZWAAR}
+          to: {kind: HOREN}
+        - from: {kind: HOREN}
           to:
             kind: BESLUIT
-            basis: algemene_wet_bestuursrecht#7:11
+            article: '7:11'
   - number: '7:3'
     text: >-
       Van het horen van een belanghebbende kan worden afgezien indien:
@@ -5693,7 +5699,7 @@ articles:
       # de hook leest het als `$act.refers_to.termijn_einddatum`.
       hooks:
         - hook_point: post_actions
-          applies_to: BEZWAAR
+          applies_to: {kind: BEZWAAR}
       execution:
         output:
           - name: beslistermijn_bezwaar_einddatum
@@ -5722,10 +5728,10 @@ articles:
       # daarvan een heroverweging … plaats": na het bezwaar de beslissing
       # erop. Artikel 7:2 zet het horen ertussen.
       procedure_transitions:
-        - from: BEZWAAR
+        - from: {kind: BEZWAAR}
           to:
             kind: BESLUIT
-            basis: algemene_wet_bestuursrecht#7:11
+            article: '7:11'
       # Lid 1: de heroverweging van het bestreden besluit is dat besluit
       # opnieuw nemen, onder het artikel waarop het berust, met zijn gegevens
       # en wat het bestuursorgaan bij de heroverweging opnieuw oordeelt. Lid 2:
@@ -5961,8 +5967,9 @@ articles:
         hoofdstuk: '6'
         afdeling: '6.2'
     machine_readable:
-      # Lid 1, bij de bekendmaking van de beslissing op het bezwaar (`basis`
-      # 7:11): de motivering "wordt vermeld". Dat is een plicht, geen
+      # Lid 1, bij de bekendmaking van de beslissing op het bezwaar (de
+      # bekendmaking die naar het besluit onder 7:11 verwijst, `refers_to`):
+      # de motivering "wordt vermeld". Dat is een plicht, geen
       # waarde, en daarom geen `output`, als bij artikel 3:47. Wel een
       # `output` is de grond voor het afzien van horen (artikel 7:3), als
       # daarvan is afgezien. Die grond stelt het bestuursorgaan vast; zonder
@@ -5971,19 +5978,25 @@ articles:
       #
       # Lid 3: "Zo spoedig mogelijk na de bekendmaking van de beslissing wordt
       # hiervan mededeling gedaan". De mededeling is een handeling (RFC-062)
-      # na de bekendmaking van de beslissing op het bezwaar.
+      # na de bekendmaking van de beslissing op het bezwaar. Een overgang
+      # noemt een handeling bij haar eigen soort, artikel en variant, niet bij
+      # het besluit waarnaar zij verwijst; de bekendmaking van juist dit
+      # besluit is in een overgang dus niet te noemen. Eigen keuze: de
+      # mededeling volgt hier op de beslissing op het bezwaar zelf (7:11).
       act_kinds:
         - kind: MEDEDELING
       procedure_transitions:
         - from:
-            kind: BEKENDMAKING
-            basis: algemene_wet_bestuursrecht#7:11
-          to: MEDEDELING
+            kind: BESLUIT
+            article: '7:11'
+          to: {kind: MEDEDELING}
       hooks:
         - hook_point: pre_actions
           applies_to:
             kind: BEKENDMAKING
-            basis: algemene_wet_bestuursrecht#7:11
+            refers_to:
+              kind: BESLUIT
+              article: '7:11'
       execution:
         parameters:
           - name: grond_afzien_van_horen
@@ -8687,8 +8700,8 @@ articles:
               act_date: true
       procedure_transitions:
         # Lid 1: de uitspraak strekt tot een oordeel over het beroep.
-        - from: BEROEP
-          to: UITSPRAAK
+        - from: {kind: BEROEP}
+          to: {kind: UITSPRAAK}
       # Bevoegd gezag (RFC-002): de bestuursrechter doet de uitspraak (onder
       # a: "onbevoegdverklaring van de bestuursrechter"). Hij beantwoordt ook
       # de open begrippen hieronder.
@@ -9426,8 +9439,8 @@ articles:
       procedure_transitions:
         # Lid 1: de griffier stelt het afschrift ter beschikking "na de
         # dagtekening van de uitspraak".
-        - from: UITSPRAAK
-          to: TOEZENDING
+        - from: {kind: UITSPRAAK}
+          to: {kind: TOEZENDING}
       execution:
         # Het afschrift van de uitspraak dat de griffier ter beschikking van een
         # partij stelt: de toezending, met wat het afschrift vermeldt.
@@ -11592,7 +11605,7 @@ articles:
       # komt. Of het besluit in mandaat is genomen, zegt het open begrip.
       hooks:
         - hook_point: pre_actions
-          applies_to: BEKENDMAKING
+          applies_to: {kind: BEKENDMAKING}
       open_terms:
         - id: mandaatgever
           type: string
@@ -11725,7 +11738,7 @@ articles:
       # De goedkeuring is een besluit (RFC-062), een variant van de soort
       # BESLUIT. Of het een beschikking is, zegt het artikel niet.
       act_kinds:
-        - kind: BESLUIT
+        - extends: BESLUIT
           variants:
             - GOEDKEURING
   - number: '10:26'

@@ -49,8 +49,8 @@ articles:
             - {{name: bekendmaking_datum, type: date, act_date: true}}
         - kind: BEZWAAR
       procedure_transitions:
-        - {{from: AANVRAAG, to: BESLUIT}}
-        - {{from: BESLUIT, to: BEKENDMAKING}}
+        - {{from: {{kind: AANVRAAG}}, to: {{kind: BESLUIT}}}}
+        - {{from: {{kind: BESLUIT}}, to: {{kind: BEKENDMAKING}}}}
 {hooks}"#
     )
 }
@@ -197,7 +197,7 @@ fn a_narrowing_on_an_application_follows_its_label() {
     machine_readable:
       hooks:
         - hook_point: post_actions
-          applies_to: {kind: AANVRAAG, legal_character: BESCHIKKING}
+          applies_to: {kind: AANVRAAG, leads_to: {kind: BESLUIT, legal_character: BESCHIKKING}}
       execution:
         output:
           - {name: ondertekend, type: boolean}
@@ -298,7 +298,7 @@ fn two_starts_in_one_procedure_are_an_error() {
     );
     // An objection leads on to the decision as well (the `hooks` slot of
     // `templates` continues the list of transitions).
-    let general = general_law("        - {from: BEZWAAR, to: BESLUIT}\n");
+    let general = general_law("        - {from: {kind: BEZWAAR}, to: {kind: BESLUIT}}\n");
     // Loading does not depend on the transitions: the regelwerk loads.
     let service = service(&[&general, &two]);
     let error = service
@@ -322,7 +322,7 @@ fn a_cycle_of_transitions_is_an_error() {
     text: Na het besluit weer een aanvraag.
     machine_readable:
       procedure_transitions:
-        - {from: BESLUIT, to: AANVRAAG}
+        - {from: {kind: BESLUIT}, to: {kind: AANVRAAG}}
 "#,
     );
     let service = service(&[&cycle, &application_and_decision_apart()]);
@@ -702,8 +702,8 @@ fn handing_out_law(facts: &str) -> String {
         - kind: INSCHRIJVING
       procedure_transitions:
         - from: {{kind: BESLUIT, variant: TOEKENNING}}
-          to: UITREIKING
-        - {{from: UITREIKING, to: INSCHRIJVING}}
+          to: {{kind: UITREIKING}}
+        - {{from: {{kind: UITREIKING}}, to: {{kind: INSCHRIJVING}}}}
 {facts}"#
     ))
 }
@@ -792,7 +792,7 @@ fn a_transition_compares_a_variant_by_its_full_name() {
     text: De vergunning wordt verleend.
     machine_readable:
       act_kinds:
-        - kind: wet_procedures#BESLUIT
+        - extends: wet_procedures#BESLUIT
           variants: [TOEKENNING]
       execution:
         acts:

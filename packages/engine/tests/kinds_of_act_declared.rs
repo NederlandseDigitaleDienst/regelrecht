@@ -65,12 +65,12 @@ fn a_kind_has_one_date_of_the_act() {
     );
 }
 
-/// `$act` reads `kind`, `variant`, `basis`, `refers_to` and `act` as keys of
+/// `$act` reads `kind`, `variant`, `article`, `refers_to` and `act` as keys of
 /// its own, beside the fields of the act; a field or parameter of such a name
 /// would be hidden.
 #[test]
 fn a_field_or_parameter_is_not_named_after_a_key_of_act() {
-    for name in ["kind", "variant", "basis", "refers_to", "act"] {
+    for name in ["kind", "variant", "article", "refers_to", "act"] {
         let field = format!("{ONE_DATE}\n            - {{name: {name}, type: string}}");
         let error = load(&regelwerk("", &field, "bsn")).unwrap_err();
         assert!(error.contains(&format!("has a field '{name}'")), "{error}");
@@ -121,7 +121,7 @@ articles:
     machine_readable:
       hooks:
         - hook_point: post_actions
-          applies_to: HOREN
+          applies_to: {kind: HOREN}
       execution:
         output:
           - {name: termijn_begint, type: date}
@@ -214,7 +214,7 @@ fn a_kind_no_regelwerk_declares_is_refused_in_an_item_and_a_transition() {
 
     let transition = PROCEDURE.replace(
         "      act_kinds:",
-        "      procedure_transitions:\n        - {from: HOREN, to: BESLUT}\n      act_kinds:",
+        "      procedure_transitions:\n        - {from: {kind: HOREN}, to: {kind: BESLUT}}\n      act_kinds:",
     );
     let found = errors(&[&transition, DECIDING]);
     assert_eq!(found.len(), 1, "{found:?}");
@@ -276,7 +276,7 @@ fn hooks_on_short_horen() -> String {
     DECIDING
         .replace(
             "{kind: wet_procedure_fictief#BESLUIT, legal_character: BESCHIKKING}",
-            "HOREN",
+            "{kind: HOREN}",
         )
         .replace("wet_besluit_fictief", "wet_gebruiker_fictief")
 }
