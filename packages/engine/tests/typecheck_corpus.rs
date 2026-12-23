@@ -7,7 +7,8 @@
 //! A finding that refuses a law fails the test. So does one that only warns
 //! (RFC-055, rules U2 and P2), unless it is one of the warnings listed as
 //! known ([`KNOWN_IN_REGULATION`], [`KNOWN_IN_DEMO`]), so a corpus gains no
-//! new one while the known ones wait for their author.
+//! new one while the known ones wait for their author. A refusal by a load
+//! rule ([`load_refusals`]) fails it as well.
 //!
 //! Every law of a corpus is loaded first, so the cross-law rule (N5) is held
 //! against the version of each referenced law the engine would select, then
@@ -22,6 +23,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use regelrecht_engine::article::{ArticleBasedLaw, LawLoad};
+use regelrecht_engine::load_refusals;
 use regelrecht_engine::typecheck::{Finding, check_law};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -115,6 +117,11 @@ fn findings_in(files: Vec<PathBuf>, known: &[&str]) -> Vec<String> {
     let lookup = |id: &str| latest.get(id).copied();
     let mut report = Vec::new();
     for (path, law) in &laws {
+        report.extend(
+            load_refusals(law)
+                .iter()
+                .map(|refusal| format!("{}: {refusal}", path.display())),
+        );
         for finding in check_law(law, &lookup) {
             let line = format_finding(path, &finding);
             let is_known = known.iter().any(|start| line.starts_with(start));

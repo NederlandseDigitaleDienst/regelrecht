@@ -23,6 +23,7 @@ use crate::article::{
     Article, ArticleBasedLaw, HookFilter, HookPoint, LawLoad, OpenTerm, ProcedureDefinition,
 };
 use crate::config;
+use crate::diagnostic::Place;
 use crate::error::{EngineError, Result};
 use crate::priority::{self, Candidate};
 use crate::types::{RegulatoryLayer, Value};
@@ -484,19 +485,9 @@ impl RuleResolver {
         &mut self,
         law: ArticleBasedLaw,
     ) -> Result<Vec<crate::typecheck::Finding>> {
-        // RFC-036: an unknown is produced by resolution, never written by a
-        // law. Refuse a document that carries the serialized sentinel.
-        crate::load_check::reject_unknown_literals(&law)?;
-        // RFC-045: a law that produces several things in one article divides
-        // its outputs over them without ambiguity.
-        crate::load_check::reject_ambiguous_produces(&law)?;
-        // RFC-051: a fact an article requires holds parameters it declares.
-        crate::load_check::reject_malformed_facts(&law)?;
-        // Schema v0.8.20: a parameter that declares columns is a table.
-        crate::load_check::reject_malformed_columns(&law)?;
-        // Schema v0.8.14: a projection sits in a reduction and sets its own state.
-        crate::load_check::reject_malformed_projection(&law)?;
-        crate::load_check::reject_unknown_state(&law)?;
+        if let Some(refusal) = crate::load_check::load_refusals(&law).into_iter().next() {
+            return Err(refusal);
+        }
 
         // RFC-036/RFC-037: hold the law to its own declarations before it can
         // run, so the editor sees the same findings as `just validate`. The
@@ -532,8 +523,8 @@ impl RuleResolver {
             .map_err(|why| EngineError::LoadError(format!("law '{}' {why}", law.id)))?;
         // Schema v0.8.27: a fact required by reference is declared where it
         // points, as far as that regulation is loaded (RFC-061).
-        crate::load_check::check_required_fact_references(&law, &lookup)
-            .map_err(|why| EngineError::LoadError(format!("law '{}' {why}", law.id)))?;
+        let parts: Vec<_> = crate::load_check::sections(&law).collect();
+        crate::load_check::check_required_fact_references(&law, &parts, &lookup)?;
 
         // RFC-037: the loaded set is well-typed whatever the order the laws
         // arrived in. A law already loaded that reads this one (an input with
@@ -655,35 +646,6 @@ impl RuleResolver {
         let law_id = law.id.clone();
         let valid_from = law.valid_from.clone();
 
-        // RFC-019: valid_to is static version-selection metadata. An unparseable
-        // value (e.g. the format-valid but calendar-invalid '2023-02-30') would
-        // silently skip the expiry check in select_in and keep an ended law in
-        // force forever - reject it at load time instead. valid_from keeps its
-        // lenient behaviour (it may be a '#'-reference per RFC-001).
-        if let Some(valid_to) = &law.valid_to {
-            parse_date(valid_to).map_err(|_| {
-                EngineError::LoadError(format!(
-                    "law '{law_id}': valid_to '{valid_to}' is not a valid date (expected YYYY-MM-DD)"
-                ))
-            })?;
-        }
-
-        // Same reasoning for the lower bound, with the one form the schema
-        // allows besides a date: a `#`-reference (RFC-001). Anything else is a
-        // typo, and a typo here reads in `select_in` as "this version has no
-        // start date", which puts it in force on every date there is.
-        if let Some(valid_from) = &law.valid_from
-            && !is_internal_reference(valid_from)
-            && parse_date(valid_from).is_err()
-        {
-            return Err(EngineError::LoadError(format!(
-                "law '{law_id}': valid_from '{valid_from}' is neither a valid date \
-                     (YYYY-MM-DD) nor an internal reference (#...)"
-            )));
-        }
-
-        Self::check_hook_filters(&law)?;
-
         // Count total laws across all versions
         let total_laws: usize = self.law_versions.values().map(|v| v.len()).sum();
 
@@ -734,6 +696,38 @@ impl RuleResolver {
         Ok(())
     }
 
+    /// Refuse a law whose `valid_from` or `valid_to` cannot be read.
+    pub(crate) fn check_valid_dates(law: &ArticleBasedLaw) -> Result<()> {
+        let law_id = &law.id;
+        // RFC-019: valid_to is static version-selection metadata. An unparseable
+        // value (e.g. the format-valid but calendar-invalid '2023-02-30') would
+        // silently skip the expiry check in select_in and keep an ended law in
+        // force forever - reject it at load time instead. valid_from keeps its
+        // lenient behaviour (it may be a '#'-reference per RFC-001).
+        if let Some(valid_to) = &law.valid_to {
+            parse_date(valid_to).map_err(|_| {
+                EngineError::LoadError(format!(
+                    "law '{law_id}': valid_to '{valid_to}' is not a valid date (expected YYYY-MM-DD)"
+                ))
+            })?;
+        }
+
+        // Same reasoning for the lower bound, with the one form the schema
+        // allows besides a date: a `#`-reference (RFC-001). Anything else is a
+        // typo, and a typo here reads in `select_in` as "this version has no
+        // start date", which puts it in force on every date there is.
+        if let Some(valid_from) = &law.valid_from
+            && !is_internal_reference(valid_from)
+            && parse_date(valid_from).is_err()
+        {
+            return Err(EngineError::LoadError(format!(
+                "law '{law_id}': valid_from '{valid_from}' is neither a valid date \
+                     (YYYY-MM-DD) nor an internal reference (#...)"
+            )));
+        }
+        Ok(())
+    }
+
     /// Refuse a hook that does not say which legal character or which kind of
     /// submission it applies to, that says both, or that narrows itself with
     /// a field of the other kind (RFC-045).
@@ -753,8 +747,8 @@ impl RuleResolver {
     /// here. Like the unknown `delegation_type`
     /// in [`Self::matches_delegation`], it is a safety net a schema-conformant
     /// corpus never trips.
-    fn check_hook_filters(law: &ArticleBasedLaw) -> Result<()> {
-        for article in &law.articles {
+    pub(crate) fn check_hook_filters(law: &ArticleBasedLaw, articles: &[Article]) -> Result<()> {
+        for article in articles {
             let Some(hooks) = article.get_hooks() else {
                 continue;
             };
@@ -782,10 +776,11 @@ impl RuleResolver {
                     _ => None,
                 };
                 if let Some(problem) = problem {
-                    return Err(EngineError::LoadError(format!(
-                        "law '{}' article {}: {problem}",
-                        law.id, article.number
-                    )));
+                    return Err(EngineError::refused_at(
+                        &article.number,
+                        Place::Article,
+                        format!("law '{}' article {}: {problem}", law.id, article.number),
+                    ));
                 }
             }
         }

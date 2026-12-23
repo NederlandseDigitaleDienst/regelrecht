@@ -485,20 +485,34 @@ for articles.
 
 ### The type gate
 
-After the schema gate, the worker runs the engine's type check on the law: the
-nullability rules of RFC-036 and the typing rules of RFC-037. The engine runs
-the same check when it loads a law and refuses the whole law on one finding, so
-a regelwerk that is schema-valid can still fail to open in the editor. The gate
-finds that while the agent that wrote the article can still repair it.
+After the schema gate, the worker asks the engine whether it would load the law.
+The engine refuses a whole law on one finding, so a regelwerk that is
+schema-valid can still fail to open in the editor. The gate finds that while the
+agent that wrote the article can still repair it. It asks two things:
+
+- **The load rules**, which the schema cannot express. An article that produces
+  two decisions breaks one (RFC-045). The rules are the engine's own list,
+  `load_refusals` in `load_check.rs`, which loading a law goes through as well,
+  so a rule added there also holds here. A rule names its first fault per
+  article: a second fault of the same rule in one article only shows once the
+  first is repaired. These findings start with `[load]`.
+- **The type check**: the nullability rules of RFC-036 and the typing rules of
+  RFC-037. These findings start with the rule, such as `[T4]`.
 
 The gate is hard, like the schema gate: the findings go to the agent for one
 round, and a finding that survives fails the job, which then commits nothing.
 A round that leaves the law unreadable to the engine fails the job as well.
 
 While the walk is under way the gate reports only on the articles of its
-window. It leaves out a call to an article (`source.article`) that a later
-window has yet to write, because the window cannot repair that and the job
-would fail on every attempt.
+window. It leaves out what a later window has yet to write: a call to an article
+(`source.article`), a request for its decision (`requests`) or a reference to its
+fact. The window cannot repair that and the job would fail on every attempt.
+
+A load refusal the agent is not asked about is recorded in `unmeasured` on the
+gate, and the job does not fail on it. That is one about an entry outside the
+window (`3.2` and `3` are different entries here), one that waits on a later
+window, or one of no article, such as a `valid_from` that is no date. So a run
+that breaks another article records that and does not repair it.
 
 The gate runs a second time after the closing pass and the final schema gate,
 in the result as `types-final`, because those write too. In the run that ends
@@ -508,14 +522,17 @@ writes, the result is held to the schema once more, without another round.
 A request for articles keeps to its articles both times, also on a law whose
 walk has finished.
 
-Two limits:
+Three limits:
 
 - The law is checked on its own. The part of rule N5 that compares an input
   with the output of another law needs that law, and `just validate` checks it
   against the whole corpus.
 - A law the engine cannot read before any round ran, such as a file over the
-  size the engine takes, is not checked. The result says so in `unmeasured` on
-  the gate, and the job does not fail on it.
+  size the engine takes, is not checked. The result says so in `unmeasured`, and
+  the job does not fail on it. This includes the few load rules that apply while
+  the engine reads the file, where it stops at the first refusal.
+- Some load refusals only show once another is repaired. One that shows up in the
+  last round fails the job.
 
 `ENRICH_FEEDBACK_ROUNDS=types=0` turns the gate into a measurement: the
 findings are in the result, no round runs and the job does not fail on them.

@@ -62,6 +62,7 @@ use crate::answer::ChronicleRead;
 use crate::article::ArticleBasedLaw;
 use crate::diagnostic::Place;
 use crate::error::{EngineError, Result};
+use crate::resolver::RuleResolver;
 use crate::typecheck::UnitOn;
 use regelrecht_law_model::{
     Action, ActionOperation, ActionValue, Article, ArticleRequirement, Column, CombineOp,
@@ -1001,9 +1002,11 @@ pub(crate) fn reject_misplaced_competence(law: &ArticleBasedLaw) -> Result<()> {
     Ok(())
 }
 
-/// Every machine-readable section of `law`, the preamble's first, with how
-/// a message names it.
-fn sections(law: &ArticleBasedLaw) -> impl Iterator<Item = (Scope<'_>, &MachineReadable)> {
+/// A machine-readable section, with how a message names it.
+pub(crate) type Part<'a> = (Scope<'a>, &'a MachineReadable);
+
+/// Every machine-readable section of `law`, the preamble's first.
+pub(crate) fn sections(law: &ArticleBasedLaw) -> impl Iterator<Item = Part<'_>> {
     law.preamble
         .iter()
         .filter_map(|p| p.machine_readable.as_ref().map(|m| (Scope::Preamble, m)))
@@ -1017,7 +1020,7 @@ fn sections(law: &ArticleBasedLaw) -> impl Iterator<Item = (Scope<'_>, &MachineR
 /// The part of a law a machine-readable section belongs to. It prints as a
 /// message names it: `the preamble`, `article 2`.
 #[derive(Debug, Clone, Copy)]
-enum Scope<'a> {
+pub(crate) enum Scope<'a> {
     Preamble,
     Article(&'a str),
 }
@@ -1059,10 +1062,52 @@ fn inputs(section: &MachineReadable) -> &[regelrecht_law_model::Input] {
         .unwrap_or(&[])
 }
 
+/// Why the engine refuses to load `law`, as far as the law on its own says:
+/// per article the first refusal of each rule.
+///
+/// [`RuleResolver::load_law`](crate::RuleResolver::load_law) refuses a law on
+/// the first of these, so whoever delivers a law without loading it can ask
+/// here. A rule that needs no other law belongs in this list.
+///
+/// Not in it are the rules [`LawLoad::from_yaml_str`](crate::LawLoad) applies
+/// while it reads the text: a law they refuse never becomes an
+/// [`ArticleBasedLaw`]. The type check and what depends on the other loaded
+/// laws come after the list.
+pub fn load_refusals(law: &ArticleBasedLaw) -> Vec<EngineError> {
+    // Each rule stops at its first refusal, so it gets one article at a time:
+    // a refusal in one does not hide the next.
+    let of_articles = law
+        .articles
+        .iter()
+        .map(std::slice::from_ref)
+        .flat_map(|it| {
+            [
+                reject_unknown_literals(law, it),
+                reject_ambiguous_produces(law, it),
+                reject_malformed_facts(law, it),
+                RuleResolver::check_hook_filters(law, it),
+            ]
+        });
+    let own_facts = |id: &str| (id == law.id).then_some(law);
+    let of_parts = sections(law).flat_map(|part| {
+        [
+            reject_malformed_columns(law, &[part]),
+            reject_malformed_projection(law, &[part]),
+            reject_unknown_state(law, &[part]),
+            check_required_fact_references(law, &[part], &own_facts),
+        ]
+    });
+    of_articles
+        .chain(of_parts)
+        .chain([RuleResolver::check_valid_dates(law)])
+        .filter_map(Result::err)
+        .collect()
+}
+
 /// Refuse a law that writes an Unknown value as a literal anywhere in its
 /// definitions or actions (RFC-036).
-pub(crate) fn reject_unknown_literals(law: &ArticleBasedLaw) -> Result<()> {
-    for article in &law.articles {
+fn reject_unknown_literals(law: &ArticleBasedLaw, articles: &[Article]) -> Result<()> {
+    for article in articles {
         if let Some(definitions) = article.get_definitions() {
             for (name, definition) in definitions {
                 if definition.value().contains_unknown() {
@@ -1097,8 +1142,8 @@ pub(crate) fn reject_unknown_literals(law: &ArticleBasedLaw) -> Result<()> {
 /// RFC-051) that names a provision besides, holds no parameter or one the
 /// article does not declare, or whose name another fact of the article has.
 /// The law says what the fact holds; a reduction reads it by that shape.
-pub(crate) fn reject_malformed_facts(law: &ArticleBasedLaw) -> Result<()> {
-    for article in &law.articles {
+fn reject_malformed_facts(law: &ArticleBasedLaw, articles: &[Article]) -> Result<()> {
+    for article in articles {
         let refuse = |why: String| {
             Err(EngineError::refused_at(
                 &article.number,
@@ -1271,8 +1316,8 @@ pub(crate) fn from_version(law: &ArticleBasedLaw, version: (u32, u32, u32)) -> b
 /// belongs to no item: it is an output of the article that another article
 /// may read, not part of the decision, and only computed when read
 /// (RFC-045 §1).
-pub(crate) fn reject_ambiguous_produces(law: &ArticleBasedLaw) -> Result<()> {
-    for article in law.articles.iter().filter(|a| a.produces_list()) {
+fn reject_ambiguous_produces(law: &ArticleBasedLaw, articles: &[Article]) -> Result<()> {
+    for article in articles.iter().filter(|a| a.produces_list()) {
         let produced = article.get_produced();
         let refuse = |why: String| {
             Err(EngineError::refused_at(
@@ -1453,11 +1498,11 @@ pub(crate) fn reject_ambiguous_produces(law: &ArticleBasedLaw) -> Result<()> {
 /// A projection (schema v0.8.14) sits only in a reduction, names each
 /// property of its state once, and its steps read and set only those
 /// properties.
-pub(crate) fn reject_malformed_projection(law: &ArticleBasedLaw) -> Result<()> {
+fn reject_malformed_projection(law: &ArticleBasedLaw, parts: &[Part<'_>]) -> Result<()> {
     let refuse = |where_: Scope<'_>, why: String| {
         Err(where_.refuse(Place::Article, format!("law '{}' {where_}: {why}", law.id)))
     };
-    for (where_, section) in sections(law) {
+    for &(where_, section) in parts {
         let Some(projection) = &section.projection else {
             continue;
         };
@@ -1718,8 +1763,8 @@ fn check_columns(columns: &[Column]) -> std::result::Result<(), String> {
 /// whatever version that fact's law declares, and no file before v0.8.20
 /// has `columns` on a parameter. The same holds for an output (schema
 /// v0.8.22), which a file on an earlier version may not give columns.
-pub(crate) fn reject_malformed_columns(law: &ArticleBasedLaw) -> Result<()> {
-    for (where_, section) in sections(law) {
+fn reject_malformed_columns(law: &ArticleBasedLaw, parts: &[Part<'_>]) -> Result<()> {
+    for &(where_, section) in parts {
         let parameters = section
             .execution
             .as_ref()
@@ -2004,9 +2049,10 @@ pub(crate) fn check_projection_wiring<'l>(
 /// resolve when it derives what is pending.
 pub(crate) fn check_required_fact_references<'l>(
     law: &ArticleBasedLaw,
+    parts: &[Part<'_>],
     lookup: &dyn Fn(&str) -> Option<&'l ArticleBasedLaw>,
-) -> std::result::Result<(), String> {
-    for (where_, section) in sections(law) {
+) -> Result<()> {
+    for &(where_, section) in parts {
         let references = section
             .requires
             .iter()
@@ -2027,9 +2073,13 @@ pub(crate) fn check_required_fact_references<'l>(
                 .find_article_by_number(number)
                 .and_then(|article| article.required_fact(name));
             if declared.is_none() {
-                return Err(format!(
-                    "{where_}: requires the fact '{reference}', which article {number} of \
-                     '{law_id}' does not declare"
+                return Err(where_.refuse(
+                    Place::Article,
+                    format!(
+                        "law '{}' {where_}: requires the fact '{reference}', which article \
+                         {number} of '{law_id}' does not declare",
+                        law.id
+                    ),
                 ));
             }
         }
@@ -2044,9 +2094,9 @@ pub(crate) fn check_required_fact_references<'l>(
 /// refused too, because an answer names what it reads. An article without a
 /// projection has no state, so it cannot read `$state` unless it declares a
 /// variable of that name itself.
-pub(crate) fn reject_unknown_state(law: &ArticleBasedLaw) -> Result<()> {
+fn reject_unknown_state(law: &ArticleBasedLaw, parts: &[Part<'_>]) -> Result<()> {
     use crate::projection::STATE;
-    for (where_, section) in sections(law) {
+    for &(where_, section) in parts {
         let Some(execution) = section.execution.as_ref() else {
             continue;
         };
@@ -2566,6 +2616,7 @@ fn operation_contains_unknown(op: &ActionOperation) -> bool {
 #[allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)]
 mod tests {
     use super::*;
+    use crate::article::LawLoad;
     use crate::service::LawExecutionService;
     use crate::types::Value;
 
@@ -2950,10 +3001,15 @@ articles:
 
     #[test]
     fn an_output_has_columns_from_v0_8_22_and_only_as_an_array() {
-        reject_malformed_columns(&output_with_columns("v0.8.22", "array")).unwrap();
-        let err = reject_malformed_columns(&output_with_columns("v0.8.21", "array")).unwrap_err();
+        let refusal = |version, ty| {
+            load_refusals(&output_with_columns(version, ty))
+                .into_iter()
+                .next()
+        };
+        assert!(refusal("v0.8.22", "array").is_none());
+        let err = refusal("v0.8.21", "array").unwrap();
         assert!(err.to_string().contains("since schema v0.8.22"), "{err}");
-        let err = reject_malformed_columns(&output_with_columns("v0.8.22", "string")).unwrap_err();
+        let err = refusal("v0.8.22", "string").unwrap();
         assert!(
             err.to_string().contains("only an array has columns"),
             "{err}"
@@ -3388,6 +3444,30 @@ articles:
                 "{why}: got {err:?}"
             );
         }
+    }
+
+    /// Every article with a refusal is reported, and the service refuses the
+    /// law on the first.
+    #[test]
+    fn load_refusals_names_every_article_and_loading_stops_at_the_first() {
+        let one = law_producing("          - type: BESCHIKKING\n          - type: TOETS");
+        let (_, article) = one.split_once("articles:\n").unwrap();
+        let second = article.replace("number: '1'", "number: '2'");
+        let yaml = format!("{one}{}", second.trim_start_matches('\n'));
+        let law = ArticleBasedLaw::from_yaml_str(&yaml).unwrap();
+
+        let refusals = load_refusals(&law);
+
+        let articles: Vec<&str> = refusals
+            .iter()
+            .map(|refusal| match refusal {
+                EngineError::LoadCheck { article, .. } => article.as_str(),
+                other => panic!("no article: {other:?}"),
+            })
+            .collect();
+        assert_eq!(articles, ["1", "2"]);
+        let err = LawExecutionService::new().load_law(&yaml).unwrap_err();
+        assert_eq!(err.to_string(), refusals[0].to_string());
     }
 
     /// A decision's effects name a parameter of the article, and may depend
@@ -4756,6 +4836,27 @@ articles:
                 .to_string();
             assert!(e.contains(says), "{wrong}: {e}");
         }
+    }
+
+    /// A reference to a fact of the law itself needs no other law to be
+    /// refused; one to another regulation waits for that regulation.
+    #[test]
+    fn a_reference_to_an_undeclared_fact_of_the_law_itself_is_refused_alone() {
+        let refusals = |yaml: &str| {
+            let law = ArticleBasedLaw::from_yaml_str(yaml).unwrap();
+            load_refusals(&law)
+                .iter()
+                .map(|refusal| refusal.to_string())
+                .collect::<Vec<_>>()
+        };
+        let elsewhere = requiring_law(REFERENCE, "v0.8.27");
+        let id = ArticleBasedLaw::from_yaml_str(&elsewhere).unwrap().id;
+        let own = elsewhere.replace("fictieve_onderzoeksregeling#3#", &format!("{id}#3#"));
+
+        assert_eq!(refusals(&elsewhere), Vec::<String>::new());
+        let refused = refusals(&own);
+        assert_eq!(refused.len(), 1, "{refused:?}");
+        assert!(refused[0].contains("does not declare"), "{refused:?}");
     }
 
     /// `after` (schema v0.8.27) names another fact of the article that is
