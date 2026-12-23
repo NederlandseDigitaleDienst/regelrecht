@@ -1,6 +1,6 @@
 ---
 # Tier C: a step of a projection reads the variant of its record as
-# `$record.variant` (schema v0.10.0, RFC-062), such as TOEKENNING, the
+# `$record.variant` (schema v0.10.0, RFC-062), by its full name, the
 # variant a hook narrows on with `applies_to.variant`. A record without an
 # item of its own, such as the announcement of the decision, is addressed by
 # the decision it refers to (`refers_to`).

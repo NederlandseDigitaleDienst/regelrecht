@@ -194,7 +194,7 @@ procedure_transitions:
 
 A variant that follows from an output is known once the article's actions ran, so a hook narrowed by `variant` fires on the decision and not before. The transition says that the card can be ordered after a grant, and after no refusal. A variant is declared with its kind, as the next section shows: AFWIJZING in Awb 1:3, and TOEKENNING in BABW 49 itself, because the Awb does not name it.
 
-A reduction reads the same variant. In a step, `$record.variant` is the variant the article of the record gives it, by the rule a hook narrows on; it is null for a fact and for an act without a variant. The municipality's reduction keeps it per decision and lists the granted cards that are not ordered yet:
+A reduction reads the same variant. In a step, `$record.variant` is the variant the article of the record gives it, by the rule a hook narrows on; it is null for a fact and for an act without a variant. Like `$act.variant` it gives the full name, so the filter below compares with the TOEKENNING of BABW 49 by its full name. The municipality's reduction keeps it per decision and lists the granted cards that are not ordered yet:
 
 ```yaml
 # reductie_openstaande_gehandicaptenparkeerkaarten, article procedure (v0.10.0)
@@ -212,7 +212,7 @@ filter:
   conditions:
     - operation: EQUALS
       subject: $procedure.variant
-      value: TOEKENNING
+      value: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#TOEKENNING
     - operation: EQUALS
       subject: $procedure.bestelling
       value: null
@@ -329,7 +329,7 @@ A short name the rulework does not declare is an error, even when exactly one ot
 law 'leerplichtwet_1969' article 13a: names the kind of act BESLUIT, which leerplichtwet_1969 does not declare itself: algemene_wet_bestuursrecht declares it. A name of another regelwerk is written in full, as `algemene_wet_bestuursrecht#BESLUIT` (RFC-062)
 ```
 
-A record keeps the short name of its kind and its variant, as its address does (`<law>#<article>#<KIND>`). `$act.kind` and `$record.variant` give short names, so a reduction that compares `$record.variant` with `TOEKENNING` reads the same as before. `$act.variant` and `$act.refers_to.variant` give the full name, such as `algemene_wet_bestuursrecht#TOEKENNING`: read as a value, a short name would lose the rulework it belongs to. A hook that compares `$act.variant` with a string writes the full name; for a decision of a rulework below v0.10.0 the value stays the short name. A string output that gives the variant, such as `soort_besluit`, holds the name as the action writes it. For a variant of another rulework that is the full name. The rulework that performs the act says which rulework owns the kind, by naming it in full. A hook and a transition compare two variants by their full names where both are known; a short name without an owner matches any variant with that short part: one below v0.10.0, or an output value its own rulework does not declare. A hook in the Awb on `variant: AFWIJZING` fires on a decision of BABW 49 whose output gives `algemene_wet_bestuursrecht#AFWIJZING`. It does not fire on an AFWIJZING that another rulework declares. In the same way a TOEKENNING of the Leerplichtwet does not meet the condition of a transition from `besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#TOEKENNING`.
+A record keeps the short name of its kind, as its address does (`<law>#<article>#<KIND>`), and `$act.kind` gives that short name. A variant read as a value is a full name: `$act.variant`, `$act.refers_to.variant` and `$record.variant` all give `besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#TOEKENNING` for a card BABW 49 grants. Read as a value, a short name would lose the rulework it belongs to. A hook or a reduction that compares one of them with a string writes the full name; for a decision of a rulework below v0.10.0 the value stays the short name. A string output that gives the variant, such as `soort_besluit`, holds the name as the action writes it. For a variant of another rulework that is the full name. The rulework that performs the act says which rulework owns the kind, by naming it in full. A hook and a transition compare two variants by their full names where both are known; a short name without an owner matches any variant with that short part: one below v0.10.0, or an output value its own rulework does not declare. A hook in the Awb on `variant: AFWIJZING` fires on a decision of BABW 49 whose output gives `algemene_wet_bestuursrecht#AFWIJZING`. It does not fire on an AFWIJZING that another rulework declares. In the same way a TOEKENNING of the Leerplichtwet does not meet the condition of a transition from `besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#TOEKENNING`.
 
 **Migrate.** Write every kind and variant your rulework does not declare itself as `<$id>#<NAME>`, with the `$id` of the rulework that declares it. That includes the string literals an action gives a variant output. A rulework below v0.10.0 keeps its short names, read as before.
 

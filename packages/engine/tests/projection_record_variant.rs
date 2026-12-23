@@ -126,7 +126,7 @@ articles:
               filter:
                 operation: AND
                 conditions:
-                  - {{operation: EQUALS, subject: $b.variant, value: TOEKENNING}}
+                  - {{operation: EQUALS, subject: $b.variant, value: wet_pas_fictief#TOEKENNING}}
                   - {{operation: EQUALS, subject: $b.uitgereikt, value: null}}
               body: 1
               combine: ADD
@@ -222,11 +222,11 @@ fn a_step_reads_the_variant_its_article_gives_the_record() {
     let records = [decision("a", true), decision("b", false)];
     assert_eq!(
         variant_of(&service, &records, "a"),
-        Value::String("TOEKENNING".into())
+        Value::String("wet_pas_fictief#TOEKENNING".into())
     );
     assert_eq!(
         variant_of(&service, &records, "b"),
-        Value::String("AFWIJZING".into())
+        Value::String("wet_pas_fictief#AFWIJZING".into())
     );
 }
 
@@ -294,7 +294,7 @@ fn a_fixed_variant_on_the_item_is_read_as_is() {
     let records = [decision("a", false)];
     assert_eq!(
         variant_of(&service, &records, "a"),
-        Value::String("TOEKENNING".into())
+        Value::String("wet_pas_fictief#TOEKENNING".into())
     );
 }
 
@@ -310,6 +310,6 @@ fn the_variant_hides_a_field_or_output_of_that_name() {
         .insert("variant".to_string(), Value::String("TOEKENNING".into()));
     assert_eq!(
         variant_of(&service, &[refused], "a"),
-        Value::String("AFWIJZING".into())
+        Value::String("wet_pas_fictief#AFWIJZING".into())
     );
 }

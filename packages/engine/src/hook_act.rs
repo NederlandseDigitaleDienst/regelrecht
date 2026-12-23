@@ -292,6 +292,18 @@ pub(crate) struct DecisionKind<'a> {
     pub(crate) article: &'a str,
 }
 
+/// The full name of `variant`, a variant of a record of the kind `kind` in
+/// `law`: the name itself when full, `<law>#<VARIANT>` when `law` is on
+/// schema v0.10.0 and declares it for that kind, and else the short name,
+/// as a regelwerk below v0.10.0 writes it (RFC-062).
+pub(crate) fn full_variant(law: &ArticleBasedLaw, kind: &str, variant: &str) -> String {
+    if !variant.contains('#') && law.derives_roles() && law.declares_variant(Some(kind), variant) {
+        format!("{}#{variant}", law.id)
+    } else {
+        variant.to_string()
+    }
+}
+
 /// Whether two names of a variant name the same one (RFC-062). Two full
 /// names `<law>#<VARIANT>` are the same when they are equal; a short name,
 /// as an output gives one that its own regelwerk does not declare or a
@@ -324,14 +336,7 @@ impl DecisionKind<'_> {
     /// name itself when full, `<law>#<VARIANT>` when the regelwerk is on
     /// schema v0.10.0 and declares it, and else the short name.
     fn qualified(&self, variant: &str) -> String {
-        if !variant.contains('#')
-            && self.law.derives_roles()
-            && self.law.declares_variant(Some(self.kind), variant)
-        {
-            format!("{}#{variant}", self.law.id)
-        } else {
-            variant.to_string()
-        }
+        full_variant(self.law, self.kind, variant)
     }
 
     /// The variant of this record by its full name, as `$act.variant`

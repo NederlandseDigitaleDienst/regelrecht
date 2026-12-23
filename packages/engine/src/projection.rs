@@ -1034,16 +1034,33 @@ impl LawExecutionService {
 
     /// The variant of `record` (schema v0.10.0, RFC-062), as the article it
     /// rests on gives it in the law of the day it was recorded: a name, or
-    /// the name its outputs give. A hook narrows on the same variant. `None`
-    /// for a fact and for an act whose item names no variant.
+    /// the name its outputs give, by its full name as `$act.variant` gives
+    /// it ([`crate::hook_act::full_variant`]). A hook narrows on the same
+    /// variant. `None` for a fact and for an act whose item names no
+    /// variant.
     fn variant_of(&self, record: &ChronicleRecord) -> Result<Option<String>> {
         if record.is_fact() {
             return Ok(None);
         }
         let article = self.article_of(record)?;
-        Ok(item_of_kind(article, &record.kind)
-            .and_then(|item| crate::hook_act::VariantOf::of(item, Some(&record.outputs)).known())
-            .map(|variant| crate::resolver::short_kind(&variant).to_string()))
+        let Some(item) = item_of_kind(article, &record.kind) else {
+            return Ok(None);
+        };
+        let Some(variant) = crate::hook_act::VariantOf::of(item, Some(&record.outputs)).known()
+        else {
+            return Ok(None);
+        };
+        let law_id = record
+            .basis
+            .split_once('#')
+            .map_or(record.basis.as_str(), |(l, _)| l);
+        let law = self
+            .resolver()
+            .get_law_for_date(law_id, Some(record.recorded_on));
+        let kind = item.act_kind(false).unwrap_or(record.kind.as_str());
+        Ok(Some(law.map_or(variant.clone(), |law| {
+            crate::hook_act::full_variant(law, kind, &variant)
+        })))
     }
 
     /// The records of the chronicle that belong to the key the reduction is

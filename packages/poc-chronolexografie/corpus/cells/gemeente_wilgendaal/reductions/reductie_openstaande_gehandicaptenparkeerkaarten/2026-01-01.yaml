@@ -21,8 +21,9 @@ valid_from: '2026-01-01'
 # het college nog kan bestellen en welke het nog kan uitreiken.
 #
 # Dat een besluit een kaart verstrekt, leest de reductie uit zijn variant
-# ($record.variant): TOEKENNING, de variant waarop artikel 5 van het beleid
-# zijn overgang naar de bestelling laat beginnen. Niet generiek: de stappen
+# ($record.variant), bij zijn volle naam: de TOEKENNING van het BABW, de
+# variant waarop artikel 5 van het beleid zijn overgang naar de bestelling
+# laat beginnen. Niet generiek: de stappen
 # noemen de feiten van artikel 5 bij naam, niet de overgangen ernaartoe.
 url: https://wetten.overheid.nl/BWBR0004826/2026-01-01#Artikel49
 name: Openstaande gehandicaptenparkeerkaarten bij de gemeente Wilgendaal (reductie)
@@ -44,8 +45,9 @@ articles:
             type: string
           - name: dagtekening
             type: date
-          # De variant van het besluit: TOEKENNING als het een kaart
-          # verstrekt, AFWIJZING als niet.
+          # De variant van het besluit, bij zijn volle naam: de TOEKENNING
+          # van het BABW als het een kaart verstrekt, de AFWIJZING van de
+          # Awb als niet.
           - name: variant
             type: string
           # Het record van de bestelling en van de uitreiking, als die er
@@ -108,7 +110,7 @@ articles:
                 conditions:
                   - operation: EQUALS
                     subject: $procedure.variant
-                    value: TOEKENNING
+                    value: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#TOEKENNING
                   - operation: EQUALS
                     subject: $procedure.bestelling
                     value: null
@@ -143,7 +145,7 @@ articles:
                 conditions:
                   - operation: EQUALS
                     subject: $procedure.variant
-                    value: TOEKENNING
+                    value: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#TOEKENNING
                   - operation: NOT
                     value:
                       operation: EQUALS
