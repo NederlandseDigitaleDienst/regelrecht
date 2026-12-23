@@ -4001,21 +4001,23 @@ fn type_findings(raw: &str, window: Option<&[String]>) -> GateReading {
 fn load_lines(law: &ArticleBasedLaw) -> impl Iterator<Item = (Option<String>, String)> {
     use regelrecht_engine::EngineError;
 
-    regelrecht_engine::load_refusals(law).map(|refusal| {
-        let (article, line) = match refusal {
-            EngineError::LoadCheck {
-                message, article, ..
-            } => {
-                let line = format!("[load] art. {article}: {message}");
-                (Some(article), line)
-            }
-            why => (None, format!("[load] {why}")),
-        };
-        (
-            article,
-            line.split_whitespace().collect::<Vec<_>>().join(" "),
-        )
-    })
+    regelrecht_engine::load_refusals(law)
+        .into_iter()
+        .map(|refusal| {
+            let (article, line) = match refusal {
+                EngineError::LoadCheck {
+                    message, article, ..
+                } => {
+                    let line = format!("[load] art. {article}: {message}");
+                    (Some(article), line)
+                }
+                why => (None, format!("[load] {why}")),
+            };
+            (
+                article,
+                line.split_whitespace().collect::<Vec<_>>().join(" "),
+            )
+        })
 }
 
 /// The article number a schema error is about, when it is about one.
@@ -10673,14 +10675,14 @@ articles:
     /// Both faults of one `produces` list are in the first round, each on one
     /// line whatever its names hold.
     #[tokio::test]
-    async fn every_fault_of_a_produces_list_is_repaired_in_one_round() {
-        let law = law_producing(&[(
-            "1",
-            &[
-                "{type: BESCHIKKING, outputs: [hoogte_1, \"x\\n\\ny\"]}",
-                "{type: TOETS}",
-            ],
-        )]);
+    async fn load_faults_in_two_articles_are_repaired_in_one_round() {
+        let law = law_producing(&[
+            (
+                "1",
+                &["{type: BESCHIKKING, outputs: [hoogte_1, \"x\\n\\ny\"]}"],
+            ),
+            ("2", &["{type: BESCHIKKING}", "{type: TOETS}"]),
+        ]);
 
         let progress = load_rounds(
             &law,

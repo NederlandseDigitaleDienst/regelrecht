@@ -62,7 +62,7 @@ use crate::answer::ChronicleRead;
 use crate::article::ArticleBasedLaw;
 use crate::diagnostic::Place;
 use crate::error::{EngineError, Result};
-use crate::resolver::{is_internal_reference, parse_date};
+use crate::resolver::RuleResolver;
 use crate::typecheck::UnitOn;
 use regelrecht_law_model::{
     Action, ActionOperation, ActionValue, Article, ArticleRequirement, Column, CombineOp,
@@ -1002,9 +1002,11 @@ pub(crate) fn reject_misplaced_competence(law: &ArticleBasedLaw) -> Result<()> {
     Ok(())
 }
 
-/// Every machine-readable section of `law`, the preamble's first, with how
-/// a message names it.
-fn sections(law: &ArticleBasedLaw) -> impl Iterator<Item = (Scope<'_>, &MachineReadable)> {
+/// A machine-readable section, with how a message names it.
+pub(crate) type Part<'a> = (Scope<'a>, &'a MachineReadable);
+
+/// Every machine-readable section of `law`, the preamble's first.
+pub(crate) fn sections(law: &ArticleBasedLaw) -> impl Iterator<Item = Part<'_>> {
     law.preamble
         .iter()
         .filter_map(|p| p.machine_readable.as_ref().map(|m| (Scope::Preamble, m)))
@@ -1018,7 +1020,7 @@ fn sections(law: &ArticleBasedLaw) -> impl Iterator<Item = (Scope<'_>, &MachineR
 /// The part of a law a machine-readable section belongs to. It prints as a
 /// message names it: `the preamble`, `article 2`.
 #[derive(Debug, Clone, Copy)]
-enum Scope<'a> {
+pub(crate) enum Scope<'a> {
     Preamble,
     Article(&'a str),
 }
@@ -1060,170 +1062,78 @@ fn inputs(section: &MachineReadable) -> &[regelrecht_law_model::Input] {
         .unwrap_or(&[])
 }
 
-/// A load rule for each article of a law.
-type ArticleRule = fn(&ArticleBasedLaw, &Article, &mut Vec<EngineError>);
-
-/// A load rule for each machine-readable section, the preamble's included.
-type SectionRule = fn(&ArticleBasedLaw, Scope<'_>, &MachineReadable) -> Result<()>;
-
-/// Why the engine refuses to load `law`, as far as the law on its own says.
-/// A rule for an article gives every refusal in it, a rule for a section the
-/// first.
+/// Why the engine refuses to load `law`, as far as the law on its own says:
+/// per article the first refusal of each rule.
 ///
 /// [`RuleResolver::load_law`](crate::RuleResolver::load_law) refuses a law on
 /// the first of these, so whoever delivers a law without loading it can ask
 /// here. A rule that needs no other law belongs in this list.
 ///
 /// Not in it are the rules [`LawLoad::from_yaml_str`](crate::LawLoad) applies
-/// while it reads the text, such as a construct the declared schema version
-/// does not have: a law they refuse never becomes an [`ArticleBasedLaw`]. The
-/// type check and what depends on the other loaded laws come after the list.
-pub fn load_refusals(law: &ArticleBasedLaw) -> impl Iterator<Item = EngineError> + '_ {
-    const PER_ARTICLE: [ArticleRule; 5] = [
-        reject_unknown_literals,
-        reject_undecided_request,
-        reject_ambiguous_produces,
-        reject_malformed_facts,
-        reject_hook_without_filter,
-    ];
-    const PER_SECTION: [SectionRule; 3] = [
-        reject_malformed_columns,
-        reject_malformed_projection,
-        reject_unknown_state,
-    ];
-    let articles = PER_ARTICLE.into_iter().flat_map(move |rule| {
-        law.articles.iter().flat_map(move |article| {
-            let mut refusals = Vec::new();
-            rule(law, article, &mut refusals);
-            refusals
-        })
+/// while it reads the text: a law they refuse never becomes an
+/// [`ArticleBasedLaw`]. The type check and what depends on the other loaded
+/// laws come after the list.
+pub fn load_refusals(law: &ArticleBasedLaw) -> Vec<EngineError> {
+    // Each rule stops at its first refusal, so it gets one article at a time:
+    // a refusal in one does not hide the next.
+    let of_articles = law
+        .articles
+        .iter()
+        .map(std::slice::from_ref)
+        .flat_map(|it| {
+            [
+                reject_unknown_literals(law, it),
+                reject_ambiguous_produces(law, it),
+                reject_malformed_facts(law, it),
+                RuleResolver::check_hook_filters(law, it),
+            ]
+        });
+    let own_facts = |id: &str| (id == law.id).then_some(law);
+    let of_parts = sections(law).flat_map(|part| {
+        [
+            reject_malformed_columns(law, &[part]),
+            reject_malformed_projection(law, &[part]),
+            reject_unknown_state(law, &[part]),
+            check_required_fact_references(law, &[part], &own_facts),
+        ]
     });
-    let parts = PER_SECTION.into_iter().flat_map(move |rule| {
-        sections(law).filter_map(move |(where_, section)| rule(law, where_, section).err())
-    });
-    // Only the facts this law declares itself: no other law makes these good.
-    let own_facts = undeclared_facts(law, &|id| (id == law.id).then_some(law)).collect::<Vec<_>>();
-    articles
-        .chain(parts)
-        .chain(own_facts)
-        .chain(reject_unreadable_dates(law).err())
+    of_articles
+        .chain(of_parts)
+        .chain([RuleResolver::check_valid_dates(law)])
+        .filter_map(Result::err)
+        .collect()
 }
 
-/// Refuse an article that writes an Unknown value as a literal anywhere in
-/// its definitions or actions (RFC-036).
-fn reject_unknown_literals(
-    law: &ArticleBasedLaw,
-    article: &Article,
-    refusals: &mut Vec<EngineError>,
-) {
-    if let Some(definitions) = article.get_definitions() {
-        for (name, definition) in definitions {
-            if definition.value().contains_unknown() {
-                refusals.push(unknown_literal(
-                    law,
-                    &article.number,
-                    Place::Definition { name: name.clone() },
-                ));
+/// Refuse a law that writes an Unknown value as a literal anywhere in its
+/// definitions or actions (RFC-036).
+fn reject_unknown_literals(law: &ArticleBasedLaw, articles: &[Article]) -> Result<()> {
+    for article in articles {
+        if let Some(definitions) = article.get_definitions() {
+            for (name, definition) in definitions {
+                if definition.value().contains_unknown() {
+                    return Err(unknown_literal(
+                        law,
+                        &article.number,
+                        Place::Definition { name: name.clone() },
+                    ));
+                }
             }
         }
-    }
-    let Some(actions) = article
-        .get_execution_spec()
-        .and_then(|e| e.actions.as_ref())
-    else {
-        return;
-    };
-    for (index, action) in actions.iter().enumerate() {
-        let operands = action.operands();
-        for operand in operands {
-            if action_value_contains_unknown(operand) {
-                let place = Place::of_action(index, action.output.as_deref());
-                refusals.push(unknown_literal(law, &article.number, place));
-            }
-        }
-    }
-}
-
-/// Refuse a hook that does not say which legal character or which kind of
-/// submission it applies to, that says both, or that narrows itself with
-/// a field of the other kind (RFC-045).
-///
-/// The hooks index is keyed by (hook_point, legal_character) or, for a
-/// hook on a submission, by (hook_point, kind), so a hook without either
-/// has no key. Dropping it while loading the rest of the law is
-/// the worst of the three options: the article declares that it fires on an
-/// event, the engine keeps that article, and the hook never fires — a
-/// motiveringsplicht or a bezwaartermijn that quietly does not happen.
-///
-/// Reading it as "applies to every legal character" is the other tempting
-/// option, and it is guesswork: since schema v0.7.0 `applies_to` requires
-/// `legal_character` (or, since v0.8.0, `submission`), so nothing in the
-/// corpus says what an absent one would mean. The model is more
-/// permissive than the schema, which is exactly why this check exists
-/// here. Like the unknown `delegation_type`
-/// in the resolver, it is a safety net a schema-conformant
-/// corpus never trips.
-fn reject_hook_without_filter(
-    law: &ArticleBasedLaw,
-    article: &Article,
-    refusals: &mut Vec<EngineError>,
-) {
-    for decl in article.get_hooks().into_iter().flatten() {
-        let f = &decl.applies_to;
-        let problem = match (&f.legal_character, &f.submission) {
-            (None, None) => {
-                "hook declares neither applies_to.legal_character nor applies_to.submission, so \
-                 it can never fire"
-            }
-            (Some(_), Some(_)) => {
-                "hook declares both applies_to.legal_character and applies_to.submission; a hook \
-                 applies to a decision or to a submission (RFC-045)"
-            }
-            (Some(_), None) if f.established_by.is_some() => {
-                "applies_to.established_by only narrows a hook on a submission"
-            }
-            (None, Some(_)) if f.basis.is_some() => {
-                "applies_to.basis only narrows a hook on a decision"
-            }
-            (None, Some(_)) if f.stage.is_some() || f.decision_type.is_some() => {
-                "a hook on a submission takes no stage or decision_type; established_by narrows it"
-            }
-            _ => continue,
+        let Some(actions) = article
+            .get_execution_spec()
+            .and_then(|e| e.actions.as_ref())
+        else {
+            continue;
         };
-        refusals.push(EngineError::refused_at(
-            &article.number,
-            Place::Article,
-            format!("law '{}' article {}: {problem}", law.id, article.number),
-        ));
-    }
-}
-
-/// Refuse a law whose `valid_from` or `valid_to` cannot be read (RFC-019).
-///
-/// A calendar-invalid `valid_to` such as '2023-02-30' fits the schema's
-/// format, and would silently skip the expiry check when a version is
-/// selected: an ended law would stay in force forever. The same goes for the
-/// lower bound, with the one form the schema allows besides a date: a
-/// `#`-reference (RFC-001). Anything else reads as "this version has no start
-/// date", which puts it in force on every date there is.
-fn reject_unreadable_dates(law: &ArticleBasedLaw) -> Result<()> {
-    if let Some(valid_to) = &law.valid_to
-        && parse_date(valid_to).is_err()
-    {
-        return Err(EngineError::LoadError(format!(
-            "law '{}': valid_to '{valid_to}' is not a valid date (expected YYYY-MM-DD)",
-            law.id
-        )));
-    }
-    if let Some(valid_from) = &law.valid_from
-        && !is_internal_reference(valid_from)
-        && parse_date(valid_from).is_err()
-    {
-        return Err(EngineError::LoadError(format!(
-            "law '{}': valid_from '{valid_from}' is neither a valid date (YYYY-MM-DD) nor an \
-             internal reference (#...)",
-            law.id
-        )));
+        for (index, action) in actions.iter().enumerate() {
+            let operands = action.operands();
+            for operand in operands {
+                if action_value_contains_unknown(operand) {
+                    let place = Place::of_action(index, action.output.as_deref());
+                    return Err(unknown_literal(law, &article.number, place));
+                }
+            }
+        }
     }
     Ok(())
 }
@@ -1232,124 +1142,120 @@ fn reject_unreadable_dates(law: &ArticleBasedLaw) -> Result<()> {
 /// RFC-051) that names a provision besides, holds no parameter or one the
 /// article does not declare, or whose name another fact of the article has.
 /// The law says what the fact holds; a reduction reads it by that shape.
-fn reject_malformed_facts(
-    law: &ArticleBasedLaw,
-    article: &Article,
-    refusals: &mut Vec<EngineError>,
-) {
-    let mut refuse = |why: String| {
-        refusals.push(EngineError::refused_at(
-            &article.number,
-            Place::Article,
-            format!(
-                "law '{}': article {} {why} (RFC-051)",
-                law.id, article.number
-            ),
-        ))
-    };
-    let mut names: Vec<&str> = Vec::new();
-    for requirement in article.get_requires() {
-        let Some(fact) = requirement.fact.as_deref() else {
-            if requirement.parameters.is_some() {
-                refuse("lists parameters on a requirement that names no fact".to_string());
-                continue;
-            }
-            if requirement.effects.is_some() {
-                refuse("lists effects on a requirement that names no fact".to_string());
-            }
-            continue;
+fn reject_malformed_facts(law: &ArticleBasedLaw, articles: &[Article]) -> Result<()> {
+    for article in articles {
+        let refuse = |why: String| {
+            Err(EngineError::refused_at(
+                &article.number,
+                Place::Article,
+                format!(
+                    "law '{}': article {} {why} (RFC-051)",
+                    law.id, article.number
+                ),
+            ))
         };
-        if requirement.article.is_some()
-            || requirement.law.is_some()
-            || requirement.regeling.is_some()
-            || requirement.koninklijk_besluit.is_some()
-            || requirement.values.is_some()
-        {
-            refuse(format!(
-                "requires the fact '{fact}' and names another provision in the same entry"
-            ));
-            continue;
-        }
-        if names.contains(&fact) {
-            refuse(format!("requires the fact '{fact}' twice"));
-            continue;
-        }
-        names.push(fact);
-        // A reference holds what its declaration holds;
-        // `reject_malformed_after` checks what it may give.
-        if requirement.names_declared_fact() {
-            continue;
-        }
-        let parameters = requirement.parameters.as_deref().unwrap_or_default();
-        if parameters.is_empty() {
-            refuse(format!(
-                "requires the fact '{fact}', which holds no parameters"
-            ));
-            continue;
-        }
-        for name in parameters {
-            if !article.get_parameters().iter().any(|p| &p.name == name) {
-                refuse(format!(
-                    "requires the fact '{fact}' holding '{name}', but declares no such parameter"
-                ));
-            }
-        }
-        // An effect of a fact (schema v0.8.15) revokes the record the fact
-        // refers to (`revokes: refers_to`), so which record it is about
-        // has one source. Its `when` is a boolean the fact holds, not
-        // nullable.
-        let held = |name: &str| {
-            parameters
-                .iter()
-                .any(|p| p == name)
-                .then(|| article.get_parameters().iter().find(|p| p.name == name))
-                .flatten()
-        };
-        for effect in requirement.effects() {
-            let check = |name: &str, role: &str, types: &[ParameterType]| {
-                let what = |why: String| {
-                    Err(format!(
-                        "requires the fact '{fact}' with an effect that names '{name}' as \
-                         {role}, which {why}"
-                    ))
-                };
-                match held(name) {
-                    None => what("the fact does not hold".to_string()),
-                    Some(p) if !types.contains(&p.param_type) => what(format!(
-                        "is a {:?}, not a {}",
-                        p.param_type,
-                        types
-                            .iter()
-                            .map(|t| format!("{t:?}"))
-                            .collect::<Vec<_>>()
-                            .join(" or ")
-                    )),
-                    // A record without a target or a condition is refused
-                    // when the chronicle is played; refuse it here first.
-                    Some(p) if p.is_nullable() => what("may be null".to_string()),
-                    Some(_) => Ok(()),
+        let mut names: Vec<&str> = Vec::new();
+        for requirement in article.get_requires() {
+            let Some(fact) = requirement.fact.as_deref() else {
+                if requirement.parameters.is_some() {
+                    return refuse(
+                        "lists parameters on a requirement that names no fact".to_string(),
+                    );
                 }
+                if requirement.effects.is_some() {
+                    return refuse("lists effects on a requirement that names no fact".to_string());
+                }
+                continue;
             };
-            if effect.parameter != regelrecht_law_model::RecordEffect::REFERS_TO {
-                refuse(format!(
-                    "requires the fact '{fact}' with an effect that revokes '{}'; a fact \
-                     revokes the record it refers to: write `revokes: {}`",
-                    effect.parameter,
-                    regelrecht_law_model::RecordEffect::REFERS_TO
+            if requirement.article.is_some()
+                || requirement.law.is_some()
+                || requirement.regeling.is_some()
+                || requirement.koninklijk_besluit.is_some()
+                || requirement.values.is_some()
+            {
+                return refuse(format!(
+                    "requires the fact '{fact}' and names another provision in the same entry"
                 ));
+            }
+            if names.contains(&fact) {
+                return refuse(format!("requires the fact '{fact}' twice"));
+            }
+            names.push(fact);
+            // A reference holds what its declaration holds;
+            // `reject_malformed_after` checks what it may give.
+            if requirement.names_declared_fact() {
                 continue;
             }
-            let named = effect
-                .when
-                .as_deref()
-                .map(|w| (w, "its condition", &[ParameterType::Boolean][..]));
-            if let Some((name, role, types)) = named
-                && let Err(why) = check(name, role, types)
-            {
-                refuse(why);
+            let parameters = requirement.parameters.as_deref().unwrap_or_default();
+            if parameters.is_empty() {
+                return refuse(format!(
+                    "requires the fact '{fact}', which holds no parameters"
+                ));
+            }
+            for name in parameters {
+                if !article.get_parameters().iter().any(|p| &p.name == name) {
+                    return refuse(format!(
+                        "requires the fact '{fact}' holding '{name}', but declares no such parameter"
+                    ));
+                }
+            }
+            // An effect of a fact (schema v0.8.15) revokes the record the fact
+            // refers to (`revokes: refers_to`), so which record it is about
+            // has one source. Its `when` is a boolean the fact holds, not
+            // nullable.
+            let held = |name: &str| {
+                parameters
+                    .iter()
+                    .any(|p| p == name)
+                    .then(|| article.get_parameters().iter().find(|p| p.name == name))
+                    .flatten()
+            };
+            for effect in requirement.effects() {
+                let check = |name: &str, role: &str, types: &[ParameterType]| {
+                    let what = |why: String| {
+                        Err(format!(
+                            "requires the fact '{fact}' with an effect that names '{name}' as \
+                             {role}, which {why}"
+                        ))
+                    };
+                    match held(name) {
+                        None => what("the fact does not hold".to_string()),
+                        Some(p) if !types.contains(&p.param_type) => what(format!(
+                            "is a {:?}, not a {}",
+                            p.param_type,
+                            types
+                                .iter()
+                                .map(|t| format!("{t:?}"))
+                                .collect::<Vec<_>>()
+                                .join(" or ")
+                        )),
+                        // A record without a target or a condition is refused
+                        // when the chronicle is played; refuse it here first.
+                        Some(p) if p.is_nullable() => what("may be null".to_string()),
+                        Some(_) => Ok(()),
+                    }
+                };
+                if effect.parameter != regelrecht_law_model::RecordEffect::REFERS_TO {
+                    return refuse(format!(
+                        "requires the fact '{fact}' with an effect that revokes '{}'; a fact \
+                         revokes the record it refers to: write `revokes: {}`",
+                        effect.parameter,
+                        regelrecht_law_model::RecordEffect::REFERS_TO
+                    ));
+                }
+                let named = effect
+                    .when
+                    .as_deref()
+                    .map(|w| (w, "its condition", &[ParameterType::Boolean][..]));
+                if let Some((name, role, types)) = named
+                    && let Err(why) = check(name, role, types)
+                {
+                    return refuse(why);
+                }
             }
         }
     }
+    Ok(())
 }
 
 /// Refuse a requirement of a fact another article declares (`fact` as
@@ -1397,366 +1303,367 @@ pub(crate) fn from_version(law: &ArticleBasedLaw, version: (u32, u32, u32)) -> b
 /// Refuse an article whose `produces` list (schema v0.8.1, RFC-045 §1) has two
 /// items of one type, gives an output to two items (as one of its
 /// `outputs`, or as data `derived` for the decision, RFC-045 §1), lists
-/// `derived` on an item that is no decision, or names a
-/// parameter or output the article lacks. One item per type makes article and
+/// `derived` on an item that is no decision, names a
+/// parameter or output the article lacks, or has a submission that requests
+/// a decision this law does not take. One item per type makes article and
 /// type name an item, so nothing in the list needs a name of its own; a
 /// staged execution also picks the item by kind (the stage named after the
-/// submission, every other stage the decision).
+/// submission, every other stage the decision). A submission that requests a
+/// decision of another law is checked when it is used, since that law may be
+/// loaded later.
 ///
 /// An output that no item lists, beside a decision that lists its own,
 /// belongs to no item: it is an output of the article that another article
 /// may read, not part of the decision, and only computed when read
 /// (RFC-045 §1).
-fn reject_ambiguous_produces(
-    law: &ArticleBasedLaw,
-    article: &Article,
-    refusals: &mut Vec<EngineError>,
-) {
-    if !article.produces_list() {
-        return;
-    }
-    let produced = article.get_produced();
-    let mut refuse = |why: String| {
-        refusals.push(EngineError::refused_at(
-            &article.number,
-            Place::Article,
-            format!(
-                "law '{}': article {} {why} (RFC-045 §1)",
-                law.id, article.number
-            ),
-        ))
-    };
-    let decisions = produced
-        .iter()
-        .filter(|p| p.legal_character().is_some())
-        .count();
-    if decisions > 1 {
-        refuse(format!(
-            "produces {decisions} decisions; it may produce one"
-        ));
-    }
-    let mut types: Vec<&str> = Vec::new();
-    for item in &produced {
-        let ty = item
-            .legal_character()
-            .or(item.submission_kind())
-            .unwrap_or("");
-        if types.contains(&ty) {
-            refuse(format!(
-                "produces two items of type {ty}; it may produce one"
-            ));
-            continue;
-        }
-        types.push(ty);
-    }
-    for item in &produced {
-        let Some(target) = item.requests() else {
-            continue;
+fn reject_ambiguous_produces(law: &ArticleBasedLaw, articles: &[Article]) -> Result<()> {
+    for article in articles.iter().filter(|a| a.produces_list()) {
+        let produced = article.get_produced();
+        let refuse = |why: String| {
+            Err(EngineError::refused_at(
+                &article.number,
+                Place::Article,
+                format!(
+                    "law '{}': article {} {why} (RFC-045 §1)",
+                    law.id, article.number
+                ),
+            ))
         };
-        if item.submission_kind().is_none() {
-            refuse(format!(
-                "requests '{target}' on a decision; only a submission requests a decision"
-            ));
-        }
-    }
-    if let Some(item) = produced
-        .iter()
-        .find(|p| p.legal_character().is_none() && p.listed_derived().is_some())
-    {
-        refuse(format!(
-            "lists derived outputs on its {}; only a decision has derived data (RFC-045 §1)",
-            item.submission_kind().unwrap_or("item")
-        ));
-    }
-    // Without a decision, an output no submission lists would be read by
-    // nothing the article produces: refused, so a forgotten or misspelt
-    // output fails. Beside a decision that lists its outputs, it belongs
-    // to no item (RFC-045 §1).
-    if article.get_decision().is_none()
-        && let Some(name) = article
-            .get_outputs()
+        let decisions = produced
             .iter()
-            .map(|o| o.name.as_str())
-            .find(|name| {
-                !produced
-                    .iter()
-                    .any(|&p| article.outputs_of(p).contains(name))
-            })
-    {
-        refuse(format!(
-            "declares output '{name}', but nothing it produces yields it; \
-                 a submission yields only the outputs it lists"
-        ));
-    }
-    let mut listed: Vec<&str> = Vec::new();
-    let named = produced
-        .iter()
-        .flat_map(|p| [p.listed_outputs(), p.listed_derived()])
-        .flatten()
-        .flatten();
-    for name in named {
-        if !article.has_output(name) {
-            refuse(format!(
-                "lists output '{name}' under produces, but declares no such output"
+            .filter(|p| p.legal_character().is_some())
+            .count();
+        if decisions > 1 {
+            return refuse(format!(
+                "produces {decisions} decisions; it may produce one"
             ));
-            continue;
         }
-        if listed.contains(&name.as_str()) {
-            refuse(format!("gives output '{name}' to two things it produces"));
-            continue;
-        }
-        listed.push(name);
-    }
-    for &item in &produced {
-        if item.legal_character().is_none() && !item.effects().is_empty() {
-            refuse(format!(
-                "lists effects on its {}; only a decision has effects on another decision",
-                item.submission_kind().unwrap_or("item")
-            ));
-            continue;
-        }
-        for effect in item.effects() {
-            let name = &effect.parameter;
-            let Some(parameter) = article.get_parameters().iter().find(|p| &p.name == name) else {
-                refuse(format!(
-                    "names parameter '{name}' in an effect under produces, but declares no such parameter"
+        let mut types: Vec<&str> = Vec::new();
+        for item in &produced {
+            let ty = item
+                .legal_character()
+                .or(item.submission_kind())
+                .unwrap_or("");
+            if types.contains(&ty) {
+                return refuse(format!(
+                    "produces two items of type {ty}; it may produce one"
                 ));
+            }
+            types.push(ty);
+        }
+        for item in &produced {
+            let Some(target) = item.requests() else {
                 continue;
             };
-            // The parameter names the record it revokes: a string that
-            // holds its id, or a decision, which the cell keeps by its id
-            // in the chronicle (`bestreden_besluit` in Awb 7:11). Never
-            // null: a decision without the record it revokes is refused
-            // when the chronicle is played; refuse it here first. From
-            // schema v0.8.15 on: a file valid under v0.8.14 still loads.
-            let names_a_record = matches!(
-                parameter.param_type,
-                ParameterType::String | ParameterType::Decision
-            );
-            if !names_a_record && from_version(law, (0, 8, 15)) {
-                refuse(format!(
-                    "names parameter '{name}' in an effect under produces, which is a {:?}; \
-                     the record an effect revokes is a string that holds its id, or a \
-                     decision",
-                    parameter.param_type
+            if item.submission_kind().is_none() {
+                return refuse(format!(
+                    "requests '{target}' on a decision; only a submission requests a decision"
                 ));
+            }
+            let Some((regulation, number)) = target.split_once('#') else {
+                continue;
+            };
+            if regulation != law.id {
                 continue;
             }
-            if parameter.is_nullable() && from_version(law, (0, 8, 15)) {
-                refuse(format!(
-                    "names parameter '{name}' in an effect under produces, which may be null"
-                ));
-                continue;
-            }
-            // `when` reads an outcome of this decision: one of its own
-            // outputs, and a boolean, so the effect holds or it does not.
-            if let Some(when) = &effect.when {
-                if !article.outputs_of(item).contains(&when.as_str()) {
-                    refuse(format!(
-                        "makes an effect depend on '{when}', which is no output of its decision"
-                    ));
-                    continue;
-                }
-                let boolean = article.get_outputs().iter().any(|o| {
-                    &o.name == when && o.output_type == regelrecht_law_model::ParameterType::Boolean
-                });
-                if !boolean {
-                    refuse(format!(
-                        "makes an effect depend on '{when}', which is not a boolean"
+            match law.find_article_by_number(number) {
+                None => {
+                    return refuse(format!(
+                        "requests the decision of '{target}', but this law has no article {number}"
                     ));
                 }
+                Some(a) if a.get_decision().is_none() => {
+                    return refuse(format!(
+                        "requests the decision of '{target}', which takes no decision"
+                    ));
+                }
+                Some(_) => {}
             }
         }
-        for name in article.parameters_of(item) {
-            if !article.get_parameters().iter().any(|p| p.name == name) {
-                refuse(format!(
-                    "lists parameter '{name}' under produces, but declares no such parameter"
+        if let Some(item) = produced
+            .iter()
+            .find(|p| p.legal_character().is_none() && p.listed_derived().is_some())
+        {
+            return refuse(format!(
+                "lists derived outputs on its {}; only a decision has derived data (RFC-045 §1)",
+                item.submission_kind().unwrap_or("item")
+            ));
+        }
+        // Without a decision, an output no submission lists would be read by
+        // nothing the article produces: refused, so a forgotten or misspelt
+        // output fails. Beside a decision that lists its outputs, it belongs
+        // to no item (RFC-045 §1).
+        if article.get_decision().is_none()
+            && let Some(name) = article
+                .get_outputs()
+                .iter()
+                .map(|o| o.name.as_str())
+                .find(|name| {
+                    !produced
+                        .iter()
+                        .any(|&p| article.outputs_of(p).contains(name))
+                })
+        {
+            return refuse(format!(
+                "declares output '{name}', but nothing it produces yields it; \
+                     a submission yields only the outputs it lists"
+            ));
+        }
+        let mut listed: Vec<&str> = Vec::new();
+        let named = produced
+            .iter()
+            .flat_map(|p| [p.listed_outputs(), p.listed_derived()])
+            .flatten()
+            .flatten();
+        for name in named {
+            if !article.has_output(name) {
+                return refuse(format!(
+                    "lists output '{name}' under produces, but declares no such output"
                 ));
             }
+            if listed.contains(&name.as_str()) {
+                return refuse(format!("gives output '{name}' to two things it produces"));
+            }
+            listed.push(name);
+        }
+        for &item in &produced {
+            if item.legal_character().is_none() && !item.effects().is_empty() {
+                return refuse(format!(
+                    "lists effects on its {}; only a decision has effects on another decision",
+                    item.submission_kind().unwrap_or("item")
+                ));
+            }
+            for effect in item.effects() {
+                let name = &effect.parameter;
+                let Some(parameter) = article.get_parameters().iter().find(|p| &p.name == name)
+                else {
+                    return refuse(format!(
+                        "names parameter '{name}' in an effect under produces, but declares no such parameter"
+                    ));
+                };
+                // The parameter names the record it revokes: a string that
+                // holds its id, or a decision, which the cell keeps by its id
+                // in the chronicle (`bestreden_besluit` in Awb 7:11). Never
+                // null: a decision without the record it revokes is refused
+                // when the chronicle is played; refuse it here first. From
+                // schema v0.8.15 on: a file valid under v0.8.14 still loads.
+                let names_a_record = matches!(
+                    parameter.param_type,
+                    ParameterType::String | ParameterType::Decision
+                );
+                if !names_a_record && from_version(law, (0, 8, 15)) {
+                    return refuse(format!(
+                        "names parameter '{name}' in an effect under produces, which is a {:?}; \
+                         the record an effect revokes is a string that holds its id, or a \
+                         decision",
+                        parameter.param_type
+                    ));
+                }
+                if parameter.is_nullable() && from_version(law, (0, 8, 15)) {
+                    return refuse(format!(
+                        "names parameter '{name}' in an effect under produces, which may be null"
+                    ));
+                }
+                // `when` reads an outcome of this decision: one of its own
+                // outputs, and a boolean, so the effect holds or it does not.
+                if let Some(when) = &effect.when {
+                    if !article.outputs_of(item).contains(&when.as_str()) {
+                        return refuse(format!(
+                            "makes an effect depend on '{when}', which is no output of its decision"
+                        ));
+                    }
+                    let boolean = article.get_outputs().iter().any(|o| {
+                        &o.name == when
+                            && o.output_type == regelrecht_law_model::ParameterType::Boolean
+                    });
+                    if !boolean {
+                        return refuse(format!(
+                            "makes an effect depend on '{when}', which is not a boolean"
+                        ));
+                    }
+                }
+            }
+            for name in article.parameters_of(item) {
+                if !article.get_parameters().iter().any(|p| p.name == name) {
+                    return refuse(format!(
+                        "lists parameter '{name}' under produces, but declares no such parameter"
+                    ));
+                }
+            }
         }
     }
-}
-
-/// Refuse a submission that requests a decision this law does not take
-/// (`requests`, RFC-045 §1). One that requests a decision of another law is
-/// checked when it is used, since that law may be loaded later.
-fn reject_undecided_request(
-    law: &ArticleBasedLaw,
-    article: &Article,
-    refusals: &mut Vec<EngineError>,
-) {
-    if !article.produces_list() {
-        return;
-    }
-    let submissions = article
-        .get_produced()
-        .into_iter()
-        .filter(|item| item.submission_kind().is_some());
-    for item in submissions {
-        let Some(target) = item.requests() else {
-            continue;
-        };
-        let Some((regulation, number)) = target.split_once('#') else {
-            continue;
-        };
-        if regulation != law.id {
-            continue;
-        }
-        let why = match law.find_article_by_number(number) {
-            None => format!("but this law has no article {number}"),
-            Some(a) if a.get_decision().is_none() => "which takes no decision".to_string(),
-            Some(_) => continue,
-        };
-        refusals.push(EngineError::refused_at(
-            &article.number,
-            Place::Article,
-            format!(
-                "law '{}': article {} requests the decision of '{target}', {why} (RFC-045 §1)",
-                law.id, article.number
-            ),
-        ));
-    }
+    Ok(())
 }
 
 /// A projection (schema v0.8.14) sits only in a reduction, names each
 /// property of its state once, and its steps read and set only those
 /// properties.
-fn reject_malformed_projection(
-    law: &ArticleBasedLaw,
-    where_: Scope<'_>,
-    section: &MachineReadable,
-) -> Result<()> {
-    let refuse = |why: String| {
+fn reject_malformed_projection(law: &ArticleBasedLaw, parts: &[Part<'_>]) -> Result<()> {
+    let refuse = |where_: Scope<'_>, why: String| {
         Err(where_.refuse(Place::Article, format!("law '{}' {where_}: {why}", law.id)))
     };
-    let Some(projection) = &section.projection else {
-        return Ok(());
-    };
-    if law.regulatory_layer != RegulatoryLayer::Reductie {
-        return refuse("has a projection; only a reduction plays a chronicle forward".to_string());
-    }
-    if projection.state.is_empty() {
-        return refuse("has a projection without a state".to_string());
-    }
-    // From schema v0.8.17 a projection plays one aggregate per record
-    // (`per`); up to v0.8.16 it played the records of one `key`.
-    if from_version(law, (0, 8, 17)) {
-        if let Some(key) = &projection.key {
-            return refuse(format!(
-                "plays the records of one '{key}' (key); since schema v0.8.17 a \
-                     projection plays one aggregate per record (per), read with \
-                     source.projections"
-            ));
-        }
-        if projection.per.is_none() {
+    for &(where_, section) in parts {
+        let Some(projection) = &section.projection else {
+            continue;
+        };
+        if law.regulatory_layer != RegulatoryLayer::Reductie {
             return refuse(
-                "has a projection without per; since schema v0.8.17 a projection plays \
-                 one aggregate per record"
-                    .to_string(),
+                where_,
+                "has a projection; only a reduction plays a chronicle forward".to_string(),
             );
         }
-    }
-    // A record address may name a fact since schema v0.8.18.
-    if !from_version(law, (0, 8, 18)) {
-        let named = projection
-            .per_basis_and_kind()
-            .into_iter()
-            .chain(projection.steps.iter().map(|s| s.basis_and_kind()))
-            .find_map(|(_, segment)| segment.filter(|s| names_fact(s)));
-        if let Some(fact) = named {
-            return refuse(format!(
-                "names the fact '{fact}'; a fact name came with schema v0.8.18, \
-                     before it a record address names a kind"
-            ));
+        if projection.state.is_empty() {
+            return refuse(where_, "has a projection without a state".to_string());
         }
-    }
-    if let Some(per) = &projection.per {
-        if projection.key.is_some() {
-            return refuse(format!(
-                "has a projection with a key and per {per}; it plays the records of \
-                     one key or one aggregate per record, not both"
-            ));
-        }
-        if section.execution.is_some() {
-            return refuse(format!(
-                "has a projection per {per} and an execution; it answers no question \
-                     of its own, a reduction reads its aggregates with source.projections"
-            ));
-        }
-        // A row of the aggregates holds the id of its root under `id`.
-        if projection
-            .state
-            .iter()
-            .any(|p| p.name == crate::projection::ROOT_ID)
-        {
-            return refuse(format!(
-                "has a projection per {per} with a state property '{}'; a row of its \
-                     aggregates holds the id of its root under that name",
-                crate::projection::ROOT_ID
-            ));
-        }
-    }
-    let parameters = section
-        .execution
-        .as_ref()
-        .and_then(|e| e.parameters.as_deref())
-        .unwrap_or_default();
-    if let Some(key) = &projection.key
-        && !parameters.iter().any(|p| &p.name == key)
-    {
-        return refuse(format!(
-            "plays the records of one '{key}', which is no parameter it declares"
-        ));
-    }
-    let declares_state = section
-        .execution
-        .as_ref()
-        .and_then(|e| e.parameters.as_ref())
-        .is_some_and(|ps| ps.iter().any(|p| p.name == crate::projection::STATE));
-    if declares_state {
-        return refuse(format!(
-            "declares a parameter '{}', which its projection gives",
-            crate::projection::STATE
-        ));
-    }
-    let mut names: Vec<&str> = Vec::new();
-    let since_v0_8_20 = from_version(law, (0, 8, 20));
-    for property in &projection.state {
-        if let Err(why) = check_state_property(property, since_v0_8_20) {
-            return refuse(why);
-        }
-        if names.contains(&property.name.as_str()) {
-            return refuse(format!("names state property '{}' twice", property.name));
-        }
-        names.push(&property.name);
-    }
-    for (i, step) in projection.steps.iter().enumerate() {
-        // Two steps for one record would leave which one applies to the
-        // order they are written in.
-        let (basis, kind) = step.basis_and_kind();
-        // A step on a fact (schema v0.8.18) and one on EXECUTOGRAM on
-        // the same article both apply to an instance of that fact.
-        let overlap = |a: Option<&str>, b: Option<&str>| match (a, b) {
-            (None, _) | (_, None) => true,
-            (Some(a), Some(b)) => {
-                a == b
-                    || (names_fact(a) && b == crate::projection::EXECUTOGRAM)
-                    || (a == crate::projection::EXECUTOGRAM && names_fact(b))
+        // From schema v0.8.17 a projection plays one aggregate per record
+        // (`per`); up to v0.8.16 it played the records of one `key`.
+        if from_version(law, (0, 8, 17)) {
+            if let Some(key) = &projection.key {
+                return refuse(
+                    where_,
+                    format!(
+                        "plays the records of one '{key}' (key); since schema v0.8.17 a \
+                         projection plays one aggregate per record (per), read with \
+                         source.projections"
+                    ),
+                );
             }
-        };
-        if projection.steps[..i].iter().any(|earlier| {
-            let (earlier_basis, earlier_kind) = earlier.basis_and_kind();
-            earlier_basis == basis && overlap(earlier_kind, kind)
-        }) {
-            return refuse(format!("has two steps for the same records under {basis}"));
+            if projection.per.is_none() {
+                return refuse(
+                    where_,
+                    "has a projection without per; since schema v0.8.17 a projection plays \
+                     one aggregate per record"
+                        .to_string(),
+                );
+            }
         }
-        // Since schema v0.8.17 a step passes no parameter of the
-        // question: the fold depends on the chronicle alone. A file
-        // under an earlier version keeps what that version allowed.
-        let question: Option<Vec<&str>> =
-            passes_question(law).then(|| parameters.iter().map(|p| p.name.as_str()).collect());
-        if let Err(why) = check_step_shape(step, &names, question.as_deref()) {
-            return refuse(format!("the step for records under {} {why}", step.record));
+        // A record address may name a fact since schema v0.8.18.
+        if !from_version(law, (0, 8, 18)) {
+            let named = projection
+                .per_basis_and_kind()
+                .into_iter()
+                .chain(projection.steps.iter().map(|s| s.basis_and_kind()))
+                .find_map(|(_, segment)| segment.filter(|s| names_fact(s)));
+            if let Some(fact) = named {
+                return refuse(
+                    where_,
+                    format!(
+                        "names the fact '{fact}'; a fact name came with schema v0.8.18, \
+                         before it a record address names a kind"
+                    ),
+                );
+            }
+        }
+        if let Some(per) = &projection.per {
+            if projection.key.is_some() {
+                return refuse(
+                    where_,
+                    format!(
+                        "has a projection with a key and per {per}; it plays the records of \
+                         one key or one aggregate per record, not both"
+                    ),
+                );
+            }
+            if section.execution.is_some() {
+                return refuse(
+                    where_,
+                    format!(
+                        "has a projection per {per} and an execution; it answers no question \
+                         of its own, a reduction reads its aggregates with source.projections"
+                    ),
+                );
+            }
+            // A row of the aggregates holds the id of its root under `id`.
+            if projection
+                .state
+                .iter()
+                .any(|p| p.name == crate::projection::ROOT_ID)
+            {
+                return refuse(
+                    where_,
+                    format!(
+                        "has a projection per {per} with a state property '{}'; a row of its \
+                         aggregates holds the id of its root under that name",
+                        crate::projection::ROOT_ID
+                    ),
+                );
+            }
+        }
+        let parameters = section
+            .execution
+            .as_ref()
+            .and_then(|e| e.parameters.as_deref())
+            .unwrap_or_default();
+        if let Some(key) = &projection.key
+            && !parameters.iter().any(|p| &p.name == key)
+        {
+            return refuse(
+                where_,
+                format!("plays the records of one '{key}', which is no parameter it declares"),
+            );
+        }
+        let declares_state = section
+            .execution
+            .as_ref()
+            .and_then(|e| e.parameters.as_ref())
+            .is_some_and(|ps| ps.iter().any(|p| p.name == crate::projection::STATE));
+        if declares_state {
+            return refuse(
+                where_,
+                format!(
+                    "declares a parameter '{}', which its projection gives",
+                    crate::projection::STATE
+                ),
+            );
+        }
+        let mut names: Vec<&str> = Vec::new();
+        let since_v0_8_20 = from_version(law, (0, 8, 20));
+        for property in &projection.state {
+            if let Err(why) = check_state_property(property, since_v0_8_20) {
+                return refuse(where_, why);
+            }
+            if names.contains(&property.name.as_str()) {
+                return refuse(
+                    where_,
+                    format!("names state property '{}' twice", property.name),
+                );
+            }
+            names.push(&property.name);
+        }
+        for (i, step) in projection.steps.iter().enumerate() {
+            // Two steps for one record would leave which one applies to the
+            // order they are written in.
+            let (basis, kind) = step.basis_and_kind();
+            // A step on a fact (schema v0.8.18) and one on EXECUTOGRAM on
+            // the same article both apply to an instance of that fact.
+            let overlap = |a: Option<&str>, b: Option<&str>| match (a, b) {
+                (None, _) | (_, None) => true,
+                (Some(a), Some(b)) => {
+                    a == b
+                        || (names_fact(a) && b == crate::projection::EXECUTOGRAM)
+                        || (a == crate::projection::EXECUTOGRAM && names_fact(b))
+                }
+            };
+            if projection.steps[..i].iter().any(|earlier| {
+                let (earlier_basis, earlier_kind) = earlier.basis_and_kind();
+                earlier_basis == basis && overlap(earlier_kind, kind)
+            }) {
+                return refuse(
+                    where_,
+                    format!("has two steps for the same records under {basis}"),
+                );
+            }
+            // Since schema v0.8.17 a step passes no parameter of the
+            // question: the fold depends on the chronicle alone. A file
+            // under an earlier version keeps what that version allowed.
+            let question: Option<Vec<&str>> =
+                passes_question(law).then(|| parameters.iter().map(|p| p.name.as_str()).collect());
+            if let Err(why) = check_step_shape(step, &names, question.as_deref()) {
+                return refuse(
+                    where_,
+                    format!("the step for records under {} {why}", step.record),
+                );
+            }
         }
     }
     Ok(())
@@ -1856,68 +1763,66 @@ fn check_columns(columns: &[Column]) -> std::result::Result<(), String> {
 /// whatever version that fact's law declares, and no file before v0.8.20
 /// has `columns` on a parameter. The same holds for an output (schema
 /// v0.8.22), which a file on an earlier version may not give columns.
-fn reject_malformed_columns(
-    law: &ArticleBasedLaw,
-    where_: Scope<'_>,
-    section: &MachineReadable,
-) -> Result<()> {
-    let parameters = section
-        .execution
-        .as_ref()
-        .and_then(|e| e.parameters.as_deref())
-        .unwrap_or_default();
-    for parameter in parameters {
-        let Some(columns) = parameter.columns.as_deref() else {
-            continue;
-        };
-        let why = if parameter.param_type == ParameterType::Array {
-            check_columns(columns).err()
-        } else {
-            Some(format!(
-                "declares columns, but is a {:?}; only an array has columns",
-                parameter.param_type
-            ))
-        };
-        if let Some(why) = why {
-            return Err(where_.refuse(
-                Place::Article,
-                format!(
-                    "law '{}' {where_}: parameter '{}' {why}",
-                    law.id, parameter.name
-                ),
-            ));
+fn reject_malformed_columns(law: &ArticleBasedLaw, parts: &[Part<'_>]) -> Result<()> {
+    for &(where_, section) in parts {
+        let parameters = section
+            .execution
+            .as_ref()
+            .and_then(|e| e.parameters.as_deref())
+            .unwrap_or_default();
+        for parameter in parameters {
+            let Some(columns) = parameter.columns.as_deref() else {
+                continue;
+            };
+            let why = if parameter.param_type == ParameterType::Array {
+                check_columns(columns).err()
+            } else {
+                Some(format!(
+                    "declares columns, but is a {:?}; only an array has columns",
+                    parameter.param_type
+                ))
+            };
+            if let Some(why) = why {
+                return Err(where_.refuse(
+                    Place::Article,
+                    format!(
+                        "law '{}' {where_}: parameter '{}' {why}",
+                        law.id, parameter.name
+                    ),
+                ));
+            }
         }
-    }
-    let outputs = section
-        .execution
-        .as_ref()
-        .and_then(|e| e.output.as_deref())
-        .unwrap_or_default();
-    for output in outputs {
-        let Some(columns) = output.columns.as_deref() else {
-            continue;
-        };
-        let why = if !from_version(law, (0, 8, 22)) {
-            Some(
-                "declares columns, which an output has since schema v0.8.22; declare \
-                 v0.8.22 or later"
-                    .to_string(),
-            )
-        } else if output.output_type == ParameterType::Array {
-            check_columns(columns).err()
-        } else {
-            Some(format!(
-                "declares columns, but is a {:?}; only an array has columns",
-                output.output_type
-            ))
-        };
-        if let Some(why) = why {
-            return Err(where_.refuse(
-                Place::Output {
-                    name: output.name.clone(),
-                },
-                format!("law '{}' {where_}: output '{}' {why}", law.id, output.name),
-            ));
+        let outputs = section
+            .execution
+            .as_ref()
+            .and_then(|e| e.output.as_deref())
+            .unwrap_or_default();
+        for output in outputs {
+            let Some(columns) = output.columns.as_deref() else {
+                continue;
+            };
+            let why = if !from_version(law, (0, 8, 22)) {
+                Some(
+                    "declares columns, which an output has since schema v0.8.22; declare \
+                     v0.8.22 or later"
+                        .to_string(),
+                )
+            } else if output.output_type == ParameterType::Array {
+                check_columns(columns).err()
+            } else {
+                Some(format!(
+                    "declares columns, but is a {:?}; only an array has columns",
+                    output.output_type
+                ))
+            };
+            if let Some(why) = why {
+                return Err(where_.refuse(
+                    Place::Output {
+                        name: output.name.clone(),
+                    },
+                    format!("law '{}' {where_}: output '{}' {why}", law.id, output.name),
+                ));
+            }
         }
     }
     Ok(())
@@ -2142,33 +2047,44 @@ pub(crate) fn check_projection_wiring<'l>(
 /// whatever a reference expects of it: the declaring law never depends on
 /// whoever requires its fact. The cell refuses a reference it cannot
 /// resolve when it derives what is pending.
-pub(crate) fn undeclared_facts<'l>(
+pub(crate) fn check_required_fact_references<'l>(
     law: &ArticleBasedLaw,
+    parts: &[Part<'_>],
     lookup: &dyn Fn(&str) -> Option<&'l ArticleBasedLaw>,
-) -> impl Iterator<Item = EngineError> {
-    let references = sections(law).flat_map(|(where_, section)| {
-        let facts = section.requires.iter().flatten();
-        facts
+) -> Result<()> {
+    for &(where_, section) in parts {
+        let references = section
+            .requires
+            .iter()
+            .flatten()
             .filter(|r| r.names_declared_fact())
-            .filter_map(move |r| r.fact.as_deref().map(|fact| (where_, fact)))
-    });
-    references.filter_map(|(where_, reference)| {
-        let (basis, name) = reference.rsplit_once('#')?;
-        let (law_id, number) = basis.split_once('#')?;
-        let declared = lookup(law_id)?
-            .find_article_by_number(number)
-            .and_then(|article| article.required_fact(name));
-        declared.is_none().then(|| {
-            where_.refuse(
-                Place::Article,
-                format!(
-                    "law '{}' {where_}: requires the fact '{reference}', which article {number} \
-                     of '{law_id}' does not declare",
-                    law.id
-                ),
-            )
-        })
-    })
+            .filter_map(|r| r.fact.as_deref());
+        for reference in references {
+            let Some((basis, name)) = reference.rsplit_once('#') else {
+                continue;
+            };
+            let Some((law_id, number)) = basis.split_once('#') else {
+                continue;
+            };
+            let Some(declaring) = lookup(law_id) else {
+                continue;
+            };
+            let declared = declaring
+                .find_article_by_number(number)
+                .and_then(|article| article.required_fact(name));
+            if declared.is_none() {
+                return Err(where_.refuse(
+                    Place::Article,
+                    format!(
+                        "law '{}' {where_}: requires the fact '{reference}', which article \
+                         {number} of '{law_id}' does not declare",
+                        law.id
+                    ),
+                ));
+            }
+        }
+    }
+    Ok(())
 }
 
 /// `$state` is the state a projection gives (schema v0.8.14). An article
@@ -2178,71 +2094,69 @@ pub(crate) fn undeclared_facts<'l>(
 /// refused too, because an answer names what it reads. An article without a
 /// projection has no state, so it cannot read `$state` unless it declares a
 /// variable of that name itself.
-fn reject_unknown_state(
-    law: &ArticleBasedLaw,
-    where_: Scope<'_>,
-    section: &MachineReadable,
-) -> Result<()> {
+fn reject_unknown_state(law: &ArticleBasedLaw, parts: &[Part<'_>]) -> Result<()> {
     use crate::projection::STATE;
-    let Some(execution) = section.execution.as_ref() else {
-        return Ok(());
-    };
-    let from_actions = execution
-        .actions
-        .iter()
-        .flatten()
-        .flat_map(crate::demand::referenced_paths);
-    let from_inputs = execution
-        .input
-        .iter()
-        .flatten()
-        .filter_map(|input| input.source.as_ref()?.parameters.as_ref())
-        .flat_map(|parameters| parameters.values())
-        .filter_map(|value| value.strip_prefix('$').map(str::to_string));
-    let reads: std::collections::BTreeSet<String> = from_actions
-        .chain(from_inputs)
-        .filter(|path| path == STATE || path.starts_with(&format!("{STATE}.")))
-        .collect();
-    let Some(first) = reads.iter().next() else {
-        return Ok(());
-    };
-    let refuse = |why: String| {
-        Err(where_.refuse(Place::Article, format!("law '{}' {where_}: {why}", law.id)))
-    };
-    let Some(projection) = &section.projection else {
-        let declares = execution
-            .parameters
+    for &(where_, section) in parts {
+        let Some(execution) = section.execution.as_ref() else {
+            continue;
+        };
+        let from_actions = execution
+            .actions
             .iter()
             .flatten()
-            .any(|p| p.name == STATE)
-            || execution.input.iter().flatten().any(|i| i.name == STATE)
-            || execution.output.iter().flatten().any(|o| o.name == STATE);
-        if declares {
-            return Ok(());
-        }
-        return refuse(format!(
-            "reads ${first}, but only a projection gives a state, and it has none"
-        ));
-    };
-    let declared: Vec<&str> = projection.state.iter().map(|p| p.name.as_str()).collect();
-    for path in &reads {
-        let property = path
-            .strip_prefix(&format!("{STATE}."))
-            .map(|rest| rest.split('.').next().unwrap_or(rest));
-        match property {
-            None => {
-                return refuse(format!(
-                    "reads $state as a whole; name a property of its state: {}",
-                    declared.join(", ")
-                ));
+            .flat_map(crate::demand::referenced_paths);
+        let from_inputs = execution
+            .input
+            .iter()
+            .flatten()
+            .filter_map(|input| input.source.as_ref()?.parameters.as_ref())
+            .flat_map(|parameters| parameters.values())
+            .filter_map(|value| value.strip_prefix('$').map(str::to_string));
+        let reads: std::collections::BTreeSet<String> = from_actions
+            .chain(from_inputs)
+            .filter(|path| path == STATE || path.starts_with(&format!("{STATE}.")))
+            .collect();
+        let Some(first) = reads.iter().next() else {
+            continue;
+        };
+        let refuse = |why: String| {
+            Err(where_.refuse(Place::Article, format!("law '{}' {where_}: {why}", law.id)))
+        };
+        let Some(projection) = &section.projection else {
+            let declares = execution
+                .parameters
+                .iter()
+                .flatten()
+                .any(|p| p.name == STATE)
+                || execution.input.iter().flatten().any(|i| i.name == STATE)
+                || execution.output.iter().flatten().any(|o| o.name == STATE);
+            if declares {
+                continue;
             }
-            Some(name) if !declared.contains(&name) => {
-                return refuse(format!(
-                    "reads $state.{name}, which is no property of its state: {}",
-                    declared.join(", ")
-                ));
+            return refuse(format!(
+                "reads ${first}, but only a projection gives a state, and it has none"
+            ));
+        };
+        let declared: Vec<&str> = projection.state.iter().map(|p| p.name.as_str()).collect();
+        for path in &reads {
+            let property = path
+                .strip_prefix(&format!("{STATE}."))
+                .map(|rest| rest.split('.').next().unwrap_or(rest));
+            match property {
+                None => {
+                    return refuse(format!(
+                        "reads $state as a whole; name a property of its state: {}",
+                        declared.join(", ")
+                    ));
+                }
+                Some(name) if !declared.contains(&name) => {
+                    return refuse(format!(
+                        "reads $state.{name}, which is no property of its state: {}",
+                        declared.join(", ")
+                    ));
+                }
+                Some(_) => {}
             }
-            Some(_) => {}
         }
     }
     Ok(())
@@ -2294,7 +2208,7 @@ fn hook_applies_to(decl: &HookDeclaration, law: &ArticleBasedLaw, article: &Arti
                 .is_some_and(|s| s.submission_kind() == Some(kind.as_str()))
                 && crate::resolver::submission_filter_admits(f, &law.id, &article.number)
         }
-        // Refused by the loader ([`reject_hook_without_filter`]).
+        // Refused by the loader (`check_hook_filters`).
         _ => false,
     }
 }
@@ -3087,7 +3001,11 @@ articles:
 
     #[test]
     fn an_output_has_columns_from_v0_8_22_and_only_as_an_array() {
-        let refusal = |version, ty| load_refusals(&output_with_columns(version, ty)).next();
+        let refusal = |version, ty| {
+            load_refusals(&output_with_columns(version, ty))
+                .into_iter()
+                .next()
+        };
         assert!(refusal("v0.8.22", "array").is_none());
         let err = refusal("v0.8.21", "array").unwrap();
         assert!(err.to_string().contains("since schema v0.8.22"), "{err}");
@@ -3538,7 +3456,7 @@ articles:
         let yaml = format!("{one}{}", second.trim_start_matches('\n'));
         let law = ArticleBasedLaw::from_yaml_str(&yaml).unwrap();
 
-        let refusals: Vec<EngineError> = load_refusals(&law).collect();
+        let refusals = load_refusals(&law);
 
         let articles: Vec<&str> = refusals
             .iter()
@@ -4927,6 +4845,7 @@ articles:
         let refusals = |yaml: &str| {
             let law = ArticleBasedLaw::from_yaml_str(yaml).unwrap();
             load_refusals(&law)
+                .iter()
                 .map(|refusal| refusal.to_string())
                 .collect::<Vec<_>>()
         };

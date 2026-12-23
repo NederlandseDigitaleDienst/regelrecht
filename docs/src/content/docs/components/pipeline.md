@@ -493,7 +493,9 @@ agent that wrote the article can still repair it. It asks two things:
 - **The load rules**, which the schema cannot express. An article that produces
   two decisions breaks one (RFC-045). The rules are the engine's own list,
   `load_refusals` in `load_check.rs`, which loading a law goes through as well,
-  so a rule added there also holds here. These findings start with `[load]`.
+  so a rule added there also holds here. A rule names its first fault per
+  article: a second fault of the same rule in one article only shows once the
+  first is repaired. These findings start with `[load]`.
 - **The type check**: the nullability rules of RFC-036 and the typing rules of
   RFC-037. These findings start with the rule, such as `[T4]`.
 

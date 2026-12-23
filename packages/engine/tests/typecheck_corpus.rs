@@ -117,7 +117,11 @@ fn findings_in(files: Vec<PathBuf>, known: &[&str]) -> Vec<String> {
     let lookup = |id: &str| latest.get(id).copied();
     let mut report = Vec::new();
     for (path, law) in &laws {
-        report.extend(load_refusals(law).map(|refusal| format!("{}: {refusal}", path.display())));
+        report.extend(
+            load_refusals(law)
+                .iter()
+                .map(|refusal| format!("{}: {refusal}", path.display())),
+        );
         for finding in check_law(law, &lookup) {
             let line = format_finding(path, &finding);
             let is_known = known.iter().any(|start| line.starts_with(start));
