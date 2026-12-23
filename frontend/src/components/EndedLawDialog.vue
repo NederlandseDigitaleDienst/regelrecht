@@ -6,8 +6,7 @@
  */
 import { computed, nextTick, onBeforeUnmount, ref } from 'vue';
 import type { NLDDModalDialog } from '@nldd/design-system/modal-dialog';
-import type { LawValidity } from '../composables/lawValidity';
-import { formatLawDate } from '../lib/lawDate';
+import { validityNotice, type LawValidity } from '../composables/lawValidity';
 
 const dialogRef = ref<NLDDModalDialog | null>(null);
 const subject = ref<{ name: string; validity: LawValidity } | null>(null);
@@ -24,12 +23,9 @@ const texts = computed(() => {
       body: `Het is niet gelukt om na te gaan of ${name} nog geldt. Je kunt het regelwerk wel toevoegen.`,
     };
   }
-  const lastDay = formatLawDate(validity.last_day);
   return {
-    title: 'Dit regelwerk geldt niet meer',
-    body: lastDay
-      ? `${name} gold tot en met ${lastDay}. Je kunt het regelwerk nog wel toevoegen, bijvoorbeeld voor een eerdere periode.`
-      : `${name} is ingetrokken.`,
+    title: validityNotice(validity)!.bannerText, // `!`: an ended one always has a notice.
+    body: `Je kunt ${name} nog wel toevoegen, bijvoorbeeld voor een eerdere periode.`,
   };
 });
 

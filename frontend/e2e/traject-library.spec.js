@@ -28,9 +28,9 @@ function lawYaml(law) {
  * by default), `picked` the ids on the traject's list. Returns the ids a
  * promote call was made for, and the list as it stands. With `validity` the
  * central rulework has a BWB id, about which BWB gives that answer. A copy made
- * by a promote reads as removable.
+ * by a promote reads as removable. `statuses` overrides the answer per BWB id.
  */
-async function mockTrajectLibrary(page, own, { changed = own.map((law) => law.law_id), picked = [], validity } = {}) {
+async function mockTrajectLibrary(page, own, { changed = own.map((law) => law.law_id), picked = [], validity, statuses = {} } = {}) {
   await mockAuthedEditor(page);
   const catalog = [...own, { ...CENTRAL_LAW, ...(validity && { bwb_id: 'BWBR0000001' }) }];
   const promoted = [];
@@ -41,7 +41,10 @@ async function mockTrajectLibrary(page, own, { changed = own.map((law) => law.la
     body: JSON.stringify(body),
   });
   const base = `/api/trajects/${TEST_TRAJECT_REF}`;
-  await page.route('**/api/harvest/validity?*', (route) => route.fulfill(json(validity)));
+  await page.route('**/api/harvest/validity?*', (route) => {
+    const bwbId = new URL(route.request().url()).searchParams.get('bwb_id');
+    return route.fulfill(json(statuses[bwbId] ?? validity));
+  });
   await page.route(`**${base}/**`, (route, request) => {
     const url = new URL(request.url());
     const path = url.pathname.slice(base.length);
@@ -200,9 +203,9 @@ test('an ended rulework is added only after a yes, and its copy can go again', a
 
   const dialog = page.locator('[data-testid="ended-law-dialog"]');
   await addButton(page).click();
-  await expect(dialog.getByText(/gold tot en met 31 december 2017/)).toBeVisible();
+  await expect(dialog.getByText('Regeling vervallen per 1 januari 2018')).toBeVisible();
   await dialog.getByRole('button', { name: 'Annuleer' }).click();
-  await expect(dialog.getByText(/gold tot en met/)).toBeHidden();
+  await expect(dialog.getByText(/nog wel toevoegen/)).toBeHidden();
   expect(promoted).toEqual([]);
 
   await addButton(page).click();
@@ -225,11 +228,11 @@ test('the sheet asks too before it fetches an ended rulework', async ({ page }) 
   const fetchButton = page.getByRole('button', { name: 'Ophalen naar traject' });
   await fetchButton.click();
 
-  const dialog = page.locator('nldd-modal-dialog[text="Dit regelwerk geldt niet meer"]');
-  await expect(dialog.getByText(/BWBR0000001 gold tot en met 31 december 2025/)).toBeVisible();
+  const dialog = page.locator('nldd-modal-dialog[text="Regeling vervallen per 1 januari 2026"]');
+  await expect(dialog.getByText(/Je kunt BWBR0000001 nog wel toevoegen/)).toBeVisible();
   // Escape closes the question only, not the sheet below it.
   await page.keyboard.press('Escape');
-  await expect(dialog.getByText(/gold tot en met/)).toBeHidden();
+  await expect(dialog.getByText(/nog wel toevoegen/)).toBeHidden();
   await expect(fetchButton).toBeEnabled();
 
   await fetchButton.click();
@@ -295,4 +298,35 @@ test('a changed rulework cannot be taken off the list', async ({ page }) => {
   await expect(sectionRows(page, 'traject')).toHaveCount(3);
   await expect(addButton(page)).toHaveCount(0);
   await expect(removeButton(page)).toHaveCount(0);
+});
+
+test('a rulework that no longer applies is marked in the list and on the rulework', async ({ page }) => {
+  const own = ownLaws(3).map((law, i) => ({ ...law, bwb_id: `BWBR000000${i + 1}` }));
+  const statuses = {
+    BWBR0000001: { status: 'ended', last_day: '2025-12-31', repealed_on: '2026-01-01' },
+    BWBR0000002: { status: 'in_force', last_day: '2099-12-31' },
+    BWBR0000003: { status: 'in_force' },
+  };
+  await mockTrajectLibrary(page, own, { statuses });
+  await page.goto(`/trajecten/${TEST_TRAJECT_REF}`);
+  const badges = page.locator('[data-testid="law-validity-badge"]');
+  const banner = page.locator('[data-testid="law-validity-banner"]');
+
+  // The answer arrives after the list, and the row says it to a screen reader.
+  await expect(sectionRows(page, 'traject')).toHaveCount(3);
+  await expect(page.getByRole('button', { name: 'Wet 001, Vervallen per 1 januari 2026' })).toBeVisible();
+  await expect(badges).toHaveCount(1);
+  await badges.first().hover();
+  await expect(page.locator('nldd-tooltip [popover]:popover-open')).toHaveText(/Vervallen per 1 januari 2026/);
+
+  await sectionRows(page, 'traject').first().click();
+  await expect(banner).toContainText('Regeling vervallen per 1 januari 2026');
+
+  // An end far away is said on the rulework only.
+  await sectionRows(page, 'traject').nth(1).click();
+  await expect(banner).toContainText('Vervalt per 1 januari 2100');
+
+  await sectionRows(page, 'traject').nth(2).click();
+  await expect(page).toHaveURL(/\/corpus\/wet_003/);
+  await expect(banner).toHaveCount(0);
 });
