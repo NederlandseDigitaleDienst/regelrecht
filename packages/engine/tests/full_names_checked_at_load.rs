@@ -1,8 +1,8 @@
 //! A full name `<law>#<NAME>` is held to the regelwerk it names when that
 //! regelwerk is loaded (schema v0.10.0, RFC-062): a kind of act, a variant
 //! or an article that regelwerk does not have refuses the regelwerk that
-//! writes it. A regelwerk that is not loaded is not checked, as it may load
-//! later.
+//! writes it. A name of a regelwerk that is not loaded yet loads; when that
+//! regelwerk loads later, the writer is checked again.
 //!
 //! A fictional general law declares the kinds and the variants; a
 //! fictional special law and a fictional reduction name them in full. Each
@@ -256,4 +256,52 @@ fn a_full_name_of_a_regelwerk_not_loaded_is_not_checked() {
         "leads_to: {kind: wet_algemeen_fictief#BESLUTI, variant: wet_algemeen_fictief#TOEKENING}",
     )
     .unwrap();
+}
+
+/// Whether a typo is found does not depend on the order of loading: when
+/// the regelwerk a full name names loads after the one that writes it, the
+/// writer is checked again and the named regelwerk does not load.
+#[test]
+fn a_full_name_is_checked_in_either_order_of_loading() {
+    let special = format!(
+        "{V0_10_0}{}",
+        SPECIAL.replacen(
+            "variant: wet_algemeen_fictief#TOEKENNING}",
+            "variant: wet_algemeen_fictief#TOEKENING}",
+            1
+        )
+    );
+    let general = format!("{V0_10_0}{GENERAL}");
+    let message = "law 'wet_bijzonder_fictief' article 2: names the variant \
+                   wet_algemeen_fictief#TOEKENING";
+
+    let mut general_first = LawExecutionService::new();
+    general_first.load_law(&general).unwrap();
+    let error = general_first.load_law(&special).unwrap_err().to_string();
+    assert!(error.contains(message), "{error}");
+
+    let mut special_first = LawExecutionService::new();
+    special_first.load_law(&special).unwrap();
+    let error = special_first.load_law(&general).unwrap_err().to_string();
+    assert!(
+        error.contains("law 'wet_algemeen_fictief' cannot load") && error.contains(message),
+        "{error}"
+    );
+}
+
+/// A writer is held to the version of the named regelwerk in force on its
+/// own `valid_from`: a later version that drops the variant does not
+/// refuse a writer that starts before it.
+#[test]
+fn a_full_name_is_held_to_the_version_in_force_when_the_writer_starts() {
+    let later = format!(
+        "{V0_10_0}{}",
+        GENERAL
+            .replace("valid_from: '2026-01-01'", "valid_from: '2027-01-01'")
+            .replace("variants: [TOEKENNING, AFWIJZING]", "variants: [AFWIJZING]")
+    );
+    let mut service = LawExecutionService::new();
+    service.load_law(&format!("{V0_10_0}{GENERAL}")).unwrap();
+    service.load_law(&format!("{V0_10_0}{SPECIAL}")).unwrap();
+    service.load_law(&later).unwrap();
 }

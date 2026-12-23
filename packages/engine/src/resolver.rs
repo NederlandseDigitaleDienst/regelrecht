@@ -576,8 +576,10 @@ impl RuleResolver {
         // finding refuses this law and names the consumer. What the checker
         // only reports about a consumer is logged below when this law is
         // what brought it out, so a set of laws gets the same warnings in
-        // whatever order it loads.
-        let (consumer_findings, consumer_reports) = self.recheck_consumers(&law);
+        // whatever order it loads. A regelwerk already loaded that names a
+        // kind, a variant or an article of this one in full is held to it
+        // now as well (RFC-062).
+        let (consumer_findings, consumer_reports) = self.recheck_consumers(&law)?;
         if !consumer_findings.is_empty() {
             return Err(EngineError::TypeCheck {
                 law_id: law.id.clone(),
@@ -607,13 +609,33 @@ impl RuleResolver {
     /// the loaded set with `law` in it: the findings that refuse, and the
     /// ones only reported that the consumer did not have before `law`
     /// arrived. Those it had already were logged when it loaded.
+    ///
+    /// # Errors
+    ///
+    /// When a loaded regelwerk names a kind, a variant or an article of
+    /// `law` in full that `law` does not have, in the version of `law` in
+    /// force on that regelwerk's `valid_from` (RFC-062): the error names
+    /// the regelwerk and the name, so whether a typo is found does not
+    /// depend on the order the two load in.
     fn recheck_consumers(
         &self,
         law: &ArticleBasedLaw,
-    ) -> (
+    ) -> Result<(
         Vec<crate::typecheck::Finding>,
         Vec<crate::typecheck::Finding>,
-    ) {
+    )> {
+        for consumer in self.all_law_versions().filter(|c| c.id != law.id) {
+            let on = consumer
+                .valid_from
+                .as_deref()
+                .and_then(|d| parse_date(d).ok());
+            let in_force = self.in_force_with(law, on);
+            let named = |id: &str| (id == law.id).then_some(in_force).flatten();
+            self.reject_full_names_not_declared(consumer, &named)
+                .map_err(|e| {
+                    EngineError::LoadError(format!("law '{}' cannot load: {e}", law.id))
+                })?;
+        }
         let with = |id: &str| {
             if id == law.id {
                 Some(law)
@@ -641,7 +663,30 @@ impl RuleResolver {
                 );
             }
         }
-        (refusing, reported)
+        Ok((refusing, reported))
+    }
+
+    /// The version of the regelwerk of `law` in force on `on` once `law` is
+    /// loaded beside the versions loaded already: `law` itself when it
+    /// starts later than the loaded version in force then, or replaces it,
+    /// or no date is given. `None` when no version is in force on `on`.
+    fn in_force_with<'l>(
+        &'l self,
+        law: &'l ArticleBasedLaw,
+        on: Option<NaiveDate>,
+    ) -> Option<&'l ArticleBasedLaw> {
+        let start = |l: &ArticleBasedLaw| l.valid_from.as_deref().and_then(|d| parse_date(d).ok());
+        let loaded = self.get_law_for_date(&law.id, on);
+        let law_applies = match (on, start(law)) {
+            (None, _) => true,
+            (Some(on), Some(from)) => from <= on,
+            (Some(_), None) => false,
+        };
+        match loaded {
+            Some(loaded) if !law_applies || start(loaded) > start(law) => Some(loaded),
+            _ if law_applies => Some(law),
+            other => other,
+        }
     }
 
     /// The couplings between the hooks and their hosts in the loaded set
@@ -1992,7 +2037,8 @@ impl RuleResolver {
     /// regelwerk is loaded (RFC-062): a kind of act, a variant of a kind, or
     /// an article in an address. `lookup` gives the version of the named
     /// regelwerk to hold the name to. A name of a regelwerk that is not
-    /// loaded is not checked here, as that regelwerk may load later.
+    /// loaded is not checked here; [`Self::recheck_consumers`] checks it
+    /// when that regelwerk loads.
     fn reject_full_names_not_declared<'l>(
         &self,
         law: &'l ArticleBasedLaw,
@@ -2812,7 +2858,7 @@ articles:
         let mut resolver = RuleResolver::new();
         resolver.load_law(consumer).unwrap();
 
-        let (refusing, reported) = resolver.recheck_consumers(&source);
+        let (refusing, reported) = resolver.recheck_consumers(&source).unwrap();
         assert!(reported.is_empty(), "{reported:#?}");
         let said: Vec<String> = refusing.iter().map(ToString::to_string).collect();
         assert_eq!(said.len(), 1, "{said:#?}");

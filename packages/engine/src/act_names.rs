@@ -649,7 +649,7 @@ fn declares_kind_or_fact(law: &ArticleBasedLaw, short: &str) -> bool {
 /// transition, a reduction's `per` or `record`, an item under `acts` or
 /// the kind an entry under `act_kinds` extends, and an article in an
 /// address. A name of a regelwerk `named` does not give is not checked:
-/// that regelwerk may load later. A short name is held to the regelwerk
+/// the loader checks it again when that regelwerk loads. A short name is held to the regelwerk
 /// itself by [`short_names_not_declared`].
 pub(crate) fn full_names_not_declared<'l>(
     law: &'l ArticleBasedLaw,
