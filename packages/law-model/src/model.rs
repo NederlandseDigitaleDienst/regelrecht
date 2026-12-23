@@ -3600,15 +3600,44 @@ impl ArticleBasedLaw {
     }
 
     /// Whether this version declares `variant` of the kind of act `kind`,
-    /// compared by its short name, or of any kind where `kind` is `None`,
-    /// under `act_kinds[].variants` (RFC-062).
+    /// or of any kind where `kind` is `None`, under `act_kinds[].variants`
+    /// (RFC-062). Kinds are compared by their full names
+    /// ([`Self::kind_owner`]): a variant this regelwerk declares under its
+    /// own BESLUIT is no variant of the BESLUIT of the Awb.
     pub fn declares_variant(&self, kind: Option<&str>, variant: &str) -> bool {
-        let kind = kind.map(short_kind);
+        let kind = kind.map(|k| (self.kind_owner(k), short_kind(k)));
         self.articles
             .iter()
             .filter_map(|a| a.machine_readable.as_ref())
             .flat_map(MachineReadable::declared_variants)
-            .any(|(k, v)| kind.is_none_or(|kind| short_kind(k) == kind) && v == variant)
+            .any(|(k, v)| {
+                v == variant && kind.is_none_or(|kind| (self.kind_owner(k), short_kind(k)) == kind)
+            })
+    }
+
+    /// The regelwerk that owns the kind of act `kind` as this regelwerk
+    /// names it: the law of a full name; for a short name this regelwerk
+    /// when it declares the kind, else the regelwerk whose kind of that
+    /// short name it extends under `act_kinds`, as the short kind a record
+    /// holds names it; failing both, this regelwerk.
+    pub fn kind_owner<'a>(&'a self, kind: &'a str) -> &'a str {
+        if let Some((owner, _)) = kind.rsplit_once('#') {
+            return owner;
+        }
+        if self.declares_kind(kind) {
+            return &self.id;
+        }
+        self.articles
+            .iter()
+            .filter_map(|a| a.machine_readable.as_ref())
+            .flat_map(|mr| mr.act_kinds.iter().flatten())
+            .find_map(|k| {
+                k.kind
+                    .rsplit_once('#')
+                    .filter(|(_, short)| *short == kind)
+                    .map(|(owner, _)| owner)
+            })
+            .unwrap_or(&self.id)
     }
 
     /// Whether this regelwerk declares schema v0.10.0 or later, from which

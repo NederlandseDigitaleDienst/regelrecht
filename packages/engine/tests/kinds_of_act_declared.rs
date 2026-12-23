@@ -467,3 +467,43 @@ articles:
         "{found:?}"
     );
 }
+
+/// A regelwerk that declares its own BESLUIT with a variant of the same
+/// name as one of `wet_procedure_fictief`'s BESLUIT.
+const OWN_BESLUIT: &str = "\n$id: wet_eigen_fictief\nregulatory_layer: WET\npublication_date: '2026-01-01'\nvalid_from: '2026-01-01'\narticles:\n  - number: '1'\n    text: Ook hier wordt toegekend.\n    machine_readable:\n      act_kinds:\n        - kind: BESLUIT\n          variants: [TOEKENNING]\n";
+
+/// Two regelwerken each declare a kind BESLUIT with a variant TOEKENNING.
+/// The variant of the one is no variant of the other's kind: a variant is
+/// held to its kind by the full name of that kind, not by its short part.
+#[test]
+fn a_variant_of_a_kind_of_the_same_short_name_is_no_variant_of_the_other() {
+    assert_eq!(
+        errors(&[PROCEDURE, OWN_BESLUIT, DECIDING]),
+        Vec::<String>::new()
+    );
+    let crossed = DECIDING.replace(
+        "variant: wet_procedure_fictief#TOEKENNING",
+        "variant: wet_eigen_fictief#TOEKENNING",
+    );
+    let found = errors(&[PROCEDURE, OWN_BESLUIT, &crossed]);
+    assert!(
+        found.iter().any(|e| e.contains(
+            "names the variant wet_eigen_fictief#TOEKENNING of wet_procedure_fictief#BESLUIT"
+        )),
+        "{found:?}"
+    );
+}
+
+/// The same within one regelwerk: a short variant is the regelwerk's own
+/// only when it declares it under the kind the item names. Declared under
+/// its own BESLUIT, it is no variant of the BESLUIT of another regelwerk.
+#[test]
+fn a_short_variant_declared_under_the_own_kind_is_no_variant_of_another_kind() {
+    let mixed = OWN_BESLUIT.to_string()
+        + "  - number: '2'\n    text: Het college beslist.\n    machine_readable:\n      execution:\n        acts:\n          - {kind: wet_procedure_fictief#BESLUIT, variant: TOEKENNING}\n        output:\n          - {name: verleend, type: boolean}\n        actions:\n          - {output: verleend, value: true}\n";
+    let error = load_set(&[PROCEDURE, &mixed]).unwrap_err();
+    assert!(
+        error.contains("names the variant TOEKENNING of wet_procedure_fictief#BESLUIT"),
+        "{error}"
+    );
+}

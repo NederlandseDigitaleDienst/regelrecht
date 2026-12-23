@@ -66,8 +66,8 @@ struct Declared<'l> {
     /// Per (regelwerk, short kind), the fields of the kind.
     fields: BTreeMap<(&'l str, &'l str), Vec<&'l str>>,
     /// The variants declared under `act_kinds[].variants`: per regelwerk, the
-    /// short kind and the variant.
-    variants: BTreeSet<(&'l str, &'l str, &'l str)>,
+    /// kind in full (its owner and its short name) and the variant.
+    variants: BTreeSet<(&'l str, (&'l str, &'l str), &'l str)>,
     /// The legal characters items of the set give.
     characters: BTreeSet<&'l str>,
     /// Per short kind, the parameters of the articles that list an item of
@@ -121,9 +121,8 @@ impl<'l> Declared<'l> {
                         .extend(names);
                 }
                 for (kind, variant) in mr.declared_variants() {
-                    declared
-                        .variants
-                        .insert((law.id.as_str(), short_kind(kind), variant));
+                    let of = (law.kind_owner(kind), short_kind(kind));
+                    declared.variants.insert((law.id.as_str(), of, variant));
                 }
                 for item in items(article) {
                     if let Some(character) = &item.legal_character {
@@ -161,7 +160,15 @@ impl<'l> Declared<'l> {
     fn variant_owner(&self, from: &str, kind: Option<&str>, variant: &str) -> Result<(), String> {
         let short = short_kind(variant);
         let named = variant.rsplit_once('#').map_or(from, |(law, _)| law);
-        let of_kind = |k: &str| kind.is_none_or(|kind| short_kind(kind) == k);
+        // The kind in full: a short name is the kind of `from`, which the
+        // loader holds it to declare. Two regelwerken may each declare a
+        // kind of the same short name with a variant of the same name; the
+        // variant of the one is no variant of the other's kind.
+        let wanted = kind.map(|kind| {
+            let owner = kind.rsplit_once('#').map_or(from, |(law, _)| law);
+            (owner, short_kind(kind))
+        });
+        let of_kind = |k: &(&str, &str)| wanted.is_none_or(|wanted| wanted == *k);
         let owners: Vec<&str> = self
             .variants
             .iter()

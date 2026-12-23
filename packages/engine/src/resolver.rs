@@ -2094,6 +2094,11 @@ impl RuleResolver {
             None => (None, variant),
         };
         let key = (short.to_string(), variant.to_string());
+        // The kind in full, as `from` names it ([`Self::kind_owner`]): a
+        // variant declared under another regelwerk's kind of the same short
+        // name is no ground. Where the owner is not known, or ambiguous,
+        // the short name decides, as before.
+        let of = self.kind_owner(kind, from, reference_date).ok().flatten();
         let declared: Vec<(&str, String)> = self
             .act_variant_index
             .get(&key)
@@ -2105,8 +2110,11 @@ impl RuleResolver {
                     .iter()
                     .filter(|a| {
                         a.machine_readable.as_ref().is_some_and(|mr| {
-                            mr.declared_variants()
-                                .any(|(k, v)| short_kind(k) == short && v == variant)
+                            mr.declared_variants().any(|(k, v)| {
+                                short_kind(k) == short
+                                    && v == variant
+                                    && of.as_deref().is_none_or(|of| law.kind_owner(k) == of)
+                            })
                         })
                     })
                     .map(move |a| (law.id.as_str(), format!("{}#{}", law.id, a.number)))
