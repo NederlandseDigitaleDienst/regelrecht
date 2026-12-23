@@ -6,8 +6,13 @@
 //! what the procedure is. The transitions in the articles of the regelwerken
 //! in force (`procedure_transitions`) do: the start is the item that no
 //! transition from another item leads to, and the nodes are the acts the
-//! transitions reach from there. An item fills the node of its kind and its
-//! variant, or failing that of its kind, and otherwise stands on its own.
+//! transitions reach from there. A node is an item: it is known by its kind
+//! and the article it is in, and an act no item performs, such as an
+//! announcement, by its kind and the article that declares that kind. An
+//! item the transitions do not reach stands on its own. A `variant`,
+//! `refers_to` or `leads_to` in a transition picks no node: it is a
+//! condition on the edge, kept with it, since a variant is only known once
+//! the act is performed. A node has any number of records when it runs.
 //!
 //! A regelwerk below schema v0.10.0 is read as it was written, without
 //! rewriting it. A stage list (`procedure:`) that applies to its decision is
@@ -25,7 +30,7 @@ use regelrecht_law_model::{
 };
 
 use crate::error::{EngineError, Result};
-use crate::hook_act::{NamedVariant, named_stage_act, same_named_or_none};
+use crate::hook_act::named_stage_act;
 use crate::resolver::{RuleResolver, short_kind};
 
 /// Which procedure an item belongs to.
@@ -130,29 +135,6 @@ impl<'a> Member<'a> {
         }
     }
 
-    /// The variant this member names as a string, if any, with its
-    /// regelwerk where that is on schema v0.10.0.
-    fn variant(&self) -> Option<NamedVariant<'a>> {
-        if self.submission {
-            return None;
-        }
-        let written_in = (!self.legacy()).then_some(self.law.id.as_str());
-        self.item
-            .variant()
-            .map(|name| NamedVariant { name, written_in })
-    }
-
-    /// Whether the variant of this member follows from an output of its
-    /// article (`variant: $<output>`): it is known only once the article
-    /// ran, so it may be any variant of its kind.
-    fn variant_follows_output(&self) -> bool {
-        !self.submission
-            && self
-                .item
-                .variant_spec()
-                .is_some_and(|spec| spec.output().is_some())
-    }
-
     /// The characteristic of the record this member gives.
     pub(crate) fn characteristic(&self) -> Option<&'a str> {
         if self.submission {
@@ -214,8 +196,10 @@ fn members_of<'a>(
     }
 }
 
-/// A node of a procedure: an act of one kind, and its variant where the
-/// transitions give it one.
+/// A node of a procedure: the item that fills it, or for an act without an
+/// item of its own its kind and the article that declares that kind. Its
+/// variant is no part of it: that is what a record of the node turns out to
+/// be.
 #[derive(Debug, Clone)]
 pub(crate) struct Node<'a> {
     /// The kind of act, as the item or the transition names it.
@@ -223,17 +207,18 @@ pub(crate) struct Node<'a> {
     /// The regelwerk whose text names `kind`: that of the item, or of the
     /// transition that leads to the node. A short kind is read there first.
     pub(crate) named_in: &'a str,
-    pub(crate) variant: Option<NamedVariant<'a>>,
-    /// The article whose run performs the act: the article of the item
-    /// that fills it, or for an act without an item of its own that of the
-    /// act it follows (RFC-062).
-    basis: String,
+    /// The article the act is performed under (`<law>#<article>`): the
+    /// article of the item that fills it, or for an act without one the
+    /// article that declares its kind (RFC-062). With the kind, it tells
+    /// the node apart from the other nodes of the procedure.
+    pub(crate) article: String,
     /// The characteristic of the record the act concerns.
     characteristic: Option<&'a str>,
     /// The member that fills the node.
     pub(crate) filled_by: Option<usize>,
-    /// Other members that fill it, being items of its kind and variant, such
-    /// as a second application in another regelwerk for the same decision.
+    /// Other members that fill it, being items of its kind that nothing
+    /// leads to, such as a second application in another regelwerk for the
+    /// same decision.
     also: Vec<usize>,
     /// The members whose records the act concerns: its own, for an act
     /// that refers to nothing yet the items it leads to, and for an act
@@ -248,6 +233,10 @@ pub(crate) struct Node<'a> {
     /// them: the grounds of the step (RFC-062). Empty for the start, and for
     /// a stage list written before schema v0.10.0.
     pub(crate) led_by: Vec<String>,
+    /// For an act without an item of its own, the members whose records it
+    /// is about as far as the transitions tell before the run: the items of
+    /// the nodes it follows. Empty for a node an item fills.
+    about: Vec<usize>,
 }
 
 impl Node<'_> {
@@ -270,6 +259,8 @@ pub(crate) struct Composed<'a> {
     /// transition leads to it from. A node no item fills, of a kind an item
     /// fills elsewhere, is passed over.
     pub(crate) order: Vec<usize>,
+    /// The edges between the nodes, each with the transitions that give it.
+    edges: Vec<Edge<'a>>,
     /// The place of each member.
     places: Vec<Place>,
     /// Whether any transition orders two acts of the procedure. A
@@ -308,9 +299,12 @@ impl<'a> Composed<'a> {
         }
     }
 
-    /// The name of node `at` in a run, a trace and an error: its kind, and
-    /// where the procedure runs through more than one node of that kind,
-    /// with its variant, as `BESLUIT/VOORSCHOT`.
+    /// The name of node `at` in a run, a trace and an error: its short
+    /// kind, and where the procedure runs through more than one node of that
+    /// kind, with the article it is performed under in full, as
+    /// `BESLUIT/wet_subsidie#4`. A node is its item, so the article tells
+    /// two nodes of one kind apart; a variant is what a record turns out to
+    /// be, and names no node.
     pub(crate) fn node_name(&self, at: usize) -> String {
         let node = &self.nodes[at];
         let kind = short_kind(node.kind);
@@ -320,10 +314,28 @@ impl<'a> Composed<'a> {
             .filter(|other| short_kind(self.nodes[**other].kind) == kind)
             .count()
             > 1;
-        match node.variant {
-            Some(variant) if shared => format!("{kind}/{}", short_kind(variant.name)),
-            _ => kind.to_string(),
+        if shared {
+            format!("{kind}/{}", node.article)
+        } else {
+            kind.to_string()
         }
+    }
+
+    /// The conditions on the transitions that lead to the node at the
+    /// stage named `name`: each transition with a `variant`, `refers_to` or
+    /// `leads_to` in its `from` or `to`. The procedure holds them without
+    /// applying them: whether a record meets them is known once the acts
+    /// are performed (RFC-062).
+    pub(crate) fn conditions_at_stage(&self, name: &str) -> impl Iterator<Item = &Condition<'a>> {
+        let at = self
+            .order
+            .iter()
+            .copied()
+            .find(|at| self.node_name(*at) == name);
+        self.edges
+            .iter()
+            .filter(move |e| Some(e.to) == at)
+            .flat_map(|e| e.conditions.iter())
     }
 
     /// In a stage list written before schema v0.10.0, the stage named
@@ -369,7 +381,7 @@ impl<'a> Composed<'a> {
                         description: None,
                         requires: None,
                         kind: Some(node.kind.to_string()),
-                        variant: node.variant.map(|v| v.name.to_string()),
+                        variant: None,
                     }
                 })
                 .collect(),
@@ -431,26 +443,20 @@ impl Grounded<'_> {
     }
 }
 
-/// What an act is, as a pattern of a transition is matched against it.
+/// What a node is, as a pattern of a transition is matched against it.
 struct Act<'s> {
     kind: &'s str,
-    variant: Option<NamedVariant<'s>>,
-    /// Whether the variant follows from an output, and so is not known
-    /// before the article runs ([`Member::variant_follows_output`]).
-    variant_open: bool,
-    /// The article the act is performed under (`<law>#<article>`): the
-    /// article of the item that fills its node, or for an act without one
-    /// the article that declares its kind (RFC-062).
+    /// The article the act is performed under (`<law>#<article>`)
+    /// ([`Node::article`]).
     article: &'s str,
     characteristic: Option<&'s str>,
 }
 
-/// Whether `pattern` names `act`: the same kind, by its short name, and
-/// every narrowing it has matches. An act whose variant follows from an
-/// output may be of the variant a pattern names: the transition holds when
-/// it is (RFC-062). A short variant or article in the pattern is one of
-/// `pattern_law`, the regelwerk of the transition, and variants compare by
-/// full name.
+/// Whether `pattern` picks `act`: the same kind, by its short name, and the
+/// same article and characteristic where the pattern names them. A short
+/// article in the pattern is one of `pattern_law`, the regelwerk of the
+/// transition. Its `variant`, `refers_to` and `leads_to` pick nothing: they
+/// are conditions on the edge ([`Condition`]).
 fn names(pattern: &ActPattern, pattern_law: &str, act: &Act<'_>) -> bool {
     short_kind(pattern.kind()) == short_kind(act.kind)
         && pattern
@@ -459,21 +465,161 @@ fn names(pattern: &ActPattern, pattern_law: &str, act: &Act<'_>) -> bool {
         && pattern
             .legal_character()
             .is_none_or(|lc| Some(lc) == act.characteristic)
-        && pattern.variant().is_none_or(|v| {
-            let wanted = NamedVariant {
-                name: v,
-                written_in: Some(pattern_law),
-            };
-            act.variant.is_some_and(|is| wanted.same(&is))
-                || (act.variant.is_none() && act.variant_open)
+}
+
+/// Whether the `refers_to` of `pattern` can hold for an act about the
+/// records of `about`, by what is known of them before the run: their kind,
+/// article and characteristic. An act whose records are not known before
+/// the run, such as an act an item fills (`about` empty), may be about any
+/// record. So the announcement of a decision under Awb 7:11 is one the
+/// transitions of Awb 7:12 lead on from, and the announcement of another
+/// decision is not. The variant of the record is known only once it is
+/// made, so it stays a condition.
+fn may_refer_to(
+    pattern: &ActPattern,
+    pattern_law: &str,
+    about: &[usize],
+    members: &[Member<'_>],
+) -> bool {
+    let Some(relation) = pattern.refers_to.as_deref() else {
+        return true;
+    };
+    about.is_empty()
+        || about.iter().any(|m| {
+            let member = &members[*m];
+            member
+                .kind()
+                .is_some_and(|k| short_kind(k) == short_kind(&relation.kind))
+                && relation
+                    .article
+                    .as_deref()
+                    .is_none_or(|a| full_article(a, pattern_law) == member.basis())
+                && relation
+                    .legal_character
+                    .as_deref()
+                    .is_none_or(|lc| Some(lc) == member.characteristic())
         })
+}
+
+/// A transition that gives an edge, with what it asks beyond the kind and
+/// article of the two nodes: the `variant`, `refers_to` and `leads_to` of
+/// its `from` and `to`. These are conditions on the edge, not on the nodes:
+/// a record that does not meet them is still recorded, and a later view of
+/// the procedure shows it as out of order (#2303).
+#[derive(Debug, Clone)]
+pub(crate) struct Condition<'a> {
+    /// The article that declares the transition (`<law>#<article>`).
+    pub(crate) declared_in: String,
+    /// The regelwerk the transition is written in: a short name in it is
+    /// one of that regelwerk.
+    pub(crate) written_in: &'a str,
+    pub(crate) from: &'a ActPattern,
+    pub(crate) to: &'a ActPattern,
+}
+
+impl<'a> Condition<'a> {
+    /// The condition `grounded` sets on an edge from `from` to `to`, or
+    /// `None` when it sets none.
+    fn of(grounded: &Grounded<'a>, from: &'a ActPattern, to: &'a ActPattern) -> Option<Self> {
+        let narrows = |p: &ActPattern| p.variant().is_some() || p.relations().next().is_some();
+        (narrows(from) || narrows(to)).then(|| Self {
+            declared_in: grounded.source(),
+            written_in: grounded.law_id,
+            from,
+            to,
+        })
+    }
+}
+
+/// An edge of a procedure: node `to` can follow node `from`.
+#[derive(Debug, Clone)]
+struct Edge<'a> {
+    from: usize,
+    to: usize,
+    /// The article of the first transition that gives the edge.
+    source: String,
+    /// The conditions of the transitions that give it; empty when one of
+    /// them sets none.
+    conditions: Vec<Condition<'a>>,
+    /// Whether a transition without conditions gives the edge.
+    unconditional: bool,
+}
+
+/// The pattern of a transition a node leads on to, as
+/// [`RuleResolver::reach`] reads it.
+#[derive(Clone, Copy)]
+struct Reach<'a, 'g> {
+    grounded: &'g Grounded<'a>,
+    to: &'a ActPattern,
+    /// The node the transition leads on from.
+    from: &'g Node<'a>,
+    /// What an act without an item of its own after `from` is about.
+    about: &'g [usize],
+}
+
+/// Add to `about` the members of `more` it lacks; whether it grew.
+fn widen(about: &mut Vec<usize>, more: &[usize]) -> bool {
+    let before = about.len();
+    for m in more {
+        if !about.contains(m) {
+            about.push(*m);
+        }
+    }
+    about.len() > before
 }
 
 /// The graph the transitions span from a set of seed members.
 struct Graph<'a> {
     nodes: Vec<Node<'a>>,
-    /// The edges, each with the article that grounds it.
-    edges: Vec<(usize, usize, String)>,
+    edges: Vec<Edge<'a>>,
+}
+
+impl<'a> Graph<'a> {
+    /// An empty graph.
+    fn new() -> Self {
+        Self {
+            nodes: Vec::new(),
+            edges: Vec::new(),
+        }
+    }
+
+    /// Add the edge from `from` to `to` that `source` grounds, with
+    /// `condition`; a second transition for the same edge adds its
+    /// condition to it. A transition from a node to itself orders nothing:
+    /// a node has any number of records.
+    fn connect(
+        &mut self,
+        from: usize,
+        to: usize,
+        source: String,
+        condition: Option<Condition<'a>>,
+    ) {
+        if from == to {
+            return;
+        }
+        let at = match self.edges.iter().position(|e| e.from == from && e.to == to) {
+            Some(at) => at,
+            None => {
+                self.edges.push(Edge {
+                    from,
+                    to,
+                    source,
+                    conditions: Vec::new(),
+                    unconditional: false,
+                });
+                self.edges.len() - 1
+            }
+        };
+        let edge = &mut self.edges[at];
+        match condition {
+            Some(condition) if !edge.unconditional => edge.conditions.push(condition),
+            Some(_) => {}
+            None => {
+                edge.unconditional = true;
+                edge.conditions.clear();
+            }
+        }
+    }
 }
 
 impl RuleResolver {
@@ -633,19 +779,13 @@ impl RuleResolver {
             return Ok(composed);
         }
         let transitions = self.transitions_in_force(ref_date);
-        let mut graph = Graph {
-            nodes: Vec::new(),
-            edges: Vec::new(),
-        };
+        let mut graph = Graph::new();
         // From each item: which other items the transitions reach.
         let mut reached_by: Vec<Vec<usize>> = vec![Vec::new(); members.len()];
         // Whether a transition leads on from the item at all.
         let mut leads: Vec<bool> = Vec::with_capacity(members.len());
         for seed in 0..members.len() {
-            let mut from_seed = Graph {
-                nodes: Vec::new(),
-                edges: Vec::new(),
-            };
+            let mut from_seed = Graph::new();
             self.explore(&members, &transitions, seed, &mut from_seed, ref_date)?;
             leads.push(!from_seed.edges.is_empty());
             for node in &from_seed.nodes {
@@ -660,8 +800,11 @@ impl RuleResolver {
                 graph = from_seed;
             }
         }
-        // Items of one kind and variant that nothing leads to fill one start,
-        // such as two applications for the same decision. An item from and
+        // Items of one kind that nothing leads to fill one start, such as two
+        // applications in two regelwerken for the same decision. An item
+        // that a transition reaches is a node of its own, by its article, so
+        // two decisions that a transition orders are no two starts. An item
+        // from and
         // to which no transition leads stands on its own, such as the
         // withdrawal of an application, and is no start where another item
         // leads on.
@@ -677,7 +820,6 @@ impl RuleResolver {
         for m in candidates {
             let same = |other: &usize| {
                 members[*other].kind().map(short_kind) == members[m].kind().map(short_kind)
-                    && same_named_or_none(members[*other].variant(), members[m].variant())
             };
             if !starts.iter().any(same) {
                 starts.push(m);
@@ -700,10 +842,7 @@ impl RuleResolver {
             }
         };
         if start != 0 {
-            graph = Graph {
-                nodes: Vec::new(),
-                edges: Vec::new(),
-            };
+            graph = Graph::new();
             self.explore(&members, &transitions, start, &mut graph, ref_date)?;
         }
         let name = match key {
@@ -714,6 +853,10 @@ impl RuleResolver {
     }
 
     /// The nodes the transitions reach from member `seed`, added to `graph`.
+    /// A transition leads from every node its `from` picks to every node its
+    /// `to` picks ([`names`]): to each item of the procedure it names, or
+    /// where it names none, to the act of its kind under the article that
+    /// declares that kind.
     fn explore<'a>(
         &self,
         members: &[Member<'a>],
@@ -726,149 +869,193 @@ impl RuleResolver {
         let Some(kind) = first.kind() else {
             return Ok(());
         };
-        // Which kinds have a node of their own per variant: an item fills
-        // the node of its variant, or failing that the node of its kind.
-        let variant_nodes: Vec<(&str, NamedVariant<'_>)> = transitions
-            .iter()
-            .flat_map(|t| t.transition.to.iter().map(move |p| (t.law_id, p)))
-            .filter_map(|(law, p)| {
-                let name = p.variant()?;
-                Some((
-                    short_kind(p.kind()),
-                    NamedVariant {
-                        name,
-                        written_in: Some(law),
-                    },
-                ))
-            })
-            .collect();
         graph.nodes.push(Node {
             kind,
             named_in: first.law.id.as_str(),
-            variant: first.variant(),
-            basis: first.basis(),
+            article: first.basis(),
             characteristic: first.characteristic(),
             filled_by: Some(seed),
             also: Vec::new(),
             concerns: Vec::new(),
             apart: false,
             led_by: Vec::new(),
+            about: Vec::new(),
         });
         let mut queue = VecDeque::from([0usize]);
         while let Some(at) = queue.pop_front() {
             let from = graph.nodes[at].clone();
-            let declared_under = match from.filled_by {
-                Some(_) => None,
-                None => self.kind_article(from.kind, Some(from.named_in), ref_date)?,
-            };
             let act = Act {
                 kind: from.kind,
-                variant: from.variant,
-                variant_open: from
-                    .filled_by
-                    .is_some_and(|m| members[m].variant_follows_output()),
-                article: declared_under.as_deref().unwrap_or(&from.basis),
+                article: &from.article,
                 characteristic: from.characteristic,
             };
+            // What an act without an item of its own that follows `from`
+            // is about: the item of `from`, or what `from` is about.
+            let about_after: Vec<usize> = match from.filled_by {
+                Some(m) => vec![m],
+                None => from.about.clone(),
+            };
             for grounded in transitions {
-                if !grounded
-                    .transition
-                    .from
-                    .iter()
-                    .any(|p| names(p, grounded.law_id, &act))
-                {
-                    continue;
-                }
-                for to in grounded.transition.to.iter() {
-                    if self
-                        .kind_owner(to.kind(), Some(grounded.law_id), ref_date)?
-                        .is_none()
+                for from_pattern in grounded.transition.from.iter() {
+                    if !names(from_pattern, grounded.law_id, &act)
+                        || !may_refer_to(from_pattern, grounded.law_id, &from.about, members)
                     {
-                        return Err(EngineError::InvalidOperation(format!(
-                            "the transition in {} leads to the kind of act {}, which no \
-                             regelwerk in force on this date declares (RFC-062)",
-                            grounded.source(),
-                            to.kind()
-                        )));
+                        continue;
                     }
-                    let to_variant = to.variant().map(|name| NamedVariant {
-                        name,
-                        written_in: Some(grounded.law_id),
-                    });
-                    let filler = members.iter().position(|m| {
-                        let Some(kind) = m.kind() else { return false };
-                        let own_variant = m.variant();
-                        short_kind(kind) == short_kind(to.kind())
-                            && match to_variant {
-                                Some(v) => own_variant.is_some_and(|own| v.same(&own)),
-                                None => own_variant.is_none_or(|v| {
-                                    !variant_nodes
-                                        .iter()
-                                        .any(|(k, n)| *k == short_kind(kind) && n.same(&v))
-                                }),
-                            }
-                            && to
-                                .article()
-                                .is_none_or(|a| full_article(a, grounded.law_id) == m.basis())
-                            && to
-                                .legal_character()
-                                .is_none_or(|lc| Some(lc) == m.characteristic())
-                    });
-                    // A node an item fills has the variant of that item, so
-                    // a transition narrowed to it leads on from there.
-                    let variant = to_variant.or_else(|| filler.and_then(|m| members[m].variant()));
-                    let existing = graph.nodes.iter().position(|n| {
-                        short_kind(n.kind) == short_kind(to.kind())
-                            && same_named_or_none(n.variant, variant)
-                    });
-                    let target = match existing {
-                        Some(target) => target,
-                        None => {
-                            let node = match filler {
-                                Some(m) => Node {
-                                    kind: to.kind(),
-                                    named_in: grounded.law_id,
-                                    variant,
-                                    basis: members[m].basis(),
-                                    characteristic: members[m].characteristic(),
-                                    filled_by: Some(m),
-                                    also: Vec::new(),
-                                    concerns: Vec::new(),
-                                    apart: false,
-                                    led_by: Vec::new(),
-                                },
-                                None => Node {
-                                    kind: to.kind(),
-                                    named_in: grounded.law_id,
-                                    variant,
-                                    // An act without an item of its own
-                                    // is performed in the run of the act
-                                    // it follows.
-                                    basis: from.basis.clone(),
-                                    characteristic: to.legal_character().or(from.characteristic),
-                                    filled_by: None,
-                                    also: Vec::new(),
-                                    concerns: Vec::new(),
-                                    apart: self.kind_recorded_apart(to.kind(), ref_date),
-                                    led_by: Vec::new(),
-                                },
-                            };
-                            graph.nodes.push(node);
-                            queue.push_back(graph.nodes.len() - 1);
-                            graph.nodes.len() - 1
+                    for to in grounded.transition.to.iter() {
+                        if !may_refer_to(to, grounded.law_id, &about_after, members) {
+                            continue;
                         }
-                    };
-                    let source = grounded.source();
-                    if !graph.nodes[target].led_by.contains(&source) {
-                        graph.nodes[target].led_by.push(source.clone());
-                    }
-                    if !graph.edges.iter().any(|(a, b, _)| *a == at && *b == target) {
-                        graph.edges.push((at, target, source));
+                        let targets = self.reach(
+                            members,
+                            Reach {
+                                grounded,
+                                to,
+                                from: &from,
+                                about: &about_after,
+                            },
+                            graph,
+                            &mut queue,
+                            ref_date,
+                        )?;
+                        let source = grounded.source();
+                        for target in targets.into_iter().filter(|t| *t != at) {
+                            let node = &mut graph.nodes[target];
+                            if !node.led_by.contains(&source) {
+                                node.led_by.push(source.clone());
+                            }
+                            // An act without an item of its own that one
+                            // more node leads to may be about more records:
+                            // what leads on from it is looked at again.
+                            if node.filled_by.is_none()
+                                && widen(&mut node.about, &about_after)
+                                && !queue.contains(&target)
+                            {
+                                queue.push_back(target);
+                            }
+                            graph.connect(
+                                at,
+                                target,
+                                source.clone(),
+                                Condition::of(grounded, from_pattern, to),
+                            );
+                        }
                     }
                 }
             }
         }
         Ok(())
+    }
+
+    /// The nodes the pattern `reach.to` of a transition picks, added to
+    /// `graph` and `queue` where new: the node of each member it names, or
+    /// where it names none, the act of its kind under the article that
+    /// declares that kind.
+    ///
+    /// # Errors
+    ///
+    /// When no regelwerk in force declares the kind, or two declare it by
+    /// its short name.
+    fn reach<'a>(
+        &self,
+        members: &[Member<'a>],
+        reach: Reach<'a, '_>,
+        graph: &mut Graph<'a>,
+        queue: &mut VecDeque<usize>,
+        ref_date: Option<NaiveDate>,
+    ) -> Result<Vec<usize>> {
+        let Reach {
+            grounded,
+            to,
+            from,
+            about,
+        } = reach;
+        if self
+            .kind_owner(to.kind(), Some(grounded.law_id), ref_date)?
+            .is_none()
+        {
+            return Err(EngineError::InvalidOperation(format!(
+                "the transition in {} leads to the kind of act {}, which no regelwerk in \
+                 force on this date declares (RFC-062)",
+                grounded.source(),
+                to.kind()
+            )));
+        }
+        let mut push = |graph: &mut Graph<'a>, node: Node<'a>| {
+            graph.nodes.push(node);
+            queue.push_back(graph.nodes.len() - 1);
+            graph.nodes.len() - 1
+        };
+        let fillers: Vec<usize> = (0..members.len())
+            .filter(|m| {
+                let member = &members[*m];
+                member.kind().is_some_and(|k| {
+                    names(
+                        to,
+                        grounded.law_id,
+                        &Act {
+                            kind: k,
+                            article: &member.basis(),
+                            characteristic: member.characteristic(),
+                        },
+                    )
+                })
+            })
+            .collect();
+        if fillers.is_empty() {
+            // An act without an item of its own is performed under the
+            // article that declares its kind (RFC-062).
+            let article = self
+                .kind_article(to.kind(), Some(grounded.law_id), ref_date)?
+                .unwrap_or_else(|| from.article.clone());
+            let existing = graph.nodes.iter().position(|n| {
+                n.filled_by.is_none()
+                    && short_kind(n.kind) == short_kind(to.kind())
+                    && n.article == article
+            });
+            let target = match existing {
+                Some(target) => target,
+                None => push(
+                    graph,
+                    Node {
+                        kind: to.kind(),
+                        named_in: grounded.law_id,
+                        article,
+                        characteristic: to.legal_character().or(from.characteristic),
+                        filled_by: None,
+                        also: Vec::new(),
+                        concerns: Vec::new(),
+                        apart: self.kind_recorded_apart(to.kind(), ref_date),
+                        led_by: Vec::new(),
+                        about: about.to_vec(),
+                    },
+                ),
+            };
+            return Ok(vec![target]);
+        }
+        Ok(fillers
+            .into_iter()
+            .map(
+                |m| match graph.nodes.iter().position(|n| n.filled_by == Some(m)) {
+                    Some(target) => target,
+                    None => push(
+                        graph,
+                        Node {
+                            kind: to.kind(),
+                            named_in: grounded.law_id,
+                            article: members[m].basis(),
+                            characteristic: members[m].characteristic(),
+                            filled_by: Some(m),
+                            also: Vec::new(),
+                            concerns: Vec::new(),
+                            apart: false,
+                            led_by: Vec::new(),
+                            about: Vec::new(),
+                        },
+                    ),
+                },
+            )
+            .collect())
     }
 
     /// Below schema v0.10.0: the procedure of `members` as the stage list
@@ -901,10 +1088,7 @@ impl RuleResolver {
             .iter()
             .position(|m| std::ptr::eq(m, decision))
             .unwrap_or_default();
-        let mut graph = Graph {
-            nodes: Vec::new(),
-            edges: Vec::new(),
-        };
+        let mut graph = Graph::new();
         // The stage of the decision, from which a later stage that performs
         // a submission started a run of its own, as an objection after the
         // announcement did: such a submission fills no stage of this run.
@@ -919,19 +1103,17 @@ impl RuleResolver {
             graph.nodes.push(Node {
                 kind: act,
                 named_in: decision.law.id.as_str(),
-                variant: None,
-                basis: decision.basis(),
+                article: decision.basis(),
                 characteristic: decision.characteristic(),
                 filled_by,
                 also: Vec::new(),
                 concerns: vec![decision_at],
                 apart: false,
                 led_by: Vec::new(),
+                about: Vec::new(),
             });
             if at > 0 {
-                graph
-                    .edges
-                    .push((at - 1, at, format!("the procedure '{}'", template.id)));
+                graph.connect(at - 1, at, format!("the procedure '{}'", template.id), None);
             }
         }
         let name = match key {
@@ -1011,19 +1193,17 @@ fn finish<'a>(
 ) -> Result<Composed<'a>> {
     let n = graph.nodes.len();
     let mut incoming = vec![0usize; n];
-    for (_, to, _) in &graph.edges {
-        incoming[*to] += 1;
+    for edge in &graph.edges {
+        incoming[edge.to] += 1;
     }
     let mut ready: VecDeque<usize> = (0..n).filter(|i| incoming[*i] == 0).collect();
     let mut order: Vec<usize> = Vec::new();
     while let Some(at) = ready.pop_front() {
         order.push(at);
-        for (from, to, _) in &graph.edges {
-            if *from == at {
-                incoming[*to] -= 1;
-                if incoming[*to] == 0 {
-                    ready.push_back(*to);
-                }
+        for edge in graph.edges.iter().filter(|e| e.from == at) {
+            incoming[edge.to] -= 1;
+            if incoming[edge.to] == 0 {
+                ready.push_back(edge.to);
             }
         }
     }
@@ -1031,8 +1211,8 @@ fn finish<'a>(
         let mut sources: Vec<&str> = graph
             .edges
             .iter()
-            .filter(|(from, to, _)| incoming[*from] > 0 || incoming[*to] > 0)
-            .map(|(_, _, source)| source.as_str())
+            .filter(|e| incoming[e.from] > 0 || incoming[e.to] > 0)
+            .map(|e| e.source.as_str())
             .collect();
         sources.sort_unstable();
         sources.dedup();
@@ -1045,12 +1225,10 @@ fn finish<'a>(
     let mut after: Vec<Vec<usize>> = vec![Vec::new(); n];
     for at in order.iter().rev() {
         let mut reach: Vec<usize> = Vec::new();
-        for (from, to, _) in &graph.edges {
-            if from == at {
-                for r in std::iter::once(*to).chain(after[*to].iter().copied()) {
-                    if !reach.contains(&r) {
-                        reach.push(r);
-                    }
+        for edge in graph.edges.iter().filter(|e| e.from == *at) {
+            for r in std::iter::once(edge.to).chain(after[edge.to].iter().copied()) {
+                if !reach.contains(&r) {
+                    reach.push(r);
                 }
             }
         }
@@ -1088,21 +1266,23 @@ fn finish<'a>(
             };
         }
     }
-    // An item of the kind and variant of a filled node fills it as well,
-    // such as a second application for the same decision.
+    // An item of the kind of a filled node that the transitions do not
+    // reach fills it as well, such as a second application in another
+    // regelwerk for the same decision: it joined the start
+    // ([`RuleResolver::compose`]).
     if legacy_template.is_none() {
         for m in 0..members.len() {
             if places[m].role == Role::Node {
                 continue;
             }
-            let (Some(kind), variant) = (members[m].kind(), members[m].variant()) else {
+            let Some(kind) = members[m].kind() else {
                 continue;
             };
-            if let Some(at) = graph.nodes.iter().position(|n| {
-                n.filled_by.is_some()
-                    && short_kind(n.kind) == short_kind(kind)
-                    && same_named_or_none(n.variant, variant)
-            }) {
+            if let Some(at) = graph
+                .nodes
+                .iter()
+                .position(|n| n.filled_by.is_some() && short_kind(n.kind) == short_kind(kind))
+            {
                 graph.nodes[at].also.push(m);
                 places[m] = graph.nodes[at].filled_by.map_or(places[m], |f| places[f]);
             }
@@ -1110,7 +1290,7 @@ fn finish<'a>(
     }
     // What each act concerns: its own record; for an act that leads on to
     // other items, the records it leads to; for an act without an item of
-    // its own, the records of the act it follows.
+    // its own, the records of the acts it follows.
     for at in order.clone() {
         let concerns = match graph.nodes[at].filled_by {
             Some(own) if places[own].leads_on => after[at]
@@ -1119,18 +1299,19 @@ fn finish<'a>(
                 .collect(),
             Some(own) => vec![own],
             None if !graph.nodes[at].concerns.is_empty() => graph.nodes[at].concerns.clone(),
-            None => graph
-                .edges
-                .iter()
-                .find(|(_, to, _)| *to == at)
-                .map(|(from, _, _)| graph.nodes[*from].concerns.clone())
-                .unwrap_or_default(),
+            None => {
+                let mut concerns: Vec<usize> = Vec::new();
+                for edge in graph.edges.iter().filter(|e| e.to == at) {
+                    widen(&mut concerns, &graph.nodes[edge.from].concerns);
+                }
+                concerns
+            }
         };
         graph.nodes[at].concerns = concerns;
     }
     // A node no item fills, of a kind an item fills elsewhere, such as a
-    // decision of no variant beside the decisions of each variant, is
-    // passed over.
+    // decision under an article the procedure has no item in, is passed
+    // over.
     let filled_kinds: Vec<String> = graph
         .nodes
         .iter()
@@ -1151,8 +1332,8 @@ fn finish<'a>(
         let mut before = graph
             .edges
             .iter()
-            .filter(|(_, to, _)| to == at)
-            .map(|(from, _, _)| *from)
+            .filter(|e| e.to == *at)
+            .map(|e| e.from)
             .peekable();
         let reached_only_apart = before.peek().is_some() && before.all(|from| passed_over[from]);
         passed_over[*at] = graph.nodes[*at].apart || reached_only_apart;
@@ -1163,6 +1344,7 @@ fn finish<'a>(
         members,
         has_edges: !graph.edges.is_empty(),
         nodes: graph.nodes,
+        edges: graph.edges,
         order,
         places,
         legacy_template,

@@ -3690,38 +3690,38 @@
             "additionalProperties": false,
             "properties": {
               "from": {
-                "description": "The act, or acts, the act in `to` can follow.",
+                "description": "The act, or acts, the act in `to` can follow. Its `kind`, `article` and `legal_character` pick the acts; a `variant`, `refers_to` or `leads_to` is a condition on the transition, such as a variant TOEKENNING before an order, or the announcement of the decision under Awb 7:11 before the notice of Awb 7:12. The condition picks no act and refuses none: a record that does not meet it is still recorded.",
                 "oneOf": [
                   {
-                    "$ref": "#/definitions/transitionActPattern"
+                    "$ref": "#/definitions/actPattern"
                   },
                   {
                     "type": "array",
                     "minItems": 1,
                     "items": {
-                      "$ref": "#/definitions/transitionActPattern"
+                      "$ref": "#/definitions/actPattern"
                     }
                   }
                 ]
               },
               "to": {
-                "description": "The act, or acts, that can follow the act in `from`. A `variant` here sets apart the nodes of one kind, such as an advance and a grant on one application.",
+                "description": "The act, or acts, that can follow the act in `from`.",
                 "oneOf": [
                   {
-                    "$ref": "#/definitions/transitionActPattern"
+                    "$ref": "#/definitions/actPattern"
                   },
                   {
                     "type": "array",
                     "minItems": 1,
                     "items": {
-                      "$ref": "#/definitions/transitionActPattern"
+                      "$ref": "#/definitions/actPattern"
                     }
                   }
                 ]
               }
             }
           },
-          "description": "Since v0.10.0 (RFC-062): the acts this article's text places after other acts, such as the announcement after a besluit (Awb 3:41) or the decision after an application (Awb 1:3 lid 3). A transition is a possibility, not a duty: it orders two acts only when both happen, and says nothing about whether either happens. It runs from act to act only; a period is no act and stays an output of a hook on the act it counts from. The transitions of every rulework in force make up the procedures: the start of a procedure is its item that no transition from another of its items leads to, and its nodes are the acts the transitions reach from there. An item fills the node of its kind and variant, or of its kind without a variant, or stands on its own. Two starts, a kind no rulework in force declares, and a cycle are errors when the procedure runs, with a message that names the articles. A policy or a special law adds transitions through its own articles. A comment beside each transition names the lid that grounds it."
+          "description": "Since v0.10.0 (RFC-062): the acts this article's text places after other acts, such as the announcement after a besluit (Awb 3:41) or the decision after an application (Awb 1:3 lid 3). A transition is a possibility, not a duty: it orders two acts only when both happen, and says nothing about whether either happens. It runs from act to act only; a period is no act and stays an output of a hook on the act it counts from. The transitions of every rulework in force make up the procedures: the start of a procedure is its item that no transition from another of its items leads to, and its nodes are the acts the transitions reach from there. A node is an item, known by its kind and the article it is in; an act no item performs, such as an announcement, is known by its kind and the article that declares that kind. An item the transitions do not reach stands on its own. A node has any number of records, and its variant is what a record turns out to be, never part of the node. An article lists at most one act of a kind in one procedure. Two starts, a kind no rulework in force declares, and a cycle are errors when the procedure runs, with a message that names the articles. A policy or a special law adds transitions through its own articles. A comment beside each transition names the lid that grounds it."
         }
       },
       "additionalProperties": false,
@@ -3826,7 +3826,7 @@
       "properties": {
         "kind": {
           "type": "string",
-          "description": "Since v0.10.0 (RFC-062), in place of `type`: the kind of act, such as AANVRAAG or BESLUIT: by its short name where this rulework declares it under `act_kinds`, and otherwise in full, `<$id>#<kind>`, such as `algemene_wet_bestuursrecht#BESLUIT`. The loader refuses a short name the rulework does not declare; `just validate` also refuses a full name whose rulework does not declare it. What the act is to the engine follows from the transitions: it fills the node of its kind and variant, or of its kind, when that is reachable from the start of its procedure, and otherwise stands on its own, such as a withdrawal with `effects`. An act is one by its kind, its `variant` and its `procedure`: an article lists at most one act with the same three. An act computes the outputs it lists under `outputs` and nothing else. An act without `outputs` records what is given: its fields are those of its kind and the parameters it lists, such as a medical examination or the copy of a ruling the registrar sends. Such an act is addressed by its kind alone (`<law>#<article>#<KIND>`), so an article lists at most one act without `outputs` of each kind. `competent_authority` and `required_when` say who performs an act and when it is pending work; neither decides whether it is computed.",
+          "description": "Since v0.10.0 (RFC-062), in place of `type`: the kind of act, such as AANVRAAG or BESLUIT: by its short name where this rulework declares it under `act_kinds`, and otherwise in full, `<$id>#<kind>`, such as `algemene_wet_bestuursrecht#BESLUIT`. The loader refuses a short name the rulework does not declare; `just validate` also refuses a full name whose rulework does not declare it. What the act is to the engine follows from the transitions: it is a node of its procedure, known by its kind and its article, when that is reachable from the start of its procedure, and otherwise stands on its own, such as a withdrawal with `effects`. An act is one by its kind and its `procedure`: an article lists at most one act of a kind in one procedure, and a `variant` does not tell two apart. An act computes the outputs it lists under `outputs` and nothing else. An act without `outputs` records what is given: its fields are those of its kind and the parameters it lists, such as a medical examination or the copy of a ruling the registrar sends. Such an act is addressed by its kind alone (`<law>#<article>#<KIND>`), so an article lists at most one act without `outputs` of each kind. `competent_authority` and `required_when` say who performs an act and when it is pending work; neither decides whether it is computed.",
           "pattern": "^([a-z0-9_]+#)?[A-Z][A-Z0-9_]*$"
         },
         "legal_character": {
@@ -3987,15 +3987,15 @@
         "variant": {
           "type": "string",
           "pattern": "^([a-z0-9_]+#)?[A-Z][A-Z0-9_]*$",
-          "description": "Only an act whose own record is of this variant. It takes the place of `decision_type` of earlier versions. It is named like a kind: by its short name where this rulework declares it, and otherwise in full, `<$id>#<variant>`. The loader refuses a short name the rulework does not declare, and `just validate` a full name whose rulework does not declare it. In the `to` of a transition it gives the node a variant of its own."
+          "description": "Only an act whose own record is of this variant. It takes the place of `decision_type` of earlier versions. It is named like a kind: by its short name where this rulework declares it, and otherwise in full, `<$id>#<variant>`. The loader refuses a short name the rulework does not declare, and `just validate` a full name whose rulework does not declare it. In a transition it is a condition, and picks no act."
         },
         "refers_to": {
           "$ref": "#/definitions/actRelation",
-          "description": "Only an act about a record that matches: the decision an announcement makes known (Awb 7:12 on the decision under 7:11), the decision an objection contests, the record a fact refers to. Not in a transition."
+          "description": "Only an act about a record that matches: the decision an announcement makes known (Awb 7:12 on the decision under 7:11), the decision an objection contests, the record a fact refers to. In a transition it is a condition, and picks no act."
         },
         "leads_to": {
           "$ref": "#/definitions/actRelation",
-          "description": "Only an act that leads through the transitions to an item that matches, such as an application for a beschikking (Awb 4:2, 4:13). Not in a transition."
+          "description": "Only an act that leads through the transitions to an item that matches, such as an application for a beschikking (Awb 4:2, 4:13). In a transition it is a condition, and picks no act."
         }
       },
       "examples": [
@@ -4054,30 +4054,6 @@
           "description": "Only a record of this variant, short where this rulework declares it and otherwise in full."
         }
       }
-    },
-    "transitionActPattern": {
-      "description": "Since v0.10.0 (RFC-062): an act as a transition names it, an address (`actPattern`) without `refers_to` and `leads_to`: a transition orders acts by their own kind, article and variant.",
-      "allOf": [
-        {
-          "$ref": "#/definitions/actPattern"
-        },
-        {
-          "not": {
-            "anyOf": [
-              {
-                "required": [
-                  "refers_to"
-                ]
-              },
-              {
-                "required": [
-                  "leads_to"
-                ]
-              }
-            ]
-          }
-        }
-      ]
     },
     "recordAddress": {
       "type": "object",

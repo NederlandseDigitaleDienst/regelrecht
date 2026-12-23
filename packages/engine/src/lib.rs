@@ -99,6 +99,7 @@ pub use resolver::{
 pub use service::{
     ActGrounds, DecisionTerm, ExecutionOutcome, LawExecutionService, LawInfo, LoadedLaw,
     ProcedureStage, ServiceProvider, StageReport, StageState, Submission, SubmissionArticle,
+    TransitionCondition,
 };
 pub use trace::{PathNode, TraceBuilder};
 pub use types::{

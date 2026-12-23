@@ -4,8 +4,9 @@
 //! `<law $id>#<label>`; a qualified label, `other_law#label`, joins one in
 //! another law. Without a label an item belongs to the procedure of its
 //! article. The transitions between kinds of act order the items: the start
-//! is the item no transition from another item leads to, and an item fills
-//! the node of its kind or stands on its own.
+//! is the item no transition from another item leads to, and a node is an
+//! item, known by its kind and its article; an item the transitions do not
+//! reach stands on its own.
 //!
 //! The regelwerken here are fictional and written for the engine.
 
@@ -483,11 +484,11 @@ fn items_on_their_own_take_no_decision() {
     assert_eq!(roles.alone().len(), 2);
 }
 
-/// An item is one by its type, its variant and its procedure (RFC-062):
-/// one article may take two decisions under two labels, and refuses two
-/// with the same type, variant and label.
+/// An act is one by its kind and its procedure (RFC-062): one article may
+/// take two decisions under two labels, and refuses two of one kind under
+/// one label.
 #[test]
-fn an_item_is_one_by_its_type_variant_and_procedure() {
+fn an_act_is_one_by_its_kind_and_procedure() {
     let two = law(
         "wet_vergunning",
         &[article(
@@ -516,7 +517,10 @@ fn an_item_is_one_by_its_type_variant_and_procedure() {
     );
     let mut service = LawExecutionService::new();
     let e = service.load_law(&same).unwrap_err().to_string();
-    assert!(e.contains("same variant and procedure"), "{e}");
+    assert!(
+        e.contains("lists two acts of kind 'BESLUIT' in one procedure"),
+        "{e}"
+    );
 }
 
 /// Without a label a procedure is named after the article of its start
@@ -571,32 +575,20 @@ fn a_lone_item_follows_no_procedure() {
     );
 }
 
-/// An application, an advance and the decision that settles it: the
-/// application leads to the advance, and a transition narrowed to the
-/// advance leads on to the final decision. The advance is a decision of the
-/// procedure, not a submission, because it leads on to a decision of its
-/// own kind.
+/// Two acts of one kind in one article and procedure are refused, also when
+/// their variants differ: a node of a procedure is the act of its kind in
+/// its article, and a variant is what a record turns out to be, so an
+/// advance and the decision that settles it would be one node. Until an
+/// act can carry a name of its own, they go in two articles (RFC-062).
 #[test]
-fn a_decision_on_an_advance_leads_on_to_the_decision_that_settles_it() {
-    let general = general_law(
-        r#"  - number: voorschot
-    text: Na een besluit tot een voorschot volgt het besluit tot vaststelling.
-    machine_readable:
-      act_kinds:
-        - kind: BESLUIT
-          variants: [VOORSCHOT, VASTSTELLING]
-      procedure_transitions:
-        - from: {kind: BESLUIT, variant: VOORSCHOT}
-          to: {kind: BESLUIT, variant: VASTSTELLING}
-"#,
-    );
+fn two_acts_of_one_kind_in_one_article_and_procedure_are_refused() {
     let subsidy = law(
         "wet_vergunning",
         &[article(
             "8",
             "          - {kind: wet_procedures#AANVRAAG, procedure: subsidie}\n          \
-             - {kind: wet_procedures#BESLUIT, procedure: subsidie, variant: wet_procedures#VOORSCHOT, outputs: [verleend]}\n          \
-             - {kind: wet_procedures#BESLUIT, procedure: subsidie, variant: wet_procedures#VASTSTELLING, outputs: [vastgesteld]}",
+             - {kind: wet_procedures#BESLUIT, procedure: subsidie, variant: wet_procedures#TOEKENNING, outputs: [verleend]}\n          \
+             - {kind: wet_procedures#BESLUIT, procedure: subsidie, variant: wet_procedures#AFWIJZING, outputs: [vastgesteld]}",
             "verleend",
         )
         .replace(
@@ -608,50 +600,29 @@ fn a_decision_on_an_advance_leads_on_to_the_decision_that_settles_it() {
             "        actions:\n          - {output: vastgesteld, value: true}\n",
         )],
     );
-    let service = service(&[&general, &subsidy]);
-    let law = service
-        .resolver()
-        .get_law_for_date("wet_vergunning", None)
-        .unwrap();
-    let article = law.find_article_by_number("8").unwrap();
-    let procedure = service
-        .procedure_of("wet_vergunning", article, None)
-        .unwrap()
-        .expect("the items form a procedure");
-    let stages: Vec<&str> = procedure.stages.iter().map(|s| s.name.as_str()).collect();
+    let mut service = LawExecutionService::new();
+    service.load_law(&general_law("")).unwrap();
+    let e = service.load_law(&subsidy).unwrap_err().to_string();
     assert!(
-        stages.starts_with(&["AANVRAAG", "BESLUIT/VOORSCHOT", "BESLUIT/VASTSTELLING"]),
-        "{stages:?}"
+        e.contains("article 8 lists two acts of kind 'BESLUIT' in one procedure"),
+        "{e}"
     );
-    let roles = service
-        .article_roles("wet_vergunning", article, None)
-        .unwrap();
-    let submissions: Vec<_> = article
-        .get_produced()
-        .into_iter()
-        .filter_map(|i| roles.submission_kind(i))
-        .collect();
-    assert_eq!(submissions, ["AANVRAAG"]);
-    let concluding = roles.concluding().expect("the article concludes");
-    // The item keeps the variant as it writes it, in full.
-    assert_eq!(concluding.variant(), Some("wet_procedures#VASTSTELLING"));
+    assert!(e.contains("put them in two articles"), "{e}");
 }
 
 /// The advance and the settlement in two articles under one label: each
-/// article concludes with its own decision, and the advance still leads on
-/// to the settlement.
+/// article concludes with its own decision, and the transition that article
+/// 9 declares from the decision of article 8 leads on to the settlement.
+/// Each is a node of its own, by its article, and is named so.
 #[test]
 fn an_advance_in_an_article_of_its_own_concludes_that_article() {
     let general = general_law(
         r#"  - number: voorschot
-    text: Na een besluit tot een voorschot volgt het besluit tot vaststelling.
+    text: Een besluit kan een voorschot zijn of een vaststelling.
     machine_readable:
       act_kinds:
-        - kind: BESLUIT
+        - extends: BESLUIT
           variants: [VOORSCHOT, VASTSTELLING]
-      procedure_transitions:
-        - from: {kind: BESLUIT, variant: VOORSCHOT}
-          to: {kind: BESLUIT, variant: VASTSTELLING}
 "#,
     );
     let subsidy = law(
@@ -671,6 +642,11 @@ fn an_advance_in_an_article_of_its_own_concludes_that_article() {
                 "9",
                 "          - {kind: wet_procedures#BESLUIT, procedure: subsidie, variant: wet_procedures#VASTSTELLING, outputs: [vastgesteld]}",
                 "vastgesteld",
+            )
+            .replacen(
+                "    machine_readable:\n",
+                "    machine_readable:\n      procedure_transitions:\n        - from: {kind: wet_procedures#BESLUIT, article: '8'}\n          to: {kind: wet_procedures#BESLUIT, article: '9'}\n",
+                1,
             ),
         ],
     );
@@ -697,7 +673,11 @@ fn an_advance_in_an_article_of_its_own_concludes_that_article() {
         .expect("the items form a procedure");
     let stages: Vec<&str> = procedure.stages.iter().map(|s| s.name.as_str()).collect();
     assert!(
-        stages.starts_with(&["AANVRAAG", "BESLUIT/VOORSCHOT", "BESLUIT/VASTSTELLING"]),
+        stages.starts_with(&[
+            "AANVRAAG",
+            "BESLUIT/wet_vergunning#8",
+            "BESLUIT/wet_vergunning#9"
+        ]),
         "{stages:?}"
     );
 }
@@ -793,31 +773,120 @@ fn an_act_recorded_as_a_fact_is_no_stage_of_the_run() {
     assert_eq!(stages_of_article_6(&service), ["BESLUIT", "BEKENDMAKING"]);
 }
 
-/// A transition compares a variant by its full name, as a hook does
-/// (RFC-062). A regelwerk that declares a TOEKENNING of its own grants
-/// another variant than the general law's TOEKENNING, so the transition
-/// from `{kind: BESLUIT, variant: TOEKENNING}` of the general law does not
-/// lead on from its decision.
+/// A variant in a transition is a condition on its edge, not a part of the
+/// node (RFC-062): the procedure holds the act the transition leads to
+/// whatever variant the decision turns out to have, the stage of that act
+/// names the condition with the transition that sets it, and the act is
+/// performed after a refusal too. Whether the records meet it is for a view
+/// of the procedure to show (#2303), not for the run to refuse.
 #[test]
-fn a_transition_compares_a_variant_by_its_full_name() {
-    let own_grant = law(
-        "wet_vergunning",
-        &[r#"  - number: '6'
-    text: De vergunning wordt verleend.
+fn a_variant_in_a_transition_is_a_condition_on_its_edge() {
+    let service = service(&[&handing_out_law(""), &granting_or_refusing()]);
+    assert_eq!(
+        stages_of_article_6(&service),
+        ["BESLUIT", "BEKENDMAKING", "UITREIKING", "INSCHRIJVING"]
+    );
+    let handing_out = service
+        .procedure_stage("wet_vergunning", "6", "UITREIKING", DAY)
+        .unwrap();
+    let conditions = &handing_out.grounds.conditions;
+    assert_eq!(conditions.len(), 1, "{conditions:?}");
+    assert_eq!(conditions[0].declared_in, "wet_procedures#uitreiking");
+    assert_eq!(conditions[0].written_in, "wet_procedures");
+    assert_eq!(conditions[0].from.variant(), Some("TOEKENNING"));
+    // The registration follows the handing out without a condition.
+    let registration = service
+        .procedure_stage("wet_vergunning", "6", "INSCHRIJVING", DAY)
+        .unwrap();
+    assert!(registration.grounds.conditions.is_empty());
+    // After a refusal the handing out is still performed.
+    let mut parameters = BTreeMap::new();
+    parameters.insert("aanvaardbaar".to_string(), Value::Bool(false));
+    service
+        .execute_act_in(
+            "wet_vergunning",
+            "6",
+            "UITREIKING",
+            None,
+            parameters,
+            regelrecht_engine::Call::default(),
+            DAY,
+        )
+        .unwrap();
+}
+
+/// A transition from an announcement narrowed by `refers_to`, as Awb 7:12
+/// writes the notice after the announcement of the decision on an
+/// objection: the notice follows the announcement in the procedure of that
+/// decision, and in no other, since what an announcement refers to follows
+/// from the decision before it (RFC-062).
+#[test]
+fn a_transition_from_an_act_that_refers_to_a_decision_follows_its_announcement() {
+    let general = general_law(
+        r#"  - number: '7'
+    text: Op het bezwaar beslist het bestuursorgaan.
     machine_readable:
-      act_kinds:
-        - extends: wet_procedures#BESLUIT
-          variants: [TOEKENNING]
+      procedure_transitions:
+        - from: {kind: BEZWAAR}
+          to: {kind: BESLUIT, article: '7'}
       execution:
         acts:
-          - {kind: wet_procedures#BESLUIT, variant: TOEKENNING, outputs: [verleend]}
+          - {kind: BEZWAAR}
+          - {kind: BESLUIT, outputs: [herzien]}
         output:
-          - {name: verleend, type: boolean}
+          - {name: herzien, type: boolean}
         actions:
-          - {output: verleend, value: true}
-"#
-        .to_string()],
+          - {output: herzien, value: true}
+  - number: mededeling
+    text: Na de bekendmaking van de beslissing op het bezwaar volgt een mededeling.
+    machine_readable:
+      act_kinds:
+        - kind: MEDEDELING
+      procedure_transitions:
+        - from:
+            kind: BEKENDMAKING
+            refers_to: {kind: BESLUIT, article: '7'}
+          to: {kind: MEDEDELING}
+"#,
     );
-    let service = service(&[&handing_out_law(""), &own_grant]);
-    assert_eq!(stages_of_article_6(&service), ["BESLUIT", "BEKENDMAKING"]);
+    let service = service(&[&general, &application_and_decision_apart()]);
+    let procedures = service
+        .resolver()
+        .get_law_for_date("wet_procedures", None)
+        .unwrap();
+    let objection = service
+        .procedure_of(
+            "wet_procedures",
+            procedures.find_article_by_number("7").unwrap(),
+            None,
+        )
+        .unwrap()
+        .expect("the objection starts a procedure");
+    let stages: Vec<&str> = objection.stages.iter().map(|s| s.name.as_str()).collect();
+    assert_eq!(stages, ["BEZWAAR", "BESLUIT", "BEKENDMAKING", "MEDEDELING"]);
+    let notice = service
+        .procedure_stage("wet_procedures", "7", "MEDEDELING", DAY)
+        .unwrap();
+    assert_eq!(notice.grounds.led_by, ["wet_procedures#mededeling"]);
+    assert!(
+        notice.grounds.conditions[0].from.refers_to.is_some(),
+        "{:?}",
+        notice.grounds
+    );
+
+    // The announcement of another decision is followed by no notice.
+    let permit = service
+        .resolver()
+        .get_law_for_date("wet_vergunning", None)
+        .unwrap();
+    let decision = service
+        .procedure_of(
+            "wet_vergunning",
+            permit.find_article_by_number("6").unwrap(),
+            None,
+        )
+        .unwrap()
+        .expect("the application and the decision form a procedure");
+    let stages: Vec<&str> = decision.stages.iter().map(|s| s.name.as_str()).collect();
+    assert_eq!(stages, ["AANVRAAG", "BESLUIT", "BEKENDMAKING"]);
 }

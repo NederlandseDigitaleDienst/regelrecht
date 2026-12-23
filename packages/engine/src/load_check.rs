@@ -1213,20 +1213,10 @@ fn reject_malformed_facts(law: &ArticleBasedLaw, articles: &[Article]) -> Result
                     "requires the fact '{fact}' and names another provision in the same entry"
                 ));
             }
-            if names.contains(&fact) {
-                // From schema v0.10.0 an act without `outputs` is recorded
-                // and addressed by its kind (`<law>#<article>#<KIND>`), so
-                // two such items of one kind could not be told apart
-                // (RFC-062).
-                return refuse(if requirement.from_act {
-                    format!(
-                        "lists two acts of kind '{fact}' without `outputs`; such an act is \
-                         recorded and addressed by its kind, so an article lists at most one \
-                         of each kind"
-                    )
-                } else {
-                    format!("requires the fact '{fact}' twice")
-                });
+            // Two acts of one kind without `outputs` are refused with the
+            // other acts that are one ([`reject_ambiguous_produces`]).
+            if names.contains(&fact) && !requirement.from_act {
+                return refuse(format!("requires the fact '{fact}' twice"));
             }
             names.push(fact);
             // A reference holds what its declaration holds;
@@ -1357,9 +1347,48 @@ pub(crate) fn from_version(law: &ArticleBasedLaw, version: (u32, u32, u32)) -> b
         .is_none_or(|declared| declared >= version)
 }
 
+/// Why the acts of an article on schema v0.10.0 (RFC-062) hold two that are
+/// one, or `None`:
+///
+/// - two of one kind in one procedure: a node of a procedure is the item of
+///   its kind in its article, so the two would be one node. A variant does
+///   not tell them apart, since it is what a record turns out to be. Until
+///   an item can carry a name of its own, such as an advance beside the
+///   decision that settles it, they go in two articles;
+/// - two of one kind without `outputs`, in any procedure: such an act is
+///   recorded and addressed by its kind (`<law>#<article>#<KIND>`).
+///
+/// The kind compares by its short name, as the nodes of a procedure do.
+fn two_of_a_kind(acts: &[Produced<'_>]) -> Option<String> {
+    for (at, item) in acts.iter().enumerate() {
+        let kind = crate::resolver::short_kind(item.item_type().unwrap_or(""));
+        for other in &acts[..at] {
+            if crate::resolver::short_kind(other.item_type().unwrap_or("")) != kind {
+                continue;
+            }
+            if other.procedure_label() == item.procedure_label() {
+                return Some(format!(
+                    "lists two acts of kind '{kind}' in one procedure; a node of a procedure \
+                     is the act of its kind in its article, and a variant does not tell two \
+                     apart, so put them in two articles"
+                ));
+            }
+            if other.listed_outputs().is_none() && item.listed_outputs().is_none() {
+                return Some(format!(
+                    "lists two acts of kind '{kind}' without `outputs`; such an act is \
+                     recorded and addressed by its kind, so an article lists at most one of \
+                     each kind"
+                ));
+            }
+        }
+    }
+    None
+}
+
 /// Refuse an article whose `produces` list (schema v0.8.1, RFC-045 §1) has two
 /// items that are one: below schema v0.10.0 two of one `type`, from v0.10.0
-/// two of one `type`, `variant` and `procedure` (RFC-062). Refuse too an
+/// two of one kind in one procedure, or two of one kind without `outputs`
+/// (RFC-062) ([`two_of_a_kind`]). Refuse too an
 /// item that gives an output another item gives (as one of its `outputs`,
 /// or as data `derived` for the decision), that names a parameter or output
 /// the article lacks, that uses a field v0.10.0 replaces, or that requests
@@ -1399,28 +1428,28 @@ fn reject_ambiguous_produces(law: &ArticleBasedLaw, articles: &[Article]) -> Res
                 ),
             ))
         };
-        // From schema v0.10.0 an item is one by its type, its variant and
-        // the procedure it joins (RFC-062): two decisions of one kind in one
-        // article are two items when they differ in variant or label.
-        let mut types: Vec<(&str, Option<&str>, Option<&str>)> = Vec::new();
-        for item in &produced {
-            let ty = item.item_type().unwrap_or("");
-            let key = if law.derives_roles() {
-                (ty, item.variant(), item.procedure_label())
-            } else {
-                (ty, None, None)
-            };
-            if types.contains(&key) {
-                return refuse(if law.derives_roles() {
+        if law.derives_roles() {
+            if let Some(why) = two_of_a_kind(&produced) {
+                return Err(EngineError::refused_at(
+                    &article.number,
+                    Place::Article,
                     format!(
-                        "produces two items of type {ty} with the same variant and procedure; \
-                         give them another `variant` or `procedure`"
-                    )
-                } else {
-                    format!("produces two items of type {ty}; it may produce one")
-                });
+                        "law '{}': article {} {why} (RFC-062)",
+                        law.id, article.number
+                    ),
+                ));
             }
-            types.push(key);
+        } else {
+            let mut types: Vec<&str> = Vec::new();
+            for item in &produced {
+                let ty = item.item_type().unwrap_or("");
+                if types.contains(&ty) {
+                    return refuse(format!(
+                        "produces two items of type {ty}; it may produce one"
+                    ));
+                }
+                types.push(ty);
+            }
         }
         for item in &produced {
             if law.derives_roles()
@@ -1915,14 +1944,11 @@ fn reject_acts_of_other_version(law: &ArticleBasedLaw, parts: &[Part<'_>]) -> Re
 }
 
 /// Refuse the address of an act (schema v0.10.0, RFC-062) that a hook's
-/// `applies_to` or a transition writes in a form the loader cannot follow:
-///
-/// - `refers_to` or `leads_to` in a transition's `from` or `to`: a
-///   transition orders two acts of a procedure, each by its own kind,
-///   article and variant;
-/// - a short `article` that is no article of the regelwerk itself: a short
-///   number names an article of the regelwerk that writes it, never one of
-///   the regelwerk of the kind beside it.
+/// `applies_to` or a transition writes with a short `article` that is no
+/// article of the regelwerk itself: a short number names an article of the
+/// regelwerk that writes it, never one of the regelwerk of the kind beside
+/// it. In a transition, `refers_to` and `leads_to` are conditions on the
+/// edge, as `variant` is ([`crate::procedure_group`]).
 fn reject_malformed_addresses(law: &ArticleBasedLaw, parts: &[Part<'_>]) -> Result<()> {
     if !law.derives_roles() {
         return Ok(());
@@ -1936,18 +1962,7 @@ fn reject_malformed_addresses(law: &ArticleBasedLaw, parts: &[Part<'_>]) -> Resu
             .iter()
             .flatten()
             .flat_map(|t| t.from.iter().chain(t.to.iter()));
-        let mut named: Vec<NamedAct<'_>> = Vec::new();
-        for pattern in patterns {
-            if let Some((key, _)) = pattern.relations().next() {
-                return refuse(format!(
-                    "a transition names the act {} with `{key}`; a transition orders acts by \
-                     their own kind, article and variant, and takes no `refers_to` or \
-                     `leads_to` (RFC-062)",
-                    pattern.kind
-                ));
-            }
-            named.extend(pattern.named_acts());
-        }
+        let mut named: Vec<NamedAct<'_>> = patterns.flat_map(|p| p.named_acts()).collect();
         for hook in section.hooks.iter().flatten() {
             named.extend(hook.applies_to.named_acts());
         }

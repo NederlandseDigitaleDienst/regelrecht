@@ -72,9 +72,6 @@ const KNOWN_GAPS: &[&str] = &[
     // A value is any string to the model; the loader refuses a read down
     // `refers_to` twice (`reject_refers_to_chain`).
     "v0_10_0_refers_to_chain.yaml",
-    // An act pattern reads `refers_to` and `leads_to` wherever it stands; the
-    // loader refuses them in a transition (`reject_malformed_addresses`).
-    "v0_10_0_transition_refers_to.yaml",
     // Measured 2026-08-06, closing the undercount found in the schema↔model
     // review: probing every schema constraint the fixtures did not touch found
     // these fourteen additional shapes the model accepts. Grouped by family.

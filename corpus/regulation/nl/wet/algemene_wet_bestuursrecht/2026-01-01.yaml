@@ -5978,17 +5978,16 @@ articles:
       #
       # Lid 3: "Zo spoedig mogelijk na de bekendmaking van de beslissing wordt
       # hiervan mededeling gedaan". De mededeling is een handeling (RFC-062)
-      # na de bekendmaking van de beslissing op het bezwaar. Een overgang
-      # noemt een handeling bij haar eigen soort, artikel en variant, niet bij
-      # het besluit waarnaar zij verwijst; de bekendmaking van juist dit
-      # besluit is in een overgang dus niet te noemen. Eigen keuze: de
-      # mededeling volgt hier op de beslissing op het bezwaar zelf (7:11).
+      # na de bekendmaking van de beslissing op het bezwaar: de bekendmaking
+      # die naar het besluit onder 7:11 verwijst (`refers_to`).
       act_kinds:
         - kind: MEDEDELING
       procedure_transitions:
         - from:
-            kind: BESLUIT
-            article: '7:11'
+            kind: BEKENDMAKING
+            refers_to:
+              kind: BESLUIT
+              article: '7:11'
           to: {kind: MEDEDELING}
       hooks:
         - hook_point: pre_actions

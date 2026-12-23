@@ -1,8 +1,7 @@
 ---
-# A transition names an act by its own kind, article and variant, not by the
-# record it refers to or the item it leads to (schema v0.10.0). The schema
-# refuses `refers_to` in `from`; the model reads the act pattern, and the
-# loader refuses the narrowing (`reject_malformed_addresses`).
+# A transition picks its acts by their own kind and article; `refers_to` in
+# `from` is a condition on the edge, as `variant` is (schema v0.10.0): the
+# mededeling follows the announcement of the decision under article 1.
 $schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: test_conformance_transition_refers_to
 regulatory_layer: WET

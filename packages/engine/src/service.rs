@@ -2536,6 +2536,26 @@ pub struct ActGrounds {
     /// The articles that declare a transition leading to the stage; empty
     /// for the start of the procedure.
     pub led_by: Vec<String>,
+    /// The conditions of the transitions leading to the stage: those with
+    /// a `variant`, `refers_to` or `leads_to` in `from` or `to`. They pick
+    /// no stage and refuse no act; whether a record meets them is known
+    /// once the acts are performed.
+    pub conditions: Vec<TransitionCondition>,
+}
+
+/// A transition with a condition (schema v0.10.0, RFC-062): its `from` and
+/// `to` as it writes them, of which the kind, `article` and
+/// `legal_character` pick the stages it orders and the `variant`,
+/// `refers_to` and `leads_to` are the condition.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TransitionCondition {
+    /// The article that declares the transition (`<law>#<article>`).
+    pub declared_in: String,
+    /// The regelwerk the transition is written in: a short name in its
+    /// patterns is one of that regelwerk.
+    pub written_in: String,
+    pub from: regelrecht_law_model::ActPattern,
+    pub to: regelrecht_law_model::ActPattern,
 }
 
 /// An open term that a decision under an article may need
@@ -4145,19 +4165,25 @@ impl LawExecutionService {
             _ => return Ok(ActGrounds::default()),
         };
         let short = crate::resolver::short_kind(node.kind);
-        // A variant that follows from an output is the variant of the item
-        // of the act's kind, as the run gave it.
-        let variant = node.variant.map(|v| v.name.to_string()).or_else(|| {
-            article
-                .get_produced()
-                .into_iter()
-                .find(|p| {
-                    roles
-                        .kind(*p)
-                        .is_some_and(|k| crate::resolver::short_kind(k) == short)
-                })
-                .and_then(|item| crate::hook_act::VariantOf::of(item, outputs).known())
-        });
+        // The variant is that of the item that fills the node, as it names
+        // it or, where it follows from an output, as the run of its own
+        // article gave it.
+        let variant = node
+            .filled_by
+            .map(|m| &composed.members[m])
+            .and_then(|member| {
+                let own = member.law.id == law.id && member.article.number == article.number;
+                crate::hook_act::VariantOf::of(member.item, outputs.filter(|_| own)).known()
+            });
+        let conditions = composed
+            .conditions_at_stage(stage_name)
+            .map(|c| TransitionCondition {
+                declared_in: c.declared_in.clone(),
+                written_in: c.written_in.to_string(),
+                from: c.from.clone(),
+                to: c.to.clone(),
+            })
+            .collect();
         // The kind in full as the regelwerk that names the node names it,
         // so a variant of another kind of the same short name is no ground.
         let kind = match self
@@ -4183,6 +4209,7 @@ impl LawExecutionService {
             variant,
             variant_declared_in,
             led_by: node.led_by.clone(),
+            conditions,
         })
     }
 

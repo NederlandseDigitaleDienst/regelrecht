@@ -11,8 +11,9 @@
 # legal character beside its kind. Article 6 requires a fact that is an act
 # of a declared kind (`facts[].kind`). Articles 5 and 7 take their variant
 # from a string output (`variant: $<output>`), which an `IF` derives from a
-# boolean. Article 8 takes an advance and a settlement, each a
-# variant of the decision, which the transitions order.
+# boolean. Articles 9 and 10 take an advance and a settlement, two decisions
+# of one procedure, each a node of its own by its article; the transition in
+# article 10 orders them, with the variant of the advance as its condition.
 $schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: test_conformance_acts
 regulatory_layer: WET
@@ -40,12 +41,6 @@ articles:
       procedure_transitions:
         - from: {kind: AANVRAAG}
           to: {kind: BESLUIT}
-        - from:
-            kind: BESLUIT
-            variant: VOORSCHOT
-          to:
-            kind: BESLUIT
-            variant: VASTSTELLING
   - number: '2'
     url: https://example.invalid/acts/2
     text: Een besluit wordt bekendgemaakt door toezending aan de aanvrager.
@@ -206,9 +201,9 @@ articles:
                 - when: $verleend
                   then: TOEKENNING
               default: AFWIJZING
-  - number: '8'
-    url: https://example.invalid/acts/8
-    text: Het college verleent een voorschot en stelt de subsidie later vast.
+  - number: '9'
+    url: https://example.invalid/acts/9
+    text: Het college verleent een voorschot.
     machine_readable:
       execution:
         acts:
@@ -216,17 +211,33 @@ articles:
             procedure: subsidie
             variant: VOORSCHOT
             outputs: [voorschot_verleend]
+        output:
+          - name: voorschot_verleend
+            type: boolean
+        actions:
+          - output: voorschot_verleend
+            value: true
+  - number: '10'
+    url: https://example.invalid/acts/10
+    text: Na het voorschot stelt het college de subsidie vast.
+    machine_readable:
+      procedure_transitions:
+        - from:
+            kind: BESLUIT
+            article: '9'
+            variant: VOORSCHOT
+          to:
+            kind: BESLUIT
+            article: '10'
+      execution:
+        acts:
           - kind: BESLUIT
             procedure: subsidie
             variant: VASTSTELLING
             outputs: [subsidie_vastgesteld]
         output:
-          - name: voorschot_verleend
-            type: boolean
           - name: subsidie_vastgesteld
             type: boolean
         actions:
-          - output: voorschot_verleend
-            value: true
           - output: subsidie_vastgesteld
             value: true
