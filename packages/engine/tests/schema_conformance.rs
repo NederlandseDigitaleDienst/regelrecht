@@ -95,6 +95,7 @@ const KNOWN_GAPS: &[&str] = &[
     "v0_10_0_facts.yaml", // no released schema has `facts` (a draft of v0.10.0 had it, RFC-062); the section takes unknown keys, so the model reads it only for the loader to refuse it (`reject_facts_of_other_version`)
     "v0_10_0_requires.yaml", // schema v0.10.0 drops `requires`: a fact is an act (RFC-062); the model reads `requires` in every version, and the loader refuses it on v0.10.0 (`reject_facts_of_other_version`)
     "facts_before_v0_10_0.yaml", // no released schema has `facts`; the model reads it only for the loader to refuse it (`reject_facts_of_other_version`)
+    "v0_10_0_act_procedure_label.yaml", // schema v0.10.0 has no `procedure` label on an act: a transition that names two articles joins their acts (RFC-062); no released schema has it (a draft of v0.10.0 did); the model reads it only for the loader to refuse it on v0.10.0 (`replaced_field`)
     "v0_10_0_act_moment.yaml", // schema v0.10.0 has no `moment` on an act; the model keeps it for earlier versions, and the loader refuses it on v0.10.0 (`reject_moment_on_produces`)
     "v0_10_0_produces.yaml", // schema v0.10.0 has `acts` in place of `produces`; the model reads both keys in every version, and the loader refuses the one the declared version does not have (`reject_acts_of_other_version`)
     "produces_list_effects_on_submission.yaml", // schema v0.8.14 allows `effects` only on a decision; the model and the engine read them on any item, as schema v0.10.0 allows (RFC-062)

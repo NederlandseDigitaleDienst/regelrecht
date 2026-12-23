@@ -1,12 +1,13 @@
-//! The items of a procedure share a label (schema v0.10.0, RFC-062).
+//! Which items are one procedure (schema v0.10.0, RFC-062).
 //!
-//! `procedure: <label>` on an act under `acts` puts it in a procedure, keyed as
-//! `<law $id>#<label>`; a qualified label, `other_law#label`, joins one in
-//! another law. Without a label an item belongs to the procedure of its
-//! article. The transitions between kinds of act order the items: the start
-//! is the item no transition from another item leads to, and a node is an
-//! item, known by its kind and its article; an item the transitions do not
-//! reach stands on its own.
+//! A transition whose `from` and `to` each name an article joins the items
+//! there in one procedure, also of two laws (`<law>#<article>`). An item no
+//! such transition joins belongs to the procedure of its own article, and a
+//! transition that names only a kind joins nothing. The transitions order
+//! the items: the start is the item no transition from another item leads
+//! to, and a node is an item, known by its kind and its article; an item the
+//! transitions do not reach stands on its own. The label `procedure` that
+//! grouped items in a draft of v0.10.0 is refused.
 //!
 //! The regelwerken here are fictional and written for the engine.
 
@@ -88,6 +89,18 @@ fn declaring(kinds: &[&str], article: String) -> String {
     )
 }
 
+/// `article` declaring the transition from `from` to `to`, each an act
+/// pattern written as YAML.
+fn with_transition(article: &str, from: &str, to: &str) -> String {
+    article.replacen(
+        "    machine_readable:\n",
+        &format!(
+            "    machine_readable:\n      procedure_transitions:\n        - {{from: {from}, to: {to}}}\n"
+        ),
+        1,
+    )
+}
+
 /// `wet_vergunning` with `articles`.
 fn law(id: &str, articles: &[String]) -> String {
     format!(
@@ -106,30 +119,36 @@ fn service(laws: &[&str]) -> LawExecutionService {
 }
 
 /// Article 4 establishes the application, article 6 takes the decision;
-/// the label puts them in one procedure.
+/// the transition article 6 declares from the one to the other puts them in
+/// one procedure.
 fn application_and_decision_apart() -> String {
     law(
         "wet_vergunning",
         &[
             article(
                 "4",
-                "          - {kind: wet_procedures#AANVRAAG, procedure: vergunning, outputs: [aangevraagd]}",
+                "          - {kind: wet_procedures#AANVRAAG, outputs: [aangevraagd]}",
                 "aangevraagd",
             ),
-            article(
-                "6",
-                "          - {kind: wet_procedures#BESLUIT, legal_character: BESCHIKKING, procedure: vergunning, variant: wet_procedures#TOEKENNING, outputs: [verleend]}",
-                "verleend",
+            with_transition(
+                &article(
+                    "6",
+                    "          - {kind: wet_procedures#BESLUIT, legal_character: BESCHIKKING, variant: wet_procedures#TOEKENNING, outputs: [verleend]}",
+                    "verleend",
+                ),
+                "{kind: wet_procedures#AANVRAAG, article: '4'}",
+                "{kind: wet_procedures#BESLUIT, article: '6'}",
             ),
         ],
     )
 }
 
-/// An application in one article and the decision on it in another share a
-/// label: the application requests that decision, and the decision finds
-/// the application.
+/// An application in one article and the decision on it in another, joined
+/// by a transition that names both articles: the application requests that
+/// decision, the decision finds the application, and the procedure is named
+/// after its start from either article.
 #[test]
-fn a_label_joins_an_application_and_a_decision_in_two_articles() {
+fn a_transition_naming_two_articles_joins_an_application_and_a_decision() {
     let service = service(&[&general_law(""), &application_and_decision_apart()]);
     assert_eq!(
         service
@@ -146,25 +165,91 @@ fn a_label_joins_an_application_and_a_decision_in_two_articles() {
     );
     let submission = service.submission("wet_vergunning", "4", DAY).unwrap();
     assert_eq!(submission.map(|s| s.kind).as_deref(), Some("AANVRAAG"));
+    let law = service
+        .resolver()
+        .get_law_for_date("wet_vergunning", None)
+        .unwrap();
+    for number in ["4", "6"] {
+        let procedure = service
+            .procedure_of(
+                "wet_vergunning",
+                law.find_article_by_number(number).unwrap(),
+                None,
+            )
+            .unwrap()
+            .expect("the two articles are one procedure");
+        assert_eq!(procedure.id, "wet_vergunning#4");
+    }
 }
 
-/// Two decisions in one law each have their own label, so each
-/// application requests its own decision and not the other.
+/// A transition that names an article on one side only joins nothing: an
+/// application whose transition leads to the decision of article 6 by that
+/// article alone stays in the procedure of its own article, which takes no
+/// decision.
 #[test]
-fn two_labels_keep_two_procedures_of_one_law_apart() {
-    // Each item lists the output it yields.
+fn a_transition_naming_one_article_joins_nothing() {
+    let one_side = law(
+        "wet_vergunning",
+        &[
+            with_transition(
+                &article(
+                    "4",
+                    "          - {kind: wet_procedures#AANVRAAG, outputs: [aangevraagd]}",
+                    "aangevraagd",
+                ),
+                "{kind: wet_procedures#AANVRAAG}",
+                "{kind: wet_procedures#BESLUIT, article: '6'}",
+            ),
+            article(
+                "6",
+                "          - {kind: wet_procedures#BESLUIT, outputs: [verleend]}",
+                "verleend",
+            ),
+        ],
+    );
+    let service = service(&[&general_law(""), &one_side]);
+    assert_eq!(
+        service
+            .requested_decision("wet_vergunning", "4", DAY)
+            .unwrap(),
+        None
+    );
+    assert!(
+        service
+            .applications_for("wet_vergunning", "6", DAY)
+            .unwrap()
+            .is_empty()
+    );
+}
+
+/// Two decisions in one law, each joined to its own application by a
+/// transition, are two procedures: each application requests its own
+/// decision and not the other, although the transition from AANVRAAG to
+/// BESLUIT by kind alone would order all four.
+#[test]
+fn two_transitions_keep_two_procedures_of_one_law_apart() {
+    // Each item lists the output it yields; each decision declares the
+    // transition from the application before it.
     let articles: Vec<String> = [
-        ("1", "AANVRAAG", "standplaats", "standplaats_gevraagd"),
-        ("2", "BESLUIT", "standplaats", "standplaats_verleend"),
-        ("3", "AANVRAAG", "terras", "terras_gevraagd"),
-        ("4", "BESLUIT", "terras", "terras_verleend"),
+        ("1", "AANVRAAG", "standplaats_gevraagd"),
+        ("2", "BESLUIT", "standplaats_verleend"),
+        ("3", "AANVRAAG", "terras_gevraagd"),
+        ("4", "BESLUIT", "terras_verleend"),
     ]
     .into_iter()
-    .map(|(number, ty, label, output)| {
-        let outputs = format!(", outputs: [{output}]");
-        let items =
-            format!("          - {{kind: wet_procedures#{ty}, procedure: {label}{outputs}}}");
-        article(number, &items, output)
+    .map(|(number, ty, output)| {
+        let items = format!("          - {{kind: wet_procedures#{ty}, outputs: [{output}]}}");
+        let own = article(number, &items, output);
+        if ty == "BESLUIT" {
+            let before = (number.parse::<u32>().unwrap() - 1).to_string();
+            with_transition(
+                &own,
+                &format!("{{kind: wet_procedures#AANVRAAG, article: '{before}'}}"),
+                &format!("{{kind: wet_procedures#BESLUIT, article: '{number}'}}"),
+            )
+        } else {
+            own
+        }
     })
     .collect();
     let vergunning = law("wet_vergunning", &articles);
@@ -188,9 +273,9 @@ fn two_labels_keep_two_procedures_of_one_law_apart() {
 /// A hook narrowed to an application for a beschikking, as Awb 4:2 is,
 /// fires on an application whose transitions lead to a decision with the
 /// legal character BESCHIKKING, also when that decision is taken in another
-/// article.
+/// article that a transition joins to it.
 #[test]
-fn a_narrowing_on_an_application_follows_its_label() {
+fn a_narrowing_on_an_application_follows_the_joined_procedure() {
     let hook = r#"  - number: '1'
     text: Een aanvraag om een beschikking is ondertekend.
     machine_readable:
@@ -222,16 +307,16 @@ fn a_narrowing_on_an_application_follows_its_label() {
     );
 }
 
-/// An article that holds only an application runs through the procedure of
-/// its label: its AANVRAAG node, with the date of the application. The
-/// procedure is named after its label.
+/// An article that holds only an application runs through the procedure a
+/// transition joins it to: its AANVRAAG node, with the date of the
+/// application. The procedure is named after its start.
 #[test]
 fn an_article_with_only_an_application_runs_its_stage_of_the_procedure() {
     let service = service(&[&general_law(""), &application_and_decision_apart()]);
     let stage = service
         .procedure_stage("wet_vergunning", "4", "AANVRAAG", DAY)
         .unwrap();
-    assert_eq!(stage.procedure_id, "wet_vergunning#vergunning");
+    assert_eq!(stage.procedure_id, "wet_vergunning#4");
     assert_eq!(stage.act_date, ["datum_ontvangst"]);
     assert!(
         stage.requires.iter().any(|r| r.name == "datum_ontvangst"),
@@ -240,16 +325,21 @@ fn an_article_with_only_an_application_runs_its_stage_of_the_procedure() {
     );
 }
 
-/// A qualified label joins a procedure in another law: the application in
-/// `wet_aanvraag` requests the decision `wet_vergunning` takes.
+/// A transition that names an article of another law in full joins the
+/// procedure there: the application in `wet_aanvraag` requests the decision
+/// `wet_vergunning` takes, and that decision finds both applications.
 #[test]
-fn a_qualified_label_joins_a_procedure_of_another_law() {
+fn a_transition_to_an_article_of_another_law_joins_its_procedure() {
     let asking = law(
         "wet_aanvraag",
-        &[article(
-            "1",
-            "          - {kind: wet_procedures#AANVRAAG, procedure: 'wet_vergunning#vergunning', outputs: [gevraagd]}",
-            "gevraagd",
+        &[with_transition(
+            &article(
+                "1",
+                "          - {kind: wet_procedures#AANVRAAG, outputs: [gevraagd]}",
+                "gevraagd",
+            ),
+            "{kind: wet_procedures#AANVRAAG, article: '1'}",
+            "{kind: wet_procedures#BESLUIT, article: 'wet_vergunning#6'}",
         )],
     );
     let service = service(&[&general_law(""), &application_and_decision_apart(), &asking]);
@@ -267,37 +357,51 @@ fn a_qualified_label_joins_a_procedure_of_another_law() {
             .unwrap(),
         ["wet_vergunning#4", "wet_aanvraag#1"]
     );
+    // The procedure has one name whichever of its articles is asked: its
+    // items come by law, then in the order of the law.
+    for (law_id, number) in [("wet_aanvraag", "1"), ("wet_vergunning", "6")] {
+        let law = service.resolver().get_law_for_date(law_id, None).unwrap();
+        let procedure = service
+            .procedure_of(law_id, law.find_article_by_number(number).unwrap(), None)
+            .unwrap()
+            .expect("the two laws are one procedure");
+        assert_eq!(procedure.id, "wet_aanvraag#1");
+    }
 }
 
-/// Two items of one procedure that each lead on, but that no transition
-/// orders, are two starts: an error when the procedure runs, with a message
-/// that names both. An item from and to which no transition leads stands on
-/// its own instead.
+/// Two items of different kinds in one procedure that each lead on, but
+/// that no transition orders, are two starts: an error when the procedure
+/// runs, with a message that names both. Here an application and an
+/// objection are both joined to one decision. An item from and to which no
+/// transition leads stands on its own instead.
 #[test]
 fn two_starts_in_one_procedure_are_an_error() {
+    let decision = with_transition(
+        &article(
+            "6",
+            "          - {kind: wet_procedures#BESLUIT, outputs: [verleend]}",
+            "verleend",
+        ),
+        "[{kind: wet_procedures#AANVRAAG, article: '4'}, {kind: wet_procedures#BEZWAAR, article: '5'}]",
+        "{kind: wet_procedures#BESLUIT, article: '6'}",
+    );
     let two = law(
         "wet_vergunning",
         &[
             article(
                 "4",
-                "          - {kind: wet_procedures#AANVRAAG, procedure: vergunning, outputs: [aangevraagd]}",
+                "          - {kind: wet_procedures#AANVRAAG, outputs: [aangevraagd]}",
                 "aangevraagd",
             ),
             article(
                 "5",
-                "          - {kind: wet_procedures#BEZWAAR, procedure: vergunning, outputs: [bezwaard]}",
+                "          - {kind: wet_procedures#BEZWAAR, outputs: [bezwaard]}",
                 "bezwaard",
             ),
-            article(
-                "6",
-                "          - {kind: wet_procedures#BESLUIT, procedure: vergunning, outputs: [verleend]}",
-                "verleend",
-            ),
+            decision,
         ],
     );
-    // An objection leads on to the decision as well (the `hooks` slot of
-    // `templates` continues the list of transitions).
-    let general = general_law("        - {from: {kind: BEZWAAR}, to: {kind: BESLUIT}}\n");
+    let general = general_law("");
     // Loading does not depend on the transitions: the regelwerk loads.
     let service = service(&[&general, &two]);
     let error = service
@@ -351,16 +455,16 @@ fn the_order_of_loading_does_not_matter() {
     }
 }
 
-/// A label whose decision no loaded regelwerk takes requests none: the
-/// application starts the procedure, and the node of the decision stays
-/// unfilled.
+/// An application whose decision no loaded regelwerk takes requests none:
+/// the application starts the procedure, and the node of the decision
+/// stays unfilled.
 #[test]
-fn a_label_without_a_decision_requests_none() {
+fn an_application_without_a_decision_requests_none() {
     let alone = law(
         "wet_vergunning",
         &[article(
             "4",
-            "          - {kind: wet_procedures#AANVRAAG, procedure: vergunning, outputs: [aangevraagd]}",
+            "          - {kind: wet_procedures#AANVRAAG, outputs: [aangevraagd]}",
             "aangevraagd",
         )],
     );
@@ -373,48 +477,49 @@ fn a_label_without_a_decision_requests_none() {
     );
 }
 
-/// An item without a label stays in the procedure of its article, also
-/// beside an item of the same article that carries a label.
+/// An item that no transition joins to another article stays in the
+/// procedure of its own article: the application and the decision of
+/// article 4 are one procedure, and the decision of article 6 is one of its
+/// own, although the transition from AANVRAAG to BESLUIT by kind alone
+/// would reach it.
 #[test]
-fn an_item_without_a_label_stays_in_its_article() {
+fn an_item_no_transition_joins_stays_in_its_article() {
     let beside = law(
         "wet_vergunning",
         &[
             article(
                 "4",
-                "          - {kind: wet_procedures#AANVRAAG, procedure: vergunning, outputs: [aangevraagd]}\n          - {kind: wet_procedures#BESLUIT, variant: wet_procedures#AFWIJZING}",
+                "          - {kind: wet_procedures#AANVRAAG, outputs: [aangevraagd]}\n          - {kind: wet_procedures#BESLUIT, variant: wet_procedures#AFWIJZING}",
                 "aangevraagd",
             ),
             article(
                 "6",
-                "          - {kind: wet_procedures#BESLUIT, legal_character: BESCHIKKING, procedure: vergunning, variant: wet_procedures#TOEKENNING, outputs: [verleend]}",
+                "          - {kind: wet_procedures#BESLUIT, legal_character: BESCHIKKING, variant: wet_procedures#TOEKENNING, outputs: [verleend]}",
                 "verleend",
             ),
         ],
     );
     let service = service(&[&general_law(""), &beside]);
-    // The application belongs to the label, the decision beside it to
-    // article 4 alone: each procedure has its own decision.
     assert_eq!(
         service
             .requested_decision("wet_vergunning", "4", DAY)
             .unwrap()
             .as_deref(),
-        Some("wet_vergunning#6")
+        Some("wet_vergunning#4")
     );
     assert!(
         service
-            .applications_for("wet_vergunning", "4", DAY)
+            .applications_for("wet_vergunning", "6", DAY)
             .unwrap()
             .is_empty()
     );
 }
 
 /// A regelwerk below schema v0.10.0 that names an article with `requests`
-/// joins the procedure of that article, and where the decision there
-/// carries a label, the procedure of the label: found from either side.
+/// joins the procedure of that article, and so the procedure a transition
+/// joins that article to: found from either side.
 #[test]
-fn an_old_request_joins_the_label_of_the_article_it_names() {
+fn an_old_request_joins_the_procedure_of_the_article_it_names() {
     let old = r#"
 $id: wet_oud
 regulatory_layer: WET
@@ -484,49 +589,32 @@ fn items_on_their_own_take_no_decision() {
     assert_eq!(roles.alone().len(), 2);
 }
 
-/// An act is one by its kind and its procedure (RFC-062): one article may
-/// take two decisions under two labels, and refuses two of one kind under
-/// one label.
+/// On schema v0.10.0 the label `procedure` on an act is refused, with a
+/// message that says what joins acts of two articles instead.
 #[test]
-fn an_act_is_one_by_its_kind_and_procedure() {
-    let two = law(
+fn a_procedure_label_on_an_act_is_refused() {
+    let labelled = law(
         "wet_vergunning",
         &[article(
             "6",
-            "          - {kind: wet_procedures#BESLUIT, procedure: vergunning, outputs: [verleend]}\n          - {kind: wet_procedures#BESLUIT, procedure: ontheffing, outputs: [ontheffing_verleend]}",
-            "verleend",
-        )
-        .replace(
-            "        output:\n",
-            "        output:\n          - {name: ontheffing_verleend, type: boolean}\n",
-        )
-        .replace(
-            "        actions:\n",
-            "        actions:\n          - {output: ontheffing_verleend, value: true}\n",
-        )],
-    );
-    service(&[&general_law(""), &two]);
-
-    let same = law(
-        "wet_vergunning",
-        &[article(
-            "6",
-            "          - {kind: wet_procedures#BESLUIT, legal_character: BESCHIKKING, procedure: vergunning, variant: wet_procedures#TOEKENNING}\n          - {kind: wet_procedures#BESLUIT, legal_character: BESCHIKKING, procedure: vergunning, variant: wet_procedures#TOEKENNING}",
+            "          - {kind: wet_procedures#BESLUIT, procedure: vergunning, outputs: [verleend]}",
             "verleend",
         )],
     );
     let mut service = LawExecutionService::new();
-    let e = service.load_law(&same).unwrap_err().to_string();
+    service.load_law(&general_law("")).unwrap();
+    let e = service.load_law(&labelled).unwrap_err().to_string();
     assert!(
-        e.contains("lists two acts of kind 'BESLUIT' in one procedure"),
+        e.contains("gives the label `procedure` on an act, which schema v0.10.0 drops")
+            && e.contains("`from` and `to` name an article"),
         "{e}"
     );
 }
 
-/// Without a label a procedure is named after the article of its start
-/// (RFC-062), and its nodes follow the transitions from there.
+/// A procedure is named after the article of its start (RFC-062), and its
+/// nodes follow the transitions from there.
 #[test]
-fn a_procedure_without_a_label_is_named_after_its_start() {
+fn a_procedure_is_named_after_its_start() {
     let together = law(
         "wet_vergunning",
         &[article(
@@ -575,20 +663,21 @@ fn a_lone_item_follows_no_procedure() {
     );
 }
 
-/// Two acts of one kind in one article and procedure are refused, also when
-/// their variants differ: a node of a procedure is the act of its kind in
-/// its article, and a variant is what a record turns out to be, so an
-/// advance and the decision that settles it would be one node. Until an
-/// act can carry a name of its own, they go in two articles (RFC-062).
+/// Two acts of one kind in one article are refused, also when their
+/// variants differ: the acts of an article are one procedure, a node of a
+/// procedure is the act of its kind in its article, and a variant is what a
+/// record turns out to be, so an advance and the decision that settles it
+/// would be one node. Until an act can carry a name of its own, they go in
+/// two articles (RFC-062).
 #[test]
-fn two_acts_of_one_kind_in_one_article_and_procedure_are_refused() {
+fn two_acts_of_one_kind_in_one_article_are_refused() {
     let subsidy = law(
         "wet_vergunning",
         &[article(
             "8",
-            "          - {kind: wet_procedures#AANVRAAG, procedure: subsidie}\n          \
-             - {kind: wet_procedures#BESLUIT, procedure: subsidie, variant: wet_procedures#TOEKENNING, outputs: [verleend]}\n          \
-             - {kind: wet_procedures#BESLUIT, procedure: subsidie, variant: wet_procedures#AFWIJZING, outputs: [vastgesteld]}",
+            "          - {kind: wet_procedures#AANVRAAG}\n          \
+             - {kind: wet_procedures#BESLUIT, variant: wet_procedures#TOEKENNING, outputs: [verleend]}\n          \
+             - {kind: wet_procedures#BESLUIT, variant: wet_procedures#AFWIJZING, outputs: [vastgesteld]}",
             "verleend",
         )
         .replace(
@@ -610,10 +699,11 @@ fn two_acts_of_one_kind_in_one_article_and_procedure_are_refused() {
     assert!(e.contains("put them in two articles"), "{e}");
 }
 
-/// The advance and the settlement in two articles under one label: each
-/// article concludes with its own decision, and the transition that article
-/// 9 declares from the decision of article 8 leads on to the settlement.
-/// Each is a node of its own, by its article, and is named so.
+/// The advance and the settlement in two articles, joined to the
+/// application and to each other by transitions that name their articles:
+/// each article concludes with its own decision, and the transition that
+/// article 9 declares from the decision of article 8 leads on to the
+/// settlement. Each is a node of its own, by its article, and is named so.
 #[test]
 fn an_advance_in_an_article_of_its_own_concludes_that_article() {
     let general = general_law(
@@ -630,17 +720,21 @@ fn an_advance_in_an_article_of_its_own_concludes_that_article() {
         &[
             article(
                 "4",
-                "          - {kind: wet_procedures#AANVRAAG, procedure: subsidie}",
+                "          - {kind: wet_procedures#AANVRAAG}",
                 "aangevraagd",
             ),
-            article(
-                "8",
-                "          - {kind: wet_procedures#BESLUIT, procedure: subsidie, variant: wet_procedures#VOORSCHOT, outputs: [voorschot_verleend]}",
-                "voorschot_verleend",
+            with_transition(
+                &article(
+                    "8",
+                    "          - {kind: wet_procedures#BESLUIT, variant: wet_procedures#VOORSCHOT, outputs: [voorschot_verleend]}",
+                    "voorschot_verleend",
+                ),
+                "{kind: wet_procedures#AANVRAAG, article: '4'}",
+                "{kind: wet_procedures#BESLUIT, article: '8'}",
             ),
             article(
                 "9",
-                "          - {kind: wet_procedures#BESLUIT, procedure: subsidie, variant: wet_procedures#VASTSTELLING, outputs: [vastgesteld]}",
+                "          - {kind: wet_procedures#BESLUIT, variant: wet_procedures#VASTSTELLING, outputs: [vastgesteld]}",
                 "vastgesteld",
             )
             .replacen(
@@ -829,7 +923,7 @@ fn two_decisions_in_two_articles_ordered_by_article_are_two_nodes() {
     machine_readable:
       execution:
         acts:
-          - {{kind: wet_procedures#BESLUIT, procedure: subsidie, variant: ${verdict}, outputs: [{verdict}]}}
+          - {{kind: wet_procedures#BESLUIT, variant: ${verdict}, outputs: [{verdict}]}}
         parameters:
           - {{name: voldoet, type: boolean}}
         output:
@@ -849,10 +943,14 @@ fn two_decisions_in_two_articles_ordered_by_article_are_two_nodes() {
         &[
             article(
                 "1",
-                "          - {kind: wet_procedures#AANVRAAG, procedure: subsidie}",
+                "          - {kind: wet_procedures#AANVRAAG}",
                 "aangevraagd",
             ),
-            decision("2", "verlening"),
+            with_transition(
+                &decision("2", "verlening"),
+                "{kind: wet_procedures#AANVRAAG, article: '1'}",
+                "{kind: wet_procedures#BESLUIT, article: '2'}",
+            ),
             decision("3", "vaststelling").replacen(
                 "    machine_readable:\n",
                 "    machine_readable:\n      procedure_transitions:\n        - from: {kind: wet_procedures#BESLUIT, article: '2'}\n          to: {kind: wet_procedures#BESLUIT, article: '3'}\n",

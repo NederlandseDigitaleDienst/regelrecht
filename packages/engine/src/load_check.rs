@@ -1348,38 +1348,28 @@ pub(crate) fn from_version(law: &ArticleBasedLaw, version: (u32, u32, u32)) -> b
 }
 
 /// Why the acts of an article on schema v0.10.0 (RFC-062) hold two that are
-/// one, or `None`:
-///
-/// - two of one kind in one procedure: a node of a procedure is the item of
-///   its kind in its article, so the two would be one node. A variant does
-///   not tell them apart, since it is what a record turns out to be. Until
-///   an item can carry a name of its own, such as an advance beside the
-///   decision that settles it, they go in two articles;
-/// - two of one kind without `outputs`, in any procedure: such an act is
-///   recorded and addressed by its kind (`<law>#<article>#<KIND>`).
+/// one, or `None`: two of one kind. The acts of an article are in one
+/// procedure, the procedure of that article, and a node of a procedure is
+/// the item of its kind in its article, so the two would be one node. A
+/// variant does not tell them apart, since it is what a record turns out to
+/// be. An act without `outputs` is moreover recorded and addressed by its
+/// kind (`<law>#<article>#<KIND>`). Until an item can carry a name of its
+/// own, such as an advance beside the decision that settles it, they go in
+/// two articles.
 ///
 /// The kind compares by its short name, as the nodes of a procedure do.
 fn two_of_a_kind(acts: &[Produced<'_>]) -> Option<String> {
     for (at, item) in acts.iter().enumerate() {
         let kind = crate::resolver::short_kind(item.item_type().unwrap_or(""));
-        for other in &acts[..at] {
-            if crate::resolver::short_kind(other.item_type().unwrap_or("")) != kind {
-                continue;
-            }
-            if other.procedure_label() == item.procedure_label() {
-                return Some(format!(
-                    "lists two acts of kind '{kind}' in one procedure; a node of a procedure \
-                     is the act of its kind in its article, and a variant does not tell two \
-                     apart, so put them in two articles"
-                ));
-            }
-            if other.listed_outputs().is_none() && item.listed_outputs().is_none() {
-                return Some(format!(
-                    "lists two acts of kind '{kind}' without `outputs`; such an act is \
-                     recorded and addressed by its kind, so an article lists at most one of \
-                     each kind"
-                ));
-            }
+        if acts[..at]
+            .iter()
+            .any(|other| crate::resolver::short_kind(other.item_type().unwrap_or("")) == kind)
+        {
+            return Some(format!(
+                "lists two acts of kind '{kind}' in one procedure; a node of a procedure \
+                 is the act of its kind in its article, and a variant does not tell two \
+                 apart, so put them in two articles"
+            ));
         }
     }
     None
@@ -1387,8 +1377,7 @@ fn two_of_a_kind(acts: &[Produced<'_>]) -> Option<String> {
 
 /// Refuse an article whose `produces` list (schema v0.8.1, RFC-045 §1) has two
 /// items that are one: below schema v0.10.0 two of one `type`, from v0.10.0
-/// two of one kind in one procedure, or two of one kind without `outputs`
-/// (RFC-062) ([`two_of_a_kind`]). Refuse too an
+/// two of one kind (RFC-062) ([`two_of_a_kind`]). Refuse too an
 /// item that gives an output another item gives (as one of its `outputs`,
 /// or as data `derived` for the decision), that names a parameter or output
 /// the article lacks, that uses a field v0.10.0 replaces, or that requests
@@ -1457,8 +1446,9 @@ fn reject_ambiguous_produces(law: &ArticleBasedLaw, articles: &[Article]) -> Res
             {
                 return refuse(format!(
                     "gives {replaced} on an act, which schema v0.10.0 drops: an act \
-                     joins a procedure with `procedure` or by its article, and \
-                     `procedure_transitions` place it in that procedure (RFC-062)"
+                     belongs to the procedure of its article, and a transition in \
+                     `procedure_transitions` whose `from` and `to` name an article \
+                     each joins the acts of the two in one procedure (RFC-062)"
                 ));
             }
             let Some(target) = item.requests() else {
@@ -2130,13 +2120,14 @@ fn reject_facts_of_other_version(law: &ArticleBasedLaw, parts: &[Part<'_>]) -> R
     Ok(())
 }
 
-/// The field of `item` that schema v0.10.0 replaced, if it gives one:
-/// `requests` and `procedure_id`, whose place `procedure` and the
+/// The field of `item` that schema v0.10.0 drops, if it gives one:
+/// `requests`, `procedure_id` and the label `procedure`, whose place the
 /// transitions take (RFC-062).
 fn replaced_field(item: Produced<'_>) -> Option<&'static str> {
     match item {
         Produced::Item(i) if i.requests.is_some() => Some("requests"),
         Produced::Item(i) if i.procedure_id.is_some() => Some("procedure_id"),
+        Produced::Item(i) if i.procedure.is_some() => Some("the label `procedure`"),
         Produced::Object(p) if p.procedure_id.is_some() => Some("procedure_id"),
         _ => None,
     }

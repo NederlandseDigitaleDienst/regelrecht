@@ -423,12 +423,17 @@ pub struct RuleResolver {
     /// an act of that kind that is no fact: a decision or a submission the
     /// engine computes (schema v0.10.0, RFC-062).
     computed_kind_index: HashMap<String, Vec<String>>,
-    /// Procedure -> the articles `(law, number)` of which a version has an
-    /// item that belongs to it while it is not in the article's own
-    /// procedure: a labelled item, and below schema v0.10.0 a submission
-    /// that names another article with `requests` (RFC-062,
-    /// `procedure_group`).
+    /// Procedure -> the articles `(law, number)` of which a version below
+    /// schema v0.10.0 has an item that belongs to it while it is not in the
+    /// article's own procedure: a labelled item, and a submission that names
+    /// another article with `requests` (RFC-062, `procedure_group`).
     group_index: HashMap<crate::procedure_group::GroupKey, Vec<(String, String)>>,
+    /// Article `(law, number)` -> the articles `(law, number)` of which a
+    /// version declares a transition that names it in its `from` or `to`,
+    /// with an article on the other side too: the transitions that may join
+    /// its items to those of another article in one procedure (schema
+    /// v0.10.0, RFC-062, `procedure_group`).
+    transition_index: HashMap<(String, String), Vec<(String, String)>>,
     /// The laws of which a version grounds transitions between acts
     /// (`procedure_transitions`, schema v0.10.0, RFC-062).
     transition_laws: Vec<String>,
@@ -477,6 +482,7 @@ impl RuleResolver {
             fact_kind_index: HashMap::new(),
             computed_kind_index: HashMap::new(),
             group_index: HashMap::new(),
+            transition_index: HashMap::new(),
             transition_laws: Vec::new(),
         }
     }
@@ -1729,6 +1735,7 @@ impl RuleResolver {
         };
         for law in versions {
             Self::index_groups_of(&mut self.group_index, law_id, law);
+            Self::index_transitions_of(&mut self.transition_index, law_id, law);
             if law.transitions().next().is_some() {
                 push_once(&mut self.transition_laws, law_id.to_string());
             }
@@ -1916,6 +1923,10 @@ impl RuleResolver {
             articles.retain(|(l, _)| l != law_id);
         }
         self.group_index.retain(|_, v| !v.is_empty());
+        for declarers in self.transition_index.values_mut() {
+            declarers.retain(|(l, _)| l != law_id);
+        }
+        self.transition_index.retain(|_, v| !v.is_empty());
         self.transition_laws.retain(|l| l != law_id);
     }
 
@@ -1927,6 +1938,20 @@ impl RuleResolver {
         key: &crate::procedure_group::GroupKey,
     ) -> impl Iterator<Item = &(String, String)> {
         self.group_index.get(key).into_iter().flatten()
+    }
+
+    /// The articles `(law, number)` of which a version declares a transition
+    /// that names `number` of `law_id` and an article on its other side
+    /// (`procedure_group`).
+    pub(crate) fn transition_index_entries(
+        &self,
+        law_id: &str,
+        number: &str,
+    ) -> impl Iterator<Item = &(String, String)> {
+        self.transition_index
+            .get(&(law_id.to_string(), number.to_string()))
+            .into_iter()
+            .flatten()
     }
 
     /// The laws of which a version grounds transitions between acts.

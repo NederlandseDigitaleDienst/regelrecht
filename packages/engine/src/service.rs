@@ -3261,8 +3261,8 @@ impl LawExecutionService {
     /// # Errors
     ///
     /// When `law_id` has no version in force on that date, or the procedure
-    /// of one of the article's items cannot be resolved, such as a label
-    /// that no item in force resolves.
+    /// of one of the article's items cannot be resolved, such as one with
+    /// two starts.
     pub fn article_roles<'a>(
         &'a self,
         law_id: &str,
@@ -3285,13 +3285,13 @@ impl LawExecutionService {
     /// The decision the submission of article `article_number` of `law_id`
     /// asks for (Awb 1:3 lid 3), as `<regulation>#<article>`, in the version
     /// in force on `calculation_date`: the outcome of the procedure the
-    /// submission belongs to (RFC-062), the article its label shares with a
-    /// decision or, below schema v0.10.0, the one it names with `requests`.
-    /// `None` when the article establishes no submission, or its procedure
-    /// has no outcome and is its own article's. An error when the procedure
-    /// is another article's or a label's and has no outcome on that date:
-    /// the loader can check a procedure in another law only once that law is
-    /// there, so this is where a missing one shows.
+    /// submission belongs to (RFC-062), the article of a decision a
+    /// transition joins it to or, below schema v0.10.0, the one it names
+    /// with `requests` or the label it shares. `None` when the article
+    /// establishes no submission, or its procedure has no outcome. An error
+    /// when, below v0.10.0, the procedure is another article's and has no
+    /// outcome on that date: the loader can check a procedure in another law
+    /// only once that law is there, so this is where a missing one shows.
     pub fn requested_decision(
         &self,
         law_id: &str,
@@ -4334,8 +4334,8 @@ impl LawExecutionService {
     ///
     /// When the law has no version in force on the date, or the procedure
     /// cannot be composed ([`crate::resolver::RuleResolver::compose`]): a
-    /// label no item in force resolves, two starts, a kind no regelwerk in
-    /// force declares, or a cycle.
+    /// below schema v0.10.0 a label no item in force resolves, two starts, a
+    /// kind no regelwerk in force declares, or a cycle.
     pub fn procedure_of(
         &self,
         law_id: &str,

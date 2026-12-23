@@ -83,15 +83,16 @@ fn the_dependency_form_of_requires_still_loads_before_v0_10_0() {
     load("v0.9.0", dependency).unwrap();
 }
 
-/// An act without `outputs` is recorded and addressed by its kind
-/// (`<law>#<article>#<KIND>`), so an article that lists two such acts of one
-/// kind is refused, in the words of schema v0.10.0, also in two procedures.
+/// The acts of an article are one procedure, the procedure of that article,
+/// so an article that lists two acts of one kind is refused, also when they
+/// differ in variant and list no `outputs` (RFC-062). Two procedures in one
+/// article are no longer possible.
 #[test]
-fn two_fact_acts_of_one_kind_in_an_article_are_refused() {
-    let twice = "      act_kinds:\n        - kind: ONDERZOEK\n          variants: [EERSTE, TWEEDE]\n<acts>        acts:\n          - {kind: ONDERZOEK, procedure: eerste, variant: EERSTE, competent_authority: {name: Onderzoeksdienst}}\n          - {kind: ONDERZOEK, procedure: tweede, variant: TWEEDE, competent_authority: {name: Onderzoeksdienst}}\n";
+fn two_acts_of_one_kind_in_an_article_are_refused() {
+    let twice = "      act_kinds:\n        - kind: ONDERZOEK\n          variants: [EERSTE, TWEEDE]\n<acts>        acts:\n          - {kind: ONDERZOEK, variant: EERSTE, competent_authority: {name: Onderzoeksdienst}}\n          - {kind: ONDERZOEK, variant: TWEEDE, competent_authority: {name: Onderzoeksdienst}}\n";
     let error = load("v0.10.0", twice).unwrap_err();
     assert!(
-        error.contains("lists two acts of kind 'ONDERZOEK' without `outputs`"),
+        error.contains("lists two acts of kind 'ONDERZOEK' in one procedure"),
         "{error}"
     );
 }

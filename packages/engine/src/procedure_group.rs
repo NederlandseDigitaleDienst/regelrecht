@@ -1,17 +1,24 @@
 //! The procedure an item of `produces` belongs to, and its place there
 //! (schema v0.10.0, RFC-062).
 //!
-//! The items of one procedure share a label (`procedure: <label>`); an item
-//! without one belongs to the procedure of its article. No template says
-//! what the procedure is. The transitions in the articles of the regelwerken
-//! in force (`procedure_transitions`) do: the start is the item that no
-//! transition from another item leads to, and the nodes are the acts the
-//! transitions reach from there. A node is an item: it is known by its kind
-//! and the article it is in, and an act no item performs, such as an
-//! announcement, by its kind and the article that declares that kind. An
-//! item the transitions do not reach stands on its own. A `variant`,
-//! `refers_to` or `leads_to` in a transition picks no node: it is a
-//! condition on the edge, kept with it, since a variant is only known once
+//! A procedure is the items that the transitions in force join. A
+//! transition whose `from` and `to` each name an article, short for one of
+//! the writing regelwerk or in full as `<law>#<article>`, joins the item of
+//! the one article to the item of the other: an application in one article
+//! and the decision on it in another, or in another regelwerk, are one
+//! procedure. An item that no such transition joins belongs to the
+//! procedure of its own article. A transition that names only a kind joins
+//! nothing: it orders the items of that kind already in the procedure.
+//!
+//! No template says what the procedure is. The transitions in the articles
+//! of the regelwerken in force (`procedure_transitions`) do: the start is
+//! the item that no transition from another item leads to, and the nodes
+//! are the acts the transitions reach from there. A node is an item: it is
+//! known by its kind and the article it is in, and an act no item performs,
+//! such as an announcement, by its kind and the article that declares that
+//! kind. An item the transitions do not reach stands on its own. A
+//! `variant`, `refers_to` or `leads_to` in a transition picks no node: it is
+//! a condition on the edge, kept with it, since a variant is only known once
 //! the act is performed. A node has any number of records when it runs.
 //!
 //! A regelwerk below schema v0.10.0 is read as it was written, without
@@ -36,14 +43,14 @@ use crate::resolver::{RuleResolver, short_kind};
 /// Which procedure an item belongs to.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) enum GroupKey {
-    /// The procedure of an article: its items without a label.
+    /// The procedure of an article: its items, and on schema v0.10.0 the
+    /// items the transitions in force join to them
+    /// ([`RuleResolver::joined_articles`]).
     Article { law_id: String, article: String },
     /// Below schema v0.10.0, the procedure a submission joins by naming
-    /// another article with `requests`: the procedure of that article, or
-    /// the label its items carry ([`RuleResolver::compose`]).
+    /// another article with `requests`: the procedure of that article
+    /// ([`RuleResolver::compose`]).
     Requested { law_id: String, article: String },
-    /// The procedure a label names, keyed by the law whose label it is.
-    Label { law_id: String, label: String },
 }
 
 impl fmt::Display for GroupKey {
@@ -52,29 +59,16 @@ impl fmt::Display for GroupKey {
             Self::Article { law_id, article } | Self::Requested { law_id, article } => {
                 write!(f, "the procedure of {law_id}#{article}")
             }
-            Self::Label { law_id, label } => write!(f, "the procedure '{label}' of {law_id}"),
         }
     }
 }
 
-/// The procedure `item` of `article` of `law` belongs to: the one its label
-/// names, a label of another law when qualified (`other_law#label`), and
-/// otherwise the procedure of its article. Below schema v0.10.0 a submission
-/// that names another article with `requests` joins the procedure of that
-/// article ([`GroupKey::Requested`]).
+/// The procedure `item` of `article` of `law` belongs to: the procedure of
+/// its article, which on schema v0.10.0 the transitions in force may join to
+/// the items of other articles ([`RuleResolver::joined_articles`]). Below
+/// v0.10.0 a submission that names another article with `requests` joins
+/// the procedure of that article ([`GroupKey::Requested`]).
 pub(crate) fn group_of(law: &ArticleBasedLaw, article: &Article, item: Produced<'_>) -> GroupKey {
-    if let Some(label) = item.procedure_label() {
-        return match label.split_once('#') {
-            Some((other, label)) => GroupKey::Label {
-                law_id: other.to_string(),
-                label: label.to_string(),
-            },
-            None => GroupKey::Label {
-                law_id: law.id.clone(),
-                label: label.to_string(),
-            },
-        };
-    }
     if !law.derives_roles()
         && let Some((other, number)) = item.requests().and_then(|t| t.split_once('#'))
         && (other != law.id || number != article.number)
@@ -250,8 +244,8 @@ impl Node<'_> {
 /// its nodes in an order the transitions allow, and the place of each item.
 #[derive(Debug)]
 pub(crate) struct Composed<'a> {
-    /// How a trace or an error names the procedure: its label, or the
-    /// article of its start.
+    /// How a trace or an error names the procedure: the article of its
+    /// start, `<law>#<article>`.
     pub(crate) name: String,
     pub(crate) members: Vec<Member<'a>>,
     pub(crate) nodes: Vec<Node<'a>>,
@@ -626,9 +620,9 @@ impl<'a> Graph<'a> {
 }
 
 impl RuleResolver {
-    /// File under its procedure every item of `law` whose procedure is not
-    /// the one of its own article: a labelled item, and below schema v0.10.0
-    /// a submission that names another article with `requests`. The
+    /// File under its procedure every item of `law` below schema v0.10.0
+    /// whose procedure is not the one of its own article: a submission that
+    /// names another article with `requests`. The
     /// procedure of an article finds its own items without the index.
     pub(crate) fn index_groups_of(
         index: &mut HashMap<GroupKey, Vec<(String, String)>>,
@@ -649,34 +643,160 @@ impl RuleResolver {
         }
     }
 
-    /// The procedure `key` stands for. A [`GroupKey::Requested`] stands for
-    /// the label the items of the article it names carry, where they carry
-    /// one, and else for that article's own procedure. Any other key stands
-    /// for itself.
-    fn resolve(&self, key: &GroupKey, ref_date: Option<NaiveDate>) -> GroupKey {
-        let GroupKey::Requested { law_id, article } = key else {
-            return key.clone();
-        };
-        let named = GroupKey::Article {
-            law_id: law_id.clone(),
-            article: article.clone(),
-        };
-        let Some((law, own)) = self
-            .get_law_for_date(law_id, ref_date)
-            .and_then(|l| Some((l, l.find_article_by_number(article)?)))
-        else {
-            return named;
-        };
-        let mut labels: Vec<GroupKey> = Vec::new();
-        for item in own.get_produced() {
-            let label = group_of(law, own, item);
-            if matches!(label, GroupKey::Label { .. }) && !labels.contains(&label) {
-                labels.push(label);
+    /// File every transition of `law` that names an article in both its
+    /// `from` and its `to` under each article it names (`<law>#<article>`
+    /// split in two), with the article that declares it. A transition that
+    /// names an article on one side only joins no items
+    /// ([`Self::joined_articles`]), so it is not filed. The index spans the
+    /// versions; whether the version in force declares the transition is
+    /// checked where it is read.
+    pub(crate) fn index_transitions_of(
+        index: &mut HashMap<(String, String), Vec<(String, String)>>,
+        law_id: &str,
+        law: &ArticleBasedLaw,
+    ) {
+        for (declared_in, transition) in law.transitions() {
+            let named = |patterns: &'_ regelrecht_law_model::ActPatterns| {
+                patterns
+                    .iter()
+                    .filter_map(|p| p.article())
+                    .map(|a| full_article(a, law_id).into_owned())
+                    .collect::<Vec<_>>()
+            };
+            let (from, to) = (named(&transition.from), named(&transition.to));
+            if from.is_empty() || to.is_empty() {
+                continue;
+            }
+            for full in from.iter().chain(&to) {
+                let Some((named_law, number)) = full.split_once('#') else {
+                    continue;
+                };
+                let declarers = index
+                    .entry((named_law.to_string(), number.to_string()))
+                    .or_default();
+                let entry = (law_id.to_string(), declared_in.to_string());
+                if !declarers.contains(&entry) {
+                    declarers.push(entry);
+                }
             }
         }
-        match labels.as_slice() {
-            [one] => one.clone(),
-            _ => named,
+    }
+
+    /// The articles whose items are one procedure with those of `article` of
+    /// `law` on `ref_date` (schema v0.10.0): `article` itself, and each
+    /// article a transition in force joins to an article already found. A
+    /// transition joins two articles when its `from` names one by its
+    /// `article` and its `to` the other, and each has an item there that the
+    /// pattern names. It reads only the transitions filed under the articles
+    /// found ([`Self::index_transitions_of`]), not every regelwerk, so it
+    /// costs the size of the procedure and not of the corpus. A regelwerk
+    /// below v0.10.0 joins no procedure this way. The articles come in one
+    /// order whichever of them is asked for: by law, then as the law lists
+    /// them, so the procedure and its name do not depend on where a caller
+    /// enters it.
+    pub(crate) fn joined_articles<'a>(
+        &'a self,
+        law: &'a ArticleBasedLaw,
+        article: &'a Article,
+        ref_date: Option<NaiveDate>,
+    ) -> Vec<(&'a ArticleBasedLaw, &'a Article)> {
+        let mut found: Vec<(&ArticleBasedLaw, &Article)> = vec![(law, article)];
+        let mut at = 0;
+        while let Some((own_law, own)) = found.get(at).copied() {
+            at += 1;
+            for joined in self.joined_to(own_law, own, ref_date) {
+                if !found
+                    .iter()
+                    .any(|(l, a)| l.id == joined.0.id && same_article(a, joined.1))
+                {
+                    found.push(joined);
+                }
+            }
+        }
+        let position = |l: &ArticleBasedLaw, a: &Article| {
+            l.articles
+                .iter()
+                .position(|own| std::ptr::eq(own, a))
+                .unwrap_or(usize::MAX)
+        };
+        found.sort_by(|(la, aa), (lb, ab)| {
+            la.id
+                .cmp(&lb.id)
+                .then_with(|| position(la, aa).cmp(&position(lb, ab)))
+        });
+        found
+    }
+
+    /// The articles a transition in force on `ref_date` joins to `own` of
+    /// `own_law` directly ([`Self::joined_articles`]).
+    fn joined_to<'a>(
+        &'a self,
+        own_law: &ArticleBasedLaw,
+        own: &Article,
+        ref_date: Option<NaiveDate>,
+    ) -> Vec<(&'a ArticleBasedLaw, &'a Article)> {
+        let mut declarers: Vec<&(String, String)> = self
+            .transition_index_entries(&own_law.id, &own.number)
+            .collect();
+        declarers.sort();
+        let mut joined = Vec::new();
+        for (declaring_id, declared_in) in declarers {
+            let Some(declaring) = self.get_law_for_date(declaring_id, ref_date) else {
+                continue;
+            };
+            let transitions = declaring
+                .transitions()
+                .filter(|(number, _)| number == declared_in);
+            for (_, transition) in transitions {
+                for (side, other) in [
+                    (&transition.from, &transition.to),
+                    (&transition.to, &transition.from),
+                ] {
+                    if side
+                        .iter()
+                        .any(|p| names_item(p, &declaring.id, own_law, own))
+                    {
+                        joined.extend(
+                            other
+                                .iter()
+                                .filter_map(|p| self.named_article(p, &declaring.id, ref_date)),
+                        );
+                    }
+                }
+            }
+        }
+        joined
+    }
+
+    /// The article on schema v0.10.0 in force on `ref_date` that `pattern`,
+    /// written in `pattern_law`, names by its `article`, where it has an item
+    /// the pattern names; `None` otherwise.
+    fn named_article<'a>(
+        &'a self,
+        pattern: &ActPattern,
+        pattern_law: &str,
+        ref_date: Option<NaiveDate>,
+    ) -> Option<(&'a ArticleBasedLaw, &'a Article)> {
+        let full = full_article(pattern.article()?, pattern_law);
+        let (law_id, number) = full.split_once('#')?;
+        let law = self
+            .get_law_for_date(law_id, ref_date)
+            .filter(|l| l.derives_roles())?;
+        let article = law.find_article_by_number(number)?;
+        names_item(pattern, pattern_law, law, article).then_some((law, article))
+    }
+
+    /// The procedure `key` stands for. A [`GroupKey::Requested`] stands for
+    /// the procedure of the article it names, which on schema v0.10.0 holds
+    /// the articles the transitions join to it. Any other key stands for
+    /// itself.
+    fn resolve(key: &GroupKey) -> GroupKey {
+        match key {
+            GroupKey::Requested { law_id, article } => GroupKey::Article {
+                law_id: law_id.clone(),
+                article: article.clone(),
+            },
+            GroupKey::Article { .. } => key.clone(),
         }
     }
 
@@ -688,7 +808,11 @@ impl RuleResolver {
             && let Some(law) = self.get_law_for_date(law_id, ref_date)
             && let Some(own) = law.find_article_by_number(article)
         {
-            articles.push((law, own));
+            if law.derives_roles() {
+                articles.extend(self.joined_articles(law, own, ref_date));
+            } else {
+                articles.push((law, own));
+            }
         }
         let mut indexed: Vec<&(String, String)> = self.group_index_entries(key).collect();
         indexed.sort();
@@ -702,9 +826,10 @@ impl RuleResolver {
         let mut members: Vec<Member<'_>> = Vec::new();
         for (law, article) in articles {
             for item in article.get_produced() {
-                if group_of(law, article, item) == *key
-                    && !members.iter().any(|m| m.item.same_as(item))
-                {
+                // On schema v0.10.0 every item of a joined article is in
+                // the procedure of the article it was joined to.
+                let belongs = law.derives_roles() || group_of(law, article, item) == *key;
+                if belongs && !members.iter().any(|m| m.item.same_as(item)) {
                     members.extend(members_of(law, article, item));
                 }
             }
@@ -712,18 +837,22 @@ impl RuleResolver {
         members
     }
 
-    /// The items of the procedure `key` on `ref_date`, with below schema
-    /// v0.10.0 the submissions that join it by naming one of its articles
-    /// with `requests`.
+    /// The items of the procedure `key` on `ref_date`, with the submissions
+    /// below schema v0.10.0 that join it by naming one of its articles with
+    /// `requests`.
     fn members(&self, key: &GroupKey, ref_date: Option<NaiveDate>) -> Vec<Member<'_>> {
         let mut members = self.group_members(key, ref_date);
         let articles: Vec<(String, String)> = match key {
-            GroupKey::Article { law_id, article } => vec![(law_id.clone(), article.clone())],
-            GroupKey::Label { law_id, .. } => members
-                .iter()
-                .filter(|m| m.law.id == *law_id)
-                .map(|m| (law_id.clone(), m.article.number.clone()))
-                .collect(),
+            GroupKey::Article { law_id, article } => {
+                let mut articles = vec![(law_id.clone(), article.clone())];
+                for m in &members {
+                    let joined = (m.law.id.clone(), m.article.number.clone());
+                    if !articles.contains(&joined) {
+                        articles.push(joined);
+                    }
+                }
+                articles
+            }
             GroupKey::Requested { .. } => Vec::new(),
         };
         for (law_id, article) in articles {
@@ -771,14 +900,14 @@ impl RuleResolver {
         key: &GroupKey,
         ref_date: Option<NaiveDate>,
     ) -> Result<Composed<'_>> {
-        let key = &self.resolve(key, ref_date);
+        let key = &Self::resolve(key);
         let members = self.members(key, ref_date);
         if members.is_empty() {
             return Err(EngineError::ResolutionError(format!(
                 "no item in force on this date belongs to {key} (RFC-062)"
             )));
         }
-        if let Some(composed) = self.legacy_composed(key, &members, ref_date) {
+        if let Some(composed) = self.legacy_composed(&members, ref_date) {
             return Ok(composed);
         }
         let transitions = self.transitions_in_force(ref_date);
@@ -848,10 +977,7 @@ impl RuleResolver {
             graph = Graph::new();
             self.explore(&members, &transitions, start, &mut graph, ref_date)?;
         }
-        let name = match key {
-            GroupKey::Label { law_id, label } => format!("{law_id}#{label}"),
-            _ => members[start].basis(),
-        };
+        let name = members[start].basis();
         finish(name, members, graph, None)
     }
 
@@ -1066,7 +1192,6 @@ impl RuleResolver {
     /// a member is on v0.10.0 or later, or no stage list applies.
     fn legacy_composed<'a>(
         &'a self,
-        key: &GroupKey,
         members: &[Member<'a>],
         ref_date: Option<NaiveDate>,
     ) -> Option<Composed<'a>> {
@@ -1119,11 +1244,7 @@ impl RuleResolver {
                 graph.connect(at - 1, at, format!("the procedure '{}'", template.id), None);
             }
         }
-        let name = match key {
-            GroupKey::Label { law_id, label } => format!("{law_id}#{label}"),
-            _ => decision.basis(),
-        };
-        finish(name, members.to_vec(), graph, Some(template)).ok()
+        finish(decision.basis(), members.to_vec(), graph, Some(template)).ok()
     }
 }
 
@@ -1135,7 +1256,7 @@ impl RuleResolver {
         key: &GroupKey,
         ref_date: Option<NaiveDate>,
     ) -> Option<Member<'_>> {
-        let key = self.resolve(key, ref_date);
+        let key = Self::resolve(key);
         self.members(&key, ref_date).into_iter().find(|m| {
             !m.submission
                 && m.kind()
@@ -1153,7 +1274,7 @@ impl RuleResolver {
         key: &GroupKey,
         ref_date: Option<NaiveDate>,
     ) -> Vec<Member<'_>> {
-        let key = self.resolve(key, ref_date);
+        let key = Self::resolve(key);
         self.members(&key, ref_date)
             .into_iter()
             .filter(|m| {
@@ -1164,6 +1285,35 @@ impl RuleResolver {
             })
             .collect()
     }
+}
+
+/// Whether `pattern`, written in `pattern_law`, names `article` of `law` by
+/// its `article` and an item there by its kind and characteristic
+/// ([`names`]). A pattern without an `article` names no article.
+fn names_item(
+    pattern: &ActPattern,
+    pattern_law: &str,
+    law: &ArticleBasedLaw,
+    article: &Article,
+) -> bool {
+    pattern.article().is_some()
+        && article
+            .get_produced()
+            .into_iter()
+            .flat_map(|item| members_of(law, article, item))
+            .any(|member| {
+                member.kind().is_some_and(|kind| {
+                    names(
+                        pattern,
+                        pattern_law,
+                        &Act {
+                            kind,
+                            article: &member.basis(),
+                            characteristic: member.characteristic(),
+                        },
+                    )
+                })
+            })
 }
 
 /// The items `which` of `members`, by article, for a message.

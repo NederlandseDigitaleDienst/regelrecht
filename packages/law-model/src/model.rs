@@ -496,9 +496,9 @@ pub struct ProducedItem {
     pub derived: Option<Vec<String>>,
     /// For a submission, up to schema v0.9.0: the article whose decision it
     /// asks for, `<regulation>#<article>`, also when that is this article.
-    /// From v0.10.0 a label (`procedure`) groups the items of a procedure;
-    /// the engine reads `requests` as joining the procedure of the article it
-    /// names.
+    /// The engine reads it as joining the procedure of the article it names.
+    /// From v0.10.0 a transition that names two articles joins their items
+    /// in one procedure, and the loader refuses `requests`.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -517,10 +517,10 @@ pub struct ProducedItem {
     /// (RFC-008), which `template` replaces.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub procedure_id: Option<String>,
-    /// The procedure this item belongs to (schema v0.10.0, RFC-062): a free
-    /// label that only groups, unique within its law, or `<law>#<label>` for
-    /// a procedure of another law. Without it the item belongs to the
-    /// procedure of its article.
+    /// A label `procedure` on an act, which no released schema has: a draft
+    /// of v0.10.0 grouped the acts of several articles with it. The model
+    /// reads it only for the loader to refuse it, since a transition that
+    /// names two articles joins their acts in one procedure (RFC-062).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub procedure: Option<String>,
     /// The characteristic the law gives the record (schema v0.10.0,
@@ -685,16 +685,6 @@ impl<'a> Produced<'a> {
                     .is_some_and(same)
                     || p.submission.as_ref().is_some_and(|s| same(&s.kind))
             }
-        }
-    }
-
-    /// The label of the procedure this item belongs to (schema v0.10.0,
-    /// RFC-062); `None` in the object form and for an item without one,
-    /// which belongs to the procedure of its article.
-    pub fn procedure_label(self) -> Option<&'a str> {
-        match self {
-            Self::Object(_) => None,
-            Self::Item(i) => i.procedure.as_deref(),
         }
     }
 

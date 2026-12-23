@@ -6,14 +6,16 @@
 # a list. The announcement marks its field that holds the date of the act
 # (`act_date`). A hook fires on the announcement of a decision of one variant
 # (`refers_to`).
-# Articles 4 and 5 share a procedure through a label (`procedure`): the
-# application in article 4, the decision in article 5, which carries its
-# legal character beside its kind. Article 6 requires a fact that is an act
+# Articles 4 and 5 are one procedure through the transition in article 5,
+# whose `from` and `to` each name an article: the application in article 4,
+# the decision in article 5, which carries its legal character beside its
+# kind. Article 6 requires a fact that is an act
 # of a declared kind (`facts[].kind`). Articles 5 and 7 take their variant
 # from a string output (`variant: $<output>`), which an `IF` derives from a
 # boolean. Articles 9 and 10 take an advance and a settlement, two decisions
 # of one procedure, each a node of its own by its article; the transition in
-# article 10 orders them, with the variant of the advance as its condition.
+# article 10 joins them in one procedure and orders them, with the variant of
+# the advance as its condition.
 $schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: test_conformance_acts
 regulatory_layer: WET
@@ -83,7 +85,6 @@ articles:
       execution:
         acts:
           - kind: AANVRAAG
-            procedure: vergunning
             parameters:
               - adres
         parameters:
@@ -99,11 +100,13 @@ articles:
     url: https://example.invalid/acts/5
     text: Het college beslist op de aanvraag om een vergunning.
     machine_readable:
+      procedure_transitions:
+        - from: {kind: AANVRAAG, article: '4'}
+          to: {kind: BESLUIT, article: '5'}
       execution:
         acts:
           - kind: BESLUIT
             legal_character: BESCHIKKING
-            procedure: vergunning
             variant: $soort_besluit
             outputs:
               - vergunning_verleend
@@ -208,7 +211,6 @@ articles:
       execution:
         acts:
           - kind: BESLUIT
-            procedure: subsidie
             variant: VOORSCHOT
             outputs: [voorschot_verleend]
         output:
@@ -232,7 +234,6 @@ articles:
       execution:
         acts:
           - kind: BESLUIT
-            procedure: subsidie
             variant: VASTSTELLING
             outputs: [subsidie_vastgesteld]
         output:

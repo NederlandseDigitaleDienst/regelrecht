@@ -225,7 +225,6 @@ pub const NOT_MUTATED: &[(&str, &str)] = &[
     ("parameterField.columns", "no mutation yet"),
     ("outputField.columns", "no mutation yet"),
     ("act.kind", "no mutation yet"),
-    ("act.procedure", "no mutation yet"),
     ("act.legal_character", "no mutation yet"),
     ("act.parameters", "no mutation yet"),
     ("act.outputs", "no mutation yet"),

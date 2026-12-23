@@ -1,9 +1,10 @@
 ---
 # Tier C: an article that produces two things (schema v0.8.1, RFC-045): the
 # application it establishes, with what it contains, and the decision on it,
-# with the outputs that belong to it. Without a label both belong to the
-# procedure of their article (schema v0.10.0, RFC-062). Article 2 establishes
-# an application in a procedure of another law, through a qualified label.
+# with the outputs that belong to it. Both belong to the procedure of their
+# article (schema v0.10.0, RFC-062). Article 2 establishes an application in a
+# procedure of another law: its transition names the article of the decision
+# in full.
 $schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: test_conformance_produces_list
 regulatory_layer: WET
@@ -40,10 +41,12 @@ articles:
     url: https://example.invalid/produces-list/2
     text: De aanvraag om een vergunning wordt ingediend bij de burgemeester.
     machine_readable:
+      procedure_transitions:
+        - from: {kind: AANVRAAG, article: '2'}
+          to: {kind: andere_wet#BESLUIT, article: andere_wet#5}
       execution:
         acts:
           - kind: AANVRAAG
-            procedure: andere_wet#vergunning
             parameters:
               - adres
             outputs:
