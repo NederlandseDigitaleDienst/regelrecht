@@ -1293,15 +1293,13 @@ async fn harvest_referenced_laws(pool: &PgPool, payload: &HarvestPayload, result
             ),
         }
     }
-    if created > 0 {
-        tracing::info!(
-            count = created,
-            total_refs = result.referenced_bwb_ids.len(),
-            parent_law_id = payload.law_id(),
-            depth = next_depth,
-            "created follow-up harvest jobs for referenced laws"
-        );
-    }
+    tracing::info!(
+        count = created,
+        total_refs = result.referenced_bwb_ids.len(),
+        parent_law_id = payload.law_id(),
+        depth = next_depth,
+        "created follow-up harvest jobs for referenced laws"
+    );
 }
 
 /// Resolve every related-legislation entry declared by an enrichment and enqueue
