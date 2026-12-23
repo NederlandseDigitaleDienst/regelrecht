@@ -75,7 +75,7 @@ Creates a new engine instance.
 
 Load a law from a YAML string. Returns the law ID.
 
-- **Limits:** Max 1 MB YAML, max 100 laws per engine instance
+- **Limits:** Max 5 MB YAML, max 3,000 articles per law, max 100 laws per engine instance
 - **Throws:** If YAML parsing fails, limits exceeded, or **law with same ID already loaded** (call `unloadLaw()` first to replace)
 
 ### `engine.execute(lawId, outputName, parameters, calculationDate): ExecuteResult`

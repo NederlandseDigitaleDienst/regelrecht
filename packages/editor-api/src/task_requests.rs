@@ -33,10 +33,9 @@ use crate::state::AppState;
 use crate::traject_corpus::{ConsumersResult, TrajectCorpus};
 use crate::trajects::resolve_traject;
 
-/// Bovengrens op de gesnapshotte wet-YAML. Ruim boven elke echte wet, klein
-/// genoeg dat job_blobs geen blob-opslag wordt (zelfde motivatie als de
-/// user_notes-caps).
-const MAX_INPUT_BYTES: usize = 2 * 1024 * 1024;
+/// Upper bound on the snapshot of the law, equal to `MAX_YAML_SIZE` in the
+/// engine: a larger law does not load, so enriching it has no use.
+const MAX_INPUT_BYTES: usize = 5_000_000;
 
 /// Prioriteit boven de corpus-brede bulk (default 50): een mens wacht erop.
 const TASK_ENRICH_PRIORITY: i32 = 80;

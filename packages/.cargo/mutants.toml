@@ -159,14 +159,14 @@ exclude_re = [
     # (service.rs, annotation/) wordt daar gemuteerd en gemeten.
     #
     # Wat in wasm.rs zelf aan regels leeft staat hier NIET in en wordt gedood:
-    # de 1 MB-grens op loadLaw, de boekhouding van geladen wetten, en het filter
+    # de groottegrens op loadLaw, de boekhouding van geladen wetten, en het filter
     # dat notities van een andere wet overslaat (note_targets_another_law).
     'engine/src/wasm\.rs.*js_serializer',
     'engine/src/wasm\.rs.*wasm_error',
     'engine/src/wasm\.rs.*engine_error_to_wasm',
     # LoadFailure::to_wasm bouwt het object dat loadLawWithDiagnostics gooit, en
     # load_law_with_diagnostics zelf serialiseert alleen: beide leveren een
-    # JsValue en doen verder niets. Het laden, de 1 MB-grens, de zin en de
+    # JsValue en doen verder niets. Het laden, de groottegrens, de zin en de
     # records zitten in load_reporting, en die wordt wel gemuteerd en ligt vast
     # in native tests.
     'engine/src/wasm\.rs.*LoadFailure::to_wasm',

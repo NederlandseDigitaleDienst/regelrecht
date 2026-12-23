@@ -265,8 +265,9 @@ The engine enforces fixed limits, set in `packages/engine/src/config.rs`, so tha
 | Limit | Value | Purpose |
 |-------|-------|---------|
 | `MAX_LOADED_LAWS` | 100 | Prevent memory exhaustion |
-| `MAX_YAML_SIZE` | 1 MB | Prevent YAML bombs |
-| `MAX_ARRAY_SIZE` | 1,000 | Prevent large array DoS |
+| `MAX_YAML_SIZE` | 5 MB | Prevent YAML bombs |
+| `MAX_ARTICLES` | 3,000 | Bound the articles of one law, annexes included |
+| `MAX_ARRAY_SIZE` | 1,000 | Prevent large array DoS, for every other array |
 | `MAX_CROSS_LAW_DEPTH` | 20 | One shared budget for cross-law and internal article-reference hops in a resolution chain |
 | `MAX_OPERATION_DEPTH` | 100 | Operation nesting |
 | `MAX_PROPERTY_DEPTH` | 32 | Dot-notation property access such as `$a.b.c` |
