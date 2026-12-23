@@ -148,14 +148,9 @@ pub fn derive(
     day: NaiveDate,
 ) -> Result<Shape> {
     let reference = format!("{law_id}#{article}");
-    let submission = match service.submission(law_id, article, &day.to_string())? {
-        Some(submission) => submission,
-        None => alone(service, law_id, article, day)?.ok_or_else(|| {
-            refused(format!(
-                "{reference} establishes no submission and no record on its own"
-            ))
-        })?,
-    };
+    let submission = service
+        .submission(law_id, article, &day.to_string())?
+        .ok_or_else(|| refused(format!("{reference} establishes no submission")))?;
     let mut shape = Shape {
         kind: submission.kind,
         law_id: law_id.to_string(),
@@ -214,10 +209,7 @@ pub fn derive(
         // `parameters`, in the object form every parameter (RFC-045 §1). A
         // hook contributes every parameter it declares.
         let roles = service.article_roles(&part.law_id, found, Some(day))?;
-        let item = roles
-            .submission()
-            .or_else(|| lone_item(&roles))
-            .filter(|_| part.hook_point.is_none());
+        let item = roles.submission().filter(|_| part.hook_point.is_none());
         if let Some(item) = item.filter(|_| shape.stage.is_none()) {
             shape.outputs = roles
                 .outputs_of(item)
@@ -808,46 +800,6 @@ fn refuse_incompetent_fact(
             .map(|c| format!(" ({c})"))
             .unwrap_or_default()
     )))
-}
-
-/// The item of `roles` that stands on its own in its procedure, such as the
-/// withdrawal of an application, when the article takes no decision
-/// (RFC-062): it is recorded as a record of its own kind.
-fn lone_item<'a>(
-    roles: &regelrecht_law_model::ArticleRoles<'a>,
-) -> Option<regelrecht_law_model::Produced<'a>> {
-    if roles.concluding().is_some() {
-        return None;
-    }
-    roles.alone().into_iter().next()
-}
-
-/// The record on its own that `article` of `law_id` establishes on `day`,
-/// in the terms of a submission: its kind, and the article itself as the
-/// one article that takes part. No stage performs it, so no hook fires on
-/// it. `None` when the article has no such item.
-fn alone(
-    service: &LawExecutionService,
-    law_id: &str,
-    article: &str,
-    day: NaiveDate,
-) -> Result<Option<regelrecht_engine::Submission>> {
-    let Some(found) = article_on(service, law_id, article, day) else {
-        return Ok(None);
-    };
-    let roles = service.article_roles(law_id, found, Some(day))?;
-    let Some(kind) = lone_item(&roles).and_then(|i| i.kind()) else {
-        return Ok(None);
-    };
-    Ok(Some(regelrecht_engine::Submission {
-        kind: kind.to_string(),
-        articles: vec![regelrecht_engine::SubmissionArticle {
-            law_id: law_id.to_string(),
-            article_number: article.to_string(),
-            hook_point: None,
-        }],
-        stage: None,
-    }))
 }
 
 /// The kind of the decision article `number` of `law_id` takes, in the law
