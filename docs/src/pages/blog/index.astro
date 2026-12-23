@@ -1,0 +1,81 @@
+---
+/*
+ * The blog overview: the posts, newest first, and the research articles below
+ * them. The research cards are those of the Dutch landing page, so a paper
+ * added there shows up here as well.
+ */
+import { getCollection } from 'astro:content';
+import Base from '~/layouts/Base.astro';
+import LinkCard from '~/components/LinkCard.astro';
+import { content } from '~/lib/landing-content';
+import { longDate } from '~/lib/long-date';
+
+const posts = (await getCollection('blog')).sort((a, b) =>
+  b.data.date.localeCompare(a.data.date),
+);
+const { research } = content.nl;
+const description =
+  'Verhalen en inzichten van het RegelRecht-team over machine-uitvoerbare wetgeving.';
+---
+
+<Base
+  lang="nl"
+  kind="docs"
+  pathname="/blog/"
+  title="Blog · RegelRecht"
+  description={description}
+>
+  <nldd-one-third-two-thirds-section
+    sm-padding-bottom="32"
+    md-padding-bottom="64"
+    lg-padding-bottom="96"
+  >
+    <nldd-container slot="left">
+      <nldd-title size="display-2">
+        <h1>Blog</h1>
+      </nldd-title>
+      <nldd-spacer />
+      <nldd-rich-text>
+        <p>{description}</p>
+      </nldd-rich-text>
+    </nldd-container>
+    <nldd-collection slot="right" layout="grid" item-min-width="320px">
+      {posts.map(({ id, data }) => (
+        <LinkCard
+          lang="nl"
+          tinted
+          headingLevel={2}
+          title={data.title}
+          meta={`${longDate(data.date)} • ${data.author}, ${data.role}`}
+          text={data.summary}
+          href={`/blog/${id}`}
+          linkLabel="het blog"
+        />
+      ))}
+    </nldd-collection>
+  </nldd-one-third-two-thirds-section>
+
+  <nldd-one-third-two-thirds-section
+    background="tinted"
+    sm-padding-block="32"
+    md-padding-block="64"
+    lg-padding-block="96"
+  >
+    <nldd-container slot="left">
+      <nldd-title size="display-2">
+        <h2>{research.title}</h2>
+      </nldd-title>
+      <nldd-spacer />
+      <nldd-rich-text>
+        <p>
+          De artikelen en de tutorial waarin we het denkwerk achter RegelRecht
+          uitwerken voor een academisch publiek.
+        </p>
+        <p><a href="/research/">Al het onderzoek (Engels)</a></p>
+      </nldd-rich-text>
+    </nldd-container>
+    <nldd-collection slot="right" layout="grid" item-min-width="320px">
+      {research.items.map((item) => <LinkCard lang="nl" {...item} />)}
+    </nldd-collection>
+  </nldd-one-third-two-thirds-section>
+</Base>

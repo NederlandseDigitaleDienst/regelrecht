@@ -102,6 +102,7 @@ if (isStatusPage) {
   const inResearch = isResearchRoot || pathname.startsWith('/research/');
   const isRoadmapRoot = pathname === '/roadmap/' || pathname === '/roadmap';
   const inRoadmap = isRoadmapRoot || pathname.startsWith('/roadmap/');
+  const isBlogRoot = pathname === '/blog/';
   const cat = categoryForPath(pathname);
   const onCategoryPage = cat !== null && pathname === cat.prefix;
   if (isRoadmapRoot) {
@@ -112,6 +113,13 @@ if (isStatusPage) {
     // A werkpakket goes up to the roadmap itself.
     backHref = '/roadmap';
     backText = 'Roadmap';
+  } else if (isBlogRoot) {
+    // The blog is Dutch and goes up to the Dutch home.
+    backHref = landingHome;
+    backText = t.nav.home;
+  } else if (pathname.startsWith('/blog/')) {
+    backHref = '/blog/';
+    backText = 'Blog';
   } else if (isDocsRoot || isResearchRoot) {
     // The documentation and research roots go up to the site home.
     backHref = '/en/';
@@ -234,6 +242,14 @@ if (
     current: isRoadmapRoot,
   });
   if (!isRoadmapRoot) {
+    breadcrumbs.push({ text: pageTitle, current: true });
+  }
+} else if (!isLanding && !isNotFound && pathname.startsWith('/blog/')) {
+  // Home → Blog → post, next to the documentation like /research.
+  const isBlogRoot = pathname === '/blog/';
+  breadcrumbs.push({ text: homeText, href: homeHref });
+  breadcrumbs.push({ text: 'Blog', href: '/blog/', current: isBlogRoot });
+  if (!isBlogRoot) {
     breadcrumbs.push({ text: pageTitle, current: true });
   }
 } else if (!isLanding && !isNotFound) {

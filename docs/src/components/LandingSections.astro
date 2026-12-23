@@ -132,13 +132,14 @@ function exampleImage(key: string): ImageMetadata {
             <p>{t.hero.intro}</p>
           </nldd-rich-text>
           <nldd-spacer size="16" />
-          {/* Three ways to look further, the walkthrough first: it shows
+          {/* Four ways to look further, the walkthrough first: it shows
               what RegelRecht does and links to the demo in the page's own
-              language (see demo-links.js). Signing up is not here. The group
-              shows three buttons at most and hides the rest, and a visitor
-              signs up after seeing what this is: that button is in the
-              feedback section at the end of the page. */}
-          <nldd-button-group orientation="horizontal">
+              language (see demo-links.js). Signing up is not here: a
+              visitor signs up after seeing what this is, and that button is
+              in the feedback section at the end of the page. The buttons sit
+              in a wrapping container because nldd-button-group shows three at
+              most and hides the rest. */}
+          <nldd-container layout="wrap" gap="8">
             <nldd-button
               appearance="content-filled"
               href={t.hero.tourHref}
@@ -157,7 +158,13 @@ function exampleImage(key: string): ImageMetadata {
               start-icon="text-document"
               text={t.nav.research}
             />
-          </nldd-button-group>
+            <nldd-button
+              appearance="content-tinted"
+              href="/blog/"
+              start-icon="write"
+              text={t.nav.blog}
+            />
+          </nldd-container>
         </nldd-hero>
 
         <nldd-simple-section
