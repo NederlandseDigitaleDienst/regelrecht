@@ -47,8 +47,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::NaiveDate;
 use regelrecht_law_model::{
-    Article, ArticleBasedLaw, ArticleRoles, Column, Produced, Projection, ProjectionStep, Role,
-    StateProperty, StepSource, names_fact, split_projections,
+    Article, ArticleBasedLaw, ArticleRoles, Column, Produced, Projection, ProjectionStep,
+    RecordAddress, Role, StateProperty, StepSource, names_fact, split_projections,
 };
 use serde::{Deserialize, Serialize};
 
@@ -512,7 +512,10 @@ impl LawExecutionService {
             // root's law.
             let mut roots: Vec<&Article> = Vec::new();
             let mut present = false;
-            for root in known.iter().filter(|r| is_root(per, r)) {
+            let is_root = |r: &ChronicleRecord| {
+                is_root(per, r) && self.refers_as_addressed(projection.per.as_ref(), r, &known)
+            };
+            for root in known.iter().filter(|r| is_root(r)) {
                 present = true;
                 let article = self.article_of(root)?;
                 if !roots.iter().any(|a| std::ptr::eq(*a, article)) {
@@ -534,7 +537,9 @@ impl LawExecutionService {
         self.refuse_unattached_revocations(&known)?;
         let none = BTreeMap::new();
         let mut played = Vec::new();
-        for root in known.iter().filter(|r| is_root(per, r)) {
+        let refers =
+            |r: &ChronicleRecord| self.refers_as_addressed(projection.per.as_ref(), r, &known);
+        for root in known.iter().filter(|r| is_root(per, r) && refers(r)) {
             // Numbers compare by value, as EQUALS does: 2 and 2.0 are the same.
             let holds = filter.iter().all(|(name, value)| {
                 root.fields
@@ -545,7 +550,7 @@ impl LawExecutionService {
             if !holds {
                 continue;
             }
-            let aggregate = self.aggregate(per, &known, &root.id)?;
+            let aggregate = self.aggregate(per, &known, &root.id, &refers)?;
             played.push((
                 root.id.clone(),
                 self.play(law_id, &projection, &known, &aggregate, &none, own, trace)?,
@@ -702,7 +707,7 @@ impl LawExecutionService {
                 calls,
                 changes,
                 traces,
-            } = match step_for(projection, record) {
+            } = match self.step_for(projection, record, records) {
                 Some(step) => self.apply_step(
                     law_id, projection, step, record, &state, question, own, trace,
                 )?,
@@ -1112,16 +1117,19 @@ impl LawExecutionService {
     /// (schema v0.8.17): the root and the records that refer to it through
     /// `refers_to`, transitively; a field an effect names does not attach. Another record of the root's kind is an aggregate of
     /// its own: when it refers in, it counts here for its effects only.
+    /// `refers` says whether a record refers to a record as `per` names it
+    /// ([`LawExecutionService::refers_as_addressed`]).
     fn aggregate(
         &self,
         per: (&str, Option<&str>),
         records: &[ChronicleRecord],
         root: &str,
+        refers: &dyn Fn(&ChronicleRecord) -> bool,
     ) -> Result<Partition> {
         self.gather(records, false, |record| {
             if record.id == root {
                 Some(Ok(()))
-            } else if is_root(per, record) {
+            } else if is_root(per, record) && refers(record) {
                 Some(Err(format!("another aggregate under {}", per_name(per))))
             } else {
                 None
@@ -2036,18 +2044,63 @@ fn record_kind(
     Ok(kind.map(str::to_string).or_else(|| distinct.pop()))
 }
 
-/// The step the reduction gives for `record`, if any: the one on its
-/// article, of its kind or its fact when the step names one. A step
-/// without either is on an article that has one kind of record
-/// ([`LawExecutionService::check_steps`]).
-fn step_for<'p>(
-    projection: &'p Projection,
-    record: &ChronicleRecord,
-) -> Option<&'p ProjectionStep> {
-    projection.steps.iter().find(|s| {
-        let (basis, selector) = s.basis_and_kind();
-        basis == record.basis && selects(selector, record)
-    })
+impl LawExecutionService {
+    /// The step the reduction gives for `record`, if any: the one on its
+    /// article, of its kind or its fact when the step names one, and that
+    /// refers to the record its address names under `refers_to`. A step
+    /// without a kind or a fact is on an article that has one kind of
+    /// record ([`LawExecutionService::check_steps`]).
+    fn step_for<'p>(
+        &self,
+        projection: &'p Projection,
+        record: &ChronicleRecord,
+        records: &[ChronicleRecord],
+    ) -> Option<&'p ProjectionStep> {
+        projection.steps.iter().find(|s| {
+            let (basis, selector) = s.basis_and_kind();
+            basis == record.basis
+                && selects(selector, record)
+                && self.refers_as_addressed(Some(&s.record), record, records)
+        })
+    }
+
+    /// Whether `record` refers to a record as `address` names it under
+    /// `refers_to` (schema v0.10.0, RFC-062): one of that article and of that
+    /// kind, the kind compared by its full name, so a BESLUIT one regelwerk
+    /// declares is not the BESLUIT of another. An address without
+    /// `refers_to` asks nothing of the record referred to. A record that
+    /// refers to no record among `records`, or to one whose kind has no
+    /// owner in force, is not the record the address names.
+    fn refers_as_addressed(
+        &self,
+        address: Option<&RecordAddress>,
+        record: &ChronicleRecord,
+        records: &[ChronicleRecord],
+    ) -> bool {
+        let Some(RecordAddress::Act(act)) = address else {
+            return true;
+        };
+        let Some(to) = act.refers_to.as_deref() else {
+            return true;
+        };
+        let referred = record
+            .refers_to
+            .as_deref()
+            .and_then(|id| records.iter().find(|r| r.id == id));
+        let Some(referred) = referred else {
+            return false;
+        };
+        let Some((owner, short)) = to.kind.split_once('#') else {
+            return false;
+        };
+        let written_in = referred.basis.split_once('#').map(|(law, _)| law);
+        referred.basis.as_str() == to.article.as_deref().unwrap_or_default()
+            && same_kind(short, regelrecht_law_model::short_kind(&referred.kind))
+            && self
+                .resolver()
+                .kind_owner(&referred.kind, written_in, Some(referred.recorded_on))
+                .is_ok_and(|found| found.as_deref() == Some(owner))
+    }
 }
 
 /// The facts an article requires, by name, in the order it lists them.
@@ -5099,7 +5152,7 @@ articles:
         let service = per_service();
         let records = [granted_to("a", "x"), other];
         let aggregate = service
-            .aggregate(("wet#1", Some("BESCHIKKING")), &records, "a")
+            .aggregate(("wet#1", Some("BESCHIKKING")), &records, "a", &|_| true)
             .unwrap();
         assert_eq!(
             aggregate.foreign.get("d").map(String::as_str),

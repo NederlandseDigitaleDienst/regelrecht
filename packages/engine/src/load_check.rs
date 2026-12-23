@@ -65,9 +65,10 @@ use crate::error::{EngineError, Result};
 use crate::resolver::RuleResolver;
 use crate::typecheck::UnitOn;
 use regelrecht_law_model::{
-    Action, ActionOperation, ActionValue, Article, ArticleFact, ArticleRoles, Column, CombineOp,
-    CompetentAuthority, HookDeclaration, HookPoint, MachineReadable, NamedAct, ParameterType,
-    Produced, RegulatoryLayer, Role, StateProperty, names_fact,
+    ActRelation, Action, ActionOperation, ActionValue, Article, ArticleFact, ArticleRoles, Column,
+    CombineOp, CompetentAuthority, HookDeclaration, HookPoint, MachineReadable, NamedAct,
+    ParameterType, Produced, ProjectionStep, RecordAddress, RegulatoryLayer, Role, StateProperty,
+    names_fact,
 };
 
 /// Refuse a construct that a later schema version removed, naming what
@@ -2253,9 +2254,19 @@ fn reject_malformed_projection(law: &ArticleBasedLaw, parts: &[Part<'_>]) -> Res
                         || (a == crate::projection::EXECUTOGRAM && names_fact(b))
                 }
             };
+            // From v0.10.0 two steps on acts of one kind that refer to
+            // records of different kinds or articles are about different
+            // records (RFC-062).
+            fn referred(step: &ProjectionStep) -> Option<&ActRelation> {
+                match &step.record {
+                    RecordAddress::Act(act) => act.refers_to.as_deref(),
+                    RecordAddress::Legacy(_) => None,
+                }
+            }
+            let apart = |earlier: &ProjectionStep| matches!((referred(earlier), referred(step)), (Some(a), Some(b)) if a != b);
             if projection.steps[..i].iter().any(|earlier| {
                 let (earlier_basis, earlier_kind) = earlier.basis_and_kind();
-                earlier_basis == basis && overlap(earlier_kind, kind)
+                earlier_basis == basis && overlap(earlier_kind, kind) && !apart(earlier)
             }) {
                 return refuse(
                     where_,
