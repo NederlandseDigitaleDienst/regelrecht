@@ -393,8 +393,9 @@ fn a_record_names_the_submission_a_decision_is_taken_on() {
 
 /// A submission refers to the record the caller names (`$act.refers_to`):
 /// a hook on it reads what that record and its announcement hold by name,
-/// beside its `basis`. A value the record does not hold is unknown, and so
-/// is every value when the submission refers to nothing.
+/// beside its `article`. It gives no `basis`: a rulework names the article
+/// as `article`, as an act does. A value the record does not hold is
+/// unknown, and so is every value when the submission refers to nothing.
 #[test]
 fn a_submission_reads_what_the_record_it_refers_to_holds() {
     let reads = r#"  - number: '1'
@@ -408,10 +409,12 @@ fn a_submission_reads_what_the_record_it_refers_to_holds() {
           - {name: termijn, type: date, nullable: true}
           - {name: bestreden, type: string, nullable: true}
           - {name: onbekend, type: string, nullable: true}
+          - {name: basis, type: string, nullable: true}
         actions:
           - {output: termijn, value: $act.refers_to.termijn_einde}
           - {output: bestreden, value: $act.refers_to.article}
           - {output: onbekend, value: $act.refers_to.niet_gegeven}
+          - {output: basis, value: $act.refers_to.basis}
 "#;
     let service = service(&[reads.to_string()]);
     let outputs = BTreeMap::from([("opgelegd".to_string(), Value::Bool(true))]);
@@ -440,6 +443,11 @@ fn a_submission_reads_what_the_record_it_refers_to_holds() {
     );
     assert!(
         matches!(string(&aanvraag, "onbekend"), Value::Unknown(_)),
+        "{:?}",
+        aanvraag.outputs
+    );
+    assert!(
+        matches!(string(&aanvraag, "basis"), Value::Unknown(_)),
         "{:?}",
         aanvraag.outputs
     );

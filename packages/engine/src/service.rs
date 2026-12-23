@@ -1134,8 +1134,10 @@ impl ActValue<'_> {
             Some(concerning) => concerning.value(),
             None if record.on_decision() => {
                 let mut value = record.value(law, article, parameters, res_ctx);
+                // A rulework reads the article as `article`, as an act
+                // names it; `basis` stays a key of the decision value only.
                 if let Value::Object(entries) = &mut value {
-                    if let Some(basis) = entries.get("basis").cloned() {
+                    if let Some(basis) = entries.remove("basis") {
                         entries.insert("article".to_string(), basis);
                     }
                     if let Some(Value::Object(fields)) = entries.get("fields").cloned() {
@@ -1154,10 +1156,10 @@ impl ActValue<'_> {
                 .clone()
                 .filter(|_| res_ctx.depth == 0)
                 .map_or(Value::Null, |taken_on| {
-                    Value::Object(BTreeMap::from([
-                        ("basis".to_string(), Value::String(taken_on.clone())),
-                        ("article".to_string(), Value::String(taken_on)),
-                    ]))
+                    Value::Object(BTreeMap::from([(
+                        "article".to_string(),
+                        Value::String(taken_on),
+                    )]))
                 }),
             // A submission refers to the record the caller names, such as
             // the decision an objection contests; only at the top, as

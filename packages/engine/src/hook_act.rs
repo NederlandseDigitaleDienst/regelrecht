@@ -94,13 +94,13 @@ pub struct Concerning<'a> {
 
 impl Concerning<'_> {
     /// The record as `$act.refers_to`: every value it holds, by name, and
-    /// beside them its `article` (also as `basis`, as a decision value holds
-    /// it) and its `outputs`, which go before a value of the same name. It carries no record of its own that it refers to in
-    /// turn: `$act.refers_to` is what is established about the one record
-    /// the act refers to (RFC-062).
+    /// beside them its `article` and its `outputs`, which go before a value
+    /// of the same name. A rulework reads the article as `article` alone,
+    /// as an act names it (RFC-062). It carries no record of its own that it
+    /// refers to in turn: `$act.refers_to` is what is established about the
+    /// one record the act refers to.
     pub fn value(&self) -> Value {
         let mut entries = self.held.clone();
-        entries.insert("basis".to_string(), Value::String(self.basis.to_string()));
         entries.insert("article".to_string(), Value::String(self.basis.to_string()));
         entries.insert("outputs".to_string(), Value::Object(self.outputs.clone()));
         Value::Object(entries)

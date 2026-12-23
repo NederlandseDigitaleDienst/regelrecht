@@ -395,8 +395,7 @@ fn referred_reads(value: &serde_json::Value, read: &mut BTreeSet<String>) {
             // Keys a record value carries, not names it holds.
             let carried = matches!(
                 name,
-                "basis"
-                    | "article"
+                "article"
                     | "outputs"
                     | "refers_to"
                     | "kind"

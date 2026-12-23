@@ -417,7 +417,13 @@ fn a_name_no_record_holds_is_refused() {
     assert!(held.contains("{output: gelezen"), "{held}");
     assert_eq!(errors(&[&held, DECIDING]), Vec::<String>::new());
     // A key every record value carries is no name a record holds.
-    assert_eq!(errors(&[&reads("basis"), DECIDING]), Vec::<String>::new());
+    assert_eq!(errors(&[&reads("article"), DECIDING]), Vec::<String>::new());
+    // The record gives its article as `article` only, never as `basis`.
+    let basis = errors(&[&reads("basis"), DECIDING]);
+    assert!(
+        basis.iter().any(|e| e.contains("$act.refers_to.basis")),
+        "{basis:?}"
+    );
     // The decision an announcement concerns carries its variant.
     assert_eq!(errors(&[&reads("variant"), DECIDING]), Vec::<String>::new());
     let misspelt = reads("verleent");
