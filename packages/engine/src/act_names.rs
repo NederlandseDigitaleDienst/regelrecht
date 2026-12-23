@@ -31,6 +31,11 @@
 //!
 //! A misspelt name otherwise loads and makes a hook fire on nothing: a hook
 //! on `BEKENDMAKNG` gives no period for deciding, and says nothing.
+//!
+//! The loader holds each regelwerk to part of this on its own: a short name
+//! it does not declare ([`short_names_not_declared`]), and a full name that
+//! the regelwerk it names, when loaded, does not declare
+//! ([`full_names_not_declared`]).
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
@@ -446,19 +451,7 @@ fn names_written<'l>(article: &'l Article, mr: &'l MachineReadable) -> Vec<Writt
     };
     // Each act an address names carries its own variant (RFC-062): the
     // act's own at the top, the other act's under `refers_to` or `leads_to`.
-    let addresses = mr
-        .hooks
-        .iter()
-        .flatten()
-        .flat_map(|hook| hook.applies_to.named_acts())
-        .chain(
-            mr.procedure_transitions
-                .iter()
-                .flatten()
-                .flat_map(|t| t.from.iter().chain(t.to.iter()))
-                .flat_map(ActPattern::named_acts),
-        );
-    for named in addresses {
+    for named in act_addresses(mr) {
         push(named.kind, named.variant.map(Cow::Borrowed));
     }
     for kind in mr.act_kinds.iter().flatten().filter(|k| k.extends()) {
@@ -579,6 +572,142 @@ pub(crate) fn short_names_not_declared(law: &ArticleBasedLaw) -> Vec<ShortName<'
                     article: &article.number,
                     kind,
                     variant: Some(variant),
+                });
+            }
+        }
+    }
+    found
+}
+
+/// A full name a regelwerk writes, `<law>#<NAME>`, that the regelwerk it
+/// names does not declare: a kind of act, a variant of a kind, or an
+/// article it does not have.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct FullName<'l> {
+    /// The article that writes it.
+    pub(crate) article: &'l str,
+    /// What the name is: `kind of act`, `variant` or `article`.
+    pub(crate) what: &'static str,
+    /// The name as written.
+    pub(crate) name: String,
+    /// For a variant, the kind it is a variant of.
+    pub(crate) of: Option<&'l str>,
+    /// The regelwerk the name points to.
+    pub(crate) named: String,
+}
+
+/// The acts the addresses of a reduction name: `per` and the `record` of
+/// each step, in the address form of schema v0.10.0.
+fn reduction_addresses(
+    mr: &MachineReadable,
+) -> impl Iterator<Item = regelrecht_law_model::NamedAct<'_>> {
+    let projection = mr.projection.as_ref();
+    projection
+        .and_then(|p| p.per.as_ref())
+        .into_iter()
+        .chain(
+            projection
+                .into_iter()
+                .flat_map(|p| p.steps.iter().map(|s| &s.record)),
+        )
+        .filter_map(|address| match address {
+            regelrecht_law_model::RecordAddress::Act(act) => Some(act),
+            regelrecht_law_model::RecordAddress::Legacy(_) => None,
+        })
+        .flat_map(ActPattern::named_acts)
+}
+
+/// The acts every address of `mr` names: a hook's `applies_to`, the `from`
+/// and `to` of a transition, each with what it names under `refers_to` and
+/// `leads_to`.
+fn act_addresses(mr: &MachineReadable) -> impl Iterator<Item = regelrecht_law_model::NamedAct<'_>> {
+    mr.hooks
+        .iter()
+        .flatten()
+        .flat_map(|hook| hook.applies_to.named_acts())
+        .chain(
+            mr.procedure_transitions
+                .iter()
+                .flatten()
+                .flat_map(|t| t.from.iter().chain(t.to.iter()))
+                .flat_map(ActPattern::named_acts),
+        )
+}
+
+/// Whether `law` declares the kind of act `short`, or a fact recorded as
+/// one, which a reduction may name as the kind of its record.
+fn declares_kind_or_fact(law: &ArticleBasedLaw, short: &str) -> bool {
+    law.declares_kind(short)
+        || law.articles.iter().flat_map(|a| a.get_facts()).any(|f| {
+            f.fact.as_deref() == Some(short) || f.kind.as_deref().map(short_kind) == Some(short)
+        })
+}
+
+/// The full names `<law>#<NAME>` a regelwerk on schema v0.10.0 writes that
+/// the regelwerk they name does not declare, as `named` gives that
+/// regelwerk (RFC-062): a kind of act or a variant in a hook, a
+/// transition, a reduction's `per` or `record`, an item under `acts` or
+/// the kind an entry under `act_kinds` extends, and an article in an
+/// address. A name of a regelwerk `named` does not give is not checked:
+/// that regelwerk may load later. A short name is held to the regelwerk
+/// itself by [`short_names_not_declared`].
+pub(crate) fn full_names_not_declared<'l>(
+    law: &'l ArticleBasedLaw,
+    named: &dyn Fn(&str) -> Option<&'l ArticleBasedLaw>,
+) -> Vec<FullName<'l>> {
+    if !law.derives_roles() {
+        return Vec::new();
+    }
+    let mut found = Vec::new();
+    for (article, mr) in sections(law) {
+        let reductions: Vec<_> = reduction_addresses(mr).collect();
+        let mut written = names_written(article, mr);
+        written.extend(reductions.iter().map(|act| Written {
+            kind: act.kind,
+            variant: act.variant.map(Cow::Borrowed),
+        }));
+        for Written { kind, variant } in written {
+            if let Some((owner, short)) = kind.rsplit_once('#')
+                && named(owner).is_some_and(|o| !declares_kind_or_fact(o, short))
+            {
+                found.push(FullName {
+                    article: &article.number,
+                    what: "kind of act",
+                    name: kind.to_string(),
+                    of: None,
+                    named: owner.to_string(),
+                });
+            }
+            let Some(variant) = variant else { continue };
+            let Some((owner, short)) = variant.rsplit_once('#') else {
+                continue;
+            };
+            let full_kind = if kind.contains('#') {
+                kind.to_string()
+            } else {
+                format!("{}#{kind}", law.id)
+            };
+            if named(owner).is_some_and(|o| !o.declares_variant(Some(&full_kind), short)) {
+                found.push(FullName {
+                    article: &article.number,
+                    what: "variant",
+                    name: variant.to_string(),
+                    of: Some(kind),
+                    named: owner.to_string(),
+                });
+            }
+        }
+        for act in act_addresses(mr).chain(reductions) {
+            let Some(address) = act.article else { continue };
+            if let Some((owner, number)) = address.split_once('#')
+                && named(owner).is_some_and(|o| o.find_article_by_number(number).is_none())
+            {
+                found.push(FullName {
+                    article: &article.number,
+                    what: "article",
+                    name: address.to_string(),
+                    of: None,
+                    named: owner.to_string(),
                 });
             }
         }

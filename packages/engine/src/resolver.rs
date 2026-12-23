@@ -531,6 +531,18 @@ impl RuleResolver {
                 self.get_law(id)
             }
         };
+        // RFC-062: a full name of another regelwerk resolves in the version
+        // of that regelwerk in force on the day this one takes effect, as far
+        // as it is loaded.
+        let in_force_from = law.valid_from.as_deref().and_then(|d| parse_date(d).ok());
+        let named = |id: &str| {
+            if id == law.id {
+                Some(&law)
+            } else {
+                self.get_law_for_date(id, in_force_from)
+            }
+        };
+        self.reject_full_names_not_declared(&law, &named)?;
         // A warning (RFC-055, rules U2 and P2) does not refuse the law. It
         // is logged below, once the law is in.
         let (findings, reported): (Vec<_>, Vec<_>) = crate::typecheck::check_law(&law, &lookup)
@@ -1937,33 +1949,77 @@ impl RuleResolver {
         else {
             return Ok(());
         };
-        let short = short_kind(first.kind);
-        let (what, name, of, owners): (&str, &str, Option<&str>, Vec<&str>) =
-            match first.variant.as_deref() {
-                None => (
-                    "kind of act",
-                    first.kind,
-                    None,
-                    self.act_kind_index
-                        .get(short)
-                        .into_iter()
-                        .flatten()
-                        .map(String::as_str)
-                        .collect(),
-                ),
-                Some(variant) => {
-                    let mut owners: Vec<&str> = Vec::new();
-                    for ((kind, name), laws) in &self.act_variant_index {
-                        if name == variant && kind == short {
-                            owners.extend(laws.iter().map(String::as_str));
-                        }
-                    }
-                    owners.sort_unstable();
-                    owners.dedup();
-                    ("variant", variant, Some(first.kind), owners)
-                }
-            };
+        let (what, name, of) = match first.variant.as_deref() {
+            None => ("kind of act", first.kind, None),
+            Some(variant) => ("variant", variant, Some(first.kind)),
+        };
+        let owners = self.declarers(name, of);
         let why = crate::act_names::undeclared(what, name, of, &law.id, &law.id, &owners);
+        Err(EngineError::LoadError(format!(
+            "law '{}' article {}: {why} (RFC-062)",
+            law.id, first.article
+        )))
+    }
+
+    /// The loaded regelwerken that declare the kind of act `name`, or with
+    /// `of` the variant `name` of that kind, both compared by short name:
+    /// the full names a message can offer instead of a name that does not
+    /// resolve.
+    fn declarers(&self, name: &str, of: Option<&str>) -> Vec<&str> {
+        let short = short_kind(name);
+        let mut owners: Vec<&str> = match of {
+            None => self
+                .act_kind_index
+                .get(short)
+                .into_iter()
+                .flatten()
+                .map(String::as_str)
+                .collect(),
+            Some(kind) => self
+                .act_variant_index
+                .iter()
+                .filter(|((k, v), _)| v == short && k == short_kind(kind))
+                .flat_map(|(_, laws)| laws.iter().map(String::as_str))
+                .collect(),
+        };
+        owners.sort_unstable();
+        owners.dedup();
+        owners
+    }
+
+    /// Refuse a regelwerk on schema v0.10.0 that writes a full name
+    /// `<law>#<NAME>` the regelwerk it names does not declare, when that
+    /// regelwerk is loaded (RFC-062): a kind of act, a variant of a kind, or
+    /// an article in an address. `lookup` gives the version of the named
+    /// regelwerk to hold the name to. A name of a regelwerk that is not
+    /// loaded is not checked here, as that regelwerk may load later.
+    fn reject_full_names_not_declared<'l>(
+        &self,
+        law: &'l ArticleBasedLaw,
+        lookup: &dyn Fn(&str) -> Option<&'l ArticleBasedLaw>,
+    ) -> Result<()> {
+        let Some(first) = crate::act_names::full_names_not_declared(law, lookup)
+            .into_iter()
+            .next()
+        else {
+            return Ok(());
+        };
+        let why = if first.what == "article" {
+            format!(
+                "names the article {}, which {} does not have",
+                first.name, first.named
+            )
+        } else {
+            let owners = self.declarers(&first.name, first.of);
+            crate::act_names::undeclared(
+                first.what,
+                &first.name,
+                first.of,
+                &first.named,
+                &law.id,
+                &owners,
+            )
+        };
         Err(EngineError::LoadError(format!(
             "law '{}' article {}: {why} (RFC-062)",
             law.id, first.article
