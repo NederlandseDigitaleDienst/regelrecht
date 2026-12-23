@@ -907,3 +907,28 @@ fn required_act_of_a_kind_declared_elsewhere_waits_for_who_the_kind_names() {
         })
     );
 }
+
+/// An item with `outputs` is computed, also when it has `required_when`;
+/// that it is due stays pending work all the same, as it was before an
+/// item with `outputs` was computed. Pending work comes from the facts an
+/// article requires, and a computed item is none: deriving it from
+/// `required_when` whatever the route needs the cell to perform a computed
+/// act as pending work, which is more than a change to `pending.rs`.
+#[test]
+#[ignore = "pending work from `required_when` on a computed item comes with issue #2303"]
+fn required_act_that_computes_is_still_pending_work() {
+    let computed = KIND_POLICY.replace(
+        "            required_when: $onderzoek_vragen\n",
+        "            required_when: $onderzoek_vragen\n            outputs: [onderzoek_vragen]\n",
+    );
+    assert_ne!(computed, KIND_POLICY);
+    let service = service_of(&[GENERAL_LAW, CARD_LAW, EXAMINATION_KIND_LAW, &computed]);
+    let (mut gemeente, _g) = cell(MUNICIPALITY, "college", "");
+    let (ggd, _o) = examiners(EXAMINERS);
+    let app = apply(&service, &mut gemeente, false);
+
+    let found = gemeente.pending_facts(&service, &[&ggd]).unwrap();
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].fact, "beleid_onderzoekssoort_fictief#9#ONDERZOEK");
+    assert_eq!(found[0].refers_to, app.id);
+}
