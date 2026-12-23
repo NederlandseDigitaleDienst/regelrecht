@@ -232,6 +232,8 @@ steps:
         article: parkeerverordening_gemeente_wilgendaal#2
 ```
 
+Such a step takes only an act that refers to a record of that article and of that kind. The kind is compared by its full name, so a BESLUIT of another rulework is not this one. Two steps on the same kind of act may therefore name records of different kinds under one article, such as the notice of an application and the notice of the decision on it.
+
 Up to v0.9.0 the record was a string, `<law>#<article>#<KIND>`; the loader refuses the string on v0.10.0.
 
 **Migrate.** Rename `decision_type` to `variant`. Where the decision can go either way, read the variant from the output that says which way it went, as Leerplichtwet 13a does with `variant: $soort_besluit`, an output that is TOEKENNING when `verlof_verleend` holds and AFWIJZING otherwise. In a reduction, read `$record.variant` rather than that output, and write `record: <law>#<article>#<KIND>` as `{kind: <full kind>, article: <law>#<article>}`.
@@ -423,7 +425,7 @@ execution:
 
 **An executogram gets a kind.** The article that describes a fact without a kind declares one now: the withdrawal of an objection or appeal under 6:21 is an INTREKKING, and the copies of a judgment under 8:79, 8:84 and 8:87 are TOEZENDING records, each article with an item for what its copy holds.
 
-**Migrate.** Give each fact a kind, declared under `act_kinds` in the article that describes it, with `competent_authority` for who performs it and `fields` for what every act of the kind holds. Where an article holds more than the kind, or names another body, add an item under `acts` with `parameters` or `competent_authority`. Write `when` as `required_when` on that item. Rename the address in a reduction from the name of the fact to its kind. An entry that names another provision goes; write the dependency as an input with `source`. The loader refuses `requires` on v0.10.0 and `facts` on every version.
+**Migrate.** Give each fact a kind, declared under `act_kinds` in the article that describes it, with `competent_authority` for who performs it and `fields` for what every act of the kind holds. Where an article holds more than the kind, or names another body, add an item under `acts` with `parameters` or `competent_authority`. Write `when` as `required_when` on that item. Rename the address in a reduction from the name of the fact to its kind. A fact name in lower case, `<law>#<article>#<fact>`, can no longer be addressed on v0.10.0: the address names the kind of the act. An entry that names another provision goes; write the dependency as an input with `source`. The loader refuses `requires` on v0.10.0 and `facts` on every version.
 
 ## Transitions in place of a procedure block
 
