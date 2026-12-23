@@ -3617,9 +3617,13 @@ impl ArticleBasedLaw {
 
     /// The regelwerk that owns the kind of act `kind` as this regelwerk
     /// names it: the law of a full name; for a short name this regelwerk
-    /// when it declares the kind, else the regelwerk whose kind of that
-    /// short name it extends under `act_kinds`, as the short kind a record
-    /// holds names it; failing both, this regelwerk.
+    /// when it declares the kind, else the one regelwerk whose kind of that
+    /// short name it extends under `act_kinds`; failing both, or when it
+    /// extends two such kinds, this regelwerk. The loader holds a short
+    /// name on schema v0.10.0 to a kind the regelwerk declares, so the
+    /// fallback serves only a short name from elsewhere, such as the kind
+    /// in a record's address; the engine's own `kind_owner` also reports
+    /// the ambiguity.
     pub fn kind_owner<'a>(&'a self, kind: &'a str) -> &'a str {
         if let Some((owner, _)) = kind.rsplit_once('#') {
             return owner;
@@ -3627,17 +3631,22 @@ impl ArticleBasedLaw {
         if self.declares_kind(kind) {
             return &self.id;
         }
-        self.articles
+        let extended: std::collections::BTreeSet<&str> = self
+            .articles
             .iter()
             .filter_map(|a| a.machine_readable.as_ref())
             .flat_map(|mr| mr.act_kinds.iter().flatten())
-            .find_map(|k| {
+            .filter_map(|k| {
                 k.kind
                     .rsplit_once('#')
                     .filter(|(_, short)| *short == kind)
                     .map(|(owner, _)| owner)
             })
-            .unwrap_or(&self.id)
+            .collect();
+        match extended.into_iter().collect::<Vec<_>>().as_slice() {
+            [owner] => owner,
+            _ => &self.id,
+        }
     }
 
     /// Whether this regelwerk declares schema v0.10.0 or later, from which

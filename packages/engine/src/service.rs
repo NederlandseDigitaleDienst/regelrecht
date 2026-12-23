@@ -4144,11 +4144,20 @@ impl LawExecutionService {
                 })
                 .and_then(|item| crate::hook_act::VariantOf::of(item, outputs).known())
         });
+        // The kind in full as the regelwerk that names the node names it,
+        // so a variant of another kind of the same short name is no ground.
+        let kind = match self
+            .resolver
+            .kind_owner(node.kind, Some(node.named_in), ref_date)
+        {
+            Ok(Some(owner)) => format!("{owner}#{short}"),
+            _ => node.kind.to_string(),
+        };
         let variant_declared_in = variant
             .as_deref()
             .map(|v| {
                 self.resolver
-                    .variant_articles(node.kind, v, Some(&law.id), ref_date)
+                    .variant_articles(&kind, v, Some(&law.id), ref_date)
             })
             .unwrap_or_default();
         Ok(ActGrounds {

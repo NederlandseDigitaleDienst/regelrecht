@@ -198,3 +198,45 @@ fn the_check_of_the_set_holds_an_extension_against_its_owner() {
         "{found:?}"
     );
 }
+
+/// A regelwerk that declares its own BESLUIT with a variant TOEKENNING, of
+/// the same names as the general law's.
+const OWN_BESLUIT: &str = r#"
+$id: wet_eigen_fictief
+regulatory_layer: WET
+publication_date: '2026-01-01'
+valid_from: '2026-01-01'
+articles:
+  - number: '2'
+    text: Ook hier wordt toegekend.
+    machine_readable:
+      act_kinds:
+        - kind: BESLUIT
+          variants: [TOEKENNING]
+"#;
+
+/// The ground of a variant is the declaration under the act's own kind, by
+/// the kind's full name: a TOEKENNING another regelwerk declares under its
+/// own BESLUIT does not ground a TOEKENNING of the general law's BESLUIT.
+#[test]
+fn a_variant_is_grounded_under_its_kind_by_the_full_name() {
+    let mut service = LawExecutionService::new();
+    service.load_law(&general_law()).unwrap();
+    service
+        .load_law(&format!("$schema: {V0_10_0}{OWN_BESLUIT}"))
+        .unwrap();
+    let resolver = service.resolver();
+    assert_eq!(
+        resolver.variant_articles(
+            "wet_soorten_fictief#BESLUIT",
+            "TOEKENNING",
+            Some("wet_eigen_fictief"),
+            None,
+        ),
+        ["wet_soorten_fictief#1"]
+    );
+    assert_eq!(
+        resolver.variant_articles("BESLUIT", "TOEKENNING", Some("wet_eigen_fictief"), None),
+        ["wet_eigen_fictief#2"]
+    );
+}
