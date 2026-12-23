@@ -260,7 +260,11 @@ fn a_full_name_of_a_regelwerk_not_loaded_is_not_checked() {
 
 /// Whether a typo is found does not depend on the order of loading: when
 /// the regelwerk a full name names loads after the one that writes it, the
-/// writer is checked again and the named regelwerk does not load.
+/// writer is checked again and the named regelwerk does not load. The error
+/// is the writer's, but the check of the consumers can only refuse the
+/// regelwerk that arrives: it cannot mark a regelwerk loaded before as
+/// invalid or unload it. So the writer stays loaded and the named regelwerk
+/// is the one refused, with a message that names the writer and its typo.
 #[test]
 fn a_full_name_is_checked_in_either_order_of_loading() {
     let special = format!(
@@ -287,6 +291,9 @@ fn a_full_name_is_checked_in_either_order_of_loading() {
         error.contains("law 'wet_algemeen_fictief' cannot load") && error.contains(message),
         "{error}"
     );
+    let loaded = |id: &str| special_first.resolver().get_law(id).is_some();
+    assert!(loaded("wet_bijzonder_fictief"));
+    assert!(!loaded("wet_algemeen_fictief"));
 }
 
 /// A writer is held to the version of the named regelwerk in force on its
