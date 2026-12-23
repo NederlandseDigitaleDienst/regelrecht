@@ -24,7 +24,7 @@ describe('variantOptions', () => {
   it('offers no Awb variant on the BESLUIT of a third rulework', () => {
     const law: LawDocument = {
       $id: 'fictieve_regeling',
-      articles: [{ number: '1', machine_readable: { act_kinds: [{ kind: 'fictieve_wet#BESLUIT', variants: ['VERLENGING'] }] } }],
+      articles: [{ number: '1', machine_readable: { act_kinds: [{ extends: 'fictieve_wet#BESLUIT', variants: ['VERLENGING'] }] } }],
     };
     expect(variantOptions(law, 'fictieve_wet#BESLUIT')).toEqual(['VERLENGING']);
   });

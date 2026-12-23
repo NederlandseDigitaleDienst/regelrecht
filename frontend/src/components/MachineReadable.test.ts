@@ -187,7 +187,7 @@ describe('MachineReadable', () => {
     it('shows and sets the variant as `variant` in a law on schema v0.10.0', async () => {
       const article = createArticle();
       article.machine_readable.execution.acts = [{ kind: 'algemene_wet_bestuursrecht#BESLUIT', legal_character: 'BESCHIKKING', variant: 'AFWIJZING' }];
-      article.machine_readable.act_kinds = [{ kind: 'algemene_wet_bestuursrecht#BESLUIT', variants: ['TOEKENNING'] }];
+      article.machine_readable.act_kinds = [{ extends: 'algemene_wet_bestuursrecht#BESLUIT', variants: ['TOEKENNING'] }];
       const law = { $schema: 'https://example.org/schema/v0.10.0/schema.json' };
       const wrapper = mount(MachineReadable, { props: { article, law, editable: true } });
       const select = wrapper.find<HTMLSelectElement>('select[aria-label="Besluit-type"]');
@@ -207,7 +207,7 @@ describe('MachineReadable', () => {
         $id: 'fictieve_subsidieregeling',
         $schema: 'https://example.org/schema/v0.10.0/schema.json',
         articles: [
-          { number: '1', machine_readable: { act_kinds: [{ kind: 'algemene_wet_bestuursrecht#BESLUIT', variants: ['TOEKENNING'] }] } },
+          { number: '1', machine_readable: { act_kinds: [{ extends: 'algemene_wet_bestuursrecht#BESLUIT', variants: ['TOEKENNING'] }] } },
         ],
       };
       const wrapper = mount(MachineReadable, { props: { article, law, editable: true } });
@@ -240,7 +240,7 @@ describe('MachineReadable', () => {
             machine_readable: {
               act_kinds: [
                 { kind: 'AFGIFTE', variants: ['UITREIKING'] },
-                { kind: 'algemene_wet_bestuursrecht#BESLUIT', variants: ['TOEKENNING'] },
+                { extends: 'algemene_wet_bestuursrecht#BESLUIT', variants: ['TOEKENNING'] },
               ],
             },
           },
@@ -270,7 +270,7 @@ describe('MachineReadable', () => {
         $id: 'fictieve_eigen_besluitregeling',
         $schema: 'https://example.org/schema/v0.10.0/schema.json',
         // Variants of the Awb's BESLUIT belong to another kind than this rulework's own.
-        articles: [{ number: '1', machine_readable: { act_kinds: [{ kind: 'algemene_wet_bestuursrecht#BESLUIT', variants: ['TOEKENNING'] }] } }],
+        articles: [{ number: '1', machine_readable: { act_kinds: [{ extends: 'algemene_wet_bestuursrecht#BESLUIT', variants: ['TOEKENNING'] }] } }],
       };
       const wrapper = mount(MachineReadable, { props: { article, law, editable: true } });
       const values = wrapper.find('select[aria-label="Besluit-type"]').findAll('option').map((o) => o.element.value);

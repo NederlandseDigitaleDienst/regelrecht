@@ -38,14 +38,19 @@ export function fullKind(kind: string, lawId: string): string {
 /**
  * The variants one article of the rulework `lawId` declares under the kind
  * `kind` (a full name, see `fullKind`), whether the entry declares that kind
- * or extends another rulework's.
+ * (`kind`) or adds variants to one (`extends`).
  */
 export function declaredIn(article: DeclaringArticle | null | undefined, kind: string, lawId: string): string[] {
   const kinds = article?.machine_readable?.act_kinds;
   if (!Array.isArray(kinds)) return [];
   return kinds.flatMap((entry: unknown) => {
     if (entry === null || typeof entry !== 'object') return [];
-    const { kind: entryKind, variants } = entry as { kind?: unknown; variants?: unknown };
+    const { kind: declared, extends: extended, variants } = entry as {
+      kind?: unknown;
+      extends?: unknown;
+      variants?: unknown;
+    };
+    const entryKind = extended ?? declared;
     if (typeof entryKind !== 'string' || fullKind(entryKind, lawId) !== kind) return [];
     return Array.isArray(variants) ? variants.filter((v): v is string => typeof v === 'string') : [];
   });

@@ -53,6 +53,19 @@ const splits = (ref) => {
   return { law, article };
 };
 
+/**
+ * The record a step or `per` of a projection names, as
+ * `<law>#<article>#<KIND>`: written so up to schema v0.9.0, and from v0.10.0
+ * the address of an act, `{kind, article}` or `{kind, refers_to: {kind,
+ * article}}` for an act without an item of its own (RFC-062).
+ */
+const recordRef = (record) => {
+  if (record == null || typeof record !== 'object') return record;
+  const article = record.article ?? record.refers_to?.article;
+  const kind = String(record.kind ?? '');
+  return `${article}#${kind.slice(kind.lastIndexOf('#') + 1)}`;
+};
+
 /** The versions of each law of case `id` in the bundle, per `$id`; and the cells. */
 function index(alle, id, corpus, cellen) {
   const mappen = [
@@ -407,12 +420,13 @@ export function keten(alle, id, { law, article, naam }) {
       const art = doel && metUitvoer(doel.doc, s.output);
       const d = art && knoop(s.regulation, art.number, s.output);
       if (d) lijn('leest', d.box, d.begrip, box, uit.begrip, 'projection.steps');
-      const { law: rLaw, article: rArt } = splits(stap.record);
+      const record = recordRef(stap.record);
+      const { law: rLaw, article: rArt } = splits(record);
       const r = wet(rLaw);
       // A step on the instances of a fact names that fact: by its name since
       // schema v0.8.18 (`#<fact>`), as `#EXECUTOGRAM` on an article with one,
       // or from v0.10.0 by its kind (`#<KIND>`, RFC-062).
-      const derde = stap.record.split('#')[2];
+      const derde = record.split('#')[2];
       const feiten = r ? factsOf(artikelVan(r.doc, rArt)?.machine_readable) : [];
       const feit = !r
         ? undefined
@@ -428,8 +442,9 @@ export function keten(alle, id, { law, article, naam }) {
     // play records of the law that gives the effect. An aggregate of facts
     // of another law, such as an inscription in the trade register, no
     // objection or ruling reaches.
-    const gespeeld = new Set([projection.per, ...(projection.steps ?? []).map((s) => s.record)].filter(Boolean).map((r) => splits(r).law));
-    const [perLaw, perArt, soort] = projection.per ? String(projection.per).split('#') : [];
+    const per = recordRef(projection.per);
+    const gespeeld = new Set([per, ...(projection.steps ?? []).map((s) => recordRef(s.record))].filter(Boolean).map((r) => splits(r).law));
+    const [perLaw, perArt, soort] = per ? String(per).split('#') : [];
     const perWet = perLaw && wet(perLaw);
     const perFeit = Boolean(soort) && Boolean(perWet) && factsOf(artikelVan(perWet.doc, perArt)?.machine_readable).some((q) => q.fact === soort);
     const opBesluit =

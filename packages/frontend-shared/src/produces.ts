@@ -87,9 +87,14 @@ export interface Fact {
   [field: string]: unknown;
 }
 
-/** A kind of act an article declares (schema v0.10.0, RFC-062). */
+/**
+ * An entry under `act_kinds` (schema v0.10.0, RFC-062): `kind` declares a
+ * kind by its short name; `extends` only adds variants to a kind and
+ * declares none.
+ */
 interface ActKind {
-  kind: string;
+  kind?: string;
+  extends?: string;
   competent_authority?: unknown;
 }
 
@@ -120,7 +125,9 @@ export const shortKind = (kind: string): string => kind.slice(kind.lastIndexOf('
  */
 export function factsOf(section: FactsHolder | null | undefined): Fact[] {
   if (section?.requires) return section.requires;
-  const kinds = section?.act_kinds ?? [];
+  const kinds = (section?.act_kinds ?? []).filter(
+    (k): k is ActKind & { kind: string } => typeof k.kind === 'string',
+  );
   const items = section?.execution?.acts ?? [];
   if (kinds.length === 0 && items.length === 0) return [];
   const declared = (kind: string) => kinds.find((k) => k.kind === shortKind(kind));
