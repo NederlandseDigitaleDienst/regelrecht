@@ -1977,8 +1977,52 @@ fn reject_malformed_addresses(law: &ArticleBasedLaw, parts: &[Part<'_>]) -> Resu
                  written in full, as <law>#{article} (RFC-062)"
             ));
         }
+        if let Some((kind, article)) = section
+            .procedure_transitions
+            .iter()
+            .flatten()
+            .find_map(|t| explicit_self_transition(law, t))
+        {
+            return refuse(format!(
+                "has a transition from the item {kind} under {article} to that same item; a \
+                 node has any number of records, so a transition orders nothing there. Name \
+                 another item in `to` (RFC-062)"
+            ));
+        }
     }
     Ok(())
+}
+
+/// The item, as its full kind and its full article, that `transition` of
+/// `law` names explicitly in both `from` and `to`: by kind and article on
+/// both sides. A broad `to`, without an article, that also matches the
+/// item of `from` is no such transition; the procedure drops that edge.
+fn explicit_self_transition(
+    law: &ArticleBasedLaw,
+    transition: &regelrecht_law_model::ProcedureTransition,
+) -> Option<(String, String)> {
+    let item = |pattern: &regelrecht_law_model::ActPattern| {
+        let article = pattern.article.as_deref()?;
+        let kind = format!(
+            "{}#{}",
+            law.kind_owner(&pattern.kind),
+            crate::resolver::short_kind(&pattern.kind)
+        );
+        let article = if article.contains('#') {
+            article.to_string()
+        } else {
+            format!("{}#{article}", law.id)
+        };
+        Some((kind, article))
+    };
+    transition.from.iter().find_map(|from| {
+        let from = item(from)?;
+        transition
+            .to
+            .iter()
+            .any(|to| item(to).as_ref() == Some(&from))
+            .then_some(from)
+    })
 }
 
 /// The names `$act` gives a meaning of its own beside the fields of the act

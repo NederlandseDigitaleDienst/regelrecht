@@ -587,7 +587,9 @@ impl<'a> Graph<'a> {
     /// Add the edge from `from` to `to` that `source` grounds, with
     /// `condition`; a second transition for the same edge adds its
     /// condition to it. A transition from a node to itself orders nothing:
-    /// a node has any number of records.
+    /// a node has any number of records. It comes from a broad `to` that
+    /// also matches the item of `from`, and is dropped; one that names the
+    /// same item on both sides by kind and article the loader refuses.
     fn connect(
         &mut self,
         from: usize,
