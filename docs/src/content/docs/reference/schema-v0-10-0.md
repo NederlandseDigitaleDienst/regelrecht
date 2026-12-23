@@ -327,7 +327,7 @@ A short name the rulework does not declare is an error, even when exactly one ot
 law 'leerplichtwet_1969' article 13a: names the kind of act BESLUIT, which leerplichtwet_1969 does not declare itself: algemene_wet_bestuursrecht declares it. A name of another regelwerk is written in full, as `algemene_wet_bestuursrecht#BESLUIT` (RFC-062)
 ```
 
-A record keeps the short name of its kind and its variant, as its address does (`<law>#<article>#<KIND>`). `$act.kind`, `$act.variant` and `$record.variant` give short names, so a reduction that compares `$record.variant` with `TOEKENNING` reads the same as before. A string output that gives the variant, such as `soort_besluit`, holds the name as the action writes it. For a variant of another rulework that is the full name. The rulework that performs the act says which rulework owns the kind, by naming it in full. A hook and a transition compare two variants by their full names where both are known; a short name without an owner matches any variant with that short part: one below v0.10.0, or an output value its own rulework does not declare. A hook in the Awb on `variant: AFWIJZING` fires on a decision of BABW 49 whose output gives `algemene_wet_bestuursrecht#AFWIJZING`. It does not fire on an AFWIJZING that another rulework declares. In the same way a transition from `besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#TOEKENNING` does not lead on from a TOEKENNING of the Leerplichtwet.
+A record keeps the short name of its kind and its variant, as its address does (`<law>#<article>#<KIND>`). `$act.kind`, `$act.variant` and `$record.variant` give short names, so a reduction that compares `$record.variant` with `TOEKENNING` reads the same as before. A string output that gives the variant, such as `soort_besluit`, holds the name as the action writes it. For a variant of another rulework that is the full name. The rulework that performs the act says which rulework owns the kind, by naming it in full. A hook and a transition compare two variants by their full names where both are known; a short name without an owner matches any variant with that short part: one below v0.10.0, or an output value its own rulework does not declare. A hook in the Awb on `variant: AFWIJZING` fires on a decision of BABW 49 whose output gives `algemene_wet_bestuursrecht#AFWIJZING`. It does not fire on an AFWIJZING that another rulework declares. In the same way a TOEKENNING of the Leerplichtwet does not meet the condition of a transition from `besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#TOEKENNING`.
 
 **Migrate.** Write every kind and variant your rulework does not declare itself as `<$id>#<NAME>`, with the `$id` of the rulework that declares it. That includes the string literals an action gives a variant output. A rulework below v0.10.0 keeps its short names, read as before.
 
@@ -470,9 +470,9 @@ procedure_transitions:
     to: {kind: BEKENDMAKING}
 ```
 
-`from` and `to` take the address of an act, one object or a list, with `kind` and optionally `article`, `legal_character` and `variant`. A transition names the act by itself, so it takes no `refers_to` or `leads_to`; the loader refuses them there.
+`from` and `to` take the address of an act, one object or a list. Its `kind`, `article` and `legal_character` pick the acts the transition orders. A `variant`, `refers_to` or `leads_to` is a condition on the transition: it picks no act and refuses none.
 
-The engine composes a procedure from the transitions in force when it runs. Its start is the item no transition leads to: for BABW 49 the AANVRAAG, followed by the BESLUIT and then the BEKENDMAKING. A transition is a possibility, not a duty, and has no `when`. A period is no act, so a deadline stays an output of a hook on the act it counts from; the stage BEHANDELING is gone for that reason. A `variant` on `to` gives a node of its own, so one procedure can hold two decisions of one kind, such as an advance and a final settlement (`packages/engine/tests/schema_conformance/valid/v0_10_0_acts.yaml`). Two starts, a cycle or a transition to an undeclared kind are errors when the procedure runs; loading checks none of them. How items join a procedure and fill its nodes is on [Applications, Decisions and Objections](/concepts/administrative-procedures#acts-of-one-procedure-in-several-articles).
+The engine composes a procedure from the transitions in force when it runs. Its start is the item no transition leads to: for BABW 49 the AANVRAAG, followed by the BESLUIT and then the BEKENDMAKING. A transition is a possibility, not a duty, and has no `when`. A period is no act, so a deadline stays an output of a hook on the act it counts from; the stage BEHANDELING is gone for that reason. A node is an item, known by its kind and its article, so one procedure can hold two decisions of one kind in two articles, such as an advance and a final settlement (`packages/engine/tests/schema_conformance/valid/v0_10_0_acts.yaml`). One article cannot hold two acts of one kind in one procedure; the loader refuses them, also when their variants differ. Two starts, a cycle or a transition to an undeclared kind are errors when the procedure runs; loading checks none of them. How items join a procedure and fill its nodes is on [Applications, Decisions and Objections](/concepts/administrative-procedures#acts-of-one-procedure-in-several-articles).
 
 **Migrate.** Remove `procedure`, `procedure_id` and `requests`. Drop a `requests` that names its own article; for one that names another article, put the same `procedure` label on both items. A rulework that uses the Awb's acts adds no transitions, and one that defines an order of its own adds them in the article that grounds it.
 
@@ -513,7 +513,7 @@ That a decision has no effect before it is announced (Awb 3:40) is a rule of the
 
 ## The objection path in transitions
 
-The objection starts a procedure of its own ([section 4 of the RFC](/rfcs/rfc-062#4-the-objection-has-its-own-procedure)). 7:11 places the decision on the objection after the BEZWAAR, 7:2 puts the hearing in between, and 7:12 places the notice after that decision. Because a transition is a possibility, the decision also follows when the hearing is left out under 7:3. In v0.9.0 the objection was the last stage of the beschikking, with no hearing and no notice.
+The objection starts a procedure of its own ([section 4 of the RFC](/rfcs/rfc-062#4-the-objection-has-its-own-procedure)). 7:11 places the decision on the objection after the BEZWAAR, 7:2 puts the hearing in between, and 7:12 places the notice after the announcement of that decision. Because a transition is a possibility, the decision also follows when the hearing is left out under 7:3. In v0.9.0 the objection was the last stage of the beschikking, with no hearing and no notice.
 
 ```yaml
 # algemene_wet_bestuursrecht, article 7:2 (v0.10.0)
@@ -539,12 +539,14 @@ act_kinds:
   - kind: MEDEDELING
 procedure_transitions:
   - from:
-      kind: BESLUIT
-      article: '7:11'
+      kind: BEKENDMAKING
+      refers_to:
+        kind: BESLUIT
+        article: '7:11'
     to: {kind: MEDEDELING}
 ```
 
-Lid 3 of 7:12 places the notice after the announcement of the decision on the objection. A transition cannot name that announcement, since it names an act by its own kind and article and not by the decision it refers to. The model therefore places the notice after the decision on the objection itself.
+Lid 3 of 7:12 places the notice after the announcement of the decision on the objection. The transition names that announcement by the decision it refers to. The notice follows the announcement in the procedure of the objection, and the announcement of any other decision has none.
 
 When the decision on the objection revokes the contested decision and takes a new one in its place (7:11 lid 2), the cell records the new decision as a BESLUIT of its own under the article it rests on, referring to the decision on the objection. Its act fires the hooks like any decision, and it is announced with the decision that took it. In v0.9.0 the new decision lived only inside the output `nieuw_besluit`, and a reduction had to read it from there. The cell also records a second decision on one application and a second replacement of a decision, which it refused before; which one stands is for whoever reads the chronicle to derive ([section 6 of the RFC](/rfcs/rfc-062#6-several-decisions-on-one-application)).
 
@@ -617,7 +619,7 @@ BEZWAAR        start of a procedure of its own (Awb 1:5, 7:11)
 HOREN          after BEZWAAR (Awb 7:2), may be left out (7:3)
 BESLUIT        after BEZWAAR or HOREN (Awb 7:11)
 BEKENDMAKING   after that BESLUIT (Awb 3:41)
-MEDEDELING     after that BESLUIT (Awb 7:12)
+MEDEDELING     after that BEKENDMAKING (Awb 7:12)
 ```
 
 How the cell keeps these records is on [Chronolexography](/concepts/chronolexography/).
