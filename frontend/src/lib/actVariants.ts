@@ -13,19 +13,6 @@ import type { LawDocument } from './lawFormat';
 /** An article, as far as its declared kinds go. */
 type DeclaringArticle = { machine_readable?: { [key: string]: unknown } | null };
 
-/** The rulework that declares the variants of a BESLUIT. */
-export const AWB_ID = 'algemene_wet_bestuursrecht';
-
-/** The kind, by its short name, the Awb variants belong to. */
-const AWB_KIND = 'BESLUIT';
-
-/**
- * The variants the Awb declares under BESLUIT: BELEIDSREGEL and AFWIJZING
- * (article 1:3), GOEDKEURING (article 10:25). `actVariants.test.ts` checks
- * this list against the Awb in the corpus.
- */
-export const AWB_VARIANTS: readonly string[] = ['AFWIJZING', 'BELEIDSREGEL', 'GOEDKEURING'];
-
 /**
  * A kind as `lawId` names it, in full: a full name as written, a short name
  * as the kind of `lawId` itself. `BESLUIT` in a rulework that declares its
@@ -33,6 +20,11 @@ export const AWB_VARIANTS: readonly string[] = ['AFWIJZING', 'BELEIDSREGEL', 'GO
  */
 export function fullKind(kind: string, lawId: string): string {
   return kind.includes('#') ? kind : `${lawId}#${kind}`;
+}
+
+/** The rulework that declares the kind `kind`, a full name (see `fullKind`). */
+export function kindOwner(kind: string): string {
+  return kind.slice(0, kind.lastIndexOf('#'));
 }
 
 /**
@@ -57,11 +49,11 @@ export function declaredIn(article: DeclaringArticle | null | undefined, kind: s
 }
 
 /**
- * The variants an act of kind `kind` in a rulework may name, in the form it
- * must write them: the variants the rulework declares for that same kind,
- * short, then for the Awb's BESLUIT the Awb's variants, in full. Kinds are
- * compared by their full names, so a rulework's own BESLUIT, or the BESLUIT
- * of a third rulework, gets no Awb variant. `extra` is an article that may
+ * The variants an act of kind `kind` in the rulework `law` may name, in the
+ * form it must write them: the variants `law` declares for that kind, short,
+ * then those each rulework in `loaded` declares or adds for it, in full.
+ * Kinds are compared by their full names, so a rulework's own BESLUIT gets
+ * no variant of the Awb's BESLUIT. `extra` is an article of `law` that may
  * hold edits the law does not show yet; its declarations count as well. An
  * act without a kind gets no variants.
  */
@@ -69,14 +61,16 @@ export function variantOptions(
   law: LawDocument | null | undefined,
   kind: string | null | undefined,
   extra?: DeclaringArticle | null,
+  loaded: readonly (LawDocument | null | undefined)[] = [],
 ): string[] {
   if (!kind) return [];
   const lawId = law?.$id ?? '';
   const full = fullKind(kind, lawId);
   const own = [...(law?.articles ?? []), extra].flatMap((a) => declaredIn(a, full, lawId));
-  const isAwb = lawId === AWB_ID;
-  const awb = full === `${AWB_ID}#${AWB_KIND}`
-    ? AWB_VARIANTS.map((v) => (isAwb ? v : `${AWB_ID}#${v}`))
-    : [];
-  return [...new Set([...own, ...awb])];
+  const others = loaded.flatMap((other) => {
+    const otherId = other?.$id;
+    if (!otherId || otherId === lawId) return [];
+    return (other.articles ?? []).flatMap((a) => declaredIn(a, full, otherId).map((v) => `${otherId}#${v}`));
+  });
+  return [...new Set([...own, ...others])];
 }

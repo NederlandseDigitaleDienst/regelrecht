@@ -4,7 +4,7 @@ import { formatDefinitionValue } from '../lib/definitionForm';
 import { computed, inject, ref, watch, nextTick } from 'vue';
 import { humanize } from '../utils/outputFormat';
 import { actsOf, decisionOf, producedDecision } from '@regelrecht/frontend-shared/produces';
-import { variantOptions } from '../lib/actVariants';
+import { fullKind, kindOwner, variantOptions } from '../lib/actVariants';
 import { soortNaam, volleNaam } from '@regelrecht/frontend-shared/chronolex/waarden';
 import type { LawDocument } from '../lib/lawFormat';
 import type { Decision, ProducedItem } from '@regelrecht/frontend-shared/produces';
@@ -114,7 +114,7 @@ const props = withDefaults(defineProps<{
   links: () => new Map(),
 });
 
-const { displayName: lawDisplayName } = useCorpus();
+const { displayName: lawDisplayName, law: readLaw } = useCorpus();
 
 /**
  * The text for the findings on a row, the errors under "Fout:" and the
@@ -267,14 +267,41 @@ const DECISION_TYPES = [
   'ANDERE_HANDELING', 'AANSLAG',
 ];
 
+// The kind of the decision being edited, by its full name, from schema
+// v0.10.0 on; null before that version and for an act without a kind.
+const decisionKind = computed<string | null>(() => {
+  if (variantKey.value !== 'variant') return null;
+  const kind = producedDecision(actsOf(execution.value))?.kind;
+  return kind ? fullKind(kind, (props.law as LawDocument | null)?.$id ?? '') : null;
+});
+
+// The rulework that declares that kind, when it is another than this one,
+// read through the corpus as any other rulework the editor opens. A read
+// that fails offers no variant of it; the dropdown keeps the value a law holds.
+const kindOwnerLaw = ref<LawDocument | null>(null);
+watch(
+  () => (decisionKind.value ? kindOwner(decisionKind.value) : null),
+  async (owner) => {
+    kindOwnerLaw.value = null;
+    if (!owner || owner === (props.law as LawDocument | null)?.$id) return;
+    try {
+      const body = await readLaw(owner);
+      if (decisionKind.value && kindOwner(decisionKind.value) === owner) kindOwnerLaw.value = body.law;
+    } catch {
+      kindOwnerLaw.value = null;
+    }
+  },
+  { immediate: true },
+);
+
 // The variants the dropdown offers. From schema v0.10.0 a rulework names a
 // variant short only when it declares it itself (RFC-062), and only a
 // variant declared for the act's kind loads, so the list is the variants
-// this law declares for that kind, short, and for the Awb's BESLUIT the Awb's, in full.
+// this law declares for that kind, short, and those the loaded rulework
+// that declares the kind lists for it, in full.
 const variantChoices = computed<readonly string[]>(() => {
   if (variantKey.value !== 'variant') return DECISION_TYPES;
-  const kind = producedDecision(actsOf(execution.value))?.kind;
-  return variantOptions(props.law as LawDocument | null, kind, props.article);
+  return variantOptions(props.law as LawDocument | null, decisionKind.value, props.article, [kindOwnerLaw.value]);
 });
 
 // A variant of another rulework shows as the shared helper writes it, its
