@@ -75,8 +75,9 @@ pub const STAGES: [[&str; 2]; 2] = [["BESLUIT", "BEKENDMAKING"], ["UITSPRAAK", "
 /// The names of the stages a decision of kind `kind` runs in `procedure`, in
 /// order, and how many of them are the decision itself. Where the stages
 /// name their act (schema v0.10.0, RFC-062): the stage that performs an act
-/// of `kind`, which is the decision, then every later stage that performs
-/// an act, such as its announcement, which the cell records apart
+/// of `kind` under `reference` (`<law>#<article>`), which is the decision,
+/// then every later stage that performs an act of another kind, such as its
+/// announcement, which the cell records apart
 /// ([`DecisionShape::announcement`]). From schema v0.10.0 an objection
 /// follows a template of its own (RFC-062); a procedure below that version
 /// (`legacy`) is lifted by ending the run at a stage that performs a
@@ -101,10 +102,14 @@ fn decision_stages(
             .unwrap_or(&STAGES[0]);
         return Ok((pair.iter().map(|s| (*s).to_string()).collect(), 2));
     }
+    // A procedure may hold two decisions of one kind, each the item of its
+    // own article (RFC-062): the stage of this one is the one under
+    // `reference`.
+    let performs =
+        |s: &regelrecht_engine::Stage| s.kind.as_deref().is_some_and(|act| same_kind(act, kind));
     let at = procedure
-        .stages
-        .iter()
-        .position(|s| s.kind.as_deref().is_some_and(|act| same_kind(act, kind)))
+        .stage_performing(reference, performs)
+        .and_then(|own| procedure.stages.iter().position(|s| std::ptr::eq(s, own)))
         .ok_or_else(|| {
             setup(format!(
                 "{reference} follows procedure '{}', which has no stage that performs \
@@ -116,6 +121,9 @@ fn decision_stages(
     for stage in &procedure.stages[at + 1..] {
         match stage.kind.as_deref() {
             Some(act) if legacy && legacy_submission_kind(act) => break,
+            // Another decision of the procedure, of another article, is
+            // taken in a run of its own.
+            Some(act) if !legacy && same_kind(act, kind) => {}
             Some(_) => names.push(stage.name.clone()),
             None => {}
         }

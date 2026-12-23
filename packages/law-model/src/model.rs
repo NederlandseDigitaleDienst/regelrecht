@@ -2420,9 +2420,33 @@ pub struct Stage {
     /// variant.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub variant: Option<String>,
+    /// The article the act of this stage is performed under
+    /// (`<law>#<article>`), in a procedure the engine composes from the
+    /// transitions (schema v0.10.0, RFC-062). A stage list written before
+    /// that version has none, and no regelwerk writes it.
+    #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
+    pub article: Option<String>,
 }
 
 impl ProcedureDefinition {
+    /// The stage of this procedure that performs an act for which
+    /// `performs` holds, under `article` (`<law>#<article>`) where a stage
+    /// of such an act names that article, and otherwise the first. A
+    /// procedure can hold two acts of one kind, each the item of its own
+    /// article, such as an advance and the decision that settles it.
+    pub fn stage_performing(
+        &self,
+        article: &str,
+        mut performs: impl FnMut(&Stage) -> bool,
+    ) -> Option<&Stage> {
+        let matching: Vec<&Stage> = self.stages.iter().filter(|s| performs(s)).collect();
+        matching
+            .iter()
+            .find(|s| s.article.as_deref() == Some(article))
+            .or_else(|| matching.first())
+            .copied()
+    }
+
     /// Whether the stages of this template name the act they perform
     /// (`stages[].kind`, schema v0.10.0, RFC-062). A template written before
     /// names none, and its stage names say the act.

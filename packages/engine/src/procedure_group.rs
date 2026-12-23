@@ -382,6 +382,7 @@ impl<'a> Composed<'a> {
                         requires: None,
                         kind: Some(node.kind.to_string()),
                         variant: None,
+                        article: Some(node.article.clone()),
                     }
                 })
                 .collect(),

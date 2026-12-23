@@ -3450,22 +3450,24 @@ impl LawExecutionService {
         // submission (RFC-062); a procedure without one would never fire them.
         let stage = match self.procedure_of(law_id, article, ref_date)? {
             None => None,
-            Some(procedure) => match procedure.stages.iter().find(|s| {
-                // Within one procedure a kind has one owner, so the short
-                // name says which stage performs it.
-                crate::resolver::short_kind(stage_act(&procedure, s).unwrap_or_default())
-                    == crate::resolver::short_kind(&kind)
-            }) {
-                Some(stage) => Some(stage.name.clone()),
-                None => {
-                    return Err(EngineError::InvalidOperation(format!(
-                        "{law_id} article {article_number} establishes an {kind} and follows \
+            Some(procedure) => {
+                match procedure.stage_performing(&format!("{law_id}#{article_number}"), |s| {
+                    // Within one procedure a kind has one owner, so the
+                    // short name says which stages perform it.
+                    crate::resolver::short_kind(stage_act(&procedure, s).unwrap_or_default())
+                        == crate::resolver::short_kind(&kind)
+                }) {
+                    Some(stage) => Some(stage.name.clone()),
+                    None => {
+                        return Err(EngineError::InvalidOperation(format!(
+                            "{law_id} article {article_number} establishes an {kind} and follows \
                          procedure '{}', which has no stage that performs an {kind} for the \
                          hooks on it to fire at",
-                        procedure.id
-                    )));
+                            procedure.id
+                        )));
+                    }
                 }
-            },
+            }
         };
         let performed = [ActPerformed {
             act: &kind,
@@ -3944,7 +3946,7 @@ impl LawExecutionService {
             regelrecht_law_model::legacy_kind(act)
         };
         let wanted = self.resolver.qualify_kind(act, Some(law_id), ref_date)?;
-        let mut found = None;
+        let mut performing: Vec<&str> = Vec::new();
         for stage in &procedure.stages {
             let performs = stage_act(&procedure, stage).unwrap_or_default();
             if !performs.is_empty()
@@ -3953,10 +3955,15 @@ impl LawExecutionService {
                     .qualify_kind(performs, Some(law_id), ref_date)?
                     == wanted
             {
-                found = Some(stage.name.clone());
-                break;
+                performing.push(&stage.name);
             }
         }
+        // Where the procedure holds two acts of the kind, the one of this
+        // article.
+        let own = format!("{law_id}#{article_number}");
+        let found = procedure
+            .stage_performing(&own, |s| performing.contains(&s.name.as_str()))
+            .map(|s| s.name.clone());
         found.ok_or_else(|| {
             EngineError::InvalidOperation(format!(
                 "no stage of procedure '{}' performs an act of kind {act}",

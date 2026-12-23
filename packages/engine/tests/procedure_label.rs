@@ -815,6 +815,102 @@ fn a_variant_in_a_transition_is_a_condition_on_its_edge() {
         .unwrap();
 }
 
+/// Two decisions of one procedure in two articles, whose variants follow
+/// from an output, and a transition from the one to the other by article:
+/// each decision is a node of its own, by its article, so the procedure has
+/// one start and both decisions run (RFC-062). With a node of a kind and a
+/// variant, the two fell together and the second counted as a second start.
+#[test]
+fn two_decisions_in_two_articles_ordered_by_article_are_two_nodes() {
+    let decision = |number: &str, verdict: &str| {
+        format!(
+            r#"  - number: '{number}'
+    text: Het college beslist over de subsidie.
+    machine_readable:
+      execution:
+        acts:
+          - {{kind: wet_procedures#BESLUIT, procedure: subsidie, variant: ${verdict}, outputs: [{verdict}]}}
+        parameters:
+          - {{name: voldoet, type: boolean}}
+        output:
+          - {{name: {verdict}, type: string}}
+        actions:
+          - output: {verdict}
+            value:
+              operation: IF
+              cases:
+                - {{when: $voldoet, then: wet_procedures#TOEKENNING}}
+              default: wet_procedures#AFWIJZING
+"#
+        )
+    };
+    let subsidy = law(
+        "wet_subsidie",
+        &[
+            article(
+                "1",
+                "          - {kind: wet_procedures#AANVRAAG, procedure: subsidie}",
+                "aangevraagd",
+            ),
+            decision("2", "verlening"),
+            decision("3", "vaststelling").replacen(
+                "    machine_readable:\n",
+                "    machine_readable:\n      procedure_transitions:\n        - from: {kind: wet_procedures#BESLUIT, article: '2'}\n          to: {kind: wet_procedures#BESLUIT, article: '3'}\n",
+                1,
+            ),
+        ],
+    );
+    let service = service(&[&general_law(""), &subsidy]);
+    let law = service
+        .resolver()
+        .get_law_for_date("wet_subsidie", None)
+        .unwrap();
+    let procedure = service
+        .procedure_of(
+            "wet_subsidie",
+            law.find_article_by_number("2").unwrap(),
+            None,
+        )
+        .unwrap()
+        .expect("the items form a procedure");
+    let stages: Vec<&str> = procedure.stages.iter().map(|s| s.name.as_str()).collect();
+    assert_eq!(
+        stages,
+        [
+            "AANVRAAG",
+            "BESLUIT/wet_subsidie#2",
+            "BESLUIT/wet_subsidie#3",
+            "BEKENDMAKING"
+        ]
+    );
+    for (number, output, voldoet, variant) in [
+        ("2", "verlening", true, "wet_procedures#TOEKENNING"),
+        ("3", "vaststelling", false, "wet_procedures#AFWIJZING"),
+    ] {
+        let mut parameters = BTreeMap::new();
+        parameters.insert("voldoet".to_string(), Value::Bool(voldoet));
+        let result = service
+            .execute_act_in(
+                "wet_subsidie",
+                number,
+                "wet_procedures#BESLUIT",
+                None,
+                parameters,
+                regelrecht_engine::Call::default(),
+                DAY,
+            )
+            .unwrap();
+        assert_eq!(result.outputs[output], Value::String(variant.to_string()));
+        // Each article runs at the stage of its own decision.
+        assert_eq!(
+            service
+                .stage_performing("wet_subsidie", number, "wet_procedures#BESLUIT", DAY)
+                .unwrap(),
+            format!("BESLUIT/wet_subsidie#{number}")
+        );
+    }
+}
+
 /// A transition from an announcement narrowed by `refers_to`, as Awb 7:12
 /// writes the notice after the announcement of the decision on an
 /// objection: the notice follows the announcement in the procedure of that
