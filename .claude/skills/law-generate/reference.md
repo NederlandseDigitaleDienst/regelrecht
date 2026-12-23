@@ -100,9 +100,6 @@ machine_readable:
                                     # GEEN_BESLUIT | ALGEMEEN_VERBINDEND_VOORSCHRIFT |
                                     # BELEIDSREGEL | VOORBEREIDINGSBESLUIT |
                                     # ANDERE_HANDELING | AANSLAG
-      procedure: bezwaar            # optional: the label that puts acts of several
-                                    # articles in one procedure (before v0.10.0
-                                    # `procedure_id` named a procedure template)
 
     parameters:                 # Caller-provided inputs
       - name: "bsn"
@@ -194,10 +191,20 @@ record was made. At most one field of a kind carries `act_date`, and it is of
 type `date`; the cell fills it with the day the act is recorded, unless the
 recorder gives an earlier day. `act_date` replaces `produces.moment`.
 
-When an application and its decision are in different articles, both items
-carry the same label under `procedure` (`procedure: vergunning`, or
-`other_law#vergunning` for a procedure of another law). `requests` and
-`procedure_id` are gone from schema v0.10.0.
+When an application and its decision are in different articles, a transition
+that names both articles joins them in one procedure, declared in the article
+whose text grounds it:
+
+```yaml
+procedure_transitions:
+  - from: {kind: algemene_wet_bestuursrecht#AANVRAAG, article: '4'}
+    to: {kind: algemene_wet_bestuursrecht#BESLUIT, article: '6'}
+```
+
+Name an article of another law in full (`other_law#6`). The acts of one
+article are always one procedure, so an article holds at most one act of a
+kind. `requests`, `procedure_id` and the label `procedure` on an act are gone
+from schema v0.10.0.
 
 ## Facts
 

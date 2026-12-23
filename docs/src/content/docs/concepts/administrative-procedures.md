@@ -28,31 +28,34 @@ acts:
 
 ### Acts of one procedure in several articles
 
-When a law puts the application in one article and the decision in another, both acts carry the same label under `procedure` (schema v0.10.0, [RFC-062](/rfcs/rfc-062)):
+When a law puts the application in one article and the decision in another, a transition that names both articles joins them in one procedure (schema v0.10.0, [RFC-062](/rfcs/rfc-062)):
 
 ```yaml
 # article 4
 acts:
   - kind: algemene_wet_bestuursrecht#AANVRAAG
-    procedure: vergunning
     parameters: [adres]
 # article 6
+procedure_transitions:
+  - from: {kind: algemene_wet_bestuursrecht#AANVRAAG, article: '4'}
+    to: {kind: algemene_wet_bestuursrecht#BESLUIT, article: '6'}
 acts:
   - kind: algemene_wet_bestuursrecht#BESLUIT
     legal_character: BESCHIKKING
-    procedure: vergunning
     outputs: [vergunning_verleend]
 ```
 
-The label only groups. It names one procedure within its law, and `other_law#label` joins a procedure of another law. An act without a label belongs to the procedure of its article. A law with two beschikkingen gives each its own label. An act is one by its `kind` and label, so one article may hold two beschikkingen under two labels. It may not hold two under one label, even when their variants differ.
+A procedure is the items the transitions in force join. A transition whose `from` and `to` each name an `article` joins the item there on the one side to the item on the other, and an article of another rulework is named in full, `<law>#<article>`. Which rulework declares the transition does not matter. Items join only through the articles they are in: a transition that names one side by its kind alone joins nothing, and the transition of Awb 1:3 lid 3 from any application to any besluit only orders the items a procedure already holds. An act that no transition joins belongs to the procedure of its own article. The acts of one article are always one procedure, so an article holds at most one act of a kind, even when their variants differ. A law with two beschikkingen puts each in its own article, with its own transition from its application. The engine finds the articles a transition joins through an index of the transitions by the articles they name, so composing a procedure reads its own articles and not the whole corpus.
 
-What an item is to its procedure follows from the transitions of the ruleworks in force (see [Stages](#stages)), and from no list of kinds. The start is the item that no transition from another item leads to; several items of the same kind that nothing leads to, such as two applications in two ruleworks, fill it together. The nodes are the acts the transitions reach from the start. A node is an item, known by its kind and the article it is in. An act that no item performs, such as an announcement, is a node known by its kind and the article that declares the kind: 3:41 for BEKENDMAKING. Any other item stands on its own, such as the withdrawal of an application. When the procedure runs, a node can have any number of records.
+A draft of schema v0.10.0 grouped acts of several articles with a label `procedure` on each act. The released schema has no such label, and the loader refuses it.
+
+What an item is to its procedure follows from the transitions of the ruleworks in force (see [Stages](#stages)), and from no list of kinds. The start is the item that no transition from another item leads to; several items of the same kind that nothing leads to, such as two applications in two ruleworks, fill it together. The nodes are the acts the transitions reach from the start. A node is an item, known by its kind and the article it is in. An act that no item performs, such as an announcement, is a node known by its kind and the article that declares the kind: 3:41 for BEKENDMAKING. Any other item of the procedure stands on its own. A withdrawal of an application needs no item: its article declares the kind INTREKKING, and the cell records it by that kind with `refers_to` naming the application, as it records an announcement. When the procedure runs, a node can have any number of records.
 
 An item that leads on to an item of another kind is a submission, as an application leads on to the decision. An advance that leads on to the decision settling it stays a decision; when one article holds both, that article concludes with the settlement. What an article concludes with is the one item that fills a node and from which the transitions lead to no item of another kind, and to no later item of its own kind in the same article. An item alone in its procedure, with no transition to another item, still fills its one node.
 
-These places follow from the transitions that are loaded when an article runs, so the checks on them run then and not when a rulework loads. Two starts, a kind no rulework in force declares and a cycle are errors, with a message that names the articles. A procedure is named by its label, or else by `<law>#<article>` of its start. An article that holds only an application runs through the AANVRAAG node of its procedure: the application gets its date (`act_date`), and the hooks on the application fire.
+These places follow from the transitions that are loaded when an article runs, so the checks on them run then and not when a rulework loads. Two starts, a kind no rulework in force declares and a cycle are errors, with a message that names the articles. Two starts are two items of different kinds that each lead on and that no transition orders, such as an application and an objection that both lead to one decision. A procedure is named by `<law>#<article>` of its start, whichever of its articles is asked; where several items of one kind start it, the first by law and then by the order of the law gives the name. An article that holds only an application runs through the AANVRAAG node of its procedure: the application gets its date (`act_date`), and the hooks on the application fire.
 
-A procedure may hold several decisions of one kind, each in an article of its own. A transition orders them by `article`, as an advance under article 8 followed by a settlement under article 9: `{from: {kind: BESLUIT, article: '8'}, to: {kind: BESLUIT, article: '9'}}`. The stage of each is named after its kind and article, as `BESLUIT/wet_subsidie#8`. A stage whose kind is the only one of its kind in the procedure keeps the bare kind, as `BEKENDMAKING`. An article that holds two acts of one kind in one procedure fails to load. A name of its own on an act would tell the two apart, and the schema does not have one yet.
+A procedure may hold several decisions of one kind, each in an article of its own. A transition orders them by `article`, as an advance under article 8 followed by a settlement under article 9: `{from: {kind: BESLUIT, article: '8'}, to: {kind: BESLUIT, article: '9'}}`. The stage of each is named after its kind and article, as `BESLUIT/wet_subsidie#8`. A stage whose kind is the only one of its kind in the procedure keeps the bare kind, as `BEKENDMAKING`. An article that holds two acts of one kind fails to load. A name of its own on an act would tell the two apart, and the schema does not have one yet.
 
 In a transition, `kind`, `article` and `legal_character` pick the acts. A `variant`, `refers_to` or `leads_to` is a condition on the transition. A policy that places an order after a grant writes `{from: {kind: BESLUIT, variant: TOEKENNING}, to: {kind: BESTELLING}}`. The order is a node after the decision whatever its variant turns out to be, and the stage of the order lists the condition in `ProcedureStage::grounds.conditions`. The run refuses no act that does not meet a condition, so an order after a refusal is recorded too; whether the records meet it is for a view of the procedure to show. What is known before the run does count. The record an announcement refers to is the decision before it, so the announcement of the decision under 7:11 is followed by the notice of 7:12, and the announcement of another decision is not.
 
