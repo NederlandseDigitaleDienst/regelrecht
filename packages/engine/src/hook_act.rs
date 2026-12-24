@@ -90,19 +90,28 @@ pub struct Concerning<'a> {
     /// its announcement where it has one (Awb 3:40), such as the end of the
     /// objection period a hook on the announcement gives (Awb 6:8).
     pub held: &'a BTreeMap<String, Value>,
+    /// The variant of the record by its full name, or null when it has none
+    /// ([`LawExecutionService::variant_of`]). `None` when the caller cannot
+    /// tell, such as for a record whose article is not loaded: a hook then
+    /// reads it as unknown.
+    pub variant: Option<&'a Value>,
 }
 
 impl Concerning<'_> {
     /// The record as `$act.refers_to`: every value it holds, by name, and
-    /// beside them its `article` and its `outputs`, which go before a value
-    /// of the same name. A rulework reads the article as `article` alone,
-    /// as an act names it (RFC-062). It carries no record of its own that it
-    /// refers to in turn: `$act.refers_to` is what is established about the
-    /// one record the act refers to.
+    /// beside them its `article`, its `outputs` and its `variant`, which go
+    /// before a value of the same name. A rulework reads the article as
+    /// `article` alone, as an act names it (RFC-062). It carries no record of
+    /// its own that it refers to in turn: `$act.refers_to` is what is
+    /// established about the one record the act refers to.
     pub fn value(&self) -> Value {
         let mut entries = self.held.clone();
         entries.insert("article".to_string(), Value::String(self.basis.to_string()));
         entries.insert("outputs".to_string(), Value::Object(self.outputs.clone()));
+        match self.variant {
+            Some(variant) => entries.insert("variant".to_string(), variant.clone()),
+            None => entries.remove("variant"),
+        };
         Value::Object(entries)
     }
 }

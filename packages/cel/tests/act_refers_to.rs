@@ -32,8 +32,10 @@ articles:
       act_kinds:
         - kind: AANVRAAG
         - kind: BESLUIT
+          variants: [TOEKENNING, AFWIJZING]
           fields:
             - {name: besluit_datum, type: date, act_date: true}
+        - kind: UITREIKING
         - kind: BEKENDMAKING
           fields:
             - {name: bekendmaking_datum, type: date, act_date: true}
@@ -82,6 +84,7 @@ articles:
         output:
           - {name: tijdig, type: boolean}
           - {name: bestreden_besluit_verleende, type: boolean}
+          - {name: bestreden_variant, type: string, nullable: true}
         actions:
           - output: tijdig
             value:
@@ -93,6 +96,18 @@ articles:
                 in: days
               value: 0
           - {output: bestreden_besluit_verleende, value: $act.refers_to.verlof_verleend}
+          - {output: bestreden_variant, value: $act.refers_to.variant}
+  - number: '4'
+    text: Bij de uitreiking staat vast wat er is besloten.
+    machine_readable:
+      hooks:
+        - hook_point: post_actions
+          applies_to: {kind: UITREIKING}
+      execution:
+        output:
+          - {name: uitgereikte_variant, type: string, nullable: true}
+        actions:
+          - {output: uitgereikte_variant, value: $act.refers_to.variant}
 "#;
 
 const SPECIAL_LAW: &str = r#"
@@ -111,14 +126,22 @@ articles:
             parameters: [dagen]
           - kind: wet_algemeen_fictief#BESLUIT
             legal_character: BESCHIKKING
-            outputs: [verlof_verleend]
+            variant: $soort_besluit
+            outputs: [verlof_verleend, soort_besluit]
         parameters:
           - {name: dagen, type: number}
         output:
           - {name: verlof_verleend, type: boolean}
+          - {name: soort_besluit, type: string}
         actions:
           - output: verlof_verleend
             value: {operation: LESS_THAN_OR_EQUAL, subject: $dagen, value: 3}
+          - output: soort_besluit
+            value:
+              operation: IF
+              cases:
+                - {when: $verlof_verleend, then: wet_algemeen_fictief#TOEKENNING}
+              default: wet_algemeen_fictief#AFWIJZING
 "#;
 
 /// A decision on an application, taken and announced on 13 October 2026.
@@ -135,9 +158,14 @@ fn announced_decision(service: &LawExecutionService, cell: &mut Cell) -> Gram {
     decided
 }
 
-/// A decision on an application, taken on 13 October 2026 and not yet
-/// announced.
+/// A decision on an application for two days, which is granted, taken on 13
+/// October 2026 and not yet announced.
 fn decision(service: &LawExecutionService, cell: &mut Cell) -> Gram {
+    decision_on(service, cell, 2)
+}
+
+/// A decision on an application for `days`, taken on 13 October 2026.
+fn decision_on(service: &LawExecutionService, cell: &mut Cell, days: u32) -> Gram {
     let on = common::day("2026-10-13");
     let app = cell
         .record_submission(
@@ -146,7 +174,7 @@ fn decision(service: &LawExecutionService, cell: &mut Cell) -> Gram {
             "wet_verlof_fictief",
             "1",
             None,
-            &object_map(json!({"dagen": 2})),
+            &object_map(json!({"dagen": days})),
             on,
         )
         .unwrap();
@@ -201,6 +229,79 @@ fn a_hook_on_a_submission_reads_the_decision_and_its_announcement() {
     let late = objection(&service, &mut cell, &decided.id, "2026-11-25");
     let outputs = cell.submission_outputs(&service, &[], &late.id).unwrap();
     assert_eq!(outputs["tijdig"], json!(false), "{outputs:?}");
+}
+
+/// A hook on a submission reads the variant of the decision it refers to by
+/// its full name, as a hook on the announcement of that decision does. It
+/// follows from what the decision gave, also for a copy of the decision of
+/// another cell.
+#[test]
+fn a_hook_on_a_submission_reads_the_variant_of_the_decision() {
+    let service = service_of(&[GENERAL_LAW, SPECIAL_LAW]);
+    for (days, variant) in [
+        (2, "wet_algemeen_fictief#TOEKENNING"),
+        (5, "wet_algemeen_fictief#AFWIJZING"),
+    ] {
+        let mut cell = bare_cell("fictieve_school");
+        let decided = decision_on(&service, &mut cell, days);
+        let own = objection(&service, &mut cell, &decided.id, "2026-10-14");
+        let outputs = cell.submission_outputs(&service, &[], &own.id).unwrap();
+        assert_eq!(outputs["bestreden_variant"], json!(variant), "{outputs:?}");
+
+        let copy = cell.afschrift(&service, &[], &decided.id).unwrap();
+        let mut other = bare_cell("fictieve_instantie");
+        let copied = other
+            .record_submission(
+                &service,
+                &[],
+                "wet_algemeen_fictief",
+                "2",
+                Some(Reference::Received(&copy)),
+                &Map::new(),
+                common::day("2026-10-14"),
+            )
+            .unwrap();
+        let outputs = other.submission_outputs(&service, &[], &copied.id).unwrap();
+        assert_eq!(outputs["bestreden_variant"], json!(variant), "{outputs:?}");
+    }
+}
+
+/// A hook on a fact reads the variant of the record it refers to: that of a
+/// decision, null for a record that has none, such as an application, and
+/// unknown when the act refers to no record or the regelwerk the record
+/// rests on is not loaded.
+#[test]
+fn a_hook_on_a_fact_reads_the_variant_of_the_record() {
+    let service = service_of(&[GENERAL_LAW, SPECIAL_LAW]);
+    let mut cell = bare_cell("fictieve_school");
+    let decided = decision(&service, &mut cell);
+    let mut variant_read = |service: &LawExecutionService, refers_to: Option<&str>| {
+        cell.record_fact_referring(
+            service,
+            &[],
+            "wet_algemeen_fictief#0#UITREIKING",
+            &Map::new(),
+            refers_to,
+            common::day("2026-10-14"),
+        )
+        .unwrap()
+        .outputs["uitgereikte_variant"]
+            .clone()
+    };
+    assert_eq!(
+        variant_read(&service, Some(&decided.id)),
+        json!("wet_algemeen_fictief#TOEKENNING")
+    );
+    assert_eq!(
+        variant_read(&service, decided.refers_to.as_deref()),
+        json!(null)
+    );
+    assert_eq!(variant_read(&service, None)["__unknown"], json!(true));
+    let without = service_of(&[GENERAL_LAW]);
+    assert_eq!(
+        variant_read(&without, Some(&decided.id))["__unknown"],
+        json!(true)
+    );
 }
 
 /// A submission reads the record it refers to as the cell held it when it

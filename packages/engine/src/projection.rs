@@ -1038,7 +1038,12 @@ impl LawExecutionService {
     /// it ([`crate::hook_act::full_variant`]). A hook narrows on the same
     /// variant. `None` for a fact and for an act whose item names no
     /// variant.
-    fn variant_of(&self, record: &ChronicleRecord) -> Result<Option<String>> {
+    ///
+    /// # Errors
+    ///
+    /// When the article the record rests on is not in force on the day it
+    /// was recorded.
+    pub fn variant_of(&self, record: &ChronicleRecord) -> Result<Option<String>> {
         if record.is_fact() {
             return Ok(None);
         }
