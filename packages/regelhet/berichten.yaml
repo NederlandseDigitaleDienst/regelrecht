@@ -34,12 +34,14 @@ templates:
     naam: beschikking
     besluit: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49
     titel: Besluit op uw aanvraag om een gehandicaptenparkeerkaart
-    # Het onderwerp toont de soort besluit, die artikel 49 als output geeft.
+    # Het onderwerp toont de soort besluit, die artikel 49 als output geeft:
+    # de eigen variant TOEKENNING, of de AFWIJZING van de Awb onder haar volle
+    # naam, precies zoals de output haar schrijft.
     onderwerp:
       toont: soort_besluit
       tekst:
         TOEKENNING: U krijgt een gehandicaptenparkeerkaart
-        AFWIJZING: U krijgt geen gehandicaptenparkeerkaart
+        'algemene_wet_bestuursrecht#AFWIJZING': U krijgt geen gehandicaptenparkeerkaart
     geadresseerde: [naam_aanvrager, adres_aanvrager]
     ondertekenaar: beslisser
     kanaal: wijze_van_toezending

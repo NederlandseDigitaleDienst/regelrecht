@@ -213,6 +213,17 @@ const isBesluitwaarde = (v: unknown): v is { basis?: string; outputs: Record<str
 const ARTIKEL = /^[a-z0-9_]+#[^#\s]+$/;
 
 /**
+ * The full name of a kind or a variant of an act, `<regelwerk>#<NAME>` (RFC-062): a name in capitals of at least two
+ * letters, such as `algemene_wet_bestuursrecht#AFWIJZING`. It has the shape of an article reference, but it names no
+ * article. An article numbered `B1` (one letter) or in Roman numerals (`II`) stays an article.
+ */
+const SOORTNAAM = /^[a-z0-9_]+#[A-Z]{2,}[A-Z0-9_]*$/;
+const ROMEINS = /#[IVXLCDM]+$/;
+
+/** Whether `v` refers to an article, and not to a kind or variant of an act by its full name. */
+const isArtikel = (v: string): boolean => ARTIKEL.test(v) && (!SOORTNAAM.test(v) || ROMEINS.test(v));
+
+/**
  * The chain of a decision as the content of its statement of reasons (Awb 3:47 in the corpus of the poc): per term
  * that was filled, its value and who filled it, a policy by its article. Generic over every chain; no article is
  * named here.
@@ -278,7 +289,7 @@ export function maakBericht(template: Template, b: Berichtbronnen, spec?: Berich
     const u = uitleg[naam];
     if (typeof v === 'number' && (u?.eenheid === 'eurocent' || (u?.type === 'amount' && !u?.eenheid))) return euro(v);
     if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)) return longDate(v);
-    if (typeof v === 'string' && ARTIKEL.test(v)) return artikelNaam(v);
+    if (typeof v === 'string' && isArtikel(v)) return artikelNaam(v);
     if (typeof v === 'string') return v;
     return stukWaarde(naam, v, vormen?.teksten);
   };
