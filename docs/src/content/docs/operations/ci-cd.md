@@ -76,10 +76,11 @@ scenarios of that corpus. It runs only when the workflow, a runner or the
 example changes, and it is not a required check. How a caller uses the workflow is
 in [Testing](/guide/testing#bdd-scenarios-from-another-repository).
 
-Bucket A over the live corpus (`corpus/regulation/**/scenarios/*.feature`) stays out of CI. It asserts
+Bucket A over the live corpus (`corpus/regulation/**/scenarios/*.feature`) stays out of the checks on a pull request. It asserts
 what the live laws currently produce, so a failure there means a law changed or a
 scenario went stale; a human decides what that is worth. Run it locally with
-`BDD_BUCKET=corpus`.
+`BDD_BUCKET=corpus`. The exception is an [engine release](#engine-releases),
+which publishes only when these scenarios pass.
 
 ### Walkthrough replay (on demo changes)
 
@@ -215,9 +216,53 @@ even though it is a required check of its own.
 
 Neither scans for known vulnerabilities. That is `just audit-advisories` (RustSec plus npm advisories), which runs periodically from `security-advisories.yml` rather than on every push.
 
-### Engine release build (on a tag, and monthly)
+### Engine releases
 
-`release-engine.yml` builds the `evaluate` binary for Linux and both macOS architectures and publishes them as a GitHub release when an `engine-v*` tag is pushed. Between releases it also builds, without publishing, on the first of every month and on a pull request that changes the workflow itself. A route that only runs on a tag says nothing until the next release, so a broken one used to surface only when someone needed it.
+An engine release is a fixed build of the engine at one commit, tagged `engine-vX.Y.Z`. A corpus that stays on an older schema version names the release it runs on, and keeps its outcomes when the engine on `main` moves on. The tag also pins `corpus/regulation` as it was on that commit.
+
+`release-engine.yml` builds the release, tests it and puts these files on the GitHub release, each with a `<name>.sha256` beside it:
+
+| File | Contents |
+| --- | --- |
+| `evaluate-linux-amd64`, `evaluate-macos-amd64`, `evaluate-macos-arm64` | the command-line engine |
+| `regelrecht-engine-wasm.tar.gz` | the engine for the browser, as `just wasm-build` makes it |
+| `poc-chronolexografie-wasm.tar.gz` | the cell and the engine for the chronolexografie PoC |
+| `poc-chronolexografie-frontend.tar.gz` | the built app of that PoC, with its WASM, for the path `/chronolexografie/` |
+
+Publishing waits for the tests on the same commit: `just bdd` (engine conformance, the scenarios of `corpus/regulation` and the construct sets of the cell) and the scenarios of `bdd/external-corpus-example`. A red scenario of `corpus/regulation` stops a release, although it blocks no pull request.
+
+| Run | Builds | Publishes |
+| --- | --- | --- |
+| Started by hand with a tag | the commit of that tag | yes |
+| A pushed `engine-v*` tag | the tagged commit | yes, with the workflow as it is on that commit |
+| Started by hand without a tag, monthly, or on a pull request that changes the workflow | its own commit and the one in `FROZEN_COMMIT` | no |
+
+`FROZEN_COMMIT` in the workflow is the commit of `engine-v0.3.0`, whose newest supported schema is v0.8.25. Building it every month shows that the route for an older commit still works.
+
+#### Publishing a release
+
+The version in `packages/engine/Cargo.toml` on the commit has to match the tag; the workflow refuses the tag otherwise.
+
+A pushed tag starts the workflow that is on the tagged commit. For a commit from before the workflow built WASM, that is an older version: it publishes the three `evaluate` binaries without a hash, and without running the scenarios first. The run by hand then adds the rest. Hence this order:
+
+1. Start **Release Engine Binary** by hand without a tag and wait until it is green. For a commit other than `FROZEN_COMMIT` or the head of `main`, open a pull request that changes `FROZEN_COMMIT` instead: its own run builds and tests that commit, and the pull request can be closed without merging.
+2. Put the tag on the commit and push it.
+3. Wait until the run that the tag started has finished. The run by hand refuses to publish while it is busy.
+4. Start the workflow by hand on `main`, with the tag as input. For a commit that already has the current workflow, the run of step 3 has published everything and this step can be skipped.
+5. Check that every file on the release has its `.sha256`.
+
+For `engine-v0.3.0`:
+
+```bash
+gh workflow run release-engine.yml --ref main
+# wait until it is green
+git tag engine-v0.3.0 43a4be920625de175d201e91bf5cd307bb504dad
+git push origin engine-v0.3.0
+# wait until the run of the tag has finished
+gh workflow run release-engine.yml --ref main -f tag=engine-v0.3.0
+```
+
+A file that is already on the release is never replaced. Its hash is computed from the published file, also when a later build of the same commit gives other bytes. A run that stops halfway can be started again and adds what is missing. Do not rerun the run of the pushed tag afterwards, and do not start the workflow with the tag as its ref: the older workflow overwrites the binaries, and their hashes no longer match.
 
 ### Schema protection (on PRs)
 

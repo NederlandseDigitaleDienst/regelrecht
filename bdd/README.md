@@ -51,8 +51,9 @@ Both buckets use the same grammar and generated bindings; they differ only in
 `BDD_BUCKET=conformance` for bucket B, `BDD_BUCKET=corpus` for bucket A.
 
 CI runs bucket B and blocks on it (the **BDD conformance** job, hung on the
-`Test` gate). Bucket A stays out of CI: a red scenario there is a question for a
-human, not a broken build.
+`Test` gate). Bucket A does not run on an ordinary pull request: a red scenario
+there is a question for a human, not a broken build. An engine release does run
+it (`release-engine.yml`).
 
 ## Grammar format
 

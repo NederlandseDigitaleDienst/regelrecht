@@ -33,9 +33,10 @@
 //! (bucket B) or `corpus` (bucket A). CI runs the conformance bucket as a
 //! blocking check. It is deterministic and depends only on the fictional
 //! `test_*` regelwerken in `bdd/conformance/fixtures/regulation`, which its
-//! features load instead of the corpus (`extension::load`). Bucket A stays
-//! out of CI: it asserts what the live laws currently produce, so a failure
-//! there is a question for a human, not a broken build.
+//! features load instead of the corpus (`extension::load`). Bucket A does
+//! not run on an ordinary pull request: it asserts what the live laws
+//! currently produce, so a failure there is a question for a human, not a
+//! broken build. An engine release does run it (release-engine.yml).
 //!
 //! # Other settings
 //!
