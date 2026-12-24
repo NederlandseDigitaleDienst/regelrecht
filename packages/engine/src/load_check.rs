@@ -1479,6 +1479,13 @@ fn reject_ambiguous_produces(law: &ArticleBasedLaw, articles: &[Article]) -> Res
             let Some(target) = item.requests() else {
                 continue;
             };
+            // Below schema v0.10.0 only a submission names the decision it
+            // asks for, as on the versions that wrote `requests`.
+            if !law.derives_roles() && legacy_submission(*item).is_none() {
+                return refuse(format!(
+                    "requests '{target}' on a decision; only a submission requests a decision"
+                ));
+            }
             let Some((regulation, number)) = target.split_once('#') else {
                 continue;
             };
@@ -1587,6 +1594,13 @@ fn reject_ambiguous_produces(law: &ArticleBasedLaw, articles: &[Article]) -> Res
         }
     }
     Ok(())
+}
+
+/// The kind of submission an item of a regelwerk below schema v0.10.0
+/// gives, as those versions read it: AANVRAAG, BEZWAAR or BEROEP.
+fn legacy_submission(item: Produced<'_>) -> Option<&str> {
+    item.kind()
+        .filter(|kind| regelrecht_law_model::legacy_submission_kind(kind))
 }
 
 /// Whether `article` of a regelwerk below schema v0.10.0 takes a decision:

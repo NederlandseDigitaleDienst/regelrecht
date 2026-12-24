@@ -117,3 +117,18 @@ fn from_v0_10_0_a_submission_requests_nothing() {
     assert!(error.contains("which schema v0.10.0 drops"), "{error}");
     assert!(!error.contains("which takes no decision"), "{error}");
 }
+
+/// Below v0.10.0 only a submission names the decision it asks for: a
+/// decision with `requests` is refused at load.
+#[test]
+fn below_v0_10_0_only_a_submission_requests_a_decision() {
+    let decision =
+        "          - {type: BESCHIKKING, outputs: [a, b], requests: 'wet_besluiten_fictief#2'}";
+    let error = load(&regelwerk(BELOW, "", "produces", decision, "")).unwrap_err();
+    assert!(
+        error.contains(
+            "requests 'wet_besluiten_fictief#2' on a decision; only a submission requests a decision"
+        ),
+        "{error}"
+    );
+}
