@@ -19,12 +19,22 @@ export interface Scenario {
   name: string;
   tags: string[];
   steps: Step[];
+  /** Comment lines above the scenario (and its tags), `#` included; absent without any. */
+  leadingComments?: string[];
+  /** Comment lines inside the scenario, wherever they stand; absent without any. */
+  comments?: string[];
 }
 
 export interface ParsedFeature {
   feature: string;
   background: Step[] | null;
   scenarios: Scenario[];
+  /** Comment lines above `Feature:`; absent without any. */
+  headerComments?: string[];
+  /** Comment lines above and inside the background; absent without any. */
+  backgroundComments?: string[];
+  /** Comment lines after the last step of the file; absent without any. */
+  trailingComments?: string[];
 }
 
 /** Parse a .feature text into a structured object. */
@@ -57,11 +67,64 @@ export function parseFeature(featureText: string): ParsedFeature {
     }
   }
 
-  return {
+  const parsed: ParsedFeature = {
     feature: feature.name,
     background,
     scenarios,
   };
+  placeComments(parsed, gherkinDocument.comments, feature);
+  return parsed;
+}
+
+/** The last line a step takes, its table and doc string included. */
+function lastLineOf(step: Messages.Step): number {
+  const table = step.dataTable?.rows.at(-1)?.location.line ?? 0;
+  const doc = step.docString ? step.docString.location.line + step.docString.content.split('\n').length + 1 : 0;
+  return Math.max(step.location.line, table, doc);
+}
+
+/**
+ * Give every comment the place it is written back to. A comment belongs to the
+ * section it stands in. Between two sections the indentation says which: one
+ * deeper than the title above belongs to that section, any other to the next.
+ */
+function placeComments(
+  parsed: ParsedFeature,
+  comments: readonly Messages.Comment[],
+  feature: Messages.Feature,
+): void {
+  if (comments.length === 0) return;
+  const sections: { start: number; title: number; indent: number; end: number; scenario: Scenario | null }[] = [];
+  let next = 0;
+  for (const child of feature.children) {
+    const node = child.background ?? child.scenario;
+    if (!node) continue;
+    const last = node.steps.at(-1);
+    sections.push({
+      // A scenario starts at its first tag.
+      start: Math.min(node.location.line, ...(child.scenario?.tags ?? []).map((t) => t.location.line)),
+      title: node.location.line,
+      indent: (node.location.column ?? 1) - 1,
+      end: last ? lastLineOf(last) : node.location.line,
+      scenario: child.scenario ? parsed.scenarios[next++] ?? null : null,
+    });
+  }
+  for (const { location, text } of comments) {
+    const line = text.trim();
+    if (location.line < feature.location.line) {
+      (parsed.headerComments ??= []).push(line);
+      continue;
+    }
+    // The parser gives the whole line, its indentation included.
+    const indent = (location.column ?? 1) - 1 + text.search(/\S/);
+    const above = sections.filter((s) => s.start < location.line).at(-1);
+    const inside = above && (location.line < above.end || indent > above.indent);
+    const section = inside ? above : sections.find((s) => s.start > location.line);
+    if (!section) (parsed.trailingComments ??= []).push(line);
+    else if (!section.scenario) (parsed.backgroundComments ??= []).push(line);
+    else if (inside && location.line > section.title) (section.scenario.comments ??= []).push(line);
+    else (section.scenario.leadingComments ??= []).push(line);
+  }
 }
 
 /**

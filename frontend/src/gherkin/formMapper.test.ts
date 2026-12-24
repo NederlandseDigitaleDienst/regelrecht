@@ -358,6 +358,36 @@ describe('formStateToGherkin round-trip', () => {
   });
 });
 
+describe('comments in a feature file', () => {
+  it('survive a save, wherever they stand', () => {
+    const text = `# header
+Feature: F
+
+  Background:
+    # in the background
+    Given parameter "x" is 1
+
+  # above the scenario
+  Scenario: One
+    Given parameter "a" is 1
+    # between steps
+    When I evaluate "b" of "example_law"
+    Then output "b" is true
+
+  # at the end
+`;
+    const saved = formStateToGherkin(mapFeatureToForm(parseFeature(text)));
+    for (const c of ['# header', '# in the background', '# above the scenario', '# between steps', '# at the end']) {
+      expect(saved.split(c)).toHaveLength(2);
+    }
+    expect(saved.indexOf('# above the scenario')).toBeLessThan(saved.indexOf('Scenario: One'));
+    // A comment between steps moves to below the title.
+    expect(saved).toContain('  Scenario: One\n    # between steps\n');
+    // A second save changes nothing more.
+    expect(formStateToGherkin(mapFeatureToForm(parseFeature(saved)))).toBe(saved);
+  });
+});
+
 describe('syncEditedValues', () => {
   it('updates scenario-level parameter values', () => {
     const parsed = parseFeature(`
