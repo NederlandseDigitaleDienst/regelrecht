@@ -11,7 +11,7 @@
  * The open regelwerk's YAML changes on every keystroke while someone edits; the
  * load follows it ~300ms after the last change, so the panel does not flicker.
  */
-import { onBeforeUnmount, ref, watch, type Ref } from 'vue';
+import { onBeforeUnmount, ref, shallowRef, watch, type Ref } from 'vue';
 import * as yaml from 'js-yaml';
 import { useDependencies } from '../composables/useDependencies';
 import { loadLawVersions, useEngine, type EditorEngine } from '../composables/useEngine';
@@ -19,6 +19,7 @@ import { useCorpus } from '../corpus';
 import { useLatest } from '../lib/useLatest';
 import { buildExternalFieldTypeMap, type FieldMeta } from '../utils/articleMapping';
 import type { buildArticleMap } from '../utils/articleMapping';
+import type { LawDocument } from '../lib/lawFormat';
 
 /** An article as the article/type maps read it (the maps' own parameter type). */
 export type MappedArticle = NonNullable<Parameters<typeof buildArticleMap>[0]>[number];
@@ -46,6 +47,8 @@ export function useScenarioEnvironment(inputs: ScenarioEnvironmentInputs) {
   /** Goes up each time a load has settled. */
   const revision = ref(0);
   const externalFieldTypeMap = ref(new Map<string, FieldMeta>());
+  /** Every version of the laws the latest load fetched, parsed; without the open one. */
+  const documents = shallowRef<ReadonlyMap<string, LawDocument[]>>(new Map());
   /** The scenario laws the latest load could not put in the engine, with why. */
   const failedLaws = ref(new Map<string, string>());
   const { lawLoadError } = useEngine();
@@ -64,17 +67,21 @@ export function useScenarioEnvironment(inputs: ScenarioEnvironmentInputs) {
   // Tolerates unparseable versions: the cached YAML is not schema-checked.
   function rebuildTypeMap(seen: ReadonlyMap<string, string[]>) {
     const docs: MappedLawDoc[] = [{ articles: inputs.articles.value }];
+    const parsed = new Map<string, LawDocument[]>();
     for (const [lawId, versions] of seen) {
       for (const v of versions) {
         try {
           const doc = yaml.load(v);
-          if (doc && typeof doc === 'object') docs.push(doc as MappedLawDoc);
+          if (!doc || typeof doc !== 'object') continue;
+          docs.push(doc as MappedLawDoc);
+          parsed.set(lawId, [...(parsed.get(lawId) ?? []), doc as LawDocument]);
         } catch (e) {
           console.warn(`Skipped an unparseable cached version of '${lawId}' while building the type map:`, e);
         }
       }
     }
     externalFieldTypeMap.value = buildExternalFieldTypeMap(docs);
+    documents.value = parsed;
   }
 
   const claim = useLatest();
@@ -165,5 +172,5 @@ export function useScenarioEnvironment(inputs: ScenarioEnvironmentInputs) {
     return lawLoadError(lawId) ?? failedLaws.value.get(lawId) ?? null;
   }
 
-  return { ready, revision, loading, progress, error, externalFieldTypeMap, loadErrorFor };
+  return { ready, revision, loading, progress, error, externalFieldTypeMap, documents, loadErrorFor };
 }

@@ -103,7 +103,31 @@ A scenario tab belongs to its rulework, so opening one opens that rulework, and 
 
 The file and its unsaved edits live in `src/scenario/openScenario.ts`, one per file, kept by the `openScenarios` store so the edits survive a switch to another tab. Next to an article the editor runs the same copy: it runs the tab's unsaved edits and says it does. A run and a save read a scenario's values through one conversion (`src/scenario/inputs.ts`): the run applies the edits the way a save writes them, so the editor runs what the saved file will say.
 
+A save keeps the comments in the file, except a `# language:` line, which Gherkin reads as a directive. A comment between a scenario's steps moves up to below its title. After the last step the indentation decides: a comment indented deeper than the title belongs to that scenario, any other to the next one.
+
+A scenario may hold several `When I evaluate` steps. The editor runs each of them, judges the expectations of all of them, and keeps every step in front of its own expectations on a save. The trace it shows is the one of the first step.
+
 A tab with unsaved edits, article or scenario file, has a dot in its corner, and its supporting text adds *niet opgeslagen*, so a screen reader says it as well. Closing a scenario tab with unsaved edits, switching traject, and reloading ask first; switching tabs does not, because nothing is lost.
+
+#### The tree view (experimental)
+
+With `panel.scenario_tree` on, a scenario tab gets a switch between *Formulier* and *Boom*. The tree (`src/scenario/tree/`) shows the provisions behind the decision, with the scenario's values at the provision that asks for them. The provision itself stands next to it, as RegelRijm or as the legal text. Both views edit the same open file, so saving and discarding work the same from either.
+
+The tree is built from the ruleworks and not from the trace (`provisions.ts`): it holds every provision that can contribute, along `source` references and the `implements` of open terms. The run is laid over it. A value says *Niet nodig in dit scenario* when the trace does not show it read and trying other values changed nothing; a value that no provision in the tree asks for is listed apart as *Geen bepaling vraagt dit*. Hooks and overrides are not in the tree. A value that only they use, or whose use the tree cannot place, is listed as *Wel gebruikt, niet in de boom*.
+
+For each value the editor tries other values, one at a time, and shows whether the decision changes (`sensitivity.ts`). It tries the opposite of a boolean, zero and double a number, and what other scenarios state. This is a trial and no proof, so the tried values are listed with the result.
+
+Next to the tree stands who takes part (`parties.ts`): who decides, whom the decision is about, and anyone else the scenario has data for, each with the values the law asks about them. All of it is read from the rulework and the scenario, and none of it is stored. The deciding body is the rulework's `competent_authority`. A row's key tells the parties apart. A role comes from the provision that hands on the key, such as `bsn: $bsn_toeslagpartner`, and the trace shows whose key it was. If only a scenario column such as `partner_bsn` names the role, the panel says so. Without a role, the party goes by the `description` of the parameter that holds its key, or else by the key itself.
+
+What people add is written into the feature file as comment lines under the scenario's title, which the engine and the scenario runners skip:
+
+```gherkin
+Scenario: Verzekerde met partner
+  # cruciaal [bsn 999993660] box3.spaargeld: net onder de grens
+  # voorstel [wet_op_de_zorgtoeslag#3] ontbreekt: de peildatum van het vermogen; vindplaats: onbekend
+```
+
+`cruciaal` records a person's own judgement next to the engine's, and `voorstel` notes that a parameter is missing (`ontbreekt`), should be different (`anders`) or is not needed (`overbodig`). None of them changes a run.
 
 ### Top-level pages
 
@@ -138,9 +162,10 @@ The list in `packages/editor-api/src/feature_flags.rs` is also the allow-list: t
 | `panel.yaml_editor` | on | Offers the *YAML* pane. |
 | `panel.notes` | on | Offers the *Notities* pane. |
 | `panel.regelrijm` | off | Reads the actions in *Machine* as RegelRijm text (experimental). |
+| `panel.scenario_tree` | off | Adds the tree view to a scenario tab (experimental). |
 | `github.user_oauth` | off | Traject writes require the acting user's own GitHub token, and the settings sheet offers linking a GitHub account. The `GITHUB_USER_TOKEN_REQUIRED` environment variable can force this on regardless of the flag. |
 
-Turning a `panel.*` flag off removes that pane from the editor; turning it back on adds it again. `panel.regelrijm` is the exception: it adds no pane, but changes how *Machine* reads its actions. Other users see the change on their next page load.
+Turning a `panel.*` flag off removes that pane from the editor; turning it back on adds it again. Two flags add no pane: `panel.regelrijm` changes how *Machine* reads its actions, and `panel.scenario_tree` adds a view to the scenario tab. Other users see the change on their next page load.
 
 When the backend has no database, the PUT returns 503 and the frontend keeps the change in `localStorage`. In a development setup without OIDC a failed write is also kept locally, so the panes stay switchable.
 

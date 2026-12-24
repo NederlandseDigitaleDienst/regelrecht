@@ -11,6 +11,7 @@ export function scenarioLawsOf(state: FormState | null): string[] {
   for (const scenario of state.scenarios) {
     for (const dep of scenario.setup.dependencies) laws.add(dep);
     if (scenario.execution?.lawId) laws.add(scenario.execution.lawId);
+    for (const later of scenario.laterExecutions ?? []) laws.add(later.lawId);
   }
   return [...laws];
 }

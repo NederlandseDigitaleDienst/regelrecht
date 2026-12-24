@@ -358,6 +358,36 @@ describe('formStateToGherkin round-trip', () => {
   });
 });
 
+describe('comments in a feature file', () => {
+  it('survive a save, wherever they stand', () => {
+    const text = `# header
+Feature: F
+
+  Background:
+    # in the background
+    Given parameter "x" is 1
+
+  # above the scenario
+  Scenario: One
+    Given parameter "a" is 1
+    # between steps
+    When I evaluate "b" of "example_law"
+    Then output "b" is true
+
+  # at the end
+`;
+    const saved = formStateToGherkin(mapFeatureToForm(parseFeature(text)));
+    for (const c of ['# header', '# in the background', '# above the scenario', '# between steps', '# at the end']) {
+      expect(saved.split(c)).toHaveLength(2);
+    }
+    expect(saved.indexOf('# above the scenario')).toBeLessThan(saved.indexOf('Scenario: One'));
+    // A comment between steps moves to below the title.
+    expect(saved).toContain('  Scenario: One\n    # between steps\n');
+    // A second save changes nothing more.
+    expect(formStateToGherkin(mapFeatureToForm(parseFeature(saved)))).toBe(saved);
+  });
+});
+
 describe('syncEditedValues', () => {
   it('updates scenario-level parameter values', () => {
     const parsed = parseFeature(`
@@ -677,5 +707,24 @@ describe('data-source blank cells (RFC-036)', () => {
       }],
     });
     expect(formStateToGherkin(form)).toContain('      | 1 |  |  |\n');
+  });
+});
+
+describe('several evaluation steps in one scenario', () => {
+  const STEPS = `    When I evaluate "heeft_recht" of "wet_a"
+    Then output "heeft_recht" is true
+    When I evaluate "bedrag" of "wet_b"
+    Then output "bedrag" equals 12`;
+  const form = () => mapFeatureToForm(parseFeature(`Feature: F\n\n  Scenario: S\n${STEPS}\n`));
+
+  it('keeps each step before its own assertions on a save', () => {
+    const text = formStateToGherkin(form());
+    expect(text).toContain(STEPS);
+    expect(formStateToGherkin(mapFeatureToForm(parseFeature(text)))).toBe(text);
+  });
+
+  it('keeps a last step without assertions', () => {
+    const last = '    When I evaluate "over" of "wet_a"';
+    expect(formStateToGherkin(mapFeatureToForm(parseFeature(`Feature: F\n\n  Scenario: S\n${STEPS}\n${last}\n`)))).toContain(`${STEPS}\n${last}`);
   });
 });

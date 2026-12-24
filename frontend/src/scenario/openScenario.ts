@@ -61,6 +61,9 @@ export function createOpenScenario(file: ScenarioFileRef) {
   const savedValues = shallowRef<ScenarioValues[]>([]);
   /** The values the forms show now: the edit buffer. */
   const values = ref<ScenarioValues[]>([]);
+  /** Each scenario's own comment lines, as saved and as edited. */
+  const savedComments = shallowRef<string[][]>([]);
+  const comments = ref<string[][]>([]);
   let etag: string | null = null;
   // Each load or save bumps this; a response for an older one is dropped.
   let generation = 0;
@@ -82,10 +85,16 @@ export function createOpenScenario(file: ScenarioFileRef) {
     return [...twice];
   });
 
-  /** The indexes of the scenarios whose values differ from the saved file. */
-  const dirtyIndexes = computed(() =>
+  // Kept apart from the comments: a comment changes nothing about a run, and
+  // must not write a scenario's values into it.
+  const editedValueIndexes = computed(() =>
     values.value.flatMap((v, i) => (same(v, savedValues.value[i]) ? [] : [i])),
   );
+  /** The indexes of the scenarios whose values or comments differ from the saved file. */
+  const dirtyIndexes = computed(() => {
+    const edited = new Set(editedValueIndexes.value);
+    return values.value.flatMap((_, i) => (edited.has(i) || !same(comments.value[i], savedComments.value[i]) ? [i] : []));
+  });
   const dirty = computed(() => dirtyIndexes.value.length > 0);
 
   function adopt(text: string, newEtag: string | null): void {
@@ -98,6 +107,8 @@ export function createOpenScenario(file: ScenarioFileRef) {
     }
     savedValues.value = state.value ? initialValues(state.value) : [];
     values.value = copy(savedValues.value);
+    savedComments.value = state.value?.scenarios.map((s) => s.comments ?? []) ?? [];
+    comments.value = copy(savedComments.value);
   }
 
   /**
@@ -135,9 +146,15 @@ export function createOpenScenario(file: ScenarioFileRef) {
     values.value = updated;
   }
 
+  /** Replace the comment lines of the scenarios in `next`, by index. */
+  function setComments(next: ReadonlyMap<number, readonly string[]>): void {
+    comments.value = comments.value.map((lines, i) => [...(next.get(i) ?? lines)]);
+  }
+
   /** Throw every unsaved edit away. */
   function discard(): void {
     values.value = copy(savedValues.value);
+    comments.value = copy(savedComments.value);
     saveError.value = null;
   }
 
@@ -156,7 +173,7 @@ export function createOpenScenario(file: ScenarioFileRef) {
    */
   function inputsFor(index: number): EngineInputs | null {
     if (!state.value) return null;
-    const edited = dirtyIndexes.value.includes(index) ? values.value[index] ?? null : null;
+    const edited = editedValueIndexes.value.includes(index) ? values.value[index] ?? null : null;
     return engineInputs(state.value, index, edited, file.lawId);
   }
 
@@ -174,8 +191,10 @@ export function createOpenScenario(file: ScenarioFileRef) {
    */
   function editedText(): string | null {
     if (!state.value) return null;
-    const edited = new Set(dirtyIndexes.value);
-    return formStateToGherkin(applyValues(state.value, values.value.map((v, i) => (edited.has(i) ? v : null))));
+    const edited = new Set(editedValueIndexes.value);
+    const next = applyValues(state.value, values.value.map((v, i) => (edited.has(i) ? v : null)));
+    next.scenarios.forEach((scenario, i) => { scenario.comments = comments.value[i] ?? []; });
+    return formStateToGherkin(next);
   }
 
   /** Write the edits. Resolves to whether the file was saved. */
@@ -185,6 +204,7 @@ export function createOpenScenario(file: ScenarioFileRef) {
     // What is being saved. The form stays open while the request runs; an edit
     // made in the meantime is not in this save and must survive it.
     const sent = copy(values.value);
+    const sentComments = copy(comments.value);
     const mine = ++generation;
     saving.value = true;
     saveError.value = null;
@@ -211,11 +231,13 @@ export function createOpenScenario(file: ScenarioFileRef) {
       }
       if (mine !== generation) return true;
       const typedSince = values.value;
+      const commentsSince = comments.value;
       adopt(text, res.headers.get('ETag') ?? json?.etag ?? null);
       // Keep what was typed while the save ran, on top of the saved file.
       if (typedSince.length === values.value.length) {
         // Same length as typedSince, checked above, so index i exists.
         values.value = typedSince.map((v, i) => (same(v, sent[i]) ? values.value[i]! : copy(v)));
+        comments.value = commentsSince.map((c, i) => (same(c, sentComments[i]) ? comments.value[i] ?? [] : copy(c)));
       }
       return true;
     } catch (e) {
@@ -239,11 +261,13 @@ export function createOpenScenario(file: ScenarioFileRef) {
     state,
     scenarios,
     values,
+    comments,
     dirty,
     dirtyIndexes,
     load,
     reload,
     setValues,
+    setComments,
     discard,
     inputsFor,
     indexOfName,

@@ -218,6 +218,42 @@ describe('createOpenScenario', () => {
   });
 });
 
+describe('comments', () => {
+  const note = '# cruciaal inkomen: net onder de grens';
+
+  it('are an edit of their own: saved and discarded, without writing values', async () => {
+    const bodies: string[] = [];
+    serve({ onPut: (opts) => { bodies.push(opts.body ?? ''); return undefined; } });
+    const doc = createOpenScenario(FILE);
+    await doc.load();
+    doc.setComments(new Map([[1, [note]]]));
+    expect(doc.dirtyIndexes.value).toEqual([1]);
+    doc.discard();
+    expect(doc.dirty.value).toBe(false);
+
+    doc.setComments(new Map([[1, [note]]]));
+    await doc.save();
+    // The second scenario states no date; a note must not write one.
+    expect(bodies[0]!.split('Scenario: Tweede')[1]).not.toContain('calculation date');
+    expect(bodies[0]).toContain(`  Scenario: Tweede\n    ${note}\n`);
+    expect(doc.dirty.value).toBe(false);
+  });
+
+  it('typed while a save runs survive it', async () => {
+    let finish: (v: unknown) => void = () => {};
+    serve({ onPut: () => new Promise((resolve) => { finish = resolve; }) });
+    const doc = createOpenScenario(FILE);
+    await doc.load();
+    doc.setComments(new Map([[0, ['# een']]]));
+    const saving = doc.save();
+    doc.setComments(new Map([[0, ['# een', '# twee']]]));
+    finish(res({ etag: '"v2"', json: { pr: null, etag: '"v2"' } }));
+    await saving;
+    expect(doc.comments.value[0]).toEqual(['# een', '# twee']);
+    expect(doc.dirtyIndexes.value).toEqual([0]);
+  });
+});
+
 describe('duplicate scenario names', () => {
   it('names the ones more than one scenario carries', async () => {
     const twice = `Feature: Dubbel

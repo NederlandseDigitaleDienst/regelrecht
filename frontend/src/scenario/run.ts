@@ -10,12 +10,15 @@ import { SCENARIO_WITHOUT_OUTPUT } from '../lib/userError';
 import type { EditorEngine } from '../composables/useEngine';
 import type { FormAssertion } from '../gherkin/formMapper';
 import { expectationsFromAssertions, matchStatus, type Expectation } from '../utils/outputFormat';
+import type { TraceNode } from '../lib/traceEdges';
 import type { EngineInputs } from './inputs';
 
 /** The fields of an executeWithTrace() result read by the editor. */
 export interface TraceResult {
   outputs?: Record<string, unknown>;
   trace_text?: string | null;
+  /** The trace as a tree; absent from an older engine. */
+  trace?: { root?: TraceNode | null } | null;
 }
 
 /** The outcome of one run. */
@@ -83,7 +86,8 @@ export function runScenario(
     return { ...base, result: null, traceText: null, error: `Regelwerk '${inputs.lawId}' is niet geladen: ${loadError}` };
   }
   // Not there yet is waiting.
-  if (!engine.hasLaw(inputs.lawId)) {
+  const later = inputs.alsoEvaluate ?? [];
+  if (![inputs, ...later].every((e) => engine.hasLaw(e.lawId))) {
     return { ...base, result: null, traceText: null, error: null, pending: true };
   }
   try {
@@ -95,12 +99,15 @@ export function runScenario(
       else engine.registerDataSource(ds.sourceName, ds.keyField, ds.records);
     }
     // The engine hands its result back untyped; this is the shape it has.
-    const result = engine.executeWithTrace(
-      inputs.lawId,
-      inputs.outputName,
-      inputs.parameters,
-      inputs.calculationDate,
-    ) as TraceResult;
+    const evaluate = (lawId: string, outputName: string) =>
+      engine.executeWithTrace(lawId, outputName, inputs.parameters, inputs.calculationDate) as TraceResult;
+    const first = evaluate(inputs.lawId, inputs.outputName);
+    // The trace shown is the first step's; the outcomes of the later steps
+    // come beside its own, so each expectation finds what it is about.
+    const result = later.length === 0 ? first : {
+      ...first,
+      outputs: Object.assign({}, first?.outputs, ...later.map((e) => evaluate(e.lawId, e.outputName)?.outputs)) as Record<string, unknown>,
+    };
     return { ...base, result, traceText: result?.trace_text ?? null, error: null };
   } catch (e) {
     const { error, traceText, diagnostics } = readFailure(e);

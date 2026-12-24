@@ -13,6 +13,12 @@ import { buildArticleMap, buildOutputTypeMap, buildTypeMap } from '../utils/arti
 import { useEngine, type EditorEngine } from '../composables/useEngine';
 import type { ScenarioValues } from '../scenario/inputs';
 import { CONFLICT_MESSAGE } from '../scenario/openScenario';
+import { useFeatureFlagsStore } from '../stores/featureFlags';
+import { useScenarioTree } from '../scenario/tree/useScenarioTree';
+import { eventValue } from '../scenario/tree/fieldEvents';
+import ScenarioTreePane from '../scenario/tree/ScenarioTreePane.vue';
+import ProvisionDetail from '../scenario/tree/ProvisionDetail.vue';
+import PartyPanel from '../scenario/tree/PartyPanel.vue';
 import type { NLDDSheet } from '@nldd/design-system/sheet';
 
 // The graph pulls in Vue Flow; load it only when someone opens it.
@@ -22,6 +28,10 @@ const LawGraphView = defineAsyncComponent(() => import('./LawGraphView.vue'));
  * One feature file in its own editor tab: the scenarios on the left, the form
  * of the selected one, and its result next to it. The edits live in the open
  * file (stores/openScenarios), so they survive a switch to another tab.
+ *
+ * Behind the flag `panel.scenario_tree` the form has a second view next to it:
+ * the provisions behind the decision as a tree (scenario/tree/). Both edit the
+ * same open file.
  *
  * The scenarios run against the open regelwerk as the editor holds it, unsaved
  * edits included (`lawYaml`); the editor loads that into the engine.
@@ -103,6 +113,31 @@ const executesOther = computed(() => executedLawId.value !== props.lawId);
 const outputTypes = computed(() => (executesOther.value ? null : buildOutputTypeMap(props.articles)));
 const executedLawName = computed(() => corpus.displayName(executedLawId.value));
 
+// --- The tree view (experimental) -------------------------------------------
+const flags = useFeatureFlagsStore();
+const treeEnabled = computed(() => flags.isEnabled('panel.scenario_tree'));
+const treeView = computed(() => treeEnabled.value && store.view === 'tree');
+const tree = useScenarioTree({
+  file,
+  index: selected,
+  run: selectedRun,
+  engine: toRef(props, 'engine'),
+  documents: environment.documents,
+  lawId: toRef(props, 'lawId'),
+  lawYaml: toRef(props, 'lawYaml'),
+  active: treeView,
+});
+const { shown: shownProvision, selection: treeSelection } = tree;
+const provisionTitle = computed(() => (shownProvision.value ? `Artikel ${shownProvision.value.article.number}` : 'Bepaling'));
+const provisionLaw = computed(() => (shownProvision.value ? tree.lawName(shownProvision.value.lawId) : undefined));
+const outputs = computed(() => selectedRun.value?.result?.outputs ?? null);
+/** What the left pane shows beside the tree. */
+const sidebar = ref<'parties' | 'scenarios'>('parties');
+function setView(event: Event) {
+  store.view = eventValue(event) === 'tree' ? 'tree' : 'form';
+  drill.value = null;
+}
+
 // --- Drill-in and edits ---------------------------------------------------
 const drill = ref<ScenarioDrill>(null);
 watch(selected, () => { drill.value = null; });
@@ -173,7 +208,25 @@ const dirty = computed(() => file.value.dirty.value);
       <nldd-container slot="header" padding="8" padding-bottom="0">
         <nldd-top-title-bar :text="filename" :supporting-text="lawName || undefined"></nldd-top-title-bar>
       </nldd-container>
-      <nldd-simple-section width="full">
+      <!-- In the tree view the parties share this pane. Below the list, a file
+           with many scenarios would push it out of sight. -->
+      <nldd-simple-section v-if="treeView && selectedScenario" width="full" padding-bottom="0">
+        <nldd-segmented-control
+          width="full"
+          size="sm"
+          accessible-label="Zijpaneel tonen als"
+          :value="sidebar"
+          data-testid="scenario-sidebar-switch"
+          @change="sidebar = eventValue($event) === 'scenarios' ? 'scenarios' : 'parties'"
+        >
+          <nldd-segmented-control-item value="parties" text="Wie doen mee"></nldd-segmented-control-item>
+          <nldd-segmented-control-item value="scenarios" text="Scenario's"></nldd-segmented-control-item>
+        </nldd-segmented-control>
+      </nldd-simple-section>
+      <nldd-simple-section v-if="treeView && selectedScenario && sidebar === 'parties'" width="full">
+        <PartyPanel :tree="tree" />
+      </nldd-simple-section>
+      <nldd-simple-section v-else width="full">
         <nldd-activity-indicator v-if="loading" text="Scenario's laden" show-text></nldd-activity-indicator>
         <nldd-inline-dialog
           v-else-if="loadError"
@@ -237,7 +290,21 @@ const dirty = computed(() => file.value.dirty.value);
             v-if="!drilledName"
             :text="selectedScenario?.name ?? ''"
             :supporting-text="executesOther ? `Rekent met ${executedLawName}` : undefined"
-          ></nldd-top-title-bar>
+          >
+            <nldd-segmented-control
+              v-if="treeEnabled"
+              slot="toolbar"
+              size="md"
+              width="fit-content"
+              accessible-label="Scenario bekijken als"
+              :value="treeView ? 'tree' : 'form'"
+              data-testid="scenario-view-switch"
+              @change="setView"
+            >
+              <nldd-segmented-control-item value="form" text="Formulier"></nldd-segmented-control-item>
+              <nldd-segmented-control-item value="tree" text="Boom"></nldd-segmented-control-item>
+            </nldd-segmented-control>
+          </nldd-top-title-bar>
           <nldd-top-title-bar
             v-else
             :text="drilledName"
@@ -274,8 +341,16 @@ const dirty = computed(() => file.value.dirty.value);
             text="Afhankelijkheden konden niet worden geladen"
             :supporting-text="String(environment.error.value)"
           ></nldd-inline-dialog>
+          <ScenarioTreePane
+            v-if="treeView && selectedScenario"
+            :key="`tree-${selected}`"
+            :tree="tree"
+            :run="selectedRun"
+            :loading="environment.loading.value"
+            @show-result="showResult"
+          />
           <ScenarioForm
-            v-if="selectedScenario && selectedValues"
+            v-else-if="selectedScenario && selectedValues"
             :key="selected"
             :scenario="selectedScenario"
             :values="selectedValues"
@@ -315,7 +390,16 @@ const dirty = computed(() => file.value.dirty.value);
           </nldd-button-group>
         </nldd-container>
       </nldd-page>
-      <nldd-page slot="pane-2" data-testid="scenario-result-pane" sticky-header accessible-label="Resultaat">
+      <nldd-page v-if="treeView" key="provision" slot="pane-2" data-testid="scenario-provision-pane" sticky-header accessible-label="Bepaling">
+        <nldd-container slot="header" padding="8" padding-bottom="0">
+          <!-- nldd-lint-disable-next-line pane-title-bar-needs-back -- this pane sits beside the tree, and in a single column the provision opens as a sheet instead -->
+          <nldd-top-title-bar :text="provisionTitle" :supporting-text="provisionLaw"></nldd-top-title-bar>
+        </nldd-container>
+        <nldd-simple-section width="full">
+          <ProvisionDetail v-if="!singleColumn" :tree="tree" :outputs="outputs" />
+        </nldd-simple-section>
+      </nldd-page>
+      <nldd-page v-else key="result" slot="pane-2" data-testid="scenario-result-pane" sticky-header accessible-label="Resultaat">
         <nldd-container slot="header" padding="8" padding-bottom="0">
           <!-- nldd-lint-disable-next-line pane-title-bar-needs-back -- this pane sits beside the form, and in a single column the result opens as a sheet instead -->
           <nldd-top-title-bar text="Resultaat">
@@ -338,8 +422,26 @@ const dirty = computed(() => file.value.dirty.value);
     </nldd-side-by-side-split-view>
   </nldd-navigation-split-view>
 
-  <!-- The result when only the form fits. -->
+  <!-- The result when only the form fits, and from the tree. -->
   <Teleport to="body">
+    <!-- The provision when only the tree fits. -->
+    <nldd-sheet
+      v-if="treeEnabled"
+      placement="bottom"
+      :open="(treeView && singleColumn && treeSelection !== null) || undefined"
+      data-testid="scenario-provision-sheet"
+      @close="singleColumn && tree.clear()"
+    >
+      <nldd-page sticky-header>
+        <nldd-container slot="header" padding="8" padding-bottom="0">
+          <nldd-top-title-bar :text="provisionTitle" :supporting-text="provisionLaw" dismiss-text="Sluit" @dismiss="tree.clear()"></nldd-top-title-bar>
+        </nldd-container>
+        <nldd-simple-section width="full">
+          <ProvisionDetail v-if="treeView && singleColumn" :tree="tree" :outputs="outputs" />
+        </nldd-simple-section>
+      </nldd-page>
+    </nldd-sheet>
+
     <nldd-sheet ref="resultSheetEl" placement="bottom">
       <nldd-page sticky-header>
         <nldd-container slot="header" padding="8" padding-bottom="0">
@@ -352,7 +454,7 @@ const dirty = computed(() => file.value.dirty.value);
           </nldd-top-title-bar>
         </nldd-container>
         <ScenarioResult
-          v-if="singleColumn"
+          v-if="singleColumn || treeView"
           :run="selectedRun"
           :output-types="outputTypes"
           @rerun="runNow"

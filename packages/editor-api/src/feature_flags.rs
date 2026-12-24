@@ -38,6 +38,9 @@ static DEFAULTS: LazyLock<HashMap<String, bool>> = LazyLock::new(|| {
         // RegelRijm in the editor's Machine pane (RFC-054). Default off while
         // the reading is a draft.
         ("panel.regelrijm".into(), false),
+        // The tree view in a scenario tab. Default off while it is an
+        // experiment.
+        ("panel.scenario_tree".into(), false),
     ])
 });
 
