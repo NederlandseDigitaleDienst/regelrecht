@@ -1832,10 +1832,12 @@ articles:
         );
         let fout = fouten_met(&wet, "artikel: voorbeeld_bron_subsidie#1");
         assert!(
-            // The article of the application is its procedure, and it takes
-            // no decision: the application asks for none (RFC-062).
+            // The regulation is below schema v0.10.0, so the engine refuses
+            // it at load as main does: `requests` names an article that
+            // takes no decision (RFC-045 §1).
             fout.contains(
-                "voorbeeld_bron_subsidie#1 establishes no application that asks for a decision"
+                "article 1 requests the decision of 'voorbeeld_bron_subsidie#1', which takes \
+                 no decision"
             ),
             "{fout}"
         );
