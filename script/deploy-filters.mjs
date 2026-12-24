@@ -159,6 +159,7 @@ export const COMPONENTS = {
       'packages/frontend-shared/',
       'packages/poc-assistent/',
       'packages/poc-portal/Dockerfile',
+      'script/fetch-release-app.sh',
       'corpus/regulation/nl/wet/algemene_wet_bestuursrecht/',
       'corpus/regulation/nl/wet/leerplichtwet_1969/',
       'corpus/regulation/nl/amvb/besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw/',

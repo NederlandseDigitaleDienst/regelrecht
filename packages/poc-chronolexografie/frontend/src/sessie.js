@@ -12,7 +12,8 @@
  */
 import { reactive, ref } from 'vue';
 
-const SLEUTEL = 'poc-sessies';
+// With the path of this app, as in state.js.
+const SLEUTEL = `poc-sessies:${import.meta.env.BASE_URL}`;
 
 function gelezen() {
   try {

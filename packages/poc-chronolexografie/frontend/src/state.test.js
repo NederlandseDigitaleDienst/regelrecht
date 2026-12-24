@@ -43,7 +43,7 @@ describe('saving the game of this tab', () => {
   });
 
   it('opens a save from before the guide in free play', async () => {
-    storage.set('poc-spel', JSON.stringify({ casus: 'vakantieverlof', spel: {}, datum: '2026-10-20' }));
+    storage.set('poc-spel:/', JSON.stringify({ casus: 'vakantieverlof', spel: {}, datum: '2026-10-20' }));
     Object.assign(state, { scenario: 'over', refusals: ['over'] });
     await hervatten('vakantieverlof');
     expect(state).toMatchObject({ casus, datum: '2026-10-20', scenario: null, refusals: [] });
@@ -65,15 +65,15 @@ describe('saving the game of this tab', () => {
 
   it('says whether a game came back, stays saved for the next reload, or is gone', async () => {
     expect(await hervatten()).toBe('none');
-    storage.set('poc-spel', '{not json');
+    storage.set('poc-spel:/', '{not json');
     expect(await hervatten('vakantieverlof')).toBe('none');
-    expect(storage.has('poc-spel')).toBe(false);
+    expect(storage.has('poc-spel:/')).toBe(false);
   });
 
   it('drops a game saved in an older form and says to start again', async () => {
     // A game saved before the decision on an objection held the new decision
     // itself: the cell refuses its chronicle and does not convert it.
-    storage.set('poc-spel', JSON.stringify({ casus: 'vakantieverlof', spel: {}, datum: '2026-11-20' }));
+    storage.set('poc-spel:/', JSON.stringify({ casus: 'vakantieverlof', spel: {}, datum: '2026-11-20' }));
     const herstellen = api.herstellen;
     api.herstellen = async () => {
       throw new Error("setup: the chronicle of 'obs_de_klimop' is in an older form: chronolexogram 'x' holds 'y'");
@@ -83,7 +83,7 @@ describe('saving the game of this tab', () => {
     } finally {
       api.herstellen = herstellen;
     }
-    expect(storage.has('poc-spel')).toBe(false);
+    expect(storage.has('poc-spel:/')).toBe(false);
     expect(state.casus).toBeNull();
     expect(melding(state.fout)).toBe('Dit spel is opgeslagen in een oudere vorm en kan niet verder. Begin opnieuw met een casus.');
   });

@@ -18,6 +18,7 @@ vi.mock('../api.js', () => ({
   bronLijst: async () => [
     { naam: 'open', verborgen: false },
     { naam: 'dicht', verborgen: true },
+    { naam: 'vast', verborgen: true, engine: 'engine-v1.2.3' },
   ],
 }));
 vi.mock('../navigation.js', () => ({ navigate: vi.fn() }));
@@ -37,6 +38,7 @@ async function mount() {
   return {
     cases: [...el.querySelectorAll('nldd-card nldd-title[heading-level="2"]')].map((t) => t.getAttribute('text')),
     tags: [...el.querySelectorAll('nldd-card nldd-tag')].map((t) => t.getAttribute('text')),
+    releases: [...el.querySelectorAll('nldd-button[href]')].map((k) => k.getAttribute('href')),
     banners: [...el.querySelectorAll('nldd-banner')].map((b) => b.getAttribute('text')),
   };
 }
@@ -49,7 +51,8 @@ afterEach(() => {
 
 describe('the choice screen', () => {
   it('leaves out the cases and the notices of a hidden source', async () => {
-    const { cases, tags, banners } = await mount();
+    const { cases, tags, banners, releases } = await mount();
+    expect(releases).toEqual([]);
     expect(cases).toEqual(['eigen', 'open-casus']);
     expect(tags).toEqual([]);
     expect(banners).toEqual([]);
@@ -57,7 +60,8 @@ describe('the choice screen', () => {
 
   it('shows them, tagged, once this browser asks for all cases', async () => {
     useAlleCasussen().alles.value = true;
-    const { cases, tags, banners } = await mount();
+    const { cases, tags, banners, releases } = await mount();
+    expect(releases).toEqual(['/engine-v1.2.3/']);
     expect(cases).toEqual(['eigen', 'open-casus', 'dichte-casus']);
     expect(tags).toEqual(['Verborgen casus']);
     expect(banners).toHaveLength(1);

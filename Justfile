@@ -1087,6 +1087,7 @@ poc-build: wasm-build poc-chronolexografie-wasm poc-assets
     POC_BASE=/chronolexografie/ npm run build -w poc-chronolexografie
     mkdir -p .poc-static/chronolexografie
     cp -R packages/poc-chronolexografie/frontend/dist/. .poc-static/chronolexografie/
+    script/fetch-release-app.sh pocs/registry.yaml .poc-static/chronolexografie
     POC_BASE=/invulhulp/ npm run build -w poc-invulhulp
     mkdir -p .poc-static/invulhulp
     cp -R frontend-poc-invulhulp/dist/. .poc-static/invulhulp/

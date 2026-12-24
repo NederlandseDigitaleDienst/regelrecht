@@ -71,7 +71,9 @@ export const toegewezen = (g) => g?.outputs?.[state.casus?.uitkomst];
 // zodat twee tabbladen elkaars spel niet overschrijven. Het bewaren is een
 // gemak: zonder opslag (een privévenster, een volle opslag) speel je gewoon
 // door en begint een herlaad op het keuzescherm.
-const SLEUTEL = 'poc-spel';
+// The path of this app is in the key: the app of an engine release (release.js)
+// shares the origin and cannot always read what this one keeps.
+const SLEUTEL = `poc-spel:${import.meta.env.BASE_URL}`;
 async function bewaar() {
   const bewaard = await api.bewaren();
   try {

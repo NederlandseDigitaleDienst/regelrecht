@@ -157,6 +157,23 @@ fn split_slug(path: &str) -> Option<(&str, &str)> {
     }
 }
 
+/// Split `/engine-v0.3.0/case` into `("/engine-v0.3.0", "/case")` when a source
+/// of `poc` runs on that release: its app has its own directory and its own
+/// index for deep links. Any other path belongs to the app of this image, `""`.
+fn split_release<'a>(poc: &Poc, rest: &'a str) -> (&'a str, &'a str) {
+    match split_slug(rest) {
+        Some((name, below))
+            if poc
+                .sources
+                .iter()
+                .any(|s| s.engine.as_deref() == Some(name)) =>
+        {
+            (&rest[..name.len() + 1], below)
+        }
+        _ => ("", rest),
+    }
+}
+
 /// Everything that is not the index, health, the login POST or the portal's own
 /// assets belongs to a PoC — if the visitor is allowed in.
 async fn poc_request(State(state): State<AppState>, request: Request) -> Response {
@@ -179,6 +196,8 @@ async fn poc_request(State(state): State<AppState>, request: Request) -> Respons
         )
             .into_response();
     }
+
+    let (release, rest) = split_release(poc, rest);
 
     // Een bron van deze poc (`sources` in het register), achter hetzelfde
     // wachtwoord: het portaal haalt haar op met het token, de browser ziet
@@ -232,7 +251,10 @@ async fn poc_request(State(state): State<AppState>, request: Request) -> Respons
             )
                 .into_response(),
         },
-        Soort::Statisch => serve_static(&state.config.static_root, poc, rest, request).await,
+        Soort::Statisch => {
+            let dir = format!("{}/{slug}{release}", state.config.static_root);
+            serve_static(&dir, poc, rest, request).await
+        }
     }
 }
 
@@ -374,10 +396,9 @@ fn percent_decode(s: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-/// Serve a static PoC from `{static_root}/{slug}`, with its own SPA fallback.
-async fn serve_static(static_root: &str, poc: &Poc, rest: &str, request: Request) -> Response {
-    let slug = &poc.slug;
-    let dir = format!("{static_root}/{slug}");
+/// Serve a static PoC, or its app of an engine release, from `dir`, with its
+/// own SPA fallback.
+async fn serve_static(dir: &str, poc: &Poc, rest: &str, request: Request) -> Response {
     let index = ServeFile::new(format!("{dir}/index.html"));
     // A path without an extension is a page of the PoC's own router (a deep
     // link such as `/chronolexografie/<case>/<scenario>`), answered with its
@@ -400,7 +421,7 @@ async fn serve_static(static_root: &str, poc: &Poc, rest: &str, request: Request
         .unwrap_or_else(|_| Uri::from_static("/"));
     let request = Request::from_parts(parts.0, parts.1);
 
-    let files = ServeDir::new(&dir);
+    let files = ServeDir::new(dir);
     let response = if page {
         files
             .fallback(index)

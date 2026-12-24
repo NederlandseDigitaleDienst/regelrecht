@@ -65,6 +65,10 @@
 #                de poc opent met `?alle-casussen`, ziet ze in die browser
 #                terug. Het gaat om zichtbaarheid, niet om toegang: wie het
 #                wachtwoord heeft, kan de bron gewoon ophalen.
+#                `engine: engine-vX.Y.Z` laat de casussen van een bron op die
+#                engine-release draaien, in de app van die release op
+#                /<slug>/<engine>/. Zonder `engine` draaien ze op de engine
+#                van dit image.
 #                Zie de pagina van het poc-portaal in de docs.
 #   tags         INTERN. Korte labels: departement, uitvoerder, het beleidsveld.
 #                Samen wijzen ze het dossier aan, ook waar de publieke helft
@@ -208,6 +212,7 @@ pocs:
           branch: integratie/analistenportaal
           path: chronolex/napp/bron.yaml
         token_env: NAPP_CORPUS_TOKEN
+        engine: engine-v0.3.0
         # Alleen voor wie bij de NAPP-verkenning betrokken is: de casus staat
         # niet op het keuzescherm, wel op haar eigen adres.
         verborgen: true
@@ -222,6 +227,7 @@ pocs:
           branch: main
           path: chronolexografie
         token_env: FCV_CORPUS_TOKEN
+        engine: engine-v0.3.0
         verborgen: true
     assistent: false
     tags: [Leerplichtwet, BABW, parkeerverordening, AWB, chronolexografie]
