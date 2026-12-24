@@ -18,6 +18,10 @@ valid_from: '2026-01-01'
 # er geen onderzoek was, bij artikel 7 stelt het vast wat het advies opgeeft.
 # Artikel 5 en 6 gaan over het geneeskundig advies. Artikel 9 zegt wanneer
 # het college om dat advies vraagt (requires, when; RFC-060 en RFC-061).
+# Artikel 10 stelt bij elke aanvraag vast of een eerdere aanvraag van
+# dezelfde aanvrager nog op een besluit wachtte (een hook op de aanvraag);
+# artikel 11 ontleent dat aan de eigen cel. Op zo'n aanvraag verstrekt het
+# college geen kaart (artikel 1) en vraagt het geen advies (artikel 9).
 url: https://wetten.overheid.nl/BWBR0004826/2026-01-01#Artikel49
 name: Gehandicaptenparkeerkaart in de gemeente Wilgendaal (fictief beleid)
 competent_authority:
@@ -25,10 +29,10 @@ competent_authority:
 # Geen legal_basis: geen artikel machtigt dit beleid met zoveel woorden.
 # Artikel 49, eerste lid, van het BABW zegt dat het college een kaart "kan"
 # verstrekken; hoe het die bevoegdheid gebruikt bij een aanvrager die al een
-# geldige kaart heeft, staat hier. Het wijkt af van de verlenging die het BABW
-# en de regeling veronderstellen (artikel 53, eerste lid, onder b, van het
-# BABW: een nieuwe kaart doet de oude vervallen; artikel 2, tweede lid, onder a
-# en b, van de regeling): wie een kaart heeft, krijgt pas een nieuwe na de
+# geldige kaart heeft of al een aanvraag heeft lopen, staat hier. Het wijkt af
+# van de verlenging die het BABW en de regeling veronderstellen (artikel 53,
+# eerste lid, onder b, van het BABW: een nieuwe kaart doet de oude vervallen;
+# artikel 2, tweede lid, onder a en b, van de regeling): wie een kaart heeft, krijgt pas een nieuwe na de
 # laatste geldige dag. Zo blijft de reductie zichtbaar in de uitkomst.
 # Ongescoped: een gemeente_code zou dit beleid tot één gemeente beperken, maar
 # de cel van de gemeente geeft de engine geen gemeente_code mee. Zolang dat zo
@@ -40,7 +44,9 @@ articles:
       college verstrekt geen gehandicaptenparkeerkaart aan een aanvrager die op
       de dag van het besluit al een geldige gehandicaptenparkeerkaart van het
       college heeft. Een duplicaat (artikel 52 van het BABW) valt hier niet
-      onder.
+      onder. Evenmin verstrekt het een kaart op een aanvraag die binnenkwam
+      terwijl het op een eerdere aanvraag van dezelfde aanvrager nog niet had
+      beslist (artikel 10).
     url: https://wetten.overheid.nl/BWBR0004826/2026-01-01#Artikel49
     machine_readable:
       # Of de aanvrager al een geldige kaart heeft, weet het college uit zijn
@@ -51,6 +57,14 @@ articles:
       # aanroept; zonder antwoord stelt het college het daar zelf vast.
       # Geen default: een ontbrekend antwoord verstrekt geen kaart naast een
       # geldige.
+      # Of bij ontvangst een eerdere aanvraag in behandeling was, stelde
+      # artikel 10 vast toen de aanvraag binnenkwam; het besluit neemt het
+      # over uit de aanvraag, zoals elk gegeven van de aanvraag. Staat het er
+      # niet, zoals wanneer Awb 7:11 artikel 49 opnieuw aanroept, dan telt
+      # het niet: de heroverweging op bezwaar kijkt naar de dag van de
+      # beslissing op bezwaar, en dan is op de eerdere aanvraag meestal al
+      # beslist. Eerst die vraag, zodat het college bij zo'n aanvraag niet
+      # hoeft vast te stellen of de aanvrager een geldige kaart heeft.
       open_terms:
         - id: aanvrager_heeft_geldige_gehandicaptenparkeerkaart
           type: boolean
@@ -73,17 +87,33 @@ articles:
           - name: besluit_datum
             type: date
             description: De dag waarop het college op de aanvraag besluit.
+          - name: eerdere_aanvraag_in_behandeling
+            type: boolean
+            required: false
+            nullable: true
+            description: >-
+              Of bij ontvangst van de aanvraag een eerdere aanvraag van de
+              aanvrager in behandeling was (artikel 10).
         output:
           - name: bevoegdheid_tot_verstrekken_gebruikt
             type: boolean
             description: >-
               Of het college van zijn bevoegdheid gebruikmaakt om de aanvrager
-              een kaart te verstrekken: niet als hij al een geldige heeft.
+              een kaart te verstrekken: niet op een aanvraag die binnenkwam
+              terwijl een eerdere in behandeling was, en niet als hij al een
+              geldige heeft.
         actions:
           - output: bevoegdheid_tot_verstrekken_gebruikt
             value:
-              operation: NOT
-              value: $aanvrager_heeft_geldige_gehandicaptenparkeerkaart
+              operation: AND
+              conditions:
+                - operation: NOT
+                  value:
+                    operation: EQUALS
+                    subject: $eerdere_aanvraag_in_behandeling
+                    value: true
+                - operation: NOT
+                  value: $aanvrager_heeft_geldige_gehandicaptenparkeerkaart
   - number: '2'
     text: >-
       FICTIEF, eigen keuze in de modellering: geen bekendgemaakt beleid. Of
@@ -967,7 +997,10 @@ articles:
       artikel 5 over de aanvrager.
 
       2 Noemt de aanvraag het burgerservicenummer van de aanvrager niet, dan
-      vraagt het college geen advies.
+      vraagt het college geen advies. Evenmin vraagt het advies over een
+      aanvraag die binnenkwam terwijl een eerdere aanvraag van de aanvrager
+      in behandeling was (artikel 10): op zo'n aanvraag verstrekt het geen
+      kaart.
     url: https://wetten.overheid.nl/BWBR0012625/2013-01-01#Artikel3
     machine_readable:
       # Het artikel vuurt als hook op elke aanvraag onder artikel 49 van het
@@ -1000,17 +1033,142 @@ articles:
             required: false
             nullable: true
             description: Burgerservicenummer van de aanvrager, zoals de aanvraag het noemt.
+        # Wat artikel 10 bij ontvangst vaststelt.
+        input:
+          - name: eerdere_aanvraag_in_behandeling
+            type: boolean
+            source:
+              regulation: beleid_gehandicaptenparkeerkaart_gemeente_wilgendaal
+              output: eerdere_aanvraag_in_behandeling
+              parameters:
+                bsn_aanvrager: $bsn_aanvrager
         output:
           - name: geneeskundig_advies_vragen
             type: boolean
             description: >-
               Of het college om het advies van artikel 5 over de aanvrager
-              vraagt: alleen als de aanvraag zijn burgerservicenummer noemt.
+              vraagt: alleen als de aanvraag zijn burgerservicenummer noemt,
+              en er bij ontvangst geen eerdere aanvraag in behandeling was.
         actions:
           - output: geneeskundig_advies_vragen
             value:
-              operation: NOT
-              value:
-                operation: EQUALS
-                subject: $bsn_aanvrager
-                value: null
+              operation: AND
+              conditions:
+                - operation: NOT
+                  value:
+                    operation: EQUALS
+                    subject: $bsn_aanvrager
+                    value: null
+                - operation: NOT
+                  value:
+                    operation: EQUALS
+                    subject: $eerdere_aanvraag_in_behandeling
+                    value: true
+  - number: '10'
+    text: >-
+      FICTIEF, eigen keuze in de modellering: geen bekendgemaakt beleid.
+
+      1 Komt een aanvraag om een gehandicaptenparkeerkaart binnen, dan stelt
+      het college vast of het op een eerdere aanvraag om een
+      gehandicaptenparkeerkaart van dezelfde aanvrager nog niet heeft beslist.
+
+      2 Op een aanvraag die zo binnenkwam, verstrekt het college geen kaart
+      (artikel 1). De aanvrager wacht het besluit op de eerdere aanvraag af,
+      en kan daarna opnieuw aanvragen.
+    url: https://wetten.overheid.nl/BWBR0004826/2026-01-01#Artikel49
+    machine_readable:
+      # Lid 1 vuurt als hook op elke aanvraag onder artikel 49 van het BABW,
+      # zoals artikel 9. De cel voert de hook uit op haar kroniek zoals die
+      # stond toen de aanvraag binnenkwam: de aanvraag zelf telt dus niet
+      # mee, en een besluit dat later valt verandert de vaststelling niet.
+      # Wat de hook vaststelt, geeft de aanvraag als uitvoer; het besluit op
+      # de aanvraag neemt het over, en artikel 1 laat het college dan geen
+      # kaart verstrekken (lid 2).
+      # Het rechtsgevolg is een afwijzing, geen besluit om de aanvraag niet
+      # te behandelen. Awb 4:5 gaat over een aanvrager die niet voldoet aan
+      # een wettelijk voorschrift voor het in behandeling nemen, en vraagt
+      # eerst gelegenheid tot aanvullen; dit beleid is geen wettelijk
+      # voorschrift, en aanvullen helpt hier niet. Awb 4:6 gaat over een
+      # nieuwe aanvraag na een afwijzing, niet over een die nog loopt. Dit
+      # artikel is een beleidsregel over de bevoegdheid van artikel 49,
+      # eerste lid, van het BABW ("kan worden verstrekt"; Awb 4:81).
+      # Of een eerdere aanvraag in behandeling is, is een open begrip van dit
+      # artikel; artikel 11 koppelt het aan het antwoord van de cel van de
+      # gemeente (RFC-048).
+      hooks:
+        - hook_point: post_actions
+          applies_to:
+            submission: AANVRAAG
+            established_by: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49
+      open_terms:
+        - id: aanvrager_heeft_aanvraag_in_behandeling
+          type: boolean
+          required: true
+          description: >-
+            Of het college op een eerdere aanvraag om een
+            gehandicaptenparkeerkaart van de aanvrager nog niet heeft beslist.
+      execution:
+        parameters:
+          - name: bsn_aanvrager
+            type: string
+            required: false
+            nullable: true
+            description: Burgerservicenummer van de aanvrager, zoals de aanvraag het noemt.
+        output:
+          - name: eerdere_aanvraag_in_behandeling
+            type: boolean
+            description: >-
+              Of bij ontvangst van de aanvraag een eerdere aanvraag van de
+              aanvrager in behandeling was (lid 1).
+        actions:
+          - output: eerdere_aanvraag_in_behandeling
+            value: $aanvrager_heeft_aanvraag_in_behandeling
+  - number: '11'
+    text: >-
+      FICTIEF, eigen keuze in de modellering: geen bekendgemaakt beleid. Of
+      het college op een eerdere aanvraag van de aanvrager nog niet heeft
+      beslist (artikel 10), ontleent het aan het antwoord van zijn eigen cel
+      over zijn aanvragen en besluiten. Geeft de cel geen antwoord, of noemt
+      de aanvraag het burgerservicenummer van de aanvrager niet, dan geldt
+      dat er geen eerdere aanvraag in behandeling is.
+    url: https://wetten.overheid.nl/BWBR0004826/2026-01-01#Artikel49
+    machine_readable:
+      # Zoals artikel 2, maar zonder vaststelling door het college: de vraag
+      # valt bij ontvangst van de aanvraag, en dan stelt niemand iets vast.
+      # Zonder antwoord gaat de aanvraag dus gewoon in behandeling.
+      implements:
+        - law: beleid_gehandicaptenparkeerkaart_gemeente_wilgendaal
+          article: '10'
+          open_term: aanvrager_heeft_aanvraag_in_behandeling
+      execution:
+        parameters:
+          - name: bsn_aanvrager
+            type: string
+            required: false
+            nullable: true
+            description: Burgerservicenummer van de aanvrager, zoals de aanvraag het noemt.
+        input:
+          - name: antwoord_in_behandeling
+            type: boolean
+            nullable: true
+            source:
+              reduction: aanvrager_heeft_aanvraag_in_behandeling
+              parameters:
+                bsn_aanvrager: $bsn_aanvrager
+        output:
+          - name: aanvrager_heeft_aanvraag_in_behandeling
+            type: boolean
+            description: >-
+              Het antwoord van de cel, of zonder antwoord dat er geen eerdere
+              aanvraag in behandeling is.
+        actions:
+          - output: aanvrager_heeft_aanvraag_in_behandeling
+            value:
+              operation: IF
+              cases:
+                - when:
+                    operation: EQUALS
+                    subject: $antwoord_in_behandeling
+                    value: null
+                  then: false
+              default: $antwoord_in_behandeling
