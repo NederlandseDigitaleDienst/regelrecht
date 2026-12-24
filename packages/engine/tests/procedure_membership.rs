@@ -693,7 +693,9 @@ fn two_acts_of_one_kind_in_one_article_are_refused() {
     service.load_law(&general_law("")).unwrap();
     let e = service.load_law(&subsidy).unwrap_err().to_string();
     assert!(
-        e.contains("article 8 lists two acts of kind 'BESLUIT' in one procedure"),
+        e.contains(
+            "article 8 lists two acts of kind 'BESLUIT'; an article lists one act of a kind"
+        ),
         "{e}"
     );
     assert!(e.contains("put them in two articles"), "{e}");
@@ -850,9 +852,13 @@ fn a_transition_from_a_variant_leads_on_from_a_variant_that_follows_from_an_outp
     );
 }
 
-/// An act that lists no outputs computes nothing: a cell records it apart,
-/// with its article as the basis. The run of the decision does not perform
-/// it, nor the act that follows only it (RFC-062).
+/// An act whose item names who performs it (`competent_authority`) is
+/// recorded apart: a cell records it with its article as the basis. The run
+/// of the decision does not perform it, nor the act that follows only it
+/// (RFC-062). What keeps it out of the run is `competent_authority`, not
+/// that the item lists no outputs: for now `competent_authority` on the
+/// item or its kind and `required_when` (the `when` of the engine's fact)
+/// decide whether a node no item fills is a stage (#2336).
 #[test]
 fn an_act_recorded_as_a_fact_is_no_stage_of_the_run() {
     let facts = "      execution:

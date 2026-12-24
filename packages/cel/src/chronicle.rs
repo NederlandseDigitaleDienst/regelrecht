@@ -45,11 +45,14 @@ pub const EXECUTOGRAM: &str = "EXECUTOGRAM";
 pub struct Gram {
     /// Its own id, a uuid v7.
     pub id: String,
-    /// What the law says arises, in its own word: the kind of the
-    /// submission (`produces.submission.kind`), such as `AANVRAAG` or
-    /// `BEZWAAR`, the
-    /// legal character of a decision (`produces.legal_character`), such as
-    /// `BESCHIKKING`, or [`EXECUTOGRAM`] for an executogram.
+    /// What the law says arises, in its own word: the kind of act, by its
+    /// short name. Under `acts` (schema v0.10.0, RFC-062) that is the kind
+    /// of the item, such as `AANVRAAG`, `BEZWAAR` or `BESLUIT`. A
+    /// beschikking is no kind: it is a `BESLUIT` with `legal_character:
+    /// BESCHIKKING`. Below v0.10.0 it is the kind of the submission
+    /// (`produces.submission.kind`), the legal character of a decision
+    /// (`produces.legal_character`), or the `type` of a list item, as that
+    /// version names it; or [`EXECUTOGRAM`] for an executogram.
     pub kind: String,
     /// The article that establishes it or decides, `<regulation>#<article>`
     /// (RFC-022 `basis`); for an executogram, the article that requires

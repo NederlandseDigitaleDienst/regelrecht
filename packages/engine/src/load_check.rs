@@ -1366,9 +1366,9 @@ fn two_of_a_kind(acts: &[Produced<'_>]) -> Option<String> {
             .any(|other| crate::resolver::short_kind(other.item_type().unwrap_or("")) == kind)
         {
             return Some(format!(
-                "lists two acts of kind '{kind}' in one procedure; a node of a procedure \
-                 is the act of its kind in its article, and a variant does not tell two \
-                 apart, so put them in two articles"
+                "lists two acts of kind '{kind}'; an article lists one act of a kind, \
+                 because an act is known by its kind and its article and a variant does \
+                 not tell two apart, so put them in two articles"
             ));
         }
     }

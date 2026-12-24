@@ -282,8 +282,7 @@ fn main() {
         }
     }
 
-    // Step 4: names of acts the set does not declare, or declares twice
-    // (RFC-062). A FAIL: a hook on a misspelt kind fires on nothing.
+    // Step 4: names of acts the set does not declare (RFC-062). A FAIL: a hook on a misspelt kind fires on nothing.
     let act_names = act_name_errors(&parsed);
     for error in act_names.errors {
         eprintln!("FAIL: act names: {error}");

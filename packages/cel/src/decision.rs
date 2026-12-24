@@ -181,8 +181,9 @@ pub struct Input {
 /// says.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DecisionShape {
-    /// The legal character of the decision (`produces.legal_character`),
-    /// such as `BESCHIKKING`.
+    /// The kind of the record of the decision: the kind of act of its item,
+    /// such as `BESLUIT` (schema v0.10.0, RFC-062), or below v0.10.0 the
+    /// legal character (`produces.legal_character`), such as `BESCHIKKING`.
     pub kind: String,
     pub law_id: String,
     pub article: String,

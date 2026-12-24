@@ -92,7 +92,7 @@ fn two_acts_of_one_kind_in_an_article_are_refused() {
     let twice = "      act_kinds:\n        - kind: ONDERZOEK\n          variants: [EERSTE, TWEEDE]\n<acts>        acts:\n          - {kind: ONDERZOEK, variant: EERSTE, competent_authority: {name: Onderzoeksdienst}}\n          - {kind: ONDERZOEK, variant: TWEEDE, competent_authority: {name: Onderzoeksdienst}}\n";
     let error = load("v0.10.0", twice).unwrap_err();
     assert!(
-        error.contains("lists two acts of kind 'ONDERZOEK' in one procedure"),
+        error.contains("lists two acts of kind 'ONDERZOEK'; an article lists one act of a kind"),
         "{error}"
     );
 }

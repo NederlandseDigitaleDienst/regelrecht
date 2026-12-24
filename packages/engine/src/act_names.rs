@@ -47,8 +47,7 @@ use regelrecht_law_model::{
 
 use crate::load_check::ACT_NAMES;
 
-/// A name of an act a regelwerk refers to that the set does not declare,
-/// or declares twice.
+/// A name of an act a regelwerk refers to that the set does not declare.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct ActNameError {
     pub law_id: String,
@@ -716,7 +715,7 @@ pub(crate) fn full_names_not_declared<'l>(
 }
 
 /// The names of acts the regelwerken on schema v0.10.0 in `laws` refer to
-/// that `laws` does not declare, or declares twice; see the module.
+/// that `laws` does not declare; see the module.
 pub fn act_name_errors(laws: &[&ArticleBasedLaw]) -> Vec<ActNameError> {
     let declared = Declared::new(laws);
     let mut errors = Vec::new();
