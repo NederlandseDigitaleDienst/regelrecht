@@ -115,6 +115,8 @@ execution:
       type: date
   input:
     - name: bezwaar_gaat_voor
+      type: boolean
+      nullable: true
       source:
         regulation: algemene_wet_bestuursrecht
         output: bezwaar_gaat_voor
@@ -127,6 +129,8 @@ execution:
 execution:
   input:
     - name: bezwaar_gaat_voor
+      type: boolean
+      nullable: true
       source:
         regulation: algemene_wet_bestuursrecht
         output: bezwaar_gaat_voor
@@ -192,7 +196,7 @@ procedure_transitions:
     to: {kind: BESTELLING}
 ```
 
-A variant that follows from an output is known once the article's actions ran, so a hook narrowed by `variant` fires on the decision and not before. The transition says that the card can be ordered after a grant, and after no refusal. A variant is declared with its kind, as the next section shows: AFWIJZING in Awb 1:3, and TOEKENNING in BABW 49 itself, because the Awb does not name it.
+A variant that follows from an output is known once the article's actions ran, so a hook narrowed by `variant` fires on the decision and not before. The transition says that the card can be ordered after a grant, and after no refusal. The procedure keeps that variant as a condition on the transition and still records an order after a refusal ([Transitions in place of a procedure block](#transitions-in-place-of-a-procedure-block)). A variant is declared with its kind, as the next section shows: AFWIJZING in Awb 1:3, and TOEKENNING in BABW 49 itself, because the Awb does not name it.
 
 A reduction reads the same variant. In a step, `$record.variant` is the variant the article of the record gives it, by the rule a hook narrows on; it is null for a fact and for an act without a variant. Like `$act.variant` it gives the full name, so the filter below compares with the TOEKENNING of BABW 49 by its full name. The municipality's reduction keeps it per decision and lists the granted cards that are not ordered yet:
 
@@ -232,7 +236,7 @@ steps:
         article: parkeerverordening_fictief#2
 ```
 
-Such a step takes only an act that refers to a record of that article and of that kind. The kind is compared by its full name, so a BESLUIT of another rulework is not this one. Two steps on the same kind of act may therefore name records of different kinds under one article, such as the notice of an application and the notice of the decision on it.
+Such a step takes only an act that refers to a record of that article and of that kind. The step compares the short name of the kind together with the article. The article names the rulework, so a BESLUIT under an article of another rulework is not this one. Two steps on the same kind of act may therefore name records of different kinds under one article, such as the notice of an application and the notice of the decision on it.
 
 Up to v0.9.0 the record was a string, `<law>#<article>#<KIND>`; the loader refuses the string on v0.10.0.
 
@@ -281,7 +285,7 @@ Article 51 fires on every AFGIFTE and reads the day of issue from its record. Ar
 
 **`just validate` checks the names across the corpus.** The schema sees one file and cannot know what another rulework declares. `just validate` holds every rulework on v0.10.0 against the set it runs in and refuses a kind no rulework declares, a short name the rulework does not declare itself, a variant no rulework declares under `act_kinds[].variants` of that kind, a narrowing on a legal character no act gives, `$act.<field>` where the act holds no such field, and a name read as `$act.refers_to.<name>` that no record of the set can hold. A variant belongs to the kind it is declared under, by the full name of that kind: when two ruleworks each declare a BESLUIT with a variant TOEKENNING, the one's TOEKENNING is not a variant of the other's BESLUIT. Without this check, a hook on a misspelled kind loads and never fires. The loader refuses, per rulework, a second field marked `act_date` on a kind, a field or parameter named `kind`, `variant`, `article`, `refers_to` or `act`, which `$act` would hide, a read down `$act.refers_to.refers_to`, and a top-level `procedure`.
 
-**The loader holds a full name to the rulework it names.** When that rulework is loaded, the loader reads the version in force on the `valid_from` of the rulework that writes the name, and refuses a kind, a variant or an article that version does not have. That holds wherever a full name stands: `applies_to` with its `refers_to` and `leads_to`, the `from` and `to` of a transition with their variants, `extends`, the kind and a fixed variant of an item, and `per` and `record` in a reduction. A typo such as `algemene_wet_bestuursrecht#BESLUTI` in a transition now fails at load. Without this check it would go unnoticed, because the procedure does not compare a transition's variant when it runs. A name of a rulework that is not loaded yet loads. When that rulework loads later, the loader checks the ruleworks that name it again, and while one of them names something it does not have, the loader refuses the named rulework, not the one that writes the name ([issue #2335](https://github.com/NederlandseDigitaleDienst/regelrecht/issues/2335)). A typo is found whatever the order of loading.
+**The loader holds a full name to the rulework it names.** When that rulework is loaded, the loader reads the version in force on the `valid_from` of the rulework that writes the name, and refuses a kind, a variant or an article that version does not have. That holds wherever a full name stands: `applies_to` with its `refers_to` and `leads_to`, the `from` and `to` of a transition with their variants, `extends`, the kind and a fixed variant of an item, and `per` and `record` in a reduction. A typo such as `algemene_wet_bestuursrecht#BESLUTI` in a transition now fails at load. Without this check it would go unnoticed: the procedure keeps the variant, `refers_to` and `leads_to` of a transition as a condition on the edge and reports it with the ground of an act, but does not yet evaluate it when it runs. A record that does not meet it is still recorded ([#2303](https://github.com/NederlandseDigitaleDienst/regelrecht/issues/2303)). A name of a rulework that is not loaded yet loads. When that rulework loads later, the loader checks the ruleworks that name it again, and while one of them names something it does not have, the loader refuses the named rulework, not the one that writes the name ([issue #2335](https://github.com/NederlandseDigitaleDienst/regelrecht/issues/2335)). A typo is found whatever the order of loading.
 
 The date of an act is the day it is recorded, unless whoever records it gives an earlier day, never a later one, and the record notes that it was given ([section 3 of the RFC](/rfcs/rfc-062#3-the-cell-supplies-only-the-date-of-the-act)). An application received on Friday and recorded on Monday counts from Friday.
 
@@ -296,7 +300,7 @@ A kind or a variant belongs to the rulework that declares it, with the full name
 ```yaml
 # leerplichtwet_1969, article 13a (v0.10.0)
 act_kinds:
-  - kind: algemene_wet_bestuursrecht#BESLUIT
+  - extends: algemene_wet_bestuursrecht#BESLUIT
     variants:
       - TOEKENNING               # declared here, so short
 execution:
@@ -329,7 +333,7 @@ A short name the rulework does not declare is an error, even when exactly one ot
 law 'leerplichtwet_1969' article 13a: names the kind of act BESLUIT, which leerplichtwet_1969 does not declare itself: algemene_wet_bestuursrecht declares it. A name of another regelwerk is written in full, as `algemene_wet_bestuursrecht#BESLUIT` (RFC-062)
 ```
 
-A record keeps the short name of its kind, as its address does (`<law>#<article>#<KIND>`), and `$act.kind` gives that short name. A variant read as a value is a full name: `$act.variant`, `$act.refers_to.variant` and `$record.variant` all give `besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#TOEKENNING` for a card BABW 49 grants. Read as a value, a short name would lose the rulework it belongs to. A hook or a reduction that compares one of them with a string writes the full name; for a decision of a rulework below v0.10.0 the value stays the short name. A string output that gives the variant, such as `soort_besluit`, holds the name as the action writes it. For a variant of another rulework that is the full name. The rulework that performs the act says which rulework owns the kind, by naming it in full. A hook and a transition compare two variants by their full names where both are known; a short name without an owner matches any variant with that short part: one below v0.10.0, or an output value its own rulework does not declare. A hook in the Awb on `variant: AFWIJZING` fires on a decision of BABW 49 whose output gives `algemene_wet_bestuursrecht#AFWIJZING`. It does not fire on an AFWIJZING that another rulework declares. In the same way a TOEKENNING of the Leerplichtwet does not meet the condition of a transition from `besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#TOEKENNING`.
+A record keeps the short name of its kind, as its address does (`<law>#<article>#<KIND>`), and `$act.kind` gives that short name. A variant read as a value is a full name: `$act.variant`, `$act.refers_to.variant` and `$record.variant` all give `besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#TOEKENNING` for a card BABW 49 grants. Read as a value, a short name would lose the rulework it belongs to. A hook or a reduction that compares one of them with a string writes the full name; for a decision of a rulework below v0.10.0 the value stays the short name. A string output that gives the variant, such as `soort_besluit`, holds the name as the action writes it. For a variant of another rulework that is the full name. The rulework that performs the act says which rulework owns the kind, by naming it in full. A hook compares two variants by their full names where both are known; a short name without an owner matches any variant with that short part: one below v0.10.0, or an output value its own rulework does not declare. A hook in the Awb on `variant: AFWIJZING` fires on a decision of BABW 49 whose output gives `algemene_wet_bestuursrecht#AFWIJZING`. It does not fire on an AFWIJZING that another rulework declares. A transition from `besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#TOEKENNING` names the TOEKENNING of BABW and not that of the Leerplichtwet, and the loader holds that name to BABW. The procedure does not yet evaluate the variant of a transition when it runs (see above).
 
 **Migrate.** Write every kind and variant your rulework does not declare itself as `<$id>#<NAME>`, with the `$id` of the rulework that declares it. That includes the string literals an action gives a variant output. A rulework below v0.10.0 keeps its short names, read as before.
 
@@ -397,9 +401,12 @@ execution:
 
 ```yaml
 # beleid_gehandicaptenparkeerkaart_fictief, article 9 (v0.10.0)
-acts:
-  - kind: beleid_gehandicaptenparkeerkaart_fictief#GENEESKUNDIG_ADVIES
-    required_when: $geneeskundig_advies_vragen
+act_kinds:
+  - kind: GENEESKUNDIG_ADVIES
+execution:
+  acts:
+    - kind: GENEESKUNDIG_ADVIES
+      required_when: $geneeskundig_advies_vragen
 ```
 
 **A kind declares its fields once.** An article that performs an act of a kind does not declare the fields of that kind again, and its item does not list them. The municipal policy declares the order of the card and names the college that issues it; the day of the order belongs to the kind, and the day of issue to AFGIFTE, which BABW 51 declares:
@@ -409,18 +416,18 @@ acts:
 act_kinds:
   - kind: BESTELLING
     competent_authority:
-      name: college van burgemeester en wethouders
-      type: CATEGORY
+      - name: college van burgemeester en wethouders
+        type: CATEGORY
     fields:
       - name: dag_van_bestelling
         type: date
         act_date: true
 execution:
   acts:
-    - kind: AFGIFTE
+    - kind: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#AFGIFTE
       competent_authority:
-        name: college van burgemeester en wethouders
-        type: CATEGORY
+        - name: college van burgemeester en wethouders
+          type: CATEGORY
 ```
 
 **An act is recorded by its kind.** A kind declared under `act_kinds` can be recorded without an item anywhere, such as a hearing (7:2) or a mededeling (7:12). The record holds the fields of the kind, its article (`$act.article`) is the article that declares the kind, and the hooks on its kind fire. The order above is recorded that way. A kind that some regelwerk performs as a decision or a submission, such as BESLUIT or AANVRAAG, is not recorded by its kind alone: it takes the path of that decision or submission.

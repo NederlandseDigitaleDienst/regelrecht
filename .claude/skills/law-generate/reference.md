@@ -147,13 +147,14 @@ From schema v0.10.0 there is no top-level `procedure` block and no template
   (`- extends: algemene_wet_bestuursrecht#BESLUIT` with `variants:
   [TOEKENNING]`, or `extends: BESLUIT` for a kind of your own); `fields` or
   `competent_authority` there, a full name in `kind`, a full name of your
-  own kind, or an entry without `variants` fail to load. There is no
-  `act_variants`.
+  own kind, or an entry without `variants` fail to load.
 - `procedure_transitions`: that one act can follow another, in the article
   whose text says so, with the lid in a comment. `from` and `to` are the
   address of an act, one object or a list: `kind`, optionally narrowed by
-  `article`, `legal_character` and `variant`. A transition takes no
-  `refers_to` or `leads_to`.
+  `article`, `legal_character`, `variant`, `refers_to` and `leads_to`
+  (Awb 7:12 starts from the BEKENDMAKING that `refers_to` the BESLUIT under
+  7:11). `kind`, `article` and `legal_character` pick the acts; `variant`,
+  `refers_to` and `leads_to` are conditions on the transition.
 - `execution.acts`: the acts performed under the article, each with `kind`;
   a decision adds `legal_character` and `variant` (a name, or `$<output>`
   when the decision can go either way).
