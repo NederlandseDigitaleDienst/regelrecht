@@ -11,8 +11,9 @@
  * long as the page.
  */
 import { reactive, ref } from 'vue';
+import { opslagSleutel } from './opslag.js';
 
-const SLEUTEL = 'poc-sessies';
+const SLEUTEL = opslagSleutel('poc-sessies');
 
 function gelezen() {
   try {

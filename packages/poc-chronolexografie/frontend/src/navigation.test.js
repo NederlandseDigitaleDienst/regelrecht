@@ -12,6 +12,8 @@ const state = reactive({ casus: null, scenario: null, fout: '' });
 const calls = [];
 // Set to make the cell refuse the next choice of a case.
 let refuse = false;
+// The source on an engine release (release.js); `weg` when it cannot be read.
+const pinned = { weg: false };
 vi.mock('./state.js', () => ({
   state,
   kiezen: async (id) => {
@@ -36,13 +38,19 @@ vi.mock('./api.js', () => ({
   // `uit-bron` stands for a case from a hidden source (verborgen.js): the
   // address must not consult the hidden list, and opens any case the cell has.
   api: { casussen: async () => ({ casussen: [{ id: 'vakantieverlof' }, { id: 'uit-bron', bron: 'voorbeeld' }] }) },
-  bronLijst: async () => [{ naam: 'voorbeeld', verborgen: true }],
+  bronLijst: async () => [
+    { naam: 'voorbeeld', verborgen: true },
+    { naam: 'vast', verborgen: true, engine: 'engine-v1.2.3' },
+  ],
+  haalEenBron: async (naam) =>
+    pinned.weg ? { naam, fout: 'bron niet beschikbaar' } : { naam, bestanden: { 'casussen/op-release.yaml': '' } },
 }));
 
 // The address bar and the history of one tab.
 const listeners = {};
 const entries = [];
-const location = { pathname: '/', search: '', hash: '' };
+const replaced = [];
+const location = { pathname: '/', search: '', hash: '', replace: (url) => replaced.push(url) };
 const go = (url) => Object.assign(location, { pathname: new URL(url, 'http://x').pathname });
 vi.stubGlobal('window', {
   location,
@@ -117,7 +125,7 @@ describe('the address', () => {
   it('names an unknown case or scenario, and leaves its address in the bar', async () => {
     go('/bestaat-niet');
     await listeners.popstate();
-    expect(unknown.value).toEqual({ casus: 'bestaat-niet' });
+    expect(unknown.value).toEqual({ casus: 'bestaat-niet', weg: [] });
     expect(location.pathname).toBe('/bestaat-niet');
 
     go('/vakantieverlof/bestaat-niet');
@@ -138,6 +146,25 @@ describe('the address', () => {
     expect(unknown.value).toBeNull();
     expect(calls).toEqual([['kiezen', 'uit-bron']]);
     expect(location.pathname).toBe('/uit-bron');
+  });
+
+  it('sends a case of a source on an engine release on to the app of that release', async () => {
+    go('/op-release/aanvraag-wordt-verleend');
+    location.search = '?alle-casussen';
+    await listeners.popstate();
+    location.search = '';
+    expect(replaced).toEqual(['/engine-v1.2.3/op-release/aanvraag-wordt-verleend?alle-casussen']);
+    expect(unknown.value).toBeNull();
+    expect(calls).toEqual([]);
+  });
+
+  it('names a source on a release that could not be read, for an unknown case', async () => {
+    pinned.weg = true;
+    go('/op-release');
+    await listeners.popstate();
+    pinned.weg = false;
+    expect(unknown.value).toEqual({ casus: 'op-release', weg: ['vast'] });
+    expect(location.pathname).toBe('/op-release');
   });
 
   it('stays on an address the cell could not open, so a reload tries it again', async () => {

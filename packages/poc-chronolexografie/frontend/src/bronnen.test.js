@@ -67,6 +67,16 @@ describe('leesBronLijst', () => {
   });
 });
 
+describe('a source on an engine release', () => {
+  it('keeps its release, and only a text counts as one', async () => {
+    const lijst = [{ naam: 'vast', engine: 'engine-v1.2.3' }, { naam: 'los', engine: 3 }];
+    expect(await leesBronLijst('/bronnen.json', async () => antwoord(200, lijst))).toEqual([
+      { naam: 'vast', verborgen: false, engine: 'engine-v1.2.3' },
+      { naam: 'los', verborgen: false },
+    ]);
+  });
+});
+
 describe('haalBronnen', () => {
   it('haalt elke bron uit de lijst op, ook een verborgen bron', async () => {
     const haal = async () => antwoord(200, { versie: 'v', bestanden: {} });

@@ -132,6 +132,9 @@ const unknownTitle = computed(() => {
 const unknownText = computed(() => {
   const u = unknown.value;
   if (u?.scenario) return `De casus ${u.casus} heeft geen scenario met het adres “${u.scenario}”.`;
+  if (u?.casus && u.weg?.length) {
+    return `Er is geen casus met het adres “${u.casus}”, of zij staat in een bron die nu niet beschikbaar is (${u.weg.join(', ')}).`;
+  }
   if (u?.casus) return `Er is geen casus met het adres “${u.casus}”.`;
   return 'Dit adres hoort bij geen casus of scenario.';
 });

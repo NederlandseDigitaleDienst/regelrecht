@@ -64,7 +64,11 @@ for (const map of poc.corpus) {
 mkdirSync(resolve(appRoot, 'public'), { recursive: true });
 writeFileSync(resolve(appRoot, 'public', 'bundel.json'), JSON.stringify(bundel));
 console.log(`bundel: ${Object.keys(bundel).length} bestand(en) uit ${poc.corpus.length} map(pen)`);
-const bronnen = (poc.sources ?? []).map((s) => ({ naam: s.name, verborgen: s.verborgen === true }));
+const bronnen = (poc.sources ?? []).map((s) => ({
+  naam: s.name,
+  verborgen: s.verborgen === true,
+  ...(s.engine && { engine: s.engine }),
+}));
 writeFileSync(resolve(appRoot, 'public', 'bronnen.json'), JSON.stringify(bronnen));
 const namen = bronnen.map((b) => (b.verborgen ? `${b.naam} (verborgen)` : b.naam));
 console.log(`bronnen: ${namen.join(', ') || 'geen'}`);

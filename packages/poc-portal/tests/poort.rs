@@ -490,3 +490,74 @@ async fn a_source_is_served_behind_the_password_of_its_poc() {
         assert!(!body.contains("bestanden"), "{pad}: {body}");
     }
 }
+
+/// alfa with source `vast` on a release, `los` without one, and an app per
+/// path in `root`; `beta` has no sources.
+fn app_with_release(root: &std::path::Path) -> axum::Router {
+    let source = |name: &str, extra: &str| {
+        format!(
+            "      - name: {name}\n        github: {{owner: example-org, repo: r, branch: b, path: x}}\n        \
+             token_env: NEVER_SET_TOKEN\n        verborgen: true\n{extra}"
+        )
+    };
+    let register = REGISTER.replace(
+        "    bron: poc-alfa\n",
+        &format!(
+            "    bron: poc-alfa\n    sources:\n{}{}",
+            source("vast", "        engine: engine-v1.2.3\n"),
+            source("los", "")
+        ),
+    );
+    portal(&register, &[("POC_STATIC_DIR", &root.to_string_lossy())])
+}
+
+#[tokio::test]
+async fn a_release_has_its_own_app_under_the_poc() {
+    let root = std::env::temp_dir().join(format!("poc-poort-release-{}", std::process::id()));
+    let release = root.join("alfa/engine-v1.2.3");
+    std::fs::create_dir_all(&release).expect("dir");
+    std::fs::write(root.join("alfa/index.html"), "<body>image</body>").expect("file");
+    std::fs::write(release.join("index.html"), "<body>release</body>").expect("file");
+    std::fs::write(release.join("bronnen.json"), "[\"old\"]").expect("file");
+    let app = app_with_release(&root);
+    let alfa = cookie_voor("alfa");
+
+    // Behind the same password, and only that.
+    let (status, _) = get(&app, "/alfa/engine-v1.2.3/case", None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    // A page of the release falls back to its own index; a release no source
+    // names is a path of the app of this image.
+    for (path, app_name) in [
+        ("/alfa/engine-v1.2.3", "release"),
+        ("/alfa/engine-v1.2.3/", "release"),
+        ("/alfa/engine-v1.2.3/case/scenario", "release"),
+        ("/alfa/case/scenario", "image"),
+        ("/alfa/engine-v9.9.9/case", "image"),
+    ] {
+        let (status, body) = get(&app, path, Some(&alfa)).await;
+        assert_eq!(status, StatusCode::OK, "{path}");
+        assert!(
+            body.ends_with(&format!("{app_name}</body>")),
+            "{path}: {body}"
+        );
+    }
+
+    // The register says which sources run on it, not the build.
+    let (_, body) = get(&app, "/alfa/engine-v1.2.3/bronnen.json", Some(&alfa)).await;
+    let list: serde_json::Value = serde_json::from_str(&body).expect("json");
+    assert_eq!(
+        list,
+        serde_json::json!([{ "naam": "vast", "verborgen": true }])
+    );
+    let (status, body) = get(&app, "/alfa/engine-v1.2.3/bron/vast", Some(&alfa)).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    assert!(body.starts_with("bron niet beschikbaar"), "{body}");
+
+    // Without the app of the release, a message and not another app.
+    std::fs::remove_dir_all(&release).expect("cleanup");
+    let (status, body) = get(&app, "/alfa/engine-v1.2.3/case", Some(&alfa)).await;
+    std::fs::remove_dir_all(&root).expect("cleanup");
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    assert!(body.contains("engine-v1.2.3"), "{body}");
+}

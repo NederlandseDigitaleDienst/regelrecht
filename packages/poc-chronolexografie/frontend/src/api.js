@@ -16,7 +16,7 @@
  * binnen, omdat Vite geen imports uit public/ toestaat (zoals useEngine.js in
  * frontend-poc-terugbetaalregimes).
  */
-import { haalBronnen, leesBronLijst } from './bronnen.js';
+import { haalBron, haalBronnen, leesBronLijst } from './bronnen.js';
 
 const b = (pad) => import.meta.env.BASE_URL + String(pad).replace(/^\//, '');
 
@@ -37,7 +37,7 @@ let lijst = null;
 let bronnen = null;
 
 /**
- * The sources the build names, `{ naam, verborgen }`, read once per tab: the
+ * The sources the build names, `{ naam, verborgen, engine }`, read once per tab: the
  * choice screen leaves out the cases of a hidden one (verborgen.js).
  */
 export function bronLijst() {
@@ -45,12 +45,18 @@ export function bronLijst() {
   return lijst;
 }
 
+const bronPad = (naam) => b(`/bron/${encodeURIComponent(naam)}`);
+
+/** Fetch one source, such as one that runs on an engine release (release.js). */
+export const haalEenBron = (naam) => haalBron(naam, bronPad(naam));
+
 /**
- * The sources, fetched once per tab: the cell gets them when it loads, and
+ * The sources this app runs, so without those on an engine release
+ * (release.js), fetched once per tab: the cell gets them when it loads, and
  * the sheet of an article reads its text from them for a case from a source.
  */
 export function opgehaaldeBronnen() {
-  bronnen ??= bronLijst().then((l) => haalBronnen(l, (naam) => b(`/bron/${encodeURIComponent(naam)}`)));
+  bronnen ??= bronLijst().then((l) => haalBronnen(l.filter((x) => !x.engine), bronPad));
   return bronnen;
 }
 

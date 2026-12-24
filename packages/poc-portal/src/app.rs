@@ -157,6 +157,19 @@ fn split_slug(path: &str) -> Option<(&str, &str)> {
     }
 }
 
+/// Split `/engine-v0.3.0/case` into `(Some("engine-v0.3.0"), "/case")` when a
+/// source of `poc` runs on that release. The app of a release has its own path
+/// under the PoC: it reads its case from the address, so its deep links fall
+/// back to its own index. Every other path belongs to the app of this image.
+fn split_release<'a>(poc: &Poc, rest: &'a str) -> (Option<&'a str>, &'a str) {
+    match split_slug(rest) {
+        Some((release, below)) if poc.sources_on(release).next().is_some() => {
+            (Some(release), below)
+        }
+        _ => (None, rest),
+    }
+}
+
 /// Everything that is not the index, health, the login POST or the portal's own
 /// assets belongs to a PoC — if the visitor is allowed in.
 async fn poc_request(State(state): State<AppState>, request: Request) -> Response {
@@ -178,6 +191,16 @@ async fn poc_request(State(state): State<AppState>, request: Request) -> Respons
             Html(pagina::inloggen(poc, &path, false)),
         )
             .into_response();
+    }
+
+    let (release, rest) = split_release(poc, rest);
+
+    // The build of a release lists the sources of its own day. Which ones run
+    // on it now is for the register to say.
+    if let Some(release) = release
+        && rest == "/bronnen.json"
+    {
+        return release_sources(poc, release);
     }
 
     // Een bron van deze poc (`sources` in het register), achter hetzelfde
@@ -232,7 +255,9 @@ async fn poc_request(State(state): State<AppState>, request: Request) -> Respons
             )
                 .into_response(),
         },
-        Soort::Statisch => serve_static(&state.config.static_root, poc, rest, request).await,
+        Soort::Statisch => {
+            serve_static(&state.config.static_root, poc, release, rest, request).await
+        }
     }
 }
 
@@ -256,6 +281,16 @@ fn heeft_toegang(state: &AppState, poc: &Poc, request: &Request) -> bool {
                     time::OffsetDateTime::now_utc(),
                 )
         })
+}
+
+/// The sources that run on `release`, as `scripts/copy-assets.js` of
+/// chronolexografie writes them to `bronnen.json`.
+fn release_sources(poc: &Poc, release: &str) -> Response {
+    let sources: Vec<_> = poc
+        .sources_on(release)
+        .map(|s| serde_json::json!({ "naam": s.name, "verborgen": s.verborgen }))
+        .collect();
+    ([(header::CACHE_CONTROL, "no-store")], axum::Json(sources)).into_response()
 }
 
 /// A source as JSON, never cached by the browser: the portal holds the copy
@@ -374,10 +409,30 @@ fn percent_decode(s: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-/// Serve a static PoC from `{static_root}/{slug}`, with its own SPA fallback.
-async fn serve_static(static_root: &str, poc: &Poc, rest: &str, request: Request) -> Response {
+/// Serve a static PoC from `{static_root}/{slug}`, with its own SPA fallback,
+/// or the app of an engine release from `{static_root}/{slug}/{release}`.
+async fn serve_static(
+    static_root: &str,
+    poc: &Poc,
+    release: Option<&str>,
+    rest: &str,
+    request: Request,
+) -> Response {
     let slug = &poc.slug;
-    let dir = format!("{static_root}/{slug}");
+    let dir = match release {
+        Some(release) => format!("{static_root}/{slug}/{release}"),
+        None => format!("{static_root}/{slug}"),
+    };
+    if let Some(release) = release
+        && !std::path::Path::new(&dir).is_dir()
+    {
+        tracing::error!(slug = %slug, release = %release, "no app of this release in the image");
+        return (
+            StatusCode::SERVICE_UNAVAILABLE,
+            format!("De app van {release} ontbreekt in deze omgeving."),
+        )
+            .into_response();
+    }
     let index = ServeFile::new(format!("{dir}/index.html"));
     // A path without an extension is a page of the PoC's own router (a deep
     // link such as `/chronolexografie/<case>/<scenario>`), answered with its
@@ -385,8 +440,8 @@ async fn serve_static(static_root: &str, poc: &Poc, rest: &str, request: Request
     // before.
     let page = is_page_path(rest);
 
-    // The PoC is built with `base: /<slug>/`, so its own asset URLs already
-    // carry the prefix. Strip it here so the file lookup is relative to the
+    // The PoC is built with `base: /<slug>/` (a release with
+    // `/<slug>/<release>/`), so its own asset URLs already carry the prefix. Strip it here so the file lookup is relative to the
     // PoC's own dist root.
     let mut parts = request.into_parts();
     let query = parts

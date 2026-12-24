@@ -131,6 +131,11 @@ pub struct Source {
     /// password; only the PoC's own listing hides it.
     #[serde(default)]
     pub verborgen: bool,
+    /// The engine release this source runs on, by its tag (`engine-v0.3.0`).
+    /// Its cases then open in the app of that release, at
+    /// `/<slug>/<engine>/`. Without it they run in the app of this image.
+    #[serde(default)]
+    pub engine: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
@@ -155,6 +160,13 @@ impl Source {
 }
 
 impl Poc {
+    /// The sources that run on engine release `release`.
+    pub fn sources_on<'a>(&'a self, release: &'a str) -> impl Iterator<Item = &'a Source> {
+        self.sources
+            .iter()
+            .filter(move |s| s.engine.as_deref() == Some(release))
+    }
+
     /// What this PoC is called behind the password.
     ///
     /// Named rather than read from the field directly, so that a page renders
@@ -208,6 +220,8 @@ pub enum RegistryError {
          folder (`github.path`)"
     )]
     BadSource(String, String),
+    #[error("PoC {0:?} runs source {1:?} on engine {2:?}, which is no release tag (engine-vX.Y.Z)")]
+    BadEngine(String, String, String),
     #[error("PoC {0:?} is `proxy`; a source is served to a static PoC only")]
     ProxyWithSource(String),
 }
@@ -228,6 +242,18 @@ fn slug_is_valid(slug: &str) -> bool {
         && slug
             .chars()
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+}
+
+/// Whether `engine` is the tag of an engine release. It becomes a directory
+/// and a path segment, so nothing but `engine-vX.Y.Z` passes.
+fn engine_is_valid(engine: &str) -> bool {
+    engine.strip_prefix("engine-v").is_some_and(|version| {
+        let parts: Vec<&str> = version.split('.').collect();
+        parts.len() == 3
+            && parts
+                .iter()
+                .all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()))
+    })
 }
 
 impl Registry {
@@ -282,6 +308,13 @@ impl Registry {
                         source.name.clone(),
                     ));
                 }
+                if let Some(engine) = source.engine.as_ref().filter(|e| !engine_is_valid(e)) {
+                    return Err(RegistryError::BadEngine(
+                        poc.slug.clone(),
+                        source.name.clone(),
+                        engine.clone(),
+                    ));
+                }
             }
         }
         Ok(())
@@ -327,6 +360,35 @@ mod tests {
             .pocs[0]
             .clone();
         assert_eq!(poc.wachtwoord_env(), "POC_PW_MIJN_POC");
+    }
+
+    #[test]
+    fn a_source_runs_on_a_release_tag_or_on_the_engine_of_the_image() {
+        let register = |engine: &str| {
+            format!(
+                "{}    sources:\n      - name: s\n        github: {{owner: o, repo: r, branch: b, \
+                 path: p}}\n        token_env: T\n{engine}",
+                statisch("a")
+            )
+        };
+        let engine_of =
+            |yaml: &str| Registry::from_yaml(yaml).map(|r| r.pocs[0].sources[0].engine.clone());
+        assert_eq!(engine_of(&register("")).expect("valid"), None);
+        assert_eq!(
+            engine_of(&register("        engine: engine-v1.2.3\n")).expect("valid"),
+            Some("engine-v1.2.3".into())
+        );
+        for bad in [
+            "v1.2.3",
+            "engine-v1.2",
+            "engine-v1..3",
+            "engine-v1.2.3/..",
+            "main",
+        ] {
+            let err = engine_of(&register(&format!("        engine: {bad}\n")))
+                .expect_err("no release tag");
+            assert!(err.to_string().contains("release tag"), "{bad}: {err}");
+        }
     }
 
     #[test]
