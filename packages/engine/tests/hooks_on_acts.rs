@@ -819,7 +819,7 @@ const DECISION_VARIANTS: &str = r#"  - number: varianten
     text: Een besluit is een toekenning of een afwijzing.
     machine_readable:
       act_kinds:
-        - kind: BESLUIT
+        - extends: BESLUIT
           variants: [TOEKENNING, AFWIJZING]
 "#;
 
@@ -1186,7 +1186,7 @@ fn a_stage_names_the_articles_that_declare_its_act() {
     text: De varianten van een besluit.
     machine_readable:
       act_kinds:
-        - kind: BESLUIT
+        - extends: BESLUIT
           variants: [AFWIJZING]
 "#;
     // A second article that leads to the decision twice: it is named once.
