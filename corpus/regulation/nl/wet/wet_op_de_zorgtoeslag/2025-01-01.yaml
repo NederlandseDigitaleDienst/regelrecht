@@ -78,18 +78,18 @@ articles:
         # van het voor de maand januari van het berekeningsjaar geldende [...]
         # bedrag per maand" uit de Wet minimumloon.
         #
-        # Die som komt niet uit op de waarde hieronder, en dat is bewust. Het
-        # bedrag van artikel 8, eerste lid, onderdeel b Wml is per januari 2025
-        # 2.191,80 euro, wat 1,08 x 12 x 2.191,80 = 28.405,73 euro geeft. Met
-        # die drempel komt de afbouw op nul bij een inkomen van 39.891 euro,
-        # terwijl Dienst Toeslagen 39.719 euro als inkomensgrens publiceert.
-        # Met 28.200,96 komt die grens op 39.714 euro, vijf euro van de
-        # gepubliceerde waarde.
+        # Het bedrag van artikel 8, eerste lid, onderdeel b, Wml is per januari
+        # 2025 2.191,80 euro (Stcrt. 2024, 33625). 1,08 x 12 x 2.191,80 =
+        # 28.405,73 euro.
         #
-        # Hier staat dus de waarde die de uitvoeringspraktijk reproduceert, niet
-        # de waarde die de wettekst letterlijk oplevert. Waar dat verschil van
-        # 205 euro vandaan komt is niet uitgezocht; het is een open vraag, geen
-        # afgeronde keuze. Zie #1429.
+        # Dienst Toeslagen publiceert 39.719 euro als inkomensgrens, terwijl de
+        # afbouw met deze drempel pas op 39.891 euro op nul komt. Dat verschil
+        # is geen ander drempelinkomen maar artikel 14 van de Awir: het bedrag
+        # wordt afgerond op hele euro's (lid 4) en onder 24 euro niet toegekend
+        # (lid 5). Bij 39.719 euro is de uitkomst 23,51, afgerond 24; een euro
+        # inkomen hoger is dat 23,37, afgerond 23. Met partner klopt het net zo
+        # bij 50.206 euro. Afronding en minimum horen bij de toekenning en
+        # zitten niet in dit artikel.
         #
         # De wet kent EEN drempelinkomen; alleen de percentages verschillen per
         # huishoudtype (lid 3). Beide constanten dragen daarom dezelfde waarde;
@@ -102,12 +102,12 @@ articles:
         # Met die waarden werd de afbouwtak nooit geraakt en keerde de wet voor
         # elk inkomen onder de grens hetzelfde bedrag uit (issue #1429).
         drempelinkomen_alleenstaande:
-          value: 2820096
+          value: 2840573
           type: amount
           type_spec:
             unit: eurocent
         drempelinkomen_aanvrager_met_toeslagpartner:
-          value: 2820096
+          value: 2840573
           type: amount
           type_spec:
             unit: eurocent

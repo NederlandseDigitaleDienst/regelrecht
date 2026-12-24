@@ -252,7 +252,7 @@ function verdict(results: Partial<Record<Key, Result>>, i: number): string {
 
 /** The two changes the page suggests, as text replacements per source. */
 const PRESETS: Record<string, Record<Key, [RegExp, string][]>> = {
-  // Article 1(f) by the letter: € 28.405,73 instead of the € 28.200,96 the practice reproduces.
+  // Article 1(f) by the letter: € 28.405,73 instead of the € 28.200,96 the programs use.
   letter: {
     regelrecht: [[/value: 2820096\b/, 'value: 2840573']],
     catala: [[/\$28,200\.96/, '$28,405.73']],

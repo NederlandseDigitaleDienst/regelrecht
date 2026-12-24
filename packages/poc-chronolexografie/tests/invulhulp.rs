@@ -377,7 +377,7 @@ fn an_input_a_screen_asks_is_a_field_and_its_value_stands_for_its_source() {
         )
         .unwrap();
     assert_eq!(uit["heeft_recht_op_zorgtoeslag"]["waarde"], true, "{uit}");
-    assert_eq!(uit["hoogte_zorgtoeslag"]["waarde"], json!(133084), "{uit}");
+    assert_eq!(uit["hoogte_zorgtoeslag"]["waarde"], json!(135501), "{uit}");
 }
 
 /// Every amount on an article screen of each invulhulp of the source, a field
