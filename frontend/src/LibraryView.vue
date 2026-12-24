@@ -75,6 +75,7 @@ import type { ExecutionAction, LawArticle, LawDocument } from './lib/lawFormat';
 import type { CorpusLaw } from './corpus';
 import type { RunningTaskJob } from './composables/useTasks';
 import type { UploadResult } from './lib/uploadMultipart';
+import { articleLabel, articleReference, articleShortLabel } from './lib/articleLabel';
 
 /** What TasksCategoriesPane emits on `select` (its own key names). */
 interface CategorySelection {
@@ -1811,7 +1812,7 @@ watchEffect(() => {
           : 'Instellingen',
     );
   } else {
-    if (selectedArticle.value) detail.push(`Art. ${selectedArticle.value.number}`);
+    if (selectedArticle.value) detail.push(articleShortLabel(selectedArticle.value.number));
     // Use lawTitle so a law switch shows the new law immediately (lawName is
     // stale mid-load); it also falls back to the index/URL name on a load error.
     const name = lawTitle.value;
@@ -1836,7 +1837,7 @@ function displayName(law: CorpusLaw): string {
 function articleDescription(article: LawArticle): string {
   if (!article.text) return '';
   // split() always returns at least one element.
-  const firstLine = article.text.split('\n')[0]!.replace(/\*\*/g, '');
+  const firstLine = article.text.split('\n')[0]!.replace(/^#+ |\*\*/g, '');
   return firstLine.length > 80 ? firstLine.slice(0, 80) + '...' : firstLine;
 }
 
@@ -2330,7 +2331,7 @@ const filteredArticles = computed(() => {
   });
   if (!term) return byType;
   return byType.filter((article) => {
-    const number = `artikel ${article.number}`.toLowerCase();
+    const number = articleReference(article.number).toLowerCase();
     const description = (articleDescription(article) || '').toLowerCase();
     return number.includes(term) || description.includes(term) || String(article.text || '').toLowerCase().includes(term);
   });
@@ -3170,7 +3171,7 @@ watch(activeTrajectRef, () => {
                 >
                   <nldd-text-cell :supporting-text="articleDescription(article)">
                     <p>
-                      Artikel {{ article.number }}
+                      {{ articleLabel(article.number) }}
                       <nldd-tag v-if="isMachineReadable(article)" size="sm" color="accent">Machine</nldd-tag>
                     </p>
                   </nldd-text-cell>
@@ -3317,7 +3318,7 @@ watch(activeTrajectRef, () => {
           <nldd-page v-else slot="main" :empty="selectedArticle || isLawPage || lawError || articleNotFound ? undefined : true" landmarks="page" sticky-header>
             <nldd-top-title-bar
               slot="header"
-              :text="isAlgemeen ? 'Algemeen' : isYaml ? 'YAML' : isVerwerkingen ? 'Verwerkingen' : (selectedArticle ? `Artikel ${selectedArticle.number}` : undefined)"
+              :text="isAlgemeen ? 'Algemeen' : isYaml ? 'YAML' : isVerwerkingen ? 'Verwerkingen' : (selectedArticle ? articleLabel(selectedArticle.number) : undefined)"
               :supporting-text="isLawPage || selectedArticle ? lawName : undefined"
               :back-text="lawError ? LIBRARY_HOME_BACK_TEXT : (lawName || 'Terug')"
               :collapse-anchor="isAlgemeen ? 'algemeen-titel' : isYaml ? 'yaml-titel' : isVerwerkingen ? 'verwerkingen-titel' : (selectedArticle ? 'article-titel' : undefined)"
@@ -3361,7 +3362,7 @@ watch(activeTrajectRef, () => {
             <nldd-simple-section width="full" v-else-if="articleNotFound">
               <nldd-inline-dialog
                 variant="alert"
-                :text="`Artikel ${selectedArticleNumber} van ${lawName || indexedLawName} bestaat niet`"
+                :text="`${articleLabel(selectedArticleNumber)} van ${lawName || indexedLawName} bestaat niet`"
                 supporting-text="Mogelijk klopt de URL niet. Neem contact op als je verwacht dat dit artikel wel bestaat."
               >
                 <nldd-button slot="actions" class="article-not-found__back-button" appearance="primary" text="Bekijk artikelen" @click="goToLawRoot"></nldd-button>
@@ -3424,7 +3425,7 @@ watch(activeTrajectRef, () => {
                         @click="selectLawArticle(basis.law_id, basis.article)"
                       >
                         <nldd-text-cell
-                          :text="basis.article ? `Artikel ${basis.article}` : humanizeLawId(basis.law_id)"
+                          :text="basis.article ? articleLabel(basis.article) : humanizeLawId(basis.law_id)"
                           :supporting-text="basis.description || (basis.article ? humanizeLawId(basis.law_id) : undefined)"
                         ></nldd-text-cell>
                         <nldd-spacer-cell size="8"></nldd-spacer-cell>
@@ -3477,7 +3478,7 @@ watch(activeTrajectRef, () => {
             <template v-else>
               <nldd-simple-section width="full">
                 <nldd-title id="article-titel" size="display-3">
-                  <h3>Artikel {{ selectedArticle.number }}</h3>
+                  <h3>{{ articleLabel(selectedArticle.number) }}</h3>
                   <p slot="supporting-text">{{ lawName }}</p>
                 </nldd-title>
                 <nldd-spacer size="16"></nldd-spacer>

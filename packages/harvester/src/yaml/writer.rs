@@ -9,11 +9,17 @@ use regex::Regex;
 use serde::Serialize;
 
 use super::text::{
-    TextStyle, classify_text_style, normalize_text, should_wrap_text, wrap_text_default,
+    TextStyle, classify_text_style, normalize_text, should_wrap_text, wrap_annex_text,
+    wrap_text_default,
 };
+use crate::annex::is_annex_number;
 use crate::config::SCHEMA_URL;
 use crate::error::{HarvesterError, Result};
+use crate::fulltext::is_line_markup;
 use crate::types::{Law, Reference};
+
+/// Line length `.yamllint` allows in the corpus.
+const YAMLLINT_MAX_LINE: usize = 125;
 
 /// Regex matching a single-quoted YAML scalar value on a key line.
 /// Captures: (1) prefix including key and colon-space, (2) the unquoted value.
@@ -87,15 +93,21 @@ struct YamlLaw {
 ///
 /// The stored `String` is the exact emitted (wrapped) text; [`fold_text_blocks`]
 /// aligns it against the `text: |-` blocks serde actually emitted.
-fn prepare_text(raw: &str, fold_plan: &mut Vec<(String, TextStyle)>) -> String {
-    // First normalize the text to fix typographical issues from source XML
-    let normalized = normalize_text(raw);
+///
+/// The text of an annex is not normalized: a missing space there is as likely
+/// part of a formula or a substance name as a mistake.
+fn prepare_text(raw: &str, is_annex: bool, fold_plan: &mut Vec<(String, TextStyle)>) -> String {
+    let normalized = if is_annex {
+        raw.to_string()
+    } else {
+        normalize_text(raw)
+    };
 
     // Then wrap if needed
-    let text = if should_wrap_text(&normalized) {
-        wrap_text_default(&normalized)
-    } else {
-        normalized.clone()
+    let text = match (should_wrap_text(&normalized), is_annex) {
+        (true, true) => wrap_annex_text(&normalized),
+        (true, false) => wrap_text_default(&normalized),
+        (false, _) => normalized.clone(),
     };
 
     // Multi-line strings usually serialize as block scalars; record the emitted
@@ -120,7 +132,7 @@ fn generate_yaml_struct(law: &Law, effective_date: &str) -> (YamlLaw, Vec<(Strin
 
     // Convert preamble if present (normalize and wrap like articles)
     let preamble = law.preamble.as_ref().map(|p| YamlPreamble {
-        text: prepare_text(&p.text, &mut fold_plan),
+        text: prepare_text(&p.text, false, &mut fold_plan),
         url: p.url.clone(),
     });
 
@@ -129,7 +141,11 @@ fn generate_yaml_struct(law: &Law, effective_date: &str) -> (YamlLaw, Vec<(Strin
         .iter()
         .map(|article| YamlArticle {
             number: article.number.clone(),
-            text: prepare_text(&article.text, &mut fold_plan),
+            text: prepare_text(
+                &article.text,
+                is_annex_number(&article.number),
+                &mut fold_plan,
+            ),
             url: article.url.clone(),
             references: article.references.clone(),
         })
@@ -367,9 +383,20 @@ fn needs_yaml_quoting(value: &str) -> bool {
 ///
 /// - Strips quotes from values that YAML would parse as strings anyway.
 /// - Adds quotes to unquoted values that would be misinterpreted (dates, booleans, numbers).
+///
+/// The lines of a block scalar are text, not keys: a law may well say `SBI: 01`.
 fn fix_yaml_quoting(yaml: &str) -> String {
+    // Indent of the block scalar header the current line stands under.
+    let mut block: Option<usize> = None;
     yaml.lines()
         .map(|line| {
+            let trimmed = line.trim_start();
+            let indent = line.len() - trimmed.len();
+            if block.is_some_and(|header| trimmed.is_empty() || indent > header) {
+                return line.to_string();
+            }
+            block = BLOCK_SCALAR_HEADER_RE.is_match(trimmed).then_some(indent);
+
             // Try to strip redundant quotes from quoted values
             if let Some(caps) = QUOTED_VALUE_RE.captures(line) {
                 let (Some(prefix), Some(value)) = (caps.get(1), caps.get(2)) else {
@@ -546,7 +573,16 @@ pub fn generate_yaml(law: &Law, effective_date: &str) -> Result<String> {
 
     // Add document start marker and clean up trailing whitespace
     let lines: Vec<&str> = yaml_string.lines().map(|l| l.trim_end()).collect();
-    let content = format!("---\n{}\n", lines.join("\n"));
+    // A table row cannot be wrapped, nor can some paragraphs beside one or in an
+    // annex, so they may exceed the length yamllint allows.
+    let may_be_long = law.articles.iter().any(|a| is_annex_number(&a.number))
+        || lines.iter().any(|line| is_line_markup(line.trim_start()));
+    let directive = if may_be_long && lines.iter().any(|line| line.len() > YAMLLINT_MAX_LINE) {
+        "# yamllint disable rule:line-length\n"
+    } else {
+        ""
+    };
+    let content = format!("---\n{directive}{}\n", lines.join("\n"));
 
     Ok(content)
 }
@@ -623,6 +659,80 @@ mod tests {
             "https://wetten.overheid.nl/BWBR0018451/2025-01-01#Artikel1",
         ));
         law
+    }
+
+    #[test]
+    fn a_text_with_a_table_comes_back_as_it_was() {
+        let row = format!("| SBI: 01 | {} |", "waarde ".repeat(30).trim_end());
+        let paragraph = "SBI: 01\n\nEen lange alinea over onder- en bovengrenzen \
+                         van de Noord-Hollandse regeling, die ver voorbij de regellengte \
+                         doorloopt en daar 1. geen lijst mag worden.";
+        let text = format!("#### Punten\n\n{paragraph}\n\n| Code | Waarde |\n| --- | --- |\n{row}");
+        let mut law = create_test_law();
+        law.add_article(Article::new("Bijlage A", &text, "https://example.org"));
+
+        let yaml = generate_yaml(&law, "2025-01-01").unwrap();
+
+        assert!(yaml.starts_with("---\n# yamllint disable rule:line-length\n"));
+        let doc: serde_yaml_ng::Value = serde_yaml_ng::from_str(&yaml).unwrap();
+        let stored = doc["articles"][1]["text"].as_str().unwrap();
+        assert!(stored.contains(&row), "{stored}");
+        assert!(stored.contains("\n\nSBI: 01\n\n"), "{stored}");
+        let words = |text: &str| -> Vec<String> {
+            text.split_whitespace().map(ToString::to_string).collect()
+        };
+        assert_eq!(words(stored), words(&text));
+        assert!(
+            !stored.lines().any(|line| line.starts_with("1. ")),
+            "a wrapped line became a list item:\n{stored}"
+        );
+    }
+
+    #[test]
+    fn the_text_of_an_annex_comes_back_letter_for_letter() {
+        let text = "Stoffen: dibenzo[a,d]cyclohepteen, N,N-dimethyl en L<sub>A,max</sub> in de \
+                    gezamenlijke Noord-Hollandse, Zuid-Hollandse, Noord-Brabantse en \
+                    Oost-Nederlandse meetpunten, per 1. januari of later.";
+        for style in ["", "\n\n[ref1]: https://example.org/a"] {
+            let text = format!("{text} {text}{style}");
+            let mut law = create_test_law();
+            law.add_article(Article::new("Bijlage", &text, "https://example.org"));
+            let yaml = generate_yaml(&law, "2025-01-01").unwrap();
+            let doc: serde_yaml_ng::Value = serde_yaml_ng::from_str(&yaml).unwrap();
+            let stored = doc["articles"][1]["text"].as_str().unwrap();
+            // The blank lines before the definitions are not part of the text.
+            let words = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
+            assert_eq!(words(stored), words(&text));
+        }
+    }
+
+    #[test]
+    fn a_long_line_in_an_annex_without_a_table_has_the_yamllint_directive() {
+        let mut law = create_test_law();
+        let text = format!(
+            "{}1. geen lijst {}",
+            "woord ".repeat(19),
+            "woord ".repeat(9)
+        );
+        law.add_article(Article::new("Bijlage", text.trim(), "https://example.org"));
+        let yaml = generate_yaml(&law, "2025-01-01").unwrap();
+        assert!(yaml.lines().any(|line| line.len() > YAMLLINT_MAX_LINE));
+        assert!(yaml.starts_with("---\n# yamllint disable rule:line-length\n"));
+    }
+
+    #[test]
+    fn a_table_in_an_article_keeps_its_commas_and_the_text_beside_it_does_not() {
+        let mut plan = Vec::new();
+        assert_eq!(
+            prepare_text("lid,van\n\n| a,b |\n| --- |", false, &mut plan),
+            "lid, van\n\n| a,b |\n| --- |"
+        );
+    }
+
+    #[test]
+    fn a_law_without_a_table_has_no_yamllint_directive() {
+        let yaml = generate_yaml(&create_test_law(), "2025-01-01").unwrap();
+        assert!(!yaml.contains("yamllint"), "{yaml}");
     }
 
     #[test]

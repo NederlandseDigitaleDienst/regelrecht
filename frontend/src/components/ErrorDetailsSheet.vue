@@ -8,6 +8,7 @@
 import { storeToRefs } from 'pinia';
 import { useErrorsStore, type ReportedError } from '../stores/errors';
 import { findingsByArticle, flaggedParts, placeLabel, ruleText, type EngineDiagnostic } from '../lib/engineDiagnostics';
+import { articleReference } from '../lib/articleLabel';
 
 const store = useErrorsStore();
 const { detailsOpen, detailsOf } = storeToRefs(store);
@@ -45,7 +46,7 @@ function open(error: ReportedError, finding: EngineDiagnostic): void {
                       <nldd-text-cell :overline="part.label" :text="part.text"></nldd-text-cell>
                     </nldd-list-item>
                     <nldd-list-item v-if="error.goTo" size="md" button data-testid="error-details-finding" @click="open(error, finding)">
-                      <nldd-text-cell :text="`Open artikel ${finding.article}`"></nldd-text-cell>
+                      <nldd-text-cell :text="`Open ${articleReference(finding.article)}`"></nldd-text-cell>
                       <nldd-icon-cell size="20" icon="chevron-right" disclosure></nldd-icon-cell>
                     </nldd-list-item>
                   </template>

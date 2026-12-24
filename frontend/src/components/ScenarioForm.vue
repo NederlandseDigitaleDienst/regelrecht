@@ -9,6 +9,7 @@ import { describeExecutionError } from '../lib/userError';
 import DataSourceTable from './DataSourceTable.vue';
 import ScenarioParameterInput from './ScenarioParameterInput.vue';
 import AbsenceToggle from './AbsenceToggle.vue';
+import { articleLabel } from '../lib/articleLabel';
 
 /** A field's declared datatype, amount unit and (when known) nullability. */
 interface DeclaredField {
@@ -277,7 +278,7 @@ const dateControlId = useId();
           </nldd-cell>
         </nldd-list-item>
         <nldd-list-item v-for="(value, name) in values.parameterValues" :key="name" size="md">
-          <nldd-text-cell :text="name" :supporting-text="articleMap?.paramToArticle?.get(name) ? `Artikel ${articleMap.paramToArticle.get(name)}` : undefined" min-width="120px" max-width="200px"></nldd-text-cell>
+          <nldd-text-cell :text="name" :supporting-text="articleMap?.paramToArticle?.get(name) ? articleLabel(articleMap.paramToArticle.get(name)) : undefined" min-width="120px" max-width="200px"></nldd-text-cell>
           <nldd-spacer-cell size="8"></nldd-spacer-cell>
           <nldd-cell width="full" min-width="120px">
             <ScenarioParameterInput
@@ -317,7 +318,7 @@ const dateControlId = useId();
           :data-testid="`coll-row-${i}`"
           @click="emit('update:drill', { kind: 'collection', index: i })"
         >
-          <nldd-text-cell :text="coll.name" :supporting-text="articleMap?.paramToArticle?.get(coll.name) ? `Artikel ${articleMap.paramToArticle.get(coll.name)}` : undefined" min-width="120px" max-width="200px"></nldd-text-cell>
+          <nldd-text-cell :text="coll.name" :supporting-text="articleMap?.paramToArticle?.get(coll.name) ? articleLabel(articleMap.paramToArticle.get(coll.name)) : undefined" min-width="120px" max-width="200px"></nldd-text-cell>
           <nldd-spacer-cell size="12"></nldd-spacer-cell>
           <nldd-text-cell horizontal-alignment="right" :text="coll.rows.length ? String(coll.rows.length) : ''"></nldd-text-cell>
           <nldd-spacer-cell size="12"></nldd-spacer-cell>
