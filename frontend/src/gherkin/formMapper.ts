@@ -47,6 +47,12 @@ export interface FormExecution {
   lawId: string;
 }
 
+/** A second or later evaluation step, with the assertions that follow it. */
+export interface LaterExecution extends FormExecution {
+  /** Index in the scenario's `assertions` of the first one written after it. */
+  from: number;
+}
+
 export type AssertionType =
   | 'succeeds'
   | 'fails'
@@ -70,12 +76,19 @@ export interface FormScenario {
   tags: string[];
   setup: FormSetup;
   execution: FormExecution | null;
+  /** The evaluation steps after the first, in file order; absent when there are none. */
+  laterExecutions?: LaterExecution[];
   assertions: FormAssertion[];
   unmatchedSteps: Step[];
+  /** Comment lines above the scenario, `#` included. */
+  leadingComments?: string[];
+  /** Comment lines of the scenario; a save writes them below its title. */
+  comments?: string[];
 }
 
 export interface FormBackground extends FormSetup {
   unmatchedSteps: Step[];
+  comments?: string[];
 }
 
 /** Structured form state, as mapFeatureToForm() builds it. */
@@ -83,6 +96,10 @@ export interface FormState {
   featureName: string;
   background: FormBackground | null;
   scenarios: FormScenario[];
+  /** Comment lines above `Feature:`. */
+  headerComments?: string[];
+  /** Comment lines after the last step. */
+  trailingComments?: string[];
 }
 
 /**
@@ -333,7 +350,7 @@ function classifyStep(step: Step): Fragment | null {
 
 function classifySteps(steps: Step[]): {
   setup: FormSetup;
-  executions: FormExecution[];
+  executions: LaterExecution[];
   assertions: FormAssertion[];
   unmatchedSteps: Step[];
 } {
@@ -343,7 +360,7 @@ function classifySteps(steps: Step[]): {
     parameters: [],
     dataSources: [],
   };
-  const executions: FormExecution[] = [];
+  const executions: LaterExecution[] = [];
   const assertions: FormAssertion[] = [];
   const unmatchedSteps: Step[] = [];
 
@@ -381,7 +398,7 @@ function classifySteps(steps: Step[]): {
         });
         break;
       case 'execution':
-        executions.push({ outputName: classified.outputName, lawId: classified.lawId });
+        executions.push({ outputName: classified.outputName, lawId: classified.lawId, from: assertions.length });
         break;
       case 'assertion':
         assertions.push({
@@ -409,6 +426,7 @@ export function mapFeatureToForm(parsed: ParsedFeature): FormState {
 
   const scenarios = (parsed.scenarios || []).map((scenario): FormScenario => {
     const result = classifySteps(scenario.steps);
+    const [first, ...later] = result.executions;
 
     return {
       name: scenario.name,
@@ -419,9 +437,12 @@ export function mapFeatureToForm(parsed: ParsedFeature): FormState {
         parameters: result.setup.parameters,
         dataSources: result.setup.dataSources,
       },
-      execution: result.executions[0] || null,
+      execution: first ? { outputName: first.outputName, lawId: first.lawId } : null,
+      ...(later.length > 0 ? { laterExecutions: later } : {}),
       assertions: result.assertions,
       unmatchedSteps: result.unmatchedSteps,
+      ...(scenario.leadingComments ? { leadingComments: scenario.leadingComments } : {}),
+      ...(scenario.comments ? { comments: scenario.comments } : {}),
     };
   });
 
@@ -434,9 +455,12 @@ export function mapFeatureToForm(parsed: ParsedFeature): FormState {
           parameters: backgroundResult.setup.parameters,
           dataSources: backgroundResult.setup.dataSources,
           unmatchedSteps: backgroundResult.unmatchedSteps,
+          ...(parsed.backgroundComments ? { comments: parsed.backgroundComments } : {}),
         }
       : null,
     scenarios,
+    ...(parsed.headerComments ? { headerComments: parsed.headerComments } : {}),
+    ...(parsed.trailingComments ? { trailingComments: parsed.trailingComments } : {}),
   };
 }
 
@@ -723,12 +747,17 @@ function formatValue(value: unknown): unknown {
  */
 export function formStateToGherkin(formState: FormState): string {
   const lines: string[] = [];
+  const comment = (indent: string, comments: readonly string[] = []) => {
+    for (const c of comments) lines.push(`${indent}${c}`);
+  };
+  comment('', formState.headerComments);
   lines.push(`Feature: ${formState.featureName}`);
 
   // Background
   if (formState.background) {
     lines.push('');
     lines.push('  Background:');
+    comment('    ', formState.background.comments);
     writeSetupSteps(lines, formState.background, '    ');
     writeUnmatchedSteps(lines, formState.background.unmatchedSteps, '    ');
   }
@@ -736,26 +765,36 @@ export function formStateToGherkin(formState: FormState): string {
   // Scenarios
   for (const scenario of formState.scenarios) {
     lines.push('');
+    comment('  ', scenario.leadingComments);
     if (scenario.tags?.length > 0) {
       lines.push(`  ${scenario.tags.join(' ')}`);
     }
     lines.push(`  Scenario: ${scenario.name}`);
+    comment('    ', scenario.comments);
     writeSetupSteps(lines, scenario.setup, '    ');
 
     // Execution
-    if (scenario.execution) {
-      const line = TPL.evaluate([scenario.execution.outputName, scenario.execution.lawId]);
-      lines.push(`    ${KW.evaluate} ${line}`);
-    }
+    const evaluate = (e: FormExecution) => lines.push(`    ${KW.evaluate} ${TPL.evaluate([e.outputName, e.lawId])}`);
+    if (scenario.execution) evaluate(scenario.execution);
+    // A later step goes back before the assertions about it: the runner reads
+    // an assertion against the last evaluation above it.
+    const writeLater = (at: number) => scenario.laterExecutions?.filter((e) => e.from === at).forEach(evaluate);
 
     // Assertions
-    for (const assertion of scenario.assertions) {
+    scenario.assertions.forEach((assertion, i) => {
+      writeLater(i);
       const [id, line] = formatAssertion(assertion);
       lines.push(`    ${KW[id]} ${line}`);
-    }
+    });
+    writeLater(scenario.assertions.length);
 
     // Unmatched steps
     writeUnmatchedSteps(lines, scenario.unmatchedSteps, '    ');
+  }
+
+  if (formState.trailingComments?.length) {
+    lines.push('');
+    comment('  ', formState.trailingComments);
   }
 
   return lines.join('\n') + '\n';
