@@ -241,6 +241,15 @@ describe('acts in schema v0.10.0', () => {
       acts[0],
       { kind: 'algemene_wet_bestuursrecht#BESLUIT', variant: 'TOEKENNING', legal_character: 'TOETS' },
     ]);
+    // A rulework that declares its own BESLUIT keeps its one act of that kind too.
+    const ownKind = withDecisionField(
+      [acts[0], { kind: 'BESLUIT', variant: 'TOEKENNING' }],
+      'legal_character',
+      'BESCHIKKING',
+      true,
+      'fictieve_regeling',
+    );
+    expect(ownKind).toEqual([acts[0], { kind: 'BESLUIT', variant: 'TOEKENNING', legal_character: 'BESCHIKKING' }]);
     // In the Awb itself, its short BESLUIT is the same kind.
     const own = withDecisionField([{ kind: 'BESLUIT' }], 'legal_character', 'BESCHIKKING', true, 'algemene_wet_bestuursrecht');
     expect(own).toEqual([{ kind: 'BESLUIT', legal_character: 'BESCHIKKING' }]);

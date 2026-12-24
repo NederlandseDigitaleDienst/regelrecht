@@ -358,11 +358,13 @@ export function withDecisionField(
 /** As `withDecisionField`, for a list under `acts` in the rulework `lawId`. */
 function withActField(acts: ProducedItem[], key: string, data: unknown, lawId: string): ProducedItem[] | undefined {
   const list = acts.map((item) => ({ ...item }));
-  // A decision whose legal character was cleared is still an act of the
-  // decision's kind; it is that act that gets the field again.
+  // A decision whose legal character was cleared is still an act of a
+  // BESLUIT, the Awb's or the rulework's own; it is that act that gets the
+  // field again. The kind compares by its short name, as the loader's
+  // `two_of_a_kind` does, so the article keeps one.
   let target =
     producedDecision(list) ??
-    list.find((item) => typeof item.kind === 'string' && fullKind(item.kind, lawId) === DECISION_KIND) ??
+    list.find((item) => typeof item.kind === 'string' && shortKind(item.kind) === shortKind(DECISION_KIND)) ??
     null;
   if (!target) {
     if (data == null || key !== 'legal_character') return acts.length > 0 ? acts : undefined;

@@ -70,14 +70,20 @@ export function wetNaam(wet: string, naamVan?: (wet: string) => string | null | 
 // `<$id>#<NAAM>`, such as `algemene_wet_bestuursrecht#AFWIJZING`.
 const VOLLE_NAAM = /^([a-z0-9_]+)#([A-Z][A-Z0-9_]*)$/;
 
+// An article reference of the same shape: an article numbered with one
+// letter and digits (`B1`), or in Roman numerals (`II`, `IV`).
+const ARTIKELNUMMER = /^(?:[A-Z][0-9]+|M{0,4}(?:CM|CD|D?C{0,3})(?:XC|XL|L?X{0,3})(?:IX|IV|V?I{0,3}))$/;
+
 /**
  * A kind or variant written in full as its regelwerk and its short name:
  * `algemene_wet_bestuursrecht#AFWIJZING` → `{ wet: 'algemene_wet_bestuursrecht',
- * naam: 'AFWIJZING' }`. Null for anything else, a short name included.
+ * naam: 'AFWIJZING' }`. Null for anything else: a short name, and an article
+ * reference whose number has the same capitals (`<regelwerk>#B1`,
+ * `<regelwerk>#II`).
  */
 export function volleNaam(v: unknown): { wet: string; naam: string } | null {
   const m = typeof v === 'string' ? VOLLE_NAAM.exec(v) : null;
-  return m ? { wet: m[1]!, naam: m[2]! } : null;
+  return m && !ARTIKELNUMMER.test(m[2]!) ? { wet: m[1]!, naam: m[2]! } : null;
 }
 
 /**

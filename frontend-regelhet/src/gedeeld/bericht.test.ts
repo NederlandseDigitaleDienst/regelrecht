@@ -149,7 +149,7 @@ describe('a record as a message, by its template', () => {
     expect(beroep.schendingen.map((s) => s.soort)).toEqual(['geen_tekst']);
   });
 
-  it('finds the phrase for a rejection by the full name of its variant, and never shows that name as an article', () => {
+  it('finds the phrase for a rejection by the full name of its variant, and shows that name as a variant, not an article', () => {
     // The variant is the output as the law gives it: its own short name, or the full name of a variant another
     // regelwerk declares (RFC-062).
     const opSoort: Template = {
@@ -160,7 +160,7 @@ describe('a record as a message, by its template', () => {
     const s: Berichtenspec = { ...spec, templates: [opSoort] };
     const afwijzing = maak(besluit(uitkomsten({ toegekend: false, soort_besluit: 'proefwet#AFWIJZING' })), {}, s);
     expect(afwijzing.onderwerp).toBe('U krijgt geen toelage');
-    expect(afwijzing.onderdelen.find((o) => o.id === 'soort_besluit')?.regels.map((r) => r.waarde)).toEqual(['proefwet#AFWIJZING']);
+    expect(afwijzing.onderdelen.find((o) => o.id === 'soort_besluit')?.regels.map((r) => r.waarde)).toEqual(['AFWIJZING (Proefwet)']);
     expect(afwijzing.schendingen).toEqual([]);
     // An article stays an article, also one numbered with a letter.
     const grondslag = maak(besluit(uitkomsten({ wettelijk_voorschrift: 'voorbeeldwet#B1' })), {}, s);

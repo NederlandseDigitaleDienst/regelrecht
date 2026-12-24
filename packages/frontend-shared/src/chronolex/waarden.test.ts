@@ -80,6 +80,13 @@ describe('a kind or variant written in full', () => {
     expect(volleNaam('voorbeeld_regeling#5')).toBeNull();
     expect(volleNaam('voorbeeld_regeling#5#AFGIFTE')).toBeNull();
     expect(volleNaam('voorbeeld_regeling#feit_naam')).toBeNull();
+    // An article numbered with a letter and digits or in Roman numerals.
+    expect(volleNaam('voorbeeld_regeling#B1')).toBeNull();
+    expect(volleNaam('voorbeeld_regeling#II')).toBeNull();
+    expect(volleNaam('voorbeeld_regeling#IV')).toBeNull();
+    // A name of only Roman letters that is no numeral is a name.
+    expect(volleNaam('voorbeeld_regeling#CIVIL')).toEqual({ wet: 'voorbeeld_regeling', naam: 'CIVIL' });
+    expect(volleNaam('voorbeeld_regeling#A')).toEqual({ wet: 'voorbeeld_regeling', naam: 'A' });
     expect(toon('TOEKENNING')).toBe('TOEKENNING');
   });
 });
