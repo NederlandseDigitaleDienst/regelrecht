@@ -1768,3 +1768,74 @@ async fn sub_path_read_then_write_reuses_the_sha() {
         .unwrap();
     b.persist(&ctx()).await.unwrap();
 }
+
+/// A source pinned to `git_ref`, with the token and `base_branch` that let
+/// an unpinned one create its branch.
+fn pinned_backend(server: &MockServer, git_ref: &str) -> GitHubApiBackend {
+    let mut src = github_source("acme", "corpus", "main", None);
+    src.git_ref = Some(git_ref.to_string());
+    GitHubApiBackend::new(
+        &src,
+        Some("main".to_string()),
+        Some("test-token".to_string()),
+        regelrecht_github::GithubClient::from_base(Some(&server.uri())).unwrap(),
+    )
+}
+
+#[tokio::test]
+async fn a_pinned_source_reads_a_tag_or_a_commit() {
+    let sha = "1111111111111111111111111111111111111111";
+    // `+` is legal in a tag name and means a space in a query string.
+    for (git_ref, in_path) in [("v1.0+x", "v1.0%2Bx"), (sha, sha)] {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path(format!("/repos/acme/corpus/commits/{in_path}")))
+            .respond_with(ResponseTemplate::new(200).set_body_string(sha))
+            .expect(1)
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/repos/acme/corpus/contents/laws/x.yaml"))
+            .and(query_param("ref", git_ref))
+            .respond_with(contents_file("laws/x.yaml", "sha-v1", "hello\n"))
+            .mount(&server)
+            .await;
+
+        let mut b = pinned_backend(&server, git_ref);
+        b.ensure_ready().await.unwrap();
+        let body = b.read_file(Path::new("laws/x.yaml")).await.unwrap();
+        assert_eq!(body.as_deref(), Some("hello\n"), "{git_ref}");
+    }
+}
+
+#[tokio::test]
+async fn only_an_unknown_ref_makes_a_pinned_source_unusable() {
+    for (status, usable) in [(422, false), (503, true)] {
+        let server = MockServer::start().await;
+        Mock::given(path("/repos/acme/corpus/commits/v9"))
+            .respond_with(ResponseTemplate::new(status))
+            .mount(&server)
+            .await;
+
+        match pinned_backend(&server, "v9").ensure_ready().await {
+            Ok(()) => assert!(usable, "{status}"),
+            Err(e) => assert!(!usable && e.to_string().contains("'v9'"), "{status}: {e}"),
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_write_to_a_pinned_source_is_refused_without_a_request() {
+    let server = MockServer::start().await;
+    let b = pinned_backend(&server, "v1");
+    b.write_file(Path::new("laws/x.yaml"), "new").await.unwrap();
+
+    let err = b.persist(&ctx()).await.unwrap_err();
+
+    assert!(
+        matches!(&err, CorpusError::ReadOnly(m) if m.contains("'v1'")),
+        "{err}"
+    );
+    assert!(!b.is_writable());
+    assert!(received(&server).await.is_empty());
+}

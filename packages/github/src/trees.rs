@@ -5,6 +5,7 @@ use serde::Deserialize;
 
 use crate::client::GithubClient;
 use crate::error::{GithubError, Result};
+use crate::repo_access::encode_ref;
 
 /// One blob discovered in a repo tree: its repo-relative path plus the blob
 /// sha the listing reported. The sha is the file's content identity — two
@@ -94,7 +95,9 @@ impl GithubClient {
     ) -> Result<Option<Vec<TreeEntryFile>>> {
         let url = format!(
             "{}/repos/{}/git/trees/{}?recursive=1",
-            self.api_base, repo, git_ref
+            self.api_base,
+            repo,
+            encode_ref(git_ref)
         );
 
         let cache_key = Self::cache_key(&url, None, token);
@@ -233,7 +236,12 @@ impl GithubClient {
         tree_ish: &str,
         token: Option<&str>,
     ) -> Result<Option<TreeResponse>> {
-        let url = format!("{}/repos/{}/git/trees/{}", self.api_base, repo, tree_ish);
+        let url = format!(
+            "{}/repos/{}/git/trees/{}",
+            self.api_base,
+            repo,
+            encode_ref(tree_ish)
+        );
         let response = self
             .client
             .get(&url)

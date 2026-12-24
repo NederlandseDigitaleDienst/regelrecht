@@ -2060,6 +2060,8 @@ struct ResolvedBackend {
 /// Resolution order:
 ///
 /// 1. **Law's own writable backend.** Happy path for normal local-only dev.
+///    Also the own backend of a source pinned to a ref, which is never
+///    writable: another source may hold the law at a different state.
 /// 2. **Verified writable fallback.** When the law's own source is read-only
 ///    (e.g. baked-in container filesystem) we look for another writable
 ///    backend whose root contains the **same** law file at the same
@@ -2081,9 +2083,12 @@ async fn resolve_backend_for_law(
         .ok_or_else(|| (StatusCode::NOT_FOUND, format!("Law '{}' not found", law_id)))?
         .clone();
 
-    // 1. Prefer the law's own backend if it can accept writes.
+    // 1. Prefer the law's own backend if it can accept writes or is pinned.
+    let pinned = corpus.registry.get_source(&law.source_id).is_some_and(
+        |s| matches!(&s.source_type, SourceType::GitHub { github } if github.git_ref.is_some()),
+    );
     if let Some(entry) = corpus.backends.get(&law.source_id)
-        && entry.writable
+        && (entry.writable || pinned)
     {
         return Ok(ResolvedBackend {
             law,

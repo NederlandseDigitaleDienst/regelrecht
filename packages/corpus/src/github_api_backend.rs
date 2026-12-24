@@ -131,6 +131,8 @@ pub struct GitHubApiBackend {
     owner: String,
     repo: String,
     branch: String,
+    /// The source names a `ref`: read that ref, never write or create it.
+    pinned: bool,
     /// Branch to seed the target branch from when it doesn't exist yet
     /// (default for the editor traject flow: the writable repo's
     /// default branch — `main` for the regelrecht-corpus repo).
@@ -159,6 +161,7 @@ impl GitHubApiBackend {
             owner: github.owner.clone(),
             repo: github.repo.clone(),
             branch: github.effective_ref().to_string(),
+            pinned: github.git_ref.is_some(),
             base_branch,
             sub_path: github.path.clone(),
             token,
@@ -537,6 +540,31 @@ impl GitHubApiBackend {
         Ok(true)
     }
 
+    /// Check that the ref of a pinned source names a commit; unlike
+    /// [`ensure_branch`](Self::ensure_branch) this takes a tag or a sha and
+    /// creates nothing. When GitHub cannot answer, the source stays usable:
+    /// a traject does not retry a source it left out.
+    async fn check_pinned_ref(&self) -> Result<()> {
+        let repo = self.full_repo();
+        let inner = self.inner.lock().await;
+        match inner
+            .client
+            .commit_sha(&repo, &self.branch, self.token.as_deref())
+            .await
+        {
+            Ok(Some(_)) => Ok(()),
+            // GitHub answers the same for a repository it hides.
+            Ok(None) => Err(CorpusError::Config(format!(
+                "ref '{}' was not found on {repo}, or the repository is not accessible",
+                self.branch
+            ))),
+            Err(e) => {
+                tracing::warn!(%repo, git_ref = %self.branch, error = %e, "could not check the ref");
+                Ok(())
+            }
+        }
+    }
+
     /// The body of [`RepoBackend::persist`].
     async fn persist_pending(&self, ctx: &WriteContext) -> Result<PersistOutcome> {
         let pending: Vec<(String, PendingWrite)> = {
@@ -545,6 +573,14 @@ impl GitHubApiBackend {
         };
         if pending.is_empty() {
             return Ok(PersistOutcome::default());
+        }
+        // Before any request: the branch bootstrap below would otherwise
+        // create a branch named after the tag or commit.
+        if self.pinned {
+            return Err(CorpusError::ReadOnly(format!(
+                "the source is pinned to ref '{}'",
+                self.branch
+            )));
         }
         // Wall-clock of the whole Contents API commit (PUT/DELETE, plus any
         // sha-refresh retry) — the `gh_put` Server-Timing phase. Best-effort,
@@ -1128,6 +1164,9 @@ impl RepoBackend for GitHubApiBackend {
 
     #[tracing::instrument(name = "gh_ensure_ready", skip_all, fields(branch = %self.branch))]
     async fn ensure_ready(&mut self) -> Result<()> {
+        if self.pinned {
+            return timing::measure("ensure_ready", self.check_pinned_ref()).await;
+        }
         // Backends without a rest-token have nothing to bootstrap here —
         // the branch either exists (reads work) or it doesn't (reads 404
         // as they'd 404 on a missing file), and we can't mint a branch
@@ -1159,7 +1198,7 @@ impl RepoBackend for GitHubApiBackend {
     }
 
     fn is_writable(&self) -> bool {
-        self.token.is_some()
+        self.token.is_some() && !self.pinned
     }
 
     async fn changed_files(&self) -> Result<Vec<String>> {
