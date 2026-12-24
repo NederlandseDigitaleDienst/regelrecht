@@ -172,7 +172,7 @@ const emit = defineEmits<{
    * handleSave dispatches on - used for inline edits like the produces
    * dropdowns. Distinct from `save` (which is the law PUT).
    */
-  'patch': [payload: { section: 'produces'; key: string; data: string | null; acts?: boolean }];
+  'patch': [payload: { section: 'produces'; key: string; data: string | null; acts?: boolean; lawId?: string }];
   /**
    * Delete a single item from the machine_readable. Payload shape mirrors
    * `open-edit` so the parent's `handleSave`/`handleDelete` can dispatch on
@@ -314,7 +314,13 @@ function variantLabel(name: string): string {
 // Mutations live in the parent; emit a save with the produces section.
 // An empty selection clears the key (data: null).
 function updateProduces(key: string, value: string) {
-  emit('patch', { section: 'produces', key, data: value === '' ? null : value, acts: variantKey.value === 'variant' });
+  emit('patch', {
+    section: 'produces',
+    key,
+    data: value === '' ? null : value,
+    acts: variantKey.value === 'variant',
+    lawId: (props.law as LawDocument | null)?.$id,
+  });
 }
 
 const parameters = computed(() =>

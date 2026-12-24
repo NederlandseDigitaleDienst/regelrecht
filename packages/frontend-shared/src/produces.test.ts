@@ -218,13 +218,31 @@ describe('acts in schema v0.10.0', () => {
     ]);
   });
 
-  it('adds a decision for a legal character, and leaves other fields until there is one', () => {
+  it('adds a decision for a legal character as the Awb\'s BESLUIT in full, and leaves other fields until there is one', () => {
     const application = [acts[0]];
-    expect(withDecisionField(application, 'legal_character', 'BESCHIKKING', true)).toEqual([
+    expect(withDecisionField(application, 'legal_character', 'BESCHIKKING', true, 'fictieve_regeling')).toEqual([
+      acts[0],
+      { kind: 'algemene_wet_bestuursrecht#BESLUIT', legal_character: 'BESCHIKKING' },
+    ]);
+    // The rulework that declares BESLUIT names it short.
+    expect(withDecisionField(application, 'legal_character', 'BESCHIKKING', true, 'algemene_wet_bestuursrecht')).toEqual([
       acts[0],
       { kind: 'BESLUIT', legal_character: 'BESCHIKKING' },
     ]);
     expect(withDecisionField(application, 'variant', 'TOEKENNING', true)).toEqual(application);
     expect(withDecisionField(undefined, 'variant', 'TOEKENNING', true)).toBeUndefined();
+  });
+
+  it('keeps one decision when its legal character is cleared and set again', () => {
+    const decided = [acts[0], { kind: 'algemene_wet_bestuursrecht#BESLUIT', legal_character: 'BESCHIKKING', variant: 'TOEKENNING' }];
+    const cleared = withDecisionField(decided, 'legal_character', null, true, 'fictieve_regeling') as ProducedItem[];
+    expect(cleared).toEqual([acts[0], { kind: 'algemene_wet_bestuursrecht#BESLUIT', variant: 'TOEKENNING' }]);
+    expect(withDecisionField(cleared, 'legal_character', 'TOETS', true, 'fictieve_regeling')).toEqual([
+      acts[0],
+      { kind: 'algemene_wet_bestuursrecht#BESLUIT', variant: 'TOEKENNING', legal_character: 'TOETS' },
+    ]);
+    // In the Awb itself, its short BESLUIT is the same kind.
+    const own = withDecisionField([{ kind: 'BESLUIT' }], 'legal_character', 'BESCHIKKING', true, 'algemene_wet_bestuursrecht');
+    expect(own).toEqual([{ kind: 'BESLUIT', legal_character: 'BESCHIKKING' }]);
   });
 });

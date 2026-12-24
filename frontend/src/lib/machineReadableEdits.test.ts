@@ -56,8 +56,8 @@ describe('applySave', () => {
 
   it('writes a first decision under `acts` in a law on schema v0.10.0', () => {
     const mr = section();
-    applySave(mr, { section: 'produces', key: 'legal_character', data: 'BESCHIKKING', acts: true });
-    expect(mr.execution?.acts).toEqual([{ kind: 'BESLUIT', legal_character: 'BESCHIKKING' }]);
+    applySave(mr, { section: 'produces', key: 'legal_character', data: 'BESCHIKKING', acts: true, lawId: 'fictieve_regeling' });
+    expect(mr.execution?.acts).toEqual([{ kind: 'algemene_wet_bestuursrecht#BESLUIT', legal_character: 'BESCHIKKING' }]);
     expect(mr.execution?.produces).toBeUndefined();
   });
 });

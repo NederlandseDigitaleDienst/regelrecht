@@ -8,24 +8,13 @@
  * the loader refuses a short name the rulework does not declare, and a
  * variant its owner does not declare for that kind.
  */
+import { fullKind } from '@regelrecht/frontend-shared/produces';
 import type { LawDocument } from './lawFormat';
+
+export { fullKind, kindOwner } from '@regelrecht/frontend-shared/produces';
 
 /** An article, as far as its declared kinds go. */
 type DeclaringArticle = { machine_readable?: { [key: string]: unknown } | null };
-
-/**
- * A kind as `lawId` names it, in full: a full name as written, a short name
- * as the kind of `lawId` itself. `BESLUIT` in a rulework that declares its
- * own BESLUIT is that rulework's kind, not the Awb's.
- */
-export function fullKind(kind: string, lawId: string): string {
-  return kind.includes('#') ? kind : `${lawId}#${kind}`;
-}
-
-/** The rulework that declares the kind `kind`, a full name (see `fullKind`). */
-export function kindOwner(kind: string): string {
-  return kind.slice(0, kind.lastIndexOf('#'));
-}
 
 /**
  * The variants one article of the rulework `lawId` declares under the kind

@@ -31,9 +31,12 @@ export type { MoneyUnit } from './money';
 export {
   actsKeyOf,
   actsOf,
+  DECISION_KIND,
   decisionOf,
+  fullKind,
   isListItem,
   kindOf,
+  kindOwner,
   legalCharacterOf,
   producedDecision,
   producedItems,

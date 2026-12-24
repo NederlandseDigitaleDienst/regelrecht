@@ -242,11 +242,11 @@ describe('MachineReadable', () => {
 
       await select.setValue('algemene_wet_bestuursrecht#AFWIJZING');
       expect(wrapper.emitted('patch')?.at(-1)).toEqual([
-        { section: 'produces', key: 'variant', data: 'algemene_wet_bestuursrecht#AFWIJZING', acts: true },
+        { section: 'produces', key: 'variant', data: 'algemene_wet_bestuursrecht#AFWIJZING', acts: true, lawId: 'fictieve_subsidieregeling' },
       ]);
       await select.setValue('TOEKENNING');
       expect(wrapper.emitted('patch')?.at(-1)).toEqual([
-        { section: 'produces', key: 'variant', data: 'TOEKENNING', acts: true },
+        { section: 'produces', key: 'variant', data: 'TOEKENNING', acts: true, lawId: 'fictieve_subsidieregeling' },
       ]);
     });
 

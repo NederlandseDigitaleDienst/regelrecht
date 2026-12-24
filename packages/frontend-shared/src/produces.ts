@@ -80,6 +80,27 @@ export interface Transition {
 /** The short name of a kind, without the `<law>#` of its full name. */
 export const shortKind = (kind: string): string => kind.slice(kind.lastIndexOf('#') + 1);
 
+/**
+ * A kind as `lawId` names it, in full: a full name as written, a short name
+ * as the kind of `lawId` itself. `BESLUIT` in a rulework that declares its
+ * own BESLUIT is that rulework's kind, not the Awb's.
+ */
+export function fullKind(kind: string, lawId: string): string {
+  return kind.includes('#') ? kind : `${lawId}#${kind}`;
+}
+
+/** The rulework that declares the kind `kind`, a full name (see `fullKind`). */
+export function kindOwner(kind: string): string {
+  return kind.slice(0, kind.lastIndexOf('#'));
+}
+
+/**
+ * The kind a new decision gets under `acts` (schema v0.10.0): a BESLUIT as
+ * the Awb declares it, with the decision's legal character beside it
+ * (RFC-062).
+ */
+export const DECISION_KIND = 'algemene_wet_bestuursrecht#BESLUIT';
+
 /** The transitions of `sections`, each a machine-readable section, in order. */
 export function transitionsOf(
   sections: Iterable<{ procedure_transitions?: Transition[] | null } | null | undefined>,
@@ -301,16 +322,19 @@ export function decisionOf(produces: Produces): Decision | null {
  *
  * Under `acts` (schema v0.10.0, `asActs`) the list is the only form, and a
  * legal character stands beside the kind (RFC-062): it is the decision's own
- * `legal_character`, a new decision is a `BESLUIT`, and clearing the field
- * leaves the act.
+ * `legal_character`, and clearing the field leaves the act. Setting it again
+ * finds that act by its kind, so the article keeps one. A new decision is
+ * the Awb's BESLUIT ([`DECISION_KIND`]), written in full, or short in the
+ * rulework `lawId` that declares it.
  */
 export function withDecisionField(
   produces: Produces,
   key: string,
   data: unknown,
   asActs = false,
+  lawId = '',
 ): ProducedItem | ProducedItem[] | undefined {
-  if (asActs) return withActField(producedItems(produces), key, data);
+  if (asActs) return withActField(producedItems(produces), key, data, lawId);
   if (!Array.isArray(produces)) {
     const next: ProducedItem = { ...(produces ?? {}) };
     if (data == null) delete next[key];
@@ -331,13 +355,18 @@ export function withDecisionField(
   return kept.length > 0 ? kept : undefined;
 }
 
-/** As `withDecisionField`, for a list under `acts`. */
-function withActField(acts: ProducedItem[], key: string, data: unknown): ProducedItem[] | undefined {
+/** As `withDecisionField`, for a list under `acts` in the rulework `lawId`. */
+function withActField(acts: ProducedItem[], key: string, data: unknown, lawId: string): ProducedItem[] | undefined {
   const list = acts.map((item) => ({ ...item }));
-  let target = producedDecision(list);
+  // A decision whose legal character was cleared is still an act of the
+  // decision's kind; it is that act that gets the field again.
+  let target =
+    producedDecision(list) ??
+    list.find((item) => typeof item.kind === 'string' && fullKind(item.kind, lawId) === DECISION_KIND) ??
+    null;
   if (!target) {
     if (data == null || key !== 'legal_character') return acts.length > 0 ? acts : undefined;
-    target = { kind: 'BESLUIT' };
+    target = { kind: kindOwner(DECISION_KIND) === lawId ? shortKind(DECISION_KIND) : DECISION_KIND };
     list.push(target);
   }
   if (data == null) delete target[key];

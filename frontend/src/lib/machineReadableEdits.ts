@@ -15,10 +15,12 @@ import type { ExecutionAction, ExecutionField, ExecutionSection, MachineReadable
  * decision among the article's acts (`section: 'produces'`). `acts` says the
  * law is on schema v0.10.0 or later, where a new decision goes under `acts`
  * (RFC-062); an article that already has acts or `produces` keeps its key.
+ * `lawId` is the rulework's `$id`, so a kind it names short is read as its
+ * own.
  */
 export type MachineReadableSave =
   | EditSheetSave
-  | { section: 'produces'; key: string; data: string | null; acts?: boolean };
+  | { section: 'produces'; key: string; data: string | null; acts?: boolean; lawId?: string };
 
 /** A delete from MachineReadable: a definition by name, or a row by index. */
 export type MachineReadableDelete =
@@ -78,7 +80,7 @@ export function applySave(mr: MachineReadableSection, payload: MachineReadableSa
       break;
     case 'produces': {
       const key = actsKeyOf(execution) ?? (payload.acts ? 'acts' : 'produces');
-      const next = withDecisionField(actsOf(execution), payload.key, payload.data, key === 'acts');
+      const next = withDecisionField(actsOf(execution), payload.key, payload.data, key === 'acts', payload.lawId);
       if (next === undefined) delete execution[key];
       else if (key === 'acts') execution.acts = next as ProducedItem[];
       else execution.produces = next;
