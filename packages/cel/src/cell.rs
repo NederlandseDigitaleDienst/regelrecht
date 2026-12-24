@@ -24,7 +24,9 @@ use regelrecht_engine::{
 };
 use serde_json::Map;
 
-use crate::chronicle::{Afschrift, Chronicle, EXECUTOGRAM, Gram, GramMoment, Received};
+use crate::chronicle::{
+    Afschrift, Chronicle, EXECUTOGRAM, Gram, GramMoment, Received, ReceivedDecision,
+};
 use crate::decision::{self, Announcement, DecisionShape, Source, finding_field};
 use crate::error::{Result, Weigeringsoort, geweigerd, refused, setup};
 use crate::files::{Disk, Files};
@@ -459,6 +461,10 @@ impl Cell {
                         from: copy.from.clone(),
                         id: referred.id.clone(),
                         announced: copy.announcement.as_ref().map(announcement_held),
+                        decision: Some(ReceivedDecision {
+                            kind: referred.kind.clone(),
+                            recorded_on: referred.recorded_on,
+                        }),
                     }),
                     ..Filled::default()
                 };
@@ -478,7 +484,7 @@ impl Cell {
         // it keeps, as when the submission is computed again, so both read
         // the same.
         filled.referred = match &filled.received {
-            Some(received) => received_referred(service, shape, &filled.fields, received, on)?,
+            Some(received) => received_referred(service, shape, &filled.fields, received)?,
             None => Some(held_in(service, self.grams(), referred)?),
         };
         if decisions.is_empty() {
@@ -767,9 +773,7 @@ impl Cell {
         let before = self.grams_before(&gram.id);
         let referred = match (&gram.refers_to, &gram.received) {
             (Some(id), _) => concerned_in(service, &before, Some(id))?,
-            (None, Some(received)) => {
-                received_referred(service, &shape, &gram.fields, received, gram.recorded_on)?
-            }
+            (None, Some(received)) => received_referred(service, &shape, &gram.fields, received)?,
             (None, None) => None,
         };
         self.given(
@@ -1217,6 +1221,7 @@ impl Cell {
             from: self.recording_actor.clone(),
             id: refers_to.to_string(),
             announced: None,
+            decision: None,
         };
         if !copy
             .about
@@ -1270,6 +1275,7 @@ impl Cell {
                 from: copy.from.clone(),
                 id: received.id.clone(),
                 announced: None,
+                decision: None,
             }),
             after: None,
             recording_actor: self.recording_actor.clone(),
@@ -3389,12 +3395,12 @@ fn held_in(service: &LawExecutionService, grams: &[Gram], gram: &Gram) -> Result
 }
 
 /// The variant of `record` as a hook reads it (`$act.refers_to.variant`):
-/// its full name, or null when it has none. `None` when the article it rests
-/// on is not loaded: an act may refer to such a record, and only a hook that
-/// reads its variant misses it.
+/// its full name, or null when it has none. `None` when it cannot be
+/// established: the record does not hold the output that gives it, or the
+/// article it rests on is not loaded. An act may refer to such a record, and
+/// only a hook that reads its variant misses it.
 fn variant_read(service: &LawExecutionService, record: &ChronicleRecord) -> Option<Value> {
-    let variant = service.variant_of(record).ok()?;
-    Some(variant.map_or(Value::Null, Value::String))
+    service.referred_variant(record).ok().flatten()
 }
 
 /// The shape of the article `gram` was recorded under (its `basis`), in the
@@ -4043,15 +4049,13 @@ fn announcement_held(announcement: &Gram) -> BTreeMap<String, serde_json::Value>
 /// [`Referred`] of the copy of another cell's decision a submission of
 /// `shape` holds in its field of type `decision`, from the decision value
 /// it keeps (its `fields` and `outputs`) and what the copy's announcement
-/// held as `received` keeps it. The copy keeps neither the kind of the
-/// decision nor its day, so its variant is that of the decision its article
-/// takes on `on`, the day the submission was recorded.
+/// held as `received` keeps it. Its variant is read in the law of the day
+/// the decision was taken, as for a decision of this cell.
 fn received_referred(
     service: &LawExecutionService,
     shape: &Shape,
     fields: &Values,
     received: &Received,
-    on: NaiveDate,
 ) -> Result<Option<Referred>> {
     let Some(value) = shape
         .fields
@@ -4089,22 +4093,18 @@ fn received_referred(
             ))
         })?
         .to_string();
-    let kind = match basis.split_once('#') {
-        Some((law_id, article)) => shape::decision_kind_on(service, law_id, article, on)?,
-        None => None,
-    };
-    let variant = kind.and_then(|kind| {
-        let decision = ChronicleRecord {
+    let variant = received.decision.as_ref().and_then(|decision| {
+        let record = ChronicleRecord {
             id: received.id.clone(),
-            kind,
+            kind: decision.kind.clone(),
             basis: basis.clone(),
             fact: None,
-            recorded_on: on,
+            recorded_on: decision.recorded_on,
             refers_to: None,
             fields: BTreeMap::new(),
             outputs: outputs.clone(),
         };
-        variant_read(service, &decision)
+        variant_read(service, &record)
     });
     Ok(Some(Referred {
         basis,

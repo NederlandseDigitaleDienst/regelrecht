@@ -133,6 +133,7 @@ fn copy(about: &str, names: &str, vernietigd: bool) -> Afschrift {
             from: CELL.to_string(),
             id: about.to_string(),
             announced: None,
+            decision: None,
         }),
         announcement: None,
     }
@@ -244,6 +245,7 @@ fn a_copy_is_received_beside_an_answer_to_a_request_of_its_sender() {
         from: COURT.to_string(),
         id: copy.gram.id.clone(),
         announced: None,
+        decision: None,
     });
     let mut grams = grants(&["x"]);
     grams.push(answer);

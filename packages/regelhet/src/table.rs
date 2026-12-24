@@ -769,6 +769,7 @@ mod tests {
             from: "bureau".into(),
             id: "t1".into(),
             announced: None,
+            decision: None,
         });
         let telling = |id: &str, wijk: &str, on: &str| {
             gram(

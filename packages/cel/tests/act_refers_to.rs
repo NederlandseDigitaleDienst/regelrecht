@@ -12,7 +12,7 @@ mod common;
 
 use common::{bare_cell, object_map, service_of};
 
-use regelrecht_cel::{Cell, Error, Gram, Reference};
+use regelrecht_cel::{Cell, Disk, Error, Gram, Reference};
 use regelrecht_engine::LawExecutionService;
 use serde_json::{Map, json};
 
@@ -205,6 +205,30 @@ fn objection(service: &LawExecutionService, cell: &mut Cell, decision: &str, on:
     .unwrap()
 }
 
+/// An objection on `on` in another cell, against the copy of `decision` it
+/// received from `cell`, with that other cell.
+fn objection_to_copy(
+    service: &LawExecutionService,
+    cell: &Cell,
+    decision: &str,
+    on: &str,
+) -> (Cell, Gram) {
+    let copy = cell.afschrift(service, &[], decision).unwrap();
+    let mut other = bare_cell("fictieve_instantie");
+    let gram = other
+        .record_submission(
+            service,
+            &[],
+            "wet_algemeen_fictief",
+            "2",
+            Some(Reference::Received(&copy)),
+            &Map::new(),
+            common::day(on),
+        )
+        .unwrap();
+    (other, gram)
+}
+
 #[test]
 fn a_hook_on_a_submission_reads_the_decision_and_its_announcement() {
     let service = service_of(&[GENERAL_LAW, SPECIAL_LAW]);
@@ -248,22 +272,126 @@ fn a_hook_on_a_submission_reads_the_variant_of_the_decision() {
         let outputs = cell.submission_outputs(&service, &[], &own.id).unwrap();
         assert_eq!(outputs["bestreden_variant"], json!(variant), "{outputs:?}");
 
-        let copy = cell.afschrift(&service, &[], &decided.id).unwrap();
-        let mut other = bare_cell("fictieve_instantie");
-        let copied = other
-            .record_submission(
-                &service,
-                &[],
-                "wet_algemeen_fictief",
-                "2",
-                Some(Reference::Received(&copy)),
-                &Map::new(),
-                common::day("2026-10-14"),
-            )
-            .unwrap();
+        let (other, copied) = objection_to_copy(&service, &cell, &decided.id, "2026-10-14");
         let outputs = other.submission_outputs(&service, &[], &copied.id).unwrap();
         assert_eq!(outputs["bestreden_variant"], json!(variant), "{outputs:?}");
     }
+}
+
+/// The variant of a decision is the one its article gave on the day it was
+/// taken, also for a copy: a later version of the regelwerk that gives
+/// another variant does not change what the submission reads.
+#[test]
+fn the_variant_of_a_decision_is_that_of_the_day_it_was_taken() {
+    let version = |valid_from: &str, variant: &str| {
+        SPECIAL_LAW
+            .replace(
+                "valid_from: '2026-01-01'",
+                &format!("valid_from: '{valid_from}'"),
+            )
+            .replace(
+                "variant: $soort_besluit",
+                &format!("variant: wet_algemeen_fictief#{variant}"),
+            )
+    };
+    let service = service_of(&[
+        GENERAL_LAW,
+        &version("2026-01-01", "TOEKENNING"),
+        &version("2026-11-01", "AFWIJZING"),
+    ]);
+    let mut school = bare_cell("fictieve_school");
+    let decided = decision(&service, &mut school);
+    let own = objection(&service, &mut school, &decided.id, "2026-11-10");
+    let (other, copied) = objection_to_copy(&service, &school, &decided.id, "2026-11-10");
+    for (cell, submission) in [(&school, &own), (&other, &copied)] {
+        let outputs = cell
+            .submission_outputs(&service, &[], &submission.id)
+            .unwrap();
+        assert_eq!(
+            outputs["bestreden_variant"],
+            json!("wet_algemeen_fictief#TOEKENNING"),
+            "{outputs:?}"
+        );
+    }
+}
+
+/// A decision whose item takes its variant from an output it does not list
+/// holds no such output. Its variant is then unknown and not null, which
+/// would say that the decision has none.
+#[test]
+fn a_variant_from_an_output_the_decision_does_not_hold_is_unknown() {
+    let unlisted = SPECIAL_LAW.replace(
+        "outputs: [verlof_verleend, soort_besluit]",
+        "outputs: [verlof_verleend]",
+    );
+    assert_ne!(unlisted, SPECIAL_LAW);
+    let service = service_of(&[GENERAL_LAW, &unlisted]);
+    let mut school = bare_cell("fictieve_school");
+    let decided = decision(&service, &mut school);
+    assert!(!decided.outputs.contains_key("soort_besluit"));
+
+    let own = objection(&service, &mut school, &decided.id, "2026-10-14");
+    let (other, copied) = objection_to_copy(&service, &school, &decided.id, "2026-10-14");
+    for (cell, submission) in [(&school, &own), (&other, &copied)] {
+        let outputs = cell
+            .submission_outputs(&service, &[], &submission.id)
+            .unwrap();
+        assert_eq!(
+            outputs["bestreden_variant"]["__unknown"],
+            json!(true),
+            "{outputs:?}"
+        );
+    }
+    let fact = school
+        .record_fact_referring(
+            &service,
+            &[],
+            "wet_algemeen_fictief#0#UITREIKING",
+            &Map::new(),
+            Some(&decided.id),
+            common::day("2026-10-14"),
+        )
+        .unwrap();
+    assert_eq!(
+        fact.outputs["uitgereikte_variant"]["__unknown"],
+        json!(true)
+    );
+}
+
+/// A submission against a copy, recorded before the cell kept the kind and
+/// the day of the decision (`received.decision`), still computes: the
+/// variant is unknown, and what the copy itself holds is there.
+#[test]
+fn a_stored_copy_without_its_decision_day_gives_an_unknown_variant() {
+    let service = service_of(&[GENERAL_LAW, SPECIAL_LAW]);
+    let mut school = bare_cell("fictieve_school");
+    let decided = decision(&service, &mut school);
+    let (_, copied) = objection_to_copy(&service, &school, &decided.id, "2026-10-14");
+
+    let mut stored = serde_json::to_value(&copied).unwrap();
+    let decision = stored["received"]
+        .as_object_mut()
+        .unwrap()
+        .remove("decision");
+    assert_eq!(
+        decision,
+        Some(json!({"kind": decided.kind, "recorded_on": "2026-10-13"}))
+    );
+    let dir = common::cell_tempdir();
+    let other = Cell::restore(
+        &Disk,
+        "fictieve_instantie",
+        dir.path(),
+        vec![serde_json::from_value(stored).unwrap()],
+    )
+    .unwrap();
+    let outputs = other.submission_outputs(&service, &[], &copied.id).unwrap();
+    assert_eq!(
+        outputs["bestreden_variant"]["__unknown"],
+        json!(true),
+        "{outputs:?}"
+    );
+    assert_eq!(outputs["bestreden_besluit_verleende"], json!(true));
 }
 
 /// A hook on a fact reads the variant of the record it refers to: that of a

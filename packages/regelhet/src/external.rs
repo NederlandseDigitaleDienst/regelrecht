@@ -74,6 +74,7 @@ mod tests {
             from: "rechtbank".into(),
             id: of.into(),
             announced: None,
+            decision: None,
         });
         g
     }

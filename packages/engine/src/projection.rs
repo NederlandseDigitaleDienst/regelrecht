@@ -1043,7 +1043,7 @@ impl LawExecutionService {
     ///
     /// When the article the record rests on is not in force on the day it
     /// was recorded.
-    pub fn variant_of(&self, record: &ChronicleRecord) -> Result<Option<String>> {
+    fn variant_of(&self, record: &ChronicleRecord) -> Result<Option<String>> {
         if record.is_fact() {
             return Ok(None);
         }
@@ -1066,6 +1066,31 @@ impl LawExecutionService {
         Ok(Some(law.map_or(variant.clone(), |law| {
             crate::hook_act::full_variant(law, kind, &variant)
         })))
+    }
+
+    /// The variant of `record` as a hook on an act that refers to it reads
+    /// it (`$act.refers_to.variant`): its full name, or null when it has
+    /// none. `None` when it has one that the record does not tell: its item
+    /// takes the variant from an output the record lacks, or holds as
+    /// unknown.
+    ///
+    /// # Errors
+    ///
+    /// When the article the record rests on is not in force on the day it
+    /// was recorded.
+    pub fn referred_variant(&self, record: &ChronicleRecord) -> Result<Option<Value>> {
+        let output = if record.is_fact() {
+            None
+        } else {
+            item_of_kind(self.article_of(record)?, &record.kind)
+                .and_then(|item| item.variant_spec())
+                .and_then(|spec| spec.output())
+        };
+        if output.is_some_and(|name| record.outputs.get(name).is_none_or(Value::is_unknown)) {
+            return Ok(None);
+        }
+        let variant = self.variant_of(record)?;
+        Ok(Some(variant.map_or(Value::Null, Value::String)))
     }
 
     /// The records of the chronicle that belong to the key the reduction is

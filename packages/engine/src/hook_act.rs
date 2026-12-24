@@ -91,9 +91,9 @@ pub struct Concerning<'a> {
     /// objection period a hook on the announcement gives (Awb 6:8).
     pub held: &'a BTreeMap<String, Value>,
     /// The variant of the record by its full name, or null when it has none
-    /// ([`LawExecutionService::variant_of`]). `None` when the caller cannot
-    /// tell, such as for a record whose article is not loaded: a hook then
-    /// reads it as unknown.
+    /// ([`LawExecutionService::referred_variant`]). `None` when the caller
+    /// cannot tell, such as for a record whose article is not loaded: a hook
+    /// then reads it as unknown.
     pub variant: Option<&'a Value>,
 }
 
