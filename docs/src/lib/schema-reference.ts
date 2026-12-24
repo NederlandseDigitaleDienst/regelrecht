@@ -343,10 +343,12 @@ function defTitle(name: string): string {
 /**
  * Anchor for a definition, matching the heading the page renders.
  *
- * Most definitions get a heading named after them. Three do not, because the
+ * Most definitions get a heading named after them. Five do not, because the
  * page introduces them under a name a reader would look for instead: the
- * article payload is "The machine_readable section", and the operation keyword
- * list is the Operations section itself. Mapping them here keeps every
+ * article payload is "The machine_readable section", the operation keyword
+ * list is the Operations section itself, an act is the table of
+ * `execution.acts[]`, and the address of an act is the table of
+ * `hooks[].applies_to`, which shows its object form. Mapping them here keeps every
  * generated link pointing at a heading that exists — check-links.mjs verifies
  * that against the built HTML, so a wrong entry fails the build.
  */
@@ -354,6 +356,8 @@ const ANCHOR_OVERRIDES: Record<string, string> = {
   machineReadableSection: 'machine-readable',
   operationType: 'operations',
   operation: 'operations',
+  act: 'acts',
+  actPattern: 'applies-to',
 };
 
 function defAnchor(name: string): string {
@@ -606,9 +610,16 @@ export interface SubStructure {
  * Driven off the schema rather than a hand-written list: a new inline-object
  * field appears here on its own once the schema has it.
  */
-/** The object form of an act (`definitions.actPattern`): a kind with its narrowings. */
+/**
+ * The object form of an act (`definitions.actPattern`): a kind with its
+ * narrowings. The definition is that object itself, or holds it as one
+ * branch of a `oneOf`.
+ */
 function actPatternObject(): SchemaNode {
-  return defs.actPattern?.oneOf?.find((branch) => branch.type === 'object') ?? {};
+  const pattern = defs.actPattern ?? {};
+  return pattern.properties
+    ? pattern
+    : (pattern.oneOf?.find((branch) => branch.type === 'object') ?? {});
 }
 
 function expandInline(
@@ -1030,7 +1041,17 @@ export function legalBasisFields(): Field[] {
  * and of a property of a projection's state link to it.
  */
 export function arrayColumn(): { description: string; fields: Field[] } {
-  const node = defs.arrayColumn ?? {};
+  return objectDefinition('arrayColumn');
+}
+
+/**
+ * An object definition with its own section because a field links to it,
+ * its description and its fields: `recordAddress` (v0.10.0), which
+ * `steps[].record` and `projection.per` link to, and `actRelation`
+ * (v0.10.0), which `refers_to` and `leads_to` of an act's address link to.
+ */
+export function objectDefinition(name: string): { description: string; fields: Field[] } {
+  const node = defs[name] ?? {};
   return {
     description: renderDescription(node.description ?? ''),
     fields: fieldsOf(node),
@@ -1038,12 +1059,13 @@ export function arrayColumn(): { description: string; fields: Field[] } {
 }
 
 /**
- * A string definition (`articleReference`, `variableReference`): no field
- * table, only the description and the pattern. Each has its own section
- * because a field links to it (`established_by`, `parameters_from`).
+ * A string definition (`articleReference`, `variableReference`,
+ * `articleAddress`): no field table, only the description and the pattern.
+ * Each has its own section because a field links to it (`established_by`,
+ * `parameters_from`, the `article` of an act's address).
  */
 export function stringDefinition(
-  name: 'articleReference' | 'variableReference',
+  name: 'articleReference' | 'variableReference' | 'articleAddress',
 ): { description: string; pattern: string } {
   const node = defs[name] ?? {};
   return {
@@ -1122,6 +1144,9 @@ export function referenceHeadings(): { depth: number; slug: string; text: string
   h(3, 'legal-basis', 'Legal basis');
   h(3, 'article-reference', 'Article reference');
   h(3, 'variable-reference', 'Variable reference');
+  h(3, 'article-address', 'Article address');
+  h(3, 'act-relation', 'Act relation');
+  h(3, 'record-address', 'Record address');
 
   // Everything otherSubStructures() renders, at the depth the component uses.
   // Listed from the same function rather than by hand: the earlier version
