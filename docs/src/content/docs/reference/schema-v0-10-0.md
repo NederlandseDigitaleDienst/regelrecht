@@ -7,7 +7,7 @@ Schema v0.10.0 is a breaking version, designed in [RFC-062](/rfcs/rfc-062). A ho
 
 Each section says what a change makes possible and why, shows the v0.9.0 form above the v0.10.0 form, and ends with how to move a rulework across. The examples come from the Algemene wet bestuursrecht (Awb) and from the chain around the gehandicaptenparkeerkaart: articles 49 and 51 of the BABW and a municipal policy on issuing the card. A v0.9.0 example is the same article as it stood before this version.
 
-You do not have to move. A rulework on v0.9.0 or earlier keeps loading unchanged; see [What stays readable](#what-stays-readable) at the end.
+For now the engine reads v0.9.0 and earlier as well; see [What stays readable](#what-stays-readable) at the end. [RFC-063](/rfcs/rfc-063) proposes to end that: older ruleworks would then run on a fixed engine release.
 
 ## `acts` in place of `produces`
 
@@ -637,7 +637,7 @@ How the cell keeps these records is on [Chronolexography](/concepts/chronolexogr
 
 ## What stays readable
 
-A rulework on v0.9.0 or earlier keeps loading and runs as before. The engine reads the version from its `$schema` and translates the old forms where it uses them; the rulework itself is not rewritten:
+Schema v0.10.0 does not stop a rulework on v0.9.0 or earlier from loading. Such a rulework does have to pass the type checks of [RFC-055](/rfcs/rfc-055), which since December 2026 refuse a rulework on any version. The engine reads the version from its `$schema` and translates the old forms where it uses them; the rulework itself is not rewritten:
 
 - A hook whose `applies_to` names no `kind` is read as the act it comes to. `{legal_character: K, stage: S}` fires on the act stage S performs, with BESLUIT when no stage is named, and `{submission: K}` fires on that submission (`packages/engine/src/hook_act.rs`).
 - A stage list under `procedure` is read as a chain of transitions, each stage after the one before. A stage that names no act performs the act its name says, and BESLUIT and UITSPRAAK perform the decision. A later stage that performs a submission, such as BEZWAAR after BEKENDMAKING, starts a run of its own.
