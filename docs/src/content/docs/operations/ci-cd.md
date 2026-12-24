@@ -227,7 +227,9 @@ An engine release is a fixed build of the engine at one commit, tagged `engine-v
 | `evaluate-linux-amd64`, `evaluate-macos-amd64`, `evaluate-macos-arm64` | the command-line engine |
 | `regelrecht-engine-wasm.tar.gz` | the engine for the browser, as `just wasm-build` makes it |
 | `poc-chronolexografie-wasm.tar.gz` | the cell and the engine for the chronolexografie PoC |
-| `poc-chronolexografie-frontend.tar.gz` | the built app of that PoC, with its WASM, for the path `/chronolexografie/` |
+| `poc-chronolexografie-frontend.tar.gz` | the built app of that PoC, with its WASM, for the path `/chronolexografie/engine-vX.Y.Z/` |
+
+The app reads its case and scenario from the address, so the path is fixed when it is built. Each release has a path of its own, because `/chronolexografie/` belongs to the app of `main`.
 
 Publishing waits for the tests on the same commit: `just bdd` (engine conformance, the scenarios of `corpus/regulation` and the construct sets of the cell) and the scenarios of `bdd/external-corpus-example`. A red scenario of `corpus/regulation` stops a release, although it blocks no pull request.
 

@@ -222,14 +222,28 @@ jobs:
         with:
           node-version: '24'
 
-      # POC_BASE as in packages/poc-portal/Dockerfile: the app reads its routes
-      # from the path, so it cannot be built with a relative base.
+      # The app reads its routes from the path, so it cannot be built with a
+      # relative base, and a published file is never replaced. Its path is
+      # therefore its own: /chronolexografie/ belongs to the app of `main`, and
+      # a release gets the path of its tag below that.
+      # The version comes from the commit that is built; "Check the tag name"
+      # and "List the commits to build" hold the tag to the same version.
       - name: Build the chronolexografie frontend
-        env:
-          POC_BASE: /chronolexografie/
         run: |
+          set -euo pipefail
+          version=$(sed -n '/^version = /{s/^version = "\(.*\)"$/\1/p;q;}' packages/engine/Cargo.toml)
+          if ! [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::no version X.Y.Z in packages/engine/Cargo.toml: '$version'"
+            exit 1
+          fi
+          export POC_BASE="/chronolexografie/engine-v$version/"
           npm ci --ignore-scripts
           npm run build -w poc-chronolexografie
+          if ! grep -qF "src=\"${POC_BASE}assets/" packages/poc-chronolexografie/frontend/dist/index.html; then
+            echo "::error::the built app does not load its files from $POC_BASE"
+            exit 1
+          fi
+          echo "The chronolexografie app is built for $POC_BASE" | tee -a "$GITHUB_STEP_SUMMARY"
 
       # Order, owner and time are fixed, so the same files give the same
       # archive and a repeated run gives the same sha256.
