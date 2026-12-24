@@ -1392,7 +1392,9 @@ fn two_of_a_kind(acts: &[Produced<'_>]) -> Option<String> {
 /// item that gives an output another item gives (as one of its `outputs`,
 /// or as data `derived` for the decision), that names a parameter or output
 /// the article lacks, that uses a field v0.10.0 replaces, or that requests
-/// a decision of an article this law lacks. A request of another law's
+/// a decision of an article this law lacks. Below v0.10.0, as that version
+/// was read, refuse too two decisions in one article, and a request of an
+/// article of this law that takes no decision. A request of another law's
 /// article is checked when it is used, since that law may be loaded later.
 ///
 /// What an item is to its procedure follows from the template, which may be
@@ -1440,6 +1442,18 @@ fn reject_ambiguous_produces(law: &ArticleBasedLaw, articles: &[Article]) -> Res
                 ));
             }
         } else {
+            // Below schema v0.10.0 the legal character is the kind, and an
+            // article takes one decision, as it did when that version was
+            // written: an old version keeps its meaning (RFC-045 §1).
+            let decisions = produced
+                .iter()
+                .filter(|p| p.characteristic(true).is_some())
+                .count();
+            if decisions > 1 {
+                return refuse(format!(
+                    "produces {decisions} decisions; it may produce one"
+                ));
+            }
             let mut types: Vec<&str> = Vec::new();
             for item in &produced {
                 let ty = item.item_type().unwrap_or("");
@@ -1471,9 +1485,17 @@ fn reject_ambiguous_produces(law: &ArticleBasedLaw, articles: &[Article]) -> Res
             if regulation != law.id {
                 continue;
             }
-            if law.find_article_by_number(number).is_none() {
+            let Some(requested) = law.find_article_by_number(number) else {
                 return refuse(format!(
                     "requests the decision of '{target}', but this law has no article {number}"
+                ));
+            };
+            // Below schema v0.10.0 a submission names the article of its
+            // decision with `requests`, and that article takes one; from
+            // v0.10.0 `requests` is gone (`replaced_field` above).
+            if !law.derives_roles() && !takes_legacy_decision(requested) {
+                return refuse(format!(
+                    "requests the decision of '{target}', which takes no decision"
                 ));
             }
         }
@@ -1565,6 +1587,15 @@ fn reject_ambiguous_produces(law: &ArticleBasedLaw, articles: &[Article]) -> Res
         }
     }
     Ok(())
+}
+
+/// Whether `article` of a regelwerk below schema v0.10.0 takes a decision:
+/// an item it produces has a legal character, which there is its kind.
+fn takes_legacy_decision(article: &Article) -> bool {
+    article
+        .get_produced()
+        .iter()
+        .any(|p| p.characteristic(true).is_some())
 }
 
 /// The record an effect revokes, by name: `refers_to`, or the parameter
