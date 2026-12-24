@@ -396,6 +396,12 @@ bdd-chrono:
     export REGULATION_PATH BDD_SCENARIO_PATH
     cd packages/engine && {{ci_flags}} BDD_BUCKET=corpus cargo test --test bdd -- --nocapture
 
+# Bucket A over het zorgtoeslag-experiment in corpus-poc/zorgtoeslag-zuiver, met
+# de standaardpremie uit het gewone corpus. Verzonnen gegevens, dus rood is hier
+# een echte fout.
+bdd-zorgtoeslag-zuiver:
+    cd packages/engine && {{ci_flags}} BDD_BUCKET=corpus REGULATION_PATH="$(pwd)/../../corpus-poc/zorgtoeslag-zuiver/regulation:$(pwd)/../../corpus/regulation/nl/ministeriele_regeling/regeling_standaardpremie" cargo test --test bdd -- --nocapture
+
 # Start the demo and open it. One command for anyone who just wants to see it:
 # it builds the engine to WASM, starts Vite and opens the browser on the
 # presentation. Stop it with ctrl-c.

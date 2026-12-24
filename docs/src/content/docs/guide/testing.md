@@ -16,6 +16,7 @@ The table lists the tests in this repository and the jobs that run them here. Th
 | The cell's BDD suite and its constructs | `packages/cel/bdd/` | `just bdd` | BDD conformance |
 | Demo scenarios | `corpus/demo/regulation/**/scenarios/` | `just bdd-demo` | BDD demo |
 | Scenarios of the chronolexografie PoC | `packages/poc-chronolexografie/corpus/` | `just bdd-chrono` | BDD demo |
+| Scenarios of the healthcare allowance experiment | `corpus-poc/zorgtoeslag-zuiver/regulation/**/scenarios/` | `just bdd-zorgtoeslag-zuiver` | BDD demo |
 | Example caller of the reusable BDD workflow | `bdd/external-corpus-example/` | see [BDD scenarios from another repository](#bdd-scenarios-from-another-repository) | Example corpus, Example reports hold only its scenarios |
 | Scenarios of the JavaScript PoCs | `frontend-poc-*/tests/scenarios.test.js` | `npm test -w frontend-poc-<slug>` | E2E (mocked) |
 | Rust unit and integration tests | `packages/*/src/`, `packages/*/tests/` | `just test` | Rust tests |
@@ -121,6 +122,7 @@ BDD_BUCKET=conformance just bdd   # Engine conformance, then the cell's suite
 BDD_BUCKET=corpus just bdd        # Law validation, then the cell's suite
 just bdd-demo                     # Bucket A over the demo corpus
 just bdd-chrono                   # Bucket A over the corpus of the chronolexografie PoC
+just bdd-zorgtoeslag-zuiver       # Bucket A over the healthcare allowance experiment
 just bdd-trace                    # With execution traces in trace_output/
 ```
 
