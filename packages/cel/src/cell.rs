@@ -18,12 +18,15 @@ use std::path::Path;
 
 use chrono::NaiveDate;
 use regelrecht_engine::{
-    ArticleResult, Authority, Call, FilledBy, LawExecutionService, OpenTermAnswerer,
-    OutputProvenance, ParameterType, RegulationRead, RegulatoryLayer, Value, authorities,
+    ArticleResult, Authority, Call, ChronicleRecord, FilledBy, LawExecutionService,
+    OpenTermAnswerer, OutputProvenance, ParameterType, RegulationRead, RegulatoryLayer, Value,
+    authorities,
 };
 use serde_json::Map;
 
-use crate::chronicle::{Afschrift, Chronicle, EXECUTOGRAM, Gram, GramMoment, Received};
+use crate::chronicle::{
+    Afschrift, Chronicle, EXECUTOGRAM, Gram, GramMoment, Received, ReceivedDecision,
+};
 use crate::decision::{self, Announcement, DecisionShape, Source, finding_field};
 use crate::error::{Result, Weigeringsoort, geweigerd, refused, setup};
 use crate::files::{Disk, Files};
@@ -458,6 +461,10 @@ impl Cell {
                         from: copy.from.clone(),
                         id: referred.id.clone(),
                         announced: copy.announcement.as_ref().map(announcement_held),
+                        decision: Some(ReceivedDecision {
+                            kind: referred.kind.clone(),
+                            recorded_on: referred.recorded_on,
+                        }),
                     }),
                     ..Filled::default()
                 };
@@ -477,7 +484,7 @@ impl Cell {
         // it keeps, as when the submission is computed again, so both read
         // the same.
         filled.referred = match &filled.received {
-            Some(received) => received_referred(shape, &filled.fields, received)?,
+            Some(received) => received_referred(service, shape, &filled.fields, received)?,
             None => Some(held_in(service, self.grams(), referred)?),
         };
         if decisions.is_empty() {
@@ -766,7 +773,7 @@ impl Cell {
         let before = self.grams_before(&gram.id);
         let referred = match (&gram.refers_to, &gram.received) {
             (Some(id), _) => concerned_in(service, &before, Some(id))?,
-            (None, Some(received)) => received_referred(&shape, &gram.fields, received)?,
+            (None, Some(received)) => received_referred(service, &shape, &gram.fields, received)?,
             (None, None) => None,
         };
         self.given(
@@ -1214,6 +1221,7 @@ impl Cell {
             from: self.recording_actor.clone(),
             id: refers_to.to_string(),
             announced: None,
+            decision: None,
         };
         if !copy
             .about
@@ -1267,6 +1275,7 @@ impl Cell {
                 from: copy.from.clone(),
                 id: received.id.clone(),
                 announced: None,
+                decision: None,
             }),
             after: None,
             recording_actor: self.recording_actor.clone(),
@@ -3227,6 +3236,9 @@ struct Referred {
     /// Every field and output of the record and of its announcement, by
     /// name; a value of the record goes before one of its announcement.
     held: BTreeMap<String, Value>,
+    /// The variant of the record by its full name, or null when it has
+    /// none ([`variant_read`]); `None` when it cannot be established.
+    variant: Option<Value>,
 }
 
 /// Below schema v0.10.0: the fields of the submission `shape` that the
@@ -3379,7 +3391,16 @@ fn concerned_in(
 /// counts. Only that one record: what `gram` refers to in turn is not part
 /// of it (RFC-062).
 fn held_in(service: &LawExecutionService, grams: &[Gram], gram: &Gram) -> Result<Referred> {
-    held_of(gram, announcement_in(service, grams, &gram.id)?)
+    held_of(service, gram, announcement_in(service, grams, &gram.id)?)
+}
+
+/// The variant of `record` as a hook reads it (`$act.refers_to.variant`):
+/// its full name, or null when it has none. `None` when it cannot be
+/// established: the record does not hold the output that gives it, or the
+/// article it rests on is not loaded. An act may refer to such a record, and
+/// only a hook that reads its variant misses it.
+fn variant_read(service: &LawExecutionService, record: &ChronicleRecord) -> Option<Value> {
+    service.referred_variant(record).ok().flatten()
 }
 
 /// The shape of the article `gram` was recorded under (its `basis`), in the
@@ -3398,7 +3419,11 @@ fn recorded_shape(service: &LawExecutionService, gram: &Gram) -> Result<Shape> {
 /// one (Awb 3:40): what the announcement holds, such as the end of the
 /// objection period (Awb 6:8), beside what the record holds; a value of the
 /// record itself goes before one of the same name.
-fn held_of(gram: &Gram, announcement: Option<&Gram>) -> Result<Referred> {
+fn held_of(
+    service: &LawExecutionService,
+    gram: &Gram,
+    announcement: Option<&Gram>,
+) -> Result<Referred> {
     let values = |map: &BTreeMap<String, serde_json::Value>| {
         map.iter()
             .map(|(k, v)| Ok((k.clone(), stored::from_stored(v)?)))
@@ -3410,10 +3435,14 @@ fn held_of(gram: &Gram, announcement: Option<&Gram>) -> Result<Referred> {
         held.extend(values(&record.fields)?);
         held.extend(values(&record.outputs)?);
     }
+    let variant = crate::reading::chronicle_records(std::slice::from_ref(gram))?
+        .first()
+        .and_then(|record| variant_read(service, record));
     Ok(Referred {
         basis: gram.basis.clone(),
         outputs,
         held,
+        variant,
     })
 }
 
@@ -4020,8 +4049,10 @@ fn announcement_held(announcement: &Gram) -> BTreeMap<String, serde_json::Value>
 /// [`Referred`] of the copy of another cell's decision a submission of
 /// `shape` holds in its field of type `decision`, from the decision value
 /// it keeps (its `fields` and `outputs`) and what the copy's announcement
-/// held as `received` keeps it.
+/// held as `received` keeps it. Its variant is read in the law of the day
+/// the decision was taken, as for a decision of this cell.
 fn received_referred(
+    service: &LawExecutionService,
     shape: &Shape,
     fields: &Values,
     received: &Received,
@@ -4062,10 +4093,24 @@ fn received_referred(
             ))
         })?
         .to_string();
+    let variant = received.decision.as_ref().and_then(|decision| {
+        let record = ChronicleRecord {
+            id: received.id.clone(),
+            kind: decision.kind.clone(),
+            basis: basis.clone(),
+            fact: None,
+            recorded_on: decision.recorded_on,
+            refers_to: None,
+            fields: BTreeMap::new(),
+            outputs: outputs.clone(),
+        };
+        variant_read(service, &record)
+    });
     Ok(Some(Referred {
         basis,
         outputs,
         held,
+        variant,
     }))
 }
 
@@ -4075,6 +4120,7 @@ fn concerning(referred: Option<&Referred>) -> Option<regelrecht_engine::Concerni
         basis: &r.basis,
         outputs: &r.outputs,
         held: &r.held,
+        variant: r.variant.as_ref(),
     })
 }
 

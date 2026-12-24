@@ -6,8 +6,9 @@
 //! A fictional law grants or refuses a pass, the variant following from the
 //! output `verleend`, and records the hand-out of a pass as a fact. The
 //! reduction plays one aggregate per decision and keeps its variant; a read
-//! model counts the granted passes that were not handed out. Every name
-//! here is made up.
+//! model counts the granted passes that were not handed out. A hook on an act
+//! that refers to such a record reads the same variant. Every name here is
+//! made up.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -228,6 +229,42 @@ fn a_step_reads_the_variant_its_article_gives_the_record() {
         variant_of(&service, &records, "b"),
         Value::String("wet_pas_fictief#AFWIJZING".into())
     );
+}
+
+/// The variant a hook reads of the record an act refers to: the full name,
+/// null for a record that has none, unknown (`None`) when the record lacks
+/// the output that gives it or holds it as unknown, and an error when no
+/// article in force gives the record.
+#[test]
+fn a_referred_record_gives_its_variant_null_or_unknown() {
+    let service = service();
+    let granted = decision("a", true);
+    assert_eq!(
+        service.referred_variant(&granted).unwrap(),
+        Some(Value::String("wet_pas_fictief#TOEKENNING".into()))
+    );
+    assert_eq!(
+        service.referred_variant(&handed_out("h", "a")).unwrap(),
+        Some(Value::Null)
+    );
+
+    let mut without = granted.clone();
+    without.outputs.remove("soort");
+    assert_eq!(service.referred_variant(&without).unwrap(), None);
+
+    let mut unknown = granted.clone();
+    let missing: Value = serde_json::from_value(serde_json::json!({
+        "__unknown": true,
+        "missing": [{"law": "wet_pas_fictief", "name": "soort", "kind": "no_data"}],
+    }))
+    .unwrap();
+    assert!(missing.is_unknown());
+    unknown.outputs.insert("soort".to_string(), missing);
+    assert_eq!(service.referred_variant(&unknown).unwrap(), None);
+
+    let mut elsewhere = granted;
+    elsewhere.basis = "wet_niet_geladen_fictief#1".to_string();
+    assert!(service.referred_variant(&elsewhere).is_err());
 }
 
 #[test]

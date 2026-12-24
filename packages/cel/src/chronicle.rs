@@ -189,6 +189,23 @@ pub struct Received {
     /// and for a record that contests nothing.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub announced: Option<BTreeMap<String, Value>>,
+    /// The kind of that decision and its day, when a submission contests it:
+    /// a hook on the submission reads the variant of the decision
+    /// (`$act.refers_to.variant`), which its article gives in the law of the
+    /// day it was taken. `None` for a record that contests nothing, and for
+    /// one recorded before the cell kept it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub decision: Option<ReceivedDecision>,
+}
+
+/// What a cell keeps of the decision a copy is of, beside its value
+/// ([`Received::decision`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReceivedDecision {
+    /// The kind of the decision, as its own cell recorded it.
+    pub kind: String,
+    /// The day its own cell recorded it.
+    pub recorded_on: NaiveDate,
 }
 
 /// A copy of a decision that a cell hands to another (RFC-053): the
