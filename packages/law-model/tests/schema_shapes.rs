@@ -39,7 +39,7 @@ articles:
 "#,
     );
 
-    let requires = law.articles[0].get_requires();
+    let requires = law.articles[0].get_facts();
     assert_eq!(requires.len(), 4);
     assert_eq!(requires[0].article.as_deref(), Some("2"));
     assert_eq!(requires[1].law.as_deref(), Some("hogere_wet"));

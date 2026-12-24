@@ -13,10 +13,12 @@ machine_readable:
   # OR as internal reference:
   # competent_authority: "#bevoegd_gezag"
 
-  requires:                     # Dependencies (optional)
-    - law: "zorgverzekeringswet"
-      values: ["is_verzekerd"]
-    - article: "11"             # Same-law article reference
+  # A fact (recorded by someone, not computed by the engine) is an act of a
+  # declared kind from v0.10.0 (RFC-062); `requires` before it, and no
+  # version has `facts`. See "Facts" below.
+  # Another article is used through `source` on an input. Before v0.10.0
+  # `requires` also listed such dependencies (`law`, `article`, `values`);
+  # v0.10.0 dropped that form.
 
   definitions:                  # Constants (optional, arbitrary keys)
     standaardpremie_vast:       # Structured: value, type, and a unit for a quantity (RFC-023)
@@ -59,10 +61,21 @@ machine_readable:
 
   hooks:                        # Reactive execution (optional, RFC-007)
     - hook_point: pre_actions   # pre_actions | post_actions
-      applies_to:
-        legal_character: BESCHIKKING  # required
-        decision_type: TOEKENNING     # optional
-        stage: BESLUIT                # optional (default: BESLUIT)
+      applies_to:               # $schema v0.10.0 or later (RFC-062):
+                                      # always an object, never a string
+        kind: BESLUIT                 # required: the kind of act; without
+                                      # narrowings `applies_to: {kind: BESLUIT}`.
+                                      # Short only in the rulework that
+                                      # declares it (here the Awb); elsewhere
+                                      # `algemene_wet_bestuursrecht#BESLUIT`
+        article: '1'                  # optional: the article it is performed
+                                      # under; short = an article of this rulework
+        legal_character: BESCHIKKING  # optional: of the act itself
+        variant: TOEKENNING           # optional: of the act itself
+        refers_to: {kind: BESLUIT}    # optional: the record the act is about
+        leads_to: {kind: BESLUIT}     # optional: an item the act leads to
+      # before v0.10.0 instead: legal_character (required),
+      # decision_type (optional), stage (optional, default BESLUIT)
 
   overrides:                    # Lex specialis declarations (optional, RFC-007)
     - law: algemene_wet_bestuursrecht   # omit for an article of this same law
@@ -72,14 +85,21 @@ machine_readable:
       legal_text_excerpt: In afwijking van artikel 6:7 ...
 
   execution:
+    # From $schema v0.10.0 this is `acts`: a list, each act with `kind`
+    # (such as `kind: algemene_wet_bestuursrecht#BESLUIT`, short only in
+    # the rulework that declares the kind) beside the fields below.
+    # Before v0.10.0 it is `produces`, shown here in its object form.
     produces:                   # Legal character (optional)
       legal_character: BESCHIKKING  # BESCHIKKING | TOETS | WAARDEBEPALING |
                                     # BESLUIT_VAN_ALGEMENE_STREKKING | INFORMATIEF
-      decision_type: TOEKENNING     # TOEKENNING | AFWIJZING | GOEDKEURING |
+      variant: TOEKENNING           # $schema v0.10.0 or later, a free string,
+                                    # or `$<output>`: a string output of the
+                                    # article that holds it (set with IF);
+                                    # before v0.10.0 `decision_type`, one of
+                                    # TOEKENNING | AFWIJZING | GOEDKEURING |
                                     # GEEN_BESLUIT | ALGEMEEN_VERBINDEND_VOORSCHRIFT |
                                     # BELEIDSREGEL | VOORBEREIDINGSBESLUIT |
                                     # ANDERE_HANDELING | AANSLAG
-      procedure_id: beschikking     # optional: selects specific AWB procedure variant
 
     parameters:                 # Caller-provided inputs
       - name: "bsn"
@@ -109,40 +129,135 @@ machine_readable:
           article: "2"
 ```
 
-## Procedures (top-level)
+## Kinds of act and transitions
 
-Procedures define AWB lifecycle stages for administrative decisions. Declared at the
-**top level** of the YAML file (same level as `articles`), typically in the AWB itself.
+From schema v0.10.0 there is no top-level `procedure` block and no template
+(RFC-062). Each article carries what its own text says:
+
+- `act_kinds`: the kinds of act the article defines, in the article whose
+  text defines them (the Awb declares BESLUIT and AANVRAAG in 1:3, BEZWAAR in
+  1:5, HOREN in 7:2, BEKENDMAKING in 3:41, and so on). A rulework that uses
+  the Awb's kinds declares nothing and names them in full
+  (`algemene_wet_bestuursrecht#AANVRAAG`).
+- `variants` on an entry under `act_kinds`: the variants of the kind the
+  article defines (AFWIJZING on BESLUIT in Awb 1:3). A variant the law names
+  but does not define is declared by the rulework that uses it, with a
+  comment that this is your own choice. To add variants to a kind, write
+  an entry with `extends` and only `variants`
+  (`- extends: algemene_wet_bestuursrecht#BESLUIT` with `variants:
+  [TOEKENNING]`, or `extends: BESLUIT` for a kind of your own); `fields` or
+  `competent_authority` there, a full name in `kind`, a full name of your
+  own kind, or an entry without `variants` fail to load.
+- `procedure_transitions`: that one act can follow another, in the article
+  whose text says so, with the lid in a comment. `from` and `to` are the
+  address of an act, one object or a list: `kind`, optionally narrowed by
+  `article`, `legal_character`, `variant`, `refers_to` and `leads_to`
+  (Awb 7:12 starts from the BEKENDMAKING that `refers_to` the BESLUIT under
+  7:11). `kind`, `article` and `legal_character` pick the acts; `variant`,
+  `refers_to` and `leads_to` are conditions on the transition.
+- `execution.acts`: the acts performed under the article, each with `kind`;
+  a decision adds `legal_character` and `variant` (a name, or `$<output>`
+  when the decision can go either way).
+
+A name of another rulework is always written in full, `<$id>#<NAME>`, for a
+kind, an article and a variant: in `applies_to`, in a transition, in `act_kinds`,
+in an item under `acts` and in the literals an action gives a variant output.
+A name the rulework declares itself is written short. A short name the
+rulework does not declare is a load error, also when one other rulework
+declares it; the error names the full name to write.
 
 ```yaml
-procedure:
-  - id: beschikking
-    default: true               # Default procedure for this legal_character
-    applies_to:
-      legal_character: BESCHIKKING
-    stages:
-      - name: AANVRAAG
-        description: Belanghebbende dient aanvraag in (AWB 4:1)
-        requires:
-          - name: aanvraag_datum
-            type: date
-      - name: BEHANDELING
-        description: Bestuursorgaan onderzoekt de aanvraag (AWB 3:2)
-        requires:
-          - name: beslistermijn_start
-            type: date
-      - name: BESLUIT
-        description: Bestuursorgaan neemt besluit (AWB 1:3)
-        requires:
-          - name: besluit_datum
-            type: date
-      - name: BEKENDMAKING
-        description: Besluit wordt bekendgemaakt (AWB 3:41)
-        requires:
-          - name: bekendmaking_datum
-            type: date
-      - name: BEZWAAR
-        description: Bezwaarperiode (AWB 6:4 e.v.)
+  - number: '1:3'
+    machine_readable:
+      act_kinds:
+        - kind: BESLUIT
+          variants:
+            - AFWIJZING               # lid 2: "de afwijzing van een aanvraag"
+        - kind: AANVRAAG
+          fields:
+            - name: datum_ontvangst   # Awb 4:13 lid 1: "na ontvangst van de aanvraag"
+              type: date
+              act_date: true
+      procedure_transitions:
+        - from: {kind: AANVRAAG}
+          to: {kind: BESLUIT}
+```
+
+A kind of act declares a date field only when an article of the law names that
+date, such as the receipt of an application (Awb 4:13) or of an objection (Awb
+6:9). Name it after the wording of the law (`datum_ontvangst`) and cite the
+article in a comment. Do not add a field no article names, such as a
+`besluit_datum`: a reader that needs the day of a decision uses the day the
+record was made. At most one field of a kind carries `act_date`, and it is of
+type `date`; the cell fills it with the day the act is recorded, unless the
+recorder gives an earlier day. `act_date` replaces `produces.moment`.
+
+When an application and its decision are in different articles, a transition
+that names both articles joins them in one procedure, declared in the article
+whose text grounds it:
+
+```yaml
+procedure_transitions:
+  - from: {kind: algemene_wet_bestuursrecht#AANVRAAG, article: '4'}
+    to: {kind: algemene_wet_bestuursrecht#BESLUIT, article: '6'}
+```
+
+Name an article of another law in full (`other_law#6`). The acts of one
+article are always one procedure, so an article holds at most one act of a
+kind. `requests`, `procedure_id` and the label `procedure` on an act are gone
+from schema v0.10.0.
+
+## Facts
+
+A fact is an act of a declared kind (v0.10.0, RFC-062). Declare the kind under
+`act_kinds` in the article whose text describes it, with `competent_authority`
+for who performs it and `fields` for what every act of the kind holds. Do not
+repeat those fields as parameters of an article or on an item; a run reads
+them as `$act.<field>`. The cell can record a declared kind by itself, with no
+item anywhere (a hearing, a mededeling).
+
+Add an item under `execution.acts` where an article says more about the act:
+
+- `parameters`: what an act under this article holds beyond the kind's fields;
+- `competent_authority`: a body the kind leaves open or names otherwise;
+- `required_when: $output`: on an article that fires as a hook, the act is a
+  duty for the record the hook fired on when that boolean output is true.
+  Without it the item is a possibility, and nothing waits for it.
+- `effects`: the earlier record the act revokes from the start. `revokes` is
+  the keyword `refers_to` (the record the act refers to) or a reference to the
+  string or decision parameter that holds it, `revokes: $bestreden_besluit`
+  (Awb 7:11); a bare parameter name fails to load. `when: $x` makes the effect
+  depend on a boolean the act holds.
+
+An item computes exactly the outputs it lists under `outputs`, so list them
+on every decision. An item without `outputs` computes nothing and records what
+is given, such as a medical examination. `competent_authority` says who
+performs an act and `required_when` when it is pending work; neither decides
+whether it is computed. An output no item lists is an ordinary output of the
+article: a `source` that asks for it computes it. The order of acts goes in
+`procedure_transitions`; v0.10.0 has no `after`.
+
+A required act of a kind another regelwerk declares needs only `kind` (in
+full, `<law>#<KIND>`) and `required_when`. The address of a fact is
+`<law>#<article>#<KIND>`. Issuing a card is the kind AFGIFTE of BABW 51; the
+policy that lets the college issue it lists
+`{kind: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#AFGIFTE,
+competent_authority: {name: college van burgemeester en wethouders, type:
+CATEGORY}}` under `acts`, and the hooks on AFGIFTE fire when it is
+recorded. The record keeps the short kind, `<law>#<article>#AFGIFTE`. A
+nullable parameter of a hook on such an act is not asked at the decision:
+whoever records the act supplies it.
+
+```yaml
+act_kinds:
+  - kind: GENEESKUNDIG_ONDERZOEK
+    competent_authority:
+      - name: Gemeentelijke Gezondheidsdienst
+        type: CATEGORY
+execution:
+  acts:
+    - kind: GENEESKUNDIG_ONDERZOEK
+      parameters: [bsn_aanvrager, datum_onderzoek]
 ```
 
 ## Markings and Open Terms
@@ -557,6 +672,62 @@ machine_readable:
   execution:
     # Normal execution section, output, actions, etc.
 ```
+
+That is the form before schema v0.10.0. From v0.10.0 (RFC-062) a hook names
+the kind of act and no stage; a stage of the procedure says which act it
+performs with `kind`, and the kind of act marks with `act_date: true` which of
+its fields gets the day the act is recorded:
+
+```yaml
+machine_readable:
+  hooks:
+    - hook_point: pre_actions
+      applies_to:
+        kind: algemene_wet_bestuursrecht#BESLUIT  # Required; in full
+                                       # outside the rulework that declares it
+        legal_character: BESCHIKKING   # Optional
+        variant: TOEKENNING            # Optional; on post_actions where the
+                                       # variant follows from an output
+    - hook_point: post_actions
+      applies_to: {kind: algemene_wet_bestuursrecht#BEKENDMAKING}  # the kind alone
+  execution:
+    input:
+      - name: einde_termijn
+        type: date
+        source:
+          regulation: algemene_wet_bestuursrecht
+          output: laatste_dag_termijn
+          parameters:
+            bekendmaking_datum: $act.bekendmaking_datum   # a field of the act
+```
+
+From v0.10.0 the hook reads the act it fires on as `$act`, the way a reduction
+reads its record as `$record`:
+
+- `$act.<field>`: a field of the act's kind (`act_kinds[].fields`) or a
+  parameter of the article that performs the act. A field the act does not
+  carry is unknown.
+- `$act.kind`, `$act.variant`, `$act.article`: the kind, the variant of a
+  decision, the article under which the act is performed. The kind is a short
+  name (`BESLUIT`), as the record holds it; the variant is a full name
+  (`algemene_wet_bestuursrecht#AFWIJZING`), so compare it with the full name.
+  A decision of a rulework below v0.10.0 gives the short name.
+- `$act.refers_to`: the record the act refers to, such as the decision an
+  announcement makes known (a `decision` value) or the decision an
+  objection contests, or null. `$act.refers_to.<name>` reads a field or
+  output of that record or of its announcement, such as
+  `$act.refers_to.termijn_einddatum` in Awb 6:9.
+  That is one record and no further: the loader refuses
+  `$act.refers_to.refers_to`. A record the act concerns beside it is a
+  field of the act (of its kind or a parameter of the article), such as
+  `bestreden_besluit`. A name the record
+  does not hold is unknown, and the trace says so.
+
+Do not declare a field of the act as a hook parameter, and do not add a
+parameter of type `decision` to get the decision: read `$act.refers_to`. A
+hook declares as a parameter only what it asks of the act beyond its fields,
+such as the contents of an application under Awb 4:2. An override of the
+hook's output and a filling of one of its open terms read the same `$act`.
 
 Valid `hook_point` values: `pre_actions`, `post_actions`
 Valid `legal_character` values: `BESCHIKKING`, `TOETS`, `WAARDEBEPALING`,

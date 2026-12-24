@@ -1,5 +1,5 @@
 ---
-$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.19/schema/v0.8.19/schema.json
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: reductie_plaats_van_vestiging
 regulatory_layer: REDUCTIE
 publication_date: '2026-07-01'
@@ -42,7 +42,9 @@ articles:
     url: https://wetten.overheid.nl/BWBR0049811/2025-08-01#Artikel2
     machine_readable:
       projection:
-        per: fictief_beleid_vestiging_obs_de_klimop#1#vestiging
+        per:
+          kind: fictief_beleid_vestiging_obs_de_klimop#VESTIGING
+          article: fictief_beleid_vestiging_obs_de_klimop#1
         state:
           - name: gemeente
             type: string
@@ -53,7 +55,9 @@ articles:
           - name: sinds
             type: date
         steps:
-          - record: fictief_beleid_vestiging_obs_de_klimop#1#vestiging
+          - record:
+              kind: fictief_beleid_vestiging_obs_de_klimop#VESTIGING
+              article: fictief_beleid_vestiging_obs_de_klimop#1
             actions:
               - output: gemeente
                 value: $record.gemeente

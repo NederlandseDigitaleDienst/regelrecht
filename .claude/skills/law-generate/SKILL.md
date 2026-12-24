@@ -732,22 +732,107 @@ binds to nor names on an open term is a reference nobody acted on. Bind to the
 article the text names, or put the regulation in `expected_source` on the term it
 fills.
 
-## Hooks and produces
+## Hooks and acts
+
+Read the file's `$schema` first: the shape of a hook changed in v0.10.0
+(RFC-062), and so did the field that lists what an article does. From v0.10.0
+it is `execution.acts`, always a list, each act naming its `kind`; before it
+the field is `produces`, one object or a list of items with a `type`. The loader
+refuses `produces` on v0.10.0 and `acts` before it.
+
+On v0.10.0 or later a hook names the kind of act it fires on, never a stage,
+and the variant of a decision is `variant`:
 
 ```yaml
 machine_readable:
   hooks:
     - hook_point: pre_actions        # pre_actions | post_actions
+      applies_to:                    # always an object, the address of an act
+        kind: algemene_wet_bestuursrecht#BESLUIT  # required: a declared kind
+        article: '12'                # optional: the article it is performed under
+        legal_character: BESCHIKKING # optional: of the act itself
+        variant: TOEKENNING          # optional; declared in this rulework
+  execution:
+    acts:
+      - kind: algemene_wet_bestuursrecht#BESLUIT
+        legal_character: BESCHIKKING
+        variant: TOEKENNING
+```
+
+A kind, article or variant of your own rulework is written short
+(`TOEKENNING`, `'12'`). One of another rulework is written in full,
+`<$id>#<NAME>`, always. A short article is an article of your rulework, also
+beside a kind of another one: `algemene_wet_bestuursrecht#BESLUIT`,
+`algemene_wet_bestuursrecht#AFWIJZING`. The loader and `just validate` refuse
+a short name the rulework does not declare, even when only one other
+rulework declares it, because a third rulework declaring the same name would
+otherwise change what yours refers to. The Awb writes its own kinds short.
+
+`applies_to` has the form of a transition's `from` and `to`, and is always an
+object: a hook with no narrowing writes `applies_to: {kind: BEKENDMAKING}`.
+Two narrowings point away from the act. `refers_to` narrows the record the
+act is about, such as the decision an announcement makes known or an
+objection contests (`{kind: BEKENDMAKING, refers_to: {kind: BESLUIT, article:
+'7:11'}}`). `leads_to` narrows an item the act leads to through the
+transitions, such as the decision an application asks for. Both take `kind`,
+`article`, `legal_character` and `variant`. A transition takes neither. An article
+that both grants and refuses writes `variant: $soort_besluit` and sets that
+string output with an `IF` to TOEKENNING or
+`algemene_wet_bestuursrecht#AFWIJZING` (the same rule: a literal of another
+rulework is written in full); there is no mapping
+from a boolean to a variant. A `pre_actions` hook cannot narrow on such a
+variant, because it fires before the output is known.
+
+On v0.10.0 a hook reads the act it fires on as `$act`: `$act.<field>` for a
+field of the act's kind or a parameter of the article that performs it,
+`$act.refers_to` for the record the act refers to (the decision an
+announcement makes known, the decision an objection contests), and
+`$act.refers_to.<name>` for a field or output of that record or its
+announcement. That is one record; the loader refuses
+`$act.refers_to.refers_to`. A record the act concerns beside it is a field
+of the act (of its kind or a parameter of the article), such as
+`bestreden_besluit`. Do not repeat such a field as a hook parameter and
+do not add a `decision` parameter to get the decision. Declare as a parameter
+only what the hook asks of the act beyond its fields. A scenario that
+evaluates the hook directly passes the act as the parameter `act`, a JSON
+object, with the record it refers to under `refers_to`. `I perform the act`
+takes that `refers_to` as the record the act refers to. See `reference.md` under Hooks.
+
+A hook on an application that should fire only for applications for a
+beschikking writes `kind: AANVRAAG` (in full outside the Awb) with
+`leads_to: {kind: BESLUIT, legal_character: BESCHIKKING}`. The
+engine then checks the decision the application's procedure leads to, in the
+same article or in an article a transition joins to it.
+
+Under `act_kinds`, `kind: <SHORT>` declares a kind, with its `fields`,
+`competent_authority` and `variants`; a full name there is refused. An entry
+that only adds variants to a kind writes `extends: <name>` with `variants`
+and nothing else: short for a kind of your own rulework
+(`extends: BESLUIT` in Awb 10:25), in full for another's
+(`extends: algemene_wet_bestuursrecht#BESLUIT`).
+
+On an earlier version (most of the corpus; the Awb, the BABW and the Regeling
+gehandicaptenparkeerkaart are on v0.10.0) a hook names a legal character and
+a stage, and the variant is `decision_type`:
+
+```yaml
+machine_readable:
+  hooks:
+    - hook_point: pre_actions
       applies_to:
         legal_character: BESCHIKKING # required
-        stage: BESLUIT               # AANVRAAG | BEHANDELING | BESLUIT |
-                                     # BEKENDMAKING | BEZWAAR
+        stage: BESLUIT               # a stage name of the procedure the
+                                     # decision follows, such as BESLUIT or
+                                     # BEKENDMAKING
   execution:
     produces:
       legal_character: BESCHIKKING   # BESCHIKKING | TOETS | WAARDEBEPALING |
                                      # BESLUIT_VAN_ALGEMENE_STREKKING | INFORMATIEF
       decision_type: TOEKENNING
 ```
+
+Do not mix the two forms in one file, and do not move a file to v0.10.0 to
+write one hook: that is a migration of the whole file.
 
 Hooks let an article (typically from the AWB) fire on every matching lifecycle
 event, which is how cross-cutting duties such as the motivation requirement are

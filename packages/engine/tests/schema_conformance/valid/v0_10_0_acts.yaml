@@ -1,0 +1,244 @@
+---
+# Tier C: kinds of act and their variants, declared by the rulework that
+# defines them, and the transitions between them that order a procedure
+# (`procedure_transitions`, schema v0.10.0, RFC-062): from a kind, from a kind
+# narrowed to one article (`article`), a legal character or a variant, or from
+# a list. The announcement marks its field that holds the date of the act
+# (`act_date`). A hook fires on the announcement of a decision of one variant
+# (`refers_to`).
+# Articles 4 and 5 are one procedure through the transition in article 5,
+# whose `from` and `to` each name an article: the application in article 4,
+# the decision in article 5, which carries its legal character beside its
+# kind. Article 6 requires a fact that is an act
+# of a declared kind (`facts[].kind`). Articles 5 and 7 take their variant
+# from a string output (`variant: $<output>`), which an `IF` derives from a
+# boolean. Articles 9 and 10 take an advance and a settlement, two decisions
+# of one procedure, each a node of its own by its article; the transition in
+# article 10 joins them in one procedure and orders them, with the variant of
+# the advance as its condition.
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
+$id: test_conformance_acts
+regulatory_layer: WET
+publication_date: '2026-12-15'
+valid_from: '2026-12-15'
+bwb_id: BWBR0099990
+name: Testwet handelingen
+url: https://example.invalid/acts
+articles:
+  - number: '1'
+    url: https://example.invalid/acts/1
+    text: >-
+      In deze wet wordt verstaan onder beschikking een besluit dat niet van
+      algemene strekking is, onder aanvraag een verzoek om een besluit te nemen,
+      en onder toekenning een beschikking die een aanvraag inwilligt.
+    machine_readable:
+      act_kinds:
+        - kind: BESLUIT
+          variants:
+            - TOEKENNING
+            - AFWIJZING
+            - VOORSCHOT
+            - VASTSTELLING
+        - kind: AANVRAAG
+      procedure_transitions:
+        - from: {kind: AANVRAAG}
+          to: {kind: BESLUIT}
+  - number: '2'
+    url: https://example.invalid/acts/2
+    text: Een besluit wordt bekendgemaakt door toezending aan de aanvrager.
+    machine_readable:
+      act_kinds:
+        - kind: BEKENDMAKING
+          fields:
+            - name: bekendmaking_datum
+              type: date
+              act_date: true
+      procedure_transitions:
+        - from:
+            - {kind: BESLUIT}
+            - kind: BESLUIT
+              legal_character: BESCHIKKING
+              article: '5'
+          to: {kind: BEKENDMAKING}
+  - number: '3'
+    url: https://example.invalid/acts/3
+    text: De bekendmaking van een toekenning vermeldt de termijn voor bezwaar.
+    machine_readable:
+      hooks:
+        - hook_point: post_actions
+          applies_to:
+            kind: BEKENDMAKING
+            refers_to:
+              kind: BESLUIT
+              variant: TOEKENNING
+      execution:
+        output:
+          - name: termijn_vermeld
+            type: boolean
+        actions:
+          - output: termijn_vermeld
+            value: true
+  - number: '4'
+    url: https://example.invalid/acts/4
+    text: Een vergunning wordt aangevraagd bij het college.
+    machine_readable:
+      execution:
+        acts:
+          - kind: AANVRAAG
+            parameters:
+              - adres
+        parameters:
+          - name: adres
+            type: string
+        output:
+          - name: aanvraag_ontvangen
+            type: boolean
+        actions:
+          - output: aanvraag_ontvangen
+            value: true
+  - number: '5'
+    url: https://example.invalid/acts/5
+    text: Het college beslist op de aanvraag om een vergunning.
+    machine_readable:
+      procedure_transitions:
+        - from: {kind: AANVRAAG, article: '4'}
+          to: {kind: BESLUIT, article: '5'}
+      execution:
+        acts:
+          - kind: BESLUIT
+            legal_character: BESCHIKKING
+            variant: $soort_besluit
+            outputs:
+              - vergunning_verleend
+              - soort_besluit
+        output:
+          - name: vergunning_verleend
+            type: boolean
+          - name: soort_besluit
+            type: string
+        actions:
+          - output: vergunning_verleend
+            value: true
+          - output: soort_besluit
+            value:
+              operation: IF
+              cases:
+                - when: $vergunning_verleend
+                  then: TOEKENNING
+              default: AFWIJZING
+  - number: '6'
+    url: https://example.invalid/acts/6
+    text: Het college reikt de vergunning uit.
+    machine_readable:
+      act_kinds:
+        - kind: UITREIKING
+          competent_authority:
+            name: college van burgemeester en wethouders
+            type: CATEGORY
+          fields:
+            - name: dag_van_uitreiking
+              type: date
+              act_date: true
+      # A fact is an act of a declared kind (RFC-062): the item names who
+      # performs it, which the kind may also say, and what this article adds
+      # to the fields of the kind.
+      execution:
+        acts:
+          - kind: UITREIKING
+            competent_authority:
+              - name: college van burgemeester en wethouders
+                type: CATEGORY
+            parameters:
+              - kenmerk
+        parameters:
+          - name: kenmerk
+            type: string
+  - number: '8'
+    url: https://example.invalid/acts/8
+    text: >-
+      Bij de aanvraag beslist het college of een keuring nodig is. Is die
+      nodig, dan reikt het college de vergunning pas uit na de keuring.
+    machine_readable:
+      act_kinds:
+        - kind: KEURING
+      hooks:
+        - hook_point: post_actions
+          applies_to: {kind: AANVRAAG}
+      # A required act is a duty (`required_when`): pending work. These acts
+      # list no `outputs`, so recording one computes nothing; the output
+      # `keuring_nodig` is an ordinary output of the article.
+      execution:
+        acts:
+          - kind: KEURING
+            required_when: $keuring_nodig
+          - kind: UITREIKING
+            required_when: $keuring_nodig
+        output:
+          - name: keuring_nodig
+            type: boolean
+        actions:
+          - output: keuring_nodig
+            value: true
+  - number: '7'
+    url: https://example.invalid/acts/7
+    text: Het college stelt de soort van de ontheffing vast.
+    machine_readable:
+      execution:
+        acts:
+          - kind: BESLUIT
+            legal_character: BESCHIKKING
+            variant: $soort
+            outputs: [verleend, soort]
+        output:
+          - name: verleend
+            type: boolean
+          - name: soort
+            type: string
+        actions:
+          - output: verleend
+            value: true
+          - output: soort
+            value:
+              operation: IF
+              cases:
+                - when: $verleend
+                  then: TOEKENNING
+              default: AFWIJZING
+  - number: '9'
+    url: https://example.invalid/acts/9
+    text: Het college verleent een voorschot.
+    machine_readable:
+      execution:
+        acts:
+          - kind: BESLUIT
+            variant: VOORSCHOT
+            outputs: [voorschot_verleend]
+        output:
+          - name: voorschot_verleend
+            type: boolean
+        actions:
+          - output: voorschot_verleend
+            value: true
+  - number: '10'
+    url: https://example.invalid/acts/10
+    text: Na het voorschot stelt het college de subsidie vast.
+    machine_readable:
+      procedure_transitions:
+        - from:
+            kind: BESLUIT
+            article: '9'
+            variant: VOORSCHOT
+          to:
+            kind: BESLUIT
+            article: '10'
+      execution:
+        acts:
+          - kind: BESLUIT
+            variant: VASTSTELLING
+            outputs: [subsidie_vastgesteld]
+        output:
+          - name: subsidie_vastgesteld
+            type: boolean
+        actions:
+          - output: subsidie_vastgesteld
+            value: true

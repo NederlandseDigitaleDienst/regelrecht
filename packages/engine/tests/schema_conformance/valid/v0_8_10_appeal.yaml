@@ -3,8 +3,9 @@
 # the judgment on it as a legal character (schema v0.8.10, RFC-053). The
 # article that decides on the appeal establishes it, as a list item of type
 # BEROEP, and the judgment is an item of type UITSPRAAK. A hook applies to
-# every appeal, and a procedure governs the judgment.
-$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.9.0/schema/v0.9.0/schema.json
+# every appeal, and a transition puts the judgment after the appeal
+# (`procedure_transitions`, schema v0.10.0).
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: test_conformance_appeal
 regulatory_layer: WET
 publication_date: '2026-10-20'
@@ -12,26 +13,18 @@ valid_from: '2026-10-20'
 bwb_id: BWBR0099994
 name: Testwet beroep
 url: https://example.invalid/appeal
-procedure:
-  - id: beroep
-    applies_to:
-      legal_character: UITSPRAAK
-    stages:
-      - name: BEROEP
-      - name: UITSPRAAK
-        requires:
-          - name: uitspraak_datum
-            type: date
 articles:
   - number: '1'
     url: https://example.invalid/appeal/1
     text: De bestuursrechter doet uitspraak op het beroep.
     machine_readable:
+      procedure_transitions:
+        - from: {kind: BEROEP}
+          to: {kind: UITSPRAAK}
       execution:
-        produces:
-          - type: BEROEP
-            requests: test_conformance_appeal#1
-          - type: UITSPRAAK
+        acts:
+          - kind: BEROEP
+          - kind: UITSPRAAK
             outputs:
               - beroep_gegrond
         output:
@@ -46,8 +39,7 @@ articles:
     machine_readable:
       hooks:
         - hook_point: pre_actions
-          applies_to:
-            submission: BEROEP
+          applies_to: {kind: BEROEP}
       execution:
         parameters:
           - name: ondertekend
@@ -65,8 +57,8 @@ articles:
       hooks:
         - hook_point: post_actions
           applies_to:
+            kind: UITSPRAAK
             legal_character: UITSPRAAK
-            stage: UITSPRAAK
       execution:
         output:
           - name: rechtsregel_vermeld

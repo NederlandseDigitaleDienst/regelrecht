@@ -641,10 +641,11 @@ fn with_cause_the_cell_records_the_new_decision_with_its_own_period() {
     .unwrap();
     let before = cell.grams().len();
     let decided = decide(&mut cell, &service, BEZWAAR_LAW, &bezwaar.id, "2026-03-11").unwrap();
-    // One act is one record: the new decision is part of the decision on
-    // the objection.
-    assert_eq!(decided.len(), 1);
-    assert_eq!(cell.grams().len(), before + 1);
+    // The decision on the objection holds the new one as its value, and the
+    // cell records the new one as a decision of its own, so the hooks on its
+    // act fire (RFC-062).
+    assert_eq!(decided.len(), 2);
+    assert_eq!(cell.grams().len(), before + 2);
     let decision = &decided[0];
     let new = common::in_turn(decision);
     assert_eq!(decision.basis, "wet_heroverweging_fictief#1");
@@ -694,7 +695,7 @@ fn the_answer_of_a_reduction_reaches_the_called_article_on_the_day_of_the_decisi
         "2026-03-11",
     )
     .unwrap();
-    assert_eq!(revoked.len(), 1);
+    assert_eq!(revoked.len(), 2);
 
     let against_refusal =
         object_to(&mut cell, &service, &refused.id, json!({}), "2026-03-12").unwrap();
@@ -706,7 +707,7 @@ fn the_answer_of_a_reduction_reaches_the_called_article_on_the_day_of_the_decisi
         "2026-03-13",
     )
     .unwrap();
-    assert_eq!(decided.len(), 1, "{decided:#?}");
+    assert_eq!(decided.len(), 2, "{decided:#?}");
     let new = &common::in_turn(&decided[0]);
     assert_eq!(new.fields["al_verleend"], json!(false));
     assert_eq!(new.fields["dagen"], json!(2));
@@ -1076,7 +1077,7 @@ fn a_term_a_regulation_filled_is_no_finding_of_the_decision() {
         decided[0].outputs["oordelen"],
         json!({"al_verleend_volgens_hoofd": false})
     );
-    assert_eq!(decided.len(), 1);
+    assert_eq!(decided.len(), 2);
     let new = &common::in_turn(&decided[0]);
     assert_eq!(new.fields["reden_gewichtig"], json!(false));
     assert_eq!(
@@ -1112,7 +1113,7 @@ fn a_regulation_in_force_at_the_call_anew_sets_the_old_finding_aside() {
         decided[0].outputs["oordelen"],
         json!({"al_verleend_volgens_hoofd": false, "reden_gewichtig": false})
     );
-    assert_eq!(decided.len(), 1);
+    assert_eq!(decided.len(), 2);
     let new = &common::in_turn(&decided[0]);
     assert_eq!(new.outputs["verleend"], json!(true));
     assert_eq!(new.fields["reden_gewichtig"], json!(true));
@@ -1147,7 +1148,7 @@ fn a_finding_on_a_term_both_articles_name_reaches_the_call_anew() {
         cell.findings(&service, &[], &decided[0].id).unwrap(),
         ["reden_gewichtig"]
     );
-    assert_eq!(decided.len(), 1, "{decided:#?}");
+    assert_eq!(decided.len(), 2, "{decided:#?}");
     let new = common::in_turn(&decided[0]);
     assert_eq!(new.fields["reden_gewichtig"], json!(true));
     assert_eq!(new.outputs["verleend"], json!(true));
@@ -1192,7 +1193,7 @@ fn a_decision_called_anew_has_the_stage_dates_of_the_day() {
     )
     .unwrap();
     let decided = decide(&mut cell, &service, BEZWAAR_LAW, &bezwaar.id, "2026-03-11").unwrap();
-    assert_eq!(decided.len(), 1);
+    assert_eq!(decided.len(), 2);
     assert_eq!(
         common::in_turn(&decided[0]).outputs["besloten_op"],
         json!("2026-03-11")
@@ -1540,7 +1541,7 @@ fn a_new_decision_that_takes_a_decision_in_turn_is_refused() {
             day("2026-03-03"),
         )
         .unwrap();
-    assert_eq!(nested.len(), 1);
+    assert_eq!(nested.len(), 2);
     assert_eq!(common::in_turn(&nested[0]).basis, "wet_verlof_fictief#1");
     let bezwaar = object_to(
         &mut cell,

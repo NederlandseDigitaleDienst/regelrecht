@@ -30,7 +30,7 @@ Those other cells are external parties, such as the GGD that advises the municip
 
 ## Facts the law requires
 
-A regelwerk can require a fact for a record, such as an advice once an application comes in, or the order of a card once it is granted (`requires[].when`, RFC-060 and RFC-061). From the chronicles, the kern derives which of those facts nobody has recorded yet. The server keeps no list of its own: every answer below is derived anew.
+A regelwerk can require a fact for a record, such as an advice once an application comes in, or the order of a card once it is granted (`required_when` on an item under `acts`, `requires[].when` before schema v0.10.0; RFC-060, RFC-061 and RFC-062). From the chronicles, the kern derives which of those facts nobody has recorded yet. The server keeps no list of its own: every answer below is derived anew.
 
 - A fact the executor records by hand is its open work. `GET /api/backoffice/open-werk` lists it with the form to record it, and a handler records it with `POST /api/backoffice/vastleggingen`, naming the record under `verwijst_naar`.
 - The executor waits for a fact that another authority establishes. The same route lists it under `waiting_for`. The admin panel lists it as that party's open work.

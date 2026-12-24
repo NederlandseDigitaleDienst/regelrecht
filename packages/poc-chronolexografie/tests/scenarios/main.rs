@@ -311,7 +311,7 @@ fn authenticaties(spel: &mut Spel) -> usize {
         .iter()
         .filter(|c| c["cel"] == "voorbeeld_erkende_dienst")
         .flat_map(|c| c["grammen"].as_array().unwrap())
-        .filter(|g| g["fact"] == "authenticatie_verricht")
+        .filter(|g| g["fact"] == "AUTHENTICATIE")
         .count()
 }
 
@@ -817,7 +817,7 @@ fn the_case_s_own_cell_records_a_fact_about_its_decision() {
             .find(|g| g["fact"] == naam)
             .unwrap_or_else(|| panic!("no {naam} in {kroniek}"))
     };
-    let besluit = grammen.iter().find(|g| g["kind"] == "BESCHIKKING").unwrap();
+    let besluit = grammen.iter().find(|g| g["kind"] == "BESLUIT").unwrap();
     let betaling = feit("leges_betaald");
     let terug = feit("leges_terugbetaald");
     assert_eq!(betaling["refers_to"], besluit["id"]);

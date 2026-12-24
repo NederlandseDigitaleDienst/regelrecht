@@ -1,0 +1,25 @@
+---
+# From schema v0.10.0 the acts of an article are `acts`, each naming its
+# `kind` (RFC-062). The schema refuses `produces` on v0.10.0, and so does the
+# loader.
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
+$id: test_conformance_produces_on_v0_10_0
+regulatory_layer: WET
+publication_date: '2026-12-20'
+valid_from: '2026-12-20'
+bwb_id: BWBR0099995
+name: Testwet aanvraag
+url: https://example.invalid/acts
+articles:
+  - number: '1'
+    url: https://example.invalid/acts/1
+    text: De ouder kan verlof aanvragen.
+    machine_readable:
+      execution:
+        produces:
+          - type: AANVRAAG
+            parameters:
+              - dagen
+        parameters:
+          - name: dagen
+            type: number

@@ -1,0 +1,28 @@
+---
+# Schema v0.10.0: `facts` is gone (RFC-062). A fact is an act of a declared
+# kind, an item under `execution.acts`, or a kind a cell records by its kind
+# alone. The schema refuses the old entry.
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
+$id: test_conformance_facts
+regulatory_layer: WET
+publication_date: '2026-12-15'
+valid_from: '2026-12-15'
+bwb_id: BWBR0099990
+name: Testwet handelingen
+url: https://example.invalid/acts
+articles:
+  - number: '1'
+    url: https://example.invalid/acts/1
+    text: Het college reikt de vergunning uit.
+    machine_readable:
+      act_kinds:
+        - kind: UITREIKING
+      facts:
+        - fact: vergunning_uitgereikt
+          kind: UITREIKING
+          parameters:
+            - dag_van_uitreiking
+      execution:
+        parameters:
+          - name: dag_van_uitreiking
+            type: date

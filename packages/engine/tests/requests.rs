@@ -1,9 +1,12 @@
 //! An application names the decision it asks for with `requests` (schema
 //! v0.8.1, RFC-045). The engine follows the reference both ways: from an
 //! application to its decision, and from a decision to the applications that
-//! ask for it.
+//! ask for it. The fictional transitions of `common::PROCEDURES` say
+//! which item of a list is the application and which the decision (RFC-062).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+mod common;
 
 use regelrecht_engine::LawExecutionService;
 
@@ -104,6 +107,7 @@ const DAY: &str = "2026-10-14";
 
 fn service(laws: &[&str]) -> LawExecutionService {
     let mut service = LawExecutionService::new();
+    service.load_law(common::PROCEDURES).unwrap();
     for law in laws {
         service.load_law(law).unwrap();
     }

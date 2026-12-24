@@ -1,0 +1,25 @@
+---
+# A transition is a possibility, not a condition: it names the kinds it leads
+# from and to, and nothing else (schema v0.10.0, RFC-062). Whether an act
+# follows is for the article that performs it, not a `when` on the
+# transition. The schema refuses the key, and so does the model.
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
+$id: test_conformance_transition_when
+regulatory_layer: WET
+publication_date: '2026-12-15'
+valid_from: '2026-12-15'
+bwb_id: BWBR0099990
+name: Testwet handelingen
+url: https://example.invalid/acts
+articles:
+  - number: '1'
+    url: https://example.invalid/acts/1
+    text: Na de aanvraag volgt het besluit.
+    machine_readable:
+      act_kinds:
+        - kind: AANVRAAG
+        - kind: BESLUIT
+      procedure_transitions:
+        - from: {kind: AANVRAAG}
+          to: {kind: BESLUIT}
+          when: aanvraag_volledig

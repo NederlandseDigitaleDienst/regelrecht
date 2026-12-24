@@ -3,7 +3,8 @@ Feature: What the announcement of a decision states
   of the decision, and 3:45 and 6:23 give the last day of the period. The
   decision is passed by name here, as a hook would read it. A scenario that
   evaluates by output name cannot single out 3:45 for its remedy, because
-  6:23 gives outputs under the same names.
+  6:23 gives outputs under the same names. The hooks read the announcement
+  as `act`, the decision it announces as `act.refers_to`.
 
   Background:
     Given the calculation date is "2026-03-12"
@@ -24,8 +25,7 @@ Feature: What the announcement of a decision states
 
   Scenario: The announcement states the statutory basis and the last day of the period
     Given the following parameters:
-      | besluit            | {"basis": "fictieve_vergunningswet#3", "taken_on": "fictieve_vergunningswet#3", "fields": {}, "findings": {}, "outputs": {}} |
-      | bekendmaking_datum | 2026-03-12                                                                                                                    |
+      | act | {"kind": "BEKENDMAKING", "bekendmaking_datum": "2026-03-12", "refers_to": {"article": "fictieve_vergunningswet#3", "basis": "fictieve_vergunningswet#3", "taken_on": "fictieve_vergunningswet#3", "fields": {}, "findings": {}, "outputs": {}}} |
     When I evaluate outputs "termijn_einddatum, wettelijk_voorschrift" of "algemene_wet_bestuursrecht"
     Then the execution succeeds
     Then output "termijn_einddatum" equals "2026-04-23"

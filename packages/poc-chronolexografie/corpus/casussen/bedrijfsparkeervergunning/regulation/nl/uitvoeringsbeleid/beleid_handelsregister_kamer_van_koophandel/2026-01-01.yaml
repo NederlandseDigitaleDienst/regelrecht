@@ -1,5 +1,5 @@
 ---
-$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.18/schema/v0.8.18/schema.json
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: beleid_handelsregister_kamer_van_koophandel
 regulatory_layer: UITVOERINGSBELEID
 publication_date: '2025-12-01'
@@ -34,31 +34,32 @@ articles:
       vast; de oude inschrijving blijft vastgelegd.
     url: https://wetten.overheid.nl/BWBR0021777/2025-07-16#Artikel11
     machine_readable:
+      act_kinds:
+        # Dat de Kamer een vestiging van een onderneming inschreef of haar
+        # gegevens wijzigde: van welke onderneming, met welke handelsnaam, met
+        # welk bezoekadres en welke postcode daarvan, met hoeveel werkzame
+        # personen, en op welke dag.
+        - kind: INSCHRIJVING
+          competent_authority:
+            - name: Kamer van Koophandel
       # Het feit is de handeling van de Kamer: zij schrijft de vestiging in
-      # (requires, fact). Wie het vastlegt, noemt het feit
-      # (competent_authority, RFC-051).
+      # (een handeling van de soort INSCHRIJVING, RFC-062). Wie het vastlegt,
+      # noemt de soort (by, RFC-062).
       # Het aantal werkzame personen noemt artikel 11 van de wet niet. Een
       # algemene maatregel van bestuur kan bepalen dat het register andere
       # gegevens opneemt (artikel 17, eerste lid, onder a); die maatregel staat
       # niet in het corpus. Eigen keuze: het aantal staat bij de inschrijving
       # van de vestiging.
-      requires:
-        - fact: vestiging_ingeschreven
-          description: >-
-            Dat de Kamer een vestiging van een onderneming inschreef of haar
-            gegevens wijzigde: van welke onderneming, met welke handelsnaam,
-            met welk bezoekadres en welke postcode daarvan, met hoeveel
-            werkzame personen, en op welke dag.
-          competent_authority:
-            - name: Kamer van Koophandel
-          parameters:
-            - kvk_nummer
-            - handelsnaam
-            - bezoekadres
-            - postcode
-            - aantal_werkzame_personen
-            - datum_inschrijving
       execution:
+        acts:
+          - kind: INSCHRIJVING
+            parameters:
+              - kvk_nummer
+              - handelsnaam
+              - bezoekadres
+              - postcode
+              - aantal_werkzame_personen
+              - datum_inschrijving
         parameters:
           - name: kvk_nummer
             type: string
@@ -96,6 +97,12 @@ articles:
       inschrijving; wat de Kamer eerder vastlegde, blijft vastgelegd.
     url: https://wetten.overheid.nl/BWBR0021777/2025-07-16#Artikel11
     machine_readable:
+      act_kinds:
+        # Dat de Kamer de postcode van het bezoekadres en het aantal werkzame
+        # personen van de inschrijving waarnaar het verwijst, verbeterde.
+        - kind: CORRECTIE
+          competent_authority:
+            - name: Kamer van Koophandel
       # Een correctie verandert geen gegeven vanaf een latere dag, zoals een
       # nieuwe inschrijving onder artikel 1 dat doet: zij zegt wat de
       # inschrijving altijd had moeten zijn. Ze verwijst daarom naar die
@@ -103,18 +110,12 @@ articles:
       # Zij trekt niets in; de reductie per inschrijving leest haar als een
       # stap op het aggregaat van de inschrijving
       # (reductie_vestiging_in_handelsregister, artikel inschrijving).
-      requires:
-        - fact: inschrijving_gecorrigeerd
-          description: >-
-            Dat de Kamer de postcode van het bezoekadres en het aantal
-            werkzame personen van de inschrijving waarnaar het feit verwijst,
-            verbeterde.
-          competent_authority:
-            - name: Kamer van Koophandel
-          parameters:
-            - postcode
-            - aantal_werkzame_personen
       execution:
+        acts:
+          - kind: CORRECTIE
+            parameters:
+              - postcode
+              - aantal_werkzame_personen
         parameters:
           - name: postcode
             type: string

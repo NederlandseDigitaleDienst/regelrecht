@@ -66,6 +66,38 @@ export function wetNaam(wet: string, naamVan?: (wet: string) => string | null | 
   return hoofdletter(leesbaar(wet));
 }
 
+// A kind or variant of another regelwerk, written in full (schema v0.10.0):
+// `<$id>#<NAAM>`, such as `algemene_wet_bestuursrecht#AFWIJZING`.
+const VOLLE_NAAM = /^([a-z0-9_]+)#([A-Z][A-Z0-9_]*)$/;
+
+// An article reference of the same shape: an article numbered with one
+// letter and digits (`B1`), or in Roman numerals (`II`, `IV`).
+const ARTIKELNUMMER = /^(?:[A-Z][0-9]+|M{0,4}(?:CM|CD|D?C{0,3})(?:XC|XL|L?X{0,3})(?:IX|IV|V?I{0,3}))$/;
+
+/**
+ * A kind or variant written in full as its regelwerk and its short name:
+ * `algemene_wet_bestuursrecht#AFWIJZING` → `{ wet: 'algemene_wet_bestuursrecht',
+ * naam: 'AFWIJZING' }`. Null for anything else: a short name, and an article
+ * reference whose number has the same capitals (`<regelwerk>#B1`,
+ * `<regelwerk>#II`).
+ */
+export function volleNaam(v: unknown): { wet: string; naam: string } | null {
+  const m = typeof v === 'string' ? VOLLE_NAAM.exec(v) : null;
+  return m && !ARTIKELNUMMER.test(m[2]!) ? { wet: m[1]!, naam: m[2]! } : null;
+}
+
+/**
+ * A kind or variant as a reader sees it: a full name as its short name with
+ * its regelwerk as a label, `algemene_wet_bestuursrecht#AFWIJZING` →
+ * `AFWIJZING (Awb)`, the regelwerk named by `noem`. A short name, which the
+ * regelwerk at hand declares itself (`TOEKENNING`), and any other text stay
+ * as they are.
+ */
+export function soortNaam(v: string, noem: (wet: string) => string = (wet) => wetNaam(wet)): string {
+  const vol = volleNaam(v);
+  return vol ? `${vol.naam} (${noem(vol.wet)})` : v;
+}
+
 /** `leerplichtwet_1969`, `13a` → `Leerplichtwet 1969 artikel 13a`. */
 export const artikelNaam = (wet: string, artikel: string, naamVan?: (wet: string) => string | null | undefined): string =>
   `${wetNaam(wet, naamVan)} artikel ${artikel}`;
@@ -155,12 +187,14 @@ export const isBesluitwaarde = (v: unknown): v is Besluitwaarde => {
 };
 
 /**
- * A value readable: a decimal as its number, a decision held as a value as
+ * A value readable: a decimal as its number, a kind or variant written in
+ * full as its short name (`soortNaam`), a decision held as a value as
  * its basis with its outputs (a decision in those the same, in brackets), an
  * unknown value (RFC-036) as unknown with what it misses, the rest as JSON.
  */
 export function waarde(v: unknown): string {
   if (isDecimaal(v)) return decimaalTekst(v);
+  if (volleNaam(v)) return soortNaam(v as string);
   if (isUnknown(v)) {
     // As the editor (outputFormat.ts) and the demo (format.ts) write it, each
     // name once: the engine may report one fact from two laws.
@@ -184,7 +218,7 @@ export function toon(v: unknown): string {
   if (v == null) return 'geen waarde';
   if (Array.isArray(v)) return v.length ? v.map((x) => toon(x)).join(', ') : 'geen';
   if (typeof v === 'object' && 'basis' in v) return `een besluit onder ${String((v as { basis: unknown }).basis)}`;
-  if (typeof v === 'string') return v;
+  if (typeof v === 'string') return soortNaam(v);
   return waarde(v);
 }
 

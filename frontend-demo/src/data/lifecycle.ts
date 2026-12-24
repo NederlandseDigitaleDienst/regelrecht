@@ -2,10 +2,11 @@
  * De levensloop van een besluit, zoals de Awb die geeft (RFC-008).
  *
  * De Awb bepaalt dat een beschikking niet op één moment ontstaat maar door
- * fasen loopt: een aanvraag, de behandeling ervan, het besluit, de
- * bekendmaking, en daarna de bezwaartermijn. De fasen staan niet hier maar in
- * de wet (`procedure:` in de Awb-YAML); de engine loopt ze af en zegt bij elke
- * fase welk gegeven hij nog niet heeft.
+ * fasen loopt: een aanvraag, het besluit, de bekendmaking, en daarna de
+ * bezwaartermijn. De fasen staan niet hier maar in de wet: de overgangen
+ * tussen de soorten handeling (`procedure_transitions` in de Awb-YAML,
+ * RFC-062). De engine loopt ze af en zegt bij elke fase welk gegeven hij nog
+ * niet heeft.
  *
  * Dit bestand is de kant van de demo: hoe een zaak in het scherm zich verhoudt
  * tot die levensloop. RFC-008 zegt daarover twee dingen die hier alles bepalen.
@@ -57,11 +58,11 @@ export interface AwbOutcomes {
  * is het een beschikking. Tegel en aanvraag vragen het hier, zodat niet de ene
  * knop het weet en de andere niet.
  *
- * @param produces `execution.produces`, in either form
+ * @param produces `execution.acts`, or `execution.produces` in either form
  */
 export function canBeApplied(produces: Produces): boolean {
   const decision = decisionOf(produces);
-  return decision?.legal_character === 'BESCHIKKING' && decision?.decision_type !== 'AANSLAG';
+  return decision?.legal_character === 'BESCHIKKING' && decision?.variant !== 'AANSLAG';
 }
 
 /**
@@ -80,8 +81,13 @@ export function reviewedByCaseworker(
   );
 }
 
-/** De fasen van de beschikkingsprocedure, in de volgorde van de Awb. */
-export const STAGES: readonly string[] = ['AANVRAAG', 'BEHANDELING', 'BESLUIT', 'BEKENDMAKING', 'BEZWAAR'];
+/**
+ * De fasen van de beschikkingsprocedure, in de volgorde van de Awb.
+ * BEHANDELING komt sinds schema v0.10.0 (RFC-062) niet meer uit de engine,
+ * maar blijft staan voor een zaak uit opgeslagen staat van daarvoor.
+ * BEZWAARTERMIJN zet de demo zelf als de levensloop klaar is.
+ */
+export const STAGES: readonly string[] = ['AANVRAAG', 'BEHANDELING', 'BESLUIT', 'BEKENDMAKING', 'BEZWAARTERMIJN'];
 
 /**
  * Welke fase eerder komt dan welke. Alleen voor "is deze zaak al voorbij X",
@@ -114,8 +120,9 @@ export function statusOf(caseRecord: LifecycleCase | null | undefined): string {
   // `current_stage` is de fase waar de levensloop vóór staat, niet de fase die
   // hij heeft afgerond: de engine zet hem op de volgende fase en kijkt dán pas
   // of hij de gegevens daarvan heeft (`execute_stage_internal`). Een zaak die
-  // op BESLUIT staat wacht dus nog op de besluitdatum — de haken van artikel
-  // 3:46 en 6:7 hebben niet gevuurd, en er ís nog geen besluit.
+  // op BESLUIT staat, heeft dus nog geen besluit: de haken van artikel 3:46 en
+  // 6:7 hebben niet gevuurd. Een zaak die op een behandelaar wacht, heeft nog
+  // geen levensloop en houdt haar status (zie `decideCase`).
   //
   // Dat verschil verkeerd lezen draait de demo om: elke aanvraag die naar een
   // behandelaar gaat, zou meteen als besloten op het portaal staan.
@@ -135,7 +142,7 @@ export function statusOf(caseRecord: LifecycleCase | null | undefined): string {
  * niet eens meegedeeld.
  */
 export function objectionOpen(caseRecord: LifecycleCase | null | undefined): boolean {
-  return reachedStage(caseRecord, 'BEZWAAR') && !caseRecord?.objection;
+  return reachedStage(caseRecord, 'BEZWAARTERMIJN') && !caseRecord?.objection;
 }
 
 /**

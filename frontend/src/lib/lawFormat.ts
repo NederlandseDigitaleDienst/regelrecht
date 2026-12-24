@@ -9,7 +9,7 @@
  * Components that read only a few fields declare their own small structural
  * type; a `LawArticle` is assignable to each of them.
  */
-import type { Produces } from '@regelrecht/frontend-shared/produces';
+import type { ProducedItem, Produces } from '@regelrecht/frontend-shared/produces';
 
 /** Where an input gets its value: another regulation's output, or a data source. */
 export interface InputSource {
@@ -40,6 +40,9 @@ export interface ExecutionAction {
 
 /** An article's `machine_readable.execution` section. */
 export interface ExecutionSection {
+  /** The acts performed under the article (schema v0.10.0, RFC-062). */
+  acts?: ProducedItem[] | null;
+  /** The same up to schema v0.9.0. */
   produces?: Produces;
   parameters?: ExecutionField[] | null;
   input?: ExecutionField[] | null;

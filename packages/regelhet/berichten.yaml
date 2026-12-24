@@ -34,11 +34,14 @@ templates:
     naam: beschikking
     besluit: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49
     titel: Besluit op uw aanvraag om een gehandicaptenparkeerkaart
+    # Het onderwerp toont de soort besluit, die artikel 49 als output geeft:
+    # de eigen variant TOEKENNING, of de AFWIJZING van de Awb onder haar volle
+    # naam, precies zoals de output haar schrijft.
     onderwerp:
-      toont: gehandicaptenparkeerkaart_verstrekt
+      toont: soort_besluit
       tekst:
-        'true': U krijgt een gehandicaptenparkeerkaart
-        'false': U krijgt geen gehandicaptenparkeerkaart
+        TOEKENNING: U krijgt een gehandicaptenparkeerkaart
+        'algemene_wet_bestuursrecht#AFWIJZING': U krijgt geen gehandicaptenparkeerkaart
     geadresseerde: [naam_aanvrager, adres_aanvrager]
     ondertekenaar: beslisser
     kanaal: wijze_van_toezending
@@ -48,7 +51,9 @@ templates:
         nldd: nldd-box
         kop: Ons besluit
         tekst:
-          'true': Wij verstrekken u een gehandicaptenparkeerkaart. De kaart is geldig tot en met {kaart_geldig_tot}.
+          'true': >-
+            Wij verstrekken u een gehandicaptenparkeerkaart. Hoe lang de kaart
+            geldig is, rekenen wij vanaf de dag waarop wij haar aan u uitreiken.
           'false': Wij wijzen uw aanvraag om een gehandicaptenparkeerkaart af.
       - toont: kaart_vermeldt_bestuurder
         nldd: nldd-text

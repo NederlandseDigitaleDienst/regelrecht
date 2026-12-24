@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, reactive, ref, watch } from 'vue';
 import type { NLDDSheet } from '@nldd/design-system/sheet';
+import { actsOf } from '@regelrecht/frontend-shared/produces';
 import DataLineage from './DataLineage.vue';
 import { type FieldSpec, fieldSpec, formatDateTime, formatMissing, formatValue, humanize, verdictOf } from '../data/format';
 import { type LineageNode, lineageFromTrace, leafValues } from '../data/lineage';
@@ -232,7 +233,7 @@ watch(
 // ---- step 2/3: check and submit --------------------------------------------------
 // Een aanslag vraag je niet aan: via "Aanvullen" komt ook de accijns hier, en
 // dan rekent de aanvraag mee maar dient niets in.
-const applicable = computed(() => canBeApplied((props.law?.doc?.articles ?? []).map((a) => a.machine_readable?.execution?.produces).find(Boolean) ?? null));
+const applicable = computed(() => canBeApplied((props.law?.doc?.articles ?? []).map((a) => actsOf(a.machine_readable?.execution)).find(Boolean) ?? null));
 const canSubmit = computed(() => applicable.value && props.evaluation?.ok && verdict.value === true && declared.value && missing.value.length === 0);
 function submitApplication() {
   // The button is inside `v-if="law"` and disabled until `canSubmit`, which needs an evaluation.

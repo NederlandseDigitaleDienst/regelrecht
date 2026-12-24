@@ -13,7 +13,7 @@ import { dateInputFor, phraseOutcome, phrasingFor } from '../data/outcomePhrasin
 import { driftSentence } from '../data/caseDrift';
 import { useDemo } from '../store/demoStore';
 import { canBeApplied, objectionOpen, statusOf } from '../data/lifecycle';
-import { decisionOf } from '@regelrecht/frontend-shared/produces';
+import { actsOf, decisionOf } from '@regelrecht/frontend-shared/produces';
 import { useLocalePath } from '../i18n/useLocalePath';
 import { activeLocale, useI18n } from '../i18n/index.js';
 import type { LawEntry } from '../data/loadCorpus';
@@ -216,11 +216,11 @@ function correctOutcome(name: string, value: unknown) {
     node: { kind: 'law', law: props.law.id, name, value, service: props.law.service, ...claimKeyFor(props.law, params) },
   });
 }
-// De beslissing van het eerste artikel dat iets voortbrengt, in beide vormen
-// van `produces` (schema v0.8.1).
+// De beslissing van het eerste artikel met handelingen: `acts` (schema
+// v0.10.0), of `produces` in een van beide vormen (schema v0.8.1).
 const produces = computed(() => {
   for (const a of doc.value.articles ?? []) {
-    const p = a.machine_readable?.execution?.produces;
+    const p = actsOf(a.machine_readable?.execution);
     if (p) return decisionOf(p);
   }
   return null;

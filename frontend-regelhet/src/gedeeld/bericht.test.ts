@@ -149,6 +149,24 @@ describe('a record as a message, by its template', () => {
     expect(beroep.schendingen.map((s) => s.soort)).toEqual(['geen_tekst']);
   });
 
+  it('finds the phrase for a rejection by the full name of its variant, and shows that name as a variant, not an article', () => {
+    // The variant is the output as the law gives it: its own short name, or the full name of a variant another
+    // regelwerk declares (RFC-062).
+    const opSoort: Template = {
+      ...template,
+      onderwerp: { toont: 'soort_besluit', tekst: { TOEKENNING: 'U krijgt een toelage', 'proefwet#AFWIJZING': 'U krijgt geen toelage' } },
+      delen: [...template.delen, { toont: 'soort_besluit', nldd: 'nldd-list', kop: 'Soort besluit' }],
+    };
+    const s: Berichtenspec = { ...spec, templates: [opSoort] };
+    const afwijzing = maak(besluit(uitkomsten({ toegekend: false, soort_besluit: 'proefwet#AFWIJZING' })), {}, s);
+    expect(afwijzing.onderwerp).toBe('U krijgt geen toelage');
+    expect(afwijzing.onderdelen.find((o) => o.id === 'soort_besluit')?.regels.map((r) => r.waarde)).toEqual(['AFWIJZING (Proefwet)']);
+    expect(afwijzing.schendingen).toEqual([]);
+    // An article stays an article, also one numbered with a letter.
+    const grondslag = maak(besluit(uitkomsten({ wettelijk_voorschrift: 'voorbeeldwet#B1' })), {}, s);
+    expect(grondslag.onderdelen.find((o) => o.id === 'wettelijk_voorschrift')?.regels.map((r) => r.waarde)).not.toEqual(['voorbeeldwet#B1']);
+  });
+
   it('shows the chain as the statement of reasons: each term, its value, and who filled it', () => {
     const regels = maak(besluit(uitkomsten())).onderdelen.find((o) => o.id === 'keten')?.regels ?? [];
     expect(regels.map((r) => r.naam)).toEqual(['woont_in_gemeente', 'inkomen_laag']);

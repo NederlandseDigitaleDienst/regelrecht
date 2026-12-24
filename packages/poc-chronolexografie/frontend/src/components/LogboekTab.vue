@@ -9,7 +9,7 @@
 // die de cel weigerde, legde niets vast en staat er dus niet in.
 import { ref, watch } from 'vue';
 import { api } from '../api.js';
-import { celNaam, genummerd, toon, uitslag } from '../logboek.js';
+import { basisNaam, celNaam, geenBesluit, genummerd, toon, uitslag, verwijzingOntbreekt } from '../logboek.js';
 import { herroepen, kort, leesbaar, nieuwBesluit, rol, state, toegewezen } from '../state.js';
 import { inBeeld, zoekGram } from '../verwijzingen.js';
 import KetenStap from './KetenStap.vue';
@@ -80,14 +80,23 @@ function regels(h) {
       waarde: 'geen',
       toelichting: `${celNaam(g.recording_actor)} legde het feit ${leesbaar(g.fact ?? '')} vast, dat ${g.basis} vereist (een executogram, RFC-051). Een reductie van die cel leest het terug.`,
     });
+  } else if (g.fact) {
+    uit.push({
+      naam: 'Reden',
+      waarde: 'geen',
+      toelichting: `${celNaam(g.recording_actor)} legde de handeling ${rol(g).toLowerCase()} vast onder ${basisNaam(g.basis)}, zonder verwijzing naar een besluit.`,
+    });
   } else uit.push({ naam: 'Reden', waarde: 'geen', toelichting: 'dit is het begin van een dossier' });
+  // A hook read the record the act refers to, and it refers to none.
+  const ontbreekt = verwijzingOntbreekt(g);
+  if (ontbreekt) uit.push({ naam: 'Verwijzing ontbreekt', toelichting: ontbreekt });
   const nieuw = nieuwBesluit(g);
   if (nieuw) {
     uit.push({
       naam: 'Nieuw besluit',
       waarde: toegewezen(nieuw) ? 'toegewezen' : 'afgewezen',
       toelichting:
-        'in de plaats van het herroepen besluit; het hoort bij deze beslissing en vervalt met haar',
+        'in de plaats van het herroepen besluit; een besluit van zichzelf, dat vervalt met deze beslissing',
     });
   }
   // Wat een feit van een andere cel opleverde, leest de cel van de casus
@@ -99,12 +108,8 @@ function regels(h) {
   for (const f of h.waarom?.bevindingen ?? []) {
     uit.push({ naam: leesbaar(f), waarde: toon(g.fields[f]), toelichting: 'bevinding van het bestuursorgaan' });
   }
-  if (!h.waarom && g.kind !== 'EXECUTOGRAM') {
-    uit.push({
-      naam: 'Geen besluit',
-      toelichting: 'De cel legde vast wat de aanvrager indiende.',
-    });
-  }
+  const geen = h.waarom ? null : geenBesluit(g);
+  if (geen) uit.push(geen);
   return uit;
 }
 </script>

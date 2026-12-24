@@ -16,7 +16,8 @@ import {
   toon,
   wetNaam as gedeeldeWetNaam,
 } from '@regelrecht/frontend-shared/chronolex/waarden';
-import { bezwaarBasis, kort, leesbaar, state, toegewezen } from './state.js';
+import { missingFacts } from '@regelrecht/frontend-shared/values';
+import { bezwaarBasis, isBesluitSoort, kort, leesbaar, state, toegewezen } from './state.js';
 
 /** A value from the chain in words, shared with RegelHet. */
 export { toon };
@@ -113,7 +114,7 @@ export { genummerd };
 export function uitslag(g) {
   const o = g.outputs ?? {};
   if (g.kind === 'AANVRAAG' || g.kind === 'BEZWAAR') return { tekst: 'ontvangen', kleur: 'neutral' };
-  if (g.kind === 'EXECUTOGRAM') return { tekst: 'vastgelegd', kleur: 'neutral' };
+  if (g.kind === 'EXECUTOGRAM' || g.fact) return { tekst: 'vastgelegd', kleur: 'neutral' };
   if (g.basis === bezwaarBasis()) {
     if (o.bezwaar_ontvankelijk === false) return { tekst: 'niet-ontvankelijk', kleur: 'warning' };
     return o.bestreden_besluit_herroepen
@@ -123,4 +124,54 @@ export function uitslag(g) {
   if (toegewezen(g) === true) return { tekst: 'toegewezen', kleur: 'success' };
   if (toegewezen(g) === false) return { tekst: 'afgewezen', kleur: 'critical' };
   return { tekst: 'besluit', kleur: 'neutral' };
+}
+
+// How an unknown value names a value a hook read from the record the act
+// refers to (`$act.refers_to.<name>`) without the act referring to one.
+const VIA_VERWIJZING = 'act.refers_to.';
+
+/**
+ * What the hooks on act `g` read from the record it refers to while it
+ * refers to none (`refers_to` absent), each name once: the names an unknown
+ * output misses under `act.refers_to.`. Empty for an act that refers to a
+ * record, whatever it misses there: that is the record's gap, not the act's.
+ */
+export function zonderVerwijzing(g) {
+  if (g.refers_to) return [];
+  const namen = Object.values(g.outputs ?? {})
+    .flatMap(missingFacts)
+    .map((f) => String(f.name))
+    .filter((n) => n.startsWith(VIA_VERWIJZING))
+    .map((n) => n.slice(VIA_VERWIJZING.length).split('.')[0]);
+  return [...new Set(namen)];
+}
+
+/** The line the log shows for [`zonderVerwijzing`], or null when the act misses nothing so. */
+export function verwijzingOntbreekt(g) {
+  const namen = zonderVerwijzing(g);
+  if (!namen.length) return null;
+  return `De handeling verwijst niet naar een besluit. Wat de regelgeving uit dat besluit leest (${opsomming(namen.map(leesbaar))}), is daarom onbekend.`;
+}
+
+/**
+ * Why a record without its own explanation (`waarom`) is no decision, as a
+ * line of the log, or null for a decision and a fact: a submission holds
+ * what its submitter submitted, an announcement or a sending makes the
+ * decision it refers to known, and any other act takes no decision itself,
+ * following the decision it refers to if it refers to one.
+ */
+export function geenBesluit(g) {
+  if (g.kind === 'EXECUTOGRAM' || g.fact) return null;
+  const regel = (toelichting) => ({ naam: 'Geen besluit', toelichting });
+  if (state.casus?.indieningen?.some((i) => i.soort === g.kind)) {
+    return regel('De cel legde vast wat de indiener indiende.');
+  }
+  if (isBesluitSoort(g)) return null;
+  if (g.kind === 'BEKENDMAKING') return regel('De cel maakte het besluit bekend waarnaar deze bekendmaking verwijst.');
+  if (g.kind === 'TOEZENDING') return regel('De cel zond het besluit toe waarnaar deze toezending verwijst.');
+  return regel(
+    g.refers_to
+      ? 'Deze handeling volgt op het besluit waarnaar zij verwijst. Zij neemt zelf geen besluit.'
+      : 'Deze handeling neemt zelf geen besluit.',
+  );
 }

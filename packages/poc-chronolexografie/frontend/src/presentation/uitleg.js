@@ -104,8 +104,8 @@ export const steps = [
         label: 'Artikel 2: wat het bedrijf vraagt, wat het besluit vastlegt en wanneer het de vergunning krijgt',
         source: VERORDENING,
         open: [
-          'articles.2.machine_readable.execution.produces.0.parameters',
-          'articles.2.machine_readable.execution.produces.1.outputs',
+          'articles.2.machine_readable.execution.acts.0.parameters',
+          'articles.2.machine_readable.execution.acts.1.outputs',
           'articles.2.machine_readable.execution.actions.bedrijfsparkeervergunning_verleend.value.conditions.2.conditions.0',
         ],
       },
@@ -223,8 +223,8 @@ export const steps = [
         label: 'De effecten bij artikel 7:11 en artikel 8:79 van de Awb',
         source: AWB,
         open: [
-          'articles.7:11.machine_readable.execution.produces.1.effects',
-          'articles.8:79.machine_readable.requires.0.effects',
+          'articles.7:11.machine_readable.execution.acts.1.effects',
+          'articles.8:79.machine_readable.execution.acts.0.effects',
         ],
       },
     ],

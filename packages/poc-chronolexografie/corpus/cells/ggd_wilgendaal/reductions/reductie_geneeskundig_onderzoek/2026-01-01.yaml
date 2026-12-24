@@ -35,14 +35,14 @@ articles:
     url: https://wetten.overheid.nl/BWBR0012625/2013-01-01#Artikel3
     machine_readable:
       projection:
-        per: regeling_gehandicaptenparkeerkaart#3#geneeskundig_onderzoek_verricht
+        per: regeling_gehandicaptenparkeerkaart#3#GENEESKUNDIG_ONDERZOEK
         state:
           - name: bsn_aanvrager
             type: string
           - name: datum_onderzoek
             type: date
         steps:
-          - record: regeling_gehandicaptenparkeerkaart#3#geneeskundig_onderzoek_verricht
+          - record: regeling_gehandicaptenparkeerkaart#3#GENEESKUNDIG_ONDERZOEK
             actions:
               - output: bsn_aanvrager
                 value: $record.bsn_aanvrager
@@ -92,7 +92,7 @@ articles:
             type: date
             nullable: true
             description: De dagtekening van de aanvraag.
-          - name: datum_afgifte
+          - name: dag_van_afgifte
             type: date
             description: De dag waarop de kaart zou worden afgegeven.
         input:
@@ -151,7 +151,7 @@ articles:
                               subject:
                                 operation: DATE_DIFF
                                 from: $onderzoek.datum_onderzoek
-                                to: $datum_afgifte
+                                to: $dag_van_afgifte
                                 in: days
                               value: 0
                         body: true
@@ -178,7 +178,7 @@ articles:
                               subject:
                                 operation: DATE_DIFF
                                 from: $advies.datum_onderzoek
-                                to: $datum_afgifte
+                                to: $dag_van_afgifte
                                 in: days
                               value: 0
                         body: true

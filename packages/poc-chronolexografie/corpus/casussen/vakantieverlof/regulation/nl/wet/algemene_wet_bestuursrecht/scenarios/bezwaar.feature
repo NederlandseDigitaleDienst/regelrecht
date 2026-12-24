@@ -26,7 +26,9 @@ Feature: Het bezwaar en de beslissing erop
   belanghebbende is en of hij bij een te laat bezwaarschrift in verzuim was,
   oordeelt het hoofd per geval; ook dat geeft de uitvoering als bevinding mee.
   De eerste twee scenario's
-  rekenen artikel 6:9 zelf uit. De scenario's daarna geven artikel 7:11
+  rekenen artikel 6:9 zelf uit, met het bezwaar als `act`. Het einde van de
+  termijn staat in `act.refers_to`: artikel 6:9 leest het uit de
+  bekendmaking van het bestreden besluit (`$act.refers_to.termijn_einddatum`). De scenario's daarna geven artikel 7:11
   buiten een procedure de uitkomst van artikel 6:9 mee, niet de gegevens
   daarvan. De keten van bezwaarschrift naar beslissing, met het nieuwe
   besluit in de kroniek, staat in de tests van de cel (packages/cel).
@@ -39,16 +41,14 @@ Feature: Het bezwaar en de beslissing erop
     # Artikel 6:9, eerste lid: "voor het einde van de termijn" is uiterlijk op
     # de laatste dag.
     Given the following parameters:
-      | datum_ontvangst_bezwaar_of_beroepschrift | 2026-12-01 |
-      | termijn_einddatum                        | 2026-12-01 |
+      | act | {"kind": "BEZWAAR", "datum_ontvangst": "2026-12-01", "refers_to": {"termijn_einddatum": "2026-12-01"}} |
     When I evaluate outputs "bezwaar_of_beroepschrift_tijdig_ingediend" of "algemene_wet_bestuursrecht"
     Then the execution succeeds
     Then output "bezwaar_of_beroepschrift_tijdig_ingediend" is true
 
   Scenario: Een bezwaarschrift ontvangen op de dag na de termijn is niet tijdig
     Given the following parameters:
-      | datum_ontvangst_bezwaar_of_beroepschrift | 2026-12-02 |
-      | termijn_einddatum                        | 2026-12-01 |
+      | act | {"kind": "BEZWAAR", "datum_ontvangst": "2026-12-02", "refers_to": {"termijn_einddatum": "2026-12-01"}} |
     When I evaluate outputs "bezwaar_of_beroepschrift_tijdig_ingediend" of "algemene_wet_bestuursrecht"
     Then the execution succeeds
     Then output "bezwaar_of_beroepschrift_tijdig_ingediend" is false
@@ -61,11 +61,11 @@ Feature: Het bezwaar en de beslissing erop
       | naam_indiener                             | J. Jansen                |
       | adres_indiener                            | Voorbeeldstraat 1        |
       | dagtekening_bezwaar_of_beroepschrift      | 2026-11-01               |
+      | datum_ontvangst                           | 2026-11-02               |
       | omschrijving_bestreden_besluit            | weigering vakantieverlof |
       | gronden_bezwaar_of_beroep                 | verklaring werkgever     |
-      | termijn_einddatum                         | 2026-12-01               |
       | bezwaar_of_beroepschrift_tijdig_ingediend | true                     |
-      | bestreden_besluit | {"basis": "leerplichtwet_1969#13a", "taken_on": "leerplichtwet_1969#13a", "fields": {"bsn_jongere": "999990019", "eerste_verlofdag": "2027-02-01", "laatste_verlofdag": "2027-02-05"}, "findings": {"verlof_al_verleend_in_schooljaar_volgens_hoofd": false, "specifieke_aard_beroep_ouder": false, "verlof_valt_buiten_schoolvakanties_volgens_hoofd": true}, "outputs": {"verlofdagen": 5, "verlof_raakt_eerste_twee_lesweken": false, "verlof_verleend": false}} |
+      | bestreden_besluit | {"basis": "leerplichtwet_1969#13a", "taken_on": "leerplichtwet_1969#13a", "fields": {"bsn_jongere": "999990019", "eerste_verlofdag": "2027-02-01", "laatste_verlofdag": "2027-02-05"}, "findings": {"verlof_al_verleend_in_schooljaar_volgens_hoofd": false, "specifieke_aard_beroep_ouder": false, "verlof_valt_buiten_schoolvakanties_volgens_hoofd": true}, "outputs": {"verlofdagen": 5, "verlof_raakt_eerste_twee_lesweken": false, "verlof_verleend": false, "soort_besluit": "algemene_wet_bestuursrecht#AFWIJZING"}} |
     Given the following findings:
       | indiener_bezwaarschrift_is_belanghebbende | true |
       | specifieke_aard_beroep_ouder              | true |
@@ -74,6 +74,25 @@ Feature: Het bezwaar en de beslissing erop
     Then output "bezwaar_ontvankelijk" is true
     Then output "heroverweging_geeft_aanleiding" is true
     Then output "bestreden_besluit_herroepen" is true
+
+  Scenario: Een bezwaarschrift dat 6:5 volgt, krijgt zijn beslistermijn bij ontvangst
+    # De hooks op het bezwaar (6:5 en 7:10) draaien wanneer het bezwaar wordt
+    # vastgelegd, niet bij de beslissing erop (RFC-062).
+    Given the following parameters:
+      | bezwaar_of_beroepschrift_ondertekend      | true                     |
+      | naam_indiener                             | J. Jansen                |
+      | adres_indiener                            | Voorbeeldstraat 1        |
+      | dagtekening_bezwaar_of_beroepschrift      | 2026-11-01               |
+      | datum_ontvangst                           | 2026-11-02               |
+      | omschrijving_bestreden_besluit            | weigering vakantieverlof |
+      | gronden_bezwaar_of_beroep                 | verklaring werkgever     |
+      | act                                       | {"refers_to": {"termijn_einddatum": "2026-12-01"}} |
+      | bezwaar_of_beroepschrift_tijdig_ingediend | true                     |
+      | bestreden_besluit | {"basis": "leerplichtwet_1969#13a", "taken_on": "leerplichtwet_1969#13a", "fields": {"bsn_jongere": "999990019", "eerste_verlofdag": "2027-02-01", "laatste_verlofdag": "2027-02-05"}, "findings": {"verlof_al_verleend_in_schooljaar_volgens_hoofd": false, "specifieke_aard_beroep_ouder": false, "verlof_valt_buiten_schoolvakanties_volgens_hoofd": true}, "outputs": {"verlofdagen": 5, "verlof_raakt_eerste_twee_lesweken": false, "verlof_verleend": false, "soort_besluit": "algemene_wet_bestuursrecht#AFWIJZING"}} |
+    Given the following findings:
+      | indiener_bezwaarschrift_is_belanghebbende | true |
+    When I perform the act "BEZWAAR" of "bestreden_besluit_herroepen" of "algemene_wet_bestuursrecht"
+    Then the execution succeeds
     Then output "bezwaar_of_beroepschrift_bevat_wat_artikel_6_5_eist" is true
     Then output "beslistermijn_bezwaar_einddatum" equals "2027-01-12"
 
@@ -81,7 +100,7 @@ Feature: Het bezwaar en de beslissing erop
     # Het hoofd oordeelt niets opnieuw: artikel 13a weigert opnieuw.
     Given the following parameters:
       | bezwaar_of_beroepschrift_tijdig_ingediend | true |
-      | bestreden_besluit | {"basis": "leerplichtwet_1969#13a", "taken_on": "leerplichtwet_1969#13a", "fields": {"bsn_jongere": "999990019", "eerste_verlofdag": "2027-02-01", "laatste_verlofdag": "2027-02-05"}, "findings": {"verlof_al_verleend_in_schooljaar_volgens_hoofd": false, "specifieke_aard_beroep_ouder": false, "verlof_valt_buiten_schoolvakanties_volgens_hoofd": true}, "outputs": {"verlofdagen": 5, "verlof_raakt_eerste_twee_lesweken": false, "verlof_verleend": false}} |
+      | bestreden_besluit | {"basis": "leerplichtwet_1969#13a", "taken_on": "leerplichtwet_1969#13a", "fields": {"bsn_jongere": "999990019", "eerste_verlofdag": "2027-02-01", "laatste_verlofdag": "2027-02-05"}, "findings": {"verlof_al_verleend_in_schooljaar_volgens_hoofd": false, "specifieke_aard_beroep_ouder": false, "verlof_valt_buiten_schoolvakanties_volgens_hoofd": true}, "outputs": {"verlofdagen": 5, "verlof_raakt_eerste_twee_lesweken": false, "verlof_verleend": false, "soort_besluit": "algemene_wet_bestuursrecht#AFWIJZING"}} |
     Given the following findings:
       | indiener_bezwaarschrift_is_belanghebbende | true |
     When I evaluate outputs "bestreden_besluit_herroepen, nieuw_besluit" of "algemene_wet_bestuursrecht"
@@ -98,7 +117,7 @@ Feature: Het bezwaar en de beslissing erop
     # (lid 1), dus het hoofd stelt niets opnieuw vast.
     Given the following parameters:
       | bezwaar_of_beroepschrift_tijdig_ingediend | false |
-      | bestreden_besluit | {"basis": "leerplichtwet_1969#13a", "taken_on": "leerplichtwet_1969#13a", "fields": {"bsn_jongere": "999990019", "eerste_verlofdag": "2027-02-01", "laatste_verlofdag": "2027-02-05"}, "findings": {"verlof_al_verleend_in_schooljaar_volgens_hoofd": false, "specifieke_aard_beroep_ouder": false, "verlof_valt_buiten_schoolvakanties_volgens_hoofd": true}, "outputs": {"verlofdagen": 5, "verlof_raakt_eerste_twee_lesweken": false, "verlof_verleend": false}} |
+      | bestreden_besluit | {"basis": "leerplichtwet_1969#13a", "taken_on": "leerplichtwet_1969#13a", "fields": {"bsn_jongere": "999990019", "eerste_verlofdag": "2027-02-01", "laatste_verlofdag": "2027-02-05"}, "findings": {"verlof_al_verleend_in_schooljaar_volgens_hoofd": false, "specifieke_aard_beroep_ouder": false, "verlof_valt_buiten_schoolvakanties_volgens_hoofd": true}, "outputs": {"verlofdagen": 5, "verlof_raakt_eerste_twee_lesweken": false, "verlof_verleend": false, "soort_besluit": "algemene_wet_bestuursrecht#AFWIJZING"}} |
     Given the following findings:
       | indiener_bezwaarschrift_niet_in_verzuim | false |
     When I evaluate outputs "bestreden_besluit_herroepen, nieuw_besluit" of "algemene_wet_bestuursrecht"
@@ -115,7 +134,7 @@ Feature: Het bezwaar en de beslissing erop
     # bezwaar volgt de heroverweging.
     Given the following parameters:
       | bezwaar_of_beroepschrift_tijdig_ingediend | false |
-      | bestreden_besluit | {"basis": "leerplichtwet_1969#13a", "taken_on": "leerplichtwet_1969#13a", "fields": {"bsn_jongere": "999990019", "eerste_verlofdag": "2027-02-01", "laatste_verlofdag": "2027-02-05"}, "findings": {"verlof_al_verleend_in_schooljaar_volgens_hoofd": false, "specifieke_aard_beroep_ouder": false, "verlof_valt_buiten_schoolvakanties_volgens_hoofd": true}, "outputs": {"verlofdagen": 5, "verlof_raakt_eerste_twee_lesweken": false, "verlof_verleend": false}} |
+      | bestreden_besluit | {"basis": "leerplichtwet_1969#13a", "taken_on": "leerplichtwet_1969#13a", "fields": {"bsn_jongere": "999990019", "eerste_verlofdag": "2027-02-01", "laatste_verlofdag": "2027-02-05"}, "findings": {"verlof_al_verleend_in_schooljaar_volgens_hoofd": false, "specifieke_aard_beroep_ouder": false, "verlof_valt_buiten_schoolvakanties_volgens_hoofd": true}, "outputs": {"verlofdagen": 5, "verlof_raakt_eerste_twee_lesweken": false, "verlof_verleend": false, "soort_besluit": "algemene_wet_bestuursrecht#AFWIJZING"}} |
     Given the following findings:
       | indiener_bezwaarschrift_niet_in_verzuim   | true |
       | indiener_bezwaarschrift_is_belanghebbende | true |
@@ -131,7 +150,7 @@ Feature: Het bezwaar en de beslissing erop
     # bezwaar niet-ontvankelijk lijken.
     Given the following parameters:
       | bezwaar_of_beroepschrift_tijdig_ingediend | false |
-      | bestreden_besluit | {"basis": "leerplichtwet_1969#13a", "taken_on": "leerplichtwet_1969#13a", "fields": {"bsn_jongere": "999990019", "eerste_verlofdag": "2027-02-01", "laatste_verlofdag": "2027-02-05"}, "findings": {"verlof_al_verleend_in_schooljaar_volgens_hoofd": false, "specifieke_aard_beroep_ouder": false, "verlof_valt_buiten_schoolvakanties_volgens_hoofd": true}, "outputs": {"verlofdagen": 5, "verlof_raakt_eerste_twee_lesweken": false, "verlof_verleend": false}} |
+      | bestreden_besluit | {"basis": "leerplichtwet_1969#13a", "taken_on": "leerplichtwet_1969#13a", "fields": {"bsn_jongere": "999990019", "eerste_verlofdag": "2027-02-01", "laatste_verlofdag": "2027-02-05"}, "findings": {"verlof_al_verleend_in_schooljaar_volgens_hoofd": false, "specifieke_aard_beroep_ouder": false, "verlof_valt_buiten_schoolvakanties_volgens_hoofd": true}, "outputs": {"verlofdagen": 5, "verlof_raakt_eerste_twee_lesweken": false, "verlof_verleend": false, "soort_besluit": "algemene_wet_bestuursrecht#AFWIJZING"}} |
     When I evaluate outputs "bestreden_besluit_herroepen, nieuw_besluit" of "algemene_wet_bestuursrecht"
     Then the execution fails with "indiener_bezwaarschrift_niet_in_verzuim"
 
@@ -141,7 +160,7 @@ Feature: Het bezwaar en de beslissing erop
     # hoofd. Er vindt geen heroverweging plaats.
     Given the following parameters:
       | bezwaar_of_beroepschrift_tijdig_ingediend | true |
-      | bestreden_besluit | {"basis": "leerplichtwet_1969#13a", "taken_on": "leerplichtwet_1969#13a", "fields": {"bsn_jongere": "999990019", "eerste_verlofdag": "2027-02-01", "laatste_verlofdag": "2027-02-05"}, "findings": {"verlof_al_verleend_in_schooljaar_volgens_hoofd": false, "specifieke_aard_beroep_ouder": false, "verlof_valt_buiten_schoolvakanties_volgens_hoofd": true}, "outputs": {"verlofdagen": 5, "verlof_raakt_eerste_twee_lesweken": false, "verlof_verleend": false}} |
+      | bestreden_besluit | {"basis": "leerplichtwet_1969#13a", "taken_on": "leerplichtwet_1969#13a", "fields": {"bsn_jongere": "999990019", "eerste_verlofdag": "2027-02-01", "laatste_verlofdag": "2027-02-05"}, "findings": {"verlof_al_verleend_in_schooljaar_volgens_hoofd": false, "specifieke_aard_beroep_ouder": false, "verlof_valt_buiten_schoolvakanties_volgens_hoofd": true}, "outputs": {"verlofdagen": 5, "verlof_raakt_eerste_twee_lesweken": false, "verlof_verleend": false, "soort_besluit": "algemene_wet_bestuursrecht#AFWIJZING"}} |
     Given the following findings:
       | indiener_bezwaarschrift_is_belanghebbende | false |
     When I evaluate outputs "bestreden_besluit_herroepen, nieuw_besluit" of "algemene_wet_bestuursrecht"
@@ -154,7 +173,7 @@ Feature: Het bezwaar en de beslissing erop
   Scenario: Zonder het oordeel over de belanghebbende is er geen beslissing op het bezwaar
     Given the following parameters:
       | bezwaar_of_beroepschrift_tijdig_ingediend | true |
-      | bestreden_besluit | {"basis": "leerplichtwet_1969#13a", "taken_on": "leerplichtwet_1969#13a", "fields": {"bsn_jongere": "999990019", "eerste_verlofdag": "2027-02-01", "laatste_verlofdag": "2027-02-05"}, "findings": {"verlof_al_verleend_in_schooljaar_volgens_hoofd": false, "specifieke_aard_beroep_ouder": false, "verlof_valt_buiten_schoolvakanties_volgens_hoofd": true}, "outputs": {"verlofdagen": 5, "verlof_raakt_eerste_twee_lesweken": false, "verlof_verleend": false}} |
+      | bestreden_besluit | {"basis": "leerplichtwet_1969#13a", "taken_on": "leerplichtwet_1969#13a", "fields": {"bsn_jongere": "999990019", "eerste_verlofdag": "2027-02-01", "laatste_verlofdag": "2027-02-05"}, "findings": {"verlof_al_verleend_in_schooljaar_volgens_hoofd": false, "specifieke_aard_beroep_ouder": false, "verlof_valt_buiten_schoolvakanties_volgens_hoofd": true}, "outputs": {"verlofdagen": 5, "verlof_raakt_eerste_twee_lesweken": false, "verlof_verleend": false, "soort_besluit": "algemene_wet_bestuursrecht#AFWIJZING"}} |
     When I evaluate outputs "bestreden_besluit_herroepen, nieuw_besluit" of "algemene_wet_bestuursrecht"
     Then the execution fails with "indiener_bezwaarschrift_is_belanghebbende"
 
@@ -177,7 +196,7 @@ Feature: Het bezwaar en de beslissing erop
     # open, geen bezwaar (artikel 7:1, eerste lid, onder a).
     Given the following parameters:
       | bezwaar_of_beroepschrift_tijdig_ingediend | true |
-      | bestreden_besluit | {"basis": "algemene_wet_bestuursrecht#7:11", "taken_on": "algemene_wet_bestuursrecht#7:11", "fields": {"bezwaar_of_beroepschrift_tijdig_ingediend": true}, "findings": {}, "outputs": {"bezwaar_ontvankelijk": true, "heroverweging_geeft_aanleiding": true, "bestreden_besluit_herroepen": true, "nieuw_besluit": {"basis": "leerplichtwet_1969#13a", "taken_on": "algemene_wet_bestuursrecht#7:11", "fields": {"bsn_jongere": "999990019", "eerste_verlofdag": "2027-02-01", "laatste_verlofdag": "2027-02-05"}, "findings": {"verlof_al_verleend_in_schooljaar_volgens_hoofd": false, "specifieke_aard_beroep_ouder": true, "verlof_valt_buiten_schoolvakanties_volgens_hoofd": true}, "outputs": {"verlofdagen": 5, "verlof_raakt_eerste_twee_lesweken": false, "verlof_verleend": true}}}} |
+      | bestreden_besluit | {"basis": "algemene_wet_bestuursrecht#7:11", "taken_on": "algemene_wet_bestuursrecht#7:11", "fields": {"bezwaar_of_beroepschrift_tijdig_ingediend": true}, "findings": {}, "outputs": {"bezwaar_ontvankelijk": true, "heroverweging_geeft_aanleiding": true, "bestreden_besluit_herroepen": true, "nieuw_besluit": {"basis": "leerplichtwet_1969#13a", "taken_on": "algemene_wet_bestuursrecht#7:11", "fields": {"bsn_jongere": "999990019", "eerste_verlofdag": "2027-02-01", "laatste_verlofdag": "2027-02-05"}, "findings": {"verlof_al_verleend_in_schooljaar_volgens_hoofd": false, "specifieke_aard_beroep_ouder": true, "verlof_valt_buiten_schoolvakanties_volgens_hoofd": true}, "outputs": {"verlofdagen": 5, "verlof_raakt_eerste_twee_lesweken": false, "verlof_verleend": true, "soort_besluit": "TOEKENNING"}}}} |
     When I evaluate outputs "bestreden_besluit_herroepen, nieuw_besluit" of "algemene_wet_bestuursrecht"
     Then the execution succeeds
     Then output "bezwaar_ontvankelijk" is false
@@ -190,7 +209,7 @@ Feature: Het bezwaar en de beslissing erop
     # oude bevinding houden.
     Given the following parameters:
       | bezwaar_of_beroepschrift_tijdig_ingediend | true |
-      | bestreden_besluit | {"basis": "leerplichtwet_1969#13a", "taken_on": "leerplichtwet_1969#13a", "fields": {"bsn_jongere": "999990019", "eerste_verlofdag": "2027-02-01", "laatste_verlofdag": "2027-02-05"}, "findings": {"verlof_al_verleend_in_schooljaar_volgens_hoofd": false, "specifieke_aard_beroep_ouder": false, "verlof_valt_buiten_schoolvakanties_volgens_hoofd": true}, "outputs": {"verlofdagen": 5, "verlof_raakt_eerste_twee_lesweken": false, "verlof_verleend": false}} |
+      | bestreden_besluit | {"basis": "leerplichtwet_1969#13a", "taken_on": "leerplichtwet_1969#13a", "fields": {"bsn_jongere": "999990019", "eerste_verlofdag": "2027-02-01", "laatste_verlofdag": "2027-02-05"}, "findings": {"verlof_al_verleend_in_schooljaar_volgens_hoofd": false, "specifieke_aard_beroep_ouder": false, "verlof_valt_buiten_schoolvakanties_volgens_hoofd": true}, "outputs": {"verlofdagen": 5, "verlof_raakt_eerste_twee_lesweken": false, "verlof_verleend": false, "soort_besluit": "algemene_wet_bestuursrecht#AFWIJZING"}} |
     Given the following findings:
       | indiener_bezwaarschrift_is_belanghebbende | true |
       | specifieke_aard_beroep                    | true |
@@ -202,7 +221,7 @@ Feature: Het bezwaar en de beslissing erop
     # haar.
     Given the following parameters:
       | bezwaar_of_beroepschrift_tijdig_ingediend | false |
-      | bestreden_besluit | {"basis": "leerplichtwet_1969#13a", "taken_on": "leerplichtwet_1969#13a", "fields": {"bsn_jongere": "999990019", "eerste_verlofdag": "2027-02-01", "laatste_verlofdag": "2027-02-05"}, "findings": {"verlof_al_verleend_in_schooljaar_volgens_hoofd": false, "specifieke_aard_beroep_ouder": false, "verlof_valt_buiten_schoolvakanties_volgens_hoofd": true}, "outputs": {"verlofdagen": 5, "verlof_raakt_eerste_twee_lesweken": false, "verlof_verleend": false}} |
+      | bestreden_besluit | {"basis": "leerplichtwet_1969#13a", "taken_on": "leerplichtwet_1969#13a", "fields": {"bsn_jongere": "999990019", "eerste_verlofdag": "2027-02-01", "laatste_verlofdag": "2027-02-05"}, "findings": {"verlof_al_verleend_in_schooljaar_volgens_hoofd": false, "specifieke_aard_beroep_ouder": false, "verlof_valt_buiten_schoolvakanties_volgens_hoofd": true}, "outputs": {"verlofdagen": 5, "verlof_raakt_eerste_twee_lesweken": false, "verlof_verleend": false, "soort_besluit": "algemene_wet_bestuursrecht#AFWIJZING"}} |
     Given the following findings:
       | indiener_bezwaarschrift_niet_in_verzuim | false |
       | specifieke_aard_beroep_ouder            | true  |
@@ -212,7 +231,7 @@ Feature: Het bezwaar en de beslissing erop
   Scenario: Een opnieuw vastgestelde bevinding van een ander type is een fout
     Given the following parameters:
       | bezwaar_of_beroepschrift_tijdig_ingediend | true |
-      | bestreden_besluit | {"basis": "leerplichtwet_1969#13a", "taken_on": "leerplichtwet_1969#13a", "fields": {"bsn_jongere": "999990019", "eerste_verlofdag": "2027-02-01", "laatste_verlofdag": "2027-02-05"}, "findings": {"verlof_al_verleend_in_schooljaar_volgens_hoofd": false, "specifieke_aard_beroep_ouder": false, "verlof_valt_buiten_schoolvakanties_volgens_hoofd": true}, "outputs": {"verlofdagen": 5, "verlof_raakt_eerste_twee_lesweken": false, "verlof_verleend": false}} |
+      | bestreden_besluit | {"basis": "leerplichtwet_1969#13a", "taken_on": "leerplichtwet_1969#13a", "fields": {"bsn_jongere": "999990019", "eerste_verlofdag": "2027-02-01", "laatste_verlofdag": "2027-02-05"}, "findings": {"verlof_al_verleend_in_schooljaar_volgens_hoofd": false, "specifieke_aard_beroep_ouder": false, "verlof_valt_buiten_schoolvakanties_volgens_hoofd": true}, "outputs": {"verlofdagen": 5, "verlof_raakt_eerste_twee_lesweken": false, "verlof_verleend": false, "soort_besluit": "algemene_wet_bestuursrecht#AFWIJZING"}} |
     Given the following findings:
       | indiener_bezwaarschrift_is_belanghebbende | true |
       | specifieke_aard_beroep_ouder              | ja   |

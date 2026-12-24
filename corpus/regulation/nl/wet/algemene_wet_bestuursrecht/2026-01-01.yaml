@@ -2,7 +2,7 @@
 # The harvested text keeps the titles of amending acts whole inside links,
 # in literal blocks where a line break would change the text.
 # yamllint disable rule:line-length
-$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.25/schema/v0.8.25/schema.json
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: algemene_wet_bestuursrecht
 regulatory_layer: WET
 publication_date: '2025-12-23'
@@ -16,67 +16,25 @@ name: Algemene wet bestuursrecht
 # voegde de artikelen 2:8 en 2:10 toe (die op 1 juli 2021 waren vervallen) en
 # schreef afdeling 2.3 opnieuw.
 #
-# Bij de bekendmaking van een beschikking zeggen hooks wat zij vermeldt (de
-# artikelen 3:45, 3:47 en 10:10, en bij de beslissing op bezwaar 6:23 en
-# 7:12). Artikel 3:41 geeft na het besluit de dag van bekendmaking, als
-# open begrip. Artikel 6:8 is geen hook: 3:45 en 6:23 halen het einde van de
-# termijn er met `source` op.
-
-procedure:
-  - id: beschikking
-    default: true
-    applies_to:
-      legal_character: BESCHIKKING
-    stages:
-      - name: AANVRAAG
-        description: Belanghebbende dient aanvraag in (AWB 4:1)
-        requires:
-          - name: aanvraag_datum
-            type: date
-
-      - name: BEHANDELING
-        description: Bestuursorgaan onderzoekt de aanvraag (AWB 3:2)
-        requires:
-          - name: beslistermijn_start
-            type: date
-
-      - name: BESLUIT
-        description: Bestuursorgaan neemt besluit (AWB 1:3)
-        requires:
-          - name: besluit_datum
-            type: date
-
-      - name: BEKENDMAKING
-        description: Besluit wordt bekendgemaakt (AWB 3:41)
-        requires:
-          - name: bekendmaking_datum
-            type: date
-
-      - name: BEZWAAR
-        description: Bezwaarperiode (AWB 6:4 e.v.)
-
-  - id: beroep
-    # De uitspraak van de bestuursrechter is geen besluit: een orgaan dat met
-    # rechtspraak is belast, is geen bestuursorgaan (artikel 1:1, tweede lid,
-    # onder c). Het beroep volgt daarom een eigen procedure.
-    default: true
-    applies_to:
-      legal_character: UITSPRAAK
-    stages:
-      - name: BEROEP
-        description: Belanghebbende stelt beroep in bij de bestuursrechter (AWB 6:4 lid 3, 8:1)
-
-      - name: UITSPRAAK
-        description: De bestuursrechter doet uitspraak (AWB 8:66, 8:70)
-        requires:
-          - name: uitspraak_datum
-            type: date
-
-      - name: TOEZENDING
-        description: De griffier stelt een afschrift van de uitspraak ter beschikking van partijen (AWB 8:79)
-        requires:
-          - name: toezending_datum
-            type: date
+# Een procedure staat nergens als geheel in de wet (RFC-062). Elk artikel
+# dat een handeling na een andere plaatst, zegt dat zelf, in
+# `procedure_transitions`: na de aanvraag het besluit (1:3, derde lid), na het
+# besluit de bekendmaking (3:41), na het bezwaar het horen en de beslissing
+# op het bezwaar (7:2 en 7:11), na de bekendmaking van die beslissing de
+# mededeling (7:12, derde lid), en na het beroep de uitspraak (8:70) en de
+# toezending van een afschrift (8:79). Een overgang is een mogelijkheid, geen
+# plicht. Een termijn is geen handeling en blijft een `output` van een hook
+# op de handeling waarvan hij telt.
+#
+# Een hook vuurt op een handeling (`act`). Bij de bekendmaking van een
+# besluit geven 3:45 en 3:47 wat zij vermeldt, en bij de beslissing op
+# bezwaar 6:23 en 7:12. Artikel 10:10 vermeldt iets in het besluit zelf
+# ("Een krachtens mandaat genomen besluit vermeldt"), maar vuurt ook op de
+# bekendmaking, waar het besluit naar buiten gaat. De dag van bekendmaking
+# is de dag waarop de bekendmaking wordt vastgelegd: artikel 3:41 markeert
+# dat veld van de soort BEKENDMAKING als de datum van de handeling
+# (`act_date`). Artikel 6:8 is geen hook: 3:45 en 6:23 halen het einde van
+# de termijn er met `source` op.
 
 preamble:
   text: >-
@@ -192,6 +150,40 @@ articles:
       verbindend voorschrift, omtrent de afweging van belangen, de vaststelling van feiten of de uitleg van wettelijke
       voorschriften bij het gebruik van een bevoegdheid van een bestuursorgaan.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel13
+    machine_readable:
+      # De soorten handeling die dit artikel omschrijft (RFC-062). Een
+      # overgang en een hook noemen ze bij deze namen.
+      act_kinds:
+        # Lid 1: het besluit. Een beschikking is geen eigen soort: lid 2
+        # omschrijft haar als "een besluit dat niet van algemene strekking
+        # is". Een besluit dat een beschikking is, draagt
+        # `legal_character: BESCHIKKING`.
+        - kind: BESLUIT
+          variants:
+            # Lid 4 definieert de beleidsregel als een "bij besluit
+            # vastgestelde algemene regel".
+            - BELEIDSREGEL
+            # Lid 2 noemt "de afwijzing van een aanvraag" als beschikking,
+            # zonder haar verder te definiëren. De toekenning noemt de wet
+            # niet, dus die staat hier niet: een regelwerk dat een
+            # beschikking op aanvraag toekent, declareert die variant zelf,
+            # in het artikel dat de toekenning regelt.
+            - AFWIJZING
+        # Lid 3: gedefinieerd. Artikel 4:13, eerste lid, telt de
+        # beslistermijn vanaf de ontvangst van de aanvraag; dat veld is de
+        # datum van de handeling (`act_date`): de cel vult het met de dag
+        # waarop zij de aanvraag vastlegt.
+        - kind: AANVRAAG
+          fields:
+            - name: datum_ontvangst
+              type: date
+              act_date: true
+      procedure_transitions:
+        # Lid 3: een aanvraag is een verzoek "een besluit te nemen". Dat een
+        # besluit een aanvraag nodig heeft, zegt het artikel niet; een besluit
+        # zonder aanvraag begint zijn eigen procedure.
+        - from: {kind: AANVRAAG}
+          to: {kind: BESLUIT}
   - number: '1:4'
     text: |-
       1 Onder bestuursrechter wordt verstaan: een onafhankelijk, bij de wet ingesteld orgaan dat met bestuursrechtspraak
@@ -232,6 +224,18 @@ articles:
       3 Onder het instellen van beroep wordt verstaan: het instellen van administratief beroep, dan wel van beroep bij
       een bestuursrechter.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel15
+    machine_readable:
+      # Lid 1: het maken van bezwaar, een soort handeling (RFC-062). Het
+      # bezwaar begint een eigen procedure, waarin artikel 7:11 erop beslist. Administratief
+      # beroep (lid 2) is niet gemodelleerd. Artikel 6:9, eerste lid, toetst
+      # of het bezwaarschrift op tijd is ontvangen; dat veld is de datum van de
+      # handeling (`act_date`).
+      act_kinds:
+        - kind: BEZWAAR
+          fields:
+            - name: datum_ontvangst
+              type: date
+              act_date: true
   - number: '1:6'
     text: |-
       De [hoofdstukken 2 tot en met 8][ref1] en [10][ref2] van deze wet zijn niet van toepassing op:
@@ -1372,56 +1376,31 @@ articles:
       zij op een andere geschikte wijze.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel341
     machine_readable:
-      # Lid 1: de bekendmaking geschiedt door toezending of uitreiking aan de
-      # belanghebbenden. Op welke dag het bestuursorgaan het besluit toezendt
-      # of uitreikt, zegt het artikel niet: dat doet het bestuursorgaan, en
-      # het legt in zijn uitvoeringsbeleid vast wanneer. Eigen keuze: die dag
-      # is een open begrip van dit artikel (`dag_van_bekendmaking`), dat het
-      # uitvoeringsbeleid van de uitvoerder vult voor de besluiten van zijn
-      # artikelen (`implements` met `host`, RFC-058). Het is geen delegatie
-      # door de wetgever; daarom geen `delegation_type`. Zonder zo'n beleid
-      # heeft het begrip geen waarde en neemt de cel het besluit niet: de cel
-      # kiest de dag van bekendmaking niet zelf.
-      #
-      # De hook vuurt na het besluit (stage `BESLUIT`, `post_actions`), zodat
-      # de `output` `bekendmaking_datum` er is voordat de cel de stage
-      # `BEKENDMAKING` draait; die stage vraagt dezelfde datum (de procedure
-      # hierboven), en de cel neemt haar uit deze `output`. De termijn van
-      # artikel 6:8 vangt aan met ingang van de dag daarna. Lid 2 (een andere
-      # geschikte wijze) is niet gemodelleerd.
+      # De bekendmaking is een soort handeling (RFC-062), met de dag waarop
+      # het bestuursorgaan het besluit toezendt of uitreikt (lid 1). De termijn
+      # van artikel 6:8 vangt aan met ingang van de dag daarna. Die dag is de
+      # datum van de handeling (`act_date`): de dag waarop de bekendmaking
+      # wordt vastgelegd.
       #
       # Lid 1 kiest zelf de wijze: "door toezending of uitreiking". Of het
       # bestuursorgaan op papier of via een portaal toezendt, zegt het artikel
       # niet; daarom staat dat hier niet. Een uitvoeringsbeleid dat die weg
       # kiest, geeft haar als eigen `output`. Elektronisch mag alleen binnen
-      # artikel 2:8.
-      hooks:
-        - hook_point: post_actions
-          applies_to:
-            legal_character: BESCHIKKING
-            stage: BESLUIT
-      open_terms:
-        # Niet `required`: zonder beleid is de dag onbekend (`null`). Een
-        # uitvoering zonder stages, zoals een scenario van een wet die op
-        # deze hook steunt, loopt dan door. Een null is geen datum: de stage
-        # BEKENDMAKING vraagt de dag dan nog, en de cel neemt het besluit
-        # niet.
-        - id: dag_van_bekendmaking
-          type: date
-          required: false
-          description: >-
-            De dag waarop het bestuursorgaan het besluit toezendt of uitreikt
-            aan de belanghebbenden (lid 1), zoals zijn uitvoeringsbeleid die
-            voor het besluit vastlegt.
-      execution:
-        output:
-          - name: bekendmaking_datum
-            type: date
-            nullable: true
-            description: De dag waarop het besluit is bekendgemaakt (lid 1).
-        actions:
-          - output: bekendmaking_datum
-            value: $dag_van_bekendmaking
+      # artikel 2:8. Lid 2 (een andere geschikte wijze) is niet gemodelleerd.
+      act_kinds:
+        - kind: BEKENDMAKING
+          fields:
+            - name: bekendmaking_datum
+              type: date
+              act_date: true
+      procedure_transitions:
+        # Lid 1: "De bekendmaking van besluiten". Het artikel spreekt van
+        # besluiten die tot belanghebbenden zijn gericht; artikel 3:42 regelt
+        # de andere. Hoe bekendgemaakt wordt, laat de overgang aan het
+        # regelwerk; dat er na een besluit een bekendmaking komt, geldt voor
+        # elk besluit.
+        - from: {kind: BESLUIT}
+          to: {kind: BEKENDMAKING}
   - number: '3:42'
     text: |-
       De bekendmaking van besluiten die niet tot een of meer belanghebbenden zijn gericht, geschiedt op de in de
@@ -1548,30 +1527,24 @@ articles:
       # cel). Een vermelding van beroep zou bij welk orgaan "de
       # bestuursrechter" noemen; dat is generiek, en de bevoegde rechtbank
       # (8:6, 8:7) is niet gemodelleerd. Ook een besluit waartegen geen beroep
-      # en dus geen bezwaar openstaat (8:4, 8:5), is niet gemodelleerd: de
-      # hook vermeldt dan bezwaar zodra 7:1 zegt dat het voorgaat.
+      # en dus geen bezwaar openstaat (8:3, 8:4, 8:5), is niet gemodelleerd: de
+      # hook vermeldt dan bezwaar zodra 7:1 zegt dat het voorgaat. Zo vermeldt
+      # hij het ook bij een besluit van algemene strekking, waartegen 8:3 geen
+      # beroep openstelt wanneer het een algemeen verbindend voorschrift of
+      # een beleidsregel inhoudt.
       #
-      # Eigen keuze: de hook vuurt op de beschikking, zoals artikel 3:46. Het
-      # artikel gaat over elk besluit; een ander besluit is niet gemodelleerd.
-      # De vermelding bij de mededeling van het besluit (lid 1) is ook niet
-      # gemodelleerd: de hook vuurt alleen bij de bekendmaking.
-      # De hook vuurt bij de bekendmaking (stage `BEKENDMAKING`), want daar
-      # spreekt het artikel van.
+      # De hook vuurt op de bekendmaking (`applies_to: BEKENDMAKING`), want daar
+      # spreekt het artikel van, en op die van elk besluit: het artikel
+      # beperkt zich niet tot de beschikking (RFC-062). Een procedure met een
+      # bekendmaking volgt alleen een besluit, dus elke bekendmaking waarop
+      # de hook vuurt, is die van een besluit. De vermelding bij de mededeling
+      # van het besluit (lid 1) is niet gemodelleerd. De hook leest de dag van
+      # bekendmaking (artikel 3:41) als `$act.bekendmaking_datum` en het
+      # besluit dat bekend wordt gemaakt als `$act.refers_to`.
       hooks:
         - hook_point: pre_actions
-          applies_to:
-            legal_character: BESCHIKKING
-            stage: BEKENDMAKING
+          applies_to: {kind: BEKENDMAKING}
       execution:
-        parameters:
-          - name: besluit
-            type: decision
-            required: false
-            nullable: true
-            description: Het besluit waarop de hook vuurt.
-          - name: bekendmaking_datum
-            type: date
-            description: De dag waarop het besluit is bekendgemaakt (artikel 3:41).
         input:
           - name: bezwaar_gaat_voor
             type: boolean
@@ -1580,7 +1553,7 @@ articles:
               regulation: algemene_wet_bestuursrecht
               output: bezwaar_gaat_voor
               parameters:
-                besluit: $besluit
+                besluit: $act.refers_to
           # Het einde van de termijn (artikelen 6:7 en 6:8), vanaf de dag van
           # bekendmaking.
           - name: einde_termijn
@@ -1590,7 +1563,7 @@ articles:
               regulation: algemene_wet_bestuursrecht
               output: laatste_dag_termijn
               parameters:
-                bekendmaking_datum: $bekendmaking_datum
+                bekendmaking_datum: $act.bekendmaking_datum
         output:
           - name: rechtsmiddel
             type: string
@@ -1651,11 +1624,11 @@ articles:
     text: Een besluit dient te berusten op een deugdelijke motivering.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel346
     machine_readable:
+      # Het artikel spreekt van een besluit, dus vuurt de hook op elk besluit
+      # (RFC-062), zonder vernauwing tot de beschikking.
       hooks:
         - hook_point: pre_actions
-          applies_to:
-            legal_character: BESCHIKKING
-            stage: BESLUIT
+          applies_to: {kind: BESLUIT}
       execution:
         output:
           - name: motivering_vereist
@@ -1693,20 +1666,12 @@ articles:
       # gemodelleerd; de hook vuurt op een besluit en geeft dus altijd het
       # artikel ervan. Lid 3 en 4 (spoed: de motivering binnen een week na
       # de bekendmaking) zijn niet gemodelleerd.
-      # Eigen keuze, als bij 3:45: de hook vuurt op de beschikking, bij de
-      # bekendmaking.
+      # Als bij 3:45: de hook vuurt op de bekendmaking van elk besluit
+      # (RFC-062).
       hooks:
         - hook_point: pre_actions
-          applies_to:
-            legal_character: BESCHIKKING
-            stage: BEKENDMAKING
+          applies_to: {kind: BEKENDMAKING}
       execution:
-        parameters:
-          - name: besluit
-            type: decision
-            required: false
-            nullable: true
-            description: Het besluit waarop de hook vuurt.
         output:
           # Lid 2: het artikel waarop het besluit is genomen.
           - name: wettelijk_voorschrift
@@ -1714,7 +1679,7 @@ articles:
             nullable: true
         actions:
           - output: wettelijk_voorschrift
-            value: $besluit.basis
+            value: $act.refers_to.article
   - number: '3:48'
     text: >-
       1 De vermelding van de motivering kan achterwege blijven indien redelijkerwijs kan worden aangenomen dat daaraan
@@ -1757,15 +1722,17 @@ articles:
       waarover hij redelijkerwijs de beschikking kan krijgen.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel42
     machine_readable:
-      # Lid 1: wat elke aanvraag ten minste bevat. Het artikel haakt op elke
-      # aanvraag (RFC-045). Afdeling 4.1.1 gaat over de aanvraag om een
-      # beschikking; dat onderscheid kent een haak nog niet, dus een aanvraag
-      # om een ander besluit krijgt dit artikel nu ook. Lid 2 hangt af van de
+      # Lid 1: wat elke aanvraag ten minste bevat. Afdeling 4.1.1 gaat over
+      # de aanvraag om een beschikking, dus de hook vuurt op een aanvraag die
+      # om een beschikking vraagt (`requests`, RFC-062). Lid 2 hangt af van de
       # beslissing op de aanvraag en is niet gemodelleerd.
       hooks:
         - hook_point: pre_actions
           applies_to:
-            submission: AANVRAAG
+            kind: AANVRAAG
+            leads_to:
+              kind: BESLUIT
+              legal_character: BESCHIKKING
       execution:
         parameters:
           - name: aanvraag_ondertekend
@@ -2047,12 +2014,19 @@ articles:
         paragraaf: 4.1.3.1
         afdeling: 4.1.3
     machine_readable:
-      # Lid 1: de beslistermijn loopt vanaf de ontvangst van de aanvraag; dat is
-      # het moment dat voor de aanvraag rechtens telt.
+      # Lid 1: de beslistermijn loopt vanaf de ontvangst van de aanvraag. Die
+      # dag is het veld datum_ontvangst van de aanvraag (artikel 1:3, derde
+      # lid); de aanvraag krijgt de datum van de handeling, en de hook leest
+      # het als `$act.datum_ontvangst`, zoals 3:45 de dag van bekendmaking. De hook vuurt
+      # alleen op een aanvraag om een beschikking, zoals 4:2: titel 4.1 gaat
+      # over beschikkingen.
       hooks:
         - hook_point: post_actions
           applies_to:
-            submission: AANVRAAG
+            kind: AANVRAAG
+            leads_to:
+              kind: BESLUIT
+              legal_character: BESCHIKKING
       # Lid 1: "binnen de bij wettelijk voorschrift bepaalde termijn". De wet
       # van het besluit vult dit begrip in met implements, en noemt daarbij
       # het artikel van de aanvraag als host; alleen dan krijgt de invulling
@@ -2072,24 +2046,9 @@ articles:
               - output: wettelijke_beslistermijn
                 value:
                   operation: DATE_ADD
-                  date: $datum_ontvangst
+                  date: $act.datum_ontvangst
                   weeks: 8
       execution:
-        produces:
-          moment:
-            parameter: datum_ontvangst
-            legal_basis:
-              law: Algemene wet bestuursrecht
-              bwb_id: BWBR0005537
-              article: '4:13'
-              paragraph: '1'
-              url: https://wetten.overheid.nl/BWBR0005537/2024-01-01#Artikel4:13
-              juriconnect: jci1.3:c:BWBR0005537&artikel=4:13&lid=1&z=2024-01-01&g=2024-01-01
-        parameters:
-          - name: datum_ontvangst
-            type: date
-            required: false
-            description: De dag waarop het bestuursorgaan de aanvraag ontving (lid 1).
         output:
           - name: uiterste_beslisdatum
             type: date
@@ -2116,7 +2075,7 @@ articles:
           - output: redelijke_beslistermijn_einddatum
             value:
               operation: DATE_ADD
-              date: $datum_ontvangst
+              date: $act.datum_ontvangst
               weeks: 8
   - number: '4:14'
     text: >-
@@ -4961,11 +4920,9 @@ articles:
       # gemodelleerd.
       hooks:
         - hook_point: pre_actions
-          applies_to:
-            submission: BEZWAAR
+          applies_to: {kind: BEZWAAR}
         - hook_point: pre_actions
-          applies_to:
-            submission: BEROEP
+          applies_to: {kind: BEROEP}
       execution:
         parameters:
           - name: bezwaar_of_beroepschrift_ondertekend
@@ -5051,11 +5008,11 @@ articles:
     text: De termijn voor het indienen van een bezwaar- of beroepschrift bedraagt zes weken.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel67
     machine_readable:
+      # De termijn geldt voor bezwaar of beroep tegen elk besluit, dus vuurt
+      # de hook op elk besluit (RFC-062).
       hooks:
         - hook_point: post_actions
-          applies_to:
-            legal_character: BESCHIKKING
-            stage: BESLUIT
+          applies_to: {kind: BESLUIT}
       execution:
         output:
           - name: termijn_weken
@@ -5143,42 +5100,21 @@ articles:
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel69
     machine_readable:
       # Lid 1: of het bezwaar- of beroepschrift op tijd is, hangt af van de
-      # ontvangst. Dat is het moment dat voor het bezwaar of beroep rechtens
-      # telt. Lid 2 (verzending per post) is niet gemodelleerd. Een te laat
+      # ontvangst. Die dag is het veld datum_ontvangst van het bezwaar of
+      # beroep (artikelen 1:5 en 8:1); het bezwaar of beroep geeft het de
+      # datum van de handeling, en de hook leest het als `$act.datum_ontvangst`. Lid 2
+      # (verzending per post) is niet gemodelleerd. Een te laat
       # bezwaar- of beroepschrift blijft een bezwaar- of beroepschrift; of
       # het daarom niet-ontvankelijk is, beslissen de artikelen 7:11 en 8:70,
-      # met artikel 6:11.
+      # met artikel 6:11. Het einde van de termijn (artikelen 6:7 en 6:8)
+      # geeft de bekendmaking van het bestreden besluit, met de hook van
+      # artikel 3:45; de hook leest het als `$act.refers_to.termijn_einddatum`.
       hooks:
         - hook_point: post_actions
-          applies_to:
-            submission: BEZWAAR
+          applies_to: {kind: BEZWAAR}
         - hook_point: post_actions
-          applies_to:
-            submission: BEROEP
+          applies_to: {kind: BEROEP}
       execution:
-        produces:
-          moment:
-            parameter: datum_ontvangst_bezwaar_of_beroepschrift
-            legal_basis:
-              law: Algemene wet bestuursrecht
-              bwb_id: BWBR0005537
-              article: '6:9'
-              paragraph: '1'
-              url: https://wetten.overheid.nl/BWBR0005537/2024-01-01#Artikel6:9
-              juriconnect: jci1.3:c:BWBR0005537&artikel=6:9&lid=1&z=2024-01-01&g=2024-01-01
-        parameters:
-          - name: datum_ontvangst_bezwaar_of_beroepschrift
-            type: date
-            required: false
-            description: >-
-              De dag waarop het bestuursorgaan het bezwaarschrift of de
-              bestuursrechter het beroepschrift ontving (lid 1).
-          - name: termijn_einddatum
-            type: date
-            required: false
-            description: >-
-              De laatste dag van de termijn voor het indienen van het bezwaar-
-              of beroepschrift (artikelen 6:7 en 6:8).
         output:
           - name: bezwaar_of_beroepschrift_tijdig_ingediend
             type: boolean
@@ -5190,8 +5126,8 @@ articles:
               operation: GREATER_THAN_OR_EQUAL
               subject:
                 operation: DATE_DIFF
-                from: $datum_ontvangst_bezwaar_of_beroepschrift
-                to: $termijn_einddatum
+                from: $act.datum_ontvangst
+                to: $act.refers_to.termijn_einddatum
                 in: days
               value: 0
   - number: '6:10'
@@ -5359,17 +5295,15 @@ articles:
       # Een intrekking trekt geen besluit in, dus het feit heeft geen effect
       # op een besluit (`effects`). Of zij schriftelijk of mondeling
       # geschiedde, legt het feit niet vast.
-      requires:
-        - fact: intrekking_van_het_bezwaar_of_beroep
-          description: >-
-            De intrekking van het bezwaar of het beroep door de indiener.
-          parameters:
-            - ingetrokken_op
-      execution:
-        parameters:
-          - name: ingetrokken_op
-            type: date
-            description: De dag waarop het bezwaar of beroep is ingetrokken.
+      act_kinds:
+        # De intrekking van het bezwaar of het beroep door de indiener. Een
+        # handeling van haar soort, die de cel op die soort vastlegt
+        # (RFC-062): de soort declareert haar veld, het artikel geen
+        # parameter.
+        - kind: INTREKKING
+          fields:
+            - name: ingetrokken_op
+              type: date
   - number: '6:22'
     text: >-
       Een besluit waartegen bezwaar is gemaakt of beroep is ingesteld, kan, ondanks schending van een geschreven of
@@ -5386,7 +5320,7 @@ articles:
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel623
     machine_readable:
       # Lid 1 eist bij de bekendmaking van de beslissing op het bezwaar
-      # (`basis` 7:11) een vermelding "indien" daartegen beroep kan worden
+      # (`refers_to` het besluit onder 7:11) een vermelding "indien" daartegen beroep kan worden
       # ingesteld; lid 2 zegt dan door wie, binnen welke termijn en bij welk
       # orgaan. Of beroep openstaat, volgt uit artikel 8:1 met de
       # uitzonderingen van 8:4 en 8:5 (via 7:1, tweede lid), en die zijn niet
@@ -5403,14 +5337,11 @@ articles:
       hooks:
         - hook_point: pre_actions
           applies_to:
-            legal_character: BESCHIKKING
-            stage: BEKENDMAKING
-            basis: algemene_wet_bestuursrecht#7:11
+            kind: BEKENDMAKING
+            refers_to:
+              kind: BESLUIT
+              article: '7:11'
       execution:
-        parameters:
-          - name: bekendmaking_datum
-            type: date
-            description: De dag waarop het besluit is bekendgemaakt (artikel 3:41).
         input:
           # Het einde van de termijn (artikelen 6:7 en 6:8), vanaf de dag van
           # bekendmaking.
@@ -5421,7 +5352,7 @@ articles:
               regulation: algemene_wet_bestuursrecht
               output: laatste_dag_termijn
               parameters:
-                bekendmaking_datum: $bekendmaking_datum
+                bekendmaking_datum: $act.bekendmaking_datum
         output:
           - name: rechtsmiddel
             type: string
@@ -5603,6 +5534,20 @@ articles:
       2 Het bestuursorgaan stelt daarvan in ieder geval de indiener van het bezwaarschrift op de hoogte alsmede de
       belanghebbenden die bij de voorbereiding van het besluit hun zienswijze naar voren hebben gebracht.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel72
+    machine_readable:
+      # Lid 1: het horen is een handeling (RFC-062), "voordat een
+      # bestuursorgaan op het bezwaar beslist". Artikel 7:3 laat het horen
+      # soms achterwege; een overgang is een mogelijkheid, dus de beslissing
+      # op het bezwaar volgt ook zonder horen (artikel 7:11, eerste lid).
+      act_kinds:
+        - kind: HOREN
+      procedure_transitions:
+        - from: {kind: BEZWAAR}
+          to: {kind: HOREN}
+        - from: {kind: HOREN}
+          to:
+            kind: BESLUIT
+            article: '7:11'
   - number: '7:3'
     text: >-
       Van het horen van een belanghebbende kan worden afgezien indien:
@@ -5749,16 +5694,13 @@ articles:
     machine_readable:
       # Lid 1, zonder commissie als bedoeld in artikel 7:13. Opschorting (lid 2),
       # verdaging (lid 3) en verder uitstel (lid 4) zijn niet gemodelleerd.
+      # Het einde van de bezwaartermijn (artikelen 6:7 en 6:8) geeft de
+      # bekendmaking van het bestreden besluit, met de hook van artikel 3:45;
+      # de hook leest het als `$act.refers_to.termijn_einddatum`.
       hooks:
         - hook_point: post_actions
-          applies_to:
-            submission: BEZWAAR
+          applies_to: {kind: BEZWAAR}
       execution:
-        parameters:
-          - name: termijn_einddatum
-            type: date
-            required: false
-            description: De laatste dag van de termijn voor het indienen van het bezwaarschrift (artikelen 6:7 en 6:8).
         output:
           - name: beslistermijn_bezwaar_einddatum
             type: date
@@ -5770,7 +5712,7 @@ articles:
           - output: beslistermijn_bezwaar_einddatum
             value:
               operation: DATE_ADD
-              date: $termijn_einddatum
+              date: $act.refers_to.termijn_einddatum
               weeks: 6
   - number: '7:11'
     text: >-
@@ -5782,6 +5724,14 @@ articles:
       het voor zover nodig in de plaats daarvan een nieuw besluit.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel711
     machine_readable:
+      # Lid 1: "Indien het bezwaar ontvankelijk is, vindt op grondslag
+      # daarvan een heroverweging … plaats": na het bezwaar de beslissing
+      # erop. Artikel 7:2 zet het horen ertussen.
+      procedure_transitions:
+        - from: {kind: BEZWAAR}
+          to:
+            kind: BESLUIT
+            article: '7:11'
       # Lid 1: de heroverweging van het bestreden besluit is dat besluit
       # opnieuw nemen, onder het artikel waarop het berust, met zijn gegevens
       # en wat het bestuursorgaan bij de heroverweging opnieuw oordeelt. Lid 2:
@@ -5828,16 +5778,15 @@ articles:
         # Leerplichtwet 1969 de aanvraag en het besluit erop (RFC-045 §1
         # en §7). Het bezwaar, waarop de Awb hooks heeft (6:5, 6:9, 7:10), met
         # het bestreden besluit. En de beslissing op het bezwaar, een besluit
-        # dat de procedure van de Awb volgt, met de uitvoer die daarbij hoort.
-        # Eigen keuze: de beslissing op bezwaar tegen een beschikking is zelf
-        # een beschikking. Bezwaar tegen een ander besluit is niet
-        # gemodelleerd.
-        produces:
-          - type: BEZWAAR
-            requests: algemene_wet_bestuursrecht#7:11
+        # met de uitvoer die daarbij hoort. Het artikel spreekt van een
+        # "beslissing op het bezwaar", niet van een beschikking, dus draagt
+        # het besluit geen `legal_character`. Het bezwaar begint de procedure;
+        # de overgang hieronder leidt naar de beslissing.
+        acts:
+          - kind: BEZWAAR
             parameters:
               - bestreden_besluit
-          - type: BESCHIKKING
+          - kind: BESLUIT
             outputs:
               - bezwaar_ontvankelijk
               - heroverweging_geeft_aanleiding
@@ -5850,8 +5799,8 @@ articles:
             # beslissing zelf noemt het besluit bij zijn id, zoals de cel een
             # besluit in de kroniek bewaart.
             effects:
-              - revokes: bestreden_besluit
-                when: bestreden_besluit_herroepen
+              - revokes: $bestreden_besluit
+                when: $bestreden_besluit_herroepen
         parameters:
           # Lid 1 en 2: "het bestreden besluit"; het bezwaarschrift omschrijft
           # het (artikel 6:5, eerste lid, onder c). De indiener levert het
@@ -6018,19 +5967,35 @@ articles:
         hoofdstuk: '6'
         afdeling: '6.2'
     machine_readable:
-      # Lid 1, bij de bekendmaking van de beslissing op het bezwaar (`basis`
-      # 7:11): de motivering "wordt vermeld". Dat is een plicht, geen
+      # Lid 1, bij de bekendmaking van de beslissing op het bezwaar (de
+      # bekendmaking die naar het besluit onder 7:11 verwijst, `refers_to`):
+      # de motivering "wordt vermeld". Dat is een plicht, geen
       # waarde, en daarom geen `output`, als bij artikel 3:47. Wel een
       # `output` is de grond voor het afzien van horen (artikel 7:3), als
       # daarvan is afgezien. Die grond stelt het bestuursorgaan vast; zonder
-      # is de `output` `null`. Lid 2 tot en met 4 (bekendmaking en mededeling)
-      # zijn niet gemodelleerd.
+      # is de `output` `null`. Lid 2 en 4 (de wijze van bekendmaking en wat
+      # de mededeling aangeeft) zijn niet gemodelleerd.
+      #
+      # Lid 3: "Zo spoedig mogelijk na de bekendmaking van de beslissing wordt
+      # hiervan mededeling gedaan". De mededeling is een handeling (RFC-062)
+      # na de bekendmaking van de beslissing op het bezwaar: de bekendmaking
+      # die naar het besluit onder 7:11 verwijst (`refers_to`).
+      act_kinds:
+        - kind: MEDEDELING
+      procedure_transitions:
+        - from:
+            kind: BEKENDMAKING
+            refers_to:
+              kind: BESLUIT
+              article: '7:11'
+          to: {kind: MEDEDELING}
       hooks:
         - hook_point: pre_actions
           applies_to:
-            legal_character: BESCHIKKING
-            stage: BEKENDMAKING
-            basis: algemene_wet_bestuursrecht#7:11
+            kind: BEKENDMAKING
+            refers_to:
+              kind: BESLUIT
+              article: '7:11'
       execution:
         parameters:
           - name: grond_afzien_van_horen
@@ -6519,6 +6484,19 @@ articles:
   - number: '8:1'
     text: Een belanghebbende kan tegen een besluit beroep instellen bij de bestuursrechter.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel81
+    machine_readable:
+      # Het instellen van beroep bij de bestuursrechter, een soort handeling
+      # (RFC-062); het begint een eigen procedure (artikel 8:70). Dit artikel
+      # geeft het recht; wat het instellen van beroep is, definieert artikel
+      # 1:5, derde lid. Artikel 6:9, eerste lid, toetst of het beroepschrift
+      # op tijd is ontvangen; dat veld is de datum van de handeling
+      # (`act_date`).
+      act_kinds:
+        - kind: BEROEP
+          fields:
+            - name: datum_ontvangst
+              type: date
+              act_date: true
   - number: '8:2'
     text: |-
       1 Met een besluit wordt gelijkgesteld:
@@ -8708,6 +8686,21 @@ articles:
       d. gegrondverklaring van het beroep.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel870
     machine_readable:
+      # De uitspraak, een soort handeling (RFC-062). Het artikel definieert
+      # haar niet; het zegt waartoe zij strekt (lid 1). Haar dag staat in de
+      # uitspraak (artikel 8:77, eerste lid, onder e), en artikel 8:79 telt de
+      # termijn voor het afschrift vanaf haar dagtekening. Dat veld is de datum
+      # van de handeling (`act_date`).
+      act_kinds:
+        - kind: UITSPRAAK
+          fields:
+            - name: dagtekening
+              type: date
+              act_date: true
+      procedure_transitions:
+        # Lid 1: de uitspraak strekt tot een oordeel over het beroep.
+        - from: {kind: BEROEP}
+          to: {kind: UITSPRAAK}
       # Bevoegd gezag (RFC-002): de bestuursrechter doet de uitspraak (onder
       # a: "onbevoegdverklaring van de bestuursrechter"). Hij beantwoordt ook
       # de open begrippen hieronder.
@@ -8770,13 +8763,13 @@ articles:
         # bestreden besluit. En de uitspraak erop, met wat zij inhoudt. De
         # uitspraak is geen besluit: een orgaan dat met rechtspraak is
         # belast, is geen bestuursorgaan (artikel 1:1, tweede lid, onder c).
-        # Daarom de soort UITSPRAAK, met de procedure beroep hierboven.
-        produces:
-          - type: BEROEP
-            requests: algemene_wet_bestuursrecht#8:70
+        # Daarom de soort UITSPRAAK. Het beroep begint de procedure; de
+        # overgang hierboven leidt naar de uitspraak.
+        acts:
+          - kind: BEROEP
             parameters:
               - bestreden_besluit
-          - type: UITSPRAAK
+          - kind: UITSPRAAK
             outputs:
               - beroep_ontvankelijk
               - beroep_gegrond
@@ -9421,45 +9414,57 @@ articles:
         hoofdstuk: '8'
         afdeling: 8.2.2
     machine_readable:
-      # Het ter beschikking stellen van het afschrift is de fase TOEZENDING
-      # van de procedure beroep hierboven. Dat een partij het afschrift
-      # heeft, is een feit dat dit artikel omschrijft (requires, fact). Wat
+      # Het ter beschikking stellen van het afschrift is de handeling
+      # TOEZENDING, na de uitspraak (artikel 8:70). Dat een partij het afschrift
+      # heeft, is een feit dat dit artikel omschrijft, een handeling van die
+      # soort (acts, RFC-062). Wat
       # het bevat: waartoe de uitspraak strekt (artikel 8:70) en wat zij aan
       # een gegrond beroep verbindt (artikelen 8:72 en 8:77, tweede lid),
       # onder de namen van die uitkomsten, ook het besluit dat de uitspraak
       # in de plaats van het vernietigde stelt. Wie vastlegt dat een partij
       # het afschrift heeft, zegt de wet niet: het artikel laat de griffier
       # het ter beschikking stellen. Daarom noemt het feit geen
-      # competent_authority (RFC-051); de partij die het ontvangt, legt het
+      # by (RFC-062, competent_authority in RFC-051); de partij die het ontvangt, legt het
       # vast (eigen keuze). De termijn van twee weken is niet gemodelleerd.
       # Lid 2 en 3 (anderen dan partijen, de Europese Commissie) zijn hier
       # niet opgenomen.
-      requires:
-        - fact: afschrift_van_de_uitspraak
-          description: >-
-            Het afschrift van de uitspraak dat de griffier ter beschikking van
-            een partij stelt.
-          parameters:
-            - uitspraak_strekt_tot
-            - bestreden_besluit_vernietigd
-            - rechtsgevolgen_vernietigd
-            - opdracht_nieuw_besluit
-            - termijn_nieuw_besluit_einddatum
-            - geschonden_geoordeelde_rechtsregel
-            - uitspraak_in_de_plaats
-            - primair_besluit_in_de_plaats
-            - uitspraak_datum
-          # Artikel 8:72, eerste en tweede lid: de vernietiging van een
-          # besluit brengt die van zijn rechtsgevolgen mee, tenzij de
-          # bestuursrechter ze in stand laat (derde lid, onder a). Dan telt
-          # het besluit vanaf het begin niet voor het bestuursorgaan dat het
-          # afschrift ontving (schema v0.8.15). Welk besluit dat is, zegt de
-          # ontvangst zelf: zij verwijst naar het besluit waarover het
-          # afschrift gaat (refers_to, RFC-053).
-          effects:
-            - revokes: refers_to
-              when: rechtsgevolgen_vernietigd
+      #
+      # Het ter beschikking stellen is een soort handeling (RFC-062). Geen
+      # artikel telt vanaf de dag waarop het gebeurt (de termijn van lid 1
+      # loopt vanaf de dagtekening van de uitspraak), dus de soort heeft geen
+      # veld voor die dag.
+      act_kinds:
+        - kind: TOEZENDING
+      procedure_transitions:
+        # Lid 1: de griffier stelt het afschrift ter beschikking "na de
+        # dagtekening van de uitspraak".
+        - from: {kind: UITSPRAAK}
+          to: {kind: TOEZENDING}
       execution:
+        # Het afschrift van de uitspraak dat de griffier ter beschikking van een
+        # partij stelt: de toezending, met wat het afschrift vermeldt.
+        acts:
+          - kind: TOEZENDING
+            parameters:
+              - uitspraak_strekt_tot
+              - bestreden_besluit_vernietigd
+              - rechtsgevolgen_vernietigd
+              - opdracht_nieuw_besluit
+              - termijn_nieuw_besluit_einddatum
+              - geschonden_geoordeelde_rechtsregel
+              - uitspraak_in_de_plaats
+              - primair_besluit_in_de_plaats
+              - dagtekening
+            # Artikel 8:72, eerste en tweede lid: de vernietiging van een
+            # besluit brengt die van zijn rechtsgevolgen mee, tenzij de
+            # bestuursrechter ze in stand laat (derde lid, onder a). Dan telt
+            # het besluit vanaf het begin niet voor het bestuursorgaan dat het
+            # afschrift ontving. Welk besluit dat is, zegt de ontvangst zelf:
+            # zij verwijst naar het besluit waarover het afschrift gaat
+            # (refers_to, RFC-053).
+            effects:
+              - revokes: refers_to
+                when: $rechtsgevolgen_vernietigd
         parameters:
           - name: uitspraak_strekt_tot
             type: string
@@ -9512,11 +9517,11 @@ articles:
               (artikel 8:72, derde lid, onder b, met artikel 7:11, tweede
               lid), zoals het afschrift het vermeldt.
           # Artikel 8:77, eerste lid, onder e: de uitspraak vermeldt de dag
-          # waarop zij is uitgesproken. De fase UITSPRAAK van de procedure
-          # beroep legt die dag vast; het afschrift neemt haar over. Een
-          # voorlopige voorziening vervalt op die dag (artikel 8:85, tweede
-          # lid, onder c).
-          - name: uitspraak_datum
+          # waarop zij is uitgesproken. De uitspraak legt die dag vast als de
+          # datum van de handeling (artikel 8:70); het afschrift neemt haar
+          # over, onder de naam die lid 1 gebruikt. Een voorlopige voorziening
+          # vervalt op die dag (artikel 8:85, tweede lid, onder c).
+          - name: dagtekening
             type: date
             description: De dag waarop de bestuursrechter uitspraak deed (artikel 8:77, eerste lid, onder e).
   - number: 8:80
@@ -9915,16 +9920,15 @@ articles:
       # het afschrift heeft geen effect op het besluit (`effects`). Wat zij
       # betekent, zegt de regeling die het besluit leest. Lid 1, 3 en 5 zijn
       # niet gemodelleerd.
-      requires:
-        - fact: afschrift_van_de_uitspraak_van_de_voorzieningenrechter
-          description: >-
-            Het afschrift van de uitspraak van de voorzieningenrechter dat de
-            griffier aan partijen zendt.
-          parameters:
-            - uitspraak_strekt_tot
-            - besluit_geschorst_vanaf
-            - voorziening_vervalt_op
       execution:
+        # Het afschrift van de uitspraak van de voorzieningenrechter dat de
+        # griffier aan partijen zendt: een toezending (artikel 8:79).
+        acts:
+          - kind: TOEZENDING
+            parameters:
+              - uitspraak_strekt_tot
+              - besluit_geschorst_vanaf
+              - voorziening_vervalt_op
         parameters:
           - name: uitspraak_strekt_tot
             type: string
@@ -10035,14 +10039,13 @@ articles:
       # de dag af die het afschrift noemt, niet terug, dus het feit trekt
       # niets in. Wijzigen is niet gemodelleerd, en lid 3 (het griffierecht)
       # ook niet.
-      requires:
-        - fact: afschrift_van_de_uitspraak_tot_opheffing
-          description: >-
-            Het afschrift van de uitspraak waarin de voorzieningenrechter de
-            voorlopige voorziening opheft.
-          parameters:
-            - voorziening_opgeheven_op
       execution:
+        # Het afschrift van de uitspraak waarin de voorzieningenrechter de
+        # voorlopige voorziening opheft: een toezending (artikel 8:79).
+        acts:
+          - kind: TOEZENDING
+            parameters:
+              - voorziening_opgeheven_op
         parameters:
           - name: voorziening_opgeheven_op
             type: date
@@ -11595,13 +11598,13 @@ articles:
       # niet. Of in mandaat besloten wordt, zegt een mandaatbesluit van het
       # bestuursorgaan; dat vult het open begrip `mandaatgever`.
       # Zonder mandaatbesluit is de `output` `namens_bestuursorgaan` `null`.
-      # Eigen keuze, als bij 3:45: de hook vuurt op de beschikking, bij de
-      # bekendmaking.
+      # Eigen keuze: de hook vuurt op de bekendmaking van elk besluit
+      # (RFC-062). Het artikel zegt dat het besluit zelf de vermelding bevat,
+      # niet de bekendmaking; de bekendmaking is waar het besluit naar buiten
+      # komt. Of het besluit in mandaat is genomen, zegt het open begrip.
       hooks:
         - hook_point: pre_actions
-          applies_to:
-            legal_character: BESCHIKKING
-            stage: BEKENDMAKING
+          applies_to: {kind: BEKENDMAKING}
       open_terms:
         - id: mandaatgever
           type: string
@@ -11730,6 +11733,13 @@ articles:
       In deze wet wordt verstaan onder goedkeuring: de voor de inwerkingtreding van een besluit van een bestuursorgaan
       vereiste toestemming van een ander bestuursorgaan.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel1025
+    machine_readable:
+      # De goedkeuring is een besluit (RFC-062), een variant van de soort
+      # BESLUIT. Of het een beschikking is, zegt het artikel niet.
+      act_kinds:
+        - extends: BESLUIT
+          variants:
+            - GOEDKEURING
   - number: '10:26'
     text: Besluiten kunnen slechts aan goedkeuring worden onderworpen in bij of krachtens de wet bepaalde gevallen.
     url: https://wetten.overheid.nl/BWBR0005537/2026-01-01#Artikel1026

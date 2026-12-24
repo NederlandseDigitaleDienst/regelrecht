@@ -1,8 +1,9 @@
 /**
  * De Awb staat in twee corpora en moet daar hetzelfde zeggen.
  *
- * Het hoofdcorpus en het democorpus dragen allebei de beschikkingsprocedure en
- * de drie artikelen die eraan haken (3:46, 6:7, 6:8). Ze zijn met de hand
+ * Het hoofdcorpus en het democorpus dragen allebei de overgangen van de
+ * procedure van een besluit (artikelen 1:3 en 3:41) en de drie artikelen die
+ * eraan haken (3:46, 6:7, 6:8). Ze zijn met de hand
  * overgezet, en juist daar ging het twee keer mis: één keer viel de laatste
  * regel van artikel 6:8 weg (`weeks: $bezwaartermijn_weken`, nu `$termijn_weken`), waardoor de
  * einddatum van de bezwaartermijn gelijk werd aan de bekendmakingsdatum, en één
@@ -19,9 +20,12 @@
  * Eén verschil is bedoeld. In het hoofdcorpus is 6:8 geen hook meer: de
  * artikelen die bij de bekendmaking de termijn vermelden (3:45 en 6:23), halen
  * de laatste dag er met `source` op, onder de naam `laatste_dag_termijn`. De
- * demo houdt 6:8 als hook met `termijn_einddatum`. Voor 6:8 vergelijkt de test
- * daarom alleen de berekening (`execution`), zonder commentaar en met die ene
- * naam gelijkgetrokken.
+ * demo houdt 6:8 als hook met `termijn_einddatum`. Als hook leest het daar de
+ * dag van bekendmaking uit de bekendmaking waarop het vuurt
+ * (`$act.bekendmaking_datum`, RFC-062), waar het in het hoofdcorpus een
+ * parameter is. Voor 6:8 vergelijkt de test daarom alleen de berekening
+ * (`execution`), zonder commentaar, met die ene naam gelijkgetrokken en
+ * zonder de parameter die in de demo het veld van de handeling is.
  */
 import { strict as assert } from 'node:assert';
 import fs from 'node:fs';
@@ -36,21 +40,6 @@ const DEMO = path.join(
   root,
   'corpus/demo/regulation/nl/algemene_wet_bestuursrecht/artikel_1_1_bestuursorgaan/AWB-1994-01-01.yaml',
 );
-
-/**
- * De beschikkingsprocedure: het blok van `procedure:` tot aan de volgende
- * procedure of `articles:`. Het hoofdcorpus kent daarnaast de procedure voor
- * het beroep bij de bestuursrechter (hoofdstuk 8); de demo heeft die niet
- * nodig, dus alleen deze ene procedure moet gelijk zijn.
- */
-function procedureBlock(text) {
-  const from = text.indexOf('\nprocedure:');
-  const to = text.indexOf('\narticles:', from);
-  assert.ok(from !== -1, 'geen procedure-blok gevonden');
-  assert.ok(to !== -1, 'geen articles-sleutel gevonden na de procedure');
-  const next = text.indexOf('\n  - id:', text.indexOf('\n  - id:', from) + 1);
-  return text.slice(from, next !== -1 && next < to ? next : to).trimEnd();
-}
 
 /**
  * De machine_readable van één artikel, tot het volgende artikel of het eind.
@@ -72,9 +61,23 @@ function article(text, number) {
 const hoofd = fs.readFileSync(HOOFD, 'utf8');
 const demo = fs.readFileSync(DEMO, 'utf8');
 
-test('de beschikkingsprocedure is in beide corpora gelijk', () => {
-  assert.equal(procedureBlock(demo), procedureBlock(hoofd));
-});
+/**
+ * De overgangen die een artikel geeft (`procedure_transitions`), met hun
+ * commentaar, tot de volgende sleutel van `machine_readable`.
+ */
+function transitions(machineReadable) {
+  const from = machineReadable.indexOf('      procedure_transitions:');
+  assert.ok(from !== -1, 'geen procedure_transitions gevonden');
+  const rest = machineReadable.slice(from).split('\n');
+  const end = rest.findIndex((line, i) => i > 0 && /^ {6}[a-z_]+:/.test(line));
+  return (end === -1 ? rest : rest.slice(0, end)).join('\n').trimEnd();
+}
+
+for (const number of ['1:3', '3:41']) {
+  test(`de overgangen van artikel ${number} zijn in beide corpora gelijk`, () => {
+    assert.equal(transitions(article(demo, number)), transitions(article(hoofd, number)));
+  });
+}
 
 for (const number of ['3:46', '6:7']) {
   test(`artikel ${number} is in beide corpora gelijk`, () => {
@@ -96,12 +99,25 @@ function execution(machineReadable) {
     .join('\n');
 }
 
+/** De parameter `bekendmaking_datum` van 6:8 in het hoofdcorpus. */
+const BEKENDMAKING_DATUM_PARAMETER = `        parameters:
+          - name: bekendmaking_datum
+            type: date
+            required: true
+            description: Datum waarop het besluit is bekendgemaakt
+`;
+
 test('artikel 6:8 rekent in beide corpora hetzelfde', () => {
-  const hoofdExecution = execution(article(hoofd, '6:8')).replaceAll(
-    'laatste_dag_termijn',
-    'termijn_einddatum',
+  const hoofdExecution = execution(article(hoofd, '6:8'));
+  assert.ok(
+    hoofdExecution.includes(BEKENDMAKING_DATUM_PARAMETER),
+    'artikel 6:8 van het hoofdcorpus neemt de dag van bekendmaking niet meer als parameter',
   );
-  assert.equal(execution(article(demo, '6:8')), hoofdExecution);
+  const gelijkgetrokken = hoofdExecution
+    .replace(BEKENDMAKING_DATUM_PARAMETER, '')
+    .replaceAll('laatste_dag_termijn', 'termijn_einddatum')
+    .replaceAll('$bekendmaking_datum', '$act.bekendmaking_datum');
+  assert.equal(execution(article(demo, '6:8')), gelijkgetrokken);
 });
 
 test('artikel 6:8 rekent de einddatum met een termijn en niet alleen met een datum', () => {

@@ -19,12 +19,11 @@ corpus:
   - regulation/nl/wet/algemene_wet_bestuursrecht
   - regulation/nl/uitvoeringsbeleid/beleid_bekendmaking_gemeente_wilgendaal
   - regulation/nl/wet/wet_digitale_overheid
-# De uitvoer die zegt of het besluit het gevraagde toewijst. De verordening
-# merkt die niet aan: decision_type TOEKENNING zegt wat voor besluit het is,
-# niet welke van zijn uitvoer de toewijzing is.
+# Welke uitvoer van het besluit zegt of het toekent wat gevraagd is: de
+# wet merkt die niet aan.
 uitkomst: bedrijfsparkeervergunning_verleend
 # Welke uitvoer van de beslissing op bezwaar zegt of het bezwaar ontvankelijk
-# en gegrond was (Awb 7:11): de wet merkt ze niet aan, net als `uitkomst`.
+# en gegrond was (Awb 7:11): de wet merkt ze niet aan.
 oordelen:
   algemene_wet_bestuursrecht#7:11:
     ontvankelijk: bezwaar_ontvankelijk
@@ -44,7 +43,7 @@ speeldatum: 2026-10-13
 # doorgeeft, en het KvK-nummer daarvan gaat in de aanvraag. Geen naam: die
 # geeft eHerkenning niet door. Een gesimuleerde login, geen echt inlogmiddel.
 inloggen:
-  feit: wet_digitale_overheid#15#authenticatie_verricht
+  feit: wet_digitale_overheid#15#AUTHENTICATIE
   sleutel: kvk_nummer
   veld: kvk_nummer
 
@@ -120,7 +119,7 @@ andere_cellen:
     begin:
       datum: 2026-03-02
       executogrammen:
-        - feit: beleid_handelsregister_kamer_van_koophandel#1#vestiging_ingeschreven
+        - feit: beleid_handelsregister_kamer_van_koophandel#1#INSCHRIJVING
           datum: 2026-01-05
           velden:
             kvk_nummer: '99990011'
@@ -129,7 +128,7 @@ andere_cellen:
             postcode: 7711 AB
             aantal_werkzame_personen: 4
             datum_inschrijving: '2026-01-05'
-        - feit: beleid_handelsregister_kamer_van_koophandel#1#vestiging_ingeschreven
+        - feit: beleid_handelsregister_kamer_van_koophandel#1#INSCHRIJVING
           datum: 2026-02-02
           velden:
             kvk_nummer: '99990022'
@@ -138,7 +137,7 @@ andere_cellen:
             postcode: 7713 AA
             aantal_werkzame_personen: 1
             datum_inschrijving: '2026-02-02'
-        - feit: beleid_handelsregister_kamer_van_koophandel#1#vestiging_ingeschreven
+        - feit: beleid_handelsregister_kamer_van_koophandel#1#INSCHRIJVING
           datum: 2026-02-16
           velden:
             kvk_nummer: '99990044'
@@ -147,7 +146,7 @@ andere_cellen:
             postcode: 7711 AA
             aantal_werkzame_personen: 12
             datum_inschrijving: '2026-02-16'
-        - feit: beleid_handelsregister_kamer_van_koophandel#1#vestiging_ingeschreven
+        - feit: beleid_handelsregister_kamer_van_koophandel#1#INSCHRIJVING
           datum: 2026-03-02
           velden:
             kvk_nummer: '99990033'
@@ -159,7 +158,7 @@ andere_cellen:
         # Een drukkerij in de schil, met één werkzame persoon ingeschreven.
         # Het kenmerk noemt deze inschrijving in de casus, zodat een later
         # feit ernaar kan verwijzen (verwijst_naar).
-        - feit: beleid_handelsregister_kamer_van_koophandel#1#vestiging_ingeschreven
+        - feit: beleid_handelsregister_kamer_van_koophandel#1#INSCHRIJVING
           kenmerk: inschrijving_drukkerij
           datum: 2026-03-02
           velden:
@@ -172,7 +171,7 @@ andere_cellen:
         # Er werkten er al twee: de Kamer verbetert de inschrijving
         # (artikel 2 van haar fictieve beleid). De correctie verwijst naar
         # de inschrijving en geldt vanaf de dag ervan.
-        - feit: beleid_handelsregister_kamer_van_koophandel#2#inschrijving_gecorrigeerd
+        - feit: beleid_handelsregister_kamer_van_koophandel#2#CORRECTIE
           verwijst_naar: inschrijving_drukkerij
           datum: 2026-03-02
           velden:
@@ -180,7 +179,7 @@ andere_cellen:
             aantal_werkzame_personen: 2
         # Twee bedrijven in de binnenstad voor de scenario's over inloggen:
         # een kapsalon en een bloemist.
-        - feit: beleid_handelsregister_kamer_van_koophandel#1#vestiging_ingeschreven
+        - feit: beleid_handelsregister_kamer_van_koophandel#1#INSCHRIJVING
           datum: 2026-03-02
           velden:
             kvk_nummer: '99990077'
@@ -189,7 +188,7 @@ andere_cellen:
             postcode: 7711 AB
             aantal_werkzame_personen: 2
             datum_inschrijving: '2026-03-02'
-        - feit: beleid_handelsregister_kamer_van_koophandel#1#vestiging_ingeschreven
+        - feit: beleid_handelsregister_kamer_van_koophandel#1#INSCHRIJVING
           datum: 2026-03-02
           velden:
             kvk_nummer: '99990088'
@@ -213,56 +212,56 @@ andere_cellen:
     begin:
       datum: 2026-10-12
       executogrammen:
-        - feit: wet_digitale_overheid#15#authenticatie_verricht
+        - feit: wet_digitale_overheid#15#AUTHENTICATIE
           velden:
             kvk_nummer: '99990011'
             pseudoniem: ps-a71c0e
             dienst: urn:etoegang:DV:00000009999999999000:services:1
             betrouwbaarheidsniveau: substantieel
             datum_authenticatie: '2026-10-12'
-        - feit: wet_digitale_overheid#15#authenticatie_verricht
+        - feit: wet_digitale_overheid#15#AUTHENTICATIE
           velden:
             kvk_nummer: '99990022'
             pseudoniem: ps-2b61d8
             dienst: urn:etoegang:DV:00000009999999999000:services:1
             betrouwbaarheidsniveau: substantieel
             datum_authenticatie: '2026-10-12'
-        - feit: wet_digitale_overheid#15#authenticatie_verricht
+        - feit: wet_digitale_overheid#15#AUTHENTICATIE
           velden:
             kvk_nummer: '99990033'
             pseudoniem: ps-3b9d42
             dienst: urn:etoegang:DV:00000009999999999000:services:1
             betrouwbaarheidsniveau: substantieel
             datum_authenticatie: '2026-10-12'
-        - feit: wet_digitale_overheid#15#authenticatie_verricht
+        - feit: wet_digitale_overheid#15#AUTHENTICATIE
           velden:
             kvk_nummer: '99990044'
             pseudoniem: ps-c2e815
             dienst: urn:etoegang:DV:00000009999999999000:services:1
             betrouwbaarheidsniveau: hoog
             datum_authenticatie: '2026-10-12'
-        - feit: wet_digitale_overheid#15#authenticatie_verricht
+        - feit: wet_digitale_overheid#15#AUTHENTICATIE
           velden:
             kvk_nummer: '99990055'
             pseudoniem: ps-55f0a3
             dienst: urn:etoegang:DV:00000009999999999000:services:1
             betrouwbaarheidsniveau: substantieel
             datum_authenticatie: '2026-10-12'
-        - feit: wet_digitale_overheid#15#authenticatie_verricht
+        - feit: wet_digitale_overheid#15#AUTHENTICATIE
           velden:
             kvk_nummer: '99990066'
             pseudoniem: ps-e6d197
             dienst: urn:etoegang:DV:00000009999999999000:services:1
             betrouwbaarheidsniveau: substantieel
             datum_authenticatie: '2026-10-12'
-        - feit: wet_digitale_overheid#15#authenticatie_verricht
+        - feit: wet_digitale_overheid#15#AUTHENTICATIE
           velden:
             kvk_nummer: '99990077'
             pseudoniem: ps-77d4b0
             dienst: urn:etoegang:DV:00000009999999999000:services:2
             betrouwbaarheidsniveau: substantieel
             datum_authenticatie: '2026-10-12'
-        - feit: wet_digitale_overheid#15#authenticatie_verricht
+        - feit: wet_digitale_overheid#15#AUTHENTICATIE
           velden:
             kvk_nummer: '99990088'
             pseudoniem: ps-8a2f6c
@@ -310,7 +309,7 @@ scenarios:
           zich in bij de Kamer van Koophandel.
         titel: Inschrijving bij de Kamer van Koophandel
         cel: kamer_van_koophandel
-        feit: beleid_handelsregister_kamer_van_koophandel#1#vestiging_ingeschreven
+        feit: beleid_handelsregister_kamer_van_koophandel#1#INSCHRIJVING
         invoer:
           kvk_nummer: '99990055'
           handelsnaam: Koeriersbedrijf De Singel
@@ -368,7 +367,7 @@ scenarios:
         titel: Nieuwe inschrijving bij de Kamer van Koophandel
         datum: 2026-11-02
         cel: kamer_van_koophandel
-        feit: beleid_handelsregister_kamer_van_koophandel#1#vestiging_ingeschreven
+        feit: beleid_handelsregister_kamer_van_koophandel#1#INSCHRIJVING
         invoer:
           kvk_nummer: '99990055'
           handelsnaam: Koeriersbedrijf De Singel
@@ -492,7 +491,7 @@ scenarios:
         titel: Nieuwe inschrijving bij de Kamer van Koophandel
         datum: 2026-11-01
         cel: kamer_van_koophandel
-        feit: beleid_handelsregister_kamer_van_koophandel#1#vestiging_ingeschreven
+        feit: beleid_handelsregister_kamer_van_koophandel#1#INSCHRIJVING
         invoer:
           kvk_nummer: '99990033'
           handelsnaam: Adviesbureau Buitenweg
@@ -722,7 +721,7 @@ scenarios:
         titel: Correctie door de Kamer van Koophandel
         datum: 2026-11-02
         cel: kamer_van_koophandel
-        feit: beleid_handelsregister_kamer_van_koophandel#2#inschrijving_gecorrigeerd
+        feit: beleid_handelsregister_kamer_van_koophandel#2#CORRECTIE
         verwijst_naar: inschrijving_drukkerij
         invoer:
           postcode: 7713 AB
@@ -782,7 +781,7 @@ scenarios:
           bedrijfsparkeervergunning.
         titel: Authenticatie bij de erkende dienst
         cel: erkende_dienst_inlogmiddel
-        feit: wet_digitale_overheid#15#authenticatie_verricht
+        feit: wet_digitale_overheid#15#AUTHENTICATIE
         invoer:
           kvk_nummer: '99990077'
           pseudoniem: ps-77d4b0
@@ -876,7 +875,7 @@ scenarios:
         titel: Nieuwe authenticatie bij de erkende dienst
         datum: 2026-10-14
         cel: erkende_dienst_inlogmiddel
-        feit: wet_digitale_overheid#15#authenticatie_verricht
+        feit: wet_digitale_overheid#15#AUTHENTICATIE
         invoer:
           kvk_nummer: '99990088'
           pseudoniem: ps-8a2f6c

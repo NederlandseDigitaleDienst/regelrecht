@@ -1,5 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { artikelNaam, genummerd, ingevuldDoor, opsomming, stapTekst, toon, uitslag, wetNaam } from './logboek.js';
+import {
+  artikelNaam,
+  geenBesluit,
+  genummerd,
+  ingevuldDoor,
+  opsomming,
+  stapTekst,
+  toon,
+  uitslag,
+  verwijzingOntbreekt,
+  wetNaam,
+  zonderVerwijzing,
+} from './logboek.js';
 import { nieuwBesluit, rol, state, waarde } from './state.js';
 
 // De casus zoals `api.casus` haar geeft, voor zover het logboek haar leest.
@@ -165,12 +177,70 @@ describe('wat de cel uit zichzelf vastlegde', () => {
   });
 });
 
+describe('an act of a kind of its own (RFC-062)', () => {
+  // FICTIEF: the issue of a card, an act of its own kind that names its fact.
+  const afgifte = { kind: 'KAART_AFGIFTE', fact: 'voorbeeld_regeling#KAART_AFGIFTE', basis: 'voorbeeld_regeling#3', outputs: {} };
+  it('goes by its kind, readable, and counts as recorded', () => {
+    expect(rol(afgifte)).toBe('Kaart afgifte');
+    expect(uitslag(afgifte)).toEqual({ tekst: 'vastgelegd', kleur: 'neutral' });
+  });
+});
+
+describe('a record that is no decision', () => {
+  beforeEach(() => {
+    state.casus.indieningen = [{ soort: 'AANVRAAG' }, { soort: 'BEZWAAR' }];
+  });
+  const toelichting = (kind) => geenBesluit({ kind, basis: 'voorbeeldwet#1' })?.toelichting;
+
+  it('holds what was submitted, for a submission', () => {
+    expect(toelichting('AANVRAAG')).toBe('De cel legde vast wat de indiener indiende.');
+    expect(toelichting('BEZWAAR')).toBe('De cel legde vast wat de indiener indiende.');
+  });
+
+  it('makes the decision known, for an announcement, and submits nothing', () => {
+    expect(toelichting('BEKENDMAKING')).toBe('De cel maakte het besluit bekend waarnaar deze bekendmaking verwijst.');
+    expect(toelichting('TOEZENDING')).toBe('De cel zond het besluit toe waarnaar deze toezending verwijst.');
+  });
+
+  it('takes no decision itself, for any other act, and follows the decision it refers to', () => {
+    // Any other kind without a fact counts as a decision (isBesluitSoort), so
+    // this line is reached by a kind the poc knows as no decision that this
+    // case lists as no submission.
+    state.casus.indieningen = [{ soort: 'AANVRAAG' }];
+    expect(geenBesluit({ kind: 'BEZWAAR', basis: 'voorbeeldwet#4', refers_to: 'b1' })?.toelichting).toBe(
+      'Deze handeling volgt op het besluit waarnaar zij verwijst. Zij neemt zelf geen besluit.',
+    );
+    expect(geenBesluit({ kind: 'BEZWAAR', basis: 'voorbeeldwet#4' })?.toelichting).toBe(
+      'Deze handeling neemt zelf geen besluit.',
+    );
+  });
+
+  it('says nothing for a decision or a fact', () => {
+    expect(geenBesluit({ kind: 'BESCHIKKING', basis: 'voorbeeldwet#2', refers_to: 'a1' })).toBeNull();
+    expect(geenBesluit({ kind: 'EXECUTOGRAM', fact: 'voorbeeldwet#3#feit' })).toBeNull();
+    expect(geenBesluit({ kind: 'KAART_AFGIFTE', fact: 'voorbeeldwet#KAART_AFGIFTE' })).toBeNull();
+  });
+});
+
 describe('nieuwBesluit', () => {
   it('geeft het besluit dat een beslissing op bezwaar in de plaats nam, met haar dag', () => {
     const waarde = { basis: 'leerplichtwet_1969#13a', taken_on: 'algemene_wet_bestuursrecht#7:11', fields: {}, findings: {}, outputs: { verlof_verleend: true } };
     const beslissing = { id: 'x', basis: 'algemene_wet_bestuursrecht#7:11', recorded_on: '2026-11-15', outputs: { nieuw_besluit: waarde } };
     expect(nieuwBesluit(beslissing)).toEqual({ ...waarde, recorded_on: '2026-11-15' });
     expect(nieuwBesluit({ ...beslissing, outputs: { nieuw_besluit: null } })).toBeNull();
+  });
+
+  it('geeft het eigen record van dat besluit, als de cel het vastlegde', () => {
+    const waarde = { basis: 'leerplichtwet_1969#13a', taken_on: 'algemene_wet_bestuursrecht#7:11', fields: {}, findings: {}, outputs: { verlof_verleend: true } };
+    const beslissing = { id: 'x', basis: 'algemene_wet_bestuursrecht#7:11', recorded_on: '2026-11-15', outputs: { nieuw_besluit: waarde } };
+    const record = { id: 'y', kind: 'BESCHIKKING', basis: 'leerplichtwet_1969#13a', refers_to: 'x', outputs: { verlof_verleend: true } };
+    const bekendmaking = { id: 'z', kind: 'BEKENDMAKING', basis: 'algemene_wet_bestuursrecht#7:11', refers_to: 'x', outputs: {} };
+    state.grammen = [beslissing, record, bekendmaking];
+    try {
+      expect(nieuwBesluit(beslissing)).toEqual(record);
+    } finally {
+      state.grammen = [];
+    }
   });
 });
 
@@ -201,6 +271,39 @@ describe('an unknown value (RFC-036)', () => {
   it('says only onbekend when the engine names nothing missing', () => {
     expect(waarde({ __unknown: true })).toBe('onbekend');
     expect(waarde({ __unknown: true, missing: [] })).toBe('onbekend');
+  });
+});
+
+describe('an act read through a refers_to it does not have', () => {
+  // FICTIEF: an act whose hook reads the record it refers to ($act.refers_to.houder).
+  const onbekend = (...namen) => ({
+    __unknown: true,
+    missing: namen.map((name) => ({ law: 'voorbeeld_regeling', name, kind: 'not_passed' })),
+  });
+  const handeling = (outputs, refers_to = undefined) => ({
+    id: '019a0000-0000-7000-8000-00000000cccc',
+    kind: 'UITREIKING',
+    fact: 'voorbeeld_regeling#UITREIKING',
+    refers_to,
+    outputs,
+  });
+
+  it('names what the hook read there, each once', () => {
+    const g = handeling({
+      mag: onbekend('act.refers_to.houder_bsn', 'act.refers_to.houder_bsn'),
+      ook: onbekend('act.refers_to.dagtekening', 'eigen_veld'),
+      tot: '2031-10-19',
+    });
+    expect(zonderVerwijzing(g)).toEqual(['houder_bsn', 'dagtekening']);
+    expect(verwijzingOntbreekt(g)).toBe(
+      'De handeling verwijst niet naar een besluit. Wat de regelgeving uit dat besluit leest (houder bsn en dagtekening), is daarom onbekend.',
+    );
+  });
+
+  it('says nothing for an act that refers to a record, or that read nothing there', () => {
+    expect(verwijzingOntbreekt(handeling({ mag: onbekend('act.refers_to.houder_bsn') }, 'b1'))).toBeNull();
+    expect(verwijzingOntbreekt(handeling({ mag: onbekend('eigen_veld') }))).toBeNull();
+    expect(verwijzingOntbreekt(handeling(undefined))).toBeNull();
   });
 });
 

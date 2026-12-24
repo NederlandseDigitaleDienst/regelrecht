@@ -36,6 +36,7 @@
 //! `after` is pending only once the fact it names is recorded for the same
 //! record.
 
+use regelrecht_law_model::same_kind;
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::NaiveDate;
@@ -44,13 +45,12 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use regelrecht_engine::Article;
-use regelrecht_law_model::ArticleRequirement;
+use regelrecht_law_model::ArticleFact;
 
 use crate::cell::Cell;
-use crate::chronicle::{EXECUTOGRAM, Gram, Received};
+use crate::chronicle::{Gram, Received};
 use crate::decision;
 use crate::error::{Result, refused, setup};
-use crate::reading;
 use crate::shape;
 use crate::sphere::{Required, SphereCell};
 
@@ -177,6 +177,10 @@ struct Fired<'g> {
     /// The dates the record's stages require, which the cell fills with the
     /// day of the record.
     dates: Vec<String>,
+    /// The record a decision was taken on, such as the application: a fact
+    /// required on the decision reads a field the decision does not hold
+    /// from there, such as who applied and when.
+    taken_on: Option<&'g Gram>,
 }
 
 impl Cell {
@@ -244,7 +248,7 @@ impl Cell {
         asker: Option<&str>,
     ) -> Result<Vec<Required>> {
         let grams = self.grams();
-        let undone = service.undone_records(&reading::chronicle_records(grams)?)?;
+        let undone = crate::cell::undone_in(service, grams)?;
         // A record lapses when it does not count, or when the record it
         // rests on, the one it refers to, does not count because of another
         // record: a withdrawal refers to the decision it revokes itself, and
@@ -258,11 +262,7 @@ impl Cell {
                     .is_some_and(|by| !by.contains(&gram.id))
         };
         let mut pending = Vec::new();
-        for gram in self
-            .grams()
-            .iter()
-            .filter(|g| g.kind != EXECUTOGRAM && !lapsed(g))
-        {
+        for gram in self.grams().iter().filter(|g| !g.is_fact() && !lapsed(g)) {
             if let Some(fired) = self.fired_on(service, sphere, gram)? {
                 pending.extend(self.pending_on(service, sphere, &fired, asker)?);
             }
@@ -349,10 +349,9 @@ impl Cell {
         fact: &str,
         day: NaiveDate,
     ) -> Result<RecordedBy> {
-        let (_, declared) = shape::required_fact(service, fact, day)?;
-        let named = declared
-            .competent_authority
-            .as_ref()
+        let (article, declared) = shape::required_fact(service, fact, day)?;
+        let (law_id, _, _) = shape::fact_parts(fact)?;
+        let named = shape::fact_authority(service, law_id, article, declared, day)?
             .and_then(|competent| competent.named())
             .filter(|named| !self.authority().is_named_by(named));
         let Some(named) = named else {
@@ -474,8 +473,9 @@ impl Cell {
         let received = Received {
             from: due.from,
             id: due.pending.refers_to.clone(),
+            announced: None,
         };
-        self.record_fact_of(service, &due.pending, supplied, Some(received), on)
+        self.record_fact_of(service, sphere, &due.pending, supplied, Some(received), on)
     }
 
     /// Record the pending fact `pending` on `on`, with its values, referring
@@ -527,7 +527,7 @@ impl Cell {
                 self.recording_actor()
             )));
         }
-        self.record_fact_of(service, &required, supplied, None, on)
+        self.record_fact_of(service, sphere, &required, supplied, None, on)
     }
 
     /// Record the fact `pending`, which is required, with `supplied` beside
@@ -536,6 +536,7 @@ impl Cell {
     fn record_fact_of(
         &mut self,
         service: &LawExecutionService,
+        sphere: &[&dyn SphereCell],
         pending: &PendingFact,
         supplied: &Map<String, Value>,
         received: Option<Received>,
@@ -557,10 +558,11 @@ impl Cell {
         fields.extend(supplied.iter().map(|(k, v)| (k.clone(), v.clone())));
         match received {
             Some(received) => {
-                self.record_received_executogram(service, &pending.fact, &fields, received, on)
+                self.record_received_fact(service, sphere, &pending.fact, &fields, received, on)
             }
-            None => self.record_executogram_referring(
+            None => self.record_fact_referring(
                 service,
+                sphere,
                 &pending.fact,
                 &fields,
                 Some(&pending.refers_to),
@@ -599,10 +601,12 @@ impl Cell {
         // the system succeeded, and the other facts are still required.
         for fact in pending {
             match system.do_work(&fact) {
-                Ok(supplied) => match self.record_fact_of(service, &fact, &supplied, None, on) {
-                    Ok(gram) => run.recorded.push(gram),
-                    Err(e) => run.unrecorded.push((fact, supplied, e.to_string())),
-                },
+                Ok(supplied) => {
+                    match self.record_fact_of(service, sphere, &fact, &supplied, None, on) {
+                        Ok(gram) => run.recorded.push(gram),
+                        Err(e) => run.unrecorded.push((fact, supplied, e.to_string())),
+                    }
+                }
                 Err(why) => run.failed.push((fact, why)),
             }
         }
@@ -665,7 +669,7 @@ impl Cell {
     fn executogram_of(&self, fact: &str, about: impl Fn(&Gram) -> bool) -> Option<&Gram> {
         let (basis, name) = fact.rsplit_once('#')?;
         self.grams().iter().find(|g| {
-            g.kind == EXECUTOGRAM && g.basis == basis && g.fact.as_deref() == Some(name) && about(g)
+            g.is_fact() && g.basis == basis && g.fact.as_deref() == Some(name) && about(g)
         })
     }
 
@@ -674,7 +678,7 @@ impl Cell {
     /// neither kind, or one on which no hook that requires a fact `when`
     /// fired.
     fn fired_on<'g>(
-        &self,
+        &'g self,
         service: &LawExecutionService,
         sphere: &[&dyn SphereCell],
         gram: &'g Gram,
@@ -688,7 +692,7 @@ impl Cell {
         let date = gram.recorded_on.to_string();
         let submission = service
             .submission(law_id, article, &date)?
-            .filter(|s| s.kind == gram.kind);
+            .filter(|s| same_kind(&s.kind, &gram.kind));
         let Some(submission) = submission else {
             return self.fired_on_decision(service, gram, law_id, article);
         };
@@ -714,23 +718,22 @@ impl Cell {
             hooks,
             outputs,
             dates,
+            taken_on: None,
         }))
     }
 
     /// The hooks that require a fact `when` on `gram`, a decision of article
     /// `article` of `law_id`, with what the decision gives them.
     fn fired_on_decision<'g>(
-        &self,
+        &'g self,
         service: &LawExecutionService,
         gram: &'g Gram,
         law_id: &str,
         article: &str,
     ) -> Result<Option<Fired<'g>>> {
         let on = gram.recorded_on;
-        let decides = shape::article_on(service, law_id, article, on)
-            .and_then(|a| a.get_decision())
-            .and_then(|d| d.legal_character())
-            .is_some_and(|character| character == gram.kind);
+        let decides = shape::decision_kind_on(service, law_id, article, on)?
+            .is_some_and(|character| same_kind(&character, &gram.kind));
         if !decides {
             return Ok(None);
         }
@@ -759,11 +762,16 @@ impl Cell {
             .flat_map(|s| &s.requires)
             .map(|r| r.name.clone())
             .collect();
+        let taken_on = gram
+            .refers_to
+            .as_deref()
+            .and_then(|id| self.grams().iter().find(|g| g.id == id));
         Ok(Some(Fired {
             gram,
             hooks,
             outputs: gram.outputs.clone(),
             dates,
+            taken_on,
         }))
     }
 }
@@ -774,9 +782,9 @@ impl Cell {
 fn required_when<'a>(
     article: &'a Article,
     law_id: &'a str,
-) -> impl Iterator<Item = (&'a ArticleRequirement, String)> {
+) -> impl Iterator<Item = (&'a ArticleFact, String)> {
     article
-        .get_requires()
+        .get_facts()
         .iter()
         .filter(|r| r.when.is_some())
         .filter_map(move |r| Some((r, r.fact_reference(law_id, &article.number)?)))
@@ -790,7 +798,7 @@ fn required_when<'a>(
 /// When the article requires no such fact; the loader refuses that.
 fn earlier_fact(article: &Article, law_id: &str, after: &str) -> Result<String> {
     article
-        .get_requires()
+        .get_facts()
         .iter()
         .find(|r| r.fact.as_deref() == Some(after))
         .and_then(|r| r.fact_reference(law_id, &article.number))
@@ -845,6 +853,7 @@ fn pending_fields(
             .outputs
             .get(&field.name)
             .or_else(|| gram.fields.get(&field.name))
+            .or_else(|| fired.taken_on.and_then(|t| t.fields.get(&field.name)))
             .cloned()
             .or_else(|| is_day.then(|| day.clone()));
         if let Some(value) = value {

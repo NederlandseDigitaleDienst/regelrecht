@@ -45,11 +45,14 @@ pub const EXECUTOGRAM: &str = "EXECUTOGRAM";
 pub struct Gram {
     /// Its own id, a uuid v7.
     pub id: String,
-    /// What the law says arises, in its own word: the kind of the
-    /// submission (`produces.submission.kind`), such as `AANVRAAG` or
-    /// `BEZWAAR`, the
-    /// legal character of a decision (`produces.legal_character`), such as
-    /// `BESCHIKKING`, or [`EXECUTOGRAM`] for an executogram.
+    /// What the law says arises, in its own word: the kind of act, by its
+    /// short name. Under `acts` (schema v0.10.0, RFC-062) that is the kind
+    /// of the item, such as `AANVRAAG`, `BEZWAAR` or `BESLUIT`. A
+    /// beschikking is no kind: it is a `BESLUIT` with `legal_character:
+    /// BESCHIKKING`. Below v0.10.0 it is the kind of the submission
+    /// (`produces.submission.kind`), the legal character of a decision
+    /// (`produces.legal_character`), or the `type` of a list item, as that
+    /// version names it; or [`EXECUTOGRAM`] for an executogram.
     pub kind: String,
     /// The article that establishes it or decides, `<regulation>#<article>`
     /// (RFC-022 `basis`); for an executogram, the article that requires
@@ -131,6 +134,14 @@ pub struct Gram {
     /// before the cell kept them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sources: Vec<CitedSource>,
+    /// The fields holding the date of the act (`act_date: true` under
+    /// `act_kinds`, RFC-062) that the recorder supplied: a day no later than
+    /// [`Gram::recorded_on`], such as the Friday an application came in
+    /// that the cell records on Monday. Any other such field holds the day
+    /// the cell recorded the act, its default (P14: every date but the
+    /// moment of recording is content).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub supplied_dates: Vec<String>,
 }
 
 /// Whether `sequence` is the number of a chronolexogram in no chronicle.
@@ -139,6 +150,13 @@ fn is_unnumbered(sequence: &u64) -> bool {
 }
 
 impl Gram {
+    /// Whether it records a fact an article requires (RFC-051): an
+    /// executogram, or a fact recorded as an act of the kind its
+    /// requirement names (an act of a declared kind, schema v0.10.0).
+    pub fn is_fact(&self) -> bool {
+        self.fact.is_some()
+    }
+
     /// The value it holds under `name`: a field, or else an output.
     pub fn held(&self, name: &str) -> Option<&Value> {
         self.fields.get(name).or_else(|| self.outputs.get(name))
@@ -162,6 +180,15 @@ pub struct Received {
     pub from: String,
     /// Its id in the chronicle of that cell.
     pub id: String,
+    /// What the announcement of that decision held (Awb 3:40), as the copy
+    /// carried it: its fields and its outputs, such as the end of the
+    /// objection period (Awb 6:8). A submission that contests the decision
+    /// keeps it, because a hook on the submission reads it as
+    /// `$act.refers_to` (schema v0.10.0, RFC-062) and this cell holds no
+    /// copy of the announcement itself. `None` for a decision without one,
+    /// and for a record that contests nothing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub announced: Option<BTreeMap<String, Value>>,
 }
 
 /// A copy of a decision that a cell hands to another (RFC-053): the
@@ -184,6 +211,12 @@ pub struct Afschrift {
     /// decision of the administrative body the appeal was against.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub about: Option<Received>,
+    /// The announcement of the decision, a record of its own that refers
+    /// to it (Awb 3:40, RFC-062), when the cell recorded one: a submission
+    /// against the decision takes what it holds, such as the end of the
+    /// period (Awb 6:8).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub announcement: Option<Gram>,
 }
 
 /// The moment that counts for a chronolexogram, as recorded.
@@ -477,6 +510,7 @@ mod tests {
             missing: Vec::new(),
             outputs: BTreeMap::new(),
             law_versions: Vec::new(),
+            supplied_dates: Vec::new(),
         }
     }
 

@@ -204,4 +204,9 @@ describe('factTitle', () => {
   it('names a fact by its last part, readable and capitalised', () => {
     expect(factTitle('beleid_x#5#geneeskundig_advies_uitgebracht')).toBe('Geneeskundig advies uitgebracht');
   });
+
+  it('names the fact of an act of a kind by that kind, readable', () => {
+    expect(factTitle('beleid_x#5#AFGIFTE')).toBe('Afgifte');
+    expect(factTitle('regeling_x#3#GENEESKUNDIG_ONDERZOEK')).toBe('Geneeskundig onderzoek');
+  });
 });

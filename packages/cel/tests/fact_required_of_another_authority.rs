@@ -378,6 +378,7 @@ fn fact_required_of_another_authority_is_recorded_by_that_authority() {
         Some(Received {
             from: MUNICIPALITY.to_string(),
             id: app.id.clone(),
+            announced: None,
         })
     );
     assert_eq!(recorded.fields["bsn"], json!("999990019"));
@@ -640,6 +641,7 @@ fn fact_required_of_another_authority_is_answered_once_in_the_chronicle() {
     own.received = Some(Received {
         from: EXAMINERS.to_string(),
         id: "0190a5a0-0000-7000-8000-00000000000b".to_string(),
+        announced: None,
     });
     let e = opens(vec![own]).unwrap_err();
     assert!(e.to_string().contains("its own record"), "{e}");
@@ -828,4 +830,105 @@ fn fact_after_another_waits_for_it() {
         )
         .unwrap();
     assert!(facts(&gemeente).is_empty());
+}
+
+/// From schema v0.10.0 the examination is a kind of act, and its regulation
+/// says once who performs it (`by` on the kind, RFC-062).
+const EXAMINATION_KIND_LAW: &str = r#"
+$schema: https://regelrecht.rijks.app/schema/v0.10.0/schema.json
+$id: regeling_onderzoekssoort_fictief
+regulatory_layer: MINISTERIELE_REGELING
+publication_date: '2026-01-01'
+valid_from: '2026-01-01'
+articles:
+  - number: '3'
+    text: Het onderzoek wordt verricht door de onderzoeksdienst.
+    machine_readable:
+      act_kinds:
+        - kind: ONDERZOEK
+          competent_authority: {name: onderzoeksdienst, type: CATEGORY}
+          fields:
+            - {name: datum_onderzoek, type: date, act_date: true}
+"#;
+
+/// A policy on v0.10.0 that requires that kind of act when an application
+/// comes in, with an item that names only the kind and when it is required.
+/// The card law, below v0.10.0, declares no kind of act, so the policy
+/// declares the application it hooks on itself: a short name it does not
+/// declare would not load (RFC-062).
+const KIND_POLICY: &str = r#"
+$schema: https://regelrecht.rijks.app/schema/v0.10.0/schema.json
+$id: beleid_onderzoekssoort_fictief
+regulatory_layer: UITVOERINGSBELEID
+publication_date: '2026-01-01'
+valid_from: '2026-01-01'
+url: https://example.org/beleid
+articles:
+  - number: '9'
+    text: Komt een aanvraag binnen, dan vraagt het college om een onderzoek.
+    machine_readable:
+      act_kinds:
+        - kind: AANVRAAG
+      hooks:
+        - hook_point: post_actions
+          applies_to: {kind: AANVRAAG, article: 'wet_kaart_fictief#1'}
+      execution:
+        acts:
+          - kind: regeling_onderzoekssoort_fictief#ONDERZOEK
+            required_when: $onderzoek_vragen
+        parameters:
+          - {name: eerder_onderzocht, type: boolean}
+        output:
+          - {name: onderzoek_vragen, type: boolean}
+        actions:
+          - output: onderzoek_vragen
+            value: {operation: NOT, value: $eerder_onderzocht}
+"#;
+
+/// A required act of a kind another regelwerk declares is performed by whom
+/// that kind names: it waits at the requiring cell for the cell of that
+/// authority, as a fact whose declaration names it did.
+#[test]
+fn required_act_of_a_kind_declared_elsewhere_waits_for_who_the_kind_names() {
+    let service = service_of(&[GENERAL_LAW, CARD_LAW, EXAMINATION_KIND_LAW, KIND_POLICY]);
+    let (mut gemeente, _g) = cell(MUNICIPALITY, "college", "");
+    let (ggd, _o) = examiners(EXAMINERS);
+    let app = apply(&service, &mut gemeente, false);
+
+    let found = gemeente.pending_facts(&service, &[&ggd]).unwrap();
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].fact, "beleid_onderzoekssoort_fictief#9#ONDERZOEK");
+    assert_eq!(found[0].refers_to, app.id);
+    assert_eq!(
+        found[0].recorded_by,
+        RecordedBy::Elsewhere(Awaited {
+            authority: "'onderzoeksdienst'".to_string(),
+            cell: Some(EXAMINERS.to_string()),
+        })
+    );
+}
+
+/// An item with `outputs` is computed, also when it has `required_when`;
+/// that it is due stays pending work all the same, as it was before an
+/// item with `outputs` was computed. Pending work comes from the facts an
+/// article requires, and a computed item is none: deriving it from
+/// `required_when` whatever the route needs the cell to perform a computed
+/// act as pending work, which is more than a change to `pending.rs`.
+#[test]
+#[ignore = "pending work from `required_when` on a computed item comes with issue #2303"]
+fn required_act_that_computes_is_still_pending_work() {
+    let computed = KIND_POLICY.replace(
+        "            required_when: $onderzoek_vragen\n",
+        "            required_when: $onderzoek_vragen\n            outputs: [onderzoek_vragen]\n",
+    );
+    assert_ne!(computed, KIND_POLICY);
+    let service = service_of(&[GENERAL_LAW, CARD_LAW, EXAMINATION_KIND_LAW, &computed]);
+    let (mut gemeente, _g) = cell(MUNICIPALITY, "college", "");
+    let (ggd, _o) = examiners(EXAMINERS);
+    let app = apply(&service, &mut gemeente, false);
+
+    let found = gemeente.pending_facts(&service, &[&ggd]).unwrap();
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].fact, "beleid_onderzoekssoort_fictief#9#ONDERZOEK");
+    assert_eq!(found[0].refers_to, app.id);
 }

@@ -1,5 +1,5 @@
 ---
-$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.19/schema/v0.8.19/schema.json
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: wet_digitale_overheid
 regulatory_layer: WET
 publication_date: '2025-11-06'
@@ -105,11 +105,20 @@ articles:
       eIDAS-verordening.
     url: https://wetten.overheid.nl/BWBR0048156/2025-11-11#Artikel15
     machine_readable:
+      act_kinds:
+        # Dat een erkende dienst een authenticatie met een bedrijfs- en
+        # organisatiemiddel verrichtte en verklaarde dat wie handelde, gemachtigd
+        # is namens de onderneming op te treden bij de toegang tot een dienst:
+        # namens welke onderneming, met welk pseudoniem, voor welke dienst, op
+        # welk betrouwbaarheidsniveau en op welke dag.
+        - kind: AUTHENTICATIE
+          competent_authority:
+            - name: Erkende dienst voor bedrijfs- en organisatiemiddelen
       # Lid 2: het bestuursorgaan aanvaardt de verklaring van een erkende
       # dienst dat iemand namens de onderneming mag optreden. Het feit is die
       # verklaring, zoals de erkende dienst haar bij een authenticatie afgeeft
-      # (requires, fact, RFC-051). Wie het vastlegt, noemt het feit
-      # (competent_authority).
+      # (een handeling van de soort AUTHENTICATIE, RFC-062). Wie het vastlegt,
+      # noemt de soort (by).
       # De velden zijn wat een dienstverlener volgens het Afsprakenstelsel
       # Elektronische Toegangsdiensten (versie AS1.24e,
       # afsprakenstelsel.etoegang.nl, "Interface specifications DV-HM") van
@@ -131,23 +140,15 @@ articles:
       # de intermediair bij een ketenmachtiging (IntermediateEntityID). De
       # verklaring zegt niet of iemand wettelijk vertegenwoordiger of
       # gemachtigde is: zo'n gegeven geeft eHerkenning niet door.
-      requires:
-        - fact: authenticatie_verricht
-          description: >-
-            Dat een erkende dienst een authenticatie met een bedrijfs- en
-            organisatiemiddel verrichtte en verklaarde dat wie handelde,
-            gemachtigd is namens de onderneming op te treden bij de toegang
-            tot een dienst: namens welke onderneming, met welk pseudoniem,
-            voor welke dienst, op welk betrouwbaarheidsniveau en op welke dag.
-          competent_authority:
-            - name: Erkende dienst voor bedrijfs- en organisatiemiddelen
-          parameters:
-            - kvk_nummer
-            - pseudoniem
-            - dienst
-            - betrouwbaarheidsniveau
-            - datum_authenticatie
       execution:
+        acts:
+          - kind: AUTHENTICATIE
+            parameters:
+              - kvk_nummer
+              - pseudoniem
+              - dienst
+              - betrouwbaarheidsniveau
+              - datum_authenticatie
         parameters:
           - name: kvk_nummer
             type: string

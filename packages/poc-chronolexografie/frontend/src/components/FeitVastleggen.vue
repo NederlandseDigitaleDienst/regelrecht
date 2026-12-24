@@ -8,18 +8,29 @@
 // (scenarioInvoer.js); die kun je zelf weer openen, tot de volgende stap.
 //
 // A form with `record` is work the law left open for one record (RFC-060,
-// RFC-061): a fact the cell records for a record of its own, such as
-// handing out a card after the decision, or one another cell (`from`) asks
+// RFC-061): a fact the cell records for a record of its own, such as one a
+// hook on its decision requires with `when`, or one another cell (`from`) asks
 // of it, such as the advice on an application. What the fact takes from
-// that record (`given`), the form does not ask.
+// that record (`given`), the form does not ask. An act of a kind, such as
+// the issue of a card, also asks what the hooks on it leave to the cell's
+// own authority (`bevindingen`), beside the fields of the fact.
+//
+// A form without `record` asks which decision of the recording cell the
+// record refers to (`refers_to`), such as the decision that grants the card
+// an issue of it follows: a hook on the act may read that decision
+// (`$act.refers_to`). A scenario step fills in its own (`verwijst_naar`).
+// The cell does not demand it; without one, what a hook reads there stays
+// unknown and the log says why (LogboekTab.vue).
 import { computed, reactive, watch } from 'vue';
 import { api } from '../api.js';
-import { factTitle, hoofdletter, leesbaar, state, stap } from '../state.js';
+import { factTitle, hoofdletter, isBesluitSoort, leesbaar, state, stap } from '../state.js';
 import { toonWaarde } from '../stand.js';
 import { formulier, huidigeStap, ingeklapt, scenarioVerwijzing, scenarioWaarden } from '../scenarioInvoer.js';
-import { celNaam } from '../logboek.js';
+import { celNaam, grammenVan } from '../logboek.js';
 import { doel } from '../verwijzingen.js';
+import { handelingVelden, handelingWaarden } from '../oordelen.js';
 import ArtikelLink from './ArtikelLink.vue';
+import BesluitKeuze from './BesluitKeuze.vue';
 import GramLink from './GramLink.vue';
 import VeldInvoer from '@regelrecht/frontend-shared/components/chronolex/VeldInvoer.vue';
 import FormShell from '@regelrecht/frontend-shared/components/FormShell.vue';
@@ -36,12 +47,23 @@ const factOfKey = (key) => key.split('|')[0];
 const vorm = formulier((key) => scenarioWaarden('vastleggen', { cel: props.cel, feit: factOfKey(key) }));
 const velden = (h) => vorm.waarden(formKey(h));
 
-// The folded forms the visitor opened, until the next step.
+// The folded forms the visitor opened, and the decision each form refers to
+// as the visitor chose it, until the next step.
 const geopend = reactive({});
+const gekozen = reactive({});
 watch(
   () => huidigeStap()?.index,
-  () => Object.keys(geopend).forEach((k) => delete geopend[k]),
+  () => [geopend, gekozen].forEach((o) => Object.keys(o).forEach((k) => delete o[k])),
 );
+
+// The decisions in the chronicle of the recording cell.
+const besluiten = computed(() => grammenVan(props.cel, state.grammen).filter(isBesluitSoort));
+// What the record refers to: the record of open work, else what the visitor
+// chose, else the scenario step's reference; '' for none.
+const verwijzing = (h) =>
+  h.record ?? (formKey(h) in gekozen ? gekozen[formKey(h)] : (scenarioVerwijzing(props.cel, h.feit) ?? ''));
+// A form asks for it when it has no record and there is something to choose.
+const vraagtVerwijzing = (h) => !h.record && (besluiten.value.length > 0 || !!verwijzing(h));
 // Every record form of the page: a step on any of them folds the others.
 const alle = computed(() => [...(state.vormen.andere_cellen ?? []), state.vormen.eigen].filter(Boolean));
 const inklapbaar = (h) => ingeklapt(alle.value, props.cel, h.feit);
@@ -58,20 +80,19 @@ const artikelVan = (feit) => feit.split('#').slice(0, 2).join('#');
 async function vastleggen(handeling) {
   const feit = handeling.feit;
   const ingevuld = velden(handeling);
-  const gegeven = Object.fromEntries(
-    handeling.velden
-      .map((v) => [v.naam, ingevuld[v.naam] ?? (v.type === 'boolean' && !v.mag_leeg ? false : undefined)])
-      .filter(([, v]) => v !== undefined),
-  );
+  const gegeven = handelingWaarden(handeling, ingevuld);
   // What open work takes from its record, the form does not ask. When the
   // step of the scenario gives such a value, it goes along, so the cell
   // refuses an advice about another applicant than the one of this record.
   for (const field of Object.keys(handeling.given ?? {})) {
     if (ingevuld[field] !== undefined) gegeven[field] = ingevuld[field];
   }
-  const verwijstNaar = handeling.record ?? scenarioVerwijzing(props.cel, feit);
+  const verwijstNaar = verwijzing(handeling) || null;
   const ok = await stap(() => api.record(feit, gegeven, state.datum, { cell: props.cel, refersTo: verwijstNaar }));
-  if (ok) vorm.wis(formKey(handeling));
+  if (ok) {
+    vorm.wis(formKey(handeling));
+    delete gekozen[formKey(handeling)];
+  }
 }
 </script>
 
@@ -102,9 +123,17 @@ async function vastleggen(handeling) {
           <p v-for="(value, field) in h.given" :key="field">{{ hoofdletter(leesbaar(field)) }}: {{ toonWaarde(value) }}</p>
         </nldd-text>
         <FormShell submit-text="Vastleggen" @submit="vastleggen(h)">
+          <BesluitKeuze
+            v-if="vraagtVerwijzing(h)"
+            label="Bij besluit"
+            supporting-label="Het besluit waarop deze handeling volgt, of geen"
+            :model-value="verwijzing(h)"
+            :besluiten="besluiten"
+            @update:model-value="gekozen[formKey(h)] = $event"
+          />
           <VeldInvoer
             :heading-level="4"
-            v-for="veld in h.velden"
+            v-for="veld in handelingVelden(h)"
             :key="veld.naam"
             :model-value="velden(h)[veld.naam]"
             :veld="veld"

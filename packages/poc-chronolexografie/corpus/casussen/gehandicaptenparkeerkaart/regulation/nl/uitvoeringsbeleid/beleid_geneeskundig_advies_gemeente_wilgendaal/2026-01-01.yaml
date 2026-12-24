@@ -41,7 +41,7 @@ articles:
             type: date
             nullable: true
             description: De dagtekening van de aanvraag.
-          - name: datum_afgifte
+          - name: dag_van_afgifte
             type: date
             description: De dag waarop het college op de aanvraag besluit.
           # Eén rij per advies, met bsn_aanvrager, datum_onderzoek en de vier
@@ -110,13 +110,13 @@ articles:
                     subject:
                       operation: DATE_DIFF
                       from: $a.datum_onderzoek
-                      to: $datum_afgifte
+                      to: $dag_van_afgifte
                       in: days
                     value: 0
               body:
                 operation: DATE_DIFF
                 from: $a.datum_onderzoek
-                to: $datum_afgifte
+                to: $dag_van_afgifte
                 in: days
               combine: MIN
           # Het advies van dat onderzoek. Twee adviezen van dezelfde dag
@@ -142,7 +142,7 @@ articles:
                     subject:
                       operation: DATE_DIFF
                       from: $a.datum_onderzoek
-                      to: $datum_afgifte
+                      to: $dag_van_afgifte
                       in: days
                     value: $dagen_van_laatste_onderzoek_tot_besluit
               body: $a

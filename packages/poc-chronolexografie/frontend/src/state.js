@@ -20,6 +20,7 @@ import {
   isDecimaal,
   jaNee,
   leesbaar,
+  soortNaam,
   waarde,
 } from '@regelrecht/frontend-shared/chronolex/waarden';
 import { reactive } from 'vue';
@@ -256,14 +257,17 @@ export const besluitOp = (id) =>
 
 /**
  * Het nieuwe besluit dat beslissing op bezwaar `b` in de plaats van het
- * herroepen besluit nam (Awb 7:11, tweede lid), of null. Het is geen eigen
- * chronolexogram: de beslissing houdt het als waarde in haar uitvoer
- * (`nieuw_besluit`), want één handeling is één record. Het krijgt de dag van
- * de beslissing mee.
+ * herroepen besluit nam (Awb 7:11, tweede lid), of null. De cel legt het vast
+ * als een besluit van zichzelf, dat naar de beslissing verwijst; de
+ * beslissing houdt het ook als waarde in haar uitvoer (`nieuw_besluit`).
+ * Ontbreekt het eigen record, zoals in een kroniek van vóór RFC-062, dan is
+ * het die waarde, met de dag van de beslissing.
  */
 export const nieuwBesluit = (b) => {
   const v = b?.outputs?.nieuw_besluit;
-  return isBesluitwaarde(v) ? { ...v, recorded_on: b.recorded_on } : null;
+  if (!isBesluitwaarde(v)) return null;
+  const record = state.grammen.find((g) => g.refers_to === b.id && !g.fact && g.basis === v.basis);
+  return record ?? { ...v, recorded_on: b.recorded_on };
 };
 
 export const bezwarenTegen = (id) => verwijstNaar(id).filter((g) => g.kind === 'BEZWAAR');
@@ -290,18 +294,27 @@ export const herroepen = (besluit) =>
     (bz) => geldendeBeslissingOp(bz.id)?.outputs?.bestreden_besluit_herroepen === true,
   );
 
+/** A kind as a title: `GENEESKUNDIG_ONDERZOEK` → `Geneeskundig onderzoek`. */
+export const soortTitel = (kind) => hoofdletter(leesbaar(String(kind).toLowerCase()));
+
 /** Wat een chronolexogram is in het proces, zoals het dossier en het logboek het noemen. */
 export function rol(g) {
   if (g.kind === 'AANVRAAG') return 'Aanvraag';
-  // An executogram that holds what it received: the receipt of a judgment
-  // from the court, or the answer to what another cell asked (RFC-061).
-  if (g.kind === 'EXECUTOGRAM') {
-    if (!g.received) return 'Executogram';
-    return g.received.from === state.casus?.rechter?.cel ? 'Ontvangst uitspraak' : 'Antwoord op verzoek';
+  // A fact that holds what it received: the receipt of a judgment from the
+  // court, or the answer to what another cell asked (RFC-061). From schema
+  // v0.10.0 a fact is an act of its kind and names its fact (RFC-062).
+  if (g.kind === 'EXECUTOGRAM' || g.fact) {
+    if (g.received) {
+      return g.received.from === state.casus?.rechter?.cel ? 'Ontvangst uitspraak' : 'Antwoord op verzoek';
+    }
+    // An act of a kind of its own, such as the issue of a card, goes by that kind.
+    return g.kind === 'EXECUTOGRAM' ? 'Executogram' : soortTitel(g.kind);
   }
   if (g.kind === 'BEROEP') return 'Beroep';
   if (g.kind === 'UITSPRAAK') return 'Uitspraak';
   if (g.kind === 'BEZWAAR') return 'Bezwaar';
+  if (g.kind === 'BEKENDMAKING') return 'Bekendmaking';
+  if (g.kind === 'TOEZENDING') return 'Toezending';
   if (g.basis === bezwaarBasis()) return 'Beslissing op bezwaar';
   return 'Besluit';
 }
@@ -394,12 +407,17 @@ export {
   isDecimaal,
   jaNee,
   leesbaar,
+  soortNaam,
   waarde,
   zonderLeeg,
 } from '@regelrecht/frontend-shared/chronolex/waarden';
 export const kort = (id) => String(id).slice(-8);
-// `beleid_x#5#geneeskundig_advies_uitgebracht` → `Geneeskundig advies uitgebracht`.
-export const factTitle = (fact) => hoofdletter(leesbaar(String(fact).split('#').at(-1)));
+// `beleid_x#5#geneeskundig_advies_uitgebracht` → `Geneeskundig advies uitgebracht`;
+// the fact of an act of a kind by that kind (`beleid_x#5#AFGIFTE` → `Afgifte`).
+export function factTitle(fact) {
+  const naam = String(fact).split('#').at(-1);
+  return naam === naam.toUpperCase() ? soortTitel(naam) : hoofdletter(leesbaar(naam));
+}
 
 /** Een waarde van een aanvraag kort: een tabel als het aantal rijen. */
 const inEenWoord = (w) => (Array.isArray(w) ? `${w.length} ${w.length === 1 ? 'rij' : 'rijen'}` : jaNee(w));
@@ -423,8 +441,17 @@ export function samenvatting(aanvraag) {
  */
 export const isBesluit = (g) => !!g.refers_to && isBesluitSoort(g);
 
-/** Whether a chronolexogram is a decision by its kind: no submission and no executogram. */
-export const isBesluitSoort = (g) => !['AANVRAAG', 'BEZWAAR', 'EXECUTOGRAM'].includes(g.kind);
+/**
+ * Whether a chronolexogram is a decision by its kind: no submission, no
+ * executogram, no other fact, such as the issue of a card (an act of a kind
+ * a required fact names), and no act of a later stage of a decision's
+ * procedure, such as its announcement (RFC-062). The kinds of those acts
+ * are the ones the Awb templates of the poc's cases name; the kern derives
+ * the same from the law (`stand::rol`, `Rol::Handeling`), which RegelHet
+ * reads. A case with another act kind needs it here as well.
+ */
+export const isBesluitSoort = (g) =>
+  !g.fact && !['AANVRAAG', 'BEZWAAR', 'EXECUTOGRAM', 'BEKENDMAKING', 'TOEZENDING'].includes(g.kind);
 
 /** The decisions of the case's cell under `artikel`, also one that concerns no record (taken ex officio). */
 export const besluitenOnder = (artikel) =>
@@ -455,7 +482,7 @@ export function hoofdvelden(gram) {
   const namen = uitkomst in (gram.outputs ?? {}) ? [uitkomst] : (state.vormen?.eigen_velden?.[gram.id] ?? []);
   const eigen = namen.filter((naam) => !isMetadata(waarden[naam]));
   if (eigen.length > 2) return [];
-  return eigen.map((naam) => `${naam}: ${typeof waarden[naam] === 'string' ? waarden[naam] : waarde(waarden[naam])}`);
+  return eigen.map((naam) => `${naam}: ${typeof waarden[naam] === 'string' ? soortNaam(waarden[naam]) : waarde(waarden[naam])}`);
 }
 
 /**

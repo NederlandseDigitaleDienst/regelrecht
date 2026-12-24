@@ -16,6 +16,7 @@
  * more versions, the one valid on the first day of the case shows.
  */
 import { load } from 'js-yaml';
+import { actsOf, legalCharacterOf, producedItems, recordedActsOf, transitionsOf } from '@regelrecht/frontend-shared/produces';
 import { CORPUS, REGELRECHT } from '../corpus.js';
 
 /** What a box is, after its place in the corpus; the order is the column. */
@@ -50,6 +51,19 @@ export const KRONIEK = 'kroniek';
 const splits = (ref) => {
   const [law, article] = String(ref).split('#');
   return { law, article };
+};
+
+/**
+ * The record a step or `per` of a projection names, as
+ * `<law>#<article>#<KIND>`: written so up to schema v0.9.0, and from v0.10.0
+ * the address of an act, `{kind, article}` or `{kind, refers_to: {kind,
+ * article}}` for an act without an item of its own (RFC-062).
+ */
+const recordRef = (record) => {
+  if (record == null || typeof record !== 'object') return record;
+  const article = record.article ?? record.refers_to?.article;
+  const kind = String(record.kind ?? '');
+  return `${article}#${kind.slice(kind.lastIndexOf('#') + 1)}`;
 };
 
 /** The versions of each law of case `id` in the bundle, per `$id`; and the cells. */
@@ -142,7 +156,14 @@ function opzet(alle, id) {
   const artikelVan = (doc, nummer) => doc.articles.find((a) => String(a.number) === String(nummer));
   const metUitvoer = (doc, naam) =>
     doc.articles.find((a) => a.machine_readable?.execution?.output?.some((o) => o.name === naam));
-  const metFeit = (doc, feit) => doc.articles.find((a) => a.machine_readable?.requires?.some((r) => r.fact === feit));
+  // What an article records rather than computes (RFC-062): from v0.10.0 an
+  // act without `outputs` that is no submission, which the transitions of
+  // the case's files tell apart.
+  const overgangen = transitionsOf(
+    [...wetten.keys()].flatMap((lawId) => wet(lawId)?.doc?.articles?.map((a) => a.machine_readable) ?? []),
+  );
+  const feitenVan = (mr) => recordedActsOf(mr, overgangen);
+  const metFeit = (doc, feit) => doc.articles.find((a) => feitenVan(a.machine_readable).some((r) => r.name === feit));
 
   // Every `implements` in the case's files, per open term it fills in, for
   // the way back from an open term to what fills it in.
@@ -174,21 +195,26 @@ function opzet(alle, id) {
   });
 
   // Every article in the case's files whose record revokes another
-  // (`produces[].effects`, `requires[].effects`): what decides which records
+  // (`acts[].effects`; `requires[].effects` before v0.10.0): what decides which records
   // a reduction that plays the chronicle forward counts.
   const effecten = [];
   for (const [lawId] of wetten) {
     const w = wet(lawId);
     for (const a of w.doc.articles) {
       const mr = a.machine_readable ?? {};
-      // `produces` is a list of items, or one object without effects.
-      const items = Array.isArray(mr.execution?.produces) ? mr.execution.produces : [];
-      if (items.some((p) => p?.effects?.length)) effecten.push({ w, artikel: String(a.number) });
-      for (const req of mr.requires ?? []) if (req.fact && req.effects?.length) effecten.push({ w, artikel: String(a.number), feit: req.fact });
+      // `acts` is a list; `produces` a list of items, or one object without effects.
+      // From v0.10.0 a fact is an act (RFC-062): its effects are those of its
+      // item, shown once, under the fact.
+      const items = producedItems(actsOf(mr.execution));
+      const feiten = feitenVan(mr);
+      const vanFeiten = feiten.filter((r) => r.effects?.length);
+      const berekend = items.filter((p) => p?.effects?.length && !feiten.some((f) => f.kind != null && f.kind === p.kind));
+      if (berekend.length) effecten.push({ w, artikel: String(a.number) });
+      for (const req of vanFeiten) effecten.push({ w, artikel: String(a.number), feit: req.name });
     }
   }
 
-  return { cellen, wet, cel, bestand, wetBestand, celBestand, begrip, lijn, artikelVan, metUitvoer, metFeit, invullers, effecten, uitkomst };
+  return { cellen, wet, cel, bestand, wetBestand, celBestand, begrip, lijn, artikelVan, metUitvoer, metFeit, feitenVan, invullers, effecten, uitkomst };
 }
 
 /** Every property of the state a value reads (`$state.<name>`). */
@@ -241,7 +267,7 @@ function namenIn(waarde, uit = new Set()) {
  * gets its step (`genummerd`).
  */
 export function keten(alle, id, { law, article, naam }) {
-  const { wet, cel, cellen, bestand, celBestand, wetBestand, begrip, lijn, artikelVan, metUitvoer, metFeit, invullers, effecten, uitkomst } = opzet(alle, id);
+  const { wet, cel, cellen, bestand, celBestand, wetBestand, begrip, lijn, artikelVan, metUitvoer, metFeit, feitenVan, invullers, effecten, uitkomst } = opzet(alle, id);
   const klaar = new Map();
 
   /** The one box of the chronicle: what the cells recorded, which a reduction reads. */
@@ -249,12 +275,13 @@ export function keten(alle, id, { law, article, naam }) {
   /**
    * A source in the chronicle, whose form article `artikel` of `w` gives:
    * the fact `feit` it requires, or else the decisions under it, named after
-   * what it decides (its `produces` that request nothing).
+   * what it decides (its acts that are no submission).
    */
   function bron(w, artikel, feit) {
-    const besluit = (artikelVan(w.doc, artikel)?.machine_readable?.execution?.produces ?? [])
-      .filter((p) => !p.requests && p.type)
-      .map((p) => String(p.type).toLowerCase());
+    const besluit = producedItems(actsOf(artikelVan(w.doc, artikel)?.machine_readable?.execution))
+      .map((p) => legalCharacterOf(p))
+      .filter((lc) => lc != null)
+      .map((lc) => String(lc).toLowerCase());
     return {
       naam: feit ?? ([...new Set(besluit)].join(', ') || 'besluiten'),
       rol: 'kroniek',
@@ -400,17 +427,20 @@ export function keten(alle, id, { law, article, naam }) {
       const art = doel && metUitvoer(doel.doc, s.output);
       const d = art && knoop(s.regulation, art.number, s.output);
       if (d) lijn('leest', d.box, d.begrip, box, uit.begrip, 'projection.steps');
-      const { law: rLaw, article: rArt } = splits(stap.record);
+      const record = recordRef(stap.record);
+      const { law: rLaw, article: rArt } = splits(record);
       const r = wet(rLaw);
       // A step on the instances of a fact names that fact: by its name since
-      // schema v0.8.18 (`#<fact>`), or as `#EXECUTOGRAM` on an article with one.
-      const derde = stap.record.split('#')[2];
+      // schema v0.8.18 (`#<fact>`), as `#EXECUTOGRAM` on an article with one,
+      // or from v0.10.0 by its kind (`#<KIND>`, RFC-062).
+      const derde = record.split('#')[2];
+      const feiten = r ? feitenVan(artikelVan(r.doc, rArt)?.machine_readable) : [];
       const feit = !r
         ? undefined
-        : /^[a-z][a-z0-9_]*$/.test(derde ?? '')
+        : /^[a-z][a-z0-9_]*$/.test(derde ?? '') || feiten.some((q) => q.name === derde)
           ? derde
           : derde === 'EXECUTOGRAM'
-            ? (artikelVan(r.doc, rArt)?.machine_readable?.requires ?? []).find((q) => q.fact)?.fact
+            ? feiten[0]?.name
             : undefined;
       if (r) lijn('kroniek', kroniek(), bron(r, rArt, feit), box, uit.begrip, 'projection.steps');
     }
@@ -419,9 +449,13 @@ export function keten(alle, id, { law, article, naam }) {
     // play records of the law that gives the effect. An aggregate of facts
     // of another law, such as an inscription in the trade register, no
     // objection or ruling reaches.
-    const gespeeld = new Set([projection.per, ...(projection.steps ?? []).map((s) => s.record)].filter(Boolean).map((r) => splits(r).law));
-    const soort = projection.per && String(projection.per).split('#')[2];
-    const opBesluit = Boolean(projection.per) && soort !== 'EXECUTOGRAM' && !(soort && soort !== soort.toUpperCase());
+    const per = recordRef(projection.per);
+    const gespeeld = new Set([per, ...(projection.steps ?? []).map((s) => recordRef(s.record))].filter(Boolean).map((r) => splits(r).law));
+    const [perLaw, perArt, soort] = per ? String(per).split('#') : [];
+    const perWet = perLaw && wet(perLaw);
+    const perFeit = Boolean(soort) && Boolean(perWet) && feitenVan(artikelVan(perWet.doc, perArt)?.machine_readable).some((q) => q.name === soort);
+    const opBesluit =
+      Boolean(projection.per) && soort !== 'EXECUTOGRAM' && !perFeit && !(soort && soort !== soort.toUpperCase());
     for (const e of effecten) {
       if (opBesluit || gespeeld.has(e.w.doc.$id)) lijn('kroniek', kroniek(), bron(e.w, e.artikel, e.feit), box, uit.begrip, 'effects');
     }

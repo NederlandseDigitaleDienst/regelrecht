@@ -23,7 +23,7 @@
 
 use std::collections::BTreeMap;
 
-use regelrecht_cel::{EXECUTOGRAM, Error, Gram, decision};
+use regelrecht_cel::{Error, Gram, decision};
 use regelrecht_engine::{LawExecutionService, ParameterType};
 use regelrecht_law_model::ArticleBasedLaw;
 use serde::Serialize;
@@ -41,9 +41,14 @@ pub enum Rol {
     /// `BEZWAAR`, `BEROEP`).
     Indiening,
     /// A decision, such as a `BESCHIKKING` or a court's `UITSPRAAK`: any
-    /// record that is neither a fact nor of the kind of submission its
-    /// article establishes. The cell recorded no other.
+    /// record that is neither a fact, nor of the kind of submission its
+    /// article establishes, nor an act of a decision's procedure.
     Besluit,
+    /// An act a later stage of a decision's procedure performs and that is
+    /// no decision itself, such as its announcement (`BEKENDMAKING`) or
+    /// sending a copy of a judgment (`TOEZENDING`). It refers to the
+    /// decision (RFC-062).
+    Handeling,
     /// A fact a cell recorded (an executogram), such as an advice or the
     /// receipt of a copy of a judgment.
     Vastlegging,
@@ -256,23 +261,39 @@ fn law_of<'s, 'g>(
 
 /// What `gram` is in the process ([`Rol`]), by its kind and the article it is
 /// under: an executogram is a recorded fact, a record of the kind of
-/// submission its article establishes a submission, and any other record a
-/// decision.
+/// submission its article establishes a submission, a record of a kind its
+/// article does not produce that refers to a record an act of a decision's
+/// procedure, and any other record a decision.
 ///
 /// # Errors
 ///
-/// When `gram` names no article in its basis.
+/// When `gram` names no article in its basis, or what the items of that
+/// article are to their procedure cannot be resolved.
 pub fn rol(service: &LawExecutionService, gram: &Gram) -> Result<Rol> {
-    if gram.kind == EXECUTOGRAM {
+    if gram.is_fact() {
         return Ok(Rol::Vastlegging);
     }
     let (law, article) = law_of(service, gram)?;
-    let submission = law
+    let roles = match law.and_then(|l| Some((l, l.find_article_by_number(article)?))) {
+        Some((l, a)) => Some(service.article_roles(&l.id, a, Some(gram.recorded_on))?),
+        None => None,
+    };
+    let submission = roles.as_ref().and_then(|r| r.submission_kind_of_article());
+    if submission == Some(gram.kind.as_str()) {
+        return Ok(Rol::Indiening);
+    }
+    // An article whose procedure follows a template that names no acts
+    // records the announcement with its decision, so every record it
+    // produces names its kind there.
+    let produced = law
         .and_then(|l| l.find_article_by_number(article))
-        .and_then(|a| a.get_submission())
-        .and_then(|s| s.submission_kind());
-    Ok(if submission == Some(gram.kind.as_str()) {
-        Rol::Indiening
+        .map(|a| a.get_produced())
+        .unwrap_or_default();
+    let performed = gram.refers_to.is_some()
+        && !produced.is_empty()
+        && !produced.iter().any(|d| d.names_kind(&gram.kind));
+    Ok(if performed {
+        Rol::Handeling
     } else {
         Rol::Besluit
     })
@@ -289,7 +310,7 @@ pub fn rol(service: &LawExecutionService, gram: &Gram) -> Result<Rol> {
 /// When `gram` names no article in its basis, or the decision's article does
 /// not resolve.
 pub fn is_besluit(service: &LawExecutionService, gram: &Gram) -> Result<bool> {
-    if gram.refers_to.is_none() || gram.kind == EXECUTOGRAM {
+    if gram.refers_to.is_none() || gram.is_fact() {
         return Ok(false);
     }
     let (law_id, article) = gram
@@ -313,12 +334,11 @@ fn revokes<'g>(
     let Some(article) = law.and_then(|l| l.find_article_by_number(article)) else {
         return Ok(Vec::new());
     };
-    let holds = |when: &Option<String>, values: &BTreeMap<String, Value>| {
-        when.as_ref()
-            .is_none_or(|w| values.get(w) == Some(&Value::Bool(true)))
+    let holds = |when: Option<&str>, values: &BTreeMap<String, Value>| {
+        when.is_none_or(|w| values.get(w) == Some(&Value::Bool(true)))
     };
     let targets = match rol {
-        Rol::Indiening => Vec::new(),
+        Rol::Indiening | Rol::Handeling => Vec::new(),
         Rol::Vastlegging => {
             let effects = gram
                 .fact
@@ -328,22 +348,29 @@ fn revokes<'g>(
                 .unwrap_or_default();
             effects
                 .iter()
-                .filter(|e| holds(&e.when, &gram.fields))
-                .filter_map(|e| Some((gram.refers_to.as_deref()?, e.when.clone())))
+                .filter(|e| holds(e.condition(), &gram.fields))
+                .filter_map(|e| {
+                    Some((
+                        gram.refers_to.as_deref()?,
+                        e.condition().map(str::to_string),
+                    ))
+                })
                 .collect()
         }
         Rol::Besluit => {
+            // The item of the record's kind carries the effects.
             let effects = article
-                .get_decision()
-                .filter(|d| d.legal_character() == Some(gram.kind.as_str()))
+                .get_produced()
+                .into_iter()
+                .find(|d| d.names_kind(&gram.kind))
                 .map(|d| d.effects())
                 .unwrap_or_default();
             effects
                 .iter()
-                .filter(|e| holds(&e.when, &gram.outputs))
+                .filter(|e| holds(e.condition(), &gram.outputs))
                 .filter_map(|e| {
-                    let target = gram.fields.get(&e.parameter).and_then(Value::as_str)?;
-                    Some((target, e.when.clone()))
+                    let target = gram.fields.get(e.revoked()).and_then(Value::as_str)?;
+                    Some((target, e.condition().map(str::to_string)))
                 })
                 .collect()
         }

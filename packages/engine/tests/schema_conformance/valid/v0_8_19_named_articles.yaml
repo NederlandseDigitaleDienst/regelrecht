@@ -2,7 +2,7 @@
 # Tier C: one reduction file with an aggregate and the read model over it,
 # each article named (schema v0.8.19). The read model names the article of
 # the aggregate in its own file.
-$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.9.0/schema/v0.9.0/schema.json
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: test_conformance_named_articles
 regulatory_layer: REDUCTIE
 publication_date: '2026-11-11'
@@ -15,12 +15,16 @@ articles:
     text: Per verlening of de kaart er nog is.
     machine_readable:
       projection:
-        per: test_conformance_decision_effects#2#BESCHIKKING
+        per:
+          kind: algemene_wet_bestuursrecht#BESLUIT
+          article: test_conformance_decision_effects#2
         state:
           - name: in_bezit
             type: boolean
         steps:
-          - record: test_conformance_decision_effects#2#BESCHIKKING
+          - record:
+              kind: algemene_wet_bestuursrecht#BESLUIT
+              article: test_conformance_decision_effects#2
             actions:
               - output: in_bezit
                 value: $record.verleend

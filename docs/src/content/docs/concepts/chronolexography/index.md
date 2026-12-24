@@ -36,7 +36,7 @@ The law names a role, not an organization ([Competent Authority](/concepts/compe
 
 `answers` is the cell's catalogue. It lists the answers the cell gives, and for each one the reduction of its own that computes it. The catalogue holds no logic. When the catalogue names a reduction that the cell does not keep, the cell refuses to open.
 
-`executors` says who records a fact that an article firing as a hook requires (`requires[].when`, [RFC-060](/rfcs/rfc-060)): `system` for a coupling the cell holds, `person` for someone who records the fact by hand. A fact it does not name is for a person. `Cell::pending_facts` derives the pending facts from the chronicle, `Cell::record_pending_fact` records one, and `Cell::record_system_facts` asks a coupling to do the work for every pending fact it gives to a system, and records the fact for each piece of work that succeeded. `Simulated` is a coupling that lets all work succeed; the PoC uses it. A fact another authority establishes is never the cell's work, whatever `executors` says: it waits for the cell of that authority, which finds it with `Cell::requests_due` and records it with `Cell::record_requested_fact` ([RFC-061](/rfcs/rfc-061)). Neither reads the other's chronicle; they ask each other ([Asking another cell](#asking-another-cell)).
+`executors` says who records a fact that an article firing as a hook requires (`required_when` on an item under `acts`, `requires[].when` before schema v0.10.0, [RFC-060](/rfcs/rfc-060)): `system` for a coupling the cell holds, `person` for someone who records the fact by hand. A fact it does not name is for a person. `Cell::pending_facts` derives the pending facts from the chronicle, `Cell::record_pending_fact` records one, and `Cell::record_system_facts` asks a coupling to do the work for every pending fact it gives to a system, and records the fact for each piece of work that succeeded. `Simulated` is a coupling that lets all work succeed; the PoC uses it. A fact another authority establishes is never the cell's work, whatever `executors` says: it waits for the cell of that authority, which finds it with `Cell::requests_due` and records it with `Cell::record_requested_fact` ([RFC-061](/rfcs/rfc-061)). Neither reads the other's chronicle; they ask each other ([Asking another cell](#asking-another-cell)).
 
 ## What a chronicle holds
 
@@ -45,13 +45,13 @@ A chronicle holds three kinds of entry. An executogram is a fact that an article
 | Kind | Recorded by | Where the fields come from |
 |---|---|---|
 | Submission (`AANVRAAG`, `BEZWAAR`, `BEROEP`) | `Cell::record_submission` | The submission item of the article, and the hooks on it |
-| Decision (`BESCHIKKING`, `UITSPRAAK`) | `Cell::decide`, `Cell::decide_after` | The inputs of the deciding article, including the findings |
-| Executogram (`EXECUTOGRAM`) | `Cell::record_executogram` | A fact that an article `requires` ([RFC-051](/rfcs/rfc-051)) |
+| Decision (`BESLUIT`, `UITSPRAAK`) | `Cell::decide`, `Cell::decide_after` | The inputs of the deciding article, including the findings |
+| Executogram (`EXECUTOGRAM`) | `Cell::record_executogram` | A fact that an article below schema v0.10.0 declares under `requires` without a kind ([RFC-051](/rfcs/rfc-051)); from v0.10.0 every fact is an act of a declared kind |
 
 ```json
 {
   "id": "019a1b2d-…",
-  "kind": "BESCHIKKING",
+  "kind": "BESLUIT",
   "basis": "wet_voorbeeld#3",
   "recording_actor": "gemeente_voorbeeldstad",
   "sequence": 4,
@@ -78,8 +78,9 @@ A step records in exactly one chronicle. The position paper says that "elke vast
 
 ## Recording and deciding
 
-- `Cell::record_submission` runs the article that establishes the submission. It runs that article at the stage named after the kind of submission, so the hooks on the submission run too. A required field that is missing goes under `missing`, because an incomplete application is still an application (Awb 4:5). The moment the law counts from is the day the cell records the submission. A submission may refer to a decision (`refers_to`). An objection does, and holds that decision as a field of type `decision`. Such a submission takes over what the decision holds under the same names, such as the end of the period for objection. One without such a field, such as an application for a duplicate of what the decision granted, takes nothing over and holds its own values. The cell does not store what the article and its hooks give. `Cell::submission_outputs` computes it again from the fields, under the law in force on `recorded_on`. The cell itself answers each open term the article reaches, from its chronicle up to the submission. Another cell answers as it knew things on `recorded_on`, so a record it makes on a later day leaves the outcome as it was. A decision on the submission computes it the same way, for example whether an objection came in time (Awb 6:9).
-- `Cell::decide` takes the id of a submission in the chronicle that asks for this decision. It then runs the later stages. The engine gets the article of that submission as `taken_on`, so a hook on the decision can read what it was taken on ([Hooks](/concepts/hooks-and-reactive-execution)). A decision taken ex officio has no submission. It gets the article of the record it refers to, and no `taken_on` when it refers to none. A date a later stage requires is what a hook of an earlier stage gave under that name, such as a day of announcement set by policy. When such a hook gives no date, the later stage cannot run and the decision is not taken. Only where no hook of an earlier stage gives a date under that name does the cell take the day of the decision. When the decision is taken again, that date is computed again as well, so a date of the first decision never carries over. A finding is what the authority itself decides on an open norm in a single case. Findings are passed separately from the parameters. Some outputs have the type `decision`, such as a new decision taken on an objection. The cell checks each of those that is not null by taking it again under its own article, and keeps it as the value of that output. It records no chronolexogram for it: revoking a decision and putting a new one in its place are one act, so they are one record. When that record is revoked, the new decision falls with it.
+- `Cell::record_submission` runs the article that establishes the submission. It runs that article at the node its submission fills (below schema v0.10.0, the stage named after the kind of submission), so the hooks on the submission run too. A required field that is missing goes under `missing`, because an incomplete application is still an application (Awb 4:5). The moment the law counts from is the day the cell records the submission. A submission may refer to a decision (`refers_to`). An objection does, and holds that decision as a field of type `decision`. From schema v0.10.0, a hook on the submission reads what the decision and its announcement hold as `$act.refers_to.<name>`, such as the end of the objection period in Awb 6:9. It reads them as the cell held them when it recorded the submission, so an announcement recorded later leaves the outcome as it was. Below v0.10.0, a submission that holds the decision as such a field takes its values over under the same names. On those versions, a submission without such a field, such as an application for a duplicate of what the decision granted, takes nothing over and holds its own values. The cell does not store what the article and its hooks give. `Cell::submission_outputs` computes it again from the fields, under the law in force on `recorded_on`. The cell itself answers each open term the article reaches, from its chronicle up to the submission. Another cell answers as it knew things on `recorded_on`, so a record it makes on a later day leaves the outcome as it was. A decision on the submission computes it the same way, for example whether an objection came in time (Awb 6:9).
+- `Cell::decide` takes the id of a submission in the chronicle that asks for this decision. It then runs the later stages. The engine gets the article of that submission as `taken_on`, so a hook on the decision can read what it was taken on ([Hooks](/concepts/hooks-and-reactive-execution)). A decision taken ex officio has no submission. It gets the article of the record it refers to, and no `taken_on` when it refers to none. A date a later stage requires is what a hook of an earlier stage gave under that name, such as a day of announcement set by policy. When such a hook gives no date, the later stage cannot run and the decision is not taken. Only where no hook of an earlier stage gives a date under that name does the cell take the day of the decision. On schema v0.10.0 the transitions say this themselves ([RFC-062](/rfcs/rfc-062)). The decision runs the node its item fills. A field its kind of act marks with `act_date` gets the day the cell records the decision. Any other date is the authority's to supply. When the decision is taken again, that date is computed again as well, so a date of the first decision never carries over. A finding is what the authority itself decides on an open norm in a single case. Findings are passed separately from the parameters. Some outputs have the type `decision`, such as a new decision taken on an objection. The cell checks each of those that is not null by taking it again under its own article, and keeps it as the value of that output. It also records it as a decision of its own, referring to the decision that took it, so the hooks on its act fire ([Objection](/concepts/administrative-procedures#objection)). Replaying that record replays the decision that took it, and a record that no longer holds what the value holds does not replay.
+- `Cell::announce` records the announcement of a decision as a record of its own ([The day a decision is made known](/concepts/administrative-procedures#the-day-a-decision-is-made-known)). It runs the stages of the announcement, with the decision's values as what they read.
 - `Cell::record_executogram` records a fact completely or not at all. `Cell::record_executogram_referring` records one that refers to an earlier entry. To change a fact, the cell records a new executogram. The old one stays.
 
 The code of the cell names no article of any law. Everything it checks comes from the law. The cell refuses:
@@ -87,7 +88,6 @@ The code of the cell names no article of any law. Everything it checks comes fro
 - a field that the law does not give, and a field of the wrong type;
 - a `moment` that the submitter supplies;
 - a decision on an id that is not a submission asking for it;
-- a second decision on one submission, and a second replacement of the same decision;
 - in a decision, a value from the caller that the law takes from somewhere else;
 - a finding of the wrong type on a term of the deciding article;
 - a fact that the article does not require, or a fact under an article that is not in force that day;
@@ -154,7 +154,7 @@ state:
 
 The engine plays the chronicle forward, record by record, one aggregate per record of a kind (`per`, see [One aggregate per decision](#one-aggregate-per-decision-experimental)). A read model answers from their last states.
 
-A step names the article its records rest on, such as `test_chronicle_effects#3`. Where the article gives more than one kind of record, a third segment names the kind (`#BESCHIKKING`). Where it requires more than one fact, the third segment is the name of the fact in lower case (`#plaats_gehuurd`). `per` takes the same notation. The loader refuses a step that could apply to more than one of them. The rules per schema version are in the [version history](/reference/schema#version-history).
+A step names the article its records rest on, such as `test_chronicle_effects#3`. Where the article gives more than one kind of record, a third segment names the kind (`#BESLUIT`; in a reduction below schema v0.10.0 `#BESCHIKKING`, which names the same records). Where it requires more than one fact, the third segment is the name of the fact in lower case (`#plaats_gehuurd`). `per` takes the same notation. The loader refuses a step that could apply to more than one of them. From schema v0.10.0 a step and `per` name their record as the address of an act instead, in full names: `{kind: algemene_wet_bestuursrecht#BESLUIT, article: parkeerverordening_fictief#2}`. The rules per schema version are in the [version history](/reference/schema#version-history).
 
 What a record does with the state is law, so a step does not compute it. It is written like an article: its `input` takes outputs of a law through `source.regulation`, with parameters from a field of the record (`$record.<field>`) or a property of the state (`$state.<property>`). Its `actions` give properties of the state their values. A value is a bare reference: an input of the step, a field of the record or a property of the state. A property no action names keeps its value. In the parking-card test, article 7 of the test law says that a grant gives the applicant a card, and article 8 says that a card handed in is gone:
 
@@ -191,23 +191,23 @@ When the reduction loads, the loader checks each step against the laws it alread
 
 #### Which records count
 
-What one record does with another stays in the law as well. An article declares it in `produces[].effects`, and a fact on its `requires` entry: `revokes`, optionally only `when` a boolean of the same record is true: an output of a decision, a field of a fact. A decision on a well-founded objection revokes the contested decision this way. The receipt of a copy of a court ruling ([RFC-053](/rfcs/rfc-053)) revokes the decision it refers to when the ruling annuls it:
+What one record does with another stays in the law as well. An article declares it in `acts[].effects` (`produces[].effects`, and for a fact `requires[].effects`, before schema v0.10.0): `revokes`, optionally only `when` a boolean of the same record is true: an output of a decision, a non-nullable parameter of any other item, such as a withdrawal, or a field of its kind. That an item is no decision follows from the transitions of its procedure, so the engine refuses an output there when the article runs, not when it loads. A decision on a well-founded objection revokes the contested decision this way. The receipt of a copy of a court ruling ([RFC-053](/rfcs/rfc-053)) revokes the decision it refers to when the ruling annuls it:
 
 ```yaml
-# test_chronicle_effects, article 11 (fictional)
-requires:
-  - fact: afschrift_uitspraak_ontvangen
+# test_chronicle_effects, article 11 (fictional, v0.10.0)
+acts:
+  - kind: TOEZENDING
     parameters: [vernietigd]
     effects:
       - revokes: refers_to
-        when: vernietigd
+        when: $vernietigd
 ```
 
 `revokes` has one meaning: the record does not count, from the start (ex tunc). That covers a decision revoked on objection, a decision the court annuls, and a ruling annulled on further appeal, which brings back what it annulled. A change from a later day on (ex nunc), such as a suspension or a withdrawal "met ingang van" a date, is no effect. It is a step of the reduction with a date property, as for any other change of state, and the law compares that date with the day asked about.
 
 A record counts unless a later record that itself counts revokes it. A revoked record revokes nothing, so what it alone revoked counts again. Because this never depends on the state, the engine decides it first, in one pass from the last record back. It then runs the steps of the records that count, in the order the cell recorded them. The trace shows the first phase as a `COUNTS` node and the steps as a `FOLD` node.
 
-`refers_to` names, on every record, the record this record is about: a submission the decision it contests, a decision the submission it was taken on, a fact the record it concerns. A decision taken on no submission, such as a withdrawal ex officio, refers to the decision it affects; the cell takes one with `Cell::decide_ex_officio`. A decision revokes only a record its `refers_to` reaches, directly or through the records it refers to in turn: the decision on an objection reaches the contested decision through the objection. The effect still names the record through a parameter of the article, such as `revokes: bestreden_besluit`; `refers_to` only limits which record that may be, and the cell refuses another. The rule counts no fixed number of steps and knows no procedure, so a decision on objection and a new decision after the court annulled one follow it alike.
+`refers_to` names, on every record, the record this record is about: a submission the decision it contests, a decision the submission it was taken on, a fact the record it concerns. A decision taken on no submission, such as a withdrawal ex officio, refers to the decision it affects; the cell takes one with `Cell::decide_ex_officio`. A decision revokes only a record its `refers_to` reaches, directly or through the records it refers to in turn: the decision on an objection reaches the contested decision through the objection. The effect still names the record through a parameter of the article, such as `revokes: $bestreden_besluit`; `refers_to` only limits which record that may be, and the cell refuses another. The rule counts no fixed number of steps and knows no procedure, so a decision on objection and a new decision after the court annulled one follow it alike.
 
 A correction of a recorded fact is a fact of its own. One that corrects a single field has a step that sets that property and leaves the rest. One that says an earlier fact was wrong from the start revokes it, and a new fact takes its place. The tests are in `packages/cel/bdd/features/corrections.feature`.
 
@@ -220,14 +220,18 @@ A state holds one value per property. One state per person breaks down once a pe
 ```yaml
 # reductie_bedrijfsparkeervergunning (PoC), article vergunning
 projection:
-  per: parkeerverordening_gemeente_wilgendaal#2#BESCHIKKING
+  per:
+    kind: algemene_wet_bestuursrecht#BESLUIT
+    article: parkeerverordening_fictief#2
   state:
     - {name: besluit_datum, type: date}
     - {name: vergunning_geldig_tot, type: date}
   steps:
-    - record: parkeerverordening_gemeente_wilgendaal#2#BESCHIKKING
+    - record:
+        kind: algemene_wet_bestuursrecht#BESLUIT
+        article: parkeerverordening_fictief#2
       actions:
-        - {output: besluit_datum, value: $record.besluit_datum}
+        - {output: besluit_datum, value: $record.dag_van_verlening}
         - {output: vergunning_geldig_tot, value: $record.vergunning_geldig_tot}
 ```
 
@@ -235,7 +239,9 @@ A projection per record answers no question of its own and has no `execution`. A
 
 `where` matches only a field or an output that the law declares for the root record. It does not read the state of the aggregate, `refers_to` or the record's `id`. The engine refuses any other name when it loads the read model or plays its aggregates, because no root would match it. To filter on the state, use a `FOREACH` over the rows.
 
-A decision put in the place of another lands in the aggregate of the decision it replaces. On objection, revoking the contested decision and taking a new one is one decision, and the cell records it as one record: the new decision is the value of its output `nieuw_besluit`. The decision on the objection refers to the objection, which refers to the contested decision, so it joins that aggregate. Because the new decision is part of that record, it falls with it: when the court annuls the decision on the objection, the contested decision counts again and the new decision in its place is gone (`a_grant_on_objection_the_court_annulled_no_longer_counts` in `packages/cel/tests/appeal_across_cells.rs`). No rule says that a decision falls with the decision it refers to. The receipt revokes one record, and that record holds both. A step reads the id of its own record as `$record.id`, and the record it refers to as `$record.refers_to`. An aggregate can keep which of its records grants the permit now by storing that id in its state.
+A decision put in the place of another on objection is a decision of its own, so it is the root of an aggregate of its own. It refers to the decision on the objection that took it, and counts only while that decision counts: when the court annuls the decision on the objection, the contested decision counts again and the new decision in its place is gone (`a_grant_on_objection_the_court_annulled_no_longer_counts` in `packages/cel/tests/appeal_across_cells.rs`). The engine reads this from the records: the decision on the objection holds the new decision as a value under the article the new one rests on. A step reads the id of its own record as `$record.id`, the record it refers to as `$record.refers_to`, and from schema v0.10.0 its variant, such as TOEKENNING, as `$record.variant`. An aggregate can keep which of its records grants the permit, and the record it rests on, by storing those ids in its state.
+
+A step may also name an act the article performs at a stage of its procedure without producing it, such as `<article>#BEKENDMAKING`. From schema v0.10.0 that step names the announcement by the decision it refers to: `{kind: algemene_wet_bestuursrecht#BEKENDMAKING, refers_to: {kind: algemene_wet_bestuursrecht#BESLUIT, article: <article>}}`. The announcement refers to its decision, so it joins the decision's aggregate. That is how a reduction applies Awb 3:40: the step on the decision keeps what it decided, and the step on the announcement makes it count.
 
 A row does not say whether its root counts. A root that does not count applies no step, so a property its step sets keeps its start value. A reduction that needs to know therefore has its step on the root set a property of its own, such as `verleend`, which a revoked root leaves false.
 
@@ -273,7 +279,7 @@ The engine plays each aggregate on every question, in the version of the reducti
 Each actor keeps its own chronicle. The law sends documents from one actor to another. With an appeal, the court receives a copy of the contested decision together with the notice of appeal (Awb 6:5 lid 2). After the judgment, the parties receive a copy of it (Awb 8:79 lid 1). A cell takes in another cell's document as a copy. It never reads the other cell's chronicle.
 
 - `Cell::afschrift` makes a copy of one of the cell's own decisions. The copy holds the chronolexogram, the decision value from a replay in that cell, and `about`: what the submission behind the decision had received. When a field of type `decision` holds an id, the copy holds the value of that decision instead, nested in the same way. Only the cell that took the decision makes a copy of it.
-- `record_submission` with `Reference::Received(&copy)` records a submission against a decision of another cell. The chronolexogram then holds `received: {from, id}` instead of `refers_to`. Its field of type `decision` holds the decision value itself, because this cell cannot replay the other cell's decision.
+- `record_submission` with `Reference::Received(&copy)` records a submission against a decision of another cell. The chronolexogram then holds `received: {from, id}` instead of `refers_to`. Its field of type `decision` holds the decision value itself, because this cell cannot replay the other cell's decision. `received` also keeps what the copy's announcement held (`announced`), so `$act.refers_to` reads the same when the cell computes the submission again.
 - `Cell::record_receipt` records that the cell received a copy. It does so as an executogram of the fact that the law requires for it. The receipt refers to the cell's own decision that the copy is about.
 - `Cell::decide_after` decides on a submission again. It needs a later chronolexogram, such as a receipt, that refers to the last decision on that submission. The new decision holds that chronolexogram as `after`. This rule names no article. Whether the earlier decision still counts is up to whoever reads the chronicle.
 
@@ -281,6 +287,7 @@ The cell refuses these:
 
 - a copy of something that is not a decision;
 - a copy of its own decision, offered back to it;
+- from schema v0.10.0, a submission against another cell's decision that holds no field of type `decision`, because the cell keeps the copy only as the value of such a field and a hook could not read it again;
 - a receipt for a decision that the copy is not about, or a receipt dated before the decision in the copy;
 - a second receipt of the same copy, so a copy sent twice is recorded once;
 - a decision taken again without such a later chronolexogram;

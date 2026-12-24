@@ -46,6 +46,7 @@
 //! holds only what its own chronolexogram holds: whether another decision
 //! revoked it, a reduction reads from the rows of that other decision.
 
+use regelrecht_law_model::same_kind;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -59,7 +60,6 @@ use regelrecht_engine::{
 use serde::Serialize;
 use serde_json::Map;
 
-use crate::chronicle::EXECUTOGRAM;
 use crate::chronicle::Gram;
 use crate::error::{Result, refused, setup};
 use crate::shape::{self, article_on};
@@ -146,7 +146,7 @@ pub fn rows(
         service,
         grams
             .iter()
-            .filter(|g| g.refers_to.is_some() && g.kind == kind && g.basis == basis),
+            .filter(|g| g.refers_to.is_some() && same_kind(&g.kind, kind) && g.basis == basis),
     )
 }
 
@@ -163,7 +163,7 @@ pub fn executogram_rows(
     let (basis, name) = crate::shape::split_fact(fact)?;
     let grams: Vec<Gram> = grams
         .iter()
-        .filter(|g| g.kind == EXECUTOGRAM && g.basis == basis && g.fact.as_deref() == Some(name))
+        .filter(|g| g.is_fact() && g.basis == basis && g.fact.as_deref() == Some(name))
         .map(|g| {
             let mut row = g.clone();
             row.fields.insert(
@@ -346,13 +346,11 @@ pub fn decision_kind(
     reference: &str,
     day: NaiveDate,
 ) -> Result<String> {
-    reference
-        .split_once('#')
-        .and_then(|(law_id, article)| article_on(service, law_id, article, day))
-        .and_then(|article| article.get_decision())
-        .and_then(|decision| decision.legal_character())
-        .map(str::to_string)
-        .ok_or_else(|| setup(format!("{reference} takes no decision in force on {day}")))
+    let kind = match reference.split_once('#') {
+        Some((law_id, article)) => crate::shape::decision_kind_on(service, law_id, article, day)?,
+        None => None,
+    };
+    kind.ok_or_else(|| setup(format!("{reference} takes no decision in force on {day}")))
 }
 
 /// One answer the cell gave the engine ([`Reader`]).
@@ -561,6 +559,7 @@ impl<'c> Reader<'c> {
             decides_for: None,
             chronicle: Some(self),
             sphere: Vec::new(),
+            refers_to: None,
         };
         let outputs = [name];
         let date = request.calculation_date;
@@ -738,6 +737,7 @@ fn last_sequence(grams: &[Gram]) -> Option<u64> {
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod tests {
     use super::*;
+    use crate::chronicle::EXECUTOGRAM;
     use regelrecht_engine::{PathNode, PathNodeType};
     use serde_json::json;
 
@@ -763,6 +763,7 @@ mod tests {
             fields: [("eerste_verlofdag".to_string(), json!("2027-02-01"))].into(),
             missing: Vec::new(),
             outputs: [("verlof_verleend".to_string(), json!(true))].into(),
+            supplied_dates: Vec::new(),
         }
     }
 
@@ -1153,6 +1154,7 @@ articles:
             decides_for: None,
             chronicle: None,
             sphere: Vec::new(),
+            refers_to: None,
         };
         service.evaluate_law_with_trace_in(
             "wet_fictief",
@@ -1466,6 +1468,7 @@ articles:
             decides_for: None,
             chronicle: None,
             sphere: Vec::new(),
+            refers_to: None,
         };
         let result = service
             .evaluate_law_in(
@@ -1586,6 +1589,7 @@ articles:
             decides_for: None,
             chronicle: None,
             sphere: Vec::new(),
+            refers_to: None,
         };
         let result = service
             .evaluate_law_in(

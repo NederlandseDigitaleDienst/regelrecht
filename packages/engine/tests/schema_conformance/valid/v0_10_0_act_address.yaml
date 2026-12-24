@@ -1,0 +1,61 @@
+---
+# Tier C: the one object form of an act's address (schema v0.10.0). An entry
+# under `act_kinds` adds variants to a kind it does not declare (`extends`).
+# A hook narrows the act itself (`article`), the record it is about
+# (`refers_to`), or the item it leads to (`leads_to`). A short article is an
+# article of this regelwerk.
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
+$id: test_conformance_act_address
+regulatory_layer: WET
+publication_date: '2026-12-23'
+valid_from: '2026-12-23'
+bwb_id: BWBR0099986
+name: Testwet adres van een handeling
+url: https://example.invalid/act-address
+articles:
+  - number: '1'
+    url: https://example.invalid/act-address/1
+    text: Een aanvraag strekt tot een besluit; het besluit wordt bekendgemaakt.
+    machine_readable:
+      act_kinds:
+        - kind: AANVRAAG
+        - kind: BESLUIT
+          variants:
+            - TOEKENNING
+        - kind: BEKENDMAKING
+      procedure_transitions:
+        - from: {kind: AANVRAAG}
+          to: {kind: BESLUIT, article: '2'}
+        - from: {kind: BESLUIT}
+          to: {kind: BEKENDMAKING}
+  - number: '2'
+    url: https://example.invalid/act-address/2
+    text: Op de aanvraag kan een besluit tot goedkeuring worden genomen.
+    machine_readable:
+      act_kinds:
+        - extends: BESLUIT
+          variants:
+            - GOEDKEURING
+  - number: '3'
+    url: https://example.invalid/act-address/3
+    text: >-
+      Bij de aanvraag om een beschikking wordt de ontvangst bevestigd. Bij de
+      bekendmaking van een besluit op grond van artikel 2 wordt de termijn
+      vermeld.
+    machine_readable:
+      hooks:
+        - hook_point: post_actions
+          applies_to:
+            kind: AANVRAAG
+            leads_to: {kind: BESLUIT, legal_character: BESCHIKKING}
+        - hook_point: post_actions
+          applies_to:
+            kind: BEKENDMAKING
+            refers_to: {kind: BESLUIT, article: '2', variant: GOEDKEURING}
+      execution:
+        output:
+          - name: bevestigd
+            type: boolean
+        actions:
+          - output: bevestigd
+            value: true

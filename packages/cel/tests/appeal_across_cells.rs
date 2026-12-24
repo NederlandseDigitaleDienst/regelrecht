@@ -344,7 +344,8 @@ fn the_court_records_the_appeal_with_the_copy_it_received() {
         appeal.received,
         Some(Received {
             from: SCHOOL.into(),
-            id: decided[0].id.clone()
+            id: decided[0].id.clone(),
+            announced: None,
         })
     );
     // The court keeps the decision value as it received it, not an id: it
@@ -454,7 +455,8 @@ fn the_copy_of_the_judgment_names_the_decision_it_concerns() {
         copy.about,
         Some(Received {
             from: SCHOOL.into(),
-            id: case.on_objection.id.clone()
+            id: case.on_objection.id.clone(),
+            announced: None,
         })
     );
 }
@@ -489,7 +491,8 @@ fn the_deciding_cell_records_the_receipt_of_the_judgment() {
         receipt.received,
         Some(Received {
             from: COURT.into(),
-            id: case.judgment.id.clone()
+            id: case.judgment.id.clone(),
+            announced: None,
         })
     );
     assert_eq!(receipt.fields["bestreden_besluit_vernietigd"], json!(true));
@@ -526,7 +529,7 @@ fn after_the_judgment_the_deciding_cell_decides_on_the_objection_again() {
             day("2027-01-18"),
         )
         .unwrap();
-    assert_eq!(decided.len(), 1);
+    assert_eq!(decided.len(), 2);
     let again = &decided[0];
     let new = common::in_turn(again);
     assert_eq!(again.refers_to.as_deref(), Some(case.objection.id.as_str()));
@@ -536,9 +539,9 @@ fn after_the_judgment_the_deciding_cell_decides_on_the_objection_again() {
     assert_eq!(new.basis, "test_school_leave_act#13a");
     assert_eq!(new.outputs["verlof_verleend"], json!(true));
     // The school's chronicle: the application, the refusal, the objection,
-    // the decision on it, the receipt, and the decision taken again, which
-    // holds the new decision.
-    assert_eq!(case.school.grams().len(), 6);
+    // the decision on it, the receipt, the decision taken again, and the
+    // new decision it took, as a record of its own.
+    assert_eq!(case.school.grams().len(), 7);
     // Both decisions on the objection replay as they were taken.
     case.school
         .explain(&service(), &[], &case.on_objection.id)
@@ -660,23 +663,11 @@ fn a_receipt_before_the_judgment_is_refused() {
 }
 
 #[test]
-fn a_decided_objection_is_not_decided_again_without_a_later_chronolexogram() {
+fn a_decided_objection_is_not_decided_again_after_a_chronolexogram_about_another() {
+    // A second decision on the objection is recorded as well (RFC-062);
+    // only `after` must name a chronolexogram that refers to the last
+    // decision on it.
     let mut case = case(&well_founded());
-    let err = case
-        .school
-        .decide(
-            &service(),
-            &[],
-            AWB,
-            OBJECTION,
-            &case.objection.id,
-            &Map::new(),
-            &common::on_objection(&Map::new()),
-            day("2027-01-18"),
-        )
-        .unwrap_err();
-    assert!(err.to_string().contains("already decided on"), "{err}");
-    // Nor after a chronolexogram that does not refer to the decision on it.
     let refused = case.refused.id.clone();
     let err = case
         .school
@@ -774,14 +765,14 @@ fn a_grant_on_objection_the_court_annulled_no_longer_counts() {
     // and the refusal is no longer revoked. The school's reduction for lid 2
     // reads the judgment the school received and asks the head's policy what
     // no longer counts: decided again, the head grants again, and the
-    // annulled grant does not count as leave already granted. The grant is
-    // part of the decision on the objection (one act, one record), so the
-    // receipt that revokes that decision takes the grant with it.
+    // annulled grant does not count as leave already granted. The grant is a
+    // record of its own that refers to the decision on the objection, and it
+    // falls with that decision when the receipt revokes it.
     let mut school = school();
     let mut court = court();
     let refused = refused(&mut school);
     let (objection, decided) = objected(&mut school, &refused, json!({ PROFESSION: true }));
-    assert_eq!(decided.len(), 1);
+    assert_eq!(decided.len(), 2);
     let copy = school.afschrift(&service(), &[], &decided[0].id).unwrap();
     let appeal = appealed(&mut court, &copy).unwrap();
     let judgment = judged(&mut court, &appeal, &well_founded());
@@ -810,7 +801,7 @@ fn a_grant_on_objection_the_court_annulled_no_longer_counts() {
         .unwrap();
     // The replacement the annulled decision took does not count against
     // this one: the cell lets it replace the refusal again.
-    assert_eq!(again.len(), 1);
+    assert_eq!(again.len(), 2);
     let new = common::in_turn(&again[0]);
     assert_eq!(new.fields["verlof_al_verleend_in_schooljaar"], json!(false));
     assert_eq!(new.outputs["verlof_verleend"], json!(true));
@@ -921,7 +912,7 @@ fn annulled_twice(school: &mut Cell) -> (Vec<Gram>, Vec<Gram>) {
     refusal[PROFESSION] = json!(false);
     let refused = refused_with(school, refusal);
     let (objection, mut decided) = objected(school, &refused, grant());
-    assert_eq!(decided.len(), 1);
+    assert_eq!(decided.len(), 2);
     let (mut receipts, mut decisions) = (Vec::new(), vec![decided[0].clone()]);
     for days in [
         ["2026-12-01", "2027-01-11", "2027-01-12"],
@@ -941,7 +932,7 @@ fn annulled_twice(school: &mut Cell) -> (Vec<Gram>, Vec<Gram>) {
                 day(days[2]),
             )
             .unwrap();
-        assert_eq!(decided.len(), 1);
+        assert_eq!(decided.len(), 2);
         assert_eq!(
             common::in_turn(&decided[0]).outputs["verlof_verleend"],
             json!(true)

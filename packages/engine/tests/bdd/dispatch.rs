@@ -6,7 +6,7 @@
 //! live here — codegen carries no per-action knowledge. Bodies are ported from
 //! the hand-written `steps/{given,when,then,notes}.rs`.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use regelrecht_engine::Number;
 use regelrecht_engine::{
@@ -119,6 +119,14 @@ impl RegelrechtWorld {
                     .collect();
                 let law = args[1].as_str().to_string();
                 self.run_evaluation(&law, &outputs);
+            }
+
+            // ----- procedure: one act -----
+            "perform_act" => {
+                let act = args[0].as_str().to_string();
+                let output = args[1].as_str().to_string();
+                let law = args[2].as_str().to_string();
+                self.run_act(&law, &output, &act);
             }
 
             // ----- core: asserts -----
@@ -280,6 +288,70 @@ impl RegelrechtWorld {
         self.requested_outputs = outputs.to_vec();
         let output_refs: Vec<&str> = outputs.iter().map(|s| s.as_str()).collect();
         self.execute_law_multi(law, &output_refs);
+    }
+
+    /// Run the article of `law` that gives `output` at the stage of its
+    /// procedure that performs an act of kind `act` (RFC-062), with the
+    /// parameters and findings of the scenario. A parameter `act` with a
+    /// `refers_to` object names the record the act refers to, as a cell
+    /// passes it (`Call::refers_to`): a hook reads its values as
+    /// `$act.refers_to.<name>`, its `basis` and its `outputs`.
+    pub(crate) fn run_act(&mut self, law: &str, output: &str, act: &str) {
+        self.requested_outputs = Vec::new();
+        let article = self
+            .service
+            .resolver()
+            .get_article_by_output(
+                law,
+                output,
+                chrono::NaiveDate::parse_from_str(&self.calculation_date, "%Y-%m-%d").ok(),
+            )
+            .map(|article| article.number.clone())
+            .unwrap_or_else(|| panic!("no article of '{law}' gives '{output}'"));
+        let mut parameters = self.parameters.clone();
+        let held = match parameters.remove("act") {
+            Some(Value::Object(mut fields)) => match fields.remove("refers_to") {
+                Some(Value::Object(held)) => Some(held),
+                _ => None,
+            },
+            _ => None,
+        };
+        let basis = held
+            .as_ref()
+            .and_then(|h| match h.get("basis") {
+                Some(Value::String(basis)) => Some(basis.clone()),
+                _ => None,
+            })
+            .unwrap_or_default();
+        let outputs = match held.as_ref().and_then(|h| h.get("outputs")) {
+            Some(Value::Object(outputs)) => outputs.clone(),
+            _ => BTreeMap::new(),
+        };
+        let mut call = regelrecht_engine::Call::with_findings(self.findings.clone());
+        call.refers_to = held.as_ref().map(|held| regelrecht_engine::Concerning {
+            basis: &basis,
+            outputs: &outputs,
+            held,
+        });
+        let outcome = self.service.execute_act_in(
+            law,
+            &article,
+            act,
+            None,
+            parameters,
+            call,
+            &self.calculation_date,
+        );
+        match outcome {
+            Ok(result) => {
+                self.result = Some(result);
+                self.error = None;
+            }
+            Err(e) => {
+                self.result = None;
+                self.error = Some(e);
+            }
+        }
     }
 
     /// Read a named output from the last result, panicking with a clear message

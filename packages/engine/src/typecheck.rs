@@ -1114,8 +1114,59 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
             return;
         };
         // The decision is checked in the version at hand, as N5 checks the
-        // output of a `regulation` reference.
-        let Some(decision) = target_article.get_decision() else {
+        // output of a `regulation` reference. Which item of the list form is
+        // the decision follows from the template of its procedure, which
+        // another regelwerk may define (RFC-062): the engine checks it when
+        // it runs the call. The object form says it itself. Of a call to the
+        // list form only the output is checked here: that the article has it.
+        if target_article.produces_list() {
+            if let Some(output) = &source.output {
+                if target_article.find_output(output).is_none() {
+                    self.report(
+                        Rule::T5,
+                        format!(
+                            "'{name}' takes '{output}' from {target}, which has no such output"
+                        ),
+                    );
+                    return;
+                }
+                self.check_nullable_call_output(input, target_article, output, name, target);
+            } else if target_article
+                .get_execution_spec()
+                .is_some_and(|e| e.acts_form)
+                && target_article
+                    .get_produced()
+                    .iter()
+                    .all(|p| p.listed_outputs().is_none())
+            {
+                // From schema v0.10.0 an act computes the outputs it lists,
+                // so whichever item the article concludes with computes
+                // nothing, and a call to its decision would be empty
+                // (RFC-062). Which item concludes follows from transitions
+                // another regelwerk may hold, which this check does not
+                // compose; where only some items list `outputs`, the run
+                // refuses a call whose concluding item lists none.
+                self.report(
+                    Rule::T5,
+                    format!(
+                        "'{name}' calls the decision of {target}, but no act of it lists \
+                         `outputs`; it computes nothing, so name the output to take"
+                    ),
+                );
+            }
+            return;
+        }
+        // Which item the article concludes with follows from the
+        // transitions, which another regelwerk may hold; here an article of
+        // one item concludes with it (RFC-062).
+        let roles = regelrecht_law_model::ArticleRoles::new(target_article, false, |_| {
+            regelrecht_law_model::Place {
+                role: regelrecht_law_model::Role::Node,
+                leads_on: false,
+                leads_to_own_kind: false,
+            }
+        });
+        let Some(decision) = roles.concluding() else {
             self.report(
                 Rule::T5,
                 format!("'{name}' calls the decision of {target}, which takes no decision"),
@@ -1123,29 +1174,39 @@ impl<'l, 'f> ArticleChecker<'l, 'f> {
             return;
         };
         if let Some(output) = &source.output {
-            if !target_article
-                .outputs_of(decision)
-                .contains(&output.as_str())
-            {
+            if !roles.outputs_of(decision).contains(&output.as_str()) {
                 self.report(
                     Rule::T5,
                     format!("'{name}' takes '{output}' from {target}, which is no output of its decision"),
                 );
                 return;
             }
-            if !input.is_nullable()
-                && target_article
-                    .find_output(output)
-                    .is_some_and(|o| o.is_nullable())
-            {
-                self.report(
-                    Rule::N5,
-                    format!(
-                        "'{name}' takes '{output}' from {target}, which may be null; declare it \
-                         nullable or guard in the source"
-                    ),
-                );
-            }
+            self.check_nullable_call_output(input, target_article, output, name, target);
+        }
+    }
+
+    /// N5 on a call to an article: an output of `target_article` that may be
+    /// null, taken into an input that is not nullable.
+    fn check_nullable_call_output(
+        &mut self,
+        input: &crate::article::Input,
+        target_article: &Article,
+        output: &str,
+        name: &str,
+        target: &str,
+    ) {
+        if !input.is_nullable()
+            && target_article
+                .find_output(output)
+                .is_some_and(|o| o.is_nullable())
+        {
+            self.report(
+                Rule::N5,
+                format!(
+                    "'{name}' takes '{output}' from {target}, which may be null; declare it \
+                     nullable or guard in the source"
+                ),
+            );
         }
     }
 

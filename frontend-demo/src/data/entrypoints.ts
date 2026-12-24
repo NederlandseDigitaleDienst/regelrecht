@@ -9,7 +9,8 @@
  * je bij een bestuursorgaan inroept; de penitentiaire beginselenwet stelt vast
  * dát iemand gedetineerd is. Het eerste hoort op een portaal, het tweede niet.
  *
- * Dat staat in de wet zelf, in `produces.legal_character`. Er is dus geen
+ * Dat staat in de wet zelf, in het `legal_character` van een handeling
+ * (`acts`, of `produces` vóór schema v0.10.0). Er is dus geen
  * apart veld voor nodig, en het oude `discoverable` is verdwenen: dat
  * beantwoordde drie vragen tegelijk en sprak de wetbestanden ernaast tegen.
  *
@@ -18,7 +19,7 @@
  * een BSN. Ook dat staat al in de wet en hoeft niet apart verklaard te worden.
  */
 
-import { legalCharacterOf, producedItems } from '@regelrecht/frontend-shared/produces';
+import { actsOf, legalCharacterOf, producedItems } from '@regelrecht/frontend-shared/produces';
 import type { ExecutionLike, LawDocLike } from './format';
 
 /** Who a regeling is about, read from the key it computes on (see `subjectOf`). */
@@ -54,7 +55,7 @@ function executions(lawDoc: LawDocLike | null | undefined): ExecutionLike[] {
  * consumeren.
  */
 export function producesBeschikking(lawDoc: LawDocLike | null | undefined): boolean {
-  return executions(lawDoc).some((ex) => producedItems(ex.produces).some((p) => PORTAL_CHARACTERS.has(legalCharacterOf(p))));
+  return executions(lawDoc).some((ex) => producedItems(actsOf(ex)).some((p) => PORTAL_CHARACTERS.has(legalCharacterOf(p))));
 }
 
 /**

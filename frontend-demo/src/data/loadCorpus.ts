@@ -7,7 +7,7 @@
  * that needs the corpus awaits the same load.
  */
 import * as yaml from 'js-yaml';
-import type { Produces } from '@regelrecht/frontend-shared/produces';
+import type { ProducedItem, Produces } from '@regelrecht/frontend-shared/produces';
 import { DEFAULT_LOCALE, LOCALES } from '../i18n/index.js';
 import { caseRefsFor } from './caseRefs';
 import type { CaseRef } from './caseRefs';
@@ -53,6 +53,8 @@ export interface ExecutionAction {
 
 /** An article's `machine_readable.execution` section. */
 export interface ExecutionSection {
+  /** The acts performed under the article (schema v0.10.0, RFC-062). */
+  acts?: ProducedItem[] | null;
   produces?: Produces;
   parameters?: ExecutionField[] | null;
   input?: ExecutionField[] | null;

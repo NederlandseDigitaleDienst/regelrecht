@@ -26,6 +26,7 @@
 //! )?;
 //! ```
 
+mod act_names;
 pub mod annotation;
 pub mod answer;
 pub mod article;
@@ -37,9 +38,11 @@ mod demand;
 pub mod diagnostic;
 pub mod engine;
 pub mod error;
+mod hook_act;
 mod load_check;
 pub mod operations;
 pub mod priority;
+mod procedure_group;
 pub mod projection;
 pub mod receipt;
 pub mod resolver;
@@ -56,6 +59,7 @@ pub mod uri;
 pub mod wasm;
 
 // Re-export commonly used items
+pub use act_names::{ActNameError, act_name_errors};
 pub use annotation::{
     MatchResult, MatchStatus, SelectorHint, SkipReason, TextMatch, TextQuoteSelector,
     law_id_from_source, resolve as resolve_note,
@@ -73,13 +77,14 @@ pub use config::{
     MAX_ARRAY_SIZE, MAX_ARTICLES, MAX_CROSS_LAW_DEPTH, MAX_LOADED_LAWS, MAX_OPERATION_DEPTH,
     MAX_PROPERTY_DEPTH, MAX_YAML_SIZE,
 };
-pub use context::RuleContext;
+pub use context::{ACT as ACT_PARAMETER, RuleContext};
 pub use data_source::{DataSource, DataSourceMatch, DataSourceRegistry, DictDataSource};
 pub use engine::{
     ArticleEngine, ArticleResult, FilledBy, OpenTermFilled, OutputProvenance, RegulationRead,
     Unanswered,
 };
 pub use error::{EngineError, ExternalError, Result};
+pub use hook_act::{Concerning, FactAct};
 pub use load_check::{HookCouplingWarning, hook_coupling_warnings, load_refusals};
 pub use operations::{ValueResolver, evaluate_value, execute_operation};
 pub use projection::{
@@ -92,8 +97,9 @@ pub use resolver::{
     ProcedureMiss, RuleResolver, names_or_absent,
 };
 pub use service::{
-    DecisionTerm, ExecutionOutcome, LawExecutionService, LawInfo, LoadedLaw, ProcedureStage,
-    ServiceProvider, StageReport, StageState, Submission, SubmissionArticle,
+    ActGrounds, DecisionTerm, ExecutionOutcome, LawExecutionService, LawInfo, LoadedLaw,
+    ProcedureStage, ServiceProvider, StageReport, StageState, Submission, SubmissionArticle,
+    TransitionCondition,
 };
 pub use trace::{PathNode, TraceBuilder};
 pub use types::{

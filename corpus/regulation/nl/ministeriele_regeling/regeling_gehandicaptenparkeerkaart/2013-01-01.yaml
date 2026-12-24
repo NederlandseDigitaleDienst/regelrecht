@@ -1,5 +1,5 @@
 ---
-$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.8/schema/v0.8.8/schema.json
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: regeling_gehandicaptenparkeerkaart
 regulatory_layer: MINISTERIELE_REGELING
 publication_date: '2012-09-14'
@@ -149,12 +149,13 @@ articles:
     machine_readable:
       # Lid 1 is een voorwaarde voor de afgifte, geen grond om te weigeren: de
       # kaart "wordt niet afgegeven alvorens" het onderzoek heeft
-      # plaatsgehad. Artikel 49 van het BABW vraagt dit artikel alleen voor
-      # een kaart die het anders zou verstrekken. Weet niemand dat er een
-      # onderzoek was, dan is er geen antwoord en faalt het besluit: het
-      # college kan nog niet beslissen, het weigert niet. De oordelen over de
-      # criteria van artikel 1 velt het college na het onderzoek, bij artikel
-      # 49 van het BABW (decided_per_case_by daar).
+      # plaatsgehad. Dit artikel toetst daarom bij de afgifte zelf: het haakt
+      # in op elke handeling AFGIFTE (artikel 51 van het BABW), en zegt bij
+      # die afgifte of de kaart mocht worden afgegeven. Weet niemand dat er
+      # een onderzoek was, dan is er geen antwoord en faalt de vastlegging
+      # van de afgifte. De oordelen over de criteria van artikel 1 velt het
+      # college na het onderzoek, bij artikel 49 van het BABW
+      # (decided_per_case_by daar).
       # Lid 2 onder c (kortstondig verblijf, artikel 49, derde lid, van het
       # BABW: het CBR) en lid 3 (een instelling, artikel 49, tweede lid) zijn
       # niet gemodelleerd: die leden van artikel 49 zijn het ook niet, dus
@@ -163,6 +164,9 @@ articles:
       # Of het onderzoek plaatsvond, leest dit artikel bij artikel 3, dat het
       # onderzoek omschrijft. Of eerder een kaart is verstrekt, staat hier in
       # lid 2 zelf; het BABW spreekt nergens van een eerdere kaart.
+      hooks:
+        - hook_point: post_actions
+          applies_to: {kind: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#AFGIFTE}
       open_terms:
         # Lid 2, onder a en b: "aan de aanvrager eerder een
         # gehandicaptenparkeerkaart is verstrekt", met "de verstrekkende
@@ -184,40 +188,33 @@ articles:
           description: >-
             Of aan de aanvrager eerder een gehandicaptenparkeerkaart is
             verstrekt (lid 2, onder a en b).
+      # De aanvrager en de dagtekening van de aanvraag staan in het besluit
+      # dat de kaart verstrekt (artikel 49 van het BABW). Eigen keuze: de
+      # afgifte (artikel 51 van het BABW) verwijst naar dat besluit, dus dit
+      # artikel leest ze als `$act.refers_to` (RFC-062).
+      # Eigen keuze: de dagtekening van de aanvraag (Awb 4:2, eerste lid,
+      # onder b) als begin van wat voor deze aanvraag telt. De dag van
+      # ontvangst kent het besluit niet.
       execution:
         parameters:
-          - name: bsn_aanvrager
-            type: string
-            description: Burgerservicenummer van de aanvrager.
-          # Eigen keuze: de dagtekening van de aanvraag (Awb 4:2, eerste lid,
-          # onder b) als begin van wat voor deze aanvraag telt. De dag van
-          # ontvangst kent het besluit niet.
-          - name: dagtekening_aanvraag
-            type: date
-            nullable: true
-            description: De dagtekening van de aanvraag.
-          - name: datum_afgifte
-            type: date
-            description: De dag waarop de kaart zou worden afgegeven.
           # Lid 2, aanhef: het onderzoek "kan achterwege worden gelaten". Dat
-          # is een bevoegdheid, en de oordelen onder a en b zijn oordelen. Ze
-          # komen als vaststellingen van artikel 49 van het BABW, zoals de
-          # criteria van artikel 1. Afwezig is: niet gebruikt.
+          # is een bevoegdheid, en de oordelen onder a en b zijn oordelen. Wie
+          # de kaart afgeeft, legt ze bij de afgifte vast, als velden van die
+          # afgifte. Elk is altijd ja of nee: een handeling kent geen
+          # eigenschap die mag ontbreken (P24), dus wie de bevoegdheid niet
+          # gebruikt, legt nee vast.
           - name: geneeskundig_onderzoek_achterwege_gelaten
             type: boolean
-            nullable: true
             description: >-
               Of het college het geneeskundig onderzoek achterwege laat (lid 2,
               aanhef).
           - name: bekend_dat_aanvrager_nog_steeds_voldoet
             type: boolean
-            nullable: true
             description: >-
               Of aan de verstrekkende instantie bekend is dat de aanvrager nog
               steeds voldoet aan de criteria van artikel 1 (lid 2, onder a).
           - name: keurende_instantie_oordeelt_dat_aanvrager_nog_steeds_voldoet
             type: boolean
-            nullable: true
             description: >-
               Of de keurende instantie van oordeel is dat de aanvrager nog
               steeds voldoet aan de criteria van artikel 1 (lid 2, onder b).
@@ -230,9 +227,9 @@ articles:
               regulation: regeling_gehandicaptenparkeerkaart
               output: geneeskundig_onderzoek_heeft_plaatsgehad
               parameters:
-                bsn_aanvrager: $bsn_aanvrager
-                dagtekening_aanvraag: $dagtekening_aanvraag
-                datum_afgifte: $datum_afgifte
+                bsn_aanvrager: $act.refers_to.bsn_aanvrager
+                dagtekening_aanvraag: $act.refers_to.dagtekening
+                dag_van_afgifte: $act.dag_van_afgifte
         output:
           - name: gehandicaptenparkeerkaart_mag_worden_afgegeven
             type: boolean
@@ -295,13 +292,24 @@ articles:
       [ref1]: https://wetten.overheid.nl/BWBR0004826#Artikel49
     url: https://wetten.overheid.nl/BWBR0012625/2013-01-01#Artikel3
     machine_readable:
+      act_kinds:
+        # Dat een geneeskundig onderzoek met betrekking tot de handicap van de
+        # aanvrager is verricht door de GGD of de aangewezen deskundige: voor wie,
+        # op welke dag en door wie. Het houdt geen uitkomst van het onderzoek.
+        - kind: GENEESKUNDIG_ONDERZOEK
+          competent_authority:
+            - name: Gemeentelijke Gezondheidsdienst
+              type: CATEGORY
+            - name: vanwege het gemeentelijk gezag aangewezen deskundige
+              type: CATEGORY
       # Lid 1 zegt wie het geneeskundig onderzoek verricht: de GGD of de
       # aangewezen deskundige. Besluit van de eigenaar (20-10): het onderzoek
-      # staat als feit (requires, fact) bij dit artikel, dat het omschrijft,
+      # staat als soort van handeling (act_kinds, RFC-062) bij dit artikel,
+      # dat het omschrijft,
       # en niet bij artikel 2, eerste lid, dat eist dat het heeft
       # plaatsgehad. Het feit is de handeling ("wordt het geneeskundig
       # onderzoek verricht door", lid 1), niet de uitkomst; daarom heet het
-      # geneeskundig_onderzoek_verricht. Wat het bevat: wiens handicap is
+      # GENEESKUNDIG_ONDERZOEK. Wat het bevat: wiens handicap is
       # onderzocht (artikel 2, eerste lid: "de handicap van de aanvrager"),
       # wanneer, en door wie
       # (lid 1 noemt de twee mogelijkheden; de naam van een aangewezen
@@ -309,8 +317,8 @@ articles:
       # ontstaat of wie het vastlegt, zegt de regeling niet. Lid 2 (de
       # Minister, met een arts) is niet gemodelleerd: de minister geeft hier
       # geen kaarten af.
-      # Wie het onderzoek verricht, stelt het vast (competent_authority op
-      # het feit, RFC-051), en alleen die antwoordt op de vraag of het
+      # Wie het onderzoek verricht, stelt het vast (by op de soort, RFC-062;
+      # competent_authority in RFC-051), en alleen die antwoordt op de vraag of het
       # plaatsvond (competent_authority op het begrip). Eigen keuze: het
       # begrip noemt zelf dezelfde twee, in plaats van ze af te leiden uit
       # het feit dat de reductie leest die het antwoord geeft (RFC-048); dat
@@ -347,23 +355,17 @@ articles:
             van afgifte een geneeskundig onderzoek heeft plaatsgehad met
             betrekking tot de handicap van de aanvrager (artikel 2, eerste
             lid).
-      requires:
-        - fact: geneeskundig_onderzoek_verricht
-          description: >-
-            Dat een geneeskundig onderzoek met betrekking tot de handicap van
-            de aanvrager is verricht door de GGD of de aangewezen deskundige:
-            voor wie, op welke dag en door wie. Het feit houdt geen uitkomst
-            van het onderzoek.
-          competent_authority:
-            - name: Gemeentelijke Gezondheidsdienst
-              type: CATEGORY
-            - name: vanwege het gemeentelijk gezag aangewezen deskundige
-              type: CATEGORY
-          parameters:
-            - bsn_aanvrager
-            - datum_onderzoek
-            - verricht_door
       execution:
+        # Het onderzoek noemt geen `outputs`: wie het vastlegt, berekent
+        # niets (RFC-062). Of het plaatsvond is een gewone uitvoer van dit
+        # artikel, die artikel 2 met `source` vraagt en die de GGD met een
+        # reductie beantwoordt.
+        acts:
+          - kind: GENEESKUNDIG_ONDERZOEK
+            parameters:
+              - bsn_aanvrager
+              - datum_onderzoek
+              - verricht_door
         parameters:
           - name: bsn_aanvrager
             type: string
@@ -384,7 +386,7 @@ articles:
             required: false
             nullable: true
             description: De dagtekening van de aanvraag.
-          - name: datum_afgifte
+          - name: dag_van_afgifte
             type: date
             required: false
             description: De dag waarop de kaart zou worden afgegeven.

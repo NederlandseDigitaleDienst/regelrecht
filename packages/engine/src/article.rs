@@ -21,9 +21,9 @@ use std::path::Path;
 
 /// Re-export the canonical document model at the historical `article` path.
 pub use regelrecht_law_model::{
-    Action, ActionOperation, ActionValue, Article, ArticleBasedLaw, ArticleReference,
-    ArticleRequirement, AuthorityType, Case, CombineOp, CompetentAuthority, DEFAULT_FOREACH_AS,
-    Declaration, DeclaredProperty, Definition, Execution, HookDeclaration, HookFilter, HookPoint,
+    Action, ActionOperation, ActionValue, Article, ArticleBasedLaw, ArticleFact, ArticleReference,
+    AuthorityType, Case, CombineOp, CompetentAuthority, DEFAULT_FOREACH_AS, Declaration,
+    DeclaredProperty, Definition, Execution, HookDeclaration, HookFilter, HookPoint,
     ImplementsDeclaration, Input, LegalBasis, MachineReadable, Marking, MarkingResolution,
     NamedAuthority, OpenTerm, OpenTermDefault, Output, OverrideDeclaration, Parameter, Placement,
     PlacementContainer, Preamble, ProcedureAppliesTo, ProcedureDefinition, Produced, ProducedItem,

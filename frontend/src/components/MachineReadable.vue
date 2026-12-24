@@ -3,7 +3,10 @@ import { isRawDefinition, type ExecutionAction, type ExecutionField, type Machin
 import { formatDefinitionValue } from '../lib/definitionForm';
 import { computed, inject, ref, watch, nextTick } from 'vue';
 import { humanize } from '../utils/outputFormat';
-import { decisionOf } from '@regelrecht/frontend-shared/produces';
+import { actsOf, decisionOf, producedDecision } from '@regelrecht/frontend-shared/produces';
+import { fullKind, kindOwner, variantOptions } from '../lib/actVariants';
+import { soortNaam, volleNaam } from '@regelrecht/frontend-shared/chronolex/waarden';
+import type { LawDocument } from '../lib/lawFormat';
 import type { Decision, ProducedItem } from '@regelrecht/frontend-shared/produces';
 import { useCorpus } from '../corpus';
 import BreakableName from './BreakableName.vue';
@@ -14,6 +17,7 @@ import { findingsAt, findingsTextBySeverity, worstSeverity, type EngineDiagnosti
 import type { LinkedFragment } from '../regelrijm/regelrijmLinks';
 import type { Path } from '@regelrecht/frontend-shared/regelrijm/index';
 import { useFeatureFlagsStore } from '../stores/featureFlags';
+import { schemaVersionAtLeast } from '../utils/operationTree';
 
 // Law-format shapes (schema/latest/schema.json), only the fields read here.
 
@@ -110,7 +114,7 @@ const props = withDefaults(defineProps<{
   links: () => new Map(),
 });
 
-const { displayName: lawDisplayName } = useCorpus();
+const { displayName: lawDisplayName, law: readLaw } = useCorpus();
 
 /**
  * The text for the findings on a row, the errors under "Fout:" and the
@@ -168,7 +172,7 @@ const emit = defineEmits<{
    * handleSave dispatches on - used for inline edits like the produces
    * dropdowns. Distinct from `save` (which is the law PUT).
    */
-  'patch': [payload: { section: 'produces'; key: string; data: string | null }];
+  'patch': [payload: { section: 'produces'; key: string; data: string | null; acts?: boolean; lawId?: string }];
   /**
    * Delete a single item from the machine_readable. Payload shape mirrors
    * `open-edit` so the parent's `handleSave`/`handleDelete` can dispatch on
@@ -204,12 +208,12 @@ const definitions = computed(() => {
   });
 });
 
-// The decision the article produces, in the object form's terms: the object
-// itself, as written, or in a list (schema v0.8.1) the item with a decision
-// `type`. The fields below show and edit it; EditorView patches the same
-// item.
+// The decision among the article's acts, in the object form's terms: the
+// object itself, as written, or in a list (`produces` from schema v0.8.1,
+// `acts` from v0.10.0) the item with a decision kind. The fields below show
+// and edit it; EditorView patches the same item.
 const produces = computed<ProducedItem | Decision | null>(() => {
-  const raw = execution.value?.produces;
+  const raw = actsOf(execution.value);
   if (raw == null) return null;
   if (!Array.isArray(raw)) return raw;
   return decisionOf(raw) ?? {};
@@ -217,20 +221,42 @@ const produces = computed<ProducedItem | Decision | null>(() => {
 
 // Whether there is a decision to hold the decision-only fields. A list
 // without a decision item has none until a legal character adds one, so
-// its decision type is not offered before then.
+// its decision type is not offered before then. Under `acts` (schema
+// v0.10.0) there is no object form, so no acts at all means no decision
+// either.
 const hasDecision = computed(() => {
-  const raw = execution.value?.produces;
-  return !Array.isArray(raw) || decisionOf(raw) != null;
+  const raw = actsOf(execution.value);
+  if (Array.isArray(raw)) return decisionOf(raw) != null;
+  return variantKey.value !== 'variant' || raw != null;
 });
 
-// Enum values copied from the law schema. Keep in sync with
-// schema/latest/schema.json → execution.produces.legal_character.enum
-// and .decision_type.enum. If the schema adds a value here, add it here
-// too or the dropdown silently can't set it.
-//
-// That is not hypothetical: RECHTSPOSITIE was added to legal_character in
-// schema v0.5.9 (RFC-038) and this list was not updated, so the editor could
-// not set it on a law for the whole of that release. Current as of v0.9.0.
+// The field that holds the decision's variant: `variant` from schema v0.10.0
+// (RFC-062), `decision_type` in a law on an earlier version, whose schema
+// does not know `variant`. A law without a recognised `$schema` counts as
+// older, so the editor never writes a field its schema refuses.
+const variantKey = computed(() => {
+  const schema = props.law?.$schema;
+  return schemaVersionAtLeast(typeof schema === 'string' ? schema : null, [0, 10, 0])
+    ? 'variant'
+    : 'decision_type';
+});
+// Read-only, shown under either name, also where no law says which version
+// it is (the library view). Editable, shown from the field an edit writes,
+// so a change never lands beside a value that stays on screen.
+const variant = computed(() => {
+  const item = produces.value as Record<string, unknown> | null;
+  const value = props.editable ? item?.[variantKey.value] : (item?.variant ?? item?.decision_type);
+  return typeof value === 'string' ? value : '';
+});
+
+// Values offered in the dropdowns. Up to schema v0.9.0 these were the enums
+// of execution.produces.legal_character and .decision_type, and a value the
+// schema added had to be added here too or the dropdown silently could not
+// set it: RECHTSPOSITIE was added in schema v0.5.9 (RFC-038) and this list
+// was not updated for that whole release. From v0.10.0 both are free strings
+// (a kind declared under `act_kinds`, and its `variant`); LEGAL_CHARACTERS
+// holds the common values, the variants come from `variantChoices` below, and
+// each dropdown keeps any other value a law holds.
 const LEGAL_CHARACTERS = [
   'BESCHIKKING', 'TOETS', 'WAARDEBEPALING', 'BESLUIT_VAN_ALGEMENE_STREKKING', 'INFORMATIEF',
   'RECHTSPOSITIE', 'UITSPRAAK',
@@ -241,10 +267,60 @@ const DECISION_TYPES = [
   'ANDERE_HANDELING', 'AANSLAG',
 ];
 
+// The kind of the decision being edited, by its full name, from schema
+// v0.10.0 on; null before that version and for an act without a kind.
+const decisionKind = computed<string | null>(() => {
+  if (variantKey.value !== 'variant') return null;
+  const kind = producedDecision(actsOf(execution.value))?.kind;
+  return kind ? fullKind(kind, (props.law as LawDocument | null)?.$id ?? '') : null;
+});
+
+// The rulework that declares that kind, when it is another than this one,
+// read through the corpus as any other rulework the editor opens. A read
+// that fails offers no variant of it; the dropdown keeps the value a law holds.
+const kindOwnerLaw = ref<LawDocument | null>(null);
+watch(
+  () => (decisionKind.value ? kindOwner(decisionKind.value) : null),
+  async (owner) => {
+    kindOwnerLaw.value = null;
+    if (!owner || owner === (props.law as LawDocument | null)?.$id) return;
+    try {
+      const body = await readLaw(owner);
+      if (decisionKind.value && kindOwner(decisionKind.value) === owner) kindOwnerLaw.value = body.law;
+    } catch {
+      kindOwnerLaw.value = null;
+    }
+  },
+  { immediate: true },
+);
+
+// The variants the dropdown offers. From schema v0.10.0 a rulework names a
+// variant short only when it declares it itself (RFC-062), and only a
+// variant declared for the act's kind loads, so the list is the variants
+// this law declares for that kind, short, and those the loaded rulework
+// that declares the kind lists for it, in full.
+const variantChoices = computed<readonly string[]>(() => {
+  if (variantKey.value !== 'variant') return DECISION_TYPES;
+  return variantOptions(props.law as LawDocument | null, decisionKind.value, props.article, [kindOwnerLaw.value]);
+});
+
+// A variant of another rulework shows as the shared helper writes it, its
+// short name with that rulework beside it: "AFWIJZING (Awb)". A short name
+// shows humanized, as before schema v0.10.0.
+function variantLabel(name: string): string {
+  return volleNaam(name) ? soortNaam(name) : humanize(name);
+}
+
 // Mutations live in the parent; emit a save with the produces section.
 // An empty selection clears the key (data: null).
 function updateProduces(key: string, value: string) {
-  emit('patch', { section: 'produces', key, data: value === '' ? null : value });
+  emit('patch', {
+    section: 'produces',
+    key,
+    data: value === '' ? null : value,
+    acts: variantKey.value === 'variant',
+    lawId: (props.law as LawDocument | null)?.$id,
+  });
 }
 
 const parameters = computed(() =>
@@ -472,7 +548,7 @@ function addOutput() {
         </nldd-cell>
         <nldd-text-cell v-else horizontal-alignment="right" :text="humanize(produces.legal_character)"></nldd-text-cell>
       </nldd-list-item>
-      <nldd-list-item v-if="hasDecision && (produces.decision_type || editable)" size="md">
+      <nldd-list-item v-if="hasDecision && (variant || editable)" size="md">
         <nldd-text-cell text="Besluit-type" min-width="120px"></nldd-text-cell>
         <nldd-spacer-cell size="8"></nldd-spacer-cell>
         <nldd-cell v-if="editable" width="full" min-width="120px" max-width="280px">
@@ -480,21 +556,21 @@ function addOutput() {
             <select
               :key="`dt-${article?.number}`"
               aria-label="Besluit-type"
-              :value="produces.decision_type || ''"
-              @change="onProducesChange('decision_type', $event)"
+              :value="variant"
+              @change="onProducesChange(variantKey, $event)"
             >
               <option value="">(geen)</option>
               <!-- Same as legal_character: keep an out-of-enum value
                    visible/selected so it isn't silently cleared. -->
               <option
-                v-if="produces.decision_type && !DECISION_TYPES.includes(produces.decision_type)"
-                :value="produces.decision_type"
-              >{{ humanize(produces.decision_type) }}</option>
-              <option v-for="v in DECISION_TYPES" :key="v" :value="v">{{ humanize(v) }}</option>
+                v-if="variant && !variantChoices.includes(variant)"
+                :value="variant"
+              >{{ variantLabel(variant) }}</option>
+              <option v-for="v in variantChoices" :key="v" :value="v">{{ variantLabel(v) }}</option>
             </select>
           </nldd-dropdown>
         </nldd-cell>
-        <nldd-text-cell v-else horizontal-alignment="right" :text="humanize(produces.decision_type)"></nldd-text-cell>
+        <nldd-text-cell v-else horizontal-alignment="right" :text="variantLabel(variant)"></nldd-text-cell>
       </nldd-list-item>
     </nldd-list>
 

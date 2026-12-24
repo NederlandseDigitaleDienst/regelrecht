@@ -13,7 +13,7 @@
  * sends a copy (`afschrift`), and refers to an earlier step by its
  * `kenmerk`. This page has a form per step of the Awb, so the guide plays
  * each step as the Awb step its law makes it (awb.js, `awbStap`): a
- * submission under the article that `produces` an objection is the step
+ * submission under the article whose `acts` hold an objection is the step
  * `bezwaar`, a decision on it the step `beslissing_op_bezwaar`. The built
  * step keeps that kind as `soort`.
  *

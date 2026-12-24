@@ -18,12 +18,11 @@ corpus:
   - regulation/nl/wet/algemene_wet_bestuursrecht
   - regulation/nl/wet/leerplichtwet_1969
   - regulation/nl/ministeriele_regeling/regeling_vaststelling_schoolvakanties_20252030
-# De uitvoer die zegt of het besluit het gevraagde toewijst. De wet merkt die
-# niet aan: decision_type TOEKENNING zegt wat voor besluit het is, niet welke
-# van zijn uitvoer de toewijzing is.
+# Welke uitvoer van het besluit zegt of het toekent wat gevraagd is: de
+# wet merkt die niet aan.
 uitkomst: verlof_verleend
 # Welke uitvoer van de beslissing op bezwaar zegt of het bezwaar ontvankelijk
-# en gegrond was (Awb 7:11): de wet merkt ze niet aan, net als `uitkomst`.
+# en gegrond was (Awb 7:11): de wet merkt ze niet aan.
 oordelen:
   algemene_wet_bestuursrecht#7:11:
     ontvankelijk: bezwaar_ontvankelijk
@@ -100,7 +99,7 @@ voorbeeld:
 begin:
   datum: 2026-08-01
   executogrammen:
-    - feit: fictief_beleid_vestiging_obs_de_klimop#1#vestiging
+    - feit: fictief_beleid_vestiging_obs_de_klimop#1#VESTIGING
       velden:
         gemeente: Utrecht
         provincie: Utrecht
@@ -277,7 +276,7 @@ scenarios:
   - naam: Tweede bezwaar tegen een vervangen besluit
     samenvatting: >-
       De ouder maakt twee keer bezwaar tegen hetzelfde besluit, en de cel
-      vervangt een besluit maar één keer.
+      legt beide beslissingen vast.
     stappen:
       - stap: indienen
         artikel: leerplichtwet_1969#13a
@@ -334,12 +333,16 @@ scenarios:
         datum: 2026-11-16
         invoer:
           specifieke_aard_beroep_ouder: false
-        uitkomst: geweigerd
+        uitkomst: gegrond
         tekst: >-
           Klik bij het tweede bezwaar op Ontvankelijkheid toetsen en dan op
           Beslissen op bezwaar.
+        gezien: >-
+          Gegrond: ook deze beslissing zet een weigering in de plaats van het
+          besluit.
     eind: >-
-      De cel weigert de stap: een besluit wordt maar één keer vervangen.
+      De cel legt beide beslissingen vast, en welke vervanging standhoudt
+      leest wie de kroniek leest.
   - naam: Een herroepen verlof telt niet meer mee
     samenvatting: >-
       Wordt het eerste verlof herroepen, dan telt het niet meer bij het

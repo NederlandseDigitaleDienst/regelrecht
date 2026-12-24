@@ -61,7 +61,7 @@ Chronolexografie lives in one directory, `packages/poc-chronolexografie/`: the R
 
 The PoC has a corpus of its own, `packages/poc-chronolexografie/corpus/`, with the layout of a source: the cases in `casussen/`, each with its own rulework in `casussen/<id>/regulation/nl/`, and the cells in `cells/`. It holds the rulework that is the PoC's own: the cells, the Wet digitale overheid, which the regelrecht corpus does not hold yet, and the case rulework: the fictional ordinance and policy of a fictional municipality or school. The other laws and regulations of the State that the cases run, the Awb among them, come from the regelrecht corpus. `UIT_REGELRECHT` in `src/bundel.rs` lists those directories, and the register lists the same ones. When the PoC and the corpus both hold a `$id`, the PoC's own version wins for the whole `$id`. A copy in the PoC would hide the corpus version, so the PoC keeps none.
 
-Each case is one file in `casussen/`, and this repository holds three. The file names the cell (a directory under `cells/`), the article that establishes the application, and the output of the decision that grants what was asked. The law does not mark that output, so the case file does. The file also lists the case's own corpus under `corpus` and holds the scenarios, with the values each step fills in. A step can name outputs of its decision under `uitvoer`, with the value it expects, such as an amount; `tests/scenarios/` checks them. The app derives everything else from the law when it loads the case (`src/casus.rs`).
+Each case is one file in `casussen/`, and this repository holds three. The file names the cell (a directory under `cells/`) and the article that establishes the application. The law does not mark the output of the decision that says whether it grants what was asked, so the case file names it under `uitkomst`. The file also lists the case's own corpus under `corpus` and holds the scenarios, with the values each step fills in. A step can name outputs of its decision under `uitvoer`, with the value it expects, such as an amount; `tests/scenarios/` checks them. The app derives everything else from the law when it loads the case (`src/casus.rs`).
 
 A case can let the applicant log in (`inloggen`): the form offers the records of a fact that a cell of the case keeps, and the key of the chosen record goes into a field of the application. In the business parking permit, that fact is an authentication by an accredited service under article 15 of the Wet digitale overheid (not yet in force), and the key is the company's KvK number.
 
@@ -69,7 +69,7 @@ A case can instead send the applicant through a simulated login step, in the man
 
 ```yaml
 inloggen:
-  feit: wet_digitale_overheid#15#authenticatie_verricht
+  feit: wet_digitale_overheid#15#AUTHENTICATIE
   sleutel: kvk_nummer
   veld: kvk_nummer
   inlogstap:
@@ -93,10 +93,10 @@ What another cell knew before the first scenario sits under its `begin`, as exec
 begin:
   datum: 2026-03-02
   executogrammen:
-    - feit: beleid_handelsregister_kamer_van_koophandel#1#vestiging_ingeschreven
+    - feit: beleid_handelsregister_kamer_van_koophandel#1#INSCHRIJVING
       kenmerk: inschrijving_drukkerij
       velden: {kvk_nummer: '99990066', postcode: 7713 AB, aantal_werkzame_personen: 1, datum_inschrijving: '2026-02-23'}
-    - feit: beleid_handelsregister_kamer_van_koophandel#2#inschrijving_gecorrigeerd
+    - feit: beleid_handelsregister_kamer_van_koophandel#2#CORRECTIE
       verwijst_naar: inschrijving_drukkerij
       velden: {postcode: 7713 AB, aantal_werkzame_personen: 2}
 ```
@@ -122,7 +122,7 @@ A `vastleggen` step of a scenario records a fact in the cell its `cel` names. Wi
 
 In free play the form has no field for the reference yet. When it loads the case, the app refuses a reference that names no earlier kenmerk or that names a submission or a record of another cell, and a step kenmerk that a `begin` already gives.
 
-Some facts the law requires only for one record: an article that fires as a hook says when it requires them (`requires[].when`, [RFC-060](/rfcs/rfc-060)). The app derives these from the chronicles after every step. The cell's own system records what `executors` in its `cel.yaml` gives it, in the same step and through a simulated coupling: in the parking card case, ordering the card a decision grants. Work for a person comes first among that cell's forms, one form per record, without the fields the fact takes from the record. Handing out the card is such work, and it opens only once the card is recorded as ordered (`after`). The app never offers either fact apart from its record.
+Some facts the law requires only for one record: an article that fires as a hook says when it requires them (`required_when` on an item under `acts`, `requires[].when` before schema v0.10.0, [RFC-060](/rfcs/rfc-060)). The app derives these from the chronicles after every step. The cell's own system records what `executors` in its `cel.yaml` gives it, in the same step and through a simulated coupling: in the parking card case, ordering the card a decision grants. Work for a person comes first among that cell's forms, one form per record, without the fields the fact takes from the record. Handing out the card is such work, and it opens only once the card is recorded as ordered (`after`). The app never offers either fact apart from its record.
 
 A fact that another authority establishes is work for that authority's cell ([RFC-061](/rfcs/rfc-061)). When an application for a parking card comes in, the municipality's policy requires the advice of the GGD; the GGD's tab shows the request, and the authority's tab shows that it waits. The GGD records the advice in its own chronicle, holding the application as `received`, and nothing lands in the municipality's chronicle. When the municipality decides, it asks the GGD's cell what the advice says, and that cell answers from its own chronicle. While a request for a fact is open, the cell's tab shows that fact only as the request. A `vastleggen` step for the advice needs no reference. A fact that holds the values a single open request takes from its record answers that request; when two requests match, the app refuses the step and asks which record the fact is for.
 

@@ -41,7 +41,7 @@ export const CORPUS_NAMES = Object.freeze([
 ]);
 
 const GRAM = `{
-  "kind": "BESCHIKKING",
+  "kind": "BESLUIT",
   "basis": "besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49",
   "recording_actor": "gemeente_wilgendaal",
   "recorded_on": "2026-10-20",
@@ -49,7 +49,6 @@ const GRAM = `{
   "fields": { "bsn_aanvrager": "999990020", "kaart_als_bestuurder": true, … },
   "outputs": {
     "gehandicaptenparkeerkaart_verstrekt": true,
-    "kaart_geldig_tot": "2031-10-19",
     …
   }
 }`;
@@ -63,34 +62,44 @@ answers:
 
 const STAP = `# reductie_geldige_gehandicaptenparkeerkaart, artikel kaart
 projection:
-  per: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49#BESCHIKKING
+  per: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49#BESLUIT
   state:
+    - name: besloten_verstrekt
+      type: boolean
     - name: verstrekt
       type: boolean
     - name: kaart_geldig_tot
       type: date
     # …
   steps:
-    - record: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49#BESCHIKKING
+    - record: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49#BESLUIT
+      actions:
+        - output: besloten_verstrekt
+          value: $record.gehandicaptenparkeerkaart_verstrekt
+    - record: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49#BEKENDMAKING
       actions:
         - output: verstrekt
-          value: $record.gehandicaptenparkeerkaart_verstrekt
+          value: $state.besloten_verstrekt
+    - record: beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#5#AFGIFTE
+      # …
+      actions:
+        # …
         - output: kaart_geldig_tot
-          value: $record.kaart_geldig_tot
+          value: $record.einde_geldigheidsduur
     # …`;
 
 const EFFECT = `# Algemene wet bestuursrecht, artikel 7:11
-- type: BESCHIKKING
+- kind: BESLUIT
   # …
   effects:
-    - revokes: bestreden_besluit
-      when: bestreden_besluit_herroepen
+    - revokes: $bestreden_besluit
+      when: $bestreden_besluit_herroepen
 # Algemene wet bestuursrecht, artikel 8:79
-- fact: afschrift_van_de_uitspraak
+- kind: TOEZENDING
   # …
   effects:
     - revokes: refers_to
-      when: rechtsgevolgen_vernietigd`;
+      when: $rechtsgevolgen_vernietigd`;
 
 export const slides = [
   {
@@ -176,7 +185,7 @@ export const slides = [
       'Dat gebeurt altijd in de cel waar die feiten staan.',
       'Hoe een cel reduceert, bepaalt de cel zelf.',
       'RegelRecht biedt één manier: een reductie als regelwerk met een benoemd antwoord.',
-      'In het fragment houdt de cel per besluit bij of het een kaart verstrekt en tot wanneer. Een ander artikel van dezelfde reductie leest die besluiten van de aanvrager, en het beleid van de gemeente zegt welke kaart op een dag geldig is.',
+      'In het fragment houdt de cel per besluit bij of het een kaart verstrekt, vanaf de bekendmaking (Awb 3:40), en vanaf de uitreiking tot wanneer zij geldt. Een ander artikel van dezelfde reductie leest die besluiten van de aanvrager, en het beleid van de gemeente zegt welke kaart op een dag geldig is.',
     ],
     figure: {
       code: STAP,

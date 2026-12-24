@@ -1,0 +1,25 @@
+---
+# An entry under `act_kinds` that names the kind of another rulework in full
+# adds variants to that kind and says nothing else about it (schema v0.10.0,
+# RFC-062): its fields and who performs it belong to the rulework that
+# declares the kind.
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
+$id: test_conformance_extension_with_fields
+regulatory_layer: WET
+publication_date: '2026-12-22'
+valid_from: '2026-12-22'
+bwb_id: BWBR0099993
+name: Testwet uitbreiding met velden
+url: https://example.invalid/extension-fields
+articles:
+  - number: '1'
+    url: https://example.invalid/extension-fields/1
+    text: De vergunning wordt verleend.
+    machine_readable:
+      act_kinds:
+        - extends: algemene_wet_bestuursrecht#BESLUIT
+          variants:
+            - TOEKENNING
+          fields:
+            - name: dag_van_verlening
+              type: date

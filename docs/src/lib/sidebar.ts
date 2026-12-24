@@ -172,6 +172,7 @@ export const sidebar: Record<string, SidebarGroup[]> = {
       items: [
         { text: 'Glossary', link: '/reference/glossary' },
         { text: 'Schema Reference', link: '/reference/schema' },
+        { text: "What's New in Schema v0.10.0", link: '/reference/schema-v0-10-0' },
         { text: 'Operation Signatures', link: '/reference/operation-signatures' },
         { text: 'Conformance', link: '/reference/conformance' },
         { text: 'Documentation Coverage', link: '/reference/documentation-coverage' },

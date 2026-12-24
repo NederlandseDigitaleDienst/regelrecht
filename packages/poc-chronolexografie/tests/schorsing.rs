@@ -10,8 +10,8 @@
 //! the court's cell: the schema has no submission kind for a request for a
 //! provisional measure (8:81), so no cell can decide on one. The municipality
 //! receives the copy of the ruling (8:84, fourth paragraph) as
-//! `Cell::record_receipt` records the receipt of a copy: an executogram of
-//! the fact the article requires, that refers to the decision the copy
+//! `Cell::record_receipt` records the receipt of a copy: an act of the kind
+//! the article performs (TOEZENDING), that refers to the decision the copy
 //! concerns. The lifting (8:87) arrives the same way, and refers to the
 //! copy of the ruling it lifts, so it joins that suspension. That the measure
 //! lapsed (8:85) is not recorded: it follows from the days the records
@@ -27,7 +27,7 @@ use std::collections::BTreeMap;
 
 use chrono::NaiveDate;
 use regelrecht_cel::reading::chronicle_records;
-use regelrecht_cel::{EXECUTOGRAM, Gram, Received};
+use regelrecht_cel::{Gram, Received};
 use regelrecht_engine::{LawExecutionService, Value as EngineValue};
 use regelrecht_poc_chronolexografie::bundel::van_schijf;
 use regelrecht_poc_chronolexografie::kern::Corpus;
@@ -228,7 +228,7 @@ fn met(mut grams: Vec<Gram>, extra: impl IntoIterator<Item = Gram>) -> Vec<Gram>
 }
 
 /// The receipt of a copy of a ruling of the voorzieningenrechter, in the
-/// shape `Cell::record_receipt` gives it: an executogram of `fact` under
+/// shape `Cell::record_receipt` gives it: an act of the kind `fact` under
 /// `article` of the Awb, referring to the decision `besluit` the copy
 /// concerns, with the fields of the fact. Built by hand, because no court
 /// decision exists to receive; so the checks of `record_receipt` (the copy
@@ -240,13 +240,14 @@ fn ontvangst(article: &str, fact: &str, besluit: &str, on: &str, velden: Value) 
     Gram {
         law_versions: Vec::new(),
         id: format!("{fact}-{on}"),
-        kind: EXECUTOGRAM.to_string(),
+        kind: fact.to_string(),
         basis: format!("{AWB}#{article}"),
         fact: Some(fact.to_string()),
         refers_to: Some(besluit.to_string()),
         received: Some(Received {
             from: "rechtbank_wilgendaal".to_string(),
             id: format!("uitspraak-{on}"),
+            announced: None,
         }),
         after: None,
         recording_actor: "gemeente_wilgendaal".to_string(),
@@ -258,6 +259,7 @@ fn ontvangst(article: &str, fact: &str, besluit: &str, on: &str, velden: Value) 
         fields,
         missing: Vec::new(),
         outputs: BTreeMap::new(),
+        supplied_dates: Vec::new(),
     }
 }
 
@@ -266,7 +268,7 @@ fn ontvangst(article: &str, fact: &str, besluit: &str, on: &str, velden: Value) 
 fn schorsing(besluit: &str) -> Gram {
     ontvangst(
         "8:84",
-        "afschrift_van_de_uitspraak_van_de_voorzieningenrechter",
+        "TOEZENDING",
         besluit,
         "2026-11-10",
         json!({
@@ -283,7 +285,7 @@ fn schorsing(besluit: &str) -> Gram {
 fn opheffing(voorziening: &Gram) -> Gram {
     ontvangst(
         "8:87",
-        "afschrift_van_de_uitspraak_tot_opheffing",
+        "TOEZENDING",
         &voorziening.id,
         "2026-12-15",
         json!({ "voorziening_opgeheven_op": "2026-12-15" }),
@@ -334,15 +336,15 @@ fn geldig(service: &LawExecutionService, grams: &[Gram], kenteken: &str, peildat
 }
 
 /// How many permits of the company are valid on `peildatum`. The reduction
-/// counts on the day of the decision that asks it (`besluit_datum`); here
-/// that day is the day asked about.
+/// counts on the day the deciding article asks it for; here that day is the
+/// day asked about.
 fn aantal(service: &LawExecutionService, grams: &[Gram], peildatum: &str) -> EngineValue {
     antwoord(
         service,
         REDUCTIE,
         "aantal_geldige_bedrijfsparkeervergunningen",
         grams,
-        &[("kvk_nummer", s(BAKKERIJ)), ("besluit_datum", s(peildatum))],
+        &[("kvk_nummer", s(BAKKERIJ)), ("peildatum", s(peildatum))],
     )
 }
 
@@ -406,13 +408,13 @@ fn per_permit_an_end_set_in_the_ruling_ends_the_suspension() {
 }
 
 /// The withdrawal of `bezwaar` on `on` (Awb 6:21), as the municipality
-/// records it: an executogram of the fact 6:21 requires, that refers to the
+/// records it: an act of the kind 6:21 declares, that refers to the
 /// objection. The objector withdraws it with the municipality, so nothing
 /// came in from another cell.
 fn intrekking(bezwaar: &str, on: &str) -> Gram {
     let mut gram = ontvangst(
         "6:21",
-        "intrekking_van_het_bezwaar_of_beroep",
+        "INTREKKING",
         bezwaar,
         on,
         json!({ "ingetrokken_op": on }),
@@ -476,7 +478,7 @@ fn per_permit_withdrawing_the_appeal_ends_the_suspension() {
     });
     let beslissing = grams
         .iter()
-        .find(|g| g.basis == format!("{AWB}#7:11") && g.kind == "BESCHIKKING")
+        .find(|g| g.basis == format!("{AWB}#7:11") && g.kind == "BESLUIT")
         .map(|g| g.id.clone())
         .unwrap();
     let grams = met(
@@ -516,7 +518,7 @@ fn per_company_one_permit_counts_while_the_other_is_suspended() {
 
 #[test]
 fn the_reduction_tab_shows_the_copies_the_permit_reduction_reads() {
-    // A step on an executogram reads the facts its article requires; the
+    // A step on a fact reads the facts its article performs; the
     // tab Reductie lists them beside the decisions, also those of the
     // aggregates the reduction reads (source.projections): the permit's,
     // with the withdrawal of an objection or appeal and the judgment in the
@@ -540,10 +542,10 @@ fn the_reduction_tab_shows_the_copies_the_permit_reduction_reads() {
     assert_eq!(
         feiten,
         [
-            "algemene_wet_bestuursrecht#6:21#intrekking_van_het_bezwaar_of_beroep",
-            "algemene_wet_bestuursrecht#8:79#afschrift_van_de_uitspraak",
-            "algemene_wet_bestuursrecht#8:84#afschrift_van_de_uitspraak_van_de_voorzieningenrechter",
-            "algemene_wet_bestuursrecht#8:87#afschrift_van_de_uitspraak_tot_opheffing",
+            "algemene_wet_bestuursrecht#6:21#INTREKKING",
+            "algemene_wet_bestuursrecht#8:79#TOEZENDING",
+            "algemene_wet_bestuursrecht#8:84#TOEZENDING",
+            "algemene_wet_bestuursrecht#8:87#TOEZENDING",
         ]
     );
 }
@@ -553,7 +555,7 @@ fn the_reduction_tab_shows_the_copies_the_permit_reduction_reads() {
 fn afwijzing(besluit: &str, on: &str, vanaf: Value) -> Gram {
     ontvangst(
         "8:84",
-        "afschrift_van_de_uitspraak_van_de_voorzieningenrechter",
+        "TOEZENDING",
         besluit,
         on,
         json!({

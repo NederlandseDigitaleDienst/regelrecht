@@ -19,7 +19,7 @@ describe('canBeApplied', () => {
   });
 
   it('reads the decision in a produces list (schema v0.8.1)', () => {
-    const produces = [{ type: 'AANVRAAG', requests: 'leerplichtwet_1969#13a' }, { type: 'BESCHIKKING' }];
+    const produces = [{ type: 'AANVRAAG' }, { type: 'BESCHIKKING' }];
     expect(canBeApplied(produces)).toBe(true);
     expect(canBeApplied([{ type: 'AANVRAAG' }])).toBe(false);
     expect(canBeApplied([{ type: 'BESCHIKKING', decision_type: 'AANSLAG' }])).toBe(false);
@@ -51,7 +51,7 @@ describe('statusOf', () => {
     expect(statusOf(atStage('AANVRAAG'))).toBe('SUBMITTED');
     expect(statusOf(atStage('BEHANDELING'))).toBe('IN_REVIEW');
     expect(statusOf(atStage('BEKENDMAKING'))).toBe('DECIDED');
-    expect(statusOf(atStage('BEZWAAR'))).toBe('DECIDED');
+    expect(statusOf(atStage('BEZWAARTERMIJN'))).toBe('DECIDED');
   });
 
   it('leest een zaak die op BESLUIT wacht niet als besloten', () => {
@@ -80,7 +80,7 @@ describe('statusOf', () => {
   });
 
   it('kent een ingetrokken zaak', () => {
-    expect(statusOf({ ...atStage('BEZWAAR'), withdrawnAt: '2026-03-12T10:00:00Z' })).toBe('WITHDRAWN');
+    expect(statusOf({ ...atStage('BEZWAARTERMIJN'), withdrawnAt: '2026-03-12T10:00:00Z' })).toBe('WITHDRAWN');
   });
 });
 
@@ -88,7 +88,7 @@ describe('reachedStage', () => {
   it('weet welke fase eerder komt', () => {
     expect(reachedStage(atStage('BEKENDMAKING'), 'BESLUIT')).toBe(true);
     expect(reachedStage(atStage('BESLUIT'), 'BEKENDMAKING')).toBe(false);
-    expect(reachedStage(atStage('BEZWAAR'), 'BEZWAAR')).toBe(true);
+    expect(reachedStage(atStage('BEZWAARTERMIJN'), 'BEZWAARTERMIJN')).toBe(true);
   });
 
   it('zegt nee als er geen levensloop is', () => {
@@ -102,11 +102,11 @@ describe('objectionOpen', () => {
     // genomen maar niet verstuurd, heeft de burger nog niet bereikt.
     expect(objectionOpen(atStage('BESLUIT'))).toBe(false);
     expect(objectionOpen(atStage('BEKENDMAKING'))).toBe(false);
-    expect(objectionOpen(atStage('BEZWAAR'))).toBe(true);
+    expect(objectionOpen(atStage('BEZWAARTERMIJN'))).toBe(true);
   });
 
   it('gaat weer dicht zodra er bezwaar is gemaakt', () => {
-    expect(objectionOpen(atStage('BEZWAAR', { objection: { status: 'PENDING' } }))).toBe(false);
+    expect(objectionOpen(atStage('BEZWAARTERMIJN', { objection: { status: 'PENDING' } }))).toBe(false);
   });
 });
 
@@ -114,7 +114,7 @@ describe('awbOutcomes', () => {
   it('leest wat de Awb aan het besluit heeft toegevoegd', () => {
     const c = {
       stageState: {
-        current_stage: 'BEZWAAR',
+        current_stage: 'BEZWAARTERMIJN',
         accumulated_outputs: {
           motivering_vereist: true,
           termijn_weken: 6,
@@ -151,7 +151,7 @@ describe('de volgorde waarin de demo een zaak door de fasen brengt', () => {
   };
   const naBekendmaking = {
     stageState: {
-      current_stage: 'BEZWAAR',
+      current_stage: 'BEZWAARTERMIJN',
       accumulated_outputs: {
         ...naToekenning.stageState.accumulated_outputs,
         termijn_startdatum: '2026-03-13',
@@ -180,12 +180,13 @@ describe('de volgorde waarin de demo een zaak door de fasen brengt', () => {
   });
 
   // De andere weg: een aanvraag die naar een behandelaar gaat. De levensloop
-  // stopt dan vóór BESLUIT en wacht op de besluitdatum, die er pas is als er
-  // besloten wordt. Dit is de stand waarin verreweg de meeste zaken staan
-  // zodra "alles handmatig beoordelen" aanstaat.
+  // begint dan pas als er besloten wordt; tot dan houdt de zaak haar status.
+  // Dit is de stand waarin verreweg de meeste zaken staan zodra "alles
+  // handmatig beoordelen" aanstaat.
   const wachtOpBehandelaar = {
-    stageState: { current_stage: 'BESLUIT', accumulated_outputs: {} },
-    pendingInputs: ['besluit_datum'],
+    status: 'IN_REVIEW',
+    stageState: null,
+    pendingInputs: [],
     approved: null,
     decidedAt: null,
   };

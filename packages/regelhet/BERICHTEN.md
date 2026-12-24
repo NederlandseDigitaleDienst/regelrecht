@@ -21,8 +21,8 @@ templates:
     besluit: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49
     titel: Besluit op uw aanvraag om een gehandicaptenparkeerkaart
     onderwerp:                          # een zin per waarde van een output
-      toont: gehandicaptenparkeerkaart_verstrekt
-      tekst: {'true': U krijgt een gehandicaptenparkeerkaart, 'false': U krijgt geen gehandicaptenparkeerkaart}
+      toont: soort_besluit
+      tekst: {TOEKENNING: U krijgt een gehandicaptenparkeerkaart, 'algemene_wet_bestuursrecht#AFWIJZING': U krijgt geen gehandicaptenparkeerkaart}
     geadresseerde: [naam_aanvrager, adres_aanvrager]
     ondertekenaar: beslisser            # een rol uit de huisstijl
     kanaal: wijze_van_toezending        # de output die de weg noemt (gegeven door het beleid)
@@ -32,7 +32,7 @@ templates:
         nldd: nldd-box
         kop: Ons besluit
         tekst:
-          'true': Wij verstrekken u een gehandicaptenparkeerkaart. De kaart is geldig tot en met {kaart_geldig_tot}.
+          'true': Wij verstrekken u een gehandicaptenparkeerkaart. Hoe lang de kaart geldig is, rekenen wij vanaf de dag waarop wij haar aan u uitreiken.
           'false': Wij wijzen uw aanvraag om een gehandicaptenparkeerkaart af.
       - {uit: keten, nldd: nldd-rich-text, kop: Waarom wij zo besluiten}
       - {toont: wettelijk_voorschrift, nldd: nldd-list, kop: Grondslag}
@@ -48,7 +48,7 @@ templates:
 
 - **De binding.** Een template hoort bij precies één vastlegging: het besluit van een artikel (`besluit`), de indiening die een artikel vestigt (`indiening`) of een feit dat een artikel eist (`feit`). Een vastlegging zonder template krijgt geen bericht; er is geen standaardbericht om op terug te vallen.
 - **De delen** staan in de volgorde van de brief. Een deel toont een output (`toont`), of een paar als lijst, of de keten van het besluit (`uit: keten`), met een NLDD-element: `nldd-rich-text`, `nldd-box`, `nldd-list`, `nldd-table` of `nldd-text`. Het element bepaalt het kader en de lopende tekst; of een waarde als lijst of als tabel verschijnt, volgt uit haar vorm: een lijst van rijen wordt een tabel.
-- **De woorden.** `tekst` is één zin, of een zin per waarde van de output. Tussen accolades staat een output of een veld van de vastlegging; het scherm schrijft een datum, een bedrag of een artikel uit. Het template rekent niet en kent geen artikel. "Binnen zes weken" staat er niet in: de dag komt uit artikel 3:45.
+- **De woorden.** `tekst` is één zin, of een zin per waarde van de output. De sleutel is de waarde zoals de output haar geeft: een variant die een ander regelwerk declareert, staat er onder haar volle naam (`algemene_wet_bestuursrecht#AFWIJZING`), een eigen variant onder haar korte. Tussen accolades staat een output of een veld van de vastlegging; het scherm schrijft een datum, een bedrag of een artikel uit. Het template rekent niet en kent geen artikel. "Binnen zes weken" staat er niet in: de dag komt uit artikel 3:45.
 - **Een output die `null` is**, laat zijn deel weg: zonder mandaatbesluit geeft artikel 10:10 `null`, en staat er geen "Namens". Een lege zin bij een waarde laat het deel ook weg.
 - **De motivering.** Artikel 3:47, eerste lid, eist dat de motivering bij de bekendmaking wordt vermeld, en 7:12, eerste lid, eist dat bij de beslissing op bezwaar. Dat is een plicht en geen output, dus het deel noemt geen output. `uit: keten` toont de keten van het besluit uit de trace van de engine: per ingevuld begrip de waarde, en wie het invulde (het beleid met zijn artikel, of het bestuursorgaan zelf).
 

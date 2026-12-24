@@ -33,9 +33,8 @@ export const beroepenTegen = (id) =>
 export const uitspraakOp = (beroep) =>
   state.rechter.find((g) => g.refers_to === beroep && g.kind === 'UITSPRAAK') ?? null;
 
-/** Of `g` de ontvangst van een uitspraak is: een executogram van dat feit. */
-export const isOntvangst = (g) =>
-  g.kind === 'EXECUTOGRAM' && `${g.basis}#${g.fact}` === state.casus?.ontvangst;
+/** Of `g` de ontvangst van een uitspraak is: een vastlegging van dat feit. */
+export const isOntvangst = (g) => Boolean(g.fact) && `${g.basis}#${g.fact}` === state.casus?.ontvangst;
 
 /** De ontvangsten van een uitspraak die naar besluit `id` verwijzen. */
 export const ontvangstenBij = (id) =>

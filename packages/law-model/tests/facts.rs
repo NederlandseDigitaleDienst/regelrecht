@@ -67,3 +67,43 @@ articles:
     assert!(article.required_fact("iets").is_none());
     assert!(article.required_fact("andere_wet").is_none());
 }
+
+/// From schema v0.10.0 an act computes the outputs it lists (RFC-062). An
+/// item that lists outputs, as a court ruling does, is computed, and names
+/// no fact; a kind the article declares and performs nowhere is recorded by
+/// its kind alone; an item that lists no outputs records what is given, a
+/// fact named by its kind, also in an article that has outputs.
+#[test]
+fn the_facts_of_an_article_follow_from_its_kinds_and_acts() {
+    let law: ArticleBasedLaw = serde_yaml_ng::from_str(
+        r#"
+$schema: https://regelrecht.rijks.app/schema/v0.10.0/schema.json
+$id: wet_x
+regulatory_layer: WET
+publication_date: '2026-01-01'
+articles:
+  - number: '1'
+    text: De rechter doet uitspraak; partijen worden gehoord.
+    machine_readable:
+      act_kinds:
+        - kind: UITSPRAAK
+        - kind: HOREN
+        - kind: TOEZENDING
+      execution:
+        acts:
+          - kind: UITSPRAAK
+            outputs: [gegrond]
+          - kind: TOEZENDING
+            competent_authority: {name: griffier}
+        output:
+          - {name: gegrond, type: boolean}
+"#,
+    )
+    .unwrap();
+    let facts = law.articles[0].get_facts();
+    let named: Vec<(&str, bool)> = facts
+        .iter()
+        .map(|f| (f.fact.as_deref().unwrap(), f.by_kind_alone))
+        .collect();
+    assert_eq!(named, [("TOEZENDING", false), ("HOREN", true)]);
+}

@@ -1,0 +1,29 @@
+---
+# Schema v0.10.0 names an act in one object form only: a hook names the act
+# it applies to as `{kind: ...}`, never as a bare string. The schema refuses
+# the string, and so does the model.
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
+$id: test_conformance_applies_to_string
+regulatory_layer: WET
+publication_date: '2026-12-23'
+valid_from: '2026-12-23'
+bwb_id: BWBR0099988
+name: Testwet hook op een besluit
+url: https://example.invalid/applies-to-string
+articles:
+  - number: '1'
+    url: https://example.invalid/applies-to-string/1
+    text: Bij elk besluit wordt de motivering vermeld.
+    machine_readable:
+      act_kinds:
+        - kind: BESLUIT
+      hooks:
+        - hook_point: pre_actions
+          applies_to: BESLUIT
+      execution:
+        output:
+          - name: motivering_vereist
+            type: boolean
+        actions:
+          - output: motivering_vereist
+            value: true

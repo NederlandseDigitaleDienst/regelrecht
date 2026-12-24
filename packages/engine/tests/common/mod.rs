@@ -30,3 +30,12 @@ pub fn paths_from_env(var: &str) -> Option<Vec<PathBuf>> {
     }
     Some(std::env::split_paths(&value).collect())
 }
+
+/// The small fictional regelwerk that holds the kinds of act and the
+/// transitions between them that the tests run
+/// (`fixtures/procedures/wet_procedures_fictief.yaml`). Where an item an
+/// article produces stands in its procedure follows from the transitions
+/// that are loaded, and from no list of kinds (RFC-062): a test whose
+/// regelwerk produces an application beside a decision loads this beside it.
+#[allow(dead_code)] // not every test that includes `common` runs a procedure
+pub const PROCEDURES: &str = include_str!("../fixtures/procedures/wet_procedures_fictief.yaml");

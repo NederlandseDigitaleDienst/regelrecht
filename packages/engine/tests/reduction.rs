@@ -457,6 +457,40 @@ fn a_reduction_does_not_act_on_law() {
     );
 }
 
+/// The engine takes kinds, variants, transitions and acts from every
+/// rulework it loads (schema v0.10.0, RFC-062), so a reduction that
+/// declared one would change every procedure. A fact is an act, so a
+/// reduction declares no fact either; `facts` no version has at all.
+#[test]
+fn a_reduction_declares_no_kind_variant_transition_or_act() {
+    for (key, yaml) in [
+        ("act_kinds", "      act_kinds:\n        - kind: TELLING\n"),
+        // Variants of another regelwerk's kind are an entry under
+        // `act_kinds` as well.
+        (
+            "act_kinds",
+            "      act_kinds:\n        - extends: wet_algemeen#BESLUIT\n          variants: [TOEKENNING]\n",
+        ),
+        (
+            "procedure_transitions",
+            "      procedure_transitions:\n        - {from: {kind: AANVRAAG}, to: {kind: BESLUIT}}\n",
+        ),
+    ] {
+        refused(&acting(yaml), &format!("does not act on law ({key})"));
+    }
+    refused(
+        &variant(
+            "      execution:\n        # Wat het antwoord",
+            "      execution:\n        acts:\n          - kind: TELLING\n        # Wat het antwoord",
+        ),
+        "does not act on law (acts)",
+    );
+    refused(
+        &acting("      facts:\n        - fact: geteld\n          parameters: [dag]\n"),
+        "does not act on law (facts)",
+    );
+}
+
 #[test]
 fn a_reduction_fills_no_open_term() {
     // Its cell gives it as a named answer, which a policy binds (RFC-048).
@@ -797,6 +831,7 @@ fn granted_13a_with(
         decides_for: None,
         chronicle: None,
         sphere: Vec::new(),
+        refers_to: None,
     };
     service.evaluate_law_with_trace_in(
         "test_school_leave_act",
@@ -997,6 +1032,7 @@ fn an_answerer_that_fails_ends_the_execution() {
         decides_for: None,
         chronicle: None,
         sphere: Vec::new(),
+        refers_to: None,
     };
     let e = service
         .evaluate_law_in(
@@ -1091,6 +1127,7 @@ fn revoked_on_objection_with(
         decides_for: None,
         chronicle: None,
         sphere: Vec::new(),
+        refers_to: None,
     };
     service.evaluate_law_with_trace_in(
         AWB,

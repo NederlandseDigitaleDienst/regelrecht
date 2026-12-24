@@ -2,7 +2,7 @@
 # Tier C: an objection as a kind of submission (schema v0.8.3, RFC-045). The
 # article that decides on the objection establishes it, as a list item of
 # type BEZWAAR, and a hook applies to every objection.
-$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.9.0/schema/v0.9.0/schema.json
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: test_conformance_objection
 regulatory_layer: WET
 publication_date: '2026-10-14'
@@ -16,10 +16,10 @@ articles:
     text: Het bestuursorgaan beslist op het bezwaar.
     machine_readable:
       execution:
-        produces:
-          - type: BEZWAAR
-            requests: test_conformance_objection#1
-          - type: BESCHIKKING
+        acts:
+          - kind: algemene_wet_bestuursrecht#BEZWAAR
+          - kind: algemene_wet_bestuursrecht#BESLUIT
+            legal_character: BESCHIKKING
             outputs:
               - bestreden_besluit_herroepen
         output:
@@ -34,8 +34,7 @@ articles:
     machine_readable:
       hooks:
         - hook_point: pre_actions
-          applies_to:
-            submission: BEZWAAR
+          applies_to: {kind: algemene_wet_bestuursrecht#BEZWAAR}
       execution:
         parameters:
           - name: ondertekend

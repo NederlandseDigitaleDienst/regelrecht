@@ -2,7 +2,7 @@
 # Tier C: a projection that plays one aggregate per record (schema v0.8.17).
 # Each grant is the root of its own aggregate, with the records that refer
 # to it. It answers no question of its own.
-$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.9.0/schema/v0.9.0/schema.json
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: test_conformance_per_record
 regulatory_layer: REDUCTIE
 publication_date: '2026-11-08'
@@ -15,12 +15,16 @@ articles:
     text: Per verlening of de kaart er nog is.
     machine_readable:
       projection:
-        per: test_conformance_decision_effects#2#BESCHIKKING
+        per:
+          kind: algemene_wet_bestuursrecht#BESLUIT
+          article: test_conformance_decision_effects#2
         state:
           - name: in_bezit
             type: boolean
         steps:
-          - record: test_conformance_decision_effects#2#BESCHIKKING
+          - record:
+              kind: algemene_wet_bestuursrecht#BESLUIT
+              article: test_conformance_decision_effects#2
             input:
               - name: kaart
                 type: boolean

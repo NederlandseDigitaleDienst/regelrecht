@@ -1,0 +1,28 @@
+---
+# Schema v0.10.0: `$act.refers_to.<name>` reads the one record the act
+# refers to. A path down `refers_to` again is invalid; the loader refuses it
+# too (`reject_refers_to_chain`).
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
+$id: test_conformance_refers_to_chain
+regulatory_layer: WET
+publication_date: '2026-11-05'
+valid_from: '2026-11-05'
+bwb_id: BWBR0099992
+name: Testwet die twee keer door refers_to leest
+url: https://example.invalid/refers-to-chain
+articles:
+  - number: '1'
+    url: https://example.invalid/refers-to-chain/1
+    text: Het bestuursorgaan reikt de pas uit aan de aangewezen houder.
+    machine_readable:
+      hooks:
+        - hook_point: post_actions
+          applies_to:
+            kind: UITREIKING
+      execution:
+        output:
+          - name: houder
+            type: string
+        actions:
+          - output: houder
+            value: $act.refers_to.refers_to.houder

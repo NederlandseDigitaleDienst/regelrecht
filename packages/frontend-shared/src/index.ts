@@ -26,16 +26,24 @@ export type { MissingFact, MissingKind, UnknownValue } from './values';
 // Which declarations are money, on every schema version (RFC-055).
 export { moneyUnit } from './money';
 export type { MoneyUnit } from './money';
-// What an article produces, in the object form or as a list (schema v0.8.1).
+// The acts of an article: `acts` (schema v0.10.0), or `produces` in the
+// object form or as a list (schema v0.8.1).
 export {
-  SUBMISSION_KINDS,
+  actsKeyOf,
+  actsOf,
+  DECISION_KIND,
   decisionOf,
+  fullKind,
   isListItem,
+  kindOf,
+  kindOwner,
   legalCharacterOf,
   producedDecision,
   producedItems,
   producedSubmission,
+  recordedActsOf,
   submissionKindOf,
+  transitionsOf,
   withDecisionField,
 } from './produces';
-export type { Decision, ProducedItem, Produces } from './produces';
+export type { ActsHolder, Decision, ProducedItem, Produces, RecordedAct, Transition } from './produces';

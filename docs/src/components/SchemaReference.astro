@@ -25,6 +25,7 @@ import {
   schemaStats,
   legalBasisFields,
   arrayColumn,
+  objectDefinition,
   stringDefinition,
   operandForms,
   articleFields,
@@ -353,6 +354,24 @@ const others = otherSubStructures();
 <p set:html={stringDefinition('variableReference').description} />
 
 <nldd-text size="sm" color="secondary"><p><code>{stringDefinition('variableReference').pattern}</code></p></nldd-text>
+
+<h3 id="article-address">Article address</h3>
+
+<p set:html={stringDefinition('articleAddress').description} />
+
+<nldd-text size="sm" color="secondary"><p><code>{stringDefinition('articleAddress').pattern}</code></p></nldd-text>
+
+<h3 id="act-relation">Act relation</h3>
+
+<p set:html={objectDefinition('actRelation').description} />
+
+<SchemaFieldTable fields={objectDefinition('actRelation').fields} label="Fields of an act relation" />
+
+<h3 id="record-address">Record address</h3>
+
+<p set:html={objectDefinition('recordAddress').description} />
+
+<SchemaFieldTable fields={objectDefinition('recordAddress').fields} label="Fields of a record address" />
 
 <h2 id="operations">Operations</h2>
 

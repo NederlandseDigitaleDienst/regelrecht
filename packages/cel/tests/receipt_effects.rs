@@ -32,7 +32,10 @@ fn fixtures() -> PathBuf {
 
 fn service() -> LawExecutionService {
     let read = |path: &str| std::fs::read_to_string(fixtures().join(path)).unwrap();
+    // The general act holds the templates that make the UITSPRAAK of
+    // article 10 the outcome of its procedure (RFC-062).
     service_of(&[
+        &read("regulation/test_general_administrative_act/1994-01-01.yaml"),
         &read("regulation/test_chronicle_effects/2025-01-01.yaml"),
         &read("cells/test_cel/reductions/test_reductie_geldige_kaart/2025-01-01.yaml"),
         &read("cells/test_cel/reductions/test_reductie_kaart_per_besluit/2025-01-01.yaml"),
@@ -67,6 +70,7 @@ fn gram(
         fields: map(fields),
         missing: Vec::new(),
         outputs: map(outputs),
+        supplied_dates: Vec::new(),
     }
 }
 
@@ -128,7 +132,9 @@ fn copy(about: &str, names: &str, vernietigd: bool) -> Afschrift {
         about: Some(Received {
             from: CELL.to_string(),
             id: about.to_string(),
+            announced: None,
         }),
+        announcement: None,
     }
 }
 
@@ -237,6 +243,7 @@ fn a_copy_is_received_beside_an_answer_to_a_request_of_its_sender() {
     answer.received = Some(Received {
         from: COURT.to_string(),
         id: copy.gram.id.clone(),
+        announced: None,
     });
     let mut grams = grants(&["x"]);
     grams.push(answer);
@@ -361,7 +368,7 @@ fn a_decision_ex_officio_refers_to_the_record_it_is_about() {
     let [intrekking] = &taken[..] else {
         panic!("one decision: {taken:?}");
     };
-    assert_eq!(intrekking.kind, "BESCHIKKING");
+    assert_eq!(intrekking.kind, "BESLUIT");
     assert_eq!(intrekking.basis, "test_chronicle_effects#4");
     assert_eq!(intrekking.refers_to.as_deref(), Some("verlening_x"));
     assert_eq!(intrekking.after, None);
@@ -518,6 +525,7 @@ fn the_trace_of_a_decision_holds_the_projection_under_the_answer() {
         decides_for: None,
         chronicle: Some(&reader),
         sphere: Vec::new(),
+        refers_to: None,
     };
     let result = service
         .evaluate_law_with_trace_in(

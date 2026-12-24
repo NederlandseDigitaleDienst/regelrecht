@@ -1,0 +1,42 @@
+---
+# Tier C: a step of a projection reads the variant of its record as
+# `$record.variant` (schema v0.10.0, RFC-062), by its full name, the
+# variant a hook narrows on with `applies_to.variant`. A record without an
+# item of its own, such as the announcement of the decision, is addressed by
+# the decision it refers to (`refers_to`).
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
+$id: test_conformance_record_variant
+regulatory_layer: REDUCTIE
+publication_date: '2026-12-21'
+valid_from: '2026-12-21'
+url: https://example.invalid/record-variant
+name: Testreductie variant van een besluit
+articles:
+  - number: '1'
+    url: https://example.invalid/record-variant/1
+    text: Per besluit of het de pas verleent en wanneer het is bekendgemaakt.
+    machine_readable:
+      projection:
+        per:
+          kind: algemene_wet_bestuursrecht#BESLUIT
+          article: test_conformance_pas#1
+        state:
+          - name: variant
+            type: string
+          - name: bekendgemaakt_op
+            type: date
+        steps:
+          - record:
+              kind: algemene_wet_bestuursrecht#BESLUIT
+              article: test_conformance_pas#1
+            actions:
+              - output: variant
+                value: $record.variant
+          - record:
+              kind: algemene_wet_bestuursrecht#BEKENDMAKING
+              refers_to:
+                kind: algemene_wet_bestuursrecht#BESLUIT
+                article: test_conformance_pas#1
+            actions:
+              - output: bekendgemaakt_op
+                value: $record.bekendmaking_datum

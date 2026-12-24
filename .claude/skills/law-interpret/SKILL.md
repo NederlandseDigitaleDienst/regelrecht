@@ -116,9 +116,10 @@ Before the final report, scan the generated `machine_readable` sections for
 3. If present but lacking `machine_readable`, note it needs `/law-interpret`
 
 Additionally:
-- If the law declares `hooks`, verify that target laws with matching `produces.legal_character` exist in the corpus
+- If the law declares `hooks`, verify that target laws with matching acts exist in the corpus (`acts[].kind` from schema v0.10.0, `produces` before it)
 - If the law declares `overrides`, verify the target law/article/output exists
-- If `produces` has `procedure_id`, verify the corresponding procedure definition exists
+- Before schema v0.10.0: if `produces` has `procedure_id`, verify a loaded rulework defines that procedure under `procedure`. From v0.10.0 an act joins a procedure through `procedure_transitions`. Verify that the kinds they name are declared under `act_kinds`, and the variants under `variants` of a kind's entry there; v0.10.0 has no `act_variants`. Verify that every kind or variant another rulework declares is written in full, `<$id>#<NAME>`, also in the literals of a variant output. A short name the rulework does not declare itself fails to load
+- From schema v0.10.0, verify that `effects[].revokes` is `refers_to` or a `$`-reference to a parameter (`revokes: $bestreden_besluit`): a bare parameter name fails to load
 
 This helps the user understand what additional work is needed for full execution.
 

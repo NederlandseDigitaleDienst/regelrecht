@@ -7,7 +7,7 @@
  * cell is asked on the play date; nothing is recorded.
  */
 import { api } from './api.js';
-import { hoofdletter, jaNee, leesbaar, longDate, waarde } from './state.js';
+import { hoofdletter, jaNee, leesbaar, longDate, soortNaam, waarde } from './state.js';
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -38,7 +38,7 @@ export function toonWaarde(v, antwoord = {}) {
     if (antwoord.eenheid === 'euro') return euro(v * 100);
   }
   if (typeof v === 'string' && ISO_DATE.test(v)) return longDate(v);
-  if (typeof v === 'string') return v;
+  if (typeof v === 'string') return soortNaam(v);
   return waarde(v);
 }
 

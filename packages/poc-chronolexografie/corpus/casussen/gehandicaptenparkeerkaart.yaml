@@ -20,13 +20,11 @@ corpus:
   - regulation/nl/wet/algemene_wet_bestuursrecht
   - regulation/nl/ministeriele_regeling/regeling_gehandicaptenparkeerkaart
   - regulation/nl/uitvoeringsbeleid/beleid_bekendmaking_gemeente_wilgendaal
-# De uitvoer die zegt of het besluit het gevraagde toewijst. De wet merkt die
-# niet aan: decision_type TOEKENNING zegt wat voor besluit het is, niet welke
-# van zijn uitvoer de toewijzing is, en de kaart vermeldt ook nog of zij voor
-# een bestuurder of een passagier is.
+# Welke uitvoer van het besluit zegt of het toekent wat gevraagd is: de
+# wet merkt die niet aan.
 uitkomst: gehandicaptenparkeerkaart_verstrekt
 # Welke uitvoer van de beslissing op bezwaar zegt of het bezwaar ontvankelijk
-# en gegrond was (Awb 7:11): de wet merkt ze niet aan, net als `uitkomst`.
+# en gegrond was (Awb 7:11): de wet merkt ze niet aan.
 oordelen:
   algemene_wet_bestuursrecht#7:11:
     ontvankelijk: bezwaar_ontvankelijk
@@ -46,9 +44,9 @@ speeldatum: 2026-10-13
 # Een BSN uit de testreeks; een kaart als bestuurder. De vier criteria vult
 # het beleid uit het advies van de GGD; het formulier vraagt ze alleen als
 # het college het onderzoek achterwege laat, en dan is het voorbeeld alleen
-# een langdurige loopbeperking. Het college laat het onderzoek niet
-# achterwege (Regeling gehandicaptenparkeerkaart, artikel 2, tweede lid): die
-# drie bevindingen staan uit.
+# een langdurige loopbeperking. Of het college het onderzoek achterwege laat
+# (Regeling gehandicaptenparkeerkaart, artikel 2, tweede lid), legt het vast
+# bij de uitreiking van de kaart, niet bij het besluit.
 voorbeeld:
   indieningen:
     besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49:
@@ -79,9 +77,6 @@ voorbeeld:
       continu_afhankelijk_van_hulp_bestuurder_volgens_college: false
       permanent_rolstoelgebonden_volgens_college: false
       ernstige_beperkingen_andere_dan_loopbeperkingen_volgens_college: false
-      geneeskundig_onderzoek_achterwege_gelaten: false
-      bekend_dat_aanvrager_nog_steeds_voldoet: false
-      keurende_instantie_oordeelt_dat_aanvrager_nog_steeds_voldoet: false
     # Wat het bestuursorgaan oordeelt over de ontvankelijkheid van het
     # bezwaar (Awb 7:11): de indiener is belanghebbende (1:2, 7:1 en 8:1),
     # en was bij een te laat bezwaarschrift in verzuim (6:11).
@@ -156,15 +151,47 @@ scenarios:
         gezien: >-
           Het advies staat alleen in de kroniek van de GGD.
       - stap: beslissen
+        kenmerk: besluit
         verwijst_naar: aanvraag
         verhaal: >-
           Het college beslist op de aanvraag.
         datum: 2026-10-20
         uitkomst: toegewezen
+      - &bestelling
+        stap: vastleggen
+        kenmerk: bestelling
+        verwijst_naar: besluit
+        verhaal: >-
+          Een medewerker bestelt de verstrekte kaart bij de drukker.
+        titel: Bestelling van de kaart
+        datum: 2026-10-20
+        feit: beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#5#BESTELLING
+        tekst: >-
+          Klik onder "Vastleggen: Bestelling" op Vastleggen.
+        gezien: >-
+          De bestelling staat in de kroniek en verwijst naar het besluit.
+      - &afgifte
+        stap: vastleggen
+        verwijst_naar: besluit
+        verhaal: >-
+          Een medewerker reikt de bestelde kaart uit.
+        titel: Uitreiking van de kaart
+        datum: 2026-10-20
+        feit: beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#5#AFGIFTE
+        invoer:
+          geneeskundig_onderzoek_achterwege_gelaten: false
+          bekend_dat_aanvrager_nog_steeds_voldoet: false
+          keurende_instantie_oordeelt_dat_aanvrager_nog_steeds_voldoet: false
         uitvoer:
-          kaart_geldig_tot: '2031-10-19'
+          gehandicaptenparkeerkaart_mag_worden_afgegeven: true
+          einde_geldigheidsduur: '2031-10-19'
+        tekst: >-
+          Klik onder "Vastleggen: Afgifte" op Vastleggen.
+        gezien: >-
+          De kaart is uitgereikt en geldt tot en met 19 oktober 2031.
     eind: >-
-      Toegewezen: de kaart geldt tot en met 19 oktober 2031.
+      Toegewezen en uitgereikt: de kaart geldt tot en met 19 oktober 2031,
+      vijf jaar vanaf de dag van afgifte.
   - naam: Het advies vindt geen criterium
     samenvatting: >-
       Het advies van de GGD vindt geen enkel criterium, en de kaart wordt
@@ -214,13 +241,14 @@ scenarios:
           Iemand met een loopbeperking vraagt een kaart.
       - *advies_loopbeperking
       - stap: beslissen
+        kenmerk: besluit
         verwijst_naar: aanvraag
         verhaal: >-
           Het college beslist op de aanvraag.
         datum: 2026-10-20
         uitkomst: toegewezen
-        gezien: >-
-          Toegewezen: de kaart geldt tot en met 19 oktober 2031.
+      - *bestelling
+      - *afgifte
       - stap: indienen
         artikel: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49
         kenmerk: aanvraag_2
@@ -254,8 +282,8 @@ scenarios:
           Het college beslist op de aanvraag.
         datum: 2026-10-20
         uitkomst: toegewezen
-        gezien: >-
-          Toegewezen: de kaart geldt tot en met 19 oktober 2031.
+      - *bestelling
+      - *afgifte
       - stap: indienen
         artikel: algemene_wet_bestuursrecht#7:11
         kenmerk: bezwaar
@@ -327,71 +355,17 @@ scenarios:
           Het college heroverweegt de weigering.
         datum: 2026-11-20
         uitkomst: gegrond
-        uitvoer:
-          kaart_geldig_tot: '2031-11-19'
         tekst: >-
           Klik onder Open bezwaren op Ontvankelijkheid toetsen en dan op
           Beslissen op bezwaar.
     eind: >-
-      Gegrond: op het nieuwe advies is de kaart verstrekt, geldig tot en met
-      19 november 2031.
-  - naam: Een kaart na bezwaar telt bij de volgende aanvraag
+      Gegrond: op het nieuwe advies is de kaart alsnog verstrekt, en hoe lang
+      zij geldt volgt pas uit haar afgifte.
+  - naam: Zonder onderzoek mag de kaart niet worden afgegeven
     samenvatting: >-
-      Na bezwaar komt de kaart er alsnog, en bij de volgende aanvraag weigert
-      de gemeente een tweede.
-    stappen:
-      - stap: indienen
-        artikel: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49
-        kenmerk: aanvraag
-        verhaal: >-
-          Een aanvrager vraagt een kaart.
-      - *advies_geen_criterium
-      - stap: beslissen
-        kenmerk: besluit
-        verwijst_naar: aanvraag
-        verhaal: >-
-          Het college beslist op de aanvraag.
-        datum: 2026-10-20
-        uitkomst: afgewezen
-        gezien: >-
-          Afgewezen: het advies vindt geen criterium.
-      - stap: indienen
-        artikel: algemene_wet_bestuursrecht#7:11
-        kenmerk: bezwaar
-        verwijst_naar: besluit
-        verhaal: >-
-          De aanvrager maakt bezwaar tegen de weigering.
-        datum: 2026-11-01
-      - *nieuw_advies
-      - stap: beslissen
-        verwijst_naar: bezwaar
-        verhaal: >-
-          Het college heroverweegt de weigering.
-        datum: 2026-11-20
-        uitkomst: gegrond
-        tekst: >-
-          Klik onder Open bezwaren op Ontvankelijkheid toetsen en dan op
-          Beslissen op bezwaar.
-        gezien: >-
-          Gegrond: de weigering is herroepen (Awb 7:11), en de kaart geldt tot
-          en met 19 november 2031.
-      - stap: indienen
-        artikel: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49
-        kenmerk: aanvraag_2
-        verhaal: >-
-          Dezelfde aanvrager vraagt in maart 2027 nog een kaart.
-        datum: 2027-03-01
-      - stap: beslissen
-        verwijst_naar: aanvraag_2
-        verhaal: >-
-          Het college beslist op de tweede aanvraag.
-        uitkomst: afgewezen
-    eind: >-
-      Afgewezen: de aanvrager heeft al een geldige kaart.
-  - naam: Zonder onderzoek geen kaart
-    samenvatting: >-
-      Heeft de GGD de aanvrager niet onderzocht, dan weigert het college de
-      kaart.
+      Het college verstrekt de kaart op zijn eigen oordeel, maar de GGD heeft
+      de aanvrager niet onderzocht: bij de afgifte blijkt dat de kaart niet
+      mag worden afgegeven.
     stappen:
       - stap: indienen
         artikel: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49
@@ -399,13 +373,37 @@ scenarios:
         verhaal: >-
           Iemand vraagt een kaart, maar de GGD heeft hem niet onderzocht.
       - stap: beslissen
+        kenmerk: besluit
         verwijst_naar: aanvraag
         verhaal: >-
-          Het college beslist op de aanvraag.
+          Zonder advies oordeelt het college zelf over de criteria, en
+          verstrekt de kaart.
         datum: 2026-10-20
-        uitkomst: afgewezen
+        uitkomst: toegewezen
+      - *bestelling
+      - stap: vastleggen
+        verwijst_naar: besluit
+        titel: Uitreiking van de kaart
+        datum: 2026-10-20
+        feit: beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#5#AFGIFTE
+        tekst: >-
+          Klik onder "Vastleggen: Afgifte" op Vastleggen.
+        verhaal: >-
+          Een medewerker reikt de kaart uit, en artikel 2 van de regeling
+          toetst bij de afgifte of er een geneeskundig onderzoek was.
+        invoer:
+          geneeskundig_onderzoek_achterwege_gelaten: false
+          bekend_dat_aanvrager_nog_steeds_voldoet: false
+          keurende_instantie_oordeelt_dat_aanvrager_nog_steeds_voldoet: false
+        uitvoer:
+          gehandicaptenparkeerkaart_mag_worden_afgegeven: false
+        gezien: >-
+          De uitreiking staat in de kroniek, met de uitkomst dat de kaart niet
+          mocht worden afgegeven.
     eind: >-
-      Afgewezen: er is geen onderzoek, dus de kaart mag niet worden afgegeven.
+      Er was geen onderzoek, dus de kaart mocht niet worden afgegeven
+      (Regeling gehandicaptenparkeerkaart, artikel 2), en de kroniek legt
+      vast dat zij toch is uitgereikt.
   - naam: Vijf jaar later een nieuwe kaart
     samenvatting: >-
       Vijf jaar later vindt de gemeente haar eerdere besluit terug, en is er
@@ -418,13 +416,14 @@ scenarios:
           Iemand met een loopbeperking vraagt een kaart.
       - *advies_loopbeperking
       - stap: beslissen
+        kenmerk: besluit
         verwijst_naar: aanvraag
         verhaal: >-
           Het college beslist op de aanvraag.
         datum: 2026-10-20
         uitkomst: toegewezen
-        gezien: >-
-          Toegewezen: de kaart geldt tot en met 19 oktober 2031.
+      - *bestelling
+      - *afgifte
       - stap: indienen
         artikel: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49
         kenmerk: aanvraag_2
@@ -434,16 +433,43 @@ scenarios:
         invoer:
           dagtekening: '2031-10-20'
       - stap: beslissen
+        kenmerk: besluit_2
         verwijst_naar: aanvraag_2
         verhaal: >-
+          Het college beslist op de tweede aanvraag.
+        uitkomst: toegewezen
+      - stap: vastleggen
+        kenmerk: bestelling_2
+        verwijst_naar: besluit_2
+        verhaal: >-
+          Een medewerker bestelt de verstrekte kaart bij de drukker.
+        titel: Bestelling van de kaart
+        feit: beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#5#BESTELLING
+        tekst: >-
+          Klik onder "Vastleggen: Bestelling" op Vastleggen.
+        gezien: >-
+          De bestelling staat in de kroniek en verwijst naar het besluit.
+      - stap: vastleggen
+        verwijst_naar: besluit_2
+        titel: Uitreiking van de nieuwe kaart
+        feit: beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#5#AFGIFTE
+        tekst: >-
+          Vul in dat het college het onderzoek achterwege liet en dat het
+          bekend is dat de aanvrager nog steeds voldoet, en klik onder
+          "Vastleggen: Afgifte" op Vastleggen.
+        verhaal: >-
           Het college laat het onderzoek achterwege, omdat de aanvrager nog
-          steeds voldoet.
+          steeds voldoet, en reikt de nieuwe kaart uit.
+        datum: 2031-10-20
         invoer:
           geneeskundig_onderzoek_achterwege_gelaten: true
           bekend_dat_aanvrager_nog_steeds_voldoet: true
-        uitkomst: toegewezen
+          keurende_instantie_oordeelt_dat_aanvrager_nog_steeds_voldoet: false
         uitvoer:
-          kaart_geldig_tot: '2036-10-19'
+          gehandicaptenparkeerkaart_mag_worden_afgegeven: true
+          einde_geldigheidsduur: '2036-10-19'
+        gezien: >-
+          De nieuwe kaart is uitgereikt en geldt tot en met 19 oktober 2036.
     eind: >-
       Toegewezen: het college liet het onderzoek achterwege, omdat de
       aanvrager eerder een kaart kreeg en nog steeds voldoet.

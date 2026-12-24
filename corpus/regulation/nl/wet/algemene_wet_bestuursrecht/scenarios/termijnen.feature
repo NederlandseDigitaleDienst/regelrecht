@@ -15,7 +15,8 @@ Feature: Awb termijnen
     Then output "laatste_dag_termijn" equals "2026-04-23"
 
   Scenario: Without a term set by statutory provision the decision is due eight weeks after receipt
-    Given parameter "datum_ontvangst" is "2026-01-05"
+    Given the following parameters:
+      | act | {"kind": "AANVRAAG", "datum_ontvangst": "2026-01-05"} |
     When I evaluate outputs "uiterste_beslisdatum, redelijke_beslistermijn_einddatum" of "algemene_wet_bestuursrecht"
     Then the execution succeeds
     Then output "uiterste_beslisdatum" equals "2026-03-02"

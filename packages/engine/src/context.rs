@@ -41,6 +41,10 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::rc::Rc;
 use std::sync::Arc;
 
+/// The name under which a hook reads the act it fires on (`$act`, schema
+/// v0.10.0, RFC-062).
+pub const ACT: &str = "act";
+
 /// Execution context for article evaluation.
 ///
 /// Holds all state needed during article execution including parameters,
@@ -443,7 +447,41 @@ impl<'l> RuleContext<'l> {
                 };
             }
             let base_value = self.resolve_variable(base)?;
-            return get_property(&base_value, property, 0);
+            let value = get_property(&base_value, property, 0);
+            // A field the act a hook fires on does not carry is unknown, as
+            // an optional parameter nobody passed is (RFC-036, RFC-062): the
+            // hook names what it reads of the act, and an act performed
+            // without that field leaves the answer open, not the run broken.
+            // So is a value the record it refers to does not hold
+            // (`$act.refers_to.<name>`), such as the end of the objection
+            // period of a decision not yet announced, and every value of a
+            // record when the act refers to none.
+            let missing = if base != ACT {
+                false
+            } else if property.starts_with("refers_to.") {
+                // `$act.refers_to.<name>`: absent when the act refers to no
+                // record or the record does not hold the name, and the
+                // trace says which, so neither is silent.
+                match referred_gap(&base_value, property) {
+                    Some(gap) => {
+                        self.trace_set_message(format!("{path}: {gap}"));
+                        true
+                    }
+                    None => false,
+                }
+            } else {
+                matches!(&base_value, Value::Object(fields)
+                    if !fields.contains_key(property.split('.').next().unwrap_or(property)))
+            };
+            if missing {
+                self.trace_set_resolve_type(ResolveType::Parameter);
+                return Ok(Value::unknown(
+                    self.law_id.as_ref(),
+                    path,
+                    MissingKind::NotPassed,
+                ));
+            }
+            return value;
         }
 
         // 1. Context variables (cached)
@@ -637,10 +675,82 @@ fn get_property(value: &Value, property_path: &str, depth: usize) -> Result<Valu
     }
 }
 
+/// Where `$act.<property>` breaks, for a `property` that starts with
+/// `refers_to.`: the act refers to no record, or the record does not hold
+/// the name. `None` when the path reaches a value, and when reading the
+/// name fails otherwise than by its absence: that error is the read's own.
+/// The path reads the one record the act refers to; the loader refuses one
+/// that goes down `refers_to` again (RFC-062).
+fn referred_gap(act: &Value, property: &str) -> Option<String> {
+    let name = property.strip_prefix("refers_to.")?;
+    let record = match act {
+        Value::Object(fields) => fields.get("refers_to").unwrap_or(&Value::Null),
+        _ => &Value::Null,
+    };
+    if matches!(record, Value::Null) {
+        // Whoever recorded the act gave no `refers_to`, and that is what to
+        // fix.
+        return Some(
+            "the act refers to no record: it was recorded without `refers_to`, so what \
+             the hook reads there is unknown"
+                .to_string(),
+        );
+    }
+    matches!(
+        get_property(record, name, 0),
+        Err(EngineError::VariableNotFound(_))
+    )
+    .then(|| format!("the record at `act.refers_to` holds no `{name}`"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::config;
+
+    /// An act that refers to a record holding `houder` and `aantal`.
+    fn act_referring() -> Value {
+        let record = Value::Object(BTreeMap::from([
+            ("houder".to_string(), Value::String("H-7".to_string())),
+            ("aantal".to_string(), Value::Int(2)),
+        ]));
+        Value::Object(BTreeMap::from([("refers_to".to_string(), record)]))
+    }
+
+    #[test]
+    fn a_name_the_record_holds_has_no_gap() {
+        assert_eq!(referred_gap(&act_referring(), "refers_to.houder"), None);
+    }
+
+    #[test]
+    fn a_name_the_record_does_not_hold_is_a_gap() {
+        assert_eq!(
+            referred_gap(&act_referring(), "refers_to.naam").as_deref(),
+            Some("the record at `act.refers_to` holds no `naam`")
+        );
+    }
+
+    #[test]
+    fn an_act_that_refers_to_nothing_says_so() {
+        let act = Value::Object(BTreeMap::from([("refers_to".to_string(), Value::Null)]));
+        let gap = referred_gap(&act, "refers_to.houder").unwrap_or_default();
+        assert!(
+            gap.starts_with("the act refers to no record: it was recorded without `refers_to`"),
+            "{gap}"
+        );
+        let bare = Value::Object(BTreeMap::new());
+        assert_eq!(referred_gap(&bare, "refers_to.houder"), Some(gap));
+    }
+
+    #[test]
+    fn a_read_through_a_value_that_is_no_record_is_no_gap_but_an_error() {
+        let act = act_referring();
+        assert_eq!(referred_gap(&act, "refers_to.aantal.deel"), None);
+        assert!(matches!(
+            get_property(&act, "refers_to.aantal.deel", 0),
+            Err(EngineError::TypeMismatch { .. })
+        ));
+    }
 
     fn make_context() -> RuleContext<'static> {
         let mut params = BTreeMap::new();

@@ -137,10 +137,6 @@ pub const NOT_MUTATED: &[(&str, &str)] = &[
         "not executed: the engine calls by output name",
     ),
     (
-        "machineReadableSection.requires",
-        "not executed: read by law-model only",
-    ),
-    (
         "baseField.temporal",
         "not executed: declared, not read by the engine",
     ),
@@ -203,7 +199,15 @@ pub const NOT_MUTATED: &[(&str, &str)] = &[
     ),
     ("machineReadableSection.declares", "no mutation yet"),
     (
-        "execution.produces",
+        "machineReadableSection.act_kinds",
+        "declares kinds for the corpus check (#2271); the engine does not read it",
+    ),
+    (
+        "machineReadableSection.procedure_transitions",
+        "no mutation yet: orders acts across regelwerken, so one drop has no single seam",
+    ),
+    (
+        "execution.acts",
         "no mutation yet: selects hooks and procedures",
     ),
     (
@@ -220,15 +224,18 @@ pub const NOT_MUTATED: &[(&str, &str)] = &[
     ("parameterField.required", "no mutation yet"),
     ("parameterField.columns", "no mutation yet"),
     ("outputField.columns", "no mutation yet"),
-    ("producedItem.type", "no mutation yet"),
-    ("producedItem.requests", "no mutation yet"),
-    ("producedItem.parameters", "no mutation yet"),
-    ("producedItem.outputs", "no mutation yet"),
-    ("producedItem.derived", "no mutation yet"),
-    ("producedItem.effects", "no mutation yet"),
-    ("producedItem.decision_type", "no mutation yet"),
-    ("producedItem.procedure_id", "no mutation yet"),
-    ("producedItem.moment", "no mutation yet"),
+    ("act.kind", "no mutation yet"),
+    ("act.legal_character", "no mutation yet"),
+    ("act.parameters", "no mutation yet"),
+    ("act.outputs", "no mutation yet"),
+    ("act.derived", "no mutation yet"),
+    ("act.effects", "no mutation yet"),
+    ("act.variant", "no mutation yet"),
+    (
+        "act.competent_authority",
+        "not executed: the cell checks who records an act, the engine does not",
+    ),
+    ("act.required_when", "no mutation yet"),
 ];
 
 const fn op(from: &'static str, to: &'static str) -> Construct {

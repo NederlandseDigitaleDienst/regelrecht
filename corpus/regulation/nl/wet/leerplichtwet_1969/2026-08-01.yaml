@@ -1,5 +1,5 @@
 ---
-$schema: https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.8.1/schema/v0.8.1/schema.json
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: leerplichtwet_1969
 regulatory_layer: WET
 publication_date: '2022-04-04'
@@ -971,6 +971,15 @@ articles:
       competent_authority:
         name: het hoofd
         type: CATEGORY
+      # De variant van het besluit hieronder (RFC-062). Eigen keuze: het
+      # artikel spreekt van verlenen; die variant heet TOEKENNING, en dit
+      # artikel declareert hem, omdat het de toekenning regelt. De Awb noemt
+      # geen toekenning. Wie geen verlof krijgt, krijgt een AFWIJZING, die
+      # Awb 1:3 declareert (lid 2).
+      act_kinds:
+        - extends: algemene_wet_bestuursrecht#BESLUIT
+          variants:
+            - TOEKENNING
       # Wat het hoofd naast de aanvraag nodig heeft om te beslissen. Geen
       # parameters: die vormen de aanvraag (RFC-045).
       open_terms:
@@ -1043,23 +1052,28 @@ articles:
         # Lid 1: het hoofd verleent verlof "op aanvraag". Dit artikel brengt
         # twee dingen voort (RFC-045 §1). De aanvraag, waar de Awb op
         # haakt, met wat zij bevat en het besluit dat zij vraagt (Awb 4:2 lid
-        # 1, onder c). En het verlenen of weigeren, een beschikking (Awb 1:3)
-        # die de procedure van de Awb volgt, met de uitvoer die daarbij hoort.
-        produces:
-          - type: AANVRAAG
-            requests: leerplichtwet_1969#13a
+        # 1, onder c). En het verlenen of weigeren, een besluit dat een
+        # beschikking is (Awb 1:3, tweede lid: niet van algemene strekking),
+        # met de uitvoer die daarbij hoort. Dat het besluit op de aanvraag
+        # volgt, zegt Awb 1:3, derde lid.
+        acts:
+          - kind: algemene_wet_bestuursrecht#AANVRAAG
             parameters:
               - bsn_jongere
               - eerste_verlofdag
               - laatste_verlofdag
-          - type: BESCHIKKING
-            decision_type: TOEKENNING
+          # Of het een toekenning of een afwijzing is, volgt uit of het hoofd
+          # het verlof verleent.
+          - kind: algemene_wet_bestuursrecht#BESLUIT
+            legal_character: BESCHIKKING
+            variant: $soort_besluit
             outputs:
               - verlofdagen
               - verlof_raakt_eerste_twee_lesweken
               - verlof_verleend
+              - soort_besluit
         parameters:
-          # De inhoud van de aanvraag (produces hierboven). Naam en adres van
+          # De inhoud van de aanvraag (acts hierboven). Naam en adres van
           # de aanvrager vraagt Awb 4:2 erbij. Wat het hoofd verder nodig heeft
           # om te beslissen, staat bij de open begrippen hierboven.
           - name: bsn_jongere
@@ -1091,6 +1105,11 @@ articles:
               de laatste verlofdag vóór de eerste ligt, en verlof dat geen dag
               van maandag tot en met vrijdag omvat: dan is er geen schoolbezoek
               om verlof voor te verlenen.
+          - name: soort_besluit
+            type: string
+            description: >-
+              Of het besluit een toekenning (TOEKENNING) of een afwijzing
+              (AFWIJZING) is: de variant van het besluit (acts hierboven).
         actions:
           # Lid 2: "ten hoogste tien dagen". Verlof is verlof om de school niet
           # te bezoeken (lid 1), dus een dag telt als de jongere anders naar
@@ -1203,6 +1222,14 @@ articles:
                 # Lid 2: "slechts eenmaal ... per schooljaar".
                 - operation: NOT
                   value: $verlof_al_verleend_in_schooljaar
+          # De variant van het besluit volgt uit of het hoofd het verlof verleent.
+          - output: soort_besluit
+            value:
+              operation: IF
+              cases:
+                - when: $verlof_verleend
+                  then: TOEKENNING
+              default: algemene_wet_bestuursrecht#AFWIJZING
     references:
       - id: ref1
         bwb_id: BWBR0002628

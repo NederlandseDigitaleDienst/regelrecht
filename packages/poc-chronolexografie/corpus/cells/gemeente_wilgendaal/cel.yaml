@@ -20,10 +20,7 @@ answers:
   aanvrager_eerder_gehandicaptenparkeerkaart_verstrekt: reductie_geldige_gehandicaptenparkeerkaart
   aantal_geldige_bedrijfsparkeervergunningen: reductie_bedrijfsparkeervergunning
   bedrijfsparkeervergunning_geldig_op_peildatum: reductie_bedrijfsparkeervergunning
-# Wie een feit vastlegt dat het beleid van het college vereist (RFC-060). De
-# bestelling van een verstrekte kaart doet het systeem van de gemeente, via
-# een koppeling met de drukker; in de poc een gesimuleerde koppeling die
-# altijd slaagt. Een feit dat hier niet staat, legt een medewerker vast,
-# zoals de uitreiking van de kaart.
-executors:
-  'beleid_verstrekte_gehandicaptenparkeerkaarten_gemeente_wilgendaal#5#kaart_besteld': system
+  # Welke procedures nog een stap kunnen zetten die artikel 5 van het beleid
+  # over verstrekte kaarten mogelijk maakt: bestellen of uitreiken.
+  te_bestellen_gehandicaptenparkeerkaarten: reductie_openstaande_gehandicaptenparkeerkaarten
+  uit_te_reiken_gehandicaptenparkeerkaarten: reductie_openstaande_gehandicaptenparkeerkaarten

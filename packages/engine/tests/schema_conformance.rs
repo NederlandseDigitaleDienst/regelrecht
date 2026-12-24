@@ -58,6 +58,20 @@ const KNOWN_GAPS: &[&str] = &[
     // than skipping it, so the leniency stops at the model boundary; see
     // `engine.rs`, `execute_actions_traced`.
     "action_without_output.yaml",
+    // Measured 2026-12-22. An entry under `act_kinds` with a full name only
+    // adds `variants`; the model reads the entry as any other, and the loader
+    // refuses it (`load_check`, `extension_error`).
+    "v0_10_0_extension_with_fields.yaml",
+    "v0_10_0_extension_without_variants.yaml",
+    // The model reads `act_variants` as a raw value so that the loader can
+    // refuse it (`reject_facts_of_other_version`), as it does `facts`.
+    "v0_10_0_act_variants.yaml",
+    // Schema v0.10.0 writes the parameter in `revokes` as `$x`; the model
+    // reads any string, and the loader refuses a bare name (`effect_target`).
+    "v0_10_0_revokes_bare_parameter.yaml",
+    // A value is any string to the model; the loader refuses a read down
+    // `refers_to` twice (`reject_refers_to_chain`).
+    "v0_10_0_refers_to_chain.yaml",
     // Measured 2026-08-06, closing the undercount found in the schema↔model
     // review: probing every schema constraint the fixtures did not touch found
     // these fourteen additional shapes the model accepts. Grouped by family.
@@ -77,7 +91,14 @@ const KNOWN_GAPS: &[&str] = &[
     "produces_empty_list.yaml", // schema v0.8.1 wants at least one produced thing in a list; the model reads an empty list as producing nothing, which is what an absent `produces` means
     "produces_list_empty_outputs.yaml", // schema v0.8.1 wants at least one name under `outputs`; the model reads an empty list as an item that yields no output, which is what the schema means to rule out but harmless at run time
     "produces_list_effects_empty.yaml", // schema v0.8.14 wants at least one effect; the model reads an empty list as a decision that does nothing with another, which is what an absent `effects` means
-    "produces_list_effects_on_submission.yaml", // schema v0.8.14 allows `effects` only on a decision; the model reads them on any item, and the loader refuses the law (`reject_ambiguous_produces`) — leniency stops at the model boundary
+    "v0_10_0_act_date_not_a_date.yaml", // schema v0.10.0 wants `act_date: true` only on a field of type date; the model reads the field as declared, and a check over the corpus reports it (issue #2271)
+    "v0_10_0_facts.yaml", // no released schema has `facts` (a draft of v0.10.0 had it, RFC-062); the section takes unknown keys, so the model reads it only for the loader to refuse it (`reject_facts_of_other_version`)
+    "v0_10_0_requires.yaml", // schema v0.10.0 drops `requires`: a fact is an act (RFC-062); the model reads `requires` in every version, and the loader refuses it on v0.10.0 (`reject_facts_of_other_version`)
+    "facts_before_v0_10_0.yaml", // no released schema has `facts`; the model reads it only for the loader to refuse it (`reject_facts_of_other_version`)
+    "v0_10_0_act_procedure_label.yaml", // schema v0.10.0 has no `procedure` label on an act: a transition that names two articles joins their acts (RFC-062); no released schema has it (a draft of v0.10.0 did); the model reads it only for the loader to refuse it on v0.10.0 (`replaced_field`)
+    "v0_10_0_act_moment.yaml", // schema v0.10.0 has no `moment` on an act; the model keeps it for earlier versions, and the loader refuses it on v0.10.0 (`reject_moment_on_produces`)
+    "v0_10_0_produces.yaml", // schema v0.10.0 has `acts` in place of `produces`; the model reads both keys in every version, and the loader refuses the one the declared version does not have (`reject_acts_of_other_version`)
+    "produces_list_effects_on_submission.yaml", // schema v0.8.14 allows `effects` only on a decision; the model and the engine read them on any item, as schema v0.10.0 allows (RFC-062)
     "projection_state_type_array.yaml", // schema v0.8.14 allows five types for a state property; the model reads any ParameterType, and the loader refuses the others (`reject_malformed_projection`)
     "projection_state_empty.yaml", // schema v0.8.14 wants at least one state property; the model reads an empty list, and the loader refuses it
     "projection_step_set_literal.yaml", // schema v0.8.14 allows only a bare reference as the value of a step's action; the model reads any value, and the loader refuses the rest (`reject_malformed_projection`)
@@ -105,6 +126,7 @@ const KNOWN_GAPS: &[&str] = &[
     "eurocent_on_amount_v0_9_0.yaml", // schema v0.9.0 drops `eurocent`; the model reads `type_spec.unit` as a string, because older versions carry `euro` and `eurocent` and RFC-055 reads them there
     "unit_on_amount_v0_9_0.yaml", // schema v0.9.0 allows a unit only on a `number` (`if`/`then`); the model reads a unit on any field, as every older version allowed
     "type_spec_unknown_key_v0_9_0.yaml", // schema v0.9.0 closes `type_spec`; the model's TypeSpec denies no fields and drops the unknown key, as every older version allowed
+    "reject_procedure_of_other_version.yaml", // schema v0.10.0 refuses a top-level `procedure`; the model reads it for the versions that have one, and the loader refuses it on v0.10.0 (`reject_malformed_kinds`)
     "definition_unknown_key.yaml", // schema v0.9.0 closes the structured definition; the model parses it as `Structured` and ignores the unknown key (the untagged enum denies no fields), as every older version allowed
     //
     // -- Required fields the model does not enforce. Metadata-completeness

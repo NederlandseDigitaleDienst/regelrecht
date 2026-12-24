@@ -8,6 +8,7 @@
  * screen shows it and does not send the message.
  */
 import { isUnknown } from '@regelrecht/frontend-shared';
+import { soortNaam, volleNaam } from '@regelrecht/frontend-shared/chronolex/waarden';
 import { longDate } from './datum';
 import { kaalSchermveld, stukWaarde } from './formulier';
 import { artikelNaam, isBesluit, kenmerk, rolVan } from './keten';
@@ -278,6 +279,8 @@ export function maakBericht(template: Template, b: Berichtbronnen, spec?: Berich
     const u = uitleg[naam];
     if (typeof v === 'number' && (u?.eenheid === 'eurocent' || (u?.type === 'amount' && !u?.eenheid))) return euro(v);
     if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)) return longDate(v);
+    // A kind or variant in full has the shape of an article reference but names none (RFC-062).
+    if (typeof v === 'string' && volleNaam(v)) return soortNaam(v);
     if (typeof v === 'string' && ARTIKEL.test(v)) return artikelNaam(v);
     if (typeof v === 'string') return v;
     return stukWaarde(naam, v, vormen?.teksten);

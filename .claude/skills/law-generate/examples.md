@@ -613,6 +613,11 @@ machine_readable:
 - `post_actions` fires after the target article's actions
 - `applies_to.legal_character` is required
 - `applies_to.stage` is optional (defaults to BESLUIT)
+- This is the form before schema v0.10.0. From v0.10.0 the filter is the
+  address of an act, always an object: `{kind: BESLUIT, legal_character:
+  BESCHIKKING}`, with `article`, `variant`, `refers_to` and `leads_to` as
+  further optional narrowings and no `stage` (RFC-062). Outside the Awb the
+  kind is written in full, `algemene_wet_bestuursrecht#BESLUIT`
 - This creates a cross-cutting obligation that applies to ALL beschikkingen
 
 ---
