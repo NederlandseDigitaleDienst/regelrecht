@@ -1,0 +1,221 @@
+---
+# FICTIEF. The kinds of act of a general administrative act, the transitions
+# between them and the hooks on each, on schema v0.10.0: an application leads
+# to a decision and the decision to its announcement, and an objection
+# contests a decision. An inspection stands alone: no transition names it.
+# None of it is the text of a law.
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
+$id: test_procedure_acts
+regulatory_layer: WET
+publication_date: '2026-01-01'
+valid_from: '2026-01-01'
+name: Testwet soorten handeling
+bwb_id: BWBR9999961
+url: https://example.com/test_procedure_acts
+
+articles:
+  - number: '1'
+    text: >-
+      FICTIEF. Op een aanvraag volgt een besluit, en een besluit wordt
+      bekendgemaakt.
+    url: https://example.com/test_procedure_acts/1
+    machine_readable:
+      act_kinds:
+        - kind: AANVRAAG
+          fields:
+            - name: datum_ontvangst
+              type: date
+              act_date: true
+        - kind: BESLUIT
+        - kind: BEKENDMAKING
+          fields:
+            - name: bekendmaking_datum
+              type: date
+              act_date: true
+      procedure_transitions:
+        - from: {kind: AANVRAAG}
+          to: {kind: BESLUIT}
+        - from: {kind: BESLUIT}
+          to: {kind: BEKENDMAKING}
+
+  - number: '2'
+    text: FICTIEF. Het bestuursorgaan beslist binnen acht weken na ontvangst van de aanvraag.
+    url: https://example.com/test_procedure_acts/2
+    machine_readable:
+      hooks:
+        - hook_point: post_actions
+          applies_to:
+            kind: AANVRAAG
+            leads_to:
+              kind: BESLUIT
+      execution:
+        output:
+          - name: uiterste_beslisdatum
+            type: date
+        actions:
+          - output: uiterste_beslisdatum
+            value:
+              operation: DATE_ADD
+              date: $act.datum_ontvangst
+              weeks: 8
+
+  - number: '3'
+    text: FICTIEF. Een besluit op een aanvraag vermeldt de aanvraag waarop het is genomen.
+    url: https://example.com/test_procedure_acts/3
+    machine_readable:
+      hooks:
+        - hook_point: pre_actions
+          applies_to:
+            kind: BESLUIT
+            refers_to:
+              kind: AANVRAAG
+      execution:
+        output:
+          - name: genomen_op_aanvraag
+            type: string
+        actions:
+          - output: genomen_op_aanvraag
+            value: $act.refers_to.article
+
+  - number: '4'
+    text: FICTIEF. De termijn om bezwaar te maken is zes weken.
+    url: https://example.com/test_procedure_acts/4
+    machine_readable:
+      hooks:
+        - hook_point: post_actions
+          applies_to:
+            kind: BESLUIT
+      execution:
+        output:
+          - name: bezwaartermijn_weken
+            type: number
+        actions:
+          - output: bezwaartermijn_weken
+            value: 6
+
+  - number: '5'
+    text: FICTIEF. De bezwaartermijn eindigt zes weken na de bekendmaking.
+    url: https://example.com/test_procedure_acts/5
+    machine_readable:
+      hooks:
+        - hook_point: pre_actions
+          applies_to:
+            kind: BEKENDMAKING
+      execution:
+        output:
+          - name: bezwaartermijn_einde
+            type: date
+          - name: bekendgemaakt_besluit
+            type: string
+        actions:
+          - output: bezwaartermijn_einde
+            value:
+              operation: DATE_ADD
+              date: $act.bekendmaking_datum
+              weeks: 6
+          - output: bekendgemaakt_besluit
+            value: $act.refers_to.article
+
+  - number: '6'
+    text: >-
+      FICTIEF. Een belanghebbende kan bezwaar maken; het bestuursorgaan beslist
+      daarop. Een bezwaar dat niet tijdig is, is niet-ontvankelijk.
+    url: https://example.com/test_procedure_acts/6
+    machine_readable:
+      act_kinds:
+        - kind: BEZWAAR
+          fields:
+            - name: datum_ontvangst
+              type: date
+              act_date: true
+      procedure_transitions:
+        - from: {kind: BEZWAAR}
+          to: {kind: BESLUIT, article: '6'}
+      execution:
+        acts:
+          - kind: BEZWAAR
+          - kind: BESLUIT
+            outputs: [bezwaar_ontvankelijk]
+        parameters:
+          - name: bezwaar_tijdig
+            type: boolean
+        output:
+          - name: bezwaar_ontvankelijk
+            type: boolean
+        actions:
+          - output: bezwaar_ontvankelijk
+            value: $bezwaar_tijdig
+
+  - number: '7'
+    text: FICTIEF. Een bezwaar is tijdig als het voor het einde van de termijn is ontvangen.
+    url: https://example.com/test_procedure_acts/7
+    machine_readable:
+      hooks:
+        - hook_point: post_actions
+          applies_to:
+            kind: BEZWAAR
+      execution:
+        output:
+          - name: bezwaar_tijdig
+            type: boolean
+          - name: bestreden_vergunning_verleend
+            type: boolean
+        actions:
+          - output: bezwaar_tijdig
+            value:
+              operation: GREATER_THAN_OR_EQUAL
+              subject:
+                operation: DATE_DIFF
+                from: $act.datum_ontvangst
+                to: $act.refers_to.bezwaartermijn_einde
+                in: days
+              value: 0
+          - output: bestreden_vergunning_verleend
+            value: $act.refers_to.vergunning_verleend
+
+  - number: '8'
+    text: FICTIEF. Van een inspectie wordt binnen twee weken een verslag gemaakt.
+    url: https://example.com/test_procedure_acts/8
+    machine_readable:
+      act_kinds:
+        - kind: INSPECTIE
+          fields:
+            - name: dag_van_inspectie
+              type: date
+              act_date: true
+      hooks:
+        - hook_point: post_actions
+          applies_to:
+            kind: INSPECTIE
+      execution:
+        output:
+          - name: verslag_uiterlijk
+            type: date
+        actions:
+          - output: verslag_uiterlijk
+            value:
+              operation: DATE_ADD
+              date: $act.dag_van_inspectie
+              weeks: 2
+
+  - number: '9'
+    text: FICTIEF. Een inspectie naar aanleiding van een besluit vermeldt dat besluit.
+    url: https://example.com/test_procedure_acts/9
+    machine_readable:
+      hooks:
+        - hook_point: post_actions
+          applies_to:
+            kind: INSPECTIE
+            refers_to:
+              kind: BESLUIT
+      execution:
+        output:
+          - name: inspectie_na_besluit
+            type: string
+          - name: toegestane_oppervlakte
+            type: number
+        actions:
+          - output: inspectie_na_besluit
+            value: $act.refers_to.article
+          - output: toegestane_oppervlakte
+            value: $act.refers_to.oppervlakte

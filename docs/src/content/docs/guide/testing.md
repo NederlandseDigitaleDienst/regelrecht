@@ -113,6 +113,20 @@ A decimal does not become text, and text does not become a number: a field decla
 
 See `corpus/regulation/nl/wet/wet_op_de_zorgtoeslag/scenarios/eligibility.feature` for a complete, data-driven example.
 
+A hook fires only on an act ([RFC-062](/rfcs/rfc-062)), so a scenario that reads the output of a hook performs that act. The first act of a procedure is performed with `I perform the act`, and each one after it with `I perform the next act`:
+
+```gherkin
+    Given parameter "oppervlakte" is 40
+    Given parameter "datum_ontvangst" is "2026-03-02"
+    When I perform the act "AANVRAAG" of "vergunning_verleend" of "test_procedure_permit"
+    When I perform the next act "BESLUIT" of "vergunning_verleend" of "test_procedure_permit"
+    Given parameter "bekendmaking_datum" is "2026-03-10"
+    When I perform the next act "BEKENDMAKING" of "vergunning_verleend" of "test_procedure_permit"
+    Then output "bezwaartermijn_einde" equals "2026-04-21"
+```
+
+The next act takes over what the acts before it established, as a cell does from its chronicle. The decision is taken on the application, the announcement concerns that decision, and an objection under another article reads both as `$act.refers_to`. The scenario then supplies only what belongs to the act itself, such as its date. An act of a kind that no transition names follows no procedure; `I perform the standalone act "INSPECTIE" of article "3" of "test_procedure_permit"` performs it. The features are `bdd/conformance/procedure_acts.feature` and `standalone_act.feature`. These steps are of the tier `procedure`, which the editor and the demo do not support.
+
 ### Running the scenarios
 
 ```bash

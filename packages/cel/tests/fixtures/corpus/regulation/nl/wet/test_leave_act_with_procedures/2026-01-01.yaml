@@ -1,0 +1,37 @@
+---
+# FICTIEF: een verlofwet op schema v0.10.0 met één besluit op aanvraag.
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
+$id: test_leave_act_with_procedures
+regulatory_layer: WET
+publication_date: '2026-01-01'
+valid_from: '2026-01-01'
+name: Testwet verlof met procedures (fictief)
+articles:
+  - number: '1'
+    text: >-
+      Het hoofd verleent op aanvraag verlof van ten hoogste tien dagen, als het
+      hoofd oordeelt dat daar een bijzondere reden voor is.
+    machine_readable:
+      open_terms:
+        - id: bijzondere_reden
+          type: boolean
+          required: true
+          decided_per_case_by: het hoofd
+      execution:
+        acts:
+          - kind: test_general_act_with_procedures#AANVRAAG
+            parameters: [dagen]
+          - kind: test_general_act_with_procedures#BESLUIT
+            legal_character: BESCHIKKING
+            outputs: [verlof_verleend]
+        parameters:
+          - {name: dagen, type: number}
+        output:
+          - {name: verlof_verleend, type: boolean}
+        actions:
+          - output: verlof_verleend
+            value:
+              operation: AND
+              conditions:
+                - $bijzondere_reden
+                - {operation: LESS_THAN_OR_EQUAL, subject: $dagen, value: 10}

@@ -8,13 +8,81 @@ use cucumber::World;
 use regelrecht_engine::{
     Article, ArticleResult, EngineError, LawExecutionService, MatchResult, TextQuoteSelector, Value,
 };
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// Global scenario counter for unique trace file names.
 static SCENARIO_COUNTER: AtomicUsize = AtomicUsize::new(0);
+
+/// The record an act refers to, as a cell passes it
+/// (`regelrecht_engine::Concerning`), owned by the scenario.
+#[derive(Debug, Clone)]
+pub struct ReferredRecord {
+    /// The article it was made under, `<law>#<article>`.
+    pub basis: String,
+    pub outputs: BTreeMap<String, Value>,
+    /// Everything it holds by name: its fields and its outputs, with those
+    /// of its announcement.
+    pub held: BTreeMap<String, Value>,
+}
+
+impl ReferredRecord {
+    /// The record a scenario writes out as an object, with its `basis` and
+    /// its `outputs` among the values.
+    pub fn from_held(held: BTreeMap<String, Value>) -> Self {
+        let basis = match held.get("basis") {
+            Some(Value::String(basis)) => basis.clone(),
+            _ => String::new(),
+        };
+        let outputs = match held.get("outputs") {
+            Some(Value::Object(outputs)) => outputs.clone(),
+            _ => BTreeMap::new(),
+        };
+        Self {
+            basis,
+            outputs,
+            held,
+        }
+    }
+
+    pub fn concerning(&self) -> regelrecht_engine::Concerning<'_> {
+        regelrecht_engine::Concerning {
+            basis: &self.basis,
+            outputs: &self.outputs,
+            held: &self.held,
+        }
+    }
+
+    /// This record with what `announcement`, a record about it, holds
+    /// besides. What both hold stays as this one has it.
+    pub fn with_announcement(mut self, announcement: ReferredRecord) -> Self {
+        for (name, value) in announcement.outputs {
+            self.outputs.entry(name).or_insert(value);
+        }
+        for (name, value) in announcement.held {
+            self.held.entry(name).or_insert(value);
+        }
+        self
+    }
+}
+
+/// An act the scenario performed, for the act that follows it.
+#[derive(Debug, Clone)]
+pub struct PerformedAct {
+    pub record: ReferredRecord,
+    /// Whether it is a submission, such as an application: the next act may
+    /// be the decision on it.
+    pub submission: bool,
+    /// The article of the submission it was taken on, if any.
+    pub taken_on: Option<String>,
+    /// What the hooks on a submission gave.
+    pub given: BTreeMap<String, Value>,
+    /// The names of the findings given for it, or for an act before it under
+    /// the same article.
+    pub findings: BTreeSet<String>,
+}
 
 /// Test world that holds state across steps in a Cucumber scenario.
 #[derive(World)]
@@ -47,6 +115,8 @@ pub struct RegelrechtWorld {
     pub scoped_data_sources: Vec<(String, String, String, Vec<BTreeMap<String, Value>>)>,
     /// Outputs requested by the last canonical `evaluate`/`evaluate_outputs`
     pub requested_outputs: Vec<String>,
+    /// The last act of a procedure the scenario performed, when it succeeded
+    pub performed: Option<PerformedAct>,
     /// What the runner's own actions keep (`crate::extension`), such as a
     /// cell's chronicle. The engine's runner keeps nothing there and never
     /// reads it; the cell's runner (`packages/cel/tests/bdd`) does.
@@ -93,6 +163,7 @@ impl RegelrechtWorld {
             data_sources: BTreeMap::new(),
             scoped_data_sources: Vec::new(),
             requested_outputs: Vec::new(),
+            performed: None,
             extension: crate::extension::State::new(),
         }
     }
