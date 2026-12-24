@@ -1,6 +1,7 @@
 //! What schema v0.10.0 holds of the kinds of act a regelwerk declares
 //! (RFC-062): one date of the act per kind, no field or parameter named
-//! after a key `$act` reads, and no top-level `procedure`.
+//! after a key `$act` reads, no top-level `procedure`, and each kind and each
+//! variant of a kind declared once in a regelwerk.
 //!
 //! The regelwerk here is fictional and written for the engine.
 
@@ -98,6 +99,84 @@ fn a_regelwerk_on_v0_10_0_has_no_top_level_procedure() {
 
 use regelrecht_engine::act_name_errors;
 use regelrecht_engine::article::{ArticleBasedLaw, LawLoad};
+
+/// `PROCEDURE` with an article 3 that holds `act_kinds` as `entries`.
+fn with_article_3(entries: &str) -> String {
+    format!(
+        "{PROCEDURE}  - number: '3'\n    text: Nog een soort handeling.\n    machine_readable:\n      act_kinds:\n{entries}"
+    )
+}
+
+/// A kind is declared once, in the article that defines it: that entry
+/// holds its fields and who performs it, so a second one in another
+/// article would give the kind two declarations.
+#[test]
+fn a_kind_is_declared_once_in_a_regelwerk() {
+    let twice = with_article_3("        - kind: HOREN\n");
+    let error = load_set(&[&twice]).unwrap_err();
+    assert!(
+        error.contains(
+            "law 'wet_procedure_fictief' article 3: declares the kind HOREN, which article 1 \
+             declares already"
+        ),
+        "{error}"
+    );
+}
+
+#[test]
+fn a_kind_is_declared_once_in_an_article() {
+    let twice = PROCEDURE.replace(
+        "        - kind: HOREN\n",
+        "        - kind: HOREN\n        - kind: HOREN\n",
+    );
+    let error = load_set(&[&twice]).unwrap_err();
+    assert!(
+        error.contains(
+            "law 'wet_procedure_fictief' article 1: declares the kind HOREN, which this \
+             article declares already"
+        ),
+        "{error}"
+    );
+}
+
+/// The article that lists a variant is the ground of an act of that
+/// variant, so a variant listed with its kind is not listed again under
+/// `extends` of that kind.
+#[test]
+fn a_variant_is_listed_once_under_its_kind_and_extends() {
+    let twice = with_article_3("        - extends: BESLUIT\n          variants: [TOEKENNING]\n");
+    let error = load_set(&[&twice]).unwrap_err();
+    assert!(
+        error.contains(
+            "law 'wet_procedure_fictief' article 3: lists the variant TOEKENNING of the kind \
+             BESLUIT, which article 1 lists already"
+        ),
+        "{error}"
+    );
+
+    let other = with_article_3("        - extends: BESLUIT\n          variants: [AFWIJZING]\n");
+    load_set(&[&other]).unwrap();
+}
+
+/// Two entries that extend a kind of another regelwerk list a variant once
+/// between them, as two entries of the own kind do.
+#[test]
+fn a_variant_of_another_regelwerk_s_kind_is_listed_once() {
+    let extending = |variants: &str| {
+        format!(
+            "\n$id: wet_uitbreiding_fictief\nregulatory_layer: WET\npublication_date: '2026-01-01'\nvalid_from: '2026-01-01'\narticles:\n  - number: '1'\n    text: Een verlenging.\n    machine_readable:\n      act_kinds:\n        - extends: wet_procedure_fictief#BESLUIT\n          variants: [VERLENGING]\n  - number: '2'\n    text: Nog een verlenging.\n    machine_readable:\n      act_kinds:\n        - extends: wet_procedure_fictief#BESLUIT\n          variants: [{variants}]\n"
+        )
+    };
+    let error = load_set(&[PROCEDURE, &extending("VERLENGING")]).unwrap_err();
+    assert!(
+        error.contains(
+            "law 'wet_uitbreiding_fictief' article 2: lists the variant VERLENGING of the kind \
+             wet_procedure_fictief#BESLUIT, which article 1 lists already"
+        ),
+        "{error}"
+    );
+    load_set(&[PROCEDURE, &extending("INTREKKING")]).unwrap();
+}
 
 /// A procedural law: it declares BESLUIT and HOREN, the variant TOEKENNING,
 /// gives BESLUIT the legal character BESCHIKKING, and hooks on HOREN.

@@ -1062,6 +1062,16 @@ impl fmt::Display for Scope<'_> {
 }
 
 impl Scope<'_> {
+    /// This part as a message names it from `other`: `this article` when
+    /// both are the same part, and else as it prints (`article 2`).
+    fn relative_to(self, other: Scope<'_>) -> String {
+        match (self, other) {
+            (Scope::Preamble, Scope::Preamble) => "the preamble itself".to_string(),
+            (Scope::Article(a), Scope::Article(b)) if a == b => "this article".to_string(),
+            _ => self.to_string(),
+        }
+    }
+
     /// The refusal for a problem at `place` in this part of the law. The
     /// preamble is no article, so a problem there carries no place.
     fn refuse(self, place: Place, message: String) -> EngineError {
@@ -1134,6 +1144,7 @@ pub fn load_refusals(law: &ArticleBasedLaw) -> Vec<EngineError> {
         .chain([
             // Also refuses a top-level `procedure`, so it takes the whole law.
             reject_malformed_kinds(law),
+            reject_kinds_declared_twice(law),
             RuleResolver::check_valid_dates(law),
         ])
         .filter_map(Result::err)
@@ -2082,6 +2093,61 @@ fn reject_malformed_kinds(law: &ArticleBasedLaw) -> Result<()> {
                  (RFC-062)",
                 parameter.name
             ));
+        }
+    }
+    Ok(())
+}
+
+/// Refuse a regelwerk on schema v0.10.0 that declares a kind of act twice, or
+/// lists one variant of a kind twice, in any of its articles (RFC-062).
+///
+/// A kind is declared once, in the article that defines it: that entry
+/// holds its fields and who performs it, and another article adds variants
+/// with `extends`. A variant is listed once too, since the article that
+/// lists it is the ground of an act of that variant. Two entries that each
+/// declare `kind: X`, or a variant under `kind: X` and again under
+/// `extends: X`, would leave the regelwerk with two grounds. The variants of
+/// a kind of another regelwerk count the same way: two entries with
+/// `extends: <law>#X` in one regelwerk list a variant once between them.
+/// [`extension_error`] already refuses a variant listed twice in one entry.
+fn reject_kinds_declared_twice(law: &ArticleBasedLaw) -> Result<()> {
+    if !law.derives_roles() {
+        return Ok(());
+    }
+    let mut kinds: BTreeMap<&str, Scope<'_>> = BTreeMap::new();
+    let mut variants: BTreeMap<(String, &str), Scope<'_>> = BTreeMap::new();
+    for (where_, section) in sections(law) {
+        let refuse = |why: String| {
+            Err(where_.refuse(Place::Article, format!("law '{}' {where_}: {why}", law.id)))
+        };
+        for entry in section.act_kinds.iter().flatten() {
+            if let Some(kind) = entry.declared()
+                && let Some(first) = kinds.insert(kind, where_)
+            {
+                return refuse(format!(
+                    "declares the kind {kind}, which {} declares already; a regelwerk \
+                     declares a kind once, in the article that defines it, and another \
+                     article adds variants with `extends: {kind}` (RFC-062)",
+                    first.relative_to(where_)
+                ));
+            }
+            let name = entry.name();
+            let full = if name.contains('#') {
+                name.to_string()
+            } else {
+                format!("{}#{name}", law.id)
+            };
+            for variant in entry.variants() {
+                if let Some(first) = variants.insert((full.clone(), variant), where_) {
+                    return refuse(format!(
+                        "lists the variant {variant} of the kind {name}, which {} lists \
+                         already; a regelwerk lists a variant once, in the article that \
+                         defines it, since that article is the ground of an act of the \
+                         variant (RFC-062)",
+                        first.relative_to(where_)
+                    ));
+                }
+            }
         }
     }
     Ok(())
