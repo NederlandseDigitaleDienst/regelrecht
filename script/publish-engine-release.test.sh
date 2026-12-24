@@ -26,8 +26,12 @@ opt() { # value of option $1 in the remaining arguments
     while [ $# -gt 0 ]; do [ "$1" = "$want" ] && { echo "$2"; return; }; shift; done
 }
 case "$1 $2" in
-"api repos/o/r/commits/"*) cat "$S/tag-commit" ;;
-"run list") cat "$S/runs.json" ;;
+"api repos/o/r/commits/refs/tags/engine-v1.2.3") cat "$S/tag-commit" ;;
+"run list")
+    [ "$(opt --branch "$@")" = engine-v1.2.3 ] || { echo "runs of every branch" >&2; exit 1; }
+    case " $* " in *" --event "*) echo "runs of one event" >&2; exit 1 ;; esac
+    cat "$S/runs.json"
+    ;;
 "release view")
     [ -f "$S/fail-view" ] && { echo "HTTP 502" >&2; exit 1; }
     [ -d "$S/release" ] || { echo "release not found" >&2; exit 1; }
@@ -38,6 +42,7 @@ case "$1 $2" in
         '{isDraft: $draft, assets: [inputs | split(" ") | {name: .[0], state: .[1]}]}'
     ;;
 "release create")
+    case " $* " in *" --verify-tag "*) ;; *) echo "may create the tag" >&2; exit 1 ;; esac
     echo "create" >>"$S/calls.log"
     case " $* " in *" --draft "*) touch "$S/draft" ;; esac
     mkdir "$S/release"
@@ -56,7 +61,11 @@ case "$1 $2" in
     dir=$(opt --dir "$@"); mkdir -p "$dir"
     cp "$S/release/$(opt --pattern "$@")" "$dir/"
     ;;
-"release edit") echo "publish" >>"$S/calls.log"; rm "$S/draft" ;;
+"release edit")
+    case " $* " in *" --draft=false "*) ;; *) echo "stays a draft" >&2; exit 1 ;; esac
+    echo "publish" >>"$S/calls.log"
+    rm "$S/draft"
+    ;;
 *) echo "unexpected: gh $*" >&2; exit 1 ;;
 esac
 STUB
@@ -130,6 +139,10 @@ run
 expect "an existing release is completed and not replaced" 0 \
     "upload a.sha256;upload b.tar.gz;upload b.tar.gz.sha256"
 expect_complete "the hash is that of the published file"
+grep -q 'a was already published and differs' <<<"$out"
+status=$?
+rm -f "$S/calls.log"
+expect "the difference with this build is reported" 0 ""
 [ "$(cat "$S/release/a")" = "published a" ]
 status=$?
 rm -f "$S/calls.log"

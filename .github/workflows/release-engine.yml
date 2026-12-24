@@ -32,9 +32,9 @@ permissions: {}
 
 env:
   CARGO_TERM_COLOR: always
-  # The commit of engine-v0.3.0, the last engine for corpora on schema v0.8.25
-  # and older. Runs that publish nothing build it next to their own commit, so
-  # the route for an older commit is known to work.
+  # The commit of engine-v0.3.0, whose newest supported schema is v0.8.25.
+  # Runs that publish nothing build it next to their own commit, so the route
+  # for an older commit is known to work.
   FROZEN_COMMIT: 43a4be920625de175d201e91bf5cd307bb504dad
 
 jobs:

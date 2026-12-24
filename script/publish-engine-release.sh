@@ -63,19 +63,21 @@ shopt -s nullglob
 files=("$ASSETS_DIR"/*)
 [ ${#files[@]} -gt 0 ] || fail "There are no files in $ASSETS_DIR."
 
-tagged=$(gh api "repos/$REPO/commits/$TAG" --jq .sha 2>"$work/stderr") ||
+tagged=$(gh api "repos/$REPO/commits/refs/tags/$TAG" --jq .sha 2>"$work/stderr") ||
     fail "The commit of $TAG could not be read. Error: $(gh_error)"
 [ "$tagged" = "$COMMIT" ] ||
     fail "$TAG is on $tagged, but these assets were built from $COMMIT."
 
-busy=$(gh run list -R "$REPO" --workflow release-engine.yml --event push --branch "$TAG" \
+# Not only the run of the pushed tag: the older workflow also publishes when
+# someone starts it by hand with the tag as its ref.
+busy=$(gh run list -R "$REPO" --workflow release-engine.yml --branch "$TAG" \
     --json databaseId,status 2>"$work/stderr") ||
     fail "The runs for $TAG could not be read. Error: $(gh_error)"
 busy=$(jq -r --arg own "$RUN_ID" \
     '[.[] | select(.status != "completed" and (.databaseId | tostring) != $own) | .databaseId] | join(", ")' \
     <<<"$busy") || fail "The list of runs for $TAG is not the expected JSON."
 [ -z "$busy" ] ||
-    fail "The run that the pushed tag started is not finished ($busy) and may write to the same release. Wait for it, then rerun this job."
+    fail "Another run on $TAG is not finished ($busy) and may write to the same release. Wait for it, then rerun this job."
 
 if ! release=$(release_json); then
     grep -q 'release not found' "$work/stderr" ||

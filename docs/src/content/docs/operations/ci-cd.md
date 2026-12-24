@@ -237,7 +237,7 @@ Publishing waits for the tests on the same commit: `just bdd` (engine conformanc
 | A pushed `engine-v*` tag | the tagged commit | yes, with the workflow as it is on that commit |
 | Started by hand without a tag, monthly, or on a pull request that changes the workflow | its own commit and the one in `FROZEN_COMMIT` | no |
 
-`FROZEN_COMMIT` in the workflow is the commit of `engine-v0.3.0`, the last engine for corpora on schema v0.8.25 and older. Building it every month shows that the route for an older commit still works.
+`FROZEN_COMMIT` in the workflow is the commit of `engine-v0.3.0`, whose newest supported schema is v0.8.25. Building it every month shows that the route for an older commit still works.
 
 #### Publishing a release
 
@@ -245,7 +245,7 @@ The version in `packages/engine/Cargo.toml` on the commit has to match the tag; 
 
 A pushed tag starts the workflow that is on the tagged commit. For a commit from before the workflow built WASM, that is an older version: it publishes the three `evaluate` binaries without a hash, and without running the scenarios first. The run by hand then adds the rest. Hence this order:
 
-1. Start **Release Engine Binary** by hand without a tag and wait until it is green. For a commit other than `FROZEN_COMMIT` or the head of `main`, change `FROZEN_COMMIT` in a pull request first; that pull request then does this run.
+1. Start **Release Engine Binary** by hand without a tag and wait until it is green. For a commit other than `FROZEN_COMMIT` or the head of `main`, open a pull request that changes `FROZEN_COMMIT` instead: its own run builds and tests that commit, and the pull request can be closed without merging.
 2. Put the tag on the commit and push it.
 3. Wait until the run that the tag started has finished. The run by hand refuses to publish while it is busy.
 4. Start the workflow by hand on `main`, with the tag as input. For a commit that already has the current workflow, the run of step 3 has published everything and this step can be skipped.
@@ -262,7 +262,7 @@ git push origin engine-v0.3.0
 gh workflow run release-engine.yml --ref main -f tag=engine-v0.3.0
 ```
 
-A file that is already on the release is never replaced. Its hash is computed from the published file, also when a later build of the same commit gives other bytes. A run that stops halfway can be started again and adds what is missing. Do not rerun the run of the pushed tag afterwards: the older workflow overwrites the binaries, and their hashes no longer match.
+A file that is already on the release is never replaced. Its hash is computed from the published file, also when a later build of the same commit gives other bytes. A run that stops halfway can be started again and adds what is missing. Do not rerun the run of the pushed tag afterwards, and do not start the workflow with the tag as its ref: the older workflow overwrites the binaries, and their hashes no longer match.
 
 ### Schema protection (on PRs)
 
