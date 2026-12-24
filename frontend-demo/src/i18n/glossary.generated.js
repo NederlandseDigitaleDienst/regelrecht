@@ -19,6 +19,7 @@ export default {
       "cjib_twijfel": "Doubt flagged by CJIB",
       "criteria_door_overheid_bepaald": "Criteria determined by government",
       "datum_aanvang": "Start date",
+      "datum_ontvangst": "Date of receipt",
       "emissie_per_reizigerskilometer_woon_werk": "Emissions per passenger kilometre, commuting",
       "emissie_per_reizigerskilometer_zakelijk": "Emissions per passenger kilometre, business travel",
       "gewerkte_weken_36": "Worked weeks in last 36",
