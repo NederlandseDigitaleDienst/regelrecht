@@ -304,6 +304,20 @@ Passing the checks above is not enough on its own. Five gates weigh in on whethe
 
 The full list of required checks on `main` is `Pre-commit`, `WASM Build`, `Protect schema versions`, `Security Audit`, `Test`, `Validate PR title` and `Claude review completed`. That list lives in the branch protection, not in a file; `script/merge-queue-checks.test.mjs` keeps a hand-maintained copy of it (see [the merge queue](#the-merge-queue)).
 
+### The werkpakket gate
+
+How to write the line is in [Contributing](./contributing#the-werkpakket-line). After the gate passes, `script/linkify-werkpakket.sh` rewrites the line in the PR body into a markdown link to the roadmap, so the reference is clickable where people actually read it:
+
+```
+Werkpakket: [referentie-casus-i](https://regelrecht.rijks.app/roadmap/werkpakket/referentie-casus-i)
+```
+
+The gate reads both forms (it strips the markdown before matching), so the rewrite cannot turn the next run red, and a line that is already a link is left alone. The werkpakket page links back to the PRs carrying its slug, so the reference works in both directions.
+
+For a `Wet:` line, the gate renders each `$id` as a link to the law on wetten.overheid.nl in the check's summary. The URL comes from the rulework's own `url` (falling back to `bwb_id`), so it cannot drift from the corpus.
+
+The logic lives in `script/require-werkpakket.sh`, with `script/require-werkpakket.test.sh` next to it (a `gh` stub) covering every path that decides green or red; both run as a pre-commit hook.
+
 ### The Claude review gate
 
 `claude-code-review.yml` posts its findings as review comments and takes about ten minutes, roughly twice as long as the other required checks. Merging on green used to be possible before the review had said anything. The `review-gate` job (check name **Claude review completed**) closes that window. It waits for the `claude-review` job inside its own workflow run and passes only once that job is `completed` with `success` or `neutral`. When that job will not deliver, the gate can take over a review started by hand instead (see [Starting a review by hand](#starting-a-review-by-hand)).

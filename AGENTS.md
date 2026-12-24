@@ -34,20 +34,7 @@ also state, move it there and leave a link: two copies drift.
 **regelrecht** is a platform for machine-readable Dutch law execution, as a
 monorepo. The component tour and the full directory map are in
 `docs/src/content/docs/guide/architecture.md`, with a page per component under
-`docs/src/content/docs/components/`. Orientation:
-
-- `packages/` - the Rust crates (engine, law-model, pipeline, harvester, admin,
-  editor-api, corpus, shared, tui, poc-portal and a few more) and the JS package
-  `frontend-shared`, the code the Vue frontends share
-  (`docs/src/content/docs/components/frontend-shared.md`)
-- `frontend/`, `frontend-lawmaking/`, `frontend-demo/` - the editor, the
-  law-making visualization, and the demo (engine as WASM, no backend; see
-  `docs/src/content/docs/components/demo.md`)
-- `corpus/regulation/` - the law corpus in YAML; `corpus/demo/` - the demo corpus
-- `bdd/` - the canonical Gherkin language (`bdd/grammar.yaml`) and the engine
-  conformance suite; the two scenario buckets are explained in
-  `docs/src/content/docs/guide/testing.md`
-- `docs/` - the Astro site for the landing page, the docs, the RFCs and the roadmap
+`docs/src/content/docs/components/`.
 
 BDD step bindings for every engine are generated from `bdd/grammar.yaml`.
 **Never hand-edit a generated file** (`grammar.generated.js`, the Rust bindings
@@ -185,19 +172,10 @@ Put it on its own line at the end of the body, in trailer form. That is what
 makes it greppable, survives being copied into a merge commit, and lets a later
 script total up commits and PRs per werkpakket without this gate changing.
 
-**Write the bare slug.** After the gate passes, `script/linkify-werkpakket.sh`
-rewrites the line in the PR body into a markdown link to the roadmap, so the
-reference is clickable where people actually read it:
-
-```
-Werkpakket: [referentie-casus-i](https://regelrecht.rijks.app/roadmap/werkpakket/referentie-casus-i)
-```
-
-Do not write that link yourself and do not paste a URL into the trailer; the bot
-builds it. The gate reads both forms (it strips the markdown before matching), so
-the rewrite cannot turn the next run red, and a line that is already a link is
-left alone. The werkpakket page links back to the PRs carrying its slug, so the
-reference works in both directions.
+**Write the bare slug.** Do not write a link yourself and do not paste a URL
+into the trailer: after the gate passes, a bot turns the slug into a link. How
+the gate and the bot work:
+`docs/src/content/docs/operations/ci-cd.md#the-werkpakket-gate`.
 
 Commit messages are not checked and carry no trailer requirement. Note that this
 repo squash-merges and the squash body is assembled from the individual commit
@@ -212,21 +190,15 @@ Werkpakket: referentie-casus-i
 Wet: wet_op_de_zorgtoeslag
 ```
 
-This line is optional, because most PRs touch no law and requiring it would
-produce the same empty box as a reasonless `geen`. Present, it has to resolve:
-the gate rejects an id that is not in the corpus, and renders each one as a link
-to the law on wetten.overheid.nl in the check's summary. The URL comes from the
-rulework's own `url` (falling back to `bwb_id`), so it cannot drift from the
-corpus. Do not write the link yourself, and never invent a BWB number: name the
-`$id` and let the gate resolve it.
+This line is optional, because most PRs touch no law. Present, it has to
+resolve: the gate rejects an id that is not in the corpus. Do not write the link
+yourself, and never invent a BWB number: name the `$id` and let the gate
+resolve it.
 
 Which werkpakket a change belongs to is a judgement, so make it deliberately:
 match the work to the roadmap rather than reaching for the nearest-sounding
 slug. If nothing fits, `geen` with an honest reason is the correct answer, not a
-failure. The logic lives in `script/require-werkpakket.sh`, with
-`script/require-werkpakket.test.sh` next to it (a `gh` stub) covering every path
-that decides green or red; both run as a pre-commit hook. Content changes to the
-roadmap itself go through the `roadmap` skill.
+failure. Content changes to the roadmap itself go through the `roadmap` skill.
 
 ### Test Data
 
@@ -277,89 +249,18 @@ both: `corpus/regulation/nl/wet/wet_op_de_zorgtoeslag/2025-01-01.yaml`.
 
 ## De demo is meertalig
 
-`frontend-demo/` draait in het Nederlands, het Engels, het Fries en het Frans.
-**Nederlands is de bron**: elke tekst staat eerst in `src/i18n/nl.js`, en de
-andere woordenboeken zijn er de vertaling van. Bewerk ze in dezelfde wijziging;
-een sleutel die maar in één bestand landt is een bug, geen halve klus.
+Lees `frontend-demo/AGENTS.md` voordat je iets wijzigt in `frontend-demo/` of
+`corpus/demo/`. Daar staan alle regels, met de reden erbij. Altijd geldt:
 
-- **De talentabel in `src/i18n/index.js` is de enige bron.** Daar staat per taal
-  zijn prefix, zijn `Intl`-tag, zijn naam in de eigen taal en zijn woordenboek.
-  Een taal toevoegen is een regel in die tabel plus een pad per pagina in
-  `router.ts`; zet nooit een taalcode los in een `===` of een objectsleutel,
-  want dat is precies wat een vierde taal stil Nederlands laat worden.
-- **Het Fries is vertaald maar nog niet nagekeken.** De vertaling komt van
-  taalmodellen, niet van een vertaler. Wat een Friestalige revisor moet
-  nakijken staat in `corpus/demo/i18n/REVIEW-fy.md`: de plekken waar de
-  vertalers zelf zeiden dat ze het niet zeker wisten, met per geval wat er vast
-  staat en wat niet. Vul die lijst aan wanneer je op zo'n plek stuit, in plaats
-  van de twijfel in een commit-bericht te laten zitten. Het Frans is op
-  dezelfde manier vertaald en heeft zijn eigen lijst,
-  `corpus/demo/i18n/REVIEW-fr.md`.
-  `MAX_IDENTICAL_SHARE` in `i18n.test.ts` bewaakt dat het aandeel sleutels dat
-  nog letterlijk het Nederlands is daalt en niet stijgt; dat getal gaat met de
-  hand omlaag, met de reden in de commit.
-- **Een Fries woord houdt zijn diakriet, ook vooraan een zin.** `Ôfwiisd`, niet
-  `Ofwiisd`. Zo'n fout haalt élke andere controle, want de tekst verschilt nog
-  steeds van het Nederlands, en hij is toch fout. Alle vier de vertalers
-  maakten hem. `frisian.test.ts` vangt hem nu; breid de stammenlijst daar uit
-  als er een woord bijkomt.
-- **Paden bevatten geen teken dat gecodeerd moet worden.** Slugs worden vertaald
-  (`/en/ruleworks`, `/fy/senarios`), maar een apostrof wordt `%27` en dat is het
-  adres dat tijdens een presentatie op het scherm komt. Het Nederlands doet het
-  al zo: het tabblad heet "Scenario's" en het pad is `/scenarios`.
-  `router.test.ts` weigert een pad met zo'n teken.
-- **Gherkin-stappen zijn de uitzondering op "een taal is een tabelregel".** De
-  sjablonen in `gherkinNl.ts` zijn geschreven zinnen, geen tabelwaarde. Een taal
-  zonder sjablonen toont de canonieke Engelse stap, mét Engelse sleutelwoorden:
-  `Functionaliteit` boven een Engelse stap zou een taal suggereren die er niet
-  is.
-
-- **Elke zichtbare tekst gaat door `t()`.** Geen `locale === 'en' ? … : …` in
-  een component: dat haalt de tekst buiten bereik van elke controle, en het is
-  precies hoe de landingspagina zijn strings over drie plekken verspreid kreeg.
-  `scripts/check-i18n.mjs` weigert zo'n vertakking, tenzij er een
-  `i18n-ok:`-commentaar boven staat dat uitlegt waarom (het enige geldige geval
-  nu: terugvallen op corpusinhoud die nog geen vertaling heeft).
-- **Na het wijzigen van een Nederlandse tekst: hervertaal en draai
-  `node scripts/i18n-bless.mjs`.** `en.sources.js` houdt per sleutel de
-  vingerafdruk bij van het Nederlands waaruit vertaald is, zodat een vertaling
-  die is blijven staan terwijl het origineel veranderde, opvalt. Zonder die
-  stap faalt `i18n.test.ts`, mét de sleutelnamen en het commando erbij.
-- **Adressen**: Nederlandse paden blijven zoals ze zijn, Engels staat onder
-  `/en/` met vertaalde slugs (`/regelwerken` ↔ `/en/ruleworks`). De tabel staat in
-  `src/router.ts`; een pagina spreek je aan op naam (`localeRouteName`), nooit
-  op een letterlijk pad, anders belandt een Engelse bezoeker op een Nederlands
-  tabblad.
-- **Wetteksten worden niet vertaald.** `article.text` is de geldende wettekst;
-  een vertaling daarvan heeft geen rechtskracht en is de wet niet. Die blijft
-  Nederlands, in elke taal, met `lang="nl"` op het paneel eromheen. Dat is geen
-  opmaakdetail, want een schermlezer kiest daarop zijn stem. In elke andere taal
-  dan het Nederlands staat er een banner boven (`wet.dutch_only.*`) die uitlegt
-  waaróm, met een link naar de bekendgemaakte tekst op wetten.overheid.nl. Dat
-  die uitleg er staat is het punt: een onvertaalde tekst zonder verklaring leest
-  als werk dat niet af is, en dit is juist een keuze.
-
-  Die banner zegt dat de wetten in deze demo in het Nederlands zijn
-  bekendgemaakt, en niet dat een Nederlandse wet alleen in het Nederlands
-  bestaat. Dat laatste stond er eerst en is onwaar: Fries is op grond van de Wet
-  gebruik Friese taal een officiële taal in Fryslân, en er zijn regelingen met
-  een authentieke Friese tekst. Die staan alleen niet in dit corpus. Zeg wat van
-  déze teksten waar is.
-- **Eigennamen blijven staan.** `Belastingdienst` is de naam van een orgaan,
-  geen omschrijving; wie op "Tax Administration" zoekt vindt niets. Een
-  Engelse toelichting tussen haakjes mag, vertalen niet.
-- **Opmaak loopt via `intlLocale()` in `src/data/format.ts`**, nooit via een
-  hardgecodeerde taalcode. Een `Intl`-formatter legt zijn taal vast op het
-  moment dat je hem maakt, dus eentje op moduleniveau blijft na een taalwissel
-  in de oude taal formatteren.
-- **Engels is `en-GB`, niet `en-US`.** Dat geeft "22 September 2026" en een
-  24-uurs klok, zoals een Nederlands overheidsscherm een datum en een tijd
-  noteert, en het houdt de leesvolgorde van het Nederlandse origineel aan.
-  `en-US` zou er "September 22, 2026" en "12:00 AM" van maken. De
-  `docs-writing`-skill vraagt Amerikaans Engels voor *proza*; datumvolgorde is
-  een andere vraag en dit is het antwoord daarop. Het bedrag blijft in beide
-  talen in euro's; alleen de scheidingstekens en de plaats van het symbool
-  verschillen.
+- **Nederlands is de bron** (`src/i18n/nl.js`). Werk alle talen bij in dezelfde
+  wijziging, hervertaal en draai `node scripts/i18n-bless.mjs`.
+- **Vertaal nooit een wettekst of een eigennaam.** Wettekst blijft Nederlands,
+  met `lang="nl"`.
+- Elke zichtbare tekst gaat door `t()`. Zet nooit een taalcode los in een `===`
+  of een objectsleutel, nooit hardgecodeerd in opmaak (gebruik `intlLocale()`),
+  en spreek een pagina nooit aan op een letterlijk pad.
+- Een pad bevat geen teken dat gecodeerd moet worden, en een Fries woord houdt
+  zijn diakriet.
 
 ## Rust code
 
@@ -449,46 +350,19 @@ elk achter een eigen wachtwoord, gerouteerd binnen `packages/poc-portal`. Hoe
 het portaal werkt en waarom het één component is:
 `docs/src/content/docs/components/poc-portal.md`.
 
-```
-pocs/registry.yaml          het register — de enige bron
-corpus-poc/<slug>/          casus-regelgeving, data, varianten
-frontend-poc-<slug>/        de app
-```
-
-Een poc waarvan de kern een Rust-crate is die als WASM in de browser draait,
-staat in één map: `packages/poc-<slug>/` met de app in `frontend/` ernaast
-(zo chronolexografie). Dat is een toegestane indeling naast de gewone, geen
-vervanging ervan.
-
-Een poc toevoegen of zijn status wijzigen: gebruik de **`poc-add`**-skill. Die
-kent de subpad-aanpassingen die een losse app nodig heeft en de plekken in de
-deploy die met de hand bij moeten.
+Een poc toevoegen, wijzigen of zijn status aanpassen: lees eerst de
+**`poc-add`**-skill. Daar staan de indeling, de subpad-aanpassingen, de plekken
+in de deploy die met de hand bij moeten, en de reden achter de regels hieronder.
 
 Drie dingen om te weten voordat je hier iets aanraakt:
 
-- **`corpus-poc/` is geen geldend recht.** Het zijn casus-corpora en
-  reconstructies van wetsvoorstellen, met een eigen schrijfstijl uit de losse
-  PoC-repo's. Ze gaan niet door `just validate`, staan buiten yamllint, en de
-  harvester heeft er niets mee te maken. Behandel ze niet als het corpus.
+- **`corpus-poc/` is geen geldend recht.** Behandel het niet als het corpus: het
+  gaat niet door `just validate`, en de harvester heeft er niets mee te maken.
 - **Elke poc draagt een `status` en een `voorbehoud`**, allebei verplicht en
-  zonder default. Ze staan op drie plekken (kaart, inlogscherm, en een strook
-  binnen de poc zelf), omdat die drie verschillende mensen bereiken: een
-  doorgestuurde diepe link slaat het overzicht over, en een screenshot uit een
-  poc reist zonder omringende tekst. Een uitgerekend bedrag ziet er even
-  stellig uit, of het model nu doorgelopen is met juristen of niet.
-- **Wachtwoorden staan alleen in ZAD**, nooit in de repo. Anne zet
-  `POC_PW_<SLUG>` als user env var op component `poc`, in de ZAD Operations
-  Manager; zad-cli heeft geen `env`-commando. Het portaal weigert te starten
-  als er een wachtwoord ontbreekt; een poc in het register zonder wachtwoord
-  zou anders voor iedereen open staan. Een preview kopieert de env vars van
-  productie bij het aanmaken, dus een preview van vóór het wachtwoord faalt
-  met `NoPassword`.
-
-De beleidsassistent in de OCW-pocs draait op de Claude Code CLI met Anne's
-eigen abonnementstoken (`CLAUDE_CODE_OAUTH_TOKEN`, uit `claude setup-token`).
-De tool-sandbox is smal (alleen de regelrecht-MCP-tools, geen bestandssysteem),
-maar wie het wachtwoord heeft kan het abonnement laten werken. Dat is een
-bewuste afweging, geen omissie.
+  zonder default, op alle drie de plekken: kaart, inlogscherm en een strook
+  binnen de poc zelf.
+- **Wachtwoorden staan alleen in ZAD**, nooit in de repo. Anne zet ze zelf. Een
+  poc zonder wachtwoord mag nooit voor iedereen open staan.
 
 ## Published papers are frozen
 
@@ -526,81 +400,26 @@ Write an RFC for:
 - Cross-cutting design patterns
 - Integration patterns between components
 
-### RFC Metadata (frontmatter)
-
-RFC metadata lives in YAML **frontmatter**, not a bold-labelled body preamble.
-The fields are `title`, `status`, `implementation`, `topic`, `date`, `authors`,
-optional `depends_on`, and optional `short_title`. `topic` files the RFC under a
-group on the RFC index; the allowed values live in `docs/src/lib/rfc-topics.ts`.
-The docs site
-(`docs/src/pages/rfcs/`, parsed by `docs/src/lib/rfcs.ts`) renders `status` and
-`implementation` as NDD tags and the rest as a header line — there is no rehype
-preamble plugin.
-
-Two orthogonal fields, both required on every RFC so an absent tag never reads
-as "unknown":
-
-- **`status`** — lifecycle only: `Draft | Proposed | Accepted | Rejected | Superseded`.
-  A built-and-merged RFC is `Accepted`, not `Draft`; "Draft" means the design
-  itself is unsettled.
-  `Reserved` is the one status outside that lifecycle: a placeholder holding a
-  number an open pull request has claimed. It needs `reserved_by` (the PR URL) and
-  carries no `implementation`; see the comment in `docs/src/content.config.ts`.
-- **`implementation`** — build state: `Implemented | Partially implemented | Not implemented`.
-  Independent of `status` (code can land ahead of acceptance). Ground the value
-  in the actual codebase, not the RFC's aspirations.
+Before you write, edit or review an RFC, read the `rfc-writing` skill. It holds
+the frontmatter fields and the full rules for changing an accepted RFC.
 
 ### An accepted RFC is not rewritten
 
-Once an RFC is accepted it records what was decided then, so a change of design
-gets a **new RFC** and the old one goes to `status: Superseded` with a line
-pointing at its replacement. The text underneath stays as it was written. This
-is the same reason the published papers are frozen: a document that quietly
-tracks the code cannot be cited, and a reader who follows a reference has to
-find what the author wrote.
+An accepted RFC records what was decided then. **Never rewrite its body to match
+a changed design:** replacing the title, the central concept or the field
+definitions takes a **new RFC**, and the old one goes to `status: Superseded`
+with a line pointing at its replacement.
 
-The frontmatter is not the design. `status` moving to `Superseded` or
-`Rejected`, and `implementation` tracking what is built, are records *about* the
-document and are expected to change; that is what those fields are for. What
-stays put is the body: the claim the author made, apart from the factual
-corrections described below.
-
-What else needs no supersede: updating a reference when another document is
-renamed, and *adding* a note about what a later RFC did with the old decision.
-An RFC that is amended on one point, rather than replaced, keeps its status and
-gains a pointer; its own text stays as it was.
-
-What does need one: replacing the title, the central concept, or the field
-definitions. The case that produced this rule: schema v0.7.0 renames the channel
-RFC-012 describes from `untranslatables` to `markings`, and the first attempt
-rewrote RFC-012 to match. That would have made every existing citation to it
-point at a document about a different field, while a version on schema v0.5.x
-still carries `untranslatables` and the engine still reads it. The RFC keeps its
-text and goes to `Superseded` instead, and the RFC introducing the new channel
-carries the new design.
-
-A factual error in the body may be corrected in place: a wrong article or lid,
-a wrong body or organization, an example that relies on a regulation that had
-already lapsed when the RFC was accepted, a citation that points at the wrong
-source, an example filed under the wrong category because the facts about it
-were wrong. The rule protects the decision, and a wrong article number is not a
-decision the author made. A fact that was true when the RFC was accepted and
-changed later (a regulation that lapsed since, a deadline that moved) is not an
-error; it gets a note, not a correction. Two conditions. The correction names
-its source: the statute, or the review that found it, as a link to the pull
-request or issue. And every corrected RFC ends with a `## Corrections` section
-that lists each one: the date, what changed, and where the correction came
-from, so a reader who cited the old text can see what moved. A correction that
-changes what a concept means, what a category contains, or what the design does
-is not a factual correction; it gets an issue or a new RFC. When anyone disputes
-that a change is factual, treat it as a design change.
-
-Questions from a linked review (a pull request or issue) may be appended to an
-accepted RFC as a clearly labeled section of open questions: like a note, they
-change no decision. A reviewer whose text substantially lands in the body may
-be added to `authors`. Open questions and small corrections credit the reviewer
-in their own section instead, because `authors` reads as endorsement of the
-design and a reviewer who questions it should not be listed as its author.
+- `status` and `implementation` in the frontmatter do change. Updating a renamed
+  reference, adding a note about a later RFC, or adding a pointer when one point
+  is amended needs no supersede.
+- A factual error may be corrected in place, but only with its source named and
+  an entry under `## Corrections`. A fact that changed after acceptance gets a
+  note instead. A correction never changes what a concept means, what a category
+  contains or what the design does. When anyone disputes that a change is
+  factual, treat it as a design change.
+- Review questions may be appended as a labeled section of open questions. Do
+  not list a reviewer in `authors` for questions or small corrections.
 
 ## Code Reviews
 
