@@ -332,6 +332,7 @@ mod tests {
             },
             token_env: "EXAMPLE_TOKEN".into(),
             verborgen: false,
+            engine: None,
         }
     }
 

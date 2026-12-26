@@ -24,6 +24,7 @@ import {
   waarde,
 } from '@regelrecht/frontend-shared/chronolex/waarden';
 import { reactive } from 'vue';
+import { opslagSleutel } from './opslag.js';
 import { api } from './api.js';
 import { metAwbNamen, vormenMetAwbNamen } from './awb.js';
 import { beroepenTegen, ontvangstenBij, uitspraakOp } from './beroep.js';
@@ -71,7 +72,7 @@ export const toegewezen = (g) => g?.outputs?.[state.casus?.uitkomst];
 // zodat twee tabbladen elkaars spel niet overschrijven. Het bewaren is een
 // gemak: zonder opslag (een privévenster, een volle opslag) speel je gewoon
 // door en begint een herlaad op het keuzescherm.
-const SLEUTEL = 'poc-spel';
+const SLEUTEL = opslagSleutel('poc-spel');
 async function bewaar() {
   const bewaard = await api.bewaren();
   try {

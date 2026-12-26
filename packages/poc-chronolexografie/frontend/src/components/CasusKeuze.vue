@@ -5,6 +5,8 @@
 // er niet lukte: een bron die er niet is, of een bestand dat niet laadt.
 // Een verborgen bron (src/verborgen.js) staat er niet, met haar casussen,
 // tenzij deze browser `?alle-casussen` aanzette; dan draagt haar kaart een tag.
+// A source on an engine release (release.js) has no cards here: a button per
+// release opens the choice screen of its app, by the same rule for hidden ones.
 //
 // At the top: what a demo needs, the presentation and the short page that
 // says what RegelRecht and chronolexografie are (presentation/kort.js), and
@@ -18,6 +20,7 @@ import { api, bronLijst } from '../api.js';
 import { bronMeldingen, herkomst } from '../bronnen.js';
 import { artikelNaam } from '../logboek.js';
 import { navigate } from '../navigation.js';
+import { releaseBase, releases } from '../release.js';
 import { hoofdletter, kiezen, state } from '../state.js';
 import { useAlleCasussen, verborgenNamen, zichtbareBronnen, zichtbareCasussen } from '../verborgen.js';
 
@@ -38,12 +41,14 @@ onMounted(async () => {
 });
 const bronnen = ref([]);
 const verborgen = ref([]);
+const bronnenLijst = ref([]);
 const { alles } = useAlleCasussen();
 
 onMounted(async () => {
   try {
     const [lijst, namen] = await Promise.all([api.casussen(), bronLijst()]);
     verborgen.value = verborgenNamen(namen);
+    bronnenLijst.value = namen;
     casussen.value = lijst.casussen;
     bronnen.value = lijst.bronnen ?? [];
   } catch (e) {
@@ -53,6 +58,8 @@ onMounted(async () => {
 
 const getoond = computed(() => zichtbareCasussen(casussen.value, verborgen.value, alles.value));
 const meldingen = computed(() => bronMeldingen(zichtbareBronnen(bronnen.value, verborgen.value, alles.value)));
+const andereReleases = computed(() => releases(zichtbareBronnen(bronnenLijst.value, verborgen.value, alles.value)));
+const releaseAdres = (engine) => releaseBase(engine, import.meta.env.BASE_URL);
 const isVerborgen = (c) => verborgen.value.includes(c.bron);
 
 const artikel = (c) => {
@@ -141,5 +148,23 @@ const kies = (c) => navigate(() => kiezen(c.id));
         </nldd-container>
       </nldd-card>
     </nldd-collection>
+  </nldd-simple-section>
+  <nldd-simple-section v-if="andereReleases.length">
+    <nldd-title
+      heading-level="2"
+      slot="header"
+      size="display-3"
+      text="Casussen op een vaste engine"
+      supporting-text="Deze bronnen draaien op een eerdere engine-release, in de app van die release."
+    ></nldd-title>
+    <nldd-button-bar>
+      <nldd-button
+        v-for="r in andereReleases"
+        :key="r.engine"
+        appearance="secondary"
+        :href="releaseAdres(r.engine)"
+        :text="`Open ${r.namen.join(', ')} op ${r.engine}`"
+      ></nldd-button>
+    </nldd-button-bar>
   </nldd-simple-section>
 </template>

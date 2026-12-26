@@ -13,6 +13,7 @@
  */
 import { ref, watch } from 'vue';
 import { api } from './api.js';
+import { caseOnRelease } from './release.js';
 import { findScenario, parseRoute, routePath } from './route.js';
 import { beginScenario, kiezen, naarKeuze, state } from './state.js';
 
@@ -21,7 +22,8 @@ const BASE = import.meta.env.BASE_URL;
 /**
  * What the address named that the app does not have, for the notice in
  * App.vue: `{ casus }`, `{ casus, scenario }` or `{}` for a path that names
- * nothing; null otherwise.
+ * nothing; null otherwise. `weg` names the sources on an engine release that
+ * could not be read, so the case may be in one of them.
  */
 export const unknown = ref(null);
 
@@ -94,7 +96,15 @@ async function follow(started, mine) {
   if (state.casus?.id !== route.casus) {
     const { casussen } = await api.casussen();
     if (!current(mine)) return false;
-    if (!casussen.some((c) => c.id === route.casus)) return notFound({ casus: route.casus });
+    if (!casussen.some((c) => c.id === route.casus)) {
+      const { path, weg } = await caseOnRelease(route.casus, route.scenario, BASE);
+      if (!current(mine)) return false;
+      if (!path) return notFound({ casus: route.casus, weg });
+      // Another app: the browser loads it, in place of this address, so back
+      // does not return here and get sent on again.
+      window.location.replace(path + window.location.search + window.location.hash);
+      return false;
+    }
     if (!(await kiezen(route.casus)) || !current(mine)) return false;
   }
   if (!route.scenario) {

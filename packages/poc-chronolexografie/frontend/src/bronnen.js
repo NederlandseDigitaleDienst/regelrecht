@@ -35,7 +35,8 @@ export async function haalBron(naam, url, haal = fetch) {
  * De bronnen die de build noemt (public/bronnen.json), elk als
  * `{ naam, verborgen }`. Een lijst die niet te lezen is (een oude build
  * zonder bronnen.json), is geen bron; een kale naam (een build van vóór
- * `verborgen`) is een bron die niet verborgen is.
+ * `verborgen`) is een bron die niet verborgen is. Draait een bron op een
+ * vaste engine-release, dan staat die er als `engine` bij (release.js).
  */
 export async function leesBronLijst(lijstUrl, haal = fetch) {
   let lijst = [];
@@ -48,7 +49,15 @@ export async function leesBronLijst(lijstUrl, haal = fetch) {
   if (!Array.isArray(lijst)) return [];
   return lijst
     .filter((b) => typeof b === 'string' || typeof b?.naam === 'string')
-    .map((b) => (typeof b === 'string' ? { naam: b, verborgen: false } : { naam: b.naam, verborgen: !!b.verborgen }));
+    .map((b) =>
+      typeof b === 'string'
+        ? { naam: b, verborgen: false }
+        : {
+            naam: b.naam,
+            verborgen: !!b.verborgen,
+            ...(typeof b.engine === 'string' && { engine: b.engine }),
+          },
+    );
 }
 
 /** Elke bron uit `lijst` (`leesBronLijst`), elk op `url(naam)`, tegelijk opgehaald. */
