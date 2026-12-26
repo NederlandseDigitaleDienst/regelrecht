@@ -110,6 +110,16 @@ build-check:
 validate *FILES:
     script/validate.sh {{FILES}}
 
+# Move regelwerken to schema v0.10.0. A dry run unless `--write` is given; what
+# the tool cannot convert with certainty it reports as a blocker. Paths may lie
+# outside this repository; relative ones start where you call `just`.
+#   just migrate-schema --set corpus/regulation corpus/demo
+[doc("Move regelwerken to schema v0.10.0 (dry run; --write writes)")]
+[no-cd]
+[positional-arguments]
+migrate-schema *ARGS:
+    @{{justfile_directory()}}/script/migrate-schema.sh "$@"
+
 # Validate the demo corpus (schema + type check, RFC-036/RFC-037)
 #
 # `validate` without arguments walks the directories listed in
