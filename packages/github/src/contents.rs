@@ -40,6 +40,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::client::{CacheKind, CachedPayload, GithubClient};
 use crate::error::{GithubError, Result};
+use crate::repo_access::encode_ref;
 
 /// Commit identity for Contents / Git Data API writes. Both `committer` and
 /// `author` accept this shape; callers set them to the same value so the human
@@ -135,7 +136,10 @@ impl GithubClient {
     ) -> Result<ConditionalOutcome> {
         let url = format!(
             "{}/repos/{}/contents/{}?ref={}",
-            self.api_base, repo, path, git_ref
+            self.api_base,
+            repo,
+            path,
+            encode_ref(git_ref)
         );
         let cache_key = Self::cache_key(&url, accept, token);
 
