@@ -21,11 +21,13 @@ Feature: Acts of a procedure
     Then output "vergunning_verleend" has direct provenance
     Then output "genomen_op_aanvraag" equals "test_procedure_permit#1"
     Then output "genomen_op_aanvraag" has reactive provenance
+    Given the calculation date is "2026-03-10"
     Given parameter "bekendmaking_datum" is "2026-03-10"
     When I perform the next act "BEKENDMAKING" of "vergunning_verleend" of "test_procedure_permit"
     Then the execution succeeds
     Then the result contains exactly the outputs "bezwaartermijn_einde, bekendgemaakt_besluit"
-    Then output "bezwaartermijn_einde" equals "2026-04-21"
+    # Four weeks from the announcement: the special law shortens the period
+    Then output "bezwaartermijn_einde" equals "2026-04-07"
     Then output "bekendgemaakt_besluit" equals "test_procedure_permit#1"
 
   Scenario Outline: An objection reads the decision it contests and its announcement, and is decided on
@@ -34,8 +36,10 @@ Feature: Acts of a procedure
     When I perform the act "AANVRAAG" of "vergunning_verleend" of "test_procedure_permit"
     When I perform the next act "BESLUIT" of "vergunning_verleend" of "test_procedure_permit"
     Then output "vergunning_verleend" is false
+    Given the calculation date is "2026-03-10"
     Given parameter "bekendmaking_datum" is "2026-03-10"
     When I perform the next act "BEKENDMAKING" of "vergunning_verleend" of "test_procedure_permit"
+    Given the calculation date is "<ontvangen>"
     Given parameter "datum_ontvangst" is "<ontvangen>"
     When I perform the next act "BEZWAAR" of "bezwaar_ontvankelijk" of "test_procedure_acts"
     Then the execution succeeds
@@ -49,8 +53,8 @@ Feature: Acts of a procedure
 
     Examples:
       | ontvangen  | tijdig |
-      | 2026-04-21 | true   |
-      | 2026-04-22 | false  |
+      | 2026-04-07 | true   |
+      | 2026-04-08 | false  |
 
   Scenario: The decision gives the outputs of the hooks on it, with the override of the special law
     Given parameter "oppervlakte" is 40

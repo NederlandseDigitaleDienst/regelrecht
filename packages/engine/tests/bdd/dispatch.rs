@@ -326,7 +326,7 @@ impl RegelrechtWorld {
         let article = self.article_giving(law, output);
         let (parameters, refers_to) = self.act_parameters();
         self.performed = None;
-        let findings = self.findings.clone();
+        let findings = std::mem::take(&mut self.findings);
         self.perform(
             law,
             &article,
@@ -377,8 +377,7 @@ impl RegelrechtWorld {
         let about_decision = same_article && !before.submission;
         // A finding is given for one act: the acts after it read it from the
         // record.
-        let mut findings = self.findings.clone();
-        findings.retain(|name, _| !before.findings.contains(name));
+        let findings = std::mem::take(&mut self.findings);
         self.perform(
             law,
             &article,
@@ -392,11 +391,8 @@ impl RegelrechtWorld {
             },
         );
         if about_decision && let Some(announced) = self.performed.take() {
-            let mut findings = announced.findings;
-            findings.extend(before.findings);
             self.performed = Some(PerformedAct {
                 record: before.record.with_announcement(announced.record),
-                findings,
                 ..announced
             });
         }
@@ -419,7 +415,7 @@ impl RegelrechtWorld {
                 refers_to: refers_to.as_ref().map(ReferredRecord::concerning),
             },
             parameters,
-            regelrecht_engine::Call::with_findings(self.findings.clone()),
+            regelrecht_engine::Call::with_findings(std::mem::take(&mut self.findings)),
             &self.calculation_date,
         );
         self.keep_outcome(outcome.map(|(_, result)| result));
@@ -463,8 +459,7 @@ impl RegelrechtWorld {
             } else {
                 (outputs, BTreeMap::new())
             };
-            let mut held = parameters;
-            let found = findings.keys().cloned().collect();
+            let mut held = self.held_by_act(law, article, act, parameters);
             held.extend(findings);
             held.extend(outputs.clone());
             self.performed = Some(PerformedAct {
@@ -476,24 +471,51 @@ impl RegelrechtWorld {
                 submission,
                 taken_on,
                 given,
-                findings: found,
             });
         }
         self.keep_outcome(outcome);
     }
 
+    /// Of `parameters`, what the record of `act` under `article` of `law`
+    /// holds: what the article declares and the fields of the kind of act. A
+    /// scenario keeps the parameters of earlier acts, a record does not. What
+    /// only a hook on the act asks is left out, though a cell records it: a
+    /// later act does not find it in `$act.refers_to` here.
+    fn held_by_act(
+        &self,
+        law: &str,
+        article: &str,
+        act: &str,
+        mut parameters: BTreeMap<String, Value>,
+    ) -> BTreeMap<String, Value> {
+        let date = self.reference_date();
+        // Below schema v0.10.0 no law declares the kinds of act, so there an
+        // act has no fields of its kind.
+        let fields = self
+            .service
+            .resolver()
+            .kind_field_declarations(act, Some(law), date)
+            .unwrap_or_else(|e| panic!("{e}"));
+        let declared = self.article(law, article).get_parameters();
+        parameters.retain(|name, _| {
+            declared.iter().any(|p| &p.name == name) || fields.iter().any(|(_, f)| &f.name == name)
+        });
+        parameters
+    }
+
+    fn article(&self, law: &str, article: &str) -> &Article {
+        self.service
+            .resolver()
+            .get_law_for_date(law, self.reference_date())
+            .and_then(|law| law.find_article_by_number(article))
+            .unwrap_or_else(|| panic!("'{law}' has no article {article}"))
+    }
+
     /// Whether `act` is the submission that `article` of `law` establishes,
     /// such as an application or an objection.
     fn is_submission(&self, law: &str, article: &str, act: &str) -> bool {
-        let date = self.reference_date();
-        let article = self
-            .service
-            .resolver()
-            .get_law_for_date(law, date)
-            .and_then(|law| law.find_article_by_number(article))
-            .unwrap_or_else(|| panic!("'{law}' has no article {article}"));
         self.service
-            .article_roles(law, article, date)
+            .article_roles(law, self.article(law, article), self.reference_date())
             .unwrap_or_else(|e| panic!("{e}"))
             .submission_kind_of_article()
             .is_some_and(|kind| kind.rsplit('#').next() == act.rsplit('#').next())

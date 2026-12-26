@@ -1,3 +1,4 @@
+@tier:procedure @tier:findings
 Feature: The acts of a decision on application, performed one after the other
   The Awb orders the acts: an application leads to a decision (1:3), and a
   decision takes effect once it is announced (3:40, 3:41). Each scenario
@@ -33,6 +34,7 @@ Feature: The acts of a decision on application, performed one after the other
     # Awb 3:46 and 6:7
     Then output "motivering_vereist" is true
     Then output "termijn_weken" equals 6
+    Given the calculation date is "2026-10-22"
     Given parameter "bekendmaking_datum" is "2026-10-22"
     When I perform the next act "BEKENDMAKING" of "gehandicaptenparkeerkaart_verstrekt" of "besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw"
     Then the execution succeeds
@@ -50,9 +52,11 @@ Feature: The acts of a decision on application, performed one after the other
     When I perform the next act "BESLUIT" of "gehandicaptenparkeerkaart_verstrekt" of "besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw"
     Then the execution succeeds
     Then output "gehandicaptenparkeerkaart_verstrekt" is false
+    Given the calculation date is "2026-10-22"
     Given parameter "bekendmaking_datum" is "2026-10-22"
     When I perform the next act "BEKENDMAKING" of "gehandicaptenparkeerkaart_verstrekt" of "besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw"
     Then the execution succeeds
+    Given the calculation date is "<ontvangen>"
     Given parameter "datum_ontvangst" is "<ontvangen>"
     When I perform the next act "BEZWAAR" of "bezwaar_ontvankelijk" of "algemene_wet_bestuursrecht"
     Then the execution succeeds

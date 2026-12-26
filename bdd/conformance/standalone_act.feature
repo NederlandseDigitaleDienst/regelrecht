@@ -23,7 +23,7 @@ Feature: An act that belongs to no procedure
   Scenario: An article performs no standalone act it does not name
     Given parameter "dag_van_inspectie" is "2026-03-02"
     When I perform the standalone act "INSPECTIE" of article "1" of "test_procedure_permit"
-    Then the execution fails with "INSPECTIE"
+    Then the execution fails with "requires no fact 'INSPECTIE'"
 
   Scenario: A standalone act runs the hooks narrowed to the record it refers to
     Given the following parameters:

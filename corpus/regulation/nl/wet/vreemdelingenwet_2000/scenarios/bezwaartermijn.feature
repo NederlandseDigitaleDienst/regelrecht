@@ -23,6 +23,7 @@ Feature: Bezwaartermijn chain
   # The same decision, performed as the act it is. An evaluation gives the
   # outputs of the hooks only while this law is on a schema version below
   # v0.10.0 (RFC-062); performing the act gives them on every version.
+  @tier:procedure
   Scenario: The decision under the Vreemdelingenwet runs the AWB hooks with override
     When I perform the act "BESLUIT" of "minister_is_bevoegd" of "vreemdelingenwet_2000"
     Then the execution succeeds

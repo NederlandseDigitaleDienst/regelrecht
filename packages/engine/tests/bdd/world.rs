@@ -8,7 +8,7 @@ use cucumber::World;
 use regelrecht_engine::{
     Article, ArticleResult, EngineError, LawExecutionService, MatchResult, TextQuoteSelector, Value,
 };
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -79,9 +79,6 @@ pub struct PerformedAct {
     pub taken_on: Option<String>,
     /// What the hooks on a submission gave.
     pub given: BTreeMap<String, Value>,
-    /// The names of the findings given for it, or for an act before it under
-    /// the same article.
-    pub findings: BTreeSet<String>,
 }
 
 /// Test world that holds state across steps in a Cucumber scenario.

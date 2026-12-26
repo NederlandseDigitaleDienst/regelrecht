@@ -277,8 +277,8 @@ fn an_objection_that_changes_nothing_leaves_the_decision_standing() {
 fn a_late_objection_is_inadmissible_and_revokes_nothing() {
     let service = service();
     let mut school = bare_cell(SCHOOL);
-    let refusal = decided_and_announced(&service, &mut school, false);
-    let late = objection(&service, &mut school, &refusal, "2026-11-27");
+    let grant = decided_and_announced(&service, &mut school, true);
+    let late = objection(&service, &mut school, &grant, "2026-11-27");
     // Without a reconsideration the head finds nothing on the reason.
     let decided = decided_on(&service, &mut school, &late, &Map::new(), "2026-12-10");
 
@@ -288,7 +288,7 @@ fn a_late_objection_is_inadmissible_and_revokes_nothing() {
         decided[0].outputs["bestreden_besluit_herroepen"],
         json!(false)
     );
-    assert_eq!(leave_that_counts(&service, &school), EngineValue::Int(0));
+    assert_eq!(leave_that_counts(&service, &school), EngineValue::Int(1));
 }
 
 #[test]

@@ -142,9 +142,9 @@ articles:
                 value: test_general_act_with_procedures#7:11
   - number: '7:11'
     text: >-
-      Op grondslag van het bezwaar vindt een heroverweging plaats. Geeft die
-      daartoe aanleiding, dan herroept het orgaan het besluit en neemt het voor
-      zover nodig een nieuw besluit.
+      Indien het bezwaar ontvankelijk is, vindt op grondslag daarvan een
+      heroverweging plaats. Geeft die daartoe aanleiding, dan herroept het
+      orgaan het besluit en neemt het voor zover nodig een nieuw besluit.
     machine_readable:
       procedure_transitions:
         - from: {kind: BEZWAAR}

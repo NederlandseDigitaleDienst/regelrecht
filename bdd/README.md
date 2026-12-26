@@ -40,7 +40,9 @@ Both buckets use the same grammar and generated bindings; they differ only in
 - **Bucket A — law validation**: `corpus/regulation/**/scenarios/*.feature`.
   Written in the editor, run against the LIVE laws. A failure means a law
   changed or the scenario is stale — a human decides (law bug vs. update the
-  scenario). `# NB:` annotations are preserved. Tier `core` only.
+  scenario). `# NB:` annotations are preserved. Tier `core` where possible: the
+  editor does not run every other tier. Tag a scenario that uses another tier;
+  some older features do not carry the tag yet.
 - **Bucket B — engine conformance**: `bdd/conformance/*.feature`. Proves an
   engine speaks the whole language (incl. `notes`, `untranslatable`,
   `provenance` tiers) against the fictional `test_*` ruleworks in
@@ -83,6 +85,7 @@ it (`release-engine.yml`).
   - execute: `evaluate`
   - asserts (core): `assert_succeeds`, `assert_fails`, `assert_fails_with`,
     `assert_equals`, `assert_boolean`, `assert_null`, `assert_contains`
+  - tier `findings`: `set_findings_table`
   - tier `procedure`: `perform_act`, `perform_next_act`,
     `perform_standalone_act`
   - tier `provenance`: `evaluate_outputs`, `assert_provenance`,
@@ -98,8 +101,8 @@ it (`release-engine.yml`).
 ## Tiers
 
 `core` (all engines), `findings`, `procedure`, `notes`, `untranslatable`,
-`provenance`. A feature's
-required tiers come from its `@tier:<name>` tags (untagged = `core`). A runner
+`provenance`. The tiers a feature or a scenario requires come from its
+`@tier:<name>` tags (untagged = `core`). A runner
 only runs features whose tiers it supports.
 
 ## The cell's own steps

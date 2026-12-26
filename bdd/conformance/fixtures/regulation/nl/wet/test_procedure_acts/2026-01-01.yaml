@@ -94,7 +94,8 @@ articles:
             value: 6
 
   - number: '5'
-    text: FICTIEF. De bezwaartermijn eindigt zes weken na de bekendmaking.
+    text: >-
+      FICTIEF. De termijn van artikel 4 loopt vanaf de bekendmaking.
     url: https://example.com/test_procedure_acts/5
     machine_readable:
       hooks:
@@ -102,6 +103,12 @@ articles:
           applies_to:
             kind: BEKENDMAKING
       execution:
+        input:
+          - name: bezwaartermijn_weken
+            type: number
+            source:
+              regulation: test_procedure_acts
+              output: bezwaartermijn_weken
         output:
           - name: bezwaartermijn_einde
             type: date
@@ -112,7 +119,7 @@ articles:
             value:
               operation: DATE_ADD
               date: $act.bekendmaking_datum
-              weeks: 6
+              weeks: $bezwaartermijn_weken
           - output: bekendgemaakt_besluit
             value: $act.refers_to.article
 
