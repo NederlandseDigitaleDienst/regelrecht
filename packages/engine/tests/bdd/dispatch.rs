@@ -10,12 +10,12 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use regelrecht_engine::Number;
 use regelrecht_engine::{
-    Article, OutputProvenance, SelectorHint, TextQuoteSelector, Value, annotation,
+    Article, ArticleResult, OutputProvenance, SelectorHint, TextQuoteSelector, Value, annotation,
 };
 
 use crate::helpers::table::{Rows, rows_to_params, rows_to_records};
 use crate::helpers::value_conversion::{convert_gherkin_value, values_equal_with_tolerance};
-use crate::world::RegelrechtWorld;
+use crate::world::{PerformedAct, ReferredRecord, RegelrechtWorld};
 
 /// One positional argument passed to [`RegelrechtWorld::dispatch`].
 #[derive(Debug, Clone)]
@@ -46,6 +46,20 @@ impl ArgValue {
             _ => panic!("expected Bool arg, got {self:?}"),
         }
     }
+}
+
+/// What a scenario performs an act of a procedure with.
+struct ActInput {
+    parameters: BTreeMap<String, Value>,
+    findings: BTreeMap<String, Value>,
+    /// The record it refers to, for an act under another article than that
+    /// record.
+    refers_to: Option<ReferredRecord>,
+    /// The article of the submission a decision is taken on.
+    taken_on: Option<String>,
+    /// Whether the act concerns the decision taken before it under the same
+    /// article, as an announcement does: only the hooks on it compute.
+    about_decision: bool,
 }
 
 impl RegelrechtWorld {
@@ -127,6 +141,18 @@ impl RegelrechtWorld {
                 let output = args[1].as_str().to_string();
                 let law = args[2].as_str().to_string();
                 self.run_act(&law, &output, &act);
+            }
+            "perform_next_act" => {
+                let act = args[0].as_str().to_string();
+                let output = args[1].as_str().to_string();
+                let law = args[2].as_str().to_string();
+                self.run_next_act(&law, &output, &act);
+            }
+            "perform_standalone_act" => {
+                let act = args[0].as_str().to_string();
+                let article = args[1].as_str().to_string();
+                let law = args[2].as_str().to_string();
+                self.run_standalone_act(&law, &article, &act);
             }
 
             // ----- core: asserts -----
@@ -297,51 +323,232 @@ impl RegelrechtWorld {
     /// passes it (`Call::refers_to`): a hook reads its values as
     /// `$act.refers_to.<name>`, its `basis` and its `outputs`.
     pub(crate) fn run_act(&mut self, law: &str, output: &str, act: &str) {
-        self.requested_outputs = Vec::new();
-        let article = self
+        let article = self.article_giving(law, output);
+        let (parameters, refers_to) = self.act_parameters();
+        self.performed = None;
+        let findings = std::mem::take(&mut self.findings);
+        self.perform(
+            law,
+            &article,
+            act,
+            ActInput {
+                parameters,
+                findings,
+                refers_to,
+                taken_on: None,
+                about_decision: false,
+            },
+        );
+    }
+
+    /// [`Self::run_act`] for the act that follows the acts the scenario
+    /// performed before: it gets those as a cell gives them from its
+    /// chronicle. A decision is taken on the submission before it, and so is
+    /// the announcement of that decision. An act under another article refers
+    /// to the record of the acts under the one before. What the hooks on a
+    /// submission gave is a parameter of the decision that declares it.
+    pub(crate) fn run_next_act(&mut self, law: &str, output: &str, act: &str) {
+        let article = self.article_giving(law, output);
+        let before = self
+            .performed
+            .take()
+            .expect("an act performed before this one, without an error");
+        let mut parameters = self.parameters.clone();
+        let declared = self
             .service
             .resolver()
-            .get_article_by_output(
-                law,
-                output,
-                chrono::NaiveDate::parse_from_str(&self.calculation_date, "%Y-%m-%d").ok(),
-            )
+            .get_article_by_output(law, output, self.reference_date())
+            .into_iter()
+            .flat_map(|article| article.get_parameters());
+        for parameter in declared {
+            if let Some(value) = before.given.get(&parameter.name) {
+                parameters
+                    .entry(parameter.name.clone())
+                    .or_insert_with(|| value.clone());
+            }
+        }
+        let same_article = before.record.basis == format!("{law}#{article}");
+        let taken_on = if before.submission {
+            Some(before.record.basis.clone())
+        } else {
+            before.taken_on.clone().filter(|_| same_article)
+        };
+        let refers_to = (!same_article).then(|| before.record.clone());
+        let about_decision = same_article && !before.submission;
+        // A finding is given for one act: the acts after it read it from the
+        // record.
+        let findings = std::mem::take(&mut self.findings);
+        self.perform(
+            law,
+            &article,
+            act,
+            ActInput {
+                parameters,
+                findings,
+                refers_to,
+                taken_on,
+                about_decision,
+            },
+        );
+        if about_decision && let Some(announced) = self.performed.take() {
+            self.performed = Some(PerformedAct {
+                record: before.record.with_announcement(announced.record),
+                ..announced
+            });
+        }
+    }
+
+    /// Perform the act of kind `act` that article `article` of `law` names
+    /// and no transition places in a procedure (RFC-062): the hooks on the
+    /// kind run, and the article computes nothing. A parameter `act` with a
+    /// `refers_to` object names the record it refers to, as in
+    /// [`Self::run_act`].
+    pub(crate) fn run_standalone_act(&mut self, law: &str, article: &str, act: &str) {
+        self.requested_outputs = Vec::new();
+        self.performed = None;
+        let (parameters, refers_to) = self.act_parameters();
+        let outcome = self.service.execute_fact_act_in(
+            law,
+            article,
+            regelrecht_engine::FactAct {
+                fact: act,
+                refers_to: refers_to.as_ref().map(ReferredRecord::concerning),
+            },
+            parameters,
+            regelrecht_engine::Call::with_findings(std::mem::take(&mut self.findings)),
+            &self.calculation_date,
+        );
+        self.keep_outcome(outcome.map(|(_, result)| result));
+    }
+
+    /// Perform `act` under `article` of `law` and keep its outcome, and when
+    /// it succeeds the act itself for the one that follows it.
+    fn perform(
+        &mut self,
+        law: &str,
+        article: &str,
+        act: &str,
+        ActInput {
+            parameters,
+            findings,
+            refers_to,
+            taken_on,
+            about_decision,
+        }: ActInput,
+    ) {
+        self.requested_outputs = Vec::new();
+        let mut call = regelrecht_engine::Call::with_findings(findings.clone());
+        call.refers_to = refers_to.as_ref().map(ReferredRecord::concerning);
+        call.taken_on.clone_from(&taken_on);
+        let outcome = self.service.execute_act_in(
+            law,
+            article,
+            act,
+            about_decision.then_some(&[] as &[&str]),
+            parameters.clone(),
+            call,
+            &self.calculation_date,
+        );
+        if let Ok(result) = &outcome {
+            let submission = self.is_submission(law, article, act);
+            let outputs = result.outputs.clone();
+            // What the hooks on a submission give is computed again when it
+            // is asked, and is no part of its record.
+            let (outputs, given) = if submission {
+                (BTreeMap::new(), outputs)
+            } else {
+                (outputs, BTreeMap::new())
+            };
+            let mut held = self.held_by_act(law, article, act, parameters);
+            held.extend(findings);
+            held.extend(outputs.clone());
+            self.performed = Some(PerformedAct {
+                record: ReferredRecord {
+                    basis: format!("{law}#{article}"),
+                    outputs,
+                    held,
+                },
+                submission,
+                taken_on,
+                given,
+            });
+        }
+        self.keep_outcome(outcome);
+    }
+
+    /// Of `parameters`, what the record of `act` under `article` of `law`
+    /// holds: what the article declares and the fields of the kind of act. A
+    /// scenario keeps the parameters of earlier acts, a record does not. What
+    /// only a hook on the act asks is left out, though a cell records it: a
+    /// later act does not find it in `$act.refers_to` here.
+    fn held_by_act(
+        &self,
+        law: &str,
+        article: &str,
+        act: &str,
+        mut parameters: BTreeMap<String, Value>,
+    ) -> BTreeMap<String, Value> {
+        let date = self.reference_date();
+        // Below schema v0.10.0 no law declares the kinds of act, so there an
+        // act has no fields of its kind.
+        let fields = self
+            .service
+            .resolver()
+            .kind_field_declarations(act, Some(law), date)
+            .unwrap_or_else(|e| panic!("{e}"));
+        let declared = self.article(law, article).get_parameters();
+        parameters.retain(|name, _| {
+            declared.iter().any(|p| &p.name == name) || fields.iter().any(|(_, f)| &f.name == name)
+        });
+        parameters
+    }
+
+    fn article(&self, law: &str, article: &str) -> &Article {
+        self.service
+            .resolver()
+            .get_law_for_date(law, self.reference_date())
+            .and_then(|law| law.find_article_by_number(article))
+            .unwrap_or_else(|| panic!("'{law}' has no article {article}"))
+    }
+
+    /// Whether `act` is the submission that `article` of `law` establishes,
+    /// such as an application or an objection.
+    fn is_submission(&self, law: &str, article: &str, act: &str) -> bool {
+        self.service
+            .article_roles(law, self.article(law, article), self.reference_date())
+            .unwrap_or_else(|e| panic!("{e}"))
+            .submission_kind_of_article()
+            .is_some_and(|kind| kind.rsplit('#').next() == act.rsplit('#').next())
+    }
+
+    /// The number of the article of `law` that gives `output`.
+    fn article_giving(&self, law: &str, output: &str) -> String {
+        self.service
+            .resolver()
+            .get_article_by_output(law, output, self.reference_date())
             .map(|article| article.number.clone())
-            .unwrap_or_else(|| panic!("no article of '{law}' gives '{output}'"));
+            .unwrap_or_else(|| panic!("no article of '{law}' gives '{output}'"))
+    }
+
+    fn reference_date(&self) -> Option<chrono::NaiveDate> {
+        chrono::NaiveDate::parse_from_str(&self.calculation_date, "%Y-%m-%d").ok()
+    }
+
+    /// The parameters of the scenario without `act`, and the record that
+    /// parameter says the act refers to.
+    fn act_parameters(&self) -> (BTreeMap<String, Value>, Option<ReferredRecord>) {
         let mut parameters = self.parameters.clone();
-        let held = match parameters.remove("act") {
+        let refers_to = match parameters.remove("act") {
             Some(Value::Object(mut fields)) => match fields.remove("refers_to") {
-                Some(Value::Object(held)) => Some(held),
+                Some(Value::Object(held)) => Some(ReferredRecord::from_held(held)),
                 _ => None,
             },
             _ => None,
         };
-        let basis = held
-            .as_ref()
-            .and_then(|h| match h.get("basis") {
-                Some(Value::String(basis)) => Some(basis.clone()),
-                _ => None,
-            })
-            .unwrap_or_default();
-        let outputs = match held.as_ref().and_then(|h| h.get("outputs")) {
-            Some(Value::Object(outputs)) => outputs.clone(),
-            _ => BTreeMap::new(),
-        };
-        let mut call = regelrecht_engine::Call::with_findings(self.findings.clone());
-        call.refers_to = held.as_ref().map(|held| regelrecht_engine::Concerning {
-            basis: &basis,
-            outputs: &outputs,
-            held,
-        });
-        let outcome = self.service.execute_act_in(
-            law,
-            &article,
-            act,
-            None,
-            parameters,
-            call,
-            &self.calculation_date,
-        );
+        (parameters, refers_to)
+    }
+
+    fn keep_outcome(&mut self, outcome: regelrecht_engine::Result<ArticleResult>) {
         match outcome {
             Ok(result) => {
                 self.result = Some(result);

@@ -20,6 +20,17 @@ Feature: Bezwaartermijn chain
     # AWB 6:7 hook fires post_actions, but Vw art 69 overrides to 4 weeks
     Then output "termijn_weken" equals 4
 
+  # The same decision, performed as the act it is. An evaluation gives the
+  # outputs of the hooks only while this law is on a schema version below
+  # v0.10.0 (RFC-062); performing the act gives them on every version.
+  @tier:procedure
+  Scenario: The decision under the Vreemdelingenwet runs the AWB hooks with override
+    When I perform the act "BESLUIT" of "minister_is_bevoegd" of "vreemdelingenwet_2000"
+    Then the execution succeeds
+    Then output "minister_is_bevoegd" is true
+    Then output "motivering_vereist" is true
+    Then output "termijn_weken" equals 4
+
   # NB: Art 14 merely states that the Minister is competent to grant/deny.
   # The article has no conditions — it is a declaratory statement of
   # authority. The engine must always return true, never false.

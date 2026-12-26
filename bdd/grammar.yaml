@@ -218,6 +218,30 @@ steps:
     text: I perform the act "{act}" of "{output}" of "{law}"
     args: [{name: act, type: string}, {name: output, type: string}, {name: law, type: string}]
 
+  # The act that follows the acts the scenario performed before it, as a
+  # chronicle holds them: a decision is taken on the application, an
+  # announcement concerns the decision, and an objection under another article
+  # refers to the decision with what it and its announcement hold. The scenario
+  # supplies only the parameters of the act itself; the ones it gave earlier
+  # stay in force, but a record holds only those its own article or kind of act
+  # declares, not what only a hook on the act asks. Findings hold for the first
+  # act performed after they are given.
+  - id: perform_next_act
+    action: perform_next_act
+    keyword: when
+    tier: procedure
+    text: I perform the next act "{act}" of "{output}" of "{law}"
+    args: [{name: act, type: string}, {name: output, type: string}, {name: law, type: string}]
+
+  # An act of a kind no transition names belongs to no procedure. It runs the
+  # hooks on its kind, and the article that names it computes nothing.
+  - id: perform_standalone_act
+    action: perform_standalone_act
+    keyword: when
+    tier: procedure
+    text: I perform the standalone act "{act}" of article "{article}" of "{law}"
+    args: [{name: act, type: string}, {name: article, type: string}, {name: law, type: string}]
+
   # ---------- tier: provenance / multi-output ----------
   - id: evaluate_outputs
     action: evaluate_outputs

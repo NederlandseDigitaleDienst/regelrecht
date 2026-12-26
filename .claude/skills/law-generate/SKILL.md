@@ -796,7 +796,10 @@ do not add a `decision` parameter to get the decision. Declare as a parameter
 only what the hook asks of the act beyond its fields. A scenario that
 evaluates the hook directly passes the act as the parameter `act`, a JSON
 object, with the record it refers to under `refers_to`. `I perform the act`
-takes that `refers_to` as the record the act refers to. See `reference.md` under Hooks.
+takes that `refers_to` as the record the act refers to. A scenario that
+performs an application, the decision on it and its announcement in turn
+writes `I perform the next act` for each after the first; it takes over what
+the acts before it established. See `reference.md` under Hooks.
 
 A hook on an application that should fire only for applications for a
 beschikking writes `kind: AANVRAAG` (in full outside the Awb) with

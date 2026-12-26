@@ -1,0 +1,283 @@
+---
+# FICTIEF: een mini-versie van een algemene bestuurswet op schema v0.10.0,
+# met alleen de artikelen die de tests van bezwaar en beroep in de cel lezen.
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
+$id: test_general_act_with_procedures
+regulatory_layer: WET
+publication_date: '2026-01-01'
+valid_from: '2026-01-01'
+name: Testwet algemeen bestuursrecht met procedures (fictief)
+articles:
+  - number: '1:3'
+    text: Op een aanvraag volgt een besluit.
+    machine_readable:
+      act_kinds:
+        - kind: BESLUIT
+        - kind: AANVRAAG
+          fields:
+            - {name: datum_ontvangst, type: date, act_date: true}
+      procedure_transitions:
+        - {from: {kind: AANVRAAG}, to: {kind: BESLUIT}}
+  - number: '1:5'
+    text: Bezwaar wordt gemaakt bij het orgaan dat het besluit nam.
+    machine_readable:
+      act_kinds:
+        - kind: BEZWAAR
+          fields:
+            - {name: datum_ontvangst, type: date, act_date: true}
+  - number: '3:41'
+    text: Een besluit wordt bekendgemaakt.
+    machine_readable:
+      act_kinds:
+        - kind: BEKENDMAKING
+          fields:
+            - {name: bekendmaking_datum, type: date, act_date: true}
+      procedure_transitions:
+        - {from: {kind: BESLUIT}, to: {kind: BEKENDMAKING}}
+  - number: '3:45'
+    text: Bij de bekendmaking staat welk rechtsmiddel openstaat, en tot wanneer.
+    machine_readable:
+      hooks:
+        - hook_point: pre_actions
+          applies_to: {kind: BEKENDMAKING}
+      execution:
+        input:
+          - name: bezwaar_gaat_voor
+            type: boolean
+            source:
+              regulation: test_general_act_with_procedures
+              output: bezwaar_gaat_voor
+              parameters:
+                besluit: $act.refers_to
+          - name: einde_termijn
+            type: date
+            source:
+              regulation: test_general_act_with_procedures
+              output: laatste_dag_termijn
+              parameters:
+                bekendmaking_datum: $act.bekendmaking_datum
+        output:
+          - {name: rechtsmiddel, type: string}
+          - {name: termijn_einddatum, type: date}
+        actions:
+          - output: rechtsmiddel
+            value:
+              operation: IF
+              cases:
+                - {when: $bezwaar_gaat_voor, then: BEZWAAR}
+              default: BEROEP
+          - {output: termijn_einddatum, value: $einde_termijn}
+  - number: '3:46'
+    text: Een besluit berust op een motivering.
+    machine_readable:
+      hooks:
+        - hook_point: pre_actions
+          applies_to: {kind: BESLUIT}
+      execution:
+        output:
+          - {name: motivering_vereist, type: boolean}
+        actions:
+          - {output: motivering_vereist, value: true}
+  - number: '6:7'
+    text: De termijn voor bezwaar en beroep is zes weken.
+    machine_readable:
+      execution:
+        output:
+          - {name: termijn_weken, type: number}
+        actions:
+          - {output: termijn_weken, value: 6}
+  - number: '6:8'
+    text: De termijn begint op de dag na de bekendmaking.
+    machine_readable:
+      execution:
+        parameters:
+          - {name: bekendmaking_datum, type: date}
+        input:
+          - name: termijn_weken
+            type: number
+            source:
+              regulation: test_general_act_with_procedures
+              output: termijn_weken
+        output:
+          - {name: laatste_dag_termijn, type: date}
+        actions:
+          - output: laatste_dag_termijn
+            value: {operation: DATE_ADD, date: $bekendmaking_datum, weeks: $termijn_weken}
+  - number: '6:9'
+    text: Een bezwaar- of beroepschrift is tijdig als het binnen de termijn is ontvangen.
+    machine_readable:
+      hooks:
+        - hook_point: post_actions
+          applies_to: {kind: BEZWAAR}
+        - hook_point: post_actions
+          applies_to: {kind: BEROEP}
+      execution:
+        output:
+          - {name: tijdig_ingediend, type: boolean}
+        actions:
+          - output: tijdig_ingediend
+            value:
+              operation: GREATER_THAN_OR_EQUAL
+              subject:
+                operation: DATE_DIFF
+                from: $act.datum_ontvangst
+                to: $act.refers_to.termijn_einddatum
+                in: days
+              value: 0
+  - number: '7:1'
+    text: Bezwaar gaat aan beroep vooraf, behalve tegen een beslissing op bezwaar.
+    machine_readable:
+      execution:
+        parameters:
+          - {name: besluit, type: decision}
+        output:
+          - {name: bezwaar_gaat_voor, type: boolean}
+        actions:
+          - output: bezwaar_gaat_voor
+            value:
+              operation: NOT
+              value:
+                operation: EQUALS
+                subject: $besluit.taken_on
+                value: test_general_act_with_procedures#7:11
+  - number: '7:11'
+    text: >-
+      Indien het bezwaar ontvankelijk is, vindt op grondslag daarvan een
+      heroverweging plaats. Geeft die daartoe aanleiding, dan herroept het
+      orgaan het besluit en neemt het voor zover nodig een nieuw besluit.
+    machine_readable:
+      procedure_transitions:
+        - from: {kind: BEZWAAR}
+          to: {kind: BESLUIT, article: '7:11'}
+      execution:
+        acts:
+          - kind: BEZWAAR
+            parameters: [bestreden_besluit]
+          - kind: BESLUIT
+            legal_character: BESCHIKKING
+            outputs: [bezwaar_ontvankelijk, bestreden_besluit_herroepen, nieuw_besluit]
+            effects:
+              - {revokes: $bestreden_besluit, when: $bestreden_besluit_herroepen}
+        parameters:
+          - {name: bestreden_besluit, type: decision}
+          - {name: tijdig_ingediend, type: boolean}
+        input:
+          - name: bezwaar_gaat_voor
+            type: boolean
+            source:
+              regulation: test_general_act_with_procedures
+              output: bezwaar_gaat_voor
+              parameters:
+                besluit: $bestreden_besluit
+          - name: heroverweging
+            type: decision
+            nullable: true
+            source:
+              article: $bestreden_besluit
+        output:
+          - {name: bezwaar_ontvankelijk, type: boolean}
+          - {name: bestreden_besluit_herroepen, type: boolean}
+          - {name: nieuw_besluit, type: decision, nullable: true}
+        actions:
+          - output: bezwaar_ontvankelijk
+            value:
+              operation: AND
+              conditions: [$tijdig_ingediend, $bezwaar_gaat_voor]
+          - output: bestreden_besluit_herroepen
+            value:
+              operation: IF
+              cases:
+                - when: $bezwaar_ontvankelijk
+                  then:
+                    operation: NOT
+                    value:
+                      operation: EQUALS
+                      subject: $heroverweging.outputs
+                      value: $bestreden_besluit.outputs
+              default: false
+          - output: nieuw_besluit
+            value:
+              operation: IF
+              cases:
+                - {when: $bestreden_besluit_herroepen, then: $heroverweging}
+              default: null
+  - number: '8:1'
+    text: Tegen een besluit staat beroep open bij de bestuursrechter.
+    machine_readable:
+      act_kinds:
+        - kind: BEROEP
+          fields:
+            - {name: datum_ontvangst, type: date, act_date: true}
+  - number: 8:70
+    text: >-
+      De uitspraak strekt tot niet-ontvankelijkverklaring, ongegrondverklaring
+      of gegrondverklaring van het beroep. Bij een gegrond beroep vernietigt de
+      bestuursrechter het besluit en kan hij een nieuw besluit opdragen.
+    machine_readable:
+      act_kinds:
+        - kind: UITSPRAAK
+          fields:
+            - {name: dagtekening, type: date, act_date: true}
+      procedure_transitions:
+        - {from: {kind: BEROEP}, to: {kind: UITSPRAAK}}
+      open_terms:
+        - id: rechtsregel_geschonden
+          type: boolean
+          required: true
+          decided_per_case_by: de bestuursrechter
+      execution:
+        acts:
+          - kind: BEROEP
+            parameters: [bestreden_besluit]
+          - kind: UITSPRAAK
+            outputs: [beroep_ontvankelijk, uitspraak_strekt_tot, bestreden_besluit_vernietigd]
+        parameters:
+          - {name: bestreden_besluit, type: decision}
+          - {name: tijdig_ingediend, type: boolean}
+        input:
+          - name: bezwaar_gaat_voor
+            type: boolean
+            source:
+              regulation: test_general_act_with_procedures
+              output: bezwaar_gaat_voor
+              parameters:
+                besluit: $bestreden_besluit
+        output:
+          - {name: beroep_ontvankelijk, type: boolean}
+          - {name: uitspraak_strekt_tot, type: string}
+          - {name: bestreden_besluit_vernietigd, type: boolean}
+        actions:
+          - output: beroep_ontvankelijk
+            value:
+              operation: AND
+              conditions:
+                - $tijdig_ingediend
+                - {operation: NOT, value: $bezwaar_gaat_voor}
+          - output: bestreden_besluit_vernietigd
+            value:
+              operation: AND
+              conditions: [$beroep_ontvankelijk, $rechtsregel_geschonden]
+          - output: uitspraak_strekt_tot
+            value:
+              operation: IF
+              cases:
+                - when: {operation: NOT, value: $beroep_ontvankelijk}
+                  then: niet-ontvankelijkverklaring
+                - {when: $rechtsregel_geschonden, then: gegrondverklaring}
+              default: ongegrondverklaring
+  - number: 8:79
+    text: Een afschrift van de uitspraak wordt aan partijen toegezonden.
+    machine_readable:
+      act_kinds:
+        - kind: TOEZENDING
+      procedure_transitions:
+        - {from: {kind: UITSPRAAK}, to: {kind: TOEZENDING}}
+      execution:
+        acts:
+          - kind: TOEZENDING
+            parameters: [uitspraak_strekt_tot, bestreden_besluit_vernietigd]
+            effects:
+              - {revokes: refers_to, when: $bestreden_besluit_vernietigd}
+        parameters:
+          - {name: uitspraak_strekt_tot, type: string}
+          - {name: bestreden_besluit_vernietigd, type: boolean}

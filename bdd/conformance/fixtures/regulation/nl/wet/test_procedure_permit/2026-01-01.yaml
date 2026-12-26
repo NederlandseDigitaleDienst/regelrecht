@@ -1,0 +1,71 @@
+---
+# FICTIEF. A permit on application under test_procedure_acts, on schema
+# v0.10.0: article 1 establishes the application and decides on it, article 2
+# overrides the objection period, and article 3 lets an inspector visit, an
+# act that belongs to no procedure. The decision states no legal character, so
+# the hooks of test_general_administrative_act, which every feature here loads
+# too, do not fire on it. None of it is the text of a law.
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
+$id: test_procedure_permit
+regulatory_layer: WET
+publication_date: '2026-01-01'
+valid_from: '2026-01-01'
+name: Testwet vergunning in een procedure
+bwb_id: BWBR9999962
+url: https://example.com/test_procedure_permit
+
+articles:
+  - number: '1'
+    text: >-
+      FICTIEF. Het college verleent op aanvraag een vergunning voor een
+      bouwwerk van ten hoogste vijftig vierkante meter.
+    url: https://example.com/test_procedure_permit/1
+    machine_readable:
+      execution:
+        acts:
+          - kind: test_procedure_acts#AANVRAAG
+            parameters: [oppervlakte]
+          - kind: test_procedure_acts#BESLUIT
+            outputs: [vergunning_verleend]
+        parameters:
+          - name: oppervlakte
+            type: number
+        output:
+          - name: vergunning_verleend
+            type: boolean
+        actions:
+          - output: vergunning_verleend
+            value:
+              operation: LESS_THAN_OR_EQUAL
+              subject: $oppervlakte
+              value: 50
+
+  - number: '2'
+    text: >-
+      FICTIEF. In afwijking van artikel 4 van de Testwet soorten handeling is
+      de termijn om bezwaar te maken vier weken.
+    url: https://example.com/test_procedure_permit/2
+    machine_readable:
+      overrides:
+        - law: test_procedure_acts
+          article: '4'
+          output: bezwaartermijn_weken
+      execution:
+        output:
+          - name: bezwaartermijn_weken
+            type: number
+        actions:
+          - output: bezwaartermijn_weken
+            value: 4
+
+  - number: '3'
+    text: FICTIEF. Een toezichthouder kan een bouwwerk inspecteren.
+    url: https://example.com/test_procedure_permit/3
+    machine_readable:
+      execution:
+        acts:
+          - kind: test_procedure_acts#INSPECTIE
+            parameters: [adres]
+        parameters:
+          - name: adres
+            type: string
