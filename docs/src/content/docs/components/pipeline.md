@@ -49,7 +49,7 @@ flowchart LR
 | `enrich_v2/` | The model-free parts of enrichment: the request, the write scope, checks, capability plan, reference graph, closing pass |
 | `document_convert.rs` | Uploaded document (docx, PDF and others) to a markdown werkdocument |
 | `law_convert.rs` | Uploaded PDF or Word document to a base rulework, followed by a task-flow enrich |
-| `law_migrate.rs` | Lift a version of a rulework to schema v0.7.1 (structurally v0.7.0); a version at v0.8.0 or later is left alone |
+| `law_migrate.rs`, `law_migrate/` | Move a version of a rulework to schema v0.10.0 by editing its text, and report what a human has to decide |
 | `markings.rs`, `untranslatables.rs` | Persist the markings and untranslatables the enrichment agent reports |
 | `tasks.rs` | Personal review tasks that tie a finished job to the account that requested it |
 | `feature_flags.rs` | Read and write the shared `feature_flags` table |
@@ -70,7 +70,7 @@ flowchart LR
 | `regelrecht-pipeline-api` | `src/bin/pipeline_api.rs` | Internal HTTP service, see [Pipeline API](#pipeline-api) |
 | `law-check` | `src/bin/law_check.rs` | Runs the deterministic enrichment checks over ruleworks, without database, git or model. Exits 1 on schema errors; `--strict` fails on every finding; `--corpus` adds the cross-law binding check |
 | `law-source` | `src/bin/law_source.rs` | Compares a rulework's text with the official BWB toestand. Exits 1 when an article drifts, is missing or is fabricated. `--rewrite` replaces the text with the official one and keeps `machine_readable` per article |
-| `law-migrate` | `src/bin/law_migrate.rs` | Lifts versions of ruleworks to schema v0.7.1 (the v0.7.0 shape; v0.7.1 changed only descriptions) and validates the result. A version at v0.8.0 or later stays as it is and is validated against its own schema. A required field it cannot fill is reported, never guessed; it writes only with `--write` |
+| `law-migrate` | `src/bin/law_migrate.rs` | Moves ruleworks, as files or directories, to schema v0.10.0; `just migrate-schema` runs it. A dry run unless `--write` is given. Exits 1 when a file has a blocker or does not validate. How to use it: [Migrate with `just migrate-schema`](/reference/schema-v0-10-0#migrate-with-just-migrate-schema) |
 | `enrich-once` | `src/bin/enrich_once.rs` | Runs the real enrichment loop against a directory on disk, without database or git, so a worker change can be tried on one law locally |
 
 Run the four tools from `packages/` with
