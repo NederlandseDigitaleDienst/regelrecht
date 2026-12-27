@@ -1,4 +1,4 @@
-FROM grafana/grafana:12.4.16@sha256:982fa6bf18cc38280a30bf08c3b673486067d4805b25a9d4756688a689a993c7
+FROM grafana/grafana:13.4.0@sha256:0dcf4655bb133fe9f477dadc16c89b28d3da234b4598221ea693c391ac0d68b2
 
 # Published as ghcr.io/<repo owner>/regelrecht-grafana; deploy.yml rebuilds it
 # only on a push to main that changes something under packages/grafana/.
