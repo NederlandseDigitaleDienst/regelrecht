@@ -14,6 +14,7 @@
 import { collectKeyValues, lawShape, materialiseAll } from '../data/materialize.js';
 import { fieldSpec, isAmountSpec, verdictOf } from '../data/format';
 import { isEntrypointFor } from '../data/entrypoints';
+import type { ListedLaw, PortalConfig } from '../data/entrypoints';
 import { evaluateLaw } from '../engine/useDemoEngine';
 import type { DemoEngine, EvaluateResult } from '../engine/useDemoEngine';
 import type { Corpus, LawDocument, LawEntry } from '../data/loadCorpus';
@@ -29,7 +30,7 @@ import type { LawSummary, PopulationSummary, SimulationResult } from './stats';
 export type SimulationKind = 'burgers' | 'ondernemers';
 
 /** The fields of a law entry the law selection reads; `LawEntry` has them all. */
-export interface SimulationLaw {
+export interface SimulationLaw extends ListedLaw {
   id: string;
   name: string;
   doc: LawDocument;
@@ -99,12 +100,12 @@ const IDENTITY = new Set(['bsn', 'kvk_nummer']);
 
 /** The laws the simulation runs for an audience: the portal's laws, minus those needing parameters the population cannot supply. */
 export function simulationLaws<L extends SimulationLaw>(
-  corpus: { latestById: Map<string, L> },
+  corpus: { latestById: Map<string, L>; config?: PortalConfig | null },
   kind: SimulationKind,
   isLawEnabled: (law: L) => boolean = () => true,
 ): { runnable: L[]; skipped: SkippedLaw<L>[] } {
   const wanted = kind === 'ondernemers' ? 'BUSINESS' : 'CITIZEN';
-  const laws = [...corpus.latestById.values()].filter((law) => isEntrypointFor(law.doc, wanted) && isLawEnabled(law));
+  const laws = [...corpus.latestById.values()].filter((law) => isEntrypointFor(law, wanted, corpus.config) && isLawEnabled(law));
   const known = new Set([...IDENTITY, ...FORM_PARAMETERS]);
   const runnable: L[] = [];
   const skipped: SkippedLaw<L>[] = [];

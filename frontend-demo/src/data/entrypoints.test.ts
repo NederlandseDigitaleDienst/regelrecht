@@ -8,7 +8,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { Produces } from '@regelrecht/frontend-shared/produces';
-import { isDelegationProvider, isEntrypointFor, producesBeschikking, subjectOf } from './entrypoints';
+import { concernsSubject, isDelegationProvider, isEntrypointFor, producesBeschikking, subjectOf } from './entrypoints';
 
 const law = (produces: Produces, params: string[] = ['bsn'], outputs: string[] = ['bedrag']) => ({
   articles: [
@@ -32,13 +32,8 @@ describe('producesBeschikking', () => {
     expect(producesBeschikking(law({ legal_character: 'BESCHIKKING' }))).toBe(true);
   });
 
-  it('herkent een rechtspositie', () => {
-    // Kiesgerechtigdheid ontstaat van rechtswege, maar gaat de burger wel aan.
-    expect(producesBeschikking(law({ legal_character: 'RECHTSPOSITIE' }))).toBe(true);
-  });
-
   it('laat tussenstappen buiten beschouwing', () => {
-    for (const lc of ['TOETS', 'WAARDEBEPALING', 'INFORMATIEF', 'BESLUIT_VAN_ALGEMENE_STREKKING']) {
+    for (const lc of ['RECHTSPOSITIE', 'TOETS', 'WAARDEBEPALING', 'INFORMATIEF', 'BESLUIT_VAN_ALGEMENE_STREKKING']) {
       expect(producesBeschikking(law({ legal_character: lc }))).toBe(false);
     }
   });
@@ -69,6 +64,17 @@ describe('producesBeschikking', () => {
   });
 });
 
+describe('concernsSubject', () => {
+  const config = { portal_laws: { KIESRAAD: ['kieswet'] } };
+
+  it('neemt een wet zonder besluit mee als portal_laws haar noemt', () => {
+    // Kiesgerechtigdheid ontstaat van rechtswege, maar gaat de burger wel aan.
+    expect(concernsSubject({ doc: law(null), service: 'KIESRAAD', law_path: 'kieswet' }, config)).toBe(true);
+    expect(concernsSubject({ doc: law(null), service: 'KIESRAAD', law_path: 'kieswet' }, {})).toBe(false);
+    expect(concernsSubject({ doc: law(null), service: 'RvIG', law_path: 'wet_brp' }, config)).toBe(false);
+  });
+});
+
 describe('subjectOf', () => {
   it('leidt het onderwerp af uit de sleutel waarop de wet rekent', () => {
     expect(subjectOf(law(null, ['bsn']))).toBe('CITIZEN');
@@ -91,7 +97,7 @@ describe('subjectOf', () => {
 describe('isDelegationProvider', () => {
   it('herkent een machtigingswet aan wat zij levert', () => {
     // Niet aan een label op de wet: het uitvoercontract maakt haar wat ze is.
-    expect(isDelegationProvider(law({ legal_character: 'RECHTSPOSITIE' }, ['bsn'], DELEGATION_OUT))).toBe(true);
+    expect(isDelegationProvider(law(null, ['bsn'], DELEGATION_OUT))).toBe(true);
   });
 
   it('houdt een gewone regeling erbuiten', () => {
@@ -105,19 +111,18 @@ describe('isDelegationProvider', () => {
 
 describe('isEntrypointFor', () => {
   it('zet een beschikking op het portaal van haar onderwerp', () => {
-    expect(isEntrypointFor(law({ legal_character: 'BESCHIKKING' }, ['bsn']), 'CITIZEN')).toBe(true);
-    expect(isEntrypointFor(law({ legal_character: 'BESCHIKKING' }, ['bsn']), 'BUSINESS')).toBe(false);
+    expect(isEntrypointFor({ doc: law({ legal_character: 'BESCHIKKING' }, ['bsn']) }, 'CITIZEN')).toBe(true);
+    expect(isEntrypointFor({ doc: law({ legal_character: 'BESCHIKKING' }, ['bsn']) }, 'BUSINESS')).toBe(false);
   });
 
   it('houdt een achtergrondwet van het portaal af', () => {
-    expect(isEntrypointFor(law({ legal_character: 'INFORMATIEF' }, ['bsn']), 'CITIZEN')).toBe(false);
+    expect(isEntrypointFor({ doc: law({ legal_character: 'INFORMATIEF' }, ['bsn']) }, 'CITIZEN')).toBe(false);
   });
 
   it('houdt een machtigingswet van het portaal af', () => {
     // Gezag en curatele bepalen wie namens wie mag handelen; je vraagt ze niet
     // aan en er valt niets te ontvangen.
-    const provider = law({ legal_character: 'RECHTSPOSITIE' }, ['bsn'], DELEGATION_OUT);
-    expect(producesBeschikking(provider)).toBe(true);
-    expect(isEntrypointFor(provider, 'CITIZEN')).toBe(false);
+    const provider = law({ legal_character: 'BESCHIKKING' }, ['bsn'], DELEGATION_OUT);
+    expect(isEntrypointFor({ doc: provider }, 'CITIZEN')).toBe(false);
   });
 });

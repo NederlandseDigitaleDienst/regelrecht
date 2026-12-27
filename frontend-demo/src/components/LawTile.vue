@@ -423,7 +423,7 @@ const statusTag = computed(() => {
            and went dark without a sound when the label was shortened, and in every
            language but Dutch from the start. An attribute nobody translates or
            relabels does not have that failure; `slides.test.ts` checks it exists. -->
-      <nldd-button v-else-if="canSubmitClaims && evaluation && missingInputs.length && produces?.legal_character === 'BESCHIKKING'" data-highlight="complete-data" appearance="primary" size="sm" start-icon="edit" :text="t('wet.tile.action.complete')" @click="apply"></nldd-button>
+      <nldd-button v-else-if="canSubmitClaims && evaluation && missingInputs.length" data-highlight="complete-data" appearance="primary" size="sm" start-icon="edit" :text="t('wet.tile.action.complete')" @click="apply"></nldd-button>
       <nldd-button v-else-if="canApply" appearance="primary" size="sm" start-icon="paper-plane" :text="t('wet.tile.action.apply')" @click="apply"></nldd-button>
       <nldd-button v-if="evaluation?.ok" appearance="neutral-transparent" size="sm" start-icon="list" :text="t('wet.tile.action.calculation')" @click="showTrace = true"></nldd-button>
       <nldd-button appearance="neutral-transparent" size="sm" start-icon="book" :text="t('wet.tile.action.law_text')" @click="goTo('wetten', { lawId: law.id })"></nldd-button>
