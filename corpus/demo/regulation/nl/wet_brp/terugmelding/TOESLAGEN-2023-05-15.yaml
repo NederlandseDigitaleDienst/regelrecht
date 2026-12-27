@@ -1,6 +1,6 @@
 ---
 $schema: >-
-  https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.5.8/schema/v0.5.8/schema.json
+  https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: wet_brp/terugmelding/toeslagen
 regulatory_layer: WET
 publication_date: '2023-05-15'
@@ -40,9 +40,6 @@ articles:
         twijfel_adres_afwijking: Adres bij Dienst Toeslagen wijkt af van BRP
         twijfel_onderzoek: Adresonderzoek Toeslagen bevestigt adres niet
       execution:
-        produces:
-          legal_character: INFORMATIEF
-          decision_type: GEEN_BESLUIT
         parameters:
           - name: bsn
             type: string

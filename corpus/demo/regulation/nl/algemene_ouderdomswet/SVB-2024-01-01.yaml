@@ -1,6 +1,6 @@
 ---
 $schema: >-
-  https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.5.8/schema/v0.5.8/schema.json
+  https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: algemene_ouderdomswet
 regulatory_layer: WET
 publication_date: '2024-01-01'
@@ -21,6 +21,10 @@ articles:
       kalenderjaren tot gehele kalenderjaren.
     url: https://wetten.overheid.nl/BWBR0002221/2024-01-01#Artikel7
     machine_readable:
+      act_kinds:
+        - extends: algemene_wet_bestuursrecht#BESLUIT
+          variants:
+            - TOEKENNING
       definitions:
         jaren_voor_volledig_pensioen: 50
         opbouw_per_jaar: 0.02
@@ -44,12 +48,17 @@ articles:
         kortingsdeler:
           value: 50
           type: amount
-          type_spec:
-            unit: eurocent
       execution:
-        produces:
-          legal_character: BESCHIKKING
-          decision_type: TOEKENNING
+        acts:
+          - kind: algemene_wet_bestuursrecht#BESLUIT
+            legal_character: BESCHIKKING
+            variant: TOEKENNING
+            outputs:
+              - voldoet_aan_voorwaarden
+              - is_gerechtigd
+              - basisbedrag
+              - opbouwpercentage
+              - pensioenbedrag
         parameters:
           - name: bsn
             type: string
@@ -138,7 +147,6 @@ articles:
           - name: inkomen
             type: amount
             type_spec:
-              unit: eurocent
               min: 0
             source:
               regulation: wet_inkomstenbelasting
@@ -151,7 +159,6 @@ articles:
           - name: partner_inkomen
             type: amount
             type_spec:
-              unit: eurocent
               min: 0
             source:
               regulation: wet_inkomstenbelasting
@@ -199,7 +206,6 @@ articles:
           - name: basisbedrag
             type: amount
             type_spec:
-              unit: eurocent
               min: 0
           - name: opbouwpercentage
             type: number
@@ -209,7 +215,6 @@ articles:
           - name: pensioenbedrag
             type: amount
             type_spec:
-              unit: eurocent
               precision: 0
               min: 0
         actions:

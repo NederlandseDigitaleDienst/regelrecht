@@ -1,6 +1,6 @@
 ---
 $schema: >-
-  https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.5.8/schema/v0.5.8/schema.json
+  https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: archiefwet/overbrenging
 regulatory_layer: WET
 publication_date: '2024-01-01'
@@ -18,6 +18,10 @@ articles:
       van archiefbescheiden in acht dienen te worden genomen.
     url: https://wetten.overheid.nl/BWBR0007376/2024-01-01#Artikel12
     machine_readable:
+      act_kinds:
+        - extends: algemene_wet_bestuursrecht#BESLUIT
+          variants:
+            - TOEKENNING
       definitions:
         minimale_leeftijd_jaren: 20
         maximale_termijn_overbrengen_jaren: 10
@@ -26,9 +30,13 @@ articles:
         # van ten hoogste tien jaar.
         maximale_termijn_machtiging_jaren: 10
       execution:
-        produces:
-          legal_character: BESCHIKKING
-          decision_type: TOEKENNING
+        acts:
+          - kind: algemene_wet_bestuursrecht#BESLUIT
+            legal_character: BESCHIKKING
+            variant: TOEKENNING
+            outputs:
+              - moet_overgebracht_worden
+              - uiterste_overbrengdatum
         parameters:
           - name: archiefstuk_id
             type: string

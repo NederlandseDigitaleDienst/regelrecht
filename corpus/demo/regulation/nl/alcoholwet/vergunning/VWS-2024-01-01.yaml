@@ -1,6 +1,6 @@
 ---
 $schema: >-
-  https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.5.8/schema/v0.5.8/schema.json
+  https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: alcoholwet/vergunning
 regulatory_layer: WET
 publication_date: '2024-01-01'
@@ -35,6 +35,10 @@ articles:
       twee leidinggevenden aan de bij of krachtens dit artikel gestelde eisen.
     url: https://wetten.overheid.nl/BWBR0002458/2024-01-01#Artikel8
     machine_readable:
+      act_kinds:
+        - extends: algemene_wet_bestuursrecht#BESLUIT
+          variants:
+            - TOEKENNING
       definitions:
         minimale_leeftijd: 21
         minimale_vloeroppervlakte_horeca: 35
@@ -42,9 +46,20 @@ articles:
         type_horecabedrijf: horecabedrijf
         type_slijtersbedrijf: slijtersbedrijf
       execution:
-        produces:
-          legal_character: BESCHIKKING
-          decision_type: TOEKENNING
+        acts:
+          - kind: algemene_wet_bestuursrecht#BESLUIT
+            legal_character: BESCHIKKING
+            variant: TOEKENNING
+            outputs:
+              - voldoet_aan_voorwaarden
+              - voldoet_aan_leeftijdseis
+              - voldoet_aan_curatele_eis
+              - voldoet_aan_levensgedrag_eis
+              - voldoet_aan_svh_eis
+              - voldoet_aan_inrichtingseis
+              - voldoet_aan_artikel_8
+              - voldoet_aan_nationale_eisen
+              - weigeringsgrond_nationaal
         parameters:
           - name: leeftijd_leidinggevende
             type: number

@@ -1,6 +1,6 @@
 ---
 $schema: >-
-  https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.5.8/schema/v0.5.8/schema.json
+  https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: >-
   zorgtoeslagwet/regelingen/regeling_vaststelling_standaardpremie_en_bestuursrechtelijke_premies
 regulatory_layer: MINISTERIELE_REGELING
@@ -31,7 +31,6 @@ articles:
           - name: standaardpremie
             type: amount
             type_spec:
-              unit: eurocent
               min: 0
         actions:
           - output: standaardpremie

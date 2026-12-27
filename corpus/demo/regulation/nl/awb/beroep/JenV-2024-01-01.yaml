@@ -1,6 +1,6 @@
 ---
 $schema: >-
-  https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.5.8/schema/v0.5.8/schema.json
+  https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: awb/beroep
 regulatory_layer: WET
 publication_date: '2024-01-01'
@@ -15,6 +15,10 @@ articles:
       Een belanghebbende kan tegen een besluit beroep instellen bij de bestuursrechter.
     url: https://wetten.overheid.nl/BWBR0005537/2024-01-01#Artikel8:1
     machine_readable:
+      act_kinds:
+        - extends: algemene_wet_bestuursrecht#BESLUIT
+          variants:
+            - TOEKENNING
       definitions:
         excluded_decision_types:
           - ALGEMEEN_VERBINDEND_VOORSCHRIFT
@@ -31,9 +35,18 @@ articles:
         default_court_type: RECHTBANK
         default_court: RECHTBANK_DEN_HAAG
       execution:
-        produces:
-          legal_character: BESCHIKKING
-          decision_type: TOEKENNING
+        acts:
+          - kind: algemene_wet_bestuursrecht#BESLUIT
+            legal_character: BESCHIKKING
+            variant: TOEKENNING
+            outputs:
+              - beroep_mogelijk
+              - reden_niet_mogelijk
+              - beroepstermijn
+              - direct_beroep
+              - reden_direct_beroep
+              - bevoegde_rechtbank
+              - type_rechter
         input:
           # Art. 8:1/8:3: de acties lezen $zaak.status en $zaak.approved (of er al een
           # afwijzende beslissing op bezwaar ligt); zaak was nergens als input gedeclareerd,

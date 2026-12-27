@@ -1,6 +1,6 @@
 ---
 $schema: >-
-  https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.5.8/schema/v0.5.8/schema.json
+  https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: wet_op_de_huurtoeslag
 regulatory_layer: WET
 publication_date: '2025-01-01'
@@ -47,6 +47,10 @@ articles:
       en dat in zijn geheel of in delen kan worden verplaatst.
     url: https://wetten.overheid.nl/BWBR0008659/2025-01-01#Artikel1
     machine_readable:
+      act_kinds:
+        - extends: algemene_wet_bestuursrecht#BESLUIT
+          variants:
+            - TOEKENNING
       definitions:
         minimum_leeftijd: 18
         kwaliteitskortingsgrens:
@@ -103,9 +107,15 @@ articles:
           value: 48378
           type: amount
       execution:
-        produces:
-          legal_character: BESCHIKKING
-          decision_type: TOEKENNING
+        acts:
+          - kind: algemene_wet_bestuursrecht#BESLUIT
+            legal_character: BESCHIKKING
+            variant: TOEKENNING
+            outputs:
+              - voldoet_aan_voorwaarden
+              - is_gerechtigd
+              - basishuur
+              - subsidiebedrag
         parameters:
           - name: bsn
             type: string
@@ -199,7 +209,6 @@ articles:
           - name: inkomen
             type: amount
             type_spec:
-              unit: eurocent
               min: 0
             source:
               regulation: wet_inkomstenbelasting/toetsingsinkomen
@@ -212,7 +221,6 @@ articles:
           - name: partner_inkomen
             type: amount
             type_spec:
-              unit: eurocent
               min: 0
             source:
               regulation: wet_inkomstenbelasting/toetsingsinkomen
@@ -225,7 +233,6 @@ articles:
           - name: vermogen
             type: amount
             type_spec:
-              unit: eurocent
               min: 0
             source:
               regulation: wet_inkomstenbelasting
@@ -237,7 +244,6 @@ articles:
           - name: gezamenlijk_vermogen
             type: amount
             type_spec:
-              unit: eurocent
               min: 0
             source:
               regulation: wet_inkomstenbelasting
@@ -266,12 +272,10 @@ articles:
           - name: basishuur
             type: amount
             type_spec:
-              unit: eurocent
               min: 0
           - name: subsidiebedrag
             type: amount
             type_spec:
-              unit: eurocent
               min: 0
         actions:
           - output: voldoet_aan_voorwaarden

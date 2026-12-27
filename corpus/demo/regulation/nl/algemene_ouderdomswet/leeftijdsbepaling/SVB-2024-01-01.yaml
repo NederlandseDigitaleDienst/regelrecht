@@ -1,6 +1,6 @@
 ---
 $schema: >-
-  https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.5.8/schema/v0.5.8/schema.json
+  https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: algemene_ouderdomswet/leeftijdsbepaling
 regulatory_layer: WET
 publication_date: '2024-01-01'
@@ -103,9 +103,6 @@ articles:
         # jaargebonden pensioenleeftijd-tabel is (zie untranslatables).
         aankondigingsperiode_jaren: 5
       execution:
-        produces:
-          legal_character: INFORMATIEF
-          decision_type: GEEN_BESLUIT
         parameters:
           - name: geboortedatum
             type: date

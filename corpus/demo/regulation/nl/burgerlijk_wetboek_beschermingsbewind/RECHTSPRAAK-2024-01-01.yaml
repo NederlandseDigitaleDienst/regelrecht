@@ -1,6 +1,6 @@
 ---
 $schema: >-
-  https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.5.9/schema/v0.5.9/schema.json
+  https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: burgerlijk_wetboek_beschermingsbewind
 regulatory_layer: WET
 publication_date: '2024-01-01'
@@ -46,9 +46,6 @@ articles:
           - CLAIMS_INDIENEN
           - BESLUITEN_ONTVANGEN
       execution:
-        produces:
-          legal_character: RECHTSPOSITIE
-          decision_type: GEEN_BESLUIT
         parameters:
           - name: bsn
             type: string

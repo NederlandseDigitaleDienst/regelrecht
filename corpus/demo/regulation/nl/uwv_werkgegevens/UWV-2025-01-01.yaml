@@ -1,6 +1,6 @@
 ---
 $schema: >-
-  https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.5.8/schema/v0.5.8/schema.json
+  https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: uwv_werkgegevens
 regulatory_layer: WET
 publication_date: '2020-01-01'
@@ -126,9 +126,6 @@ articles:
     url: https://wetten.overheid.nl/BWBR0013060/2020-01-01#Artikel54
     machine_readable:
       execution:
-        produces:
-          legal_character: INFORMATIEF
-          decision_type: GEEN_BESLUIT
         parameters:
           - name: bsn
             type: string

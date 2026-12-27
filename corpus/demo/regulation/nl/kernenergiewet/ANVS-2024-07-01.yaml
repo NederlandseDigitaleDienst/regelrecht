@@ -1,6 +1,6 @@
 ---
 $schema: >-
-  https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.5.8/schema/v0.5.8/schema.json
+  https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: kernenergiewet
 regulatory_layer: WET
 publication_date: '2024-07-01'
@@ -44,9 +44,16 @@ articles:
         weigeringsgrond_internationale_verplichtingen: internationale_verplichtingen
         weigeringsgrond_technologie_verouderd: technologie_verouderd
       execution:
-        produces:
+        acts:
           # De vergunning van de Autoriteit.
-          legal_character: BESCHIKKING
+          - kind: algemene_wet_bestuursrecht#BESLUIT
+            legal_character: BESCHIKKING
+            outputs:
+              - voldoet_aan_voorwaarden
+              - vergunning_vereist
+              - vergunning_toegestaan
+              - weigeringsgronden
+              - verouderde_technologie_te_beoordelen
         parameters:
           - name: activiteit_type
             type: string

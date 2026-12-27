@@ -1,6 +1,6 @@
 ---
 $schema: >-
-  https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.5.8/schema/v0.5.8/schema.json
+  https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: warenwet/meldplicht
 regulatory_layer: WET
 publication_date: '2024-01-01'
@@ -44,9 +44,18 @@ articles:
       # gegeven (bijv. een NVWA-lastbesluit) zodra zo'n register bestaat, in plaats van
       # heeft_actief_incident als proxy te gebruiken
       execution:
-        produces:
+        acts:
           # De last van de minister ("gelasten", lid 1 en 2).
-          legal_character: BESCHIKKING
+          - kind: algemene_wet_bestuursrecht#BESLUIT
+            legal_character: BESCHIKKING
+            outputs:
+              - voldoet_aan_voorwaarden
+              - heeft_meldplicht
+              - heeft_actief_incident
+              - melding_deadline_uren
+              - rapportage_methode
+              - is_event_driven
+              - toezichthouder
         parameters:
           - name: kvk_nummer
             type: string

@@ -1,6 +1,6 @@
 ---
 $schema: >-
-  https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.5.8/schema/v0.5.8/schema.json
+  https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: algemene_plaatselijke_verordening/terrassen
 regulatory_layer: GEMEENTELIJKE_VERORDENING
 publication_date: '2024-01-01'
@@ -37,6 +37,10 @@ articles:
     url: >-
       https://lokaleregelgeving.overheid.nl/CVDR373493/11#artikel_2:30b
     machine_readable:
+      act_kinds:
+        - extends: algemene_wet_bestuursrecht#BESLUIT
+          variants:
+            - TOEKENNING
       definitions:
         minimale_obstakelvrije_ruimte: 1.8
         toegestane_gebruiksdoelen:
@@ -50,9 +54,20 @@ articles:
           - woonerf
           - inrit
       execution:
-        produces:
-          legal_character: BESCHIKKING
-          decision_type: TOEKENNING
+        acts:
+          - kind: algemene_wet_bestuursrecht#BESLUIT
+            legal_character: BESCHIKKING
+            variant: TOEKENNING
+            outputs:
+              - voldoet_aan_voorwaarden
+              - heeft_recht_op_terrasvergunning
+              - weigeringsgrond
+              - heeft_actieve_vergunning
+              - vergunde_oppervlakte
+              - vergunde_sluitingstijd_doordeweeks
+              - vergunde_sluitingstijd_weekend
+              - precariobelasting_per_jaar
+              - precariobelasting_verschuldigd
         parameters:
           - name: kvk_nummer
             type: string

@@ -1,6 +1,6 @@
 ---
 $schema: >-
-  https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.5.8/schema/v0.5.8/schema.json
+  https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: wet_inkomstenbelasting/toetsingsinkomen
 regulatory_layer: WET
 publication_date: '2020-01-01'
@@ -16,9 +16,6 @@ articles:
       https://wetten.overheid.nl/BWBR0011353/2020-01-01#Artikel2.11
     machine_readable:
       execution:
-        produces:
-          legal_character: INFORMATIEF
-          decision_type: GEEN_BESLUIT
         parameters:
           - name: bsn
             type: string
@@ -26,8 +23,6 @@ articles:
         input:
           - name: box1_inkomen
             type: amount
-            type_spec:
-              unit: eurocent
             source:
               regulation: wet_inkomstenbelasting
               output: box1_inkomen
@@ -38,8 +33,6 @@ articles:
               period_type: year
           - name: box2_inkomen
             type: amount
-            type_spec:
-              unit: eurocent
             source:
               regulation: wet_inkomstenbelasting
               output: box2_inkomen
@@ -50,8 +43,6 @@ articles:
               period_type: year
           - name: box3_inkomen
             type: amount
-            type_spec:
-              unit: eurocent
             source:
               regulation: wet_inkomstenbelasting
               output: box3_inkomen
@@ -65,8 +56,6 @@ articles:
             # niet nullable (bindings.yaml: absent: 0) - geen rij betekent geen buitenlands
             # inkomen, dus geen EQUALS-null-guard nodig.
             type: amount
-            type_spec:
-              unit: eurocent
             source:
               regulation: wet_inkomstenbelasting
               output: buitenlands_inkomen
@@ -77,8 +66,6 @@ articles:
               period_type: year
           - name: partner_box1_inkomen
             type: amount
-            type_spec:
-              unit: eurocent
             source:
               regulation: wet_inkomstenbelasting
               output: partner_box1_inkomen
@@ -89,8 +76,6 @@ articles:
               period_type: year
           - name: partner_box2_inkomen
             type: amount
-            type_spec:
-              unit: eurocent
             source:
               regulation: wet_inkomstenbelasting
               output: partner_box2_inkomen
@@ -101,8 +86,6 @@ articles:
               period_type: year
           - name: partner_box3_inkomen
             type: amount
-            type_spec:
-              unit: eurocent
             source:
               regulation: wet_inkomstenbelasting
               output: partner_box3_inkomen
@@ -117,8 +100,6 @@ articles:
             # daarom absent: null, niet absent: 0.
             type: amount
             nullable: true
-            type_spec:
-              unit: eurocent
             source:
               regulation: wet_inkomstenbelasting
               output: partner_buitenlands_inkomen
@@ -131,12 +112,10 @@ articles:
           - name: inkomen
             type: amount
             type_spec:
-              unit: eurocent
               min: 0
           - name: partner_inkomen
             type: amount
             type_spec:
-              unit: eurocent
               min: 0
         actions:
           - output: inkomen

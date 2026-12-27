@@ -1,6 +1,6 @@
 ---
 $schema: >-
-  https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.5.8/schema/v0.5.8/schema.json
+  https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: participatiewet/bijstand/amsterdam
 regulatory_layer: WET
 publication_date: '2024-01-01'
@@ -34,6 +34,10 @@ articles:
       heeft.
     url: https://wetten.overheid.nl/BWBR0015703/2024-01-01#Artikel11
     machine_readable:
+      act_kinds:
+        - extends: algemene_wet_bestuursrecht#BESLUIT
+          variants:
+            - TOEKENNING
       definitions:
         jeugd_toeslag:
           value: 25000
@@ -59,9 +63,16 @@ articles:
           - MANTELZORG_VOLLEDIG
           - SOCIALE_OMSTANDIGHEDEN_VOLLEDIG
       execution:
-        produces:
-          legal_character: BESCHIKKING
-          decision_type: TOEKENNING
+        acts:
+          - kind: algemene_wet_bestuursrecht#BESLUIT
+            legal_character: BESCHIKKING
+            variant: TOEKENNING
+            outputs:
+              - voldoet_aan_voorwaarden
+              - is_gerechtigd
+              - uitkeringsbedrag
+              - woonkostentoeslag
+              - startkapitaal
         parameters:
           - name: bsn
             type: string
@@ -77,7 +88,6 @@ articles:
           - name: landelijk_basisbedrag
             type: amount
             type_spec:
-              unit: eurocent
               min: 0
             source:
               regulation: participatiewet/bijstand
@@ -132,7 +142,6 @@ articles:
           - name: bedrijfsinkomen
             type: amount
             type_spec:
-              unit: eurocent
               min: 0
             source:
               regulation: wet_inkomstenbelasting
@@ -153,19 +162,16 @@ articles:
             # Null wanneer de kostendelersnorm onbekend is (zie input kostendelersnorm).
             nullable: true
             type_spec:
-              unit: eurocent
               min: 0
           - name: woonkostentoeslag
             type: amount
             type_spec:
-              unit: eurocent
               min: 0
           - name: startkapitaal
             type: amount
             # Null wanneer de kostendelersnorm onbekend is (zie input kostendelersnorm).
             nullable: true
             type_spec:
-              unit: eurocent
               min: 0
         actions:
           - output: voldoet_aan_voorwaarden

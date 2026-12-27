@@ -1,6 +1,6 @@
 ---
 $schema: >-
-  https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.5.8/schema/v0.5.8/schema.json
+  https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: zorgtoeslagwet
 regulatory_layer: WET
 publication_date: '2024-01-01'
@@ -35,6 +35,10 @@ articles:
       het vermogen.
     url: https://wetten.overheid.nl/BWBR0018451/2024-01-01#Artikel1
     machine_readable:
+      act_kinds:
+        - extends: algemene_wet_bestuursrecht#BESLUIT
+          variants:
+            - TOEKENNING
       definitions:
         minimum_leeftijd: 18
         # Art. 2 lid 3 (Wet op de zorgtoeslag): 4,256% voor een verzekerde met toeslagpartner,
@@ -53,9 +57,14 @@ articles:
         vermogensgrens_alleenstaande: 14193900
         vermogensgrens_toeslagpartner: 17942900
       execution:
-        produces:
-          legal_character: BESCHIKKING
-          decision_type: TOEKENNING
+        acts:
+          - kind: algemene_wet_bestuursrecht#BESLUIT
+            legal_character: BESCHIKKING
+            variant: TOEKENNING
+            outputs:
+              - voldoet_aan_voorwaarden
+              - is_verzekerde_zorgtoeslag
+              - hoogte_toeslag
         parameters:
           - name: bsn
             type: string
@@ -122,7 +131,6 @@ articles:
           - name: inkomen
             type: amount
             type_spec:
-              unit: eurocent
               min: 0
             source:
               regulation: wet_inkomstenbelasting
@@ -136,7 +144,6 @@ articles:
           - name: vermogen
             type: amount
             type_spec:
-              unit: eurocent
               min: 0
             source:
               regulation: wet_inkomstenbelasting
@@ -148,7 +155,6 @@ articles:
           - name: gezamenlijk_vermogen
             type: amount
             type_spec:
-              unit: eurocent
               min: 0
             source:
               regulation: wet_inkomstenbelasting
@@ -160,7 +166,6 @@ articles:
           - name: partner_inkomen
             type: amount
             type_spec:
-              unit: eurocent
               min: 0
             source:
               regulation: wet_inkomstenbelasting
@@ -174,7 +179,6 @@ articles:
           - name: standaardpremie
             type: amount
             type_spec:
-              unit: eurocent
               min: 0
             source:
               regulation: >-
@@ -189,7 +193,6 @@ articles:
             type: amount
             nullable: true
             type_spec:
-              unit: eurocent
               min: 0
         actions:
           - output: voldoet_aan_voorwaarden

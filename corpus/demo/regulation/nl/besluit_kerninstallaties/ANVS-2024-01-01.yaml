@@ -1,6 +1,6 @@
 ---
 $schema: >-
-  https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.5.8/schema/v0.5.8/schema.json
+  https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: besluit_kerninstallaties
 regulatory_layer: WET
 publication_date: '2024-01-01'
@@ -136,7 +136,6 @@ articles:
             type: amount
             required: true
             type_spec:
-              unit: eurocent
               min: 0
           - name: aantal_deskundigen
             type: number

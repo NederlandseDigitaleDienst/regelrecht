@@ -1,6 +1,6 @@
 ---
 $schema: >-
-  https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.5.8/schema/v0.5.8/schema.json
+  https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: alcoholwet/register_sociale_hygiene
 regulatory_layer: WET
 publication_date: '2024-01-01'
@@ -35,10 +35,20 @@ articles:
       twee leidinggevenden aan de bij of krachtens dit artikel gestelde eisen.
     url: https://wetten.overheid.nl/BWBR0002458/2024-01-01#Artikel8
     machine_readable:
+      act_kinds:
+        - extends: algemene_wet_bestuursrecht#BESLUIT
+          variants:
+            - TOEKENNING
       execution:
-        produces:
-          legal_character: BESCHIKKING
-          decision_type: TOEKENNING
+        acts:
+          - kind: algemene_wet_bestuursrecht#BESLUIT
+            legal_character: BESCHIKKING
+            variant: TOEKENNING
+            outputs:
+              - is_geregistreerd
+              - registratienummer
+              - naam
+              - registratiedatum
         parameters:
           - name: bsn
             type: string

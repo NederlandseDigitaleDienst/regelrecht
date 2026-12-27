@@ -1,6 +1,6 @@
 ---
 $schema: >-
-  https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.5.8/schema/v0.5.8/schema.json
+  https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: participatiewet/aio
 regulatory_layer: WET
 publication_date: '2026-01-01'
@@ -27,6 +27,10 @@ articles:
       tenzij in deze paragraaf anders is bepaald.
     url: https://wetten.overheid.nl/BWBR0015703/2026-01-01#Artikel47a
     machine_readable:
+      act_kinds:
+        - extends: algemene_wet_bestuursrecht#BESLUIT
+          variants:
+            - TOEKENNING
       # Art. 33 lid 5 Participatiewet kent een inkomensvrijlating (een vast bedrag
       # per maand op het inkomen van een AOW- of Anw-gerechtigde) die hier niet is
       # gemodelleerd: de tekst van art. 33 staat niet in dit bestand en niet in
@@ -53,9 +57,16 @@ articles:
         vermogensgrens_gehuwden: 1600000
         maanden_per_jaar: 12
       execution:
-        produces:
-          legal_character: BESCHIKKING
-          decision_type: TOEKENNING
+        acts:
+          - kind: algemene_wet_bestuursrecht#BESLUIT
+            legal_character: BESCHIKKING
+            variant: TOEKENNING
+            outputs:
+              - voldoet_aan_voorwaarden
+              - is_gerechtigd
+              - sociaal_minimum
+              - totaal_inkomen
+              - aio_aanvulling
         parameters:
           - name: bsn
             type: string
@@ -110,7 +121,6 @@ articles:
           - name: inkomen
             type: amount
             type_spec:
-              unit: eurocent
               min: 0
             source:
               regulation: wet_inkomstenbelasting
@@ -123,7 +133,6 @@ articles:
           - name: vermogen
             type: amount
             type_spec:
-              unit: eurocent
               min: 0
             source:
               regulation: wet_inkomstenbelasting
@@ -135,7 +144,6 @@ articles:
           - name: aow_uitkering
             type: amount
             type_spec:
-              unit: eurocent
               min: 0
             source:
               regulation: algemene_ouderdomswet
@@ -153,17 +161,14 @@ articles:
           - name: sociaal_minimum
             type: amount
             type_spec:
-              unit: eurocent
               min: 0
           - name: totaal_inkomen
             type: amount
             type_spec:
-              unit: eurocent
               min: 0
           - name: aio_aanvulling
             type: amount
             type_spec:
-              unit: eurocent
               min: 0
         actions:
           - output: voldoet_aan_voorwaarden

@@ -1,6 +1,6 @@
 ---
 $schema: >-
-  https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.5.8/schema/v0.5.8/schema.json
+  https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: archiefwet/openbaarheid
 regulatory_layer: WET
 publication_date: '2024-01-01'
@@ -44,15 +44,24 @@ articles:
       archiefbewaarplaats waren overgebracht.
     url: https://wetten.overheid.nl/BWBR0007376/2024-01-01#Artikel15
     machine_readable:
+      act_kinds:
+        - extends: algemene_wet_bestuursrecht#BESLUIT
+          variants:
+            - TOEKENNING
       definitions:
         maximale_beperking_jaren: 75
         beperking_privacy: PRIVACY
         beperking_staatsbelang: STAATSBELANG
         beperking_onevenredige_gevolgen: ONEVENREDIGE_GEVOLGEN
       execution:
-        produces:
-          legal_character: BESCHIKKING
-          decision_type: TOEKENNING
+        acts:
+          - kind: algemene_wet_bestuursrecht#BESLUIT
+            legal_character: BESCHIKKING
+            variant: TOEKENNING
+            outputs:
+              - is_openbaar
+              - beperking_reden
+              - openbaar_vanaf_datum
         parameters:
           - name: archiefstuk_id
             type: string

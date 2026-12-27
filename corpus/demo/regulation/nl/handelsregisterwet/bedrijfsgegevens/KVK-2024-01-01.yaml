@@ -1,6 +1,6 @@
 ---
 $schema: >-
-  https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.5.8/schema/v0.5.8/schema.json
+  https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: handelsregisterwet/bedrijfsgegevens
 regulatory_layer: WET
 publication_date: '2024-01-01'
@@ -23,9 +23,6 @@ articles:
     url: https://wetten.overheid.nl/BWBR0021777/2024-01-01#Artikel14
     machine_readable:
       execution:
-        produces:
-          legal_character: INFORMATIEF
-          decision_type: GEEN_BESLUIT
         parameters:
           - name: kvk_nummer
             type: string

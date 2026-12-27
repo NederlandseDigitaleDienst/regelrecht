@@ -1,6 +1,6 @@
 ---
 $schema: >-
-  https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.5.8/schema/v0.5.8/schema.json
+  https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: awb/bezwaar
 regulatory_layer: WET
 publication_date: '2024-01-01'
@@ -30,6 +30,10 @@ articles:
       waartegen bezwaar is gemaakt.
     url: https://wetten.overheid.nl/BWBR0005537/2024-01-01#Artikel7:1
     machine_readable:
+      act_kinds:
+        - extends: algemene_wet_bestuursrecht#BESLUIT
+          variants:
+            - TOEKENNING
       definitions:
         excluded_decision_types:
           - ALGEMEEN_VERBINDEND_VOORSCHRIFT
@@ -43,9 +47,16 @@ articles:
         default_termijn_beslissing_weken: 6
         default_termijn_verdaging_weken: 6
       execution:
-        produces:
-          legal_character: BESCHIKKING
-          decision_type: TOEKENNING
+        acts:
+          - kind: algemene_wet_bestuursrecht#BESLUIT
+            legal_character: BESCHIKKING
+            variant: TOEKENNING
+            outputs:
+              - bezwaar_mogelijk
+              - reden_niet_mogelijk
+              - bezwaartermijn
+              - beslistermijn
+              - verdagingstermijn
         input:
           - name: wet
             type: object

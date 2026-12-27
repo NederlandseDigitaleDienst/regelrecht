@@ -1,6 +1,6 @@
 ---
 $schema: >-
-  https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.5.8/schema/v0.5.8/schema.json
+  https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: archiefwet/vernietiging
 regulatory_layer: WET
 publication_date: '2024-01-01'
@@ -23,12 +23,21 @@ articles:
       bekendgemaakt in de Staatscourant.
     url: https://wetten.overheid.nl/BWBR0007376/2024-01-01#Artikel5
     machine_readable:
+      act_kinds:
+        - extends: algemene_wet_bestuursrecht#BESLUIT
+          variants:
+            - TOEKENNING
       definitions:
         minimale_bewaartermijn_jaren: 0
       execution:
-        produces:
-          legal_character: BESCHIKKING
-          decision_type: TOEKENNING
+        acts:
+          - kind: algemene_wet_bestuursrecht#BESLUIT
+            legal_character: BESCHIKKING
+            variant: TOEKENNING
+            outputs:
+              - mag_vernietigd_worden
+              - vernietig_vanaf_datum
+              - reden_niet_vernietigen
         parameters:
           - name: archiefstuk_id
             type: string

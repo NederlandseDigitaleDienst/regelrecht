@@ -1,6 +1,6 @@
 ---
 $schema: >-
-  https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.5.8/schema/v0.5.8/schema.json
+  https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: wet_bibob
 regulatory_layer: WET
 publication_date: '2024-01-01'
@@ -54,9 +54,6 @@ articles:
         mate_ernstig_gevaar: ernstig_gevaar
         adviestermijn_weken: 8
       execution:
-        produces:
-          legal_character: INFORMATIEF
-          decision_type: GEEN_BESLUIT
         parameters:
           - name: kvk_nummer
             type: string
