@@ -165,3 +165,31 @@ Feature: Het bedrag aan S&O-afdrachtvermindering in de S&O-verklaring
     When I evaluate outputs "verstrekt_s_en_o_verklaring" of "wet_vermindering_afdracht_loonbelasting_en_premie_voor_de_volksverzekeringen"
     Then the execution succeeds
     Then output "verstrekt_s_en_o_verklaring" is false
+
+  # Awb 1:3, tweede lid: ook de afwijzing van de aanvraag is een beschikking
+  @tier:procedure
+  Scenario Outline: Het besluit op de aanvraag is een toekenning of een afwijzing
+    Given the following parameters:
+      | voornemens_s_en_o_te_verrichten                         | <voornemen> |
+      | datum_ontvangst                                         | 2026-02-02 |
+      | aantal_uren                                             | 1000 |
+      | kiest_forfaitaire_kosten                                | true |
+    When I perform the act "AANVRAAG" of "s_en_o_afdrachtvermindering" of "wet_vermindering_afdracht_loonbelasting_en_premie_voor_de_volksverzekeringen"
+    Then the execution succeeds
+    Given the following parameters:
+      | is_s_en_o_inhoudingsplichtige                           | true |
+      | is_speur_en_ontwikkelingswerk                           | true |
+      | som_eerdere_perioden_kalenderjaar                       | 0 |
+      | uren_eerdere_perioden_kalenderjaar                      | 0 |
+      | was_geen_inhoudingsplichtige_in_vijf_voorafgaande_jaren | false |
+      | jaren_met_s_en_o_verklaring_in_die_periode              | 0 |
+      | heeft_s_en_o_verklaring_in_referentiejaar               | false |
+    When I perform the next act "BESLUIT" of "s_en_o_afdrachtvermindering" of "wet_vermindering_afdracht_loonbelasting_en_premie_voor_de_volksverzekeringen"
+    Then the execution succeeds
+    Then output "verstrekt_s_en_o_verklaring" is <voornemen>
+    Then output "soort_besluit" equals "<soort>"
+
+    Examples:
+      | voornemen | soort                                |
+      | true      | TOEKENNING                           |
+      | false     | algemene_wet_bestuursrecht#AFWIJZING |
