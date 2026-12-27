@@ -50,6 +50,11 @@ interface EngineSlot {
   instance: EditorEngine | null;
   init: Promise<EditorEngine> | null;
   loadedScopes: LruMap<string, string>;
+  /**
+   * Why a regelwerk the editor loaded is not in the engine: the engine refused
+   * its YAML. Cleared once a load of it succeeds.
+   */
+  loadErrors: Map<string, string>;
 }
 
 // Per-law tracking of which traject scope a YAML was loaded under. The
@@ -77,6 +82,7 @@ function createSlot(): EngineSlot {
         if (slot.instance?.hasLaw(lawId)) slot.instance.unloadLaw(lawId);
       },
     }),
+    loadErrors: shallowReactive(new Map<string, string>()),
   };
   return slot;
 }
@@ -105,11 +111,6 @@ const initError = ref<Error | null>(null);
  * date then, so whoever shows runs re-runs on this.
  */
 const lawsRevision = ref(0);
-/**
- * Why a regelwerk the editor loaded is not in the engine: the engine refused
- * its YAML. Cleared once a load of it succeeds.
- */
-const lawLoadErrors = shallowReactive(new Map<string, string>());
 
 async function initEngine(release: string | null = null): Promise<EditorEngine> {
   const slot = slotOf(release);
@@ -137,6 +138,8 @@ async function initEngine(release: string | null = null): Promise<EditorEngine> 
     } catch (e) {
       // Everything on this path (fetch, import, WASM init) rejects with an Error.
       if (slot === imageSlot) initError.value = e as Error;
+      // A release is fetched later, on demand: let the next call try again.
+      else slot.init = null;
       throw e;
     }
   })();
@@ -248,6 +251,7 @@ async function loadLawYaml(
   release: string | null = null,
 ): Promise<EngineDiagnostic[]> {
   const engine = await initEngine(release);
+  const { loadedScopes, loadErrors } = slotOf(release);
   if (lawId && engine.hasLaw(lawId)) engine.unloadLaw(lawId);
   if (lawId) loadLawVersions(engine, [...otherVersions], lawId);
   try {
@@ -257,8 +261,8 @@ async function loadLawYaml(
     if (engine.loadLawWithDiagnostics) warnings = warningsOf(engine.loadLawWithDiagnostics(yaml));
     else engine.loadLaw(yaml);
     if (lawId) {
-      slotOf(release).loadedScopes.set(lawId, trajectRef || '');
-      lawLoadErrors.delete(lawId);
+      loadedScopes.set(lawId, trajectRef || '');
+      loadErrors.delete(lawId);
     }
     return warnings;
   } catch (e) {
@@ -266,7 +270,7 @@ async function loadLawYaml(
       // Without the edited version, a scenario on its dates would run on an
       // older one and look right. Take the regelwerk out, and say why.
       if (engine.hasLaw(lawId)) engine.unloadLaw(lawId);
-      lawLoadErrors.set(lawId, rawErrorText(e));
+      loadErrors.set(lawId, rawErrorText(e));
     }
     throw e;
   } finally {
@@ -319,7 +323,8 @@ export function useEngine() {
     /** Ref<number> - goes up whenever the engine's set of laws changes */
     lawsRevision,
     /** Why the engine refused a regelwerk the editor loaded; null when it did not. */
-    lawLoadError: (lawId: string): string | null => lawLoadErrors.get(lawId) ?? null,
+    lawLoadError: (lawId: string, release: string | null = null): string | null =>
+      slotOf(release).loadErrors.get(lawId) ?? null,
     /** Initialize and return the engine instance */
     initEngine,
     /** Load a dependent law by ID via the API */

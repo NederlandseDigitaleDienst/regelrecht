@@ -34,7 +34,7 @@ describe('an engine release', () => {
     export default async (url) => { globalThis.wasmUrls.push(url); };
     export class WasmEngine {
       laws = new Set();
-      loadLaw(yaml) { this.laws.add(yaml); return yaml; }
+      loadLaw(yaml) { if (yaml === 'broken') throw new Error('refused'); this.laws.add(yaml); return yaml; }
       hasLaw(id) { return this.laws.has(id); }
       unloadLaw(id) { return this.laws.delete(id); }
     }`;
@@ -83,13 +83,22 @@ describe('an engine release', () => {
     expect([...has('wet_a'), ...has('wet_b')]).toEqual([false, false, false, false]);
   });
 
-  it('that does not start leaves the engine of the image alone', async () => {
+  it('keeps its own reason for refusing a regelwerk', async () => {
+    const { lawLoadError, loadLawYaml } = await freshEngine();
+    await expect(loadLawYaml('broken', 'wet_a', null, [], RELEASE)).rejects.toThrow('refused');
+    await loadLawYaml('wet_a', 'wet_a');
+    expect(lawLoadError('wet_a')).toBeNull();
+    expect(lawLoadError('wet_a', RELEASE)).toContain('refused');
+  });
+
+  it('that does not start leaves the engine of the image alone, and can be tried again', async () => {
     const { initEngine, initError, ready } = await freshEngine();
     await initEngine();
-    vi.mocked(apiFetchText).mockRejectedValue(new Error('no such release'));
+    vi.mocked(apiFetchText).mockRejectedValueOnce(new Error('no such release'));
     await expect(initEngine(RELEASE)).rejects.toThrow('no such release');
     expect(ready.value).toBe(true);
     expect(initError.value).toBeNull();
+    await expect(initEngine(RELEASE)).resolves.toBeDefined();
   });
 });
 
