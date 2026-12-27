@@ -67,8 +67,9 @@
 #                wachtwoord heeft, kan de bron gewoon ophalen.
 #                `engine: engine-vX.Y.Z` laat de casussen van een bron op die
 #                engine-release draaien, in de app van die release op
-#                /<slug>/<engine>/. Zonder `engine` draaien ze op de engine
-#                van dit image.
+#                /<slug>/<engine>/. Die app kent alleen de bronnen die bij
+#                de release in dit register stonden. Zonder `engine` draaien
+#                ze op de engine van dit image.
 #                Zie de pagina van het poc-portaal in de docs.
 #   tags         INTERN. Korte labels: departement, uitvoerder, het beleidsveld.
 #                Samen wijzen ze het dossier aan, ook waar de publieke helft

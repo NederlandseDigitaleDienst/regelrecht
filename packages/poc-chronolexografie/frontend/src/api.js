@@ -48,8 +48,9 @@ export function bronLijst() {
 export const bronPad = (naam) => b(`/bron/${encodeURIComponent(naam)}`);
 
 /**
- * The sources this app runs (not those on a release, release.js), fetched once per tab: the cell gets them when it loads, and
- * the sheet of an article reads its text from them for a case from a source.
+ * The sources this app runs (not those on a release, release.js), fetched once
+ * per tab: the cell gets them when it loads, and the sheet of an article reads
+ * its text from them for a case from a source.
  */
 export function opgehaaldeBronnen() {
   bronnen ??= bronLijst().then((l) => haalBronnen(l.filter((x) => !x.engine), bronPad));

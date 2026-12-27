@@ -149,8 +149,10 @@ describe('the address', () => {
 
   it('sends a case of a source on an engine release on to the app of that release', async () => {
     go('/op-release/aanvraag-wordt-verleend');
+    Object.assign(location, { search: '?q=1', hash: '#h' });
     await listeners.popstate();
-    expect(location.replace).toHaveBeenCalledWith('/engine-v1.2.3/op-release/aanvraag-wordt-verleend');
+    Object.assign(location, { search: '', hash: '' });
+    expect(location.replace).toHaveBeenCalledWith('/engine-v1.2.3/op-release/aanvraag-wordt-verleend?q=1#h');
     expect(unknown.value).toBeNull();
   });
 

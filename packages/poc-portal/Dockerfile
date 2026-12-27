@@ -122,7 +122,8 @@ COPY --from=wasm-builder /wasm-chronolexografie/ packages/poc-chronolexografie/f
 RUN POC_BASE=/chronolexografie/ npm run build -w poc-chronolexografie
 # De app van elke engine-release waarop een bron draait, naast die van dit image.
 COPY script/fetch-release-app.sh script/
-RUN sh script/fetch-release-app.sh pocs/registry.yaml packages/poc-chronolexografie/frontend/dist
+RUN apk add --no-cache curl \
+    && sh script/fetch-release-app.sh pocs/registry.yaml packages/poc-chronolexografie/frontend/dist
 
 # De invulhulp draait dezelfde WASM-kern in de browser, op de bron die
 # corpus-poc/invulhulp/bron.yaml noemt (corpus-poc/ en corpus/regulation/ staan
