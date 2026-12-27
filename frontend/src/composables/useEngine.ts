@@ -120,7 +120,7 @@ async function initEngine(release: string | null = null): Promise<EditorEngine> 
     try {
       // The WASM of this image lives in public/wasm/pkg/, that of a release in
       // public/wasm/<tag>/. Both are served as static assets.
-      const base = `/wasm/${release ?? 'pkg'}`;
+      const base = `/wasm/${release || 'pkg'}`;
       // Use fetch + blob URL to load the JS glue, avoiding Vite's restriction
       // on importing files from /public in source code.
       const jsText = await apiFetchText(`${base}/regelrecht_engine.js`, {
