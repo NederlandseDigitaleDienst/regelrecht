@@ -55,6 +55,7 @@ futures-util = { version = "0.3", default-features = false, features = ["alloc"]
 tower.workspace = true
 
 [dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }
 tower.workspace = true
 # A GitHub tarball and a GitHub API for the source tests (src/bron.rs).
 flate2 = "1"

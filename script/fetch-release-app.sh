@@ -7,11 +7,12 @@ set -eu
 
 tmp=$(mktemp)
 trap 'rm -f "$tmp"' EXIT
-grep '^engine-' "$1" | while read -r tag _ _ sha; do
+while read -r tag _ _ sha; do
+  case $tag in engine-*) ;; *) continue ;; esac
   curl -fsSL -o "$tmp" "https://github.com/NederlandseDigitaleDienst/regelrecht/releases/download/$tag/poc-chronolexografie-frontend.tar.gz"
   # shasum: a Mac need not have sha256sum.
   got=$( (sha256sum "$tmp" 2>/dev/null || shasum -a 256 "$tmp") | cut -d' ' -f1)
   [ "$got" = "$sha" ] || { echo "$tag: sha256 is $got, pinned is $sha" >&2; exit 1; }
   mkdir -p "$2/$tag"
   tar -xzf "$tmp" -C "$2/$tag"
-done
+done < "$1"

@@ -50,37 +50,35 @@ pub fn releases() -> impl Iterator<Item = &'static str> {
     engines().map(|(tag, ..)| tag).filter(|tag| *tag != IMAGE)
 }
 
-/// The engine that runs every executable regelwerk in `files`. One with only
-/// text runs on any engine, and so does a source without regelwerken.
+/// The first engine that runs every executable regelwerk in `files`. One with
+/// only text runs on any engine, and so does a source without regelwerken.
 pub fn engine_of(files: &BTreeMap<String, String>) -> Engine {
-    let mut found: Option<(&str, String)> = None;
+    // One regelwerk per version, to name in the error.
+    let mut named: BTreeMap<String, &str> = BTreeMap::new();
     for (path, text) in files {
-        let Ok(head) = serde_yaml_ng::from_str::<Head>(text) else {
-            continue; // Not a regelwerk, or one the app itself reports.
-        };
-        if head.articles.iter().all(|a| a.machine_readable.is_none()) {
-            continue;
-        }
-        let named = head.schema.split('/').rev().nth(1).unwrap_or("onbekend");
-        let names = format!("{path} noemt schema {named}");
-        let Some((tag, ..)) = version(named)
-            .and_then(|v| engines().find(|(_, first, last)| (*first..=*last).contains(&v)))
-        else {
-            return Err(format!(
-                "{names}, en geen aangeboden engine ondersteunt dat"
-            ));
-        };
-        match &found {
-            Some((other, before)) if *other != tag => {
-                return Err(format!(
-                    "{before}, {names}, en geen aangeboden engine ondersteunt beide"
-                ));
-            }
-            Some(_) => {}
-            None => found = Some((tag, names)),
+        // What does not parse is not a regelwerk, or the app itself reports it.
+        if let Ok(head) = serde_yaml_ng::from_str::<Head>(text)
+            && head.articles.iter().any(|a| a.machine_readable.is_some())
+        {
+            let schema = head.schema.split('/').rev().nth(1).unwrap_or("onbekend");
+            named.entry(schema.into()).or_insert(path);
         }
     }
-    Ok(found.map(|(tag, ..)| tag).filter(|tag| *tag != IMAGE))
+    let runs = |first, last| {
+        let mut versions = named.keys().map(|v| version(v));
+        versions.all(|v| v.is_some_and(|v| (first..=last).contains(&v)))
+    };
+    if let Some((tag, ..)) = engines().find(|(_, first, last)| runs(*first, *last)) {
+        return Ok(Some(tag).filter(|tag| *tag != IMAGE));
+    }
+    let named: Vec<_> = named
+        .iter()
+        .map(|(v, path)| format!("{v} in {path}"))
+        .collect();
+    Err(format!(
+        "geen aangeboden engine ondersteunt schema {}",
+        named.join(" en ")
+    ))
 }
 
 #[cfg(test)]
@@ -112,13 +110,13 @@ articles:
         for (versions, named) in [
             (
                 &["v0.8.25", "v0.10.0"][..],
-                "0.yaml noemt schema v0.8.25, 1.yaml noemt schema v0.10.0",
+                "v0.10.0 in 1.yaml en v0.8.25 in 0.yaml",
             ),
-            (&["v0.9.0"], "0.yaml noemt schema v0.9.0"),
-            (&["latest"], "0.yaml noemt schema latest"),
+            (&["v0.9.0"], "v0.9.0 in 0.yaml"),
+            (&["latest"], "latest in 0.yaml"),
         ] {
             let error = engine(versions).unwrap_err();
-            assert!(error.starts_with(named), "{error}");
+            assert!(error.ends_with(named), "{error}");
         }
         // Text only: the version does not count.
         let text = rulework("v0.8.25").replace("machine_readable: {}", "text: x");
@@ -130,7 +128,7 @@ articles:
     }
 
     #[test]
-    fn the_image_runs_up_to_the_newest_schema() {
+    fn every_engine_is_read_and_the_image_runs_up_to_the_newest_schema() {
         let schemas =
             std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../../schema")).unwrap();
         let newest = schemas
@@ -138,5 +136,8 @@ articles:
             .max();
         let image = engines().find(|(tag, ..)| *tag == IMAGE).unwrap();
         assert_eq!(Some(image.2), newest, "pocs/engines.txt");
+        // A line that does not parse would drop its engine.
+        let lines = ENGINES.lines().filter(|l| !l.starts_with('#'));
+        assert_eq!(engines().count(), lines.count());
     }
 }

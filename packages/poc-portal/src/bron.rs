@@ -41,8 +41,9 @@ pub const TTL: Duration = Duration::from_secs(60);
 
 /// How long a failed fetch without a good copy is answered from memory:
 /// with a bad token or GitHub down, a visitor waits for one request at most,
-/// not one per page load.
-pub const FOUT_TTL: Duration = Duration::from_secs(10);
+/// not one per page load. Longer than [`FETCH_MAX`], because it counts from the
+/// start of the fetch.
+pub const FOUT_TTL: Duration = Duration::from_secs(30);
 
 /// How long one fetch may take. The app loads its cases only once every source
 /// has answered, so a GitHub that hangs must not hold up the others.
@@ -390,6 +391,15 @@ mod tests {
             panic!("no source without a token");
         };
         assert!(waarom.contains("EXAMPLE_TOKEN"), "{waarom}");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_fetch_that_hangs_fails_and_is_not_repeated_at_once() {
+        let cache = Cache::default();
+        let t0 = Instant::now();
+        assert!(cache.geef(t0, std::future::pending).await.is_err());
+        let again = cache.geef(t0 + FETCH_MAX, || async { Ok(opgehaald("a")) });
+        assert!(again.await.is_err());
     }
 
     #[tokio::test]

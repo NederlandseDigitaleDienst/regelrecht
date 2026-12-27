@@ -531,8 +531,11 @@ async fn a_source_moves_to_the_app_of_the_engine_its_schema_versions_need() {
     );
     let on_release = list("/engine-v0.3.0/bronnen.json").await;
     assert_eq!(on_release, "poortlokaal null, poortzonder null");
-    assert!(ask("/engine-v0.3.0/c/scenario").await.1.contains("release"));
-    assert!(ask("/engine-v9.9.9/c").await.1.contains("image"));
+    let (status, page) = ask("/engine-v0.3.0/c/scenario").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(page.ends_with("release</body>"), "{page}");
+    let (_, page) = ask("/engine-v9.9.9/c").await;
+    assert!(page.ends_with("image</body>"), "{page}");
     let (locked, _) = get(&app, "/alfa/engine-v0.3.0/c", None).await;
     assert_eq!(locked, StatusCode::UNAUTHORIZED);
 
@@ -554,5 +557,5 @@ async fn a_source_moves_to_the_app_of_the_engine_its_schema_versions_need() {
     let (status, why) = ask("/bron/poortlokaal").await;
     std::fs::remove_dir_all(&root).expect("cleanup");
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
-    assert!(why.contains("wet.yaml noemt schema v0.9.0"), "{why}");
+    assert!(why.contains("v0.9.0 in wet.yaml"), "{why}");
 }
