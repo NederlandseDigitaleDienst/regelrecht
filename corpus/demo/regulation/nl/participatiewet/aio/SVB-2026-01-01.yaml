@@ -32,17 +32,12 @@ articles:
       # gemodelleerd: de tekst van art. 33 staat niet in dit bestand en niet in
       # corpus/regulation, dus de bedragen zijn niet uit een wettekst in de corpus af
       # te leiden (RFC-012).
-      untranslatables:
-        - construct: inkomensvrijlating art. 33 lid 5 op het inkomen van een AOW- of
-            Anw-gerechtigde bij de AIO-berekening
-          reason: >-
-            De tekst van art. 33 Participatiewet staat niet in dit bestand en niet in
-            corpus/regulation, dus de hoogte van de vrijlating volgt niet uit een
-            wettekst in de corpus.
-          suggestion: >-
-            Art. 33 lid 5 als tekst opnemen (in dit bestand of in corpus/regulation)
-            zodra beschikbaar, en de vrijlating aftrekken van totaal_inkomen.
-          accepted: true
+      # Niet gemodelleerd: inkomensvrijlating art. 33 lid 5 op het inkomen van een AOW- of
+      # Anw-gerechtigde bij de AIO-berekening. De tekst van art. 33 Participatiewet staat niet
+      # in dit bestand en niet in corpus/regulation, dus de hoogte van de vrijlating volgt niet
+      # uit een wettekst in de corpus. Om dit op te lossen: Art. 33 lid 5 als tekst opnemen (in
+      # dit bestand of in corpus/regulation) zodra beschikbaar, en de vrijlating aftrekken van
+      # totaal_inkomen.
       # Art. 22 lid 1 onderdeel a en b Participatiewet (niet in dit bestand, wel in
       # corpus/regulation/nl/wet/participatiewet/2022-03-15.yaml): de norm voor
       # AIO-gerechtigden (pensioengerechtigde leeftijd bereikt) staat in art. 22,

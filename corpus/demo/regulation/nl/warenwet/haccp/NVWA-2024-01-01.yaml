@@ -80,9 +80,7 @@ articles:
           - '5630'
         toezichthouder: NVWA
       execution:
-        produces:
-          legal_character: BESCHIKKING
-          decision_type: ANDERE_HANDELING
+        # Geen handeling van een bestuursorgaan: het artikel bevat verboden voor het bedrijf.
         parameters:
           - name: kvk_nummer
             type: string

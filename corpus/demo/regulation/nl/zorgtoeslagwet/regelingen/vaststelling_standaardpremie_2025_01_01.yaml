@@ -25,9 +25,8 @@ articles:
       definitions:
         standaardpremie_2025: 211200
       execution:
-        produces:
-          legal_character: BESLUIT_VAN_ALGEMENE_STREKKING
-          decision_type: ALGEMEEN_VERBINDEND_VOORSCHRIFT
+        # Geen handeling onder dit artikel: het vaststellen gebeurt op grond van artikel 4
+        # van de Wet op de zorgtoeslag (`implements`), en deze regeling is het resultaat.
         output:
           - name: standaardpremie
             type: amount

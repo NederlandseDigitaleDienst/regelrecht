@@ -215,27 +215,14 @@ articles:
                 https://wetten.overheid.nl/BWBR0018450/2024-01-01#Hoofdstuk5_Paragraaf5.1_Artikel41
               juriconnect: jci1.3:c:BWBR0018450&artikel=41&z=2024-01-01&g=2024-01-01
               explanation: 'Artikel 41 Zvw: berekening inkomensafhankelijke bijdrage'
-      untranslatables:
-        - construct: >-
-            optelling van de vier IB-bestanddelen (loon, winst uit onderneming, resultaat
-            overige werkzaamheden, periodieke uitkeringen) tot het bijdrage-inkomen, zonder
-            eigenwoningforfait
-          reason: >-
-            wet_inkomstenbelasting in deze corpus exposeert loon_uit_dienstbetrekking,
-            winst_uit_onderneming, resultaat_overige_werkzaamheden en
-            uitkeringen_en_pensioenen alleen als inputs, niet als outputs; alleen de
-            opgetelde box1_inkomen (mét eigenwoningforfait) is een output van die wet.
-            De vier bestanddelen kunnen daardoor niet los als source-outputs worden
-            opgehaald om de juiste optelling te modelleren.
-          suggestion: >-
-            Voeg aan wet_inkomstenbelasting outputs toe voor loon_uit_dienstbetrekking,
-            winst_uit_onderneming, resultaat_overige_werkzaamheden en
-            uitkeringen_en_pensioenen (of een gecombineerde output zonder
-            eigenwoningforfait), zodat deze wet artikel 43 lid 1 letterlijk kan optellen.
-          legal_text_excerpt: >-
-            Artikel 43 1 Het bijdrage-inkomen van een jaar is het gezamenlijke bedrag van
-            hetgeen door de verzekeringsplichtige in dat jaar is genoten aan: a. belastbaar
-            loon [...]; b. belastbare winst uit onderneming [...]; c. belastbaar resultaat
-            uit overige werkzaamheden [...]; d. belastbare periodieke uitkeringen en
-            verstrekkingen [...].
-          accepted: true
+      # Niet gemodelleerd: optelling van de vier IB-bestanddelen (loon, winst uit onderneming,
+      # resultaat overige werkzaamheden, periodieke uitkeringen) tot het bijdrage-inkomen,
+      # zonder eigenwoningforfait. wet_inkomstenbelasting in deze corpus exposeert
+      # loon_uit_dienstbetrekking, winst_uit_onderneming, resultaat_overige_werkzaamheden en
+      # uitkeringen_en_pensioenen alleen als inputs, niet als outputs; alleen de opgetelde
+      # box1_inkomen (mét eigenwoningforfait) is een output van die wet. De vier bestanddelen
+      # kunnen daardoor niet los als source-outputs worden opgehaald om de juiste optelling te
+      # modelleren. Om dit op te lossen: Voeg aan wet_inkomstenbelasting outputs toe voor
+      # loon_uit_dienstbetrekking, winst_uit_onderneming, resultaat_overige_werkzaamheden en
+      # uitkeringen_en_pensioenen (of een gecombineerde output zonder eigenwoningforfait), zodat
+      # deze wet artikel 43 lid 1 letterlijk kan optellen.

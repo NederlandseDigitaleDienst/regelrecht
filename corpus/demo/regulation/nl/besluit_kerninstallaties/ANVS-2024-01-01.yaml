@@ -119,9 +119,7 @@ articles:
         minimaal_financiele_zekerheid: 100000000
         minimum_aantal_deskundigen: 1
       execution:
-        produces:
-          legal_character: BESLUIT_VAN_ALGEMENE_STREKKING
-          decision_type: ALGEMEEN_VERBINDEND_VOORSCHRIFT
+        # Geen handeling: het artikel omschrijft begrippen.
         # Parameter heeft_beeindigingsplan is verwijderd (audit art. 1): artikel 1 kent geen
         # "beëindigingsplan"; het definieert wel "ontmantelingsplan" (lid 1), maar dat is een
         # ander begrip en wordt door dit artikel niet als voorwaarde gesteld. Geen tekstbasis

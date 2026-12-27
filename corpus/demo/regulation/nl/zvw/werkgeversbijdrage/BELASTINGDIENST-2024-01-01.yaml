@@ -75,9 +75,8 @@ articles:
         zvw_percentage: 6.57
         maximum_bijdrage_inkomen: 7162800
       execution:
-        produces:
-          legal_character: BESCHIKKING
-          decision_type: AANSLAG
+        # Geen aanslag en dus geen besluit: art. 49 lid 1 heft de bijdrage van de
+        # inhoudingsplichtige naar de regels van de loonbelasting, op aangifte.
         parameters:
           - name: loonheffingennummer
             type: string

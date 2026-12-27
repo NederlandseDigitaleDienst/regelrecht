@@ -34,9 +34,8 @@ articles:
         volgende_deadline: '2027-12-01'
         rapportage_methode: RVO eLoket (mijn.rvo.nl) met eHerkenning niveau 2+
       execution:
-        produces:
-          legal_character: BESCHIKKING
-          decision_type: ANDERE_HANDELING
+        # Geen handeling van een bestuursorgaan: het artikel laat een informatieplicht van
+        # het bedrijf doorlopen.
         parameters:
           - name: kvk_nummer
             type: string

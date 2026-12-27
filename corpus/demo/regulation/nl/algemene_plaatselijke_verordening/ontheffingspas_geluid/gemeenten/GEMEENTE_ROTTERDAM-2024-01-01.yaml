@@ -193,11 +193,7 @@ articles:
               url: https://lokaleregelgeving.overheid.nl/CVDR373493
               explanation: >-
                 Het bedrijf voldoet aan alle criteria voor een geluidsontheffing
-      untranslatables:
-        - construct: >-
-            aanvraagtermijn in uren, gemeten vanaf de starttijd van de activiteit
-          reason: >-
-            De engine rekent met datums, niet met tijdstippen. De termijn van 48 uur is uitgedrukt als
-            twee kalenderdagen tussen de peildatum en de activiteitsdatum; de starttijd van de
-            activiteit weegt niet mee.
-          accepted: true
+      # Niet gemodelleerd: aanvraagtermijn in uren, gemeten vanaf de starttijd van de
+      # activiteit. De engine rekent met datums, niet met tijdstippen. De termijn van 48 uur is
+      # uitgedrukt als twee kalenderdagen tussen de peildatum en de activiteitsdatum; de
+      # starttijd van de activiteit weegt niet mee.

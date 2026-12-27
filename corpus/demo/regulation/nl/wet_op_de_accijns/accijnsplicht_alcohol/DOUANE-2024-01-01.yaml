@@ -37,9 +37,7 @@ articles:
         # producten hebben een alcoholgehalte van meer dan 1,2%vol.
         grens_overig_alcohol: 1.2
       execution:
-        produces:
-          legal_character: BESCHIKKING
-          decision_type: AANSLAG
+        # Geen aanslag en dus geen besluit: accijns wordt "op aangifte voldaan" (art. 53 lid 1).
         parameters:
           - name: kvk_nummer
             type: string

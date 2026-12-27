@@ -361,16 +361,11 @@ articles:
               juriconnect: jci1.3:c:BWBR0015711&artikel=14&z=2025-01-01&g=2025-01-01
               explanation: >-
                 Het type bedrijfskapitaal verschilt per categorie zelfstandige
-      untranslatables:
-        - construct: >-
-            "een inkomen geniet dat duurzaam ontoereikend is om in de noodzakelijke kosten
-            van het bestaan te voorzien" (art. 2 lid 1 onder c)
-          reason: >-
-            De tekst geeft geen inkomensgrens of berekeningswijze voor "duurzaam ontoereikend";
-            dat is een discretionair oordeel van het college. Dit bestand bevat geen ander
-            artikel dat de grens stelt, en de eerder gebruikte definitie min_inkomen_ouder had
-            geen bron in de tekst (verwijderd bij de getrouwheidsaudit).
-          suggestion: >-
-            Voeg een inkomensgrens toe zodra een artikel of ministeriële regeling die stelt, of
-            modelleer het oordeel als open_term met de collegebeslissing als input
-          accepted: true
+      # Niet gemodelleerd: "een inkomen geniet dat duurzaam ontoereikend is om in de
+      # noodzakelijke kosten van het bestaan te voorzien" (art. 2 lid 1 onder c). De tekst geeft
+      # geen inkomensgrens of berekeningswijze voor "duurzaam ontoereikend"; dat is een
+      # discretionair oordeel van het college. Dit bestand bevat geen ander artikel dat de grens
+      # stelt, en de eerder gebruikte definitie min_inkomen_ouder had geen bron in de tekst
+      # (verwijderd bij de getrouwheidsaudit). Om dit op te lossen: Voeg een inkomensgrens toe
+      # zodra een artikel of ministeriële regeling die stelt, of modelleer het oordeel als
+      # open_term met de collegebeslissing als input

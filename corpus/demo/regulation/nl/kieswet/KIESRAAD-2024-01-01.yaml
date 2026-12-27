@@ -203,20 +203,14 @@ articles:
               explanation: >-
                 De bepaling van stemrecht gebeurt volgens de cumulatieve voorwaarden uit artikel B1 en B3
                 van de Kieswet
-      untranslatables:
-        - construct: >-
-            "alsmede zijn Nederlandse echtgenoot, geregistreerde partner of levensgezel en
-            kinderen, voor zover dezen met hem een gemeenschappelijke huishouding voeren"
-            (art. B1 lid 2 onder b)
-          reason: >-
-            De demo-corpus heeft geen bronveld dat een huishoudensrelatie tussen de
-            kiesgerechtigde en zijn echtgenoot, geregistreerde partner, levensgezel of
-            kinderen koppelt aan de ambtsstatus van die kiesgerechtigde ("in Nederlandse
-            openbare dienst werkzaam"). werkzaam_in_nederlandse_openbare_dienst is daarom
-            alleen gemodelleerd voor de kiesgerechtigde zelf, niet voor gezinsleden die
-            via hem onder de uitzondering van lid 2 onder b vallen.
-          suggestion: >-
-            Voeg een bron toe die de ambtsstatus van een referentiepersoon koppelt aan de
-            huishoudensrelatie (partner/kind, gemeenschappelijke huishouding) uit de Wet
-            BRP, of harvest dit zodra de demo-corpus een huishoudensregistratie heeft.
-          accepted: true
+      # Niet gemodelleerd: "alsmede zijn Nederlandse echtgenoot, geregistreerde partner of
+      # levensgezel en kinderen, voor zover dezen met hem een gemeenschappelijke huishouding
+      # voeren" (art. B1 lid 2 onder b). De demo-corpus heeft geen bronveld dat een
+      # huishoudensrelatie tussen de kiesgerechtigde en zijn echtgenoot, geregistreerde partner,
+      # levensgezel of kinderen koppelt aan de ambtsstatus van die kiesgerechtigde ("in
+      # Nederlandse openbare dienst werkzaam"). werkzaam_in_nederlandse_openbare_dienst is
+      # daarom alleen gemodelleerd voor de kiesgerechtigde zelf, niet voor gezinsleden die via
+      # hem onder de uitzondering van lid 2 onder b vallen. Om dit op te lossen: Voeg een bron
+      # toe die de ambtsstatus van een referentiepersoon koppelt aan de huishoudensrelatie
+      # (partner/kind, gemeenschappelijke huishouding) uit de Wet BRP, of harvest dit zodra de
+      # demo-corpus een huishoudensregistratie heeft.

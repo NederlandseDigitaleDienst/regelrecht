@@ -567,11 +567,3 @@ articles:
             actions:
               - output: woonlandpercentage
                 value: 100
-      untranslatables:
-        - construct: iteratie over variabel aantal kinderen voor leeftijdstoeslag
-          reason: >-
-            FOREACH niet beschikbaar in v0.5.1 schema; het aantal kinderen is dynamisch en kan niet
-            vooraf worden uitgerold
-          suggestion: >-
-            Voeg FOREACH toe aan het schema of beperk het aantal kinderen tot een vast maximum
-          accepted: true

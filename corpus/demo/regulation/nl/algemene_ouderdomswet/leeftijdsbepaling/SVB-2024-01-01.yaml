@@ -316,19 +316,13 @@ articles:
                         # Art. 7a lid 2, derde alinea: "Indien V negatief is of minder
                         # dan 0,25 bedraagt, wordt deze gesteld op 0."
                         default: 0
-      untranslatables:
-        - construct: >-
-            P uit de formule van art. 7a lid 2 (de pensioengerechtigde leeftijd in het
-            kalenderjaar voorafgaand aan het jaar van verhoging) als jaargebonden,
-            per verhogingsronde vastgestelde waarde
-          reason: >-
-            Lid 3 koppelt elke verhoging aan een vijf jaar eerder vastgestelde
-            Staatscourant-bekendmaking; dit corpus heeft geen tabel van
-            pensioengerechtigde leeftijden per kalenderjaar na 2025 om P uit af te
-            leiden. `pensioenleeftijd_voorafgaand_jaar` is daarom een vaste waarde
-            (67, de bij tekst laatst vastgestelde leeftijd, lid 1 onder n), correct
-            voor de eerste verhogingsronde (2026) maar niet voor rondes daarna.
-          suggestion: >-
-            Modelleer een jaargebonden gegeven `pensioengerechtigde_leeftijd_kalenderjaar`
-            dat de vijfjaarscyclus van lid 3 volgt, zodra zo'n tabel beschikbaar is.
-          accepted: true
+      # Niet gemodelleerd: P uit de formule van art. 7a lid 2 (de pensioengerechtigde leeftijd
+      # in het kalenderjaar voorafgaand aan het jaar van verhoging) als jaargebonden, per
+      # verhogingsronde vastgestelde waarde. Lid 3 koppelt elke verhoging aan een vijf jaar
+      # eerder vastgestelde Staatscourant-bekendmaking; dit corpus heeft geen tabel van
+      # pensioengerechtigde leeftijden per kalenderjaar na 2025 om P uit af te leiden.
+      # `pensioenleeftijd_voorafgaand_jaar` is daarom een vaste waarde (67, de bij tekst laatst
+      # vastgestelde leeftijd, lid 1 onder n), correct voor de eerste verhogingsronde (2026)
+      # maar niet voor rondes daarna. Om dit op te lossen: Modelleer een jaargebonden gegeven
+      # `pensioengerechtigde_leeftijd_kalenderjaar` dat de vijfjaarscyclus van lid 3 volgt,
+      # zodra zo'n tabel beschikbaar is.

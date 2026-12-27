@@ -45,8 +45,8 @@ articles:
         weigeringsgrond_technologie_verouderd: technologie_verouderd
       execution:
         produces:
+          # De vergunning van de Autoriteit.
           legal_character: BESCHIKKING
-          decision_type: ANDERE_HANDELING
         parameters:
           - name: activiteit_type
             type: string
@@ -264,23 +264,10 @@ articles:
               explanation: >-
                 Artikel 15b lid 2 staat weigering toe bij verouderde technologie voor nieuwe
                 installaties; de casus is herkenbaar, het oordeel zelf niet
-      untranslatables:
-        - construct: >-
-            "naar het oordeel van de Autoriteit ... zal zijn verouderd" (art. 15b lid 2)
-          reason: >-
-            De tekst legt het oordeel over technologische veroudering expliciet bij de
-            Autoriteit; er is geen norm die de engine zelf kan toepassen (geen drempel, geen
-            lijst van verouderde technieken). verouderde_technologie_te_beoordelen signaleert
-            wanneer de casus uit lid 2 zich voordoet (oprichting van een nieuwe installatie met
-            een technologiebeschrijving); of die techniek verouderd zal zijn is en blijft een
-            discretionair oordeel.
-          suggestion: >-
-            Geen engine-operatie kan een bestuurlijk oordeel vervangen; dit blijft een
-            beoordelingspunt voor de Autoriteit bij de aanvraagbehandeling.
-          legal_text_excerpt: >-
-            kan een vergunning voor het oprichten van een inrichting als bedoeld in artikel 15,
-            onder b, worden geweigerd, indien de in de aanvraag beschreven techniek voor het
-            vrijmaken van kernenergie, het vervaardigen, bewerken of verwerken van splijtstoffen
-            dan wel het opslaan van splijtstoffen in de inrichting naar het oordeel van de
-            Autoriteit bij het in werking brengen van de inrichting zal zijn verouderd
-          accepted: true
+      # Niet gemodelleerd: "naar het oordeel van de Autoriteit ... zal zijn verouderd" (art. 15b
+      # lid 2). De tekst legt het oordeel over technologische veroudering expliciet bij de
+      # Autoriteit; er is geen norm die de engine zelf kan toepassen (geen drempel, geen lijst
+      # van verouderde technieken). verouderde_technologie_te_beoordelen signaleert wanneer de
+      # casus uit lid 2 zich voordoet (oprichting van een nieuwe installatie met een
+      # technologiebeschrijving); of die techniek verouderd zal zijn is en blijft een
+      # discretionair oordeel van de Autoriteit bij de aanvraagbehandeling.

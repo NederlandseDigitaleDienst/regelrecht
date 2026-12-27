@@ -35,28 +35,18 @@ articles:
         melding_deadline_uren: 4
         rapportage_methode: NVWA meldformulier (nvwa.nl/melden)
         toezichthouder: NVWA
-      untranslatables:
-        - construct: >-
-            "naar het oordeel van Onze Minister" (lid 1): de last om houders te
-            waarschuwen ontstaat uit een discretionair oordeel van de Minister dat de
-            waar gevaar oplevert, niet uit een geregistreerd feit
-          reason: >-
-            er is geen operatie voor een discretionaire bestuurlijke beoordeling; het
-            dichtstbijzijnde geregistreerde feit (heeft_actief_incident) is een proxy
-            voor het gevaar, niet voor het ministeriële oordeel zelf of de last die
-            daaruit volgt
-          suggestion: >-
-            modelleer de last zelf als apart gegeven (bijv. een NVWA-lastbesluit) zodra
-            zo'n register bestaat, in plaats van heeft_actief_incident als proxy te
-            gebruiken
-          legal_text_excerpt: >-
-            Indien waren naar het oordeel van Onze Minister gevaar opleveren voor de
-            veiligheid of de gezondheid van de mens, [...] kan hij [...] gelasten
-          accepted: true
+      # Niet gemodelleerd: "naar het oordeel van Onze Minister" (lid 1): de last om houders te
+      # waarschuwen ontstaat uit een discretionair oordeel van de Minister dat de waar gevaar
+      # oplevert, niet uit een geregistreerd feit. er is geen operatie voor een discretionaire
+      # bestuurlijke beoordeling; het dichtstbijzijnde geregistreerde feit
+      # (heeft_actief_incident) is een proxy voor het gevaar, niet voor het ministeriële oordeel
+      # zelf of de last die daaruit volgt Om dit op te lossen: modelleer de last zelf als apart
+      # gegeven (bijv. een NVWA-lastbesluit) zodra zo'n register bestaat, in plaats van
+      # heeft_actief_incident als proxy te gebruiken
       execution:
         produces:
+          # De last van de minister ("gelasten", lid 1 en 2).
           legal_character: BESCHIKKING
-          decision_type: ANDERE_HANDELING
         parameters:
           - name: kvk_nummer
             type: string

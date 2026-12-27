@@ -79,9 +79,7 @@ articles:
         rapportage_methode: SBR/XBRL via KVK (kvk.nl/deponeren)
         deponerings_termijn_maanden: 12
       execution:
-        produces:
-          legal_character: BESCHIKKING
-          decision_type: ANDERE_HANDELING
+        # Geen handeling van een bestuursorgaan: het artikel legt de rechtspersoon een plicht op.
         parameters:
           - name: kvk_nummer
             type: string
