@@ -247,6 +247,8 @@ These releases are meant for a corpus that stays on an older schema version:
 | --- | --- | --- | --- |
 | `engine-v0.3.0` | v0.2.0 | v0.8.25 | `supported-schemas` in [`packages/engine/Cargo.toml`](https://github.com/NederlandseDigitaleDienst/regelrecht/blob/engine-v0.3.0/packages/engine/Cargo.toml) at the tag |
 
+`engines.txt` in the root of the repository holds the same versions. The [PoC portal](/components/poc-portal) picks an engine from it, and the image builds of the portal and the editor check the assets they fetch against its hashes.
+
 A corpus runs on the last release that lists its schema version. To keep that rule true, no release is made from `main` while `main` still supports versions from before a [breaking schema change](/rfcs/rfc-063).
 
 #### Publishing a release
@@ -260,7 +262,7 @@ A pushed tag starts the workflow that is on the tagged commit. For a commit from
 3. Wait until the run that the tag started has finished. The run by hand refuses to publish while it is busy.
 4. Start the workflow by hand on `main`, with the tag as input. For a commit that already has the current workflow, the run of step 3 has published everything and this step can be skipped.
 5. Check that every file on the release has its `.sha256`.
-6. Add the release to the table of schema versions above.
+6. Add the release to `engines.txt`, with the sha256 of each asset it lists, and to the table of schema versions above.
 
 For `engine-v0.3.0`:
 

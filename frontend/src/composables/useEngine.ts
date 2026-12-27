@@ -1,14 +1,17 @@
 /**
- * useEngine - singleton WasmEngine instance with lazy initialization.
+ * useEngine - one WasmEngine instance per engine, with lazy initialization.
  *
- * Provides the engine and helpers for loading laws and dependencies.
+ * Provides the engine and helpers for loading laws and dependencies. Without a
+ * release they work on the engine of this image; with the tag of an engine
+ * release (engines.txt) on that release, which has laws of its own and is
+ * fetched on first use.
  */
 import { rawErrorText } from '../lib/userError';
 import { diagnosticsOf, type EngineDiagnostic } from '../lib/engineDiagnostics';
 import { ref, shallowReactive } from 'vue';
 import { apiFetchText } from '../lib/apiFetch';
 import { useCorpus } from '../corpus';
-import { createLruMap } from '../lib/lruMap';
+import { createLruMap, type LruMap } from '../lib/lruMap';
 import type { GherkinEngine } from '@regelrecht/frontend-shared/gherkin';
 
 /**
@@ -42,8 +45,12 @@ interface WasmModule {
   WasmEngine: new () => EditorEngine;
 }
 
-let engineInstance: EditorEngine | null = null;
-let initPromise: Promise<EditorEngine> | null = null;
+/** One engine: its instance, and the laws loaded into it. */
+interface EngineSlot {
+  instance: EditorEngine | null;
+  init: Promise<EditorEngine> | null;
+  loadedScopes: LruMap<string, string>;
+}
 
 // Per-law tracking of which traject scope a YAML was loaded under. The
 // WASM engine itself only knows law id, so without this every scope
@@ -56,19 +63,40 @@ let initPromise: Promise<EditorEngine> | null = null;
 // session. The cap is a safety net for any future code path that
 // loads a dependency without going through `unloadAllLaws` on scope
 // change.
-const loadedScopes = createLruMap<string, string>(50, {
-  onEvict: (lawId) => {
-    // Drop the WASM-side copy alongside the tracking entry - without
-    // this the engine retains the law in memory even though our
-    // scope-tracking forgot it, defeating the whole "safety net" of
-    // the cap. `hasLaw` guards an unloadLaw call that the engine
-    // would otherwise panic on if the law is already gone.
-    if (engineInstance?.hasLaw(lawId)) {
-      engineInstance.unloadLaw(lawId);
-    }
-  },
-});
+function createSlot(): EngineSlot {
+  const slot: EngineSlot = {
+    instance: null,
+    init: null,
+    loadedScopes: createLruMap<string, string>(50, {
+      onEvict: (lawId) => {
+        // Drop the WASM-side copy alongside the tracking entry - without
+        // this the engine retains the law in memory even though our
+        // scope-tracking forgot it, defeating the whole "safety net" of
+        // the cap. `hasLaw` guards an unloadLaw call that the engine
+        // would otherwise panic on if the law is already gone.
+        if (slot.instance?.hasLaw(lawId)) slot.instance.unloadLaw(lawId);
+      },
+    }),
+  };
+  return slot;
+}
 
+/** The engine of this image. */
+const imageSlot = createSlot();
+/** The engine releases in use, by tag. */
+const releaseSlots = new Map<string, EngineSlot>();
+
+function slotOf(release: string | null): EngineSlot {
+  if (!release) return imageSlot;
+  let slot = releaseSlots.get(release);
+  if (!slot) releaseSlots.set(release, (slot = createSlot()));
+  return slot;
+}
+
+const allSlots = (): EngineSlot[] => [imageSlot, ...releaseSlots.values()];
+
+// `ready` and `initError` are about the engine of this image. A release that
+// does not start rejects the call that asked for it.
 const ready = ref(false);
 const initError = ref<Error | null>(null);
 /**
@@ -83,34 +111,37 @@ const lawsRevision = ref(0);
  */
 const lawLoadErrors = shallowReactive(new Map<string, string>());
 
-async function initEngine(): Promise<EditorEngine> {
-  if (engineInstance) return engineInstance;
-  if (initPromise) return initPromise;
+async function initEngine(release: string | null = null): Promise<EditorEngine> {
+  const slot = slotOf(release);
+  if (slot.instance) return slot.instance;
+  if (slot.init) return slot.init;
 
-  initPromise = (async () => {
+  slot.init = (async () => {
     try {
-      // WASM pkg lives in public/wasm/pkg/ and is served as a static asset.
+      // The WASM of this image lives in public/wasm/pkg/, that of a release in
+      // public/wasm/<tag>/. Both are served as static assets.
+      const base = `/wasm/${release ?? 'pkg'}`;
       // Use fetch + blob URL to load the JS glue, avoiding Vite's restriction
       // on importing files from /public in source code.
-      const jsText = await apiFetchText('/wasm/pkg/regelrecht_engine.js', {
+      const jsText = await apiFetchText(`${base}/regelrecht_engine.js`, {
         errorMessage: (status) => `Failed to fetch WASM JS glue: ${status}`,
       });
       const blob = new Blob([jsText], { type: 'application/javascript' });
       const blobUrl = URL.createObjectURL(blob);
       const wasm = (await import(/* @vite-ignore */ blobUrl)) as WasmModule;
       URL.revokeObjectURL(blobUrl);
-      await wasm.default('/wasm/pkg/regelrecht_engine_bg.wasm');
-      engineInstance = new wasm.WasmEngine();
-      ready.value = true;
-      return engineInstance;
+      await wasm.default(`${base}/regelrecht_engine_bg.wasm`);
+      slot.instance = new wasm.WasmEngine();
+      if (slot === imageSlot) ready.value = true;
+      return slot.instance;
     } catch (e) {
       // Everything on this path (fetch, import, WASM init) rejects with an Error.
-      initError.value = e as Error;
+      if (slot === imageSlot) initError.value = e as Error;
       throw e;
     }
   })();
 
-  return initPromise;
+  return slot.init;
 }
 
 /**
@@ -131,8 +162,9 @@ async function initEngine(): Promise<EditorEngine> {
  * scenario runs after a traject switch would evaluate against the
  * previous scope's dependencies.
  */
-async function loadDependency(lawId: string): Promise<void> {
-  const engine = await initEngine();
+async function loadDependency(lawId: string, release: string | null = null): Promise<void> {
+  const engine = await initEngine(release);
+  const { loadedScopes } = slotOf(release);
   const corpus = useCorpus();
   if (engine.hasLaw(lawId)) {
     if (loadedScopes.get(lawId) === (corpus.trajectRef ?? '')) return;
@@ -213,8 +245,9 @@ async function loadLawYaml(
    * replaces the version with its own valid_from.
    */
   otherVersions: readonly string[] = [],
+  release: string | null = null,
 ): Promise<EngineDiagnostic[]> {
-  const engine = await initEngine();
+  const engine = await initEngine(release);
   if (lawId && engine.hasLaw(lawId)) engine.unloadLaw(lawId);
   if (lawId) loadLawVersions(engine, [...otherVersions], lawId);
   try {
@@ -224,7 +257,7 @@ async function loadLawYaml(
     if (engine.loadLawWithDiagnostics) warnings = warningsOf(engine.loadLawWithDiagnostics(yaml));
     else engine.loadLaw(yaml);
     if (lawId) {
-      loadedScopes.set(lawId, trajectRef || '');
+      slotOf(release).loadedScopes.set(lawId, trajectRef || '');
       lawLoadErrors.delete(lawId);
     }
     return warnings;
@@ -247,39 +280,41 @@ export function warningsOf(loaded: unknown): EngineDiagnostic[] {
 }
 
 /**
- * Unload a law from the engine and forget its scope. Used when a
+ * Unload a law from every engine and forget its scope. Used when a
  * traject switch needs to flush a known dependency so the next
  * resolver call re-fetches from the new scope.
  */
 function unloadLaw(lawId: string): void {
-  if (!engineInstance) return;
-  if (engineInstance.hasLaw(lawId)) engineInstance.unloadLaw(lawId);
-  loadedScopes.delete(lawId);
-  lawsRevision.value++;
+  for (const { instance, loadedScopes } of allSlots()) {
+    if (!instance) continue;
+    if (instance.hasLaw(lawId)) instance.unloadLaw(lawId);
+    loadedScopes.delete(lawId);
+    lawsRevision.value++;
+  }
 }
 
 /**
- * Unload every law the engine has tracked. Cheaper than rebuilding
- * the engine on every traject switch in the editor, and good enough
- * because the dependency walker re-loads on demand.
+ * Unload every law that was tracked, from every engine. Cheaper than
+ * rebuilding the engines on every traject switch in the editor, and good
+ * enough because the dependency walker re-loads on demand.
  */
 function unloadAllLaws(): void {
-  if (!engineInstance) {
+  for (const { instance, loadedScopes } of allSlots()) {
+    if (instance) {
+      for (const lawId of loadedScopes.keys()) {
+        if (instance.hasLaw(lawId)) instance.unloadLaw(lawId);
+      }
+      lawsRevision.value++;
+    }
     loadedScopes.clear();
-    return;
   }
-  for (const lawId of loadedScopes.keys()) {
-    if (engineInstance.hasLaw(lawId)) engineInstance.unloadLaw(lawId);
-  }
-  loadedScopes.clear();
-  lawsRevision.value++;
 }
 
 export function useEngine() {
   return {
-    /** Ref<boolean> - true when the WASM engine is ready */
+    /** Ref<boolean> - true when the engine of this image is ready */
     ready,
-    /** Ref<Error|null> - set if init failed */
+    /** Ref<Error|null> - set if init of the engine of this image failed */
     initError,
     /** Ref<number> - goes up whenever the engine's set of laws changes */
     lawsRevision,
@@ -292,11 +327,11 @@ export function useEngine() {
     /** Load raw YAML into the engine */
     loadLawYaml,
     /** The engine's warnings on raw YAML; loads nothing */
-    /** Unload a single law from the engine */
+    /** Unload a single law from every engine */
     unloadLaw,
     /** Unload every tracked law - used on traject switch to flush stale deps */
     unloadAllLaws,
     /** Get the engine instance (must be initialized first) */
-    getEngine: (): EditorEngine | null => engineInstance,
+    getEngine: (release: string | null = null): EditorEngine | null => slotOf(release).instance,
   };
 }

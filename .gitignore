@@ -26,7 +26,7 @@
 # Frontend
 node_modules/
 frontend/dist/
-frontend/public/wasm/pkg/
+frontend/public/wasm/
 frontend-poc-portal/dist/
 packages/admin/static/
 

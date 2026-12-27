@@ -1,0 +1,16 @@
+# The engines a set of regelwerken can run on, with the first and last schema
+# version each one runs. The ranges do not overlap: a set goes to the one engine
+# that runs every version it names, and to none when there is no such engine.
+#
+# `image` is the engine built into the image itself; move its last version along
+# with a new schema version. Every other line is an engine release. The image
+# builds fetch its assets and check them against the sha256 here
+# (script/fetch-engine-release.sh): `<asset>=<sha256>`, without `.tar.gz`. The
+# poc portal takes the app of chronolexografie, the editor the engine as WASM.
+#
+# The table under "Engine releases" in docs/src/content/docs/operations/ci-cd.md
+# shows the same versions; script/engines.test.mjs keeps the two equal.
+#
+# tag          first    last     sha256 per asset
+image          v0.10.0  v0.10.0
+engine-v0.3.0  v0.2.0   v0.8.25  poc-chronolexografie-frontend=72eb484e8ea729ce267d7efad2d0ab62d15c7ba9345f2ef6d769cc5677fa7a82 regelrecht-engine-wasm=00413ea103dc48f183ce183ce21b8c0c9bfb404f585264228e41aaa5ea66d6f1
