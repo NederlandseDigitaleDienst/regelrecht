@@ -17,12 +17,12 @@ const handeling: Handeling = {
   ],
 };
 
-async function open(keuze: { cel: string; handeling: Handeling; verwijst_naar?: string; gegeven?: Record<string, unknown> }) {
+async function open(keuze: { cel: string; handeling: Handeling; verwijst_naar?: string; gegeven?: Record<string, unknown> }, besluiten?: { id: string; tekst: string }[]) {
   const vastleggen = vi.fn(async () => ({}) as Gram);
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:p(.*)*', component: { render: () => null } }] });
   await router.push('/backoffice');
   const w = mount(FeitVastleggen, {
-    props: { keuze: null, vastleggen },
+    props: { keuze: null, vastleggen, besluiten },
     global: { plugins: [router], stubs: { teleport: true } },
   });
   await w.setProps({ keuze });
@@ -69,6 +69,33 @@ describe('FeitVastleggen', () => {
       { cel: 'adviseur', feit: handeling.feit, velden: { datum_onderzoek: '2026-10-14' }, verwijst_naar: 'v1' },
       expect.any(String),
     );
+  });
+
+  it('asks which decision a fact without a record is about, and sends the answer along', async () => {
+    const afgifte: Handeling = { feit: 'beleid#5#AFGIFTE', velden: [] };
+    const { w, vastleggen } = await open({ cel: 'gemeente', handeling: afgifte }, [{ id: 'b1', tekst: 'Besluit van 13 oktober 2026' }]);
+    expect(w.find('nldd-top-title-bar').attributes('text')).toBe('Afgifte vastleggen');
+    const zoek = () => w.find('nldd-form-field[label="Bij besluit"] select');
+    const keuze = zoek();
+    // No answer yet, and the browser does not let the form go without one.
+    expect((keuze.element as HTMLSelectElement).value).toBe('');
+    expect(keuze.attributes('required')).toBeDefined();
+    expect(w.find('nldd-form-field[label="Bij besluit"] nldd-validation-list').exists()).toBe(true);
+    expect(keuze.findAll('option').map((o) => o.text())).toEqual(['Kies een besluit', 'Besluit van 13 oktober 2026', 'Geen besluit']);
+    await keuze.setValue('b1');
+    await submit(w, 'Leg vast');
+    expect(vastleggen).toHaveBeenLastCalledWith({ cel: 'gemeente', feit: afgifte.feit, velden: {}, verwijst_naar: 'b1' }, expect.any(String));
+    await zoek().setValue('geen');
+    await submit(w, 'Leg vast');
+    expect(vastleggen).toHaveBeenLastCalledWith({ cel: 'gemeente', feit: afgifte.feit, velden: {} }, expect.any(String));
+    // Another fact starts without an answer.
+    await w.setProps({ keuze: { cel: 'gemeente', handeling: { feit: 'beleid#5#BESTELLING', velden: [] } } });
+    expect((zoek().element as HTMLSelectElement).value).toBe('');
+  });
+
+  it('asks for no decision when the fact is required for a record', async () => {
+    const { w } = await open({ cel: 'adviseur', handeling, verwijst_naar: 'v1' }, [{ id: 'b1', tekst: 'Besluit' }]);
+    expect(w.find('nldd-form-field[label="Bij besluit"]').exists()).toBe(false);
   });
 
   it('anchors the bar to a title in the page, and records with an imperative in the actions of the form', async () => {

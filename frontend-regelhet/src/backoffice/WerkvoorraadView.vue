@@ -15,7 +15,7 @@
 // submission being handled in the main pane (BehandelenPaneel.vue). The list
 // is in the address (`?lijst=`), so it stays when a submission opens. Every
 // employee opens a submission to read it; a handler records a fact the law
-// requires, such as handing out a card that was granted, from its row, and
+// requires from its row, or one of its own from the menu Vastleggen, and
 // only a decider decides on the submission (BehandelenPaneel.vue). What the
 // account may not do does not show. What an external party does, such as the
 // GGD's advice, comes in through the admin panel.
@@ -34,7 +34,7 @@ import { backofficeApi } from './api';
 import type { Werkvoorraad } from './api';
 import BehandelenPaneel from './BehandelenPaneel.vue';
 import { vastlegNaam } from './feit';
-import { rijenVan } from './werkvoorraadRijen';
+import { besluitKeuzes, rijenVan } from './werkvoorraadRijen';
 import type { Rij } from './werkvoorraadRijen';
 import { LIJSTEN, lijstVan, nieuwsteEerst, oudsteEerst } from './lijsten';
 import type { Lijst } from './lijsten';
@@ -123,6 +123,9 @@ useMenuactie(() => {
   };
 });
 
+/** The decisions a fact from that menu can be about. */
+const besluiten = computed(() => besluitKeuzes({ casus: casus.value, vormen: vormen.value, kronieken: kronieken.value }));
+
 const rijen = computed((): Rij[] =>
   rijenVan({
     casus: casus.value,
@@ -177,16 +180,26 @@ function waarde(e: Event): string {
   return (e.target as HTMLInputElement | HTMLSelectElement | null)?.value ?? '';
 }
 
-/** What an empty list says: for Te doen, that the work is done and what still waits on someone else. */
+/**
+ * What an empty list says: for Te doen, that the work is done and what still
+ * waits on someone else. Once there is a decision, an act may still follow it
+ * that no law requires, such as handing out a card; then it does not say the
+ * work is done, but names what the employee can record.
+ */
 const leeg = computed(() => {
   if (lijst.value !== 'te-doen') return huidigeLijst.value.leeg;
   const wacht = aantallen.value.wacht;
+  const wachtend = `${wacht === 1 ? 'Eén aanvraag wacht' : `${wacht} aanvragen wachten`} op een andere partij.`;
+  if (besluiten.value.length && handelingen.value.length) {
+    const kan = handelingen.value.map((h) => vastlegNaam(h.feit)).join(', ');
+    return {
+      tekst: 'Geen verplichte stappen',
+      uitleg: [wacht && wachtend, `Onder Vastleggen staat wat u bij een besluit nog kunt vastleggen: ${kan}.`].filter(Boolean).join(' '),
+    };
+  }
   return {
     tekst: 'U bent helemaal klaar',
-    uitleg:
-      wacht === 0
-        ? 'Er ligt geen stap bij u. Een nieuwe aanvraag komt hier te staan.'
-        : `Er ligt geen stap bij u. ${wacht === 1 ? 'Eén aanvraag wacht' : `${wacht} aanvragen wachten`} op een andere partij.`,
+    uitleg: `Er ligt geen stap bij u. ${wacht === 0 ? 'Een nieuwe aanvraag komt hier te staan.' : wachtend}`,
   };
 });
 
@@ -239,7 +252,8 @@ const { keuze, kies: kiesFeit, sluit } = useVastlegKeuze<Keuze>((a) => {
     const r = rijen.value.find((x) => x.soort === 'open-werk' && x.bij === a.bij && isFeit(x.werk, a));
     return r?.soort === 'open-werk' ? keuzeVan(a.cel, r) : null;
   }
-  const h = handelingen.value.find((h) => isFeit(h, a));
+  // The sheet asks which decision the fact is about, so it waits for the chronicle that holds them.
+  const h = kronieken.value.some((k) => k.cel === a.cel) && handelingen.value.find((h) => isFeit(h, a));
   return h ? { cel: a.cel, handeling: h } : null;
 });
 const vastgelegd = ref('');
@@ -439,5 +453,5 @@ async function klaar(naam: string) {
     </div>
   </nldd-navigation-split-view>
 
-  <FeitVastleggen :keuze="keuze" :teksten="vormen?.teksten" :volgorde="vormen?.volgorde" :vastleggen="backofficeApi.vastleggen" @sluit="sluit" @vastgelegd="klaar" />
+  <FeitVastleggen :keuze="keuze" :teksten="vormen?.teksten" :volgorde="vormen?.volgorde" :besluiten="besluiten" :vastleggen="backofficeApi.vastleggen" @sluit="sluit" @vastgelegd="klaar" />
 </template>

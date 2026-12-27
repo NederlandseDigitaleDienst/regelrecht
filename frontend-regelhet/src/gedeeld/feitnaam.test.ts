@@ -12,6 +12,11 @@ describe('the name of a fact', () => {
     expect(vastlegNaam('beleid#13#bericht_doorgestuurd')).toBe('Doorgestuurd bericht');
   });
 
+  it('reads an act of a kind by that kind, in its own word order', () => {
+    expect(feitNaam('beleid#5#AFGIFTE')).toBe('Afgifte');
+    expect(vastlegNaam('regeling#3#GENEESKUNDIG_ONDERZOEK')).toBe('Geneeskundig onderzoek');
+  });
+
   it('keeps a name of one word', () => {
     expect(vastlegNaam('beleid#1#ontvangen')).toBe('Ontvangen');
   });

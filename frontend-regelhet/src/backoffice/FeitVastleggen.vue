@@ -3,17 +3,21 @@
 // it lists, as the UI spec names them, and one call to record it. The work
 // queue records a fact of the executor with it, the admin panel one of an
 // external party; the caller passes the call (`vastleggen`). A fact the law
-// requires for an earlier record (`open_work`), such as handing out a card
-// that was granted or the advice the executor asks of the GGD, carries that
-// record (`verwijst_naar`). The values the fact takes from that record
-// (`given`) show read-only, and the server takes them from the record. A
+// requires for an earlier record (`open_work`), such as the advice the
+// executor asks of the GGD, carries that record (`verwijst_naar`). The values
+// the fact takes from that record (`given`) show read-only, and the server takes them from the record. A
 // field the UI spec has the system fill shows read-only with the value the
 // server records; the sheet sends neither. The articles the
 // fields rest on stand on a page of their own in the sheet (`herkomst`), per
 // article, with who fills each field; its address is the sheet's with
 // `herkomst` (vastlegadres.ts), so the back button leads back to the form.
+// A fact without such a record asks which decision it is about, where the
+// caller gives any (`besluiten`): a hook on the act may read that decision,
+// and the timeline of the application finds the record by it. The cell does
+// not demand one, so "Geen besluit" is an answer, but one the employee gives.
 import { computed, ref, useId, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import BesluitKeuze from '@regelrecht/frontend-shared/components/chronolex/BesluitKeuze.vue';
 import FormShell from '@regelrecht/frontend-shared/components/FormShell.vue';
 import { kleineLetter, zonderLeeg } from '@regelrecht/frontend-shared/chronolex/waarden';
 import { artikelVan, beginwaarden, geordend, schermveld } from '../gedeeld/formulier';
@@ -42,11 +46,18 @@ const props = defineProps<{
   teksten?: Vormen['teksten'];
   /** The order of the UI spec, for the fields of the fact. */
   volgorde?: string[];
+  /** The decisions a fact without a record of its own can be about, in words. */
+  besluiten?: { id: string; tekst: string }[];
   vastleggen: (v: Vastlegging, sleutel: string) => Promise<Gram>;
 }>();
 const emit = defineEmits<{ sluit: []; vastgelegd: [naam: string] }>();
 
 const waarden = ref<Record<string, unknown>>({});
+/** The answer that the fact is about no decision. */
+const GEEN = 'geen';
+/** The decision the employee chose, `GEEN`, or '' while there is no answer yet. */
+const besluit = ref('');
+const vraagtBesluit = computed(() => !props.keuze?.verwijst_naar && !!props.besluiten?.length);
 const melding = ref('');
 const bezig = ref(false);
 let sleutel = nieuweSleutel();
@@ -124,6 +135,7 @@ watch(
   () => (adres.value ? vastlegHash(adres.value) : ''),
   () => {
     waarden.value = beginwaarden(velden.value);
+    besluit.value = '';
     melding.value = '';
     sleutel = nieuweSleutel();
   },
@@ -134,7 +146,8 @@ async function opslaan() {
   melding.value = '';
   bezig.value = true;
   try {
-    const { cel, handeling, verwijst_naar } = props.keuze;
+    const { cel, handeling } = props.keuze;
+    const verwijst_naar = props.keuze.verwijst_naar ?? (vraagtBesluit.value && besluit.value !== GEEN ? besluit.value : undefined);
     const velden = zonderLeeg(waarden.value);
     for (const naam of [...Object.keys(systeem.value), ...Object.keys(gegeven.value)]) delete velden[naam];
     await props.vastleggen({ cel, feit: handeling.feit, velden, ...(verwijst_naar ? { verwijst_naar } : {}) }, sleutel);
@@ -195,6 +208,15 @@ async function opslaan() {
             </nldd-text>
             <nldd-spacer size="16"></nldd-spacer>
             <FormShell :submit-text="knop" :busy="bezig" @submit="opslaan">
+              <BesluitKeuze
+                v-if="vraagtBesluit"
+                v-model="besluit"
+                label="Bij besluit"
+                supporting-label="Het besluit waar deze vastlegging over gaat"
+                leeg="Kies een besluit"
+                verplicht
+                :besluiten="[...(besluiten ?? []), { id: GEEN, tekst: 'Geen besluit' }]"
+              />
               <SpecFormulier :velden="formvelden" :waarden="waarden" :volgorde="volgorde" :artikelen="false" @zet="(n, v) => (waarden[n] = v)" />
               <nldd-inline-dialog v-if="melding" icon="warning" icon-color="critical" text="Niet vastgelegd" :supporting-text="melding"></nldd-inline-dialog>
             </FormShell>

@@ -6,6 +6,7 @@
 // here.
 import {
   artikelNaam as gedeeldArtikelNaam,
+  feitNaam,
   hoofdletter,
   leesbaar,
   toon,
@@ -328,7 +329,7 @@ export function uitkomstTag(t: boolean | undefined): { tekst: string; kleur: 'su
  * of act, the fact it records, or a decision.
  */
 export function omschrijving(g: Gram, casus: Casus, rol: Rol | undefined): string {
-  if (rol === 'vastlegging') return hoofdletter(leesbaar(g.fact ?? 'vastlegging'));
+  if (rol === 'vastlegging') return feitNaam(g.fact ?? 'vastlegging');
   if (rol === 'indiening' || rol === 'handeling') return hoofdletter(leesbaar(g.kind.toLowerCase()));
   // A decision of another cell goes by its own name, such as a court's ruling.
   return g.recording_actor === casus.cel ? `Besluit (${leesbaar(g.kind.toLowerCase())})` : besluitNaam(g, casus);

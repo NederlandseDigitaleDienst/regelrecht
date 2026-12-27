@@ -30,13 +30,17 @@ Those other cells are external parties, such as the GGD that advises the municip
 
 ## Facts the law requires
 
-A regelwerk can require a fact for a record, such as an advice once an application comes in, or the order of a card once it is granted (`required_when` on an item under `acts`, `requires[].when` before schema v0.10.0; RFC-060, RFC-061 and RFC-062). From the chronicles, the kern derives which of those facts nobody has recorded yet. The server keeps no list of its own: every answer below is derived anew.
+A regelwerk can require a fact for a record, such as an advice once an application comes in (`required_when` on an item under `acts`, `requires[].when` before schema v0.10.0; RFC-060, RFC-061 and RFC-062). From the chronicles, the kern derives which of those facts nobody has recorded yet. The server keeps no list of its own: every answer below is derived anew.
 
 - A fact the executor records by hand is its open work. `GET /api/backoffice/open-werk` lists it with the form to record it, and a handler records it with `POST /api/backoffice/vastleggingen`, naming the record under `verwijst_naar`.
 - The executor waits for a fact that another authority establishes. The same route lists it under `waiting_for`. The admin panel lists it as that party's open work.
 - A fact the cell gives to its system (`executors` in `cel.yaml`) is recorded in the step that made it required. The store keeps such a record as made by the article that declares the fact, through the channel `beleid`, and the chronicle and the timeline mark it under `door_het_systeem`.
 
 The forms of `GET /api/formulier` leave these lists out, since they name the records of every applicant.
+
+An act that a regelwerk only makes possible is in none of these lists. In the parking card case, ordering and handing out a card can follow a decision that grants one (`procedure_transitions`, RFC-062), but no article requires it. A handler records such an act from the menu Vastleggen, which offers every fact the regelwerk lets the executor record on its own. Once the chronicle holds a decision, the sheet asks which one the record is about and sends it as `verwijst_naar`. "Geen besluit" is a valid answer, but the form does not go without one: without the reference, a hook that reads the decision gives an unknown outcome, and the record is missing from the citizen's timeline.
+
+The work queue does not derive which act can still follow which decision ([#2303](https://github.com/NederlandseDigitaleDienst/regelrecht/issues/2303)). Once there is a decision, an empty Te doen tells a handler that no step is required and names what the menu offers, whether or not it was recorded before.
 
 ## How a request runs
 
