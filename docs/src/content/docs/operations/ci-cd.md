@@ -247,7 +247,7 @@ These releases are meant for a corpus that stays on an older schema version:
 | --- | --- | --- | --- |
 | `engine-v0.3.0` | v0.2.0 | v0.8.25 | `supported-schemas` in [`packages/engine/Cargo.toml`](https://github.com/NederlandseDigitaleDienst/regelrecht/blob/engine-v0.3.0/packages/engine/Cargo.toml) at the tag |
 
-A corpus runs on the last release that lists its schema version. To keep that rule true, no release is made from `main` while `main` still carries two [generations of schema versions](/rfcs/rfc-063).
+A corpus runs on the last release that lists its schema version. To keep that rule true, no release is made from `main` while `main` still supports versions from before a [breaking schema change](/rfcs/rfc-063).
 
 #### Publishing a release
 
