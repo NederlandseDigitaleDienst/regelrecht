@@ -109,6 +109,17 @@ describe('useScenarioEnvironment', () => {
     expect([...engines.image!.laws].sort()).toEqual(['regeling_c', 'wet_b']);
   });
 
+  it('says so when the set can run without the release that did not start', async () => {
+    failing = RELEASE;
+    const { useEngineSet } = await import('../composables/useEngineSet');
+    const { activeRelease, describePart, recovered } = useEngineSet();
+    await expect(describePart(TRAJECT, 'wet_open', 'open', [rulework('wet_open', 'v0.5.0')])).rejects.toThrow('engine not reachable');
+    expect(recovered.value).toBe(0);
+    await describePart(TRAJECT, 'wet_open', 'dependencies', [rulework('wet_b', 'v0.10.0')]);
+    expect(activeRelease.value).toBeNull();
+    expect(recovered.value).toBe(1);
+  });
+
   it('runs nothing when the release does not start', async () => {
     failing = RELEASE;
     // Only the dependency makes the set need the release.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { releaseFor, schemaVersionsOf } from './engineRelease';
+import { asReleaseReads, releaseFor, schemaVersionsOf } from './engineRelease';
 
 const RELEASE = 'engine-v0.3.0';
 
@@ -30,5 +30,15 @@ describe('schemaVersionsOf', () => {
       file('v0.8.2', '    machine_readable: {}\n'),
       'articles:\n  - machine_readable: {}\n',
     ])).toEqual(['onbekend', 'v0.8.2', 'v0.10.0']);
+  });
+});
+
+describe('asReleaseReads', () => {
+  const text = '$schema: https://example.test/schema/v0.10.0/schema.json\narticles: []\n';
+
+  it('gives a file with only text the last version of the release, and leaves an executable one', () => {
+    expect(asReleaseReads(RELEASE, text)).toBe(text.replace('v0.10.0', 'v0.8.25'));
+    const executable = `${text}  - machine_readable: {}\n`;
+    expect(asReleaseReads(RELEASE, executable)).toBe(executable);
   });
 });

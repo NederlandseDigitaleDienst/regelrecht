@@ -464,7 +464,7 @@ const {
 // law until exported; they resolve and highlight live alongside committed
 // ones, so the author sees the new note anchored immediately. The active
 // engine is handed to NoteCreator for selector-uniqueness checks (null until
-// it is ready, NoteCreator guards on it).
+// it holds the regelwerk, NoteCreator guards on it).
 const {
   drafts: draftNotes,
   draftCount,
@@ -1576,12 +1576,19 @@ const {
   getEngine,
   loadLawYaml,
   unloadAllLaws,
+  lawsRevision,
 } = useEngine();
 initEngine().catch(() => {});
 // Which engine runs follows from the schema versions of the set. The release
 // becomes active only once its engine is there, so `getEngine` has it.
-const { activeRelease, describePart } = useEngineSet();
+const { activeRelease, recovered, describePart } = useEngineSet();
 const activeEngine = computed(() => (engineReady.value ? getEngine(activeRelease.value) : null));
+// For NoteCreator: null until the open regelwerk is in the engine, so it looks
+// again after a switch.
+const noteEngine = computed(() => {
+  void lawsRevision.value;
+  return lawId.value && activeEngine.value?.hasLaw(lawId.value) ? activeEngine.value : null;
+});
 
 // --- The open regelwerk's scenarios ---
 // Run here, once, for the status in the Machine pane's toolbar and the
@@ -1829,7 +1836,7 @@ async function reloadEngineLaw(lawYaml: string | null, isReady: boolean) {
 // Another engine for the set starts without the open regelwerk, so it is loaded
 // again there.
 watch(
-  [currentLawYaml, engineReady, activeRelease],
+  [currentLawYaml, engineReady, activeRelease, recovered],
   ([lawYaml, isReady], prev) => {
     clearTimeout(engineLoadDebounce);
     // First load (no previous yaml): run immediately so scenarios see the law
@@ -2690,7 +2697,7 @@ async function handleActionSave() {
                       :raw-text="editedText"
                       :law-id="(lawId as string)"
                       :article="selectedArticle"
-                      :engine="activeEngine"
+                      :engine="noteEngine"
                       :valid-from="lawValidFrom || ''"
                       :traject-ref="activeTrajectRef || ''"
                       :initial-note="noteCreator.initialNote"

@@ -8,6 +8,7 @@
  */
 import { rawErrorText } from '../lib/userError';
 import { diagnosticsOf, type EngineDiagnostic } from '../lib/engineDiagnostics';
+import { asReleaseReads } from '../lib/engineRelease';
 import { ref, shallowReactive } from 'vue';
 import { apiFetchText } from '../lib/apiFetch';
 import { useCorpus } from '../corpus';
@@ -114,6 +115,15 @@ const initError = ref<Error | null>(null);
  */
 const lawsRevision = ref(0);
 
+/** The engine of a release, whose loads all go through `asReleaseReads`. */
+function releaseEngine(engine: EditorEngine, release: string): EditorEngine {
+  const loadLaw = engine.loadLaw.bind(engine);
+  const withDiagnostics = engine.loadLawWithDiagnostics?.bind(engine);
+  engine.loadLaw = (text) => loadLaw(asReleaseReads(release, text));
+  if (withDiagnostics) engine.loadLawWithDiagnostics = (text) => withDiagnostics(asReleaseReads(release, text));
+  return engine;
+}
+
 async function initEngine(release: string | null = null): Promise<EditorEngine> {
   const slot = slotOf(release);
   if (slot.instance) return slot.instance;
@@ -134,7 +144,7 @@ async function initEngine(release: string | null = null): Promise<EditorEngine> 
       const wasm = (await import(/* @vite-ignore */ blobUrl)) as WasmModule;
       URL.revokeObjectURL(blobUrl);
       await wasm.default(`${base}/regelrecht_engine_bg.wasm`);
-      slot.instance = new wasm.WasmEngine();
+      slot.instance = release ? releaseEngine(new wasm.WasmEngine(), release) : new wasm.WasmEngine();
       if (slot === imageSlot) ready.value = true;
       return slot.instance;
     } catch (e) {

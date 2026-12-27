@@ -86,6 +86,14 @@ describe('an engine release', () => {
     expect([...has('wet_a'), ...has('wet_b'), ...has('wet_c')]).toEqual(Array(6).fill(false));
   });
 
+  it('loads a file with only text on a version it does not know', async () => {
+    const { initEngine } = await freshEngine();
+    const schema = (version: string) => `$schema: https://example.test/schema/${version}/schema.json`;
+    const engine = await initEngine(RELEASE);
+    engine.loadLaw(schema('v0.10.0'));
+    expect(engine.listLaws()).toEqual([schema('v0.8.25')]);
+  });
+
   it('keeps its own reason for refusing a regelwerk', async () => {
     const { lawLoadError, loadLawYaml } = await freshEngine();
     await expect(loadLawYaml('broken', 'wet_a', null, [], RELEASE)).rejects.toThrow('refused');

@@ -19,6 +19,12 @@ const sets = shallowReactive(new Map<string, Versions>());
 const openKey = ref<string | null>(null);
 /** The release the open set runs on; null for the engine of this image. */
 const activeRelease = ref<string | null>(null);
+/**
+ * Goes up when a set can run after all, after an engine that did not start:
+ * the open regelwerk was not loaded then.
+ */
+const recovered = ref(0);
+let failed = false;
 
 const keyOf = (trajectRef: string | null, lawId: string | null) => `${trajectRef ?? ''}::${lawId ?? ''}`;
 
@@ -30,11 +36,21 @@ function versionsIn(key: string | null): string[] {
 /** Starts the engine the open set needs, and makes it the active one. */
 async function activate(): Promise<void> {
   const release = releaseFor(versionsIn(openKey.value));
-  if (release === activeRelease.value) return;
-  await useEngine().initEngine(release);
-  // The set may have changed while the engine was fetched.
-  if (release !== releaseFor(versionsIn(openKey.value))) return activate();
-  activeRelease.value = release;
+  // The set may change while the engine is fetched.
+  const outdated = () => release !== releaseFor(versionsIn(openKey.value));
+  if (release !== activeRelease.value) {
+    try {
+      await useEngine().initEngine(release);
+    } catch (e) {
+      if (outdated()) return activate();
+      failed = true;
+      throw e;
+    }
+    if (outdated()) return activate();
+    activeRelease.value = release;
+  }
+  if (failed) recovered.value++;
+  failed = false;
 }
 
 /**
@@ -70,6 +86,7 @@ async function releaseOf(trajectRef: string | null, lawId: string): Promise<stri
 export function useEngineSet() {
   return {
     activeRelease,
+    recovered,
     describePart,
     releaseOf,
     /** What runs in a traject: its schema versions, oldest first, and the engine. Null when nothing ran there. */

@@ -158,7 +158,7 @@ Tests read the corpus from memory. `src/test-utils/corpusSetup.ts` installs an e
 
 Scenarios run on the engine compiled to WASM, loaded by `useEngine.ts` from the WASM package that `just wasm-build` writes into the app's public directory. An [engine release](/operations/ci-cd#engine-releases) can run beside it. That one is fetched on first use, keeps its own laws, and comes from `just wasm-releases`.
 
-The editor picks the engine from the schema versions of the set it runs: the open regelwerk, what that one and its scenarios need, and the regelwerken that implement it. `releaseFor` in `lib/engineRelease.ts` looks up which engine in `engines.txt` runs all of them; a file with only text does not count. An edit or a regelwerk that arrives later can change the outcome, and then the set is loaded again in the other engine.
+The editor picks the engine from the schema versions of the set it runs: the open regelwerk, what that one and its scenarios need, and the regelwerken that implement it. `releaseFor` in `lib/engineRelease.ts` looks up which engine in `engines.txt` runs all of them; a file with only text does not count. A release refuses such a file too when it does not know the schema version, so `asReleaseReads` gives it the last version the release knows. An edit or a regelwerk that arrives later can change the outcome, and then the set is loaded again in the other engine.
 
 A set that no engine in the list runs as a whole stays on the engine of `main`, as long as that one still loads the older versions. The regelwerken in `corpus/regulation` need this until they are all on v0.10.0. The settings of a traject show the engine and the schema versions of the regelwerk opened last.
 

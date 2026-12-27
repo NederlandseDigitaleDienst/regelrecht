@@ -16,6 +16,8 @@ const RANGES: readonly EngineRange[] = __ENGINES__.split('\n').flatMap((line) =>
   return [{ release: tag === 'image' ? null : tag, first, last }];
 });
 
+const MACHINE_READABLE = /^[ \t-]*machine_readable:(?![ \t]*(?:null|~)[ \t]*$)/m;
+const SCHEMA = /^(["']?\$schema["']?:.*\/)([^/\s]+)(?=\/schema\.json)/m;
 const VERSION = /^v\d+\.\d+\.\d+$/;
 
 /** Order of two versions, as a sort function. */
@@ -31,8 +33,7 @@ export function compareVersions(a: string, b: string): number {
 export function schemaVersionsOf(files: Iterable<string>): string[] {
   const versions = new Set<string>();
   for (const text of files) {
-    if (!/^[ \t-]*machine_readable:(?![ \t]*(?:null|~)[ \t]*$)/m.test(text)) continue;
-    versions.add(/^["']?\$schema["']?:.*\/([^/\s]+)\/schema\.json/m.exec(text)?.[1] ?? 'onbekend');
+    if (MACHINE_READABLE.test(text)) versions.add(SCHEMA.exec(text)?.[2] ?? 'onbekend');
   }
   return [...versions].sort(compareVersions);
 }
@@ -48,4 +49,16 @@ export function releaseFor(versions: readonly string[]): string | null {
   const runs = ({ first, last }: EngineRange) =>
     versions.every((v) => VERSION.test(v) && compareVersions(first, v) <= 0 && compareVersions(v, last) <= 0);
   return RANGES.find(runs)?.release ?? null;
+}
+
+/**
+ * What a release is given to load. A release refuses every file on a schema
+ * version it does not know, also one with only text, which the harvester writes
+ * on the newest version. Such a file has nothing that version could change, so
+ * the release reads it as the last version it knows.
+ */
+export function asReleaseReads(release: string, text: string): string {
+  const last = RANGES.find((range) => range.release === release)?.last;
+  if (!last || MACHINE_READABLE.test(text)) return text;
+  return text.replace(SCHEMA, (_, before: string) => `${before}${last}`);
 }
