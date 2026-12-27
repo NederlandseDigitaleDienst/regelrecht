@@ -6,10 +6,13 @@
  * wordt, met namen die net zo goed van een andere wet konden zijn.
  */
 import { describe, expect, it } from 'vitest';
-import { driftOf, resultsMatch, valuesMatch } from './caseDrift';
+import { driftOf as driftOfLaw, resultsMatch, valuesMatch } from './caseDrift';
 
 const decided = (claimedResult: Record<string, unknown>) => ({ id: 'zaak-1', status: 'DECIDED', claimedResult });
 const evaluated = (outputs: Record<string, unknown>) => ({ ok: true, outputs });
+const lawWith = (...outputs: string[]) => ({ articles: [{ machine_readable: { execution: { output: outputs.map((name) => ({ name })) } } }] });
+/** Most cases compare outcomes that are on both sides; the law then plays no part. */
+const driftOf = (c: Parameters<typeof driftOfLaw>[0], e: Parameters<typeof driftOfLaw>[1]) => driftOfLaw(c, e, lawWith());
 
 describe('valuesMatch', () => {
   it('laat een cent verschil op een bedrag lopen', () => {
@@ -74,6 +77,19 @@ describe('driftOf', () => {
     // Er staat een vraag open (RFC-036); er is niets veranderd aan wat iemand krijgt.
     const unknown = { __unknown: true, missing: ['inkomen'] };
     expect(driftOf(decided({ hoogte_toeslag: 160825 }), evaluated({ hoogte_toeslag: unknown }))).toBeNull();
+  });
+
+  it('zwijgt over een uitkomst die de wet niet meer kent', () => {
+    // Een aanvraag van vóór schema v0.10.0 bewaart nog een Awb-uitkomst.
+    const old = decided({ termijn_weken: 6, hoogte_toeslag: 160825 });
+    expect(driftOfLaw(old, evaluated({ hoogte_toeslag: 160825 }), lawWith('hoogte_toeslag'))).toBeNull();
+    expect(driftOfLaw(old, evaluated({ hoogte_toeslag: 143200 }), lawWith('hoogte_toeslag'))?.changed).toEqual([
+      { name: 'hoogte_toeslag', claimed: 160825, current: 143200 },
+    ]);
+  });
+
+  it('meldt een uitkomst die wegvalt terwijl de wet haar nog kent', () => {
+    expect(driftOfLaw(decided({ hoogte_toeslag: 160825 }), evaluated({}), lawWith('hoogte_toeslag'))?.changed).toHaveLength(1);
   });
 
   it('zwijgt over een zaak die is ingetrokken', () => {

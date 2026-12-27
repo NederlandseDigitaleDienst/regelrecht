@@ -7,6 +7,7 @@ import EditValueSheet from '../components/EditValueSheet.vue';
 import { fieldSpec, formatDateTime, formatValue, humanize } from '../data/format';
 import { lineageFromTrace } from '../data/lineage';
 import { caseReason, eventText, useDemo } from '../store/demoStore';
+import { comparableOutcomes } from '../data/caseDrift';
 import { concernsSubject, isDelegationProvider, subjectOf } from '../data/entrypoints';
 import { awbOutcomes, statusOf } from '../data/lifecycle';
 import { useI18n } from '../i18n/index.js';
@@ -143,7 +144,7 @@ function outputRows(c: DemoCase) {
   // claimed values as they are and let the warning banner explain the failure.
   const recomputed = !!verified.value?.ok;
   const now = recomputed ? verified.value.outputs : {};
-  const names = [...new Set([...Object.keys(claimed), ...Object.keys(now)])];
+  const names = recomputed ? comparableOutcomes(claimed, now, law?.doc) : Object.keys(claimed);
   return names.map((name) => ({
     name,
     spec: fieldSpec(law?.doc, name),

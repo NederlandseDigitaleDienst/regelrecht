@@ -1002,7 +1002,7 @@ function caseDrift(
   // De behandelaar heeft de zaak al in handen en geeft hem mee; de portal
   // zoekt hem op bij het huidige onderwerp.
   // A subject with an `id` is a case; persona parameters have none.
-  return driftOf(subject?.id ? (subject as DemoCase) : findCase(lawEntry, subject as SubjectParams | null), evaluation);
+  return driftOf(subject?.id ? (subject as DemoCase) : findCase(lawEntry, subject as SubjectParams | null), evaluation, lawEntry.doc);
 }
 
 /**
