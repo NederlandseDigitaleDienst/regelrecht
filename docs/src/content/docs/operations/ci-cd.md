@@ -239,7 +239,15 @@ Publishing waits for the tests on the same commit: `just bdd` (engine conformanc
 | A pushed `engine-v*` tag | the tagged commit | yes, with the workflow as it is on that commit |
 | Started by hand without a tag, monthly, or on a pull request that changes the workflow | its own commit and the one in `FROZEN_COMMIT` | no |
 
-`FROZEN_COMMIT` in the workflow is the commit of `engine-v0.3.0`, whose newest supported schema is v0.8.25. Building it every month shows that the route for an older commit still works.
+`FROZEN_COMMIT` in the workflow is the commit of `engine-v0.3.0`. Building it every month shows that the route for an older commit still works.
+
+These releases are meant for a corpus that stays on an older schema version:
+
+| Release | First schema version | Last schema version | Full list |
+| --- | --- | --- | --- |
+| `engine-v0.3.0` | v0.2.0 | v0.8.25 | `supported-schemas` in [`packages/engine/Cargo.toml`](https://github.com/NederlandseDigitaleDienst/regelrecht/blob/engine-v0.3.0/packages/engine/Cargo.toml) at the tag |
+
+A corpus runs on the last release that lists its schema version. To keep that rule true, no release is made from `main` while `main` still carries two [generations of schema versions](/rfcs/rfc-063).
 
 #### Publishing a release
 
@@ -252,6 +260,7 @@ A pushed tag starts the workflow that is on the tagged commit. For a commit from
 3. Wait until the run that the tag started has finished. The run by hand refuses to publish while it is busy.
 4. Start the workflow by hand on `main`, with the tag as input. For a commit that already has the current workflow, the run of step 3 has published everything and this step can be skipped.
 5. Check that every file on the release has its `.sha256`.
+6. Add the release to the table of schema versions above.
 
 For `engine-v0.3.0`:
 
