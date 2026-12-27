@@ -17,7 +17,8 @@ const RANGES: readonly EngineRange[] = __ENGINES__.split('\n').flatMap((line) =>
 });
 
 const MACHINE_READABLE = /^[ \t-]*machine_readable:(?![ \t]*(?:null|~)[ \t]*$)/m;
-const SCHEMA = /^(["']?\$schema["']?:.*\/)([^/\s]+)(?=\/schema\.json)/m;
+// Some files have the address on the next line, after `>-`.
+const SCHEMA = /^(["']?\$schema["']?:\s*(?:>-\s+)?\S*\/)([^/\s]+)(?=\/schema\.json)/m;
 const VERSION = /^v\d+\.\d+\.\d+$/;
 
 /** Order of two versions, as a sort function. */

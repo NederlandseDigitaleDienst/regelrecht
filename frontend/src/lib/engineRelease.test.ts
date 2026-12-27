@@ -33,6 +33,12 @@ describe('schemaVersionsOf', () => {
   });
 });
 
+it('reads and rewrites a $schema with the address on the next line', () => {
+  const text = '$schema: >-\n  https://example.test/schema/v0.10.0/schema.json\n$id: wet_a\narticles:\n';
+  expect(schemaVersionsOf([`${text}  - machine_readable: {}\n`])).toEqual(['v0.10.0']);
+  expect(asReleaseReads(RELEASE, text)).toBe(text.replace('v0.10.0', 'v0.8.25'));
+});
+
 describe('asReleaseReads', () => {
   const text = '$schema: https://example.test/schema/v0.10.0/schema.json\narticles: []\n';
 
