@@ -199,7 +199,9 @@ async fn source_list(state: &AppState, poc: &Poc, release: Option<&str>) -> Resp
 /// Whether the case a page of the app of `release` names runs elsewhere now. The
 /// app of a release cannot find that out itself; the app of this image can.
 async fn moved(state: &AppState, poc: &Poc, release: &str, rest: &str) -> bool {
-    let case = rest.split('/').nth(1).unwrap_or_default();
+    let Some(case) = rest.split('/').nth(1).filter(|c| !c.is_empty()) else {
+        return false;
+    };
     let file = format!("casussen/{case}.yaml");
     let sources = sources(state, poc).await;
     let mut holders = sources

@@ -423,10 +423,9 @@ async fn a_config_without_a_password_refuses_to_start() {
     }
 }
 
-/// A portal in which alfa has two sources: `poortlokaal` from a local folder
-/// (`POC_BRON_POORTLOKAAL`) and `poortzonder` with neither a folder nor a
-/// token.
-fn app_met_bronnen(dir: &std::path::Path, static_root: &std::path::Path) -> axum::Router {
+/// A portal in which alfa has two sources, `poortlokaal` and `poortzonder`,
+/// neither with a token: `env` gives one its local folder (`POC_BRON_<NAME>`).
+fn app_met_bronnen(env: &[(&str, &str)]) -> axum::Router {
     let bron = |naam: &str| {
         format!(
             "      - name: {naam}\n        github:\n          owner: example-org\n          \
@@ -443,13 +442,7 @@ fn app_met_bronnen(dir: &std::path::Path, static_root: &std::path::Path) -> axum
             bron("poortzonder")
         ),
     );
-    portal(
-        &register,
-        &[
-            ("POC_BRON_POORTLOKAAL", &dir.to_string_lossy()),
-            ("POC_STATIC_DIR", &static_root.to_string_lossy()),
-        ],
-    )
+    portal(&register, env)
 }
 
 #[tokio::test]
@@ -457,7 +450,7 @@ async fn a_source_is_served_behind_the_password_of_its_poc() {
     let dir = std::env::temp_dir().join(format!("poc-poort-bron-{}", std::process::id()));
     std::fs::create_dir_all(dir.join("casussen")).expect("dir");
     std::fs::write(dir.join("casussen/c.yaml"), "cel: c").expect("file");
-    let app = app_met_bronnen(&dir, "/nonexistent".as_ref());
+    let app = app_met_bronnen(&[("POC_BRON_POORTLOKAAL", &dir.to_string_lossy())]);
 
     // Without the password, the login page; with another PoC's, too.
     let (status, _) = get(&app, "/alfa/bron/poortlokaal", None).await;
@@ -513,7 +506,10 @@ async fn a_source_moves_to_the_app_of_the_engine_its_schema_versions_need() {
         );
         std::fs::write(dir.join("wet.yaml"), text).expect("file");
     };
-    let app = app_met_bronnen(&dir, &root);
+    let app = app_met_bronnen(&[
+        ("POC_BRON_POORTLOKAAL", &dir.to_string_lossy()),
+        ("POC_STATIC_DIR", &root.to_string_lossy()),
+    ]);
     let alfa = cookie_voor("alfa");
     let ask = async |path: &str| get(&app, &format!("/alfa{path}"), Some(&alfa)).await;
     // `poortzonder` cannot be fetched, so both apps get it and say why.
@@ -558,4 +554,31 @@ async fn a_source_moves_to_the_app_of_the_engine_its_schema_versions_need() {
     std::fs::remove_dir_all(&root).expect("cleanup");
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
     assert!(why.contains("v0.9.0 in wet.yaml"), "{why}");
+}
+
+#[tokio::test]
+async fn a_case_in_two_sources_stays_on_the_release_one_of_them_runs_on() {
+    // Sending it away would loop: the app of the image sends it back.
+    let root = std::env::temp_dir().join(format!("poc-poort-twee-{}", std::process::id()));
+    let site = root.join("alfa/engine-v0.3.0");
+    std::fs::create_dir_all(&site).expect("dir");
+    std::fs::write(site.join("index.html"), "<body>release</body>").expect("file");
+    let source = |name: &str, version: &str| {
+        let dir = root.join(name);
+        std::fs::create_dir_all(dir.join("casussen")).expect("dir");
+        std::fs::write(dir.join("casussen/c.yaml"), "cel: c").expect("file");
+        let text = format!(
+            "$schema: x/schema/{version}/schema.json\narticles: [{{machine_readable: {{}}}}]"
+        );
+        std::fs::write(dir.join("wet.yaml"), text).expect("file");
+        dir.to_string_lossy().into_owned()
+    };
+    let app = app_met_bronnen(&[
+        ("POC_BRON_POORTLOKAAL", &source("a", "v0.9.0")),
+        ("POC_BRON_POORTZONDER", &source("b", "v0.8.25")),
+        ("POC_STATIC_DIR", &root.to_string_lossy()),
+    ]);
+    let (status, _) = get(&app, "/alfa/engine-v0.3.0/c", Some(&cookie_voor("alfa"))).await;
+    std::fs::remove_dir_all(&root).expect("cleanup");
+    assert_eq!(status, StatusCode::OK);
 }
