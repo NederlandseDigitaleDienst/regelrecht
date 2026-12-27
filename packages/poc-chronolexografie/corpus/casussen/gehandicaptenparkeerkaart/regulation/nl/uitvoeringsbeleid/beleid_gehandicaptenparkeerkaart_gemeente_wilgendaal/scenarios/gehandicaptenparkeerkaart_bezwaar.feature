@@ -27,7 +27,6 @@ Feature: Het bezwaar tegen een besluit op een gehandicaptenparkeerkaart
       | bsn_aanvrager                                     | 999990020 |
       | kaart_als_bestuurder                              | true |
       | kaart_als_passagier                               | false |
-      | dagtekening                                       | 2026-10-12 |
     Given the following findings:
       | langdurige_loopbeperking_volgens_college                          | false |
       | continu_afhankelijk_van_hulp_bestuurder_volgens_college           | false |
@@ -44,7 +43,6 @@ Feature: Het bezwaar tegen een besluit op een gehandicaptenparkeerkaart
       | bsn_aanvrager                                     | 999990020 |
       | kaart_als_bestuurder                              | true |
       | kaart_als_passagier                               | false |
-      | dagtekening                                       | 2026-10-12 |
     Given the following findings:
       | aanvrager_heeft_geldige_gehandicaptenparkeerkaart_volgens_college | false |
       | langdurige_loopbeperking_volgens_college                          | true |

@@ -24,10 +24,10 @@ articles:
     text: >-
       FICTIEF, eigen keuze in de modellering: geen bekendgemaakt beleid. Van
       de adviezen die de GGD het college uitbracht, telt voor een aanvraag het
-      advies van het laatste onderzoek van dezelfde aanvrager op of na de
-      dagtekening van de aanvraag en uiterlijk op de dag van het besluit
-      (artikel 5, derde lid, van het beleid van de gemeente). Is er geen, dan
-      zegt dit beleid niets, en oordeelt het college zelf.
+      advies van het laatste onderzoek van dezelfde aanvrager, uiterlijk op de
+      dag van het besluit (artikel 5, derde lid, van het beleid van de
+      gemeente). Is er geen, dan zegt dit beleid niets, en oordeelt het
+      college zelf.
     url: https://wetten.overheid.nl/BWBR0012625/2013-01-01#Artikel3
     machine_readable:
       execution:
@@ -37,10 +37,6 @@ articles:
           - name: bsn_aanvrager
             type: string
             description: Burgerservicenummer van de aanvrager.
-          - name: dagtekening_aanvraag
-            type: date
-            nullable: true
-            description: De dagtekening van de aanvraag.
           - name: dag_van_afgifte
             type: date
             description: De dag waarop het college op de aanvraag besluit.
@@ -79,10 +75,7 @@ articles:
             nullable: true
             description: Wat het advies zegt over andere ernstige beperkingen. Afwezig zonder advies.
         actions:
-          # Het laatste onderzoek in de termijn: het kleinste aantal dagen tot
-          # het besluit. Zonder dagtekening telt geen advies; de voorwaarde
-          # staat eerst, want AND stopt bij de eerste onwaar en DATE_DIFF
-          # faalt op een afwezige dag.
+          # Het laatste onderzoek: het kleinste aantal dagen tot het besluit.
           - output: dagen_van_laatste_onderzoek_tot_besluit
             value:
               operation: FOREACH
@@ -91,21 +84,9 @@ articles:
               filter:
                 operation: AND
                 conditions:
-                  - operation: NOT
-                    value:
-                      operation: EQUALS
-                      subject: $dagtekening_aanvraag
-                      value: null
                   - operation: EQUALS
                     subject: $a.bsn_aanvrager
                     value: $bsn_aanvrager
-                  - operation: GREATER_THAN_OR_EQUAL
-                    subject:
-                      operation: DATE_DIFF
-                      from: $dagtekening_aanvraag
-                      to: $a.datum_onderzoek
-                      in: days
-                    value: 0
                   - operation: GREATER_THAN_OR_EQUAL
                     subject:
                       operation: DATE_DIFF

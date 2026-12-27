@@ -1072,7 +1072,7 @@ articles:
               - kaart_vermeldt_bestuurder
               - kaart_vermeldt_passagier
         parameters:
-          # De eerste drie zijn de inhoud van de aanvraag (acts hierboven).
+          # De inhoud van de aanvraag (acts hierboven).
           # De kaart vermeldt of zij voor een bestuurder of een passagier is,
           # of voor beide (Regeling gehandicaptenparkeerkaart, artikel 1,
           # tweede lid). Eigen keuze: de aanvrager vraagt welke.
@@ -1085,14 +1085,6 @@ articles:
           - name: kaart_als_passagier
             type: boolean
             description: Of de aanvrager de kaart vraagt als passagier.
-          # De dagtekening van de aanvraag (Awb 4:2, eerste lid, onder b).
-          # Eigen keuze: een geneeskundig onderzoek telt voor deze aanvraag
-          # als het op of na die dag plaatsvond (artikel 2 van de regeling,
-          # dat bij de afgifte toetst).
-          - name: dagtekening
-            type: date
-            nullable: true
-            description: De dagtekening van de aanvraag.
         input:
           - name: komt_in_aanmerking_als_bestuurder
             type: boolean

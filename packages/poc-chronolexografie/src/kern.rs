@@ -8309,12 +8309,10 @@ mod tests {
     }
 
     #[test]
-    fn examination_recorded_before_the_application_does_not_count() {
-        // The example application is dated 5 October; an examination on 1
-        // October is not one for this application, so the GGD gives no
-        // answer and the policy (art. 4) makes that no examination. The
-        // decision grants the card on the college's own finding; at the
-        // issue the Regeling finds that it may not be issued (art. 2 lid 1).
+    fn examination_recorded_before_the_application_counts() {
+        // The example application is dated 5 October. The Regeling only asks
+        // for an examination before the issue of the card (art. 2 lid 1),
+        // so the one of 1 October counts.
         let (corpus, mut cell) = kaart_onderzoek_zonder_advies("2026-10-01");
         let kaart = kaart_besluit(&corpus, &mut cell, "2026-10-13", "2026-10-20", true);
         assert_eq!(
@@ -8324,7 +8322,7 @@ mod tests {
         let afgifte = uitreiken(&corpus, &mut cell, &kaart.besluit.id, "2026-10-20", &[]);
         assert_eq!(
             afgifte.outputs["gehandicaptenparkeerkaart_mag_worden_afgegeven"],
-            json!(false)
+            json!(true)
         );
     }
 

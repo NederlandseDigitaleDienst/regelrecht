@@ -43,8 +43,6 @@ articles:
         state:
           - name: bsn_aanvrager
             type: string
-          - name: dagtekening
-            type: date
           # De variant van het besluit, bij zijn volle naam: de TOEKENNING
           # van het BABW als het een kaart verstrekt, de AFWIJZING van de
           # Awb als niet.
@@ -63,8 +61,6 @@ articles:
             actions:
               - output: bsn_aanvrager
                 value: $record.bsn_aanvrager
-              - output: dagtekening
-                value: $record.dagtekening
               - output: variant
                 value: $record.variant
           - record:
@@ -97,8 +93,7 @@ articles:
             type: array
             description: >-
               Per besluit dat een kaart verstrekte en nog geen bestelling
-              heeft: het besluit, de aanvrager en de dagtekening van de
-              aanvraag.
+              heeft: het besluit en de aanvrager.
         actions:
           - output: te_bestellen_gehandicaptenparkeerkaarten
             value:
@@ -133,7 +128,7 @@ articles:
             type: array
             description: >-
               Per bestelde kaart die nog niet is uitgereikt: het besluit, de
-              bestelling, de aanvrager en de dagtekening van de aanvraag.
+              bestelling en de aanvrager.
         actions:
           - output: uit_te_reiken_gehandicaptenparkeerkaarten
             value:

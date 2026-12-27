@@ -69,7 +69,7 @@ articles:
       Geen regelgeving. Het systeem van de GGD kijkt door middel van een
       chronolexografische reductie op haar eigen kroniek welke adviezen zij
       over de aanvrager uitbracht, en past daarop het beleid van de gemeente
-      toe: het advies van het laatste onderzoek voor de aanvraag telt. Vindt
+      toe: het advies van het laatste onderzoek telt. Vindt
       het systeem er geen, dan zwijgt het, en oordeelt het college zelf.
     url: https://wetten.overheid.nl/BWBR0012625/2013-01-01#Artikel3
     machine_readable:
@@ -80,10 +80,6 @@ articles:
           - name: bsn_aanvrager
             type: string
             description: Burgerservicenummer van de aanvrager.
-          - name: dagtekening_aanvraag
-            type: date
-            nullable: true
-            description: De dagtekening van de aanvraag.
           - name: dag_van_afgifte
             type: date
             description: De dag waarop het college op de aanvraag besluit.
@@ -104,7 +100,6 @@ articles:
               output: advies_langdurige_loopbeperking
               parameters:
                 bsn_aanvrager: $bsn_aanvrager
-                dagtekening_aanvraag: $dagtekening_aanvraag
                 dag_van_afgifte: $dag_van_afgifte
                 adviezen: $adviezen
           - name: volgens_beleid_continu_afhankelijk_van_hulp_bestuurder
@@ -115,7 +110,6 @@ articles:
               output: advies_continu_afhankelijk_van_hulp_bestuurder
               parameters:
                 bsn_aanvrager: $bsn_aanvrager
-                dagtekening_aanvraag: $dagtekening_aanvraag
                 dag_van_afgifte: $dag_van_afgifte
                 adviezen: $adviezen
           - name: volgens_beleid_permanent_rolstoelgebonden
@@ -126,7 +120,6 @@ articles:
               output: advies_permanent_rolstoelgebonden
               parameters:
                 bsn_aanvrager: $bsn_aanvrager
-                dagtekening_aanvraag: $dagtekening_aanvraag
                 dag_van_afgifte: $dag_van_afgifte
                 adviezen: $adviezen
           - name: volgens_beleid_ernstige_beperkingen_andere_dan_loopbeperkingen
@@ -137,7 +130,6 @@ articles:
               output: advies_ernstige_beperkingen_andere_dan_loopbeperkingen
               parameters:
                 bsn_aanvrager: $bsn_aanvrager
-                dagtekening_aanvraag: $dagtekening_aanvraag
                 dag_van_afgifte: $dag_van_afgifte
                 adviezen: $adviezen
         output:

@@ -788,10 +788,11 @@ pub fn controleer(
 /// What the record of the template `t` gives on `on`, and so what its parts,
 /// the keys in their words, its subject and its channel may name: for a
 /// decision, its outputs and those of every hook on it
-/// ([`Bekendmaking::bekend`]); for a submission, the outputs and fields of
-/// the establishing article and the outputs of every hook on the
-/// submission; for a fact, the parameters the fact holds. `None` when the
-/// record is not there on `on`, which [`controleer`] reports apart.
+/// ([`Bekendmaking::bekend`]); for a submission, the outputs and parameters
+/// of the establishing article and of every hook on the submission, which
+/// the cell records with it; for a fact, the parameters the fact holds.
+/// `None` when the record is not there on `on`, which [`controleer`]
+/// reports apart.
 fn eigen_namen(
     t: &Template,
     besluiten: &[Bekendmaking],
@@ -813,22 +814,23 @@ fn eigen_namen(
             .ok()?
             .submission_kind_of_article()?;
         // Why the engine cannot name the hooks, [`indiening`] reports.
-        let hooks = hook_outputs_on_submission(service, on, a).ok()?;
-        let mut namen: BTreeSet<String> = artikel
-            .get_outputs()
-            .iter()
-            .map(|o| o.name.clone())
-            .chain(artikel.get_parameters().iter().map(|p| p.name.clone()))
-            .collect();
-        namen.extend(hooks);
-        return Some(namen);
+        let hooks = hooks_on_submission(service, on, a).ok()?;
+        return Some(
+            std::iter::once(artikel)
+                .chain(hooks)
+                .flat_map(|a| {
+                    let outputs = a.get_outputs().iter().map(|o| o.name.clone());
+                    outputs.chain(a.get_parameters().iter().map(|p| p.name.clone()))
+                })
+                .collect(),
+        );
     }
     let (artikel, naam) = t.feit.as_deref()?.rsplit_once('#')?;
     let feit = artikel_op(service, artikel, on)?.required_fact(naam)?;
     Some(feit.parameters.iter().flatten().cloned().collect())
 }
 
-/// The outputs of every hook on the submission that article `a`
+/// Every hook on the submission that article `a`
 /// (`<regulation>#<article>`) establishes, in the law on `on`: the hooks the
 /// engine fires on it ([`LawExecutionService::submission`]), so a hook on
 /// the act (schema v0.10.0, RFC-062) counts as one on the kind of
@@ -838,19 +840,19 @@ fn eigen_namen(
 ///
 /// Why the engine cannot say which hooks fire, such as a procedure without
 /// a stage for the submission or a requested decision it cannot find.
-fn hook_outputs_on_submission(
-    service: &LawExecutionService,
+fn hooks_on_submission<'s>(
+    service: &'s LawExecutionService,
     on: NaiveDate,
     a: &str,
-) -> Result<BTreeSet<String>, String> {
+) -> Result<Vec<&'s Article>, String> {
     let Some((wet, nummer)) = a.split_once('#') else {
-        return Ok(BTreeSet::new());
+        return Ok(Vec::new());
     };
     let Some(indiening) = service
         .submission(wet, nummer, &on.to_string())
         .map_err(|e| e.to_string())?
     else {
-        return Ok(BTreeSet::new());
+        return Ok(Vec::new());
     };
     Ok(indiening
         .articles
@@ -863,7 +865,6 @@ fn hook_outputs_on_submission(
                 on,
             )
         })
-        .flat_map(|h| h.get_outputs().iter().map(|o| o.name.clone()))
         .collect())
 }
 
@@ -898,13 +899,17 @@ fn indiening(t: &Template, a: &str, service: &LawExecutionService, on: NaiveDate
             t.record()
         )];
     }
-    let gegeven = match hook_outputs_on_submission(service, on, a) {
-        Ok(g) => g,
+    let hooks = match hooks_on_submission(service, on, a) {
+        Ok(h) => h,
         Err(e) => return vec![format!("{}: the hooks on {a}: {e}", t.record())],
     };
     t.volgt_uit
         .iter()
-        .filter(|v| !gegeven.contains(*v))
+        .filter(|v| {
+            !hooks
+                .iter()
+                .any(|h| h.get_outputs().iter().any(|o| &&o.name == v))
+        })
         .map(|v| {
             format!(
                 "{}: no hook on the submission gives '{v}', the output that says the message goes",
@@ -1356,6 +1361,56 @@ articles:
             f.iter()
                 .any(|f| f.contains("w#3 establishes no submission")),
             "{f:?}"
+        );
+    }
+
+    /// A submission holds the parameters of every hook on it, so its message
+    /// may name one the establishing article does not declare.
+    #[test]
+    fn a_message_about_a_submission_names_a_field_of_a_hook() {
+        const AANVRAAG: &str = r"
+$id: v
+regulatory_layer: WET
+publication_date: '2026-01-01'
+valid_from: '2026-01-01'
+articles:
+  - number: '1'
+    text: De aanvraag
+    machine_readable:
+      execution:
+        produces:
+          - type: AANVRAAG
+            parameters: [naam]
+        parameters:
+          - {name: naam, type: string}
+  - number: '2'
+    text: Wat elke aanvraag bevat
+    machine_readable:
+      hooks:
+        - hook_point: pre_actions
+          applies_to: {submission: AANVRAAG}
+      execution:
+        parameters:
+          - {name: gedagtekend_op, type: date, nullable: true, required: false}
+        output:
+          - {name: volledig, type: boolean}
+        actions:
+          - {output: volledig, value: true}
+";
+        let mut service = LawExecutionService::new();
+        service.load_law(AANVRAAG).unwrap();
+        let on = NaiveDate::from_ymd_opt(2026, 6, 1).unwrap();
+        let fouten = |toont: &str| {
+            let spec = format!(
+                "templates:\n  - {{id: o, indiening: 'v#1', volgt_uit: volledig, titel: O, delen: [{{toont: {toont}, nldd: nldd-text}}]}}\n"
+            );
+            controleer(&lees(Some(&spec), None).unwrap(), &service, on)
+        };
+        assert_eq!(fouten("gedagtekend_op"), Vec::<String>::new());
+        assert!(
+            fouten("elders")
+                .iter()
+                .any(|f| f.contains("places 'elders'"))
         );
     }
 

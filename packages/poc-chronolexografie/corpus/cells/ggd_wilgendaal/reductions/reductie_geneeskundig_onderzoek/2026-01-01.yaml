@@ -6,7 +6,7 @@ publication_date: '2025-12-01'
 valid_from: '2026-01-01'
 # Geen regelgeving: een reductie van de (fictieve) GGD Wilgendaal over haar
 # eigen kroniek (RFC-022 §4.1, RFC-048, RFC-051). Wie het geneeskundig
-# onderzoek verricht, beantwoordt of het voor een aanvraag plaatsvond
+# onderzoek verricht, beantwoordt of het plaatsvond
 # (competent_authority op het open begrip
 # geneeskundig_onderzoek_heeft_plaatsgehad van artikel 3 van de Regeling
 # gehandicaptenparkeerkaart); de cel van de GGD geeft dat antwoord uit deze
@@ -73,12 +73,11 @@ articles:
   - number: geneeskundig_onderzoek_heeft_plaatsgehad
     text: >-
       Geen regelgeving. Het systeem van de GGD kijkt door middel van een
-      chronolexografische reductie op haar eigen kroniek of zij voor deze
-      aanvraag een geneeskundig onderzoek verrichtte: een onderzoek van
-      dezelfde aanvrager, op of na de dagtekening van de aanvraag en uiterlijk
-      op de dag van afgifte, dat zij vastlegde of waarover zij een advies
-      uitbracht. Vindt het systeem er geen, dan zwijgt het, en zegt artikel 4
-      van het beleid van het college wat geldt.
+      chronolexografische reductie op haar eigen kroniek of zij bij de
+      aanvrager een geneeskundig onderzoek verrichtte, uiterlijk op de dag van
+      afgifte, dat zij vastlegde of waarover zij een advies uitbracht. Vindt
+      het systeem er geen, dan zwijgt het, en zegt artikel 4 van het beleid
+      van het college wat geldt.
     url: https://wetten.overheid.nl/BWBR0012625/2013-01-01#Artikel3
     machine_readable:
       execution:
@@ -88,10 +87,6 @@ articles:
           - name: bsn_aanvrager
             type: string
             description: Burgerservicenummer van de aanvrager.
-          - name: dagtekening_aanvraag
-            type: date
-            nullable: true
-            description: De dagtekening van de aanvraag.
           - name: dag_van_afgifte
             type: date
             description: De dag waarop de kaart zou worden afgegeven.
@@ -115,13 +110,10 @@ articles:
             type: boolean
             nullable: true
             description: >-
-              Waar, als de GGD voor deze aanvraag een onderzoek verrichtte;
+              Waar, als de GGD bij de aanvrager een onderzoek verrichtte;
               anders afwezig.
         actions:
-          # Zonder dagtekening valt niet te zeggen of een onderzoek bij deze
-          # aanvraag hoort: dan telt er geen. De voorwaarde staat eerst: AND
-          # stopt bij de eerste onwaar, en DATE_DIFF faalt op een afwezige
-          # dag. Een onderzoek en een advies tellen op dezelfde manier.
+          # Een onderzoek en een advies tellen op dezelfde manier.
           - output: geneeskundig_onderzoek_heeft_plaatsgehad
             value:
               operation: IF
@@ -133,54 +125,26 @@ articles:
                         collection: $onderzoeken
                         as: onderzoek
                         filter:
-                          operation: AND
-                          conditions:
-                            - operation: NOT
-                              value:
-                                operation: EQUALS
-                                subject: $dagtekening_aanvraag
-                                value: null
-                            - operation: GREATER_THAN_OR_EQUAL
-                              subject:
-                                operation: DATE_DIFF
-                                from: $dagtekening_aanvraag
-                                to: $onderzoek.datum_onderzoek
-                                in: days
-                              value: 0
-                            - operation: GREATER_THAN_OR_EQUAL
-                              subject:
-                                operation: DATE_DIFF
-                                from: $onderzoek.datum_onderzoek
-                                to: $dag_van_afgifte
-                                in: days
-                              value: 0
+                          operation: GREATER_THAN_OR_EQUAL
+                          subject:
+                            operation: DATE_DIFF
+                            from: $onderzoek.datum_onderzoek
+                            to: $dag_van_afgifte
+                            in: days
+                          value: 0
                         body: true
                         combine: OR
                       - operation: FOREACH
                         collection: $adviezen
                         as: advies
                         filter:
-                          operation: AND
-                          conditions:
-                            - operation: NOT
-                              value:
-                                operation: EQUALS
-                                subject: $dagtekening_aanvraag
-                                value: null
-                            - operation: GREATER_THAN_OR_EQUAL
-                              subject:
-                                operation: DATE_DIFF
-                                from: $dagtekening_aanvraag
-                                to: $advies.datum_onderzoek
-                                in: days
-                              value: 0
-                            - operation: GREATER_THAN_OR_EQUAL
-                              subject:
-                                operation: DATE_DIFF
-                                from: $advies.datum_onderzoek
-                                to: $dag_van_afgifte
-                                in: days
-                              value: 0
+                          operation: GREATER_THAN_OR_EQUAL
+                          subject:
+                            operation: DATE_DIFF
+                            from: $advies.datum_onderzoek
+                            to: $dag_van_afgifte
+                            in: days
+                          value: 0
                         body: true
                         combine: OR
                   then: true
