@@ -83,7 +83,8 @@ pub struct GitHubSource {
     #[serde(default)]
     pub path: Option<String>,
     /// Optional Git ref (tag, branch, or commit SHA) for pinning.
-    /// When set, overrides `branch` for fetching.
+    /// When set, overrides `branch` for fetching and makes the source
+    /// read-only.
     #[serde(default, rename = "ref")]
     pub git_ref: Option<String>,
 }

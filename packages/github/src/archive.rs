@@ -8,6 +8,7 @@ use bytes::Bytes;
 
 use crate::client::GithubClient;
 use crate::error::{GithubError, Result};
+use crate::repo_access::encode_ref;
 
 impl GithubClient {
     /// Download the repo at `git_ref` via the tarball endpoint
@@ -23,7 +24,12 @@ impl GithubClient {
         git_ref: &str,
         token: Option<&str>,
     ) -> Result<Bytes> {
-        let url = format!("{}/repos/{}/tarball/{}", self.api_base, repo, git_ref);
+        let url = format!(
+            "{}/repos/{}/tarball/{}",
+            self.api_base,
+            repo,
+            encode_ref(git_ref)
+        );
         let headers = self.default_headers(token)?;
         let response = self
             .client

@@ -309,6 +309,17 @@ pub(crate) fn percent_encode_path_segment(s: &str) -> String {
     out
 }
 
+/// `git_ref` as it goes into a request URL, in the path or as a query value:
+/// percent-encoded, except for the slashes a branch or tag name may hold. In
+/// a query GitHub would read the `+` of `v1.0+build` as a space.
+pub(crate) fn encode_ref(git_ref: &str) -> String {
+    git_ref
+        .split('/')
+        .map(percent_encode_path_segment)
+        .collect::<Vec<_>>()
+        .join("/")
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
@@ -393,6 +404,13 @@ mod tests {
             .validate_repo_access("acme", "foo", "feature/foo", "t")
             .await
             .expect("slashed branch should resolve");
+    }
+
+    #[test]
+    fn encode_ref_keeps_slashes_and_encodes_the_rest() {
+        assert_eq!(encode_ref("traject/abc"), "traject/abc");
+        assert_eq!(encode_ref("v1.0+build"), "v1.0%2Bbuild");
+        assert_eq!(encode_ref("release/#1"), "release/%231");
     }
 
     #[test]

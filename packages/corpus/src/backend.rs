@@ -1622,7 +1622,8 @@ impl RepoBackend for SessionGitBackend {
 ///
 /// # Errors
 ///
-/// When the GitHub client for a GitHub source cannot be built.
+/// When the GitHub client for a GitHub source cannot be built, or when the
+/// source has a `ref` and the `github` feature is off.
 #[cfg_attr(not(feature = "github"), allow(unused_variables))]
 pub fn create_backend(
     source: &Source,
@@ -1642,6 +1643,14 @@ pub fn create_backend(
                 None,
                 auth_token.map(str::to_string),
                 settings.client()?,
+            )))
+        }
+        // The clone would follow `branch` and ignore the ref.
+        #[cfg(not(feature = "github"))]
+        SourceType::GitHub { github } if github.git_ref.is_some() => {
+            Err(crate::error::CorpusError::Config(format!(
+                "source '{}' has a `ref`, which needs the `github` feature",
+                source.id
             )))
         }
         #[cfg(not(feature = "github"))]

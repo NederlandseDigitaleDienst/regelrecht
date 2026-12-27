@@ -5,6 +5,7 @@ use serde::Deserialize;
 
 use crate::client::GithubClient;
 use crate::error::{GithubError, Result};
+use crate::repo_access::encode_ref;
 
 #[derive(Debug, Deserialize)]
 struct RefResponse {
@@ -68,7 +69,12 @@ impl GithubClient {
         git_ref: &str,
         token: Option<&str>,
     ) -> Result<Option<String>> {
-        let url = format!("{}/repos/{}/commits/{}", self.api_base, repo, git_ref);
+        let url = format!(
+            "{}/repos/{}/commits/{}",
+            self.api_base,
+            repo,
+            encode_ref(git_ref)
+        );
         let mut headers = self.default_headers(token)?;
         headers.insert(
             ACCEPT,

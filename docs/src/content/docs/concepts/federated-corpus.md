@@ -48,6 +48,25 @@ Each source declares:
 - Optionally **`load_all: true`**: the editor's public library (Corpus juris) loads every regulation in the source, not only the listed ones in `favorites.json`. Meant for a small source, such as a repository of example rulework.
 - Optionally **`library_only: true`**: the source feeds only the editor's public library. A new traject does not copy it into its own sources, so example rulework, which the library labels as an example, never enters traject work without that label.
 
+### Pinning a source
+
+A GitHub source follows its `branch`. To keep it at one state instead, name a `ref`:
+
+```yaml
+    github:
+      owner: example-org
+      repo: regelrecht-corpus-example
+      branch: main
+      path: regulation/nl
+      ref: "v1.0.0"
+```
+
+The `ref` is a tag, a commit sha or a branch, and replaces `branch`. Quote the value, because YAML reads an all-digit sha as a number. A ref that GitHub does not know is an error that names it.
+
+A source with a `ref` can only be read, even when the `ref` is a branch. A traject can still edit a regulation from it: the edit is saved in the traject's own repository.
+
+A traject copies the registry's sources when it is created. A `ref` added to the registry later applies to new trajecten only.
+
 ## How it works
 
 The corpus library merges laws from all registered sources into a single corpus at load time. When the same law appears in more than one source, the source with the lowest priority value wins (`SourceMap` in `packages/corpus/src/source_map.rs`); two sources with equal priority and the same `$id` are an error. Scopes do not filter which laws load or apply.
