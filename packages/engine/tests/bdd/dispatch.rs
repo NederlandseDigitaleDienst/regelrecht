@@ -332,6 +332,7 @@ impl RegelrechtWorld {
             basis: &basis,
             outputs: &outputs,
             held,
+            variant: held.get("variant"),
         });
         let outcome = self.service.execute_act_in(
             law,

@@ -428,6 +428,7 @@ fn a_submission_reads_what_the_record_it_refers_to_holds() {
             basis: "wet_vergunning#8",
             outputs: &outputs,
             held: &held,
+            variant: None,
         }),
         ..Call::default()
     };
@@ -1364,6 +1365,7 @@ fn refers_to_narrows_a_hook_on_a_submission_to_the_record_it_refers_to() {
                 basis,
                 outputs: &outputs,
                 held: &held,
+                variant: None,
             }),
             ..Call::default()
         };
@@ -1511,6 +1513,7 @@ fn a_record_under_an_article_not_loaded_matches_no_narrowing_to_another_article(
                 basis: "wet_elders_fictief#9",
                 outputs: &outputs,
                 held: &held,
+                variant: None,
             }),
             ..Call::default()
         },

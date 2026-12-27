@@ -379,6 +379,7 @@ fn fact_required_of_another_authority_is_recorded_by_that_authority() {
             from: MUNICIPALITY.to_string(),
             id: app.id.clone(),
             announced: None,
+            decision: None,
         })
     );
     assert_eq!(recorded.fields["bsn"], json!("999990019"));
@@ -642,6 +643,7 @@ fn fact_required_of_another_authority_is_answered_once_in_the_chronicle() {
         from: EXAMINERS.to_string(),
         id: "0190a5a0-0000-7000-8000-00000000000b".to_string(),
         announced: None,
+        decision: None,
     });
     let e = opens(vec![own]).unwrap_err();
     assert!(e.to_string().contains("its own record"), "{e}");

@@ -13,7 +13,7 @@ use common::{day, object_map};
 
 use std::path::{Path, PathBuf};
 
-use regelrecht_cel::{Afschrift, Cell, Error, Gram, Received, Reference};
+use regelrecht_cel::{Afschrift, Cell, Error, Gram, Received, ReceivedDecision, Reference};
 use regelrecht_engine::LawExecutionService;
 use serde_json::{Map, Value, json};
 
@@ -346,6 +346,10 @@ fn the_court_records_the_appeal_with_the_copy_it_received() {
             from: SCHOOL.into(),
             id: decided[0].id.clone(),
             announced: None,
+            decision: Some(ReceivedDecision {
+                kind: decided[0].kind.clone(),
+                recorded_on: decided[0].recorded_on,
+            }),
         })
     );
     // The court keeps the decision value as it received it, not an id: it
@@ -457,6 +461,10 @@ fn the_copy_of_the_judgment_names_the_decision_it_concerns() {
             from: SCHOOL.into(),
             id: case.on_objection.id.clone(),
             announced: None,
+            decision: Some(ReceivedDecision {
+                kind: case.on_objection.kind.clone(),
+                recorded_on: case.on_objection.recorded_on,
+            }),
         })
     );
 }
@@ -493,6 +501,7 @@ fn the_deciding_cell_records_the_receipt_of_the_judgment() {
             from: COURT.into(),
             id: case.judgment.id.clone(),
             announced: None,
+            decision: None,
         })
     );
     assert_eq!(receipt.fields["bestreden_besluit_vernietigd"], json!(true));
