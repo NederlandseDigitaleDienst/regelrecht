@@ -7,17 +7,18 @@ use axum::Router;
 use axum::body::Body;
 use axum::extract::{Path, Request, State};
 use axum::http::{HeaderValue, StatusCode, Uri, header};
-use axum::response::{Html, IntoResponse, Response};
+use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::routing::{get, post};
 use tower::ServiceExt as _;
 use tower_http::services::{ServeDir, ServeFile};
 
-use crate::bron::{Bron, BronFout};
+use crate::bron::{Bron, BronFout, Opgehaald};
 use crate::config::{Config, upstream_url};
+use crate::engine;
 use crate::gate;
 use crate::pagina;
 use crate::proxy;
-use crate::registry::{Poc, Soort};
+use crate::registry::{Poc, Soort, Source};
 use crate::version;
 
 #[derive(Clone)]
@@ -157,21 +158,57 @@ fn split_slug(path: &str) -> Option<(&str, &str)> {
     }
 }
 
-/// Split `/engine-v0.3.0/case` into `("/engine-v0.3.0", "/case")` when a source
-/// of `poc` runs on that release: its app has its own directory and its own
-/// index for deep links. Any other path belongs to the app of this image, `""`.
-fn split_release<'a>(poc: &Poc, rest: &'a str) -> (&'a str, &'a str) {
-    match split_slug(rest) {
-        Some((name, below))
-            if poc
-                .sources
-                .iter()
-                .any(|s| s.engine.as_deref() == Some(name)) =>
-        {
-            (&rest[..name.len() + 1], below)
+/// The engine releases whose app the image carries for `slug`; a PoC without
+/// one runs its sources on the engine of this image, whatever they name.
+fn releases<'a>(state: &'a AppState, slug: &'a str) -> impl Iterator<Item = &'static str> + 'a {
+    let root = &state.config.static_root;
+    engine::releases()
+        .filter(move |tag| std::path::Path::new(&format!("{root}/{slug}/{tag}")).is_dir())
+}
+
+/// Every source of `poc` as it stands now, `None` for one that was not fetched.
+/// All at once, so one that hangs costs its own wait and no more.
+async fn sources<'a>(state: &AppState, poc: &'a Poc) -> Vec<(&'a Source, Option<Arc<Opgehaald>>)> {
+    let fetch = async |s: &'a Source| {
+        let bron = state.bronnen.get(&(poc.slug.clone(), s.name.clone()));
+        match bron {
+            Some(bron) => (s, bron.geef(state.github.as_deref()).await.ok()),
+            None => (s, None),
         }
-        _ => ("", rest),
-    }
+    };
+    futures_util::future::join_all(poc.sources.iter().map(fetch)).await
+}
+
+/// `bronnen.json` for the app of `release`, or of this image: the app of a
+/// release gets the sources that run on it, the app of this image all of them,
+/// with the `engine` of one on a release so it can send its addresses on. A
+/// source that was not fetched is in every list, because the app says why.
+async fn source_list(state: &AppState, poc: &Poc, release: Option<&str>) -> Response {
+    let sources = sources(state, poc).await;
+    let list = sources.iter().filter_map(|(s, fetched)| {
+        let engine = fetched.as_ref().map(|o| o.engine.clone().ok().flatten());
+        let elsewhere = engine.flatten().filter(|_| release.is_none());
+        (release.is_none() || engine.is_none_or(|e| e == release)).then(
+            || serde_json::json!({ "naam": s.name, "verborgen": s.verborgen, "engine": elsewhere }),
+        )
+    });
+    let list: Vec<_> = list.collect();
+    ([(header::CACHE_CONTROL, "no-store")], axum::Json(list)).into_response()
+}
+
+/// Whether the case a page of the app of `release` names runs elsewhere now. The
+/// app of a release cannot find that out itself; the app of this image can.
+async fn moved(state: &AppState, poc: &Poc, release: &str, rest: &str) -> bool {
+    let Some(case) = rest.split('/').nth(1).filter(|c| !c.is_empty()) else {
+        return false;
+    };
+    let file = format!("casussen/{case}.yaml");
+    let sources = sources(state, poc).await;
+    let mut holders = sources
+        .iter()
+        .filter_map(|(_, o)| o.as_ref().filter(|o| o.bestanden.contains_key(&file)))
+        .peekable();
+    holders.peek().is_some() && holders.all(|o| o.engine != Ok(Some(release)))
 }
 
 /// Everything that is not the index, health, the login POST or the portal's own
@@ -197,7 +234,15 @@ async fn poc_request(State(state): State<AppState>, request: Request) -> Respons
             .into_response();
     }
 
-    let (release, rest) = split_release(poc, rest);
+    // `/engine-v0.3.0/case` is `/case` in the app of that release, which has its
+    // own directory and its own index for deep links.
+    let versioned = releases(&state, slug).next().is_some();
+    let release = split_slug(rest)
+        .and_then(|(name, below)| Some((releases(&state, slug).find(|t| *t == name)?, below)));
+    let (release, rest) = release.map_or((None, rest), |(tag, below)| (Some(tag), below));
+    if versioned && rest == "/bronnen.json" {
+        return source_list(&state, poc, release).await;
+    }
 
     // Een bron van deze poc (`sources` in het register), achter hetzelfde
     // wachtwoord: het portaal haalt haar op met het token, de browser ziet
@@ -208,7 +253,16 @@ async fn poc_request(State(state): State<AppState>, request: Request) -> Respons
         .map(|naam| (slug.to_string(), naam.trim_end_matches('/').to_string()))
         .and_then(|sleutel| state.bronnen.get(&sleutel));
     if let Some(bron) = bron {
-        return serveer_bron(&state, bron).await;
+        return serveer_bron(&state, bron, versioned).await;
+    }
+
+    if let Some(tag) = release
+        && is_page_path(rest)
+        && moved(&state, poc, tag, rest).await
+    {
+        let query = request.uri().query().map(|q| format!("?{q}"));
+        let address = format!("/{slug}{rest}{}", query.unwrap_or_default());
+        return Redirect::temporary(&address).into_response();
     }
 
     // De beleidsassistent draait als eigen proces naast dit portaal (hij spawnt
@@ -252,7 +306,8 @@ async fn poc_request(State(state): State<AppState>, request: Request) -> Respons
                 .into_response(),
         },
         Soort::Statisch => {
-            let dir = format!("{}/{slug}{release}", state.config.static_root);
+            let app = release.map(|tag| format!("/{tag}")).unwrap_or_default();
+            let dir = format!("{}/{slug}{app}", state.config.static_root);
             serve_static(&dir, poc, rest, request).await
         }
     }
@@ -282,12 +337,19 @@ fn heeft_toegang(state: &AppState, poc: &Poc, request: &Request) -> bool {
 
 /// A source as JSON, never cached by the browser: the portal holds the copy
 /// ([`crate::bron::Cache`]). Not configured here is 503, a failed fetch
-/// without a copy 502, each with the reason as text.
-async fn serveer_bron(state: &AppState, bron: &Bron) -> Response {
+/// without a copy 502, and one no engine runs 422 when the PoC is `versioned`,
+/// each with the reason as text.
+async fn serveer_bron(state: &AppState, bron: &Bron, versioned: bool) -> Response {
     let uitkomst = bron.geef(state.github.as_deref()).await;
     let no_store = [(header::CACHE_CONTROL, "no-store")];
     match uitkomst {
-        Ok(o) => (no_store, axum::Json(&*o)).into_response(),
+        Ok(o) => match &o.engine {
+            Err(why) if versioned => {
+                let text = format!("bron {} kan niet draaien: {why}", bron.naam);
+                (StatusCode::UNPROCESSABLE_ENTITY, no_store, text).into_response()
+            }
+            _ => (no_store, axum::Json(&*o)).into_response(),
+        },
         Err(e) => {
             let status = match e {
                 BronFout::NietBeschikbaar(_) => StatusCode::SERVICE_UNAVAILABLE,
@@ -437,7 +499,15 @@ async fn serve_static(dir: &str, poc: &Poc, rest: &str, request: Request) -> Res
     }
     .unwrap_or_else(|e| match e {});
 
-    injecteer_strip(response, poc).await
+    let mut response = injecteer_strip(response, poc).await;
+    if page {
+        // Ask again on every visit: its case may have moved to another engine.
+        let no_cache = HeaderValue::from_static("no-cache");
+        response
+            .headers_mut()
+            .insert(header::CACHE_CONTROL, no_cache);
+    }
+    response
 }
 
 /// Whether `path` names a page rather than a file: its last segment has no

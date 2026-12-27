@@ -1,8 +1,8 @@
 /**
- * A source with `engine` in pocs/registry.yaml runs in the app of that engine
- * release, which the portal serves at `<base>/<engine>/`, and not in this app.
- * An address that names one of its cases is sent on, so a link from before
- * the source chose a release still opens the case.
+ * A source with `engine` in the list of the portal runs in the app of that
+ * engine release, served at `<base>/<engine>/`, and not in this app. An address
+ * that names one of its cases is sent on. The portal sends it back once the
+ * source runs here (`moved` in packages/poc-portal/src/app.rs).
  */
 import { bronLijst, bronPad } from './api.js';
 import { haalBronnen } from './bronnen.js';

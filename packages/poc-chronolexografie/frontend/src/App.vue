@@ -126,12 +126,15 @@ const artikel = computed(() => {
 const base = import.meta.env.BASE_URL;
 const unknownTitle = computed(() => {
   if (unknown.value?.scenario) return 'Dit scenario bestaat niet';
-  if (unknown.value?.casus) return 'Deze casus bestaat niet';
+  if (unknown.value?.casus) return unknown.value.fouten.length ? 'Deze casus is niet geladen' : 'Deze casus bestaat niet';
   return 'Dit adres bestaat niet';
 });
 const unknownText = computed(() => {
   const u = unknown.value;
   if (u?.scenario) return `De casus ${u.casus} heeft geen scenario met het adres “${u.scenario}”.`;
+  if (u?.fouten?.length) {
+    return `Geen bron die laadt, heeft een casus met het adres “${u.casus}”. Niet geladen: ${u.fouten.join('; ')}.`;
+  }
   if (u?.casus) return `Er is geen casus met het adres “${u.casus}”.`;
   return 'Dit adres hoort bij geen casus of scenario.';
 });

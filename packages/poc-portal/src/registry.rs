@@ -131,11 +131,6 @@ pub struct Source {
     /// password; only the PoC's own listing hides it.
     #[serde(default)]
     pub verborgen: bool,
-    /// The engine release this source runs on, by its tag (`engine-v0.3.0`):
-    /// its cases open in the app of that release, at `/<slug>/<engine>/`.
-    /// Without it they run in the app of this image.
-    #[serde(default)]
-    pub engine: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]

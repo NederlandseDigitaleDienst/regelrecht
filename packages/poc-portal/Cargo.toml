@@ -51,10 +51,11 @@ time.workspace = true
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "stream"] }
 # Streaming the request body through to the upstream, so the assistant's SSE
 # responses are not buffered until the model finishes.
-futures-util = { version = "0.3", default-features = false }
+futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
 tower.workspace = true
 
 [dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }
 tower.workspace = true
 # A GitHub tarball and a GitHub API for the source tests (src/bron.rs).
 flate2 = "1"
