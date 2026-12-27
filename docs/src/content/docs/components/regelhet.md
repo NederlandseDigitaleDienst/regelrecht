@@ -38,9 +38,9 @@ A regelwerk can require a fact for a record, such as an advice once an applicati
 
 The forms of `GET /api/formulier` leave these lists out, since they name the records of every applicant.
 
-An act that a regelwerk only makes possible is in none of these lists. In the parking card case, ordering and handing out a card can follow a decision that grants one (`procedure_transitions`, RFC-062), but no article requires it. A handler records such an act from the menu Vastleggen, which offers every fact the regelwerk lets the executor record on its own. The sheet asks which decision the record is about and sends it as `verwijst_naar`. "Geen besluit" is a valid answer, but the form does not go without one: without the reference, a hook that reads the decision gives an unknown outcome, and the record is missing from the citizen's timeline.
+An act that a regelwerk only makes possible is in none of these lists. In the parking card case, ordering and handing out a card can follow a decision that grants one (`procedure_transitions`, RFC-062), but no article requires it. A handler records such an act from the menu Vastleggen, which offers every fact the regelwerk lets the executor record on its own. Once the chronicle holds a decision, the sheet asks which one the record is about and sends it as `verwijst_naar`. "Geen besluit" is a valid answer, but the form does not go without one: without the reference, a hook that reads the decision gives an unknown outcome, and the record is missing from the citizen's timeline.
 
-The work queue does not derive which act can still follow which decision ([#2303](https://github.com/NederlandseDigitaleDienst/regelrecht/issues/2303)). Once there is a decision, an empty Te doen says that no step is required and names what the menu offers, whether or not it was recorded before.
+The work queue does not derive which act can still follow which decision ([#2303](https://github.com/NederlandseDigitaleDienst/regelrecht/issues/2303)). Once there is a decision, an empty Te doen tells a handler that no step is required and names what the menu offers, whether or not it was recorded before.
 
 ## How a request runs
 

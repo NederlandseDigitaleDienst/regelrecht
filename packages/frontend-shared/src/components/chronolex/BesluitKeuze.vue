@@ -33,5 +33,7 @@ const extra = computed(() => (props.modelValue && !props.besluiten.some((b) => b
         <option v-for="b in besluiten" :key="b.id" :value="b.id">{{ b.tekst }}</option>
       </select>
     </nldd-dropdown>
+    <!-- Empty, it says itself that a required answer is missing. -->
+    <nldd-validation-list v-if="verplicht"></nldd-validation-list>
   </nldd-form-field>
 </template>

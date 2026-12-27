@@ -3,10 +3,9 @@
 // it lists, as the UI spec names them, and one call to record it. The work
 // queue records a fact of the executor with it, the admin panel one of an
 // external party; the caller passes the call (`vastleggen`). A fact the law
-// requires for an earlier record (`open_work`), such as handing out a card
-// that was granted or the advice the executor asks of the GGD, carries that
-// record (`verwijst_naar`). The values the fact takes from that record
-// (`given`) show read-only, and the server takes them from the record. A
+// requires for an earlier record (`open_work`), such as the advice the
+// executor asks of the GGD, carries that record (`verwijst_naar`). The values
+// the fact takes from that record (`given`) show read-only, and the server takes them from the record. A
 // field the UI spec has the system fill shows read-only with the value the
 // server records; the sheet sends neither. The articles the
 // fields rest on stand on a page of their own in the sheet (`herkomst`), per

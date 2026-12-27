@@ -80,6 +80,7 @@ describe('FeitVastleggen', () => {
     // No answer yet, and the browser does not let the form go without one.
     expect((keuze.element as HTMLSelectElement).value).toBe('');
     expect(keuze.attributes('required')).toBeDefined();
+    expect(w.find('nldd-form-field[label="Bij besluit"] nldd-validation-list').exists()).toBe(true);
     expect(keuze.findAll('option').map((o) => o.text())).toEqual(['Kies een besluit', 'Besluit van 13 oktober 2026', 'Geen besluit']);
     await keuze.setValue('b1');
     await submit(w, 'Leg vast');
@@ -87,6 +88,9 @@ describe('FeitVastleggen', () => {
     await zoek().setValue('geen');
     await submit(w, 'Leg vast');
     expect(vastleggen).toHaveBeenLastCalledWith({ cel: 'gemeente', feit: afgifte.feit, velden: {} }, expect.any(String));
+    // Another fact starts without an answer.
+    await w.setProps({ keuze: { cel: 'gemeente', handeling: { feit: 'beleid#5#BESTELLING', velden: [] } } });
+    expect((zoek().element as HTMLSelectElement).value).toBe('');
   });
 
   it('asks for no decision when the fact is required for a record', async () => {

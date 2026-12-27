@@ -120,7 +120,7 @@ A `vastleggen` step of a scenario records a fact in the cell its `cel` names. Wi
   invoer: {bedrag: 5000}
 ```
 
-In free play the form of a fact asks which decision of that cell it refers to, and the answer may be none. When it loads the case, the app refuses a reference that names no earlier kenmerk or that names a submission or a record of another cell, and a step kenmerk that a `begin` already gives.
+In free play the form of a fact asks which decision of that cell it refers to, once there is one, and the answer may be none. When it loads the case, the app refuses a reference that names no earlier kenmerk or that names a submission or a record of another cell, and a step kenmerk that a `begin` already gives.
 
 Some facts the law requires only for one record: an article that fires as a hook says when it requires them (`required_when` on an item under `acts`, `requires[].when` before schema v0.10.0, [RFC-060](/rfcs/rfc-060)). The app derives these from the chronicles after every step. The cell's own system records what `executors` in its `cel.yaml` gives it, in the same step and through a simulated coupling. Work for a person comes first among that cell's forms, one form per record, without the fields the fact takes from the record. The app never offers such a fact apart from its record.
 

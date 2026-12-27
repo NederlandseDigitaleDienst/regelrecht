@@ -15,7 +15,7 @@
 // submission being handled in the main pane (BehandelenPaneel.vue). The list
 // is in the address (`?lijst=`), so it stays when a submission opens. Every
 // employee opens a submission to read it; a handler records a fact the law
-// requires, such as handing out a card that was granted, from its row, and
+// requires from its row, or one of its own from the menu Vastleggen, and
 // only a decider decides on the submission (BehandelenPaneel.vue). What the
 // account may not do does not show. What an external party does, such as the
 // GGD's advice, comes in through the admin panel.
@@ -33,7 +33,7 @@ import type { Handeling, OpenWerk } from '../gedeeld/types';
 import { backofficeApi } from './api';
 import type { Werkvoorraad } from './api';
 import BehandelenPaneel from './BehandelenPaneel.vue';
-import { feitNaam, vastlegNaam } from './feit';
+import { vastlegNaam } from './feit';
 import { besluitKeuzes, rijenVan } from './werkvoorraadRijen';
 import type { Rij } from './werkvoorraadRijen';
 import { LIJSTEN, lijstVan, nieuwsteEerst, oudsteEerst } from './lijsten';
@@ -191,7 +191,7 @@ const leeg = computed(() => {
   const wacht = aantallen.value.wacht;
   const wachtend = `${wacht === 1 ? 'Eén aanvraag wacht' : `${wacht} aanvragen wachten`} op een andere partij.`;
   if (besluiten.value.length && handelingen.value.length) {
-    const kan = handelingen.value.map((h) => feitNaam(h.feit)).join(', ');
+    const kan = handelingen.value.map((h) => vastlegNaam(h.feit)).join(', ');
     return {
       tekst: 'Geen verplichte stappen',
       uitleg: [wacht && wachtend, `Onder Vastleggen staat wat u bij een besluit nog kunt vastleggen: ${kan}.`].filter(Boolean).join(' '),
@@ -252,7 +252,8 @@ const { keuze, kies: kiesFeit, sluit } = useVastlegKeuze<Keuze>((a) => {
     const r = rijen.value.find((x) => x.soort === 'open-werk' && x.bij === a.bij && isFeit(x.werk, a));
     return r?.soort === 'open-werk' ? keuzeVan(a.cel, r) : null;
   }
-  const h = handelingen.value.find((h) => isFeit(h, a));
+  // The sheet asks which decision the fact is about, so it waits for the chronicle that holds them.
+  const h = kronieken.value.some((k) => k.cel === a.cel) && handelingen.value.find((h) => isFeit(h, a));
   return h ? { cel: a.cel, handeling: h } : null;
 });
 const vastgelegd = ref('');
