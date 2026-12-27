@@ -22,6 +22,7 @@ articles:
     url: https://wetten.overheid.nl/BWBR0002221/2024-01-01#Artikel7
     machine_readable:
       act_kinds:
+        # Eigen keuze: de wet noemt deze variant niet.
         - extends: algemene_wet_bestuursrecht#BESLUIT
           variants:
             - TOEKENNING

@@ -49,6 +49,7 @@ articles:
       https://wetten.overheid.nl/BWBR0041330/2024-07-01#Artikel18.11
     machine_readable:
       act_kinds:
+        # Eigen keuze: de wet noemt deze variant niet.
         - extends: algemene_wet_bestuursrecht#BESLUIT
           variants:
             - TOEKENNING

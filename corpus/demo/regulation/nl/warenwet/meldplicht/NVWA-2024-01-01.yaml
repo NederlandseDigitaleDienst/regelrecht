@@ -40,7 +40,7 @@ articles:
       # oplevert, niet uit een geregistreerd feit. er is geen operatie voor een discretionaire
       # bestuurlijke beoordeling; het dichtstbijzijnde geregistreerde feit
       # (heeft_actief_incident) is een proxy voor het gevaar, niet voor het ministeriële oordeel
-      # zelf of de last die daaruit volgt Om dit op te lossen: modelleer de last zelf als apart
+      # zelf of de last die daaruit volgt. Om dit op te lossen: modelleer de last zelf als apart
       # gegeven (bijv. een NVWA-lastbesluit) zodra zo'n register bestaat, in plaats van
       # heeft_actief_incident als proxy te gebruiken
       execution:

@@ -1,6 +1,6 @@
 ---
 $schema: >-
-  https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.5.9/schema/v0.5.9/schema.json
+  https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: wgbo_vertegenwoordiger
 regulatory_layer: WET
 publication_date: '2024-01-01'
@@ -71,9 +71,6 @@ articles:
           - CLAIMS_INDIENEN
           - BESLUITEN_ONTVANGEN
       execution:
-        produces:
-          legal_character: RECHTSPOSITIE
-          decision_type: GEEN_BESLUIT
         parameters:
           - name: bsn
             type: string
@@ -347,8 +344,8 @@ articles:
       # `columns` niet (schema v0.8.20), waarin elke kolom null mag zijn. De afwezigheid van een
       # schriftelijk gemachtigde ("ontbreekt zodanige persoon") wordt daarom getoetst als "geen
       # enkele relatie in de lijst heeft is_gemachtigd true".
-      untranslatables:
-        - construct: >-
+      markings:
+        - about: >-
             Art. 7:465 lid 1 en 2 BW ("indien de patiënt de leeftijd van twaalf jaren nog niet
             heeft bereikt ... jegens de ouders die het gezag over de patiënt uitoefenen dan wel
             jegens zijn voogd" resp. "tenzij zodanige patiënt meerderjarig is en onder curatele
@@ -363,8 +360,14 @@ articles:
             van een FOREACH over $familie_relaties met het bsn van dat item als parameter. Zonder
             die opzoeking kan de actie niet vaststellen of lid 3 (de rangorde die deze actie wel
             modelleert) hier toepassing mist doordat lid 1 of 2 al voorziet.
-          suggestion: >-
+          resolved_by: >-
             Voeg een operatie toe die een regeling per FOREACH-item met een dynamische parameter
             kan aanroepen (of maak $familie_relaties zelf een first-class binding die deze feiten
             al meelevert), zodat lid 1 en 2 hier naast lid 3 gemodelleerd kunnen worden.
+          resolution: operation
+          target: []
+          legal_text_excerpt: >-
+            tenzij zodanige patiënt meerderjarig is en onder curatele staat of ten behoeve van hem het
+            mentorschap is ingesteld, in welke gevallen nakoming jegens de curator of de mentor
+            geschiedt
           accepted: true

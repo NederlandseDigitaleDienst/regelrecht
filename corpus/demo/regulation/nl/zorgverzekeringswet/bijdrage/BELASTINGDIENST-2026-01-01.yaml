@@ -1,6 +1,6 @@
 ---
 $schema: >-
-  https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.5.8/schema/v0.5.8/schema.json
+  https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: zorgverzekeringswet/bijdrage
 regulatory_layer: WET
 publication_date: '2026-01-01'
@@ -16,6 +16,13 @@ articles:
       verschuldigd.
     url: https://wetten.overheid.nl/BWBR0018450/2026-01-01#Artikel41
     machine_readable:
+      act_kinds:
+        # Artikel 49, derde lid: "bij wege van aanslag geheven".
+        # De aanslag zelf staat in artikel 11 van de Algemene wet inzake rijksbelastingen;
+        # die wet staat niet in dit corpus.
+        - extends: algemene_wet_bestuursrecht#BESLUIT
+          variants:
+            - AANSLAG
       definitions:
         maximum_bijdrage_inkomen:
           value: 7541200
@@ -23,9 +30,17 @@ articles:
         percentage_hoog: 0.065
         percentage_laag: 0.0525
       execution:
-        produces:
-          legal_character: BESCHIKKING
-          decision_type: AANSLAG
+        acts:
+          - kind: algemene_wet_bestuursrecht#BESLUIT
+            legal_character: BESCHIKKING
+            variant: AANSLAG
+            outputs:
+              - voldoet_aan_voorwaarden
+              - bijdrage_type
+              - is_aow_gerechtigd
+              - bijdrage_inkomen
+              - bijdrage_inkomen_begrensd
+              - verschuldigde_bijdrage
         parameters:
           - name: bsn
             type: string
@@ -70,7 +85,6 @@ articles:
           - name: inkomen_loon
             type: amount
             type_spec:
-              unit: eurocent
               min: 0
             source:
               regulation: wet_inkomstenbelasting
@@ -90,17 +104,14 @@ articles:
           - name: bijdrage_inkomen
             type: amount
             type_spec:
-              unit: eurocent
               min: 0
           - name: bijdrage_inkomen_begrensd
             type: amount
             type_spec:
-              unit: eurocent
               min: 0
           - name: verschuldigde_bijdrage
             type: amount
             type_spec:
-              unit: eurocent
               min: 0
         actions:
           # Art. 41: de bijdrageplicht is onvoorwaardelijk ("De inhoudingsplichtige en de
