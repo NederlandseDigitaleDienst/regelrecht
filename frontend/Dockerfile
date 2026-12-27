@@ -60,6 +60,10 @@ RUN cargo build --target wasm32-unknown-unknown --release --features wasm -p reg
     wasm-bindgen --target web --out-dir /wasm-pkg \
       target/wasm32-unknown-unknown/release/regelrecht_engine.wasm
 
+# The engine releases the editor can load beside its own engine (engines.txt).
+COPY engines.txt script/fetch-engine-release.sh /releases/
+RUN sh /releases/fetch-engine-release.sh /releases/engines.txt regelrecht-engine-wasm /wasm-releases
+
 # Stage 1b: Build frontend (with WASM module)
 FROM node:26-alpine@sha256:0b36e8c136b94cd4fcf02188228e76c31ad5872eef3fec8cbd2eee500cfd9e80 AS frontend-builder
 WORKDIR /app
@@ -77,6 +81,7 @@ RUN npm ci --ignore-scripts
 COPY packages/frontend-shared/ packages/frontend-shared/
 COPY frontend/ frontend/
 COPY --from=wasm-builder /wasm-pkg/ frontend/public/wasm/pkg/
+COPY --from=wasm-builder /wasm-releases/ frontend/public/wasm/
 RUN npm run build -w frontend
 
 # Stage 2: Chef base

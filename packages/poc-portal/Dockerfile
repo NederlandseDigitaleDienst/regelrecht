@@ -120,10 +120,11 @@ COPY corpus/regulation/ corpus/regulation/
 COPY packages/poc-chronolexografie/frontend/ packages/poc-chronolexografie/frontend/
 COPY --from=wasm-builder /wasm-chronolexografie/ packages/poc-chronolexografie/frontend/public/wasm/pkg/
 RUN POC_BASE=/chronolexografie/ npm run build -w poc-chronolexografie
-# De app van elke engine-release in pocs/engines.txt, naast die van dit image.
-COPY script/fetch-release-app.sh script/
+# De app van elke engine-release in engines.txt, naast die van dit image.
+COPY engines.txt ./
+COPY script/fetch-engine-release.sh script/
 RUN apk add --no-cache curl \
-    && sh script/fetch-release-app.sh pocs/engines.txt packages/poc-chronolexografie/frontend/dist
+    && sh script/fetch-engine-release.sh engines.txt poc-chronolexografie-frontend packages/poc-chronolexografie/frontend/dist
 
 # De invulhulp draait dezelfde WASM-kern in de browser, op de bron die
 # corpus-poc/invulhulp/bron.yaml noemt (corpus-poc/ en corpus/regulation/ staan
@@ -209,8 +210,10 @@ COPY packages/shared/ shared/
 # packages/corpus/src/, wat hier op /schema/... uitkomt.
 COPY schema/ /schema/
 # poc-portal embed pocs/registry.yaml op dezelfde manier: include_str! vanuit
-# poc-portal/src/ met drie niveaus omhoog, dus /pocs/registry.yaml.
+# poc-portal/src/ met drie niveaus omhoog, dus /pocs/registry.yaml. Hetzelfde
+# geldt voor engines.txt.
 COPY pocs/ /pocs/
+COPY engines.txt /engines.txt
 # The commit this image is built from, reported at GET /_version. deploy.yml
 # passes github.sha; src/version.rs checks it at compile time and turns
 # anything that is not a full lowercase SHA (including an empty value in a

@@ -37,6 +37,8 @@ export const COMPONENTS = {
       'packages/frontend-shared/',
       'corpus-registry.yaml',
       'corpus/regulation/',
+      'engines.txt',
+      'script/fetch-engine-release.sh',
     ],
   },
   admin: {
@@ -159,7 +161,8 @@ export const COMPONENTS = {
       'packages/frontend-shared/',
       'packages/poc-assistent/',
       'packages/poc-portal/Dockerfile',
-      'script/fetch-release-app.sh',
+      'engines.txt',
+      'script/fetch-engine-release.sh',
       'corpus/regulation/nl/wet/algemene_wet_bestuursrecht/',
       'corpus/regulation/nl/wet/leerplichtwet_1969/',
       'corpus/regulation/nl/amvb/besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw/',

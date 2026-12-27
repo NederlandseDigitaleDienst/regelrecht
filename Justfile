@@ -79,6 +79,11 @@ wasm-build:
     # places.
     mkdir -p docs/public/wasm/pkg && cp frontend/public/wasm/pkg/* docs/public/wasm/pkg/
 
+# Fetch the engine releases in engines.txt, which the editor can load beside the
+# engine of `wasm-build`.
+wasm-releases:
+    script/fetch-engine-release.sh engines.txt regelrecht-engine-wasm frontend/public/wasm
+
 # Copy the laws, the scenario and the canonical-grammar runner into the docs
 # project, so the landing page can run the scenario in the visitor's browser.
 landing-laws:
@@ -257,6 +262,10 @@ service-map-check:
 dockerfile-consistency-test:
     node --test script/dockerfile-consistency.test.mjs
 
+[doc("Check that the docs table of engine releases matches engines.txt")]
+engines-test:
+    node --test script/engines.test.mjs
+
 # The browser jobs in ci.yml run in the Playwright image, whose browsers
 # belong to one Playwright release. Its tag has to follow the version the
 # lockfiles resolve, and Dependabot only bumps the lockfiles.
@@ -306,7 +315,7 @@ preview-environments-test:
 # container-backed suites; on a machine without a daemon, swap `test` for
 # `test-no-docker`.
 [doc("Run all quality checks, exactly what CI runs (needs Docker)")]
-check: format lint build-check validate validate-annotations deploy-filters-test ghcr-cleanup-test precompress-test security-headers-test first-load-test ci-gate-test merge-queue-checks-test nldd-imports-test nldd-slots nldd-slots-test orphan-tests orphan-tests-test book-lints-test dockerfile-consistency-test deploy-gate-test deployed-urls-test zad-health-test preview-environments-test advisories-report-test dev-preflight-test test
+check: format lint build-check validate validate-annotations deploy-filters-test ghcr-cleanup-test precompress-test security-headers-test first-load-test ci-gate-test merge-queue-checks-test nldd-imports-test nldd-slots nldd-slots-test orphan-tests orphan-tests-test book-lints-test dockerfile-consistency-test engines-test deploy-gate-test deployed-urls-test zad-health-test preview-environments-test advisories-report-test dev-preflight-test test
 
 # --- Tests ---
 
@@ -523,7 +532,7 @@ pipeline-integration-test:
 # in-browser, so the compiled artifact under frontend/public/wasm/pkg must exist.
 # cargo caches, so the build is a near-no-op once warm.
 [doc("Run the frontend Playwright e2e specs against a mocked backend")]
-test-e2e: wasm-build
+test-e2e: wasm-build wasm-releases
     npm run test:e2e -w frontend
 
 
@@ -1087,7 +1096,7 @@ poc-build: wasm-build poc-chronolexografie-wasm poc-assets
     POC_BASE=/chronolexografie/ npm run build -w poc-chronolexografie
     mkdir -p .poc-static/chronolexografie
     cp -R packages/poc-chronolexografie/frontend/dist/. .poc-static/chronolexografie/
-    script/fetch-release-app.sh pocs/engines.txt .poc-static/chronolexografie
+    script/fetch-engine-release.sh engines.txt poc-chronolexografie-frontend .poc-static/chronolexografie
     POC_BASE=/invulhulp/ npm run build -w poc-invulhulp
     mkdir -p .poc-static/invulhulp
     cp -R frontend-poc-invulhulp/dist/. .poc-static/invulhulp/

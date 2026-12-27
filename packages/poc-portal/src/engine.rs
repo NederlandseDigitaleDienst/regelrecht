@@ -1,6 +1,6 @@
 //! The engine a source runs on, from the `$schema` its regelwerken name.
 //!
-//! `pocs/engines.txt` lists the engines on offer: the one in this image and the
+//! `engines.txt` lists the engines on offer: the one in this image and the
 //! engine releases, whose app is served at `/<slug>/<tag>/`.
 
 use std::collections::BTreeMap;
@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use serde::Deserialize;
 use serde::de::IgnoredAny;
 
-const ENGINES: &str = include_str!("../../../pocs/engines.txt");
+const ENGINES: &str = include_str!("../../../engines.txt");
 const IMAGE: &str = "image";
 
 type Version = [u32; 3];
@@ -135,7 +135,7 @@ articles:
             .filter_map(|d| version(d.unwrap().file_name().to_str()?))
             .max();
         let image = engines().find(|(tag, ..)| *tag == IMAGE).unwrap();
-        assert_eq!(Some(image.2), newest, "pocs/engines.txt");
+        assert_eq!(Some(image.2), newest, "engines.txt");
         // A line that does not parse would drop its engine.
         let lines = ENGINES.lines().filter(|l| !l.starts_with('#'));
         assert_eq!(engines().count(), lines.count());

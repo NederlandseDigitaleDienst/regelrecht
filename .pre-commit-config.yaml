@@ -285,6 +285,13 @@ repos:
         pass_filenames: false
         files: ^(\.github/workflows/(deploy|image-scan)\.yml|script/image-scan\.test\.mjs)$
 
+      - id: engines
+        name: Tabel met engine-releases in de docs volgt engines.txt
+        entry: just engines-test
+        language: system
+        pass_filenames: false
+        files: ^(engines\.txt|docs/src/content/docs/operations/ci-cd\.md|script/engines\.test\.mjs)$
+
       - id: playwright-image
         name: Playwright-image in CI volgt de lockfiles
         entry: just playwright-image-test

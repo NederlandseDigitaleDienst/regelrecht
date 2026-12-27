@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 
 // Mock the API layer so `initEngine` never does a real network/WASM load.
 // `apiFetchText` rejects with a sentinel: the test asserts that sentinel
@@ -11,6 +11,7 @@ vi.mock('../lib/apiFetch', () => ({
   apiFetchJson: vi.fn().mockResolvedValue([]),
 }));
 
+import { apiFetchText } from '../lib/apiFetch';
 import { useEngine, warningsOf } from './useEngine';
 
 describe('useEngine.initEngine', () => {
@@ -21,6 +22,83 @@ describe('useEngine.initEngine', () => {
     // missing import.
     expect(initError.value).toBeInstanceOf(Error);
     expect(initError.value?.message).toBe('SENTINEL_GLUE_FETCH');
+  });
+});
+
+describe('an engine release', () => {
+  const RELEASE = 'engine-v0.3.0';
+
+  // A stand-in for the wasm-bindgen glue: every import of it is a module of its
+  // own, with an engine that keeps the ids it loaded.
+  const glue = `
+    export default async (url) => { globalThis.wasmUrls.push(url); };
+    export class WasmEngine {
+      laws = new Set();
+      loadLaw(yaml) { if (yaml === 'broken') throw new Error('refused'); this.laws.add(yaml); return yaml; }
+      hasLaw(id) { return this.laws.has(id); }
+      unloadLaw(id) { return this.laws.delete(id); }
+    }`;
+  const wasmUrls: string[] = [];
+
+  async function freshEngine() {
+    vi.resetModules();
+    wasmUrls.length = 0;
+    vi.stubGlobal('wasmUrls', wasmUrls);
+    vi.mocked(apiFetchText).mockImplementation(async (url) => `${glue}\n// ${url}`);
+    // Node cannot import a blob: URL; a data: URL is the same module.
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('');
+    vi.stubGlobal('Blob', class {
+      constructor([text]: string[]) {
+        vi.mocked(URL.createObjectURL).mockReturnValue(`data:text/javascript,${encodeURIComponent(text ?? '')}`);
+      }
+    });
+    return (await import('./useEngine')).useEngine();
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('is fetched on first use, and once', async () => {
+    const { initEngine } = await freshEngine();
+    const main = await initEngine();
+    expect(wasmUrls).toEqual(['/wasm/pkg/regelrecht_engine_bg.wasm']);
+
+    const [release, again] = await Promise.all([initEngine(RELEASE), initEngine(RELEASE)]);
+    expect(release).toBe(again);
+    expect(release).not.toBe(main);
+    expect(wasmUrls.slice(1)).toEqual([`/wasm/${RELEASE}/regelrecht_engine_bg.wasm`]);
+  });
+
+  it('shares no laws with the engine of the image, and unloadAllLaws empties both', async () => {
+    const { getEngine, loadLawYaml, unloadAllLaws } = await freshEngine();
+    await loadLawYaml('wet_a', 'wet_a');
+    await loadLawYaml('wet_b', 'wet_b', null, [], RELEASE);
+    const has = (id: string) => [getEngine()?.hasLaw(id), getEngine(RELEASE)?.hasLaw(id)];
+    expect(has('wet_a')).toEqual([true, false]);
+    expect(has('wet_b')).toEqual([false, true]);
+
+    unloadAllLaws();
+    expect([...has('wet_a'), ...has('wet_b')]).toEqual([false, false, false, false]);
+  });
+
+  it('keeps its own reason for refusing a regelwerk', async () => {
+    const { lawLoadError, loadLawYaml } = await freshEngine();
+    await expect(loadLawYaml('broken', 'wet_a', null, [], RELEASE)).rejects.toThrow('refused');
+    await loadLawYaml('wet_a', 'wet_a');
+    expect(lawLoadError('wet_a')).toBeNull();
+    expect(lawLoadError('wet_a', RELEASE)).toContain('refused');
+  });
+
+  it('that does not start leaves the engine of the image alone, and can be tried again', async () => {
+    const { initEngine, initError, ready } = await freshEngine();
+    await initEngine();
+    vi.mocked(apiFetchText).mockRejectedValueOnce(new Error('no such release'));
+    await expect(initEngine(RELEASE)).rejects.toThrow('no such release');
+    expect(ready.value).toBe(true);
+    expect(initError.value).toBeNull();
+    await expect(initEngine(RELEASE)).resolves.toBeDefined();
   });
 });
 

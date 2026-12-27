@@ -156,7 +156,7 @@ Writes stay outside the reader, and so do scenarios, notes, documents and favori
 
 Tests read the corpus from memory. `src/test-utils/corpusSetup.ts` installs an empty in-memory corpus before every test, and `installTestCorpus` fills one per traject with ruleworks, outputs, implementors and failures. A test does not fake corpus URLs.
 
-Scenarios run on the engine compiled to WASM, loaded by `useEngine.ts` from the WASM package that `just wasm-build` writes into the app's public directory.
+Scenarios run on the engine compiled to WASM, loaded by `useEngine.ts` from the WASM package that `just wasm-build` writes into the app's public directory. `initEngine` also takes the tag of an [engine release](/operations/ci-cd#engine-releases). That engine is fetched on first use, keeps its own laws, and comes from `just wasm-releases`. No screen asks for a release yet.
 
 The `scripts/copy-laws.js` step still runs before `dev` and `build`. It copies local corpus files and the note vocabulary into a `data` folder in the app's public directory; the app reads only the ambiguity vocabulary from there at runtime.
 

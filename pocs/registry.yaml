@@ -66,7 +66,7 @@
 #                terug. Het gaat om zichtbaarheid, niet om toegang: wie het
 #                wachtwoord heeft, kan de bron gewoon ophalen.
 #                Op welke engine een bron draait, volgt uit de `$schema` van
-#                haar regelwerken en uit pocs/engines.txt.
+#                haar regelwerken en uit engines.txt.
 #                Zie de pagina van het poc-portaal in de docs.
 #   tags         INTERN. Korte labels: departement, uitvoerder, het beleidsveld.
 #                Samen wijzen ze het dossier aan, ook waar de publieke helft

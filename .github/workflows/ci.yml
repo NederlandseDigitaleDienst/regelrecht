@@ -92,6 +92,7 @@ jobs:
               # copy-laws.js leest het register om te bepalen welke wetten in
               # de bundel meegaan.
               - corpus-registry.yaml
+              - engines.txt
               # The schema reference doc is version-locked to schema/latest by
               # provenance-checks; edit it and that guard must re-run. The
               # committed snapshot the page renders from is part of that lock
@@ -1230,8 +1231,12 @@ jobs:
         if: needs.changes.outputs.ci == 'true'
         run: npm ci --ignore-scripts
 
-      # What `just test-e2e` runs after its `wasm-build` dependency, which the
-      # download above replaces. Playwright's webServer config starts the vite
+      - name: Fetch the engine releases
+        if: needs.changes.outputs.ci == 'true'
+        run: script/fetch-engine-release.sh engines.txt regelrecht-engine-wasm frontend/public/wasm
+
+      # What `just test-e2e` runs after its dependencies, which the two steps
+      # above replace. Playwright's webServer config starts the vite
       # dev server.
       - name: Run mocked e2e suite
         if: needs.changes.outputs.ci == 'true'
