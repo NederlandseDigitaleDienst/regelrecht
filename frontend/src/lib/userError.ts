@@ -169,7 +169,7 @@ export function describeExecutionError(e: unknown): UserError {
     const law = humanizeLawId(notLoaded[1]);
     return {
       title: `De versie van ${law} die geldt vanaf ${notLoaded[2]}, is niet geladen`,
-      summary: `${engineSummary(raw, 'De technische details zeggen waarom.')} Het scenario is niet uitgevoerd, omdat de engine anders met een oudere versie rekent.`,
+      summary: `${engineSummary(raw, 'De technische details zeggen waarom.')} Er is geen uitkomst, omdat de engine met een oudere versie rekende.`,
       details: raw,
     };
   }

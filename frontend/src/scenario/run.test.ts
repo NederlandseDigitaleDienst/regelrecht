@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, type Mock } from 'vitest';
+import { holdsLaw, loadLawVersions } from '../composables/useEngine';
 import { runScenario, runStatus, type RunEngine } from './run';
 import type { EngineInputs } from './inputs';
 import type { FormAssertion } from '../gherkin/formMapper';
@@ -88,7 +89,7 @@ describe('a run before its regelwerk is in the engine', () => {
   it('fails, with the reason, once it is known the regelwerk will not arrive', () => {
     const e = engine(() => ({ outputs: {} }));
     e.hasLaw.mockReturnValue(false);
-    const run = runScenario(e, INPUTS, EXPECTS_TRUE, "Regelwerk 'wet_a' is niet geladen: invalid YAML");
+    const run = runScenario(e, INPUTS, EXPECTS_TRUE, 'invalid YAML');
     expect(e.executeWithTrace).not.toHaveBeenCalled();
     expect(run.pending).toBeFalsy();
     expect(run.error).toBe("Regelwerk 'wet_a' is niet geladen: invalid YAML");
@@ -97,9 +98,46 @@ describe('a run before its regelwerk is in the engine', () => {
 
   it('fails with the reason even when a saved version is back in the engine', () => {
     const e = engine(() => ({ outputs: { heeft_recht: true } }));
-    const run = runScenario(e, INPUTS, EXPECTS_TRUE, "Regelwerk 'wet_a' is niet geladen: invalid YAML");
+    const run = runScenario(e, INPUTS, EXPECTS_TRUE, 'invalid YAML');
     expect(e.executeWithTrace).not.toHaveBeenCalled();
     expect(run.error).toBe("Regelwerk 'wet_a' is niet geladen: invalid YAML");
+  });
+});
+
+describe('a refused version of a regelwerk', () => {
+  const version = (from: string, rest = '  - machine_readable: {}') => `$id: wet_b\nvalid_from: '${from}'\narticles:\n${rest}\n`;
+  const TOO_LARGE = version('2025-01-01', '  - machine_readable: {}\n    text: TE GROOT');
+
+  /** An engine that used wet_b and was given its `versions`, of which it refuses a text TE GROOT. */
+  function engineWith(versions: string[], trace = 'Reference: wet_b#x') {
+    const loadLaw = vi.fn((text: string) => {
+      if (text.includes('TE GROOT')) throw new Error('te groot');
+    });
+    const e = { ...engine(() => ({ outputs: { heeft_recht: true }, trace_text: trace })), loadLaw };
+    loadLawVersions(e, versions, 'wet_b');
+    return e;
+  }
+  const errorOn = (e: MockEngine, calculationDate: string) => runScenario(e, { ...INPUTS, calculationDate }, EXPECTS_TRUE).error;
+
+  it('fails the run that an older version took over, with the version and the reason', () => {
+    const e = engineWith([version('2026-01-01'), TOO_LARGE, version('2024-01-01')]);
+    expect(errorOn(e, '2024-06-01')).toBeNull();
+    expect(errorOn(e, '2025-06-01')).toBe("Regelwerk 'wet_b' is niet geladen in de versie van 2025-01-01: te groot");
+    expect(errorOn(e, '2026-06-01')).toBeNull();
+    // Not every version is in, so the next load offers them again.
+    expect(holdsLaw(e, 'wet_b')).toBe(false);
+  });
+
+  it('leaves a run alone that does not use the regelwerk', () => {
+    const e = engineWith([TOO_LARGE, version('2024-01-01')], 'Reference: wet_b_bis#x');
+    expect(errorOn(e, '2025-06-01')).toBeNull();
+  });
+
+  it('keeps the place of a version with only text, without that text', () => {
+    const e = engineWith([version('2025-01-01', '  - text: TE GROOT').replace('articles', "valid_to: '2025-12-31'\narticles"), version('2024-01-01')]);
+    expect(e.loadLaw.mock.calls[1]?.[0]).toMatch(/valid_from: '2025-01-01'\nvalid_to: '2025-12-31'\n[^]*articles: \[\]/);
+    expect(errorOn(e, '2025-06-01')).toBeNull();
+    expect(holdsLaw(e, 'wet_b')).toBe(true);
   });
 });
 

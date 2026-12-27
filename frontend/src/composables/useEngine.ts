@@ -193,7 +193,7 @@ async function loadDependency(lawId: string, release: string | null = null): Pro
   // (unknown law) - or one whose every version was unloadable - stays
   // retryable rather than masking the law as "loaded under this scope".
   // The scope is the traject the versions came from, not the one active now.
-  if (loadLawVersions(engine, yamls, lawId)) {
+  if (loadLawVersions(engine, yamls, lawId, false)) {
     loadedScopes.set(lawId, trajectRef ?? '');
     lawsRevision.value++;
   }
@@ -213,16 +213,24 @@ function givenOf(engine: object, lawId: string): Map<string, string | null> {
   return versions;
 }
 
+/** Whether the engine has the law with every version it was given; if not, a new load may do better. */
+export function holdsLaw(engine: Pick<EditorEngine, 'hasLaw'>, lawId: string): boolean {
+  return engine.hasLaw(lawId) && ![...givenOf(engine, lawId).values()].some(Boolean);
+}
+
 /**
- * The version in force on `date` when the engine refused it and would run an
- * older one in its place, with the engine's reason.
+ * The version that `trace` should have used on `date` and that the engine
+ * refused, so that an older one ran, with the engine's reason. The trace names
+ * every regelwerk of the run.
  */
-export function refusedVersionOn(engine: Pick<EditorEngine, 'hasLaw'>, lawId: string, date: string) {
-  if (!engine.hasLaw(lawId)) return null;
-  const until = [...givenOf(engine, lawId)].filter(([from]) => from <= date).sort(([a], [b]) => (a < b ? 1 : -1));
-  const [newest, ...older] = until;
-  if (!newest?.[1] || older.every(([, reason]) => reason)) return null;
-  return { validFrom: newest[0], reason: newest[1] };
+export function replacedVersion(engine: Pick<EditorEngine, 'hasLaw'>, date: string, trace: string) {
+  const named = new Set(trace.match(/[\w-]+/g));
+  for (const [lawId, versions] of versionsGiven.get(engine) ?? []) {
+    if (!named.has(lawId) || !engine.hasLaw(lawId)) continue;
+    const [newest, ...older] = [...versions].filter(([from]) => from <= date).sort(([a], [b]) => (a < b ? 1 : -1));
+    if (newest?.[1] && older.some(([, reason]) => !reason)) return { lawId, validFrom: newest[0], reason: newest[1] };
+  }
+  return null;
 }
 
 /**
@@ -236,11 +244,12 @@ export function refusedVersionOn(engine: Pick<EditorEngine, 'hasLaw'>, lawId: st
  * resolver would report "Law not found" even though a usable version existed.
  * The engine's date-aware `select_in` then picks the in-force version among
  * whatever loaded. A refused version with only text goes in without its text, so
- * no older version takes its place; `refusedVersionOn` names the others.
+ * no older version takes its place; `replacedVersion` finds the others.
  *
  * @param {object} engine - WasmEngine instance
  * @param {string[]} yamls - version YAMLs (any/empty tolerated)
  * @param {string} lawId - for diagnostics
+ * @param {boolean} [placeholders] - false for notes, which need the text
  * @returns {boolean} true if at least one version loaded
  */
 export function loadLawVersions(
@@ -248,6 +257,7 @@ export function loadLawVersions(
   engine: { loadLaw(yaml: string): unknown },
   yamls: unknown,
   lawId: string,
+  placeholders = true,
 ): boolean {
   let anyLoaded = false;
   const given = givenOf(engine, lawId);
@@ -259,7 +269,7 @@ export function loadLawVersions(
       given.set(validFromOf(versionYaml), null);
     } catch (e) {
       given.set(validFromOf(versionYaml), rawErrorText(e));
-      const placeholder = withoutText(lawId, versionYaml);
+      const placeholder = placeholders ? withoutText(lawId, versionYaml) : null;
       try {
         if (placeholder) {
           engine.loadLaw(placeholder);

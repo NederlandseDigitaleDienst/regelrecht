@@ -14,7 +14,7 @@
 import { onBeforeUnmount, ref, watch, type Ref } from 'vue';
 import * as yaml from 'js-yaml';
 import { useDependencies } from '../composables/useDependencies';
-import { loadLawVersions, refusedVersionOn, useEngine, type EditorEngine } from '../composables/useEngine';
+import { holdsLaw, loadLawVersions, useEngine, type EditorEngine } from '../composables/useEngine';
 import { useEngineSet } from '../composables/useEngineSet';
 import { useCorpus } from '../corpus';
 import { useLatest } from '../lib/useLatest';
@@ -50,8 +50,6 @@ export function useScenarioEnvironment(inputs: ScenarioEnvironmentInputs) {
   /** The scenario laws the latest load could not put in the engine, with why. */
   const failedLaws = ref(new Map<string, string>());
   const { lawLoadError } = useEngine();
-  /** The regelwerken of the latest load. */
-  let lawsInSet: () => string[] = () => [];
   const { activeRelease, describePart } = useEngineSet();
 
   // Every run records what it fetched: the column type map is built from
@@ -126,7 +124,7 @@ export function useScenarioEnvironment(inputs: ScenarioEnvironmentInputs) {
     // Also when the engine did not start: `error` says so then.
     if (overtaken() || !mayLoad) return;
     for (const [lawId, yamls] of scenarioLaws) {
-      if (!engine.hasLaw(lawId)) loadLawVersions(engine, yamls, lawId);
+      if (!holdsLaw(engine, lawId)) loadLawVersions(engine, yamls, lawId);
     }
 
     // The declared laws are in: the scenarios can run. Implementing
@@ -135,7 +133,6 @@ export function useScenarioEnvironment(inputs: ScenarioEnvironmentInputs) {
     // Fire-and-forget is safe: Vue ignores ref writes after unmount and the
     // engine outlives this component.
     failedLaws.value = failed;
-    lawsInSet = () => [...(mainLawId ? [mainLawId] : []), ...seen.keys()];
     ready.value = true;
     revision.value++;
     rebuildTypeMap(seen);
@@ -182,21 +179,12 @@ export function useScenarioEnvironment(inputs: ScenarioEnvironmentInputs) {
   });
 
   /**
-   * Why a scenario on `date` cannot run, once that is known: its regelwerk is
-   * not in the engine, or the engine refused the version of a regelwerk in the
-   * set that is in force then and would run an older one. Null while a
-   * regelwerk may still arrive.
+   * Why a regelwerk a scenario runs is not in the engine, once that is known:
+   * the engine refused it, or this load could not fetch it. Null while it may
+   * still arrive.
    */
-  function loadErrorFor(lawId: string, date: string): string | null {
-    const reason = lawLoadError(lawId, activeRelease.value) ?? failedLaws.value.get(lawId);
-    if (reason) return `Regelwerk '${lawId}' is niet geladen: ${reason}`;
-    const engine = inputs.engine.value;
-    if (!engine) return null;
-    for (const id of lawsInSet()) {
-      const refused = refusedVersionOn(engine, id, date);
-      if (refused) return `Regelwerk '${id}' is niet geladen in de versie van ${refused.validFrom}: ${refused.reason}`;
-    }
-    return null;
+  function loadErrorFor(lawId: string): string | null {
+    return lawLoadError(lawId, activeRelease.value) ?? failedLaws.value.get(lawId) ?? null;
   }
 
   return { ready, revision, loading, progress, error, externalFieldTypeMap, loadErrorFor };

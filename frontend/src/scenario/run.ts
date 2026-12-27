@@ -7,7 +7,7 @@
  */
 import { diagnosticsOf, type EngineDiagnostic } from '../lib/engineDiagnostics';
 import { SCENARIO_WITHOUT_OUTPUT } from '../lib/userError';
-import type { EditorEngine } from '../composables/useEngine';
+import { replacedVersion, type EditorEngine } from '../composables/useEngine';
 import type { FormAssertion } from '../gherkin/formMapper';
 import { expectationsFromAssertions, matchStatus, type Expectation } from '../utils/outputFormat';
 import type { EngineInputs } from './inputs';
@@ -60,6 +60,14 @@ function readFailure(e: unknown): { error: string; traceText: string | null; dia
   return { error: message ? String(message) : String(e), traceText: null, diagnostics };
 }
 
+/** A run that used an older version in place of a refused one has no outcome. */
+function olderVersionRan(engine: RunEngine, inputs: EngineInputs, trace: string): Partial<ScenarioRun> {
+  const replaced = replacedVersion(engine, inputs.calculationDate, trace);
+  if (!replaced) return {};
+  const { lawId, validFrom, reason } = replaced;
+  return { result: null, error: `Regelwerk '${lawId}' is niet geladen in de versie van ${validFrom}: ${reason}`, diagnostics: [] };
+}
+
 /**
  * Run a scenario. The engine's data sources are replaced by the scenario's
  * own. Never throws: a failure comes back as `error`.
@@ -68,7 +76,7 @@ export function runScenario(
   engine: RunEngine,
   inputs: EngineInputs,
   assertions: readonly FormAssertion[],
-  /** Why the regelwerken it needs are not in the engine as they should be, when that is known. */
+  /** Why the regelwerk it executes is not in the engine, when that is known. */
   loadError: string | null = null,
 ): ScenarioRun {
   const expectations = expectationsFromAssertions([...assertions]);
@@ -80,7 +88,7 @@ export function runScenario(
   // failure, also when another loader has put a saved version back since:
   // a run on that version would look right and be about the wrong text.
   if (loadError) {
-    return { ...base, result: null, traceText: null, error: loadError };
+    return { ...base, result: null, traceText: null, error: `Regelwerk '${inputs.lawId}' is niet geladen: ${loadError}` };
   }
   // Not there yet is waiting.
   if (!engine.hasLaw(inputs.lawId)) {
@@ -101,10 +109,11 @@ export function runScenario(
       inputs.parameters,
       inputs.calculationDate,
     ) as TraceResult;
-    return { ...base, result, traceText: result?.trace_text ?? null, error: null };
+    const traceText = result?.trace_text ?? null;
+    return { ...base, result, traceText, error: null, ...olderVersionRan(engine, inputs, traceText ?? '') };
   } catch (e) {
     const { error, traceText, diagnostics } = readFailure(e);
-    return { ...base, result: null, traceText, error, ...(diagnostics.length > 0 ? { diagnostics } : {}) };
+    return { ...base, result: null, traceText, error, ...(diagnostics.length > 0 ? { diagnostics } : {}), ...olderVersionRan(engine, inputs, `${error} ${traceText}`) };
   }
 }
 

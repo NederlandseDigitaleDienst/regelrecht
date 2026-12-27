@@ -11,7 +11,7 @@
 import { ref } from 'vue';
 import * as yaml from 'js-yaml';
 import { useBwbHarvest } from './useBwbHarvest';
-import { loadLawVersions } from './useEngine';
+import { holdsLaw, loadLawVersions } from './useEngine';
 import { useCorpus } from '../corpus';
 
 /** The fields of a parsed law that the dependency walk reads. */
@@ -160,7 +160,7 @@ export function useDependencies() {
       const missingDeps: string[] = [];
       for (const lawId of toLoad) {
         const yamls = fetched.get(lawId) ?? [];
-        if (engine.hasLaw(lawId) || loadLawVersions(engine, yamls, lawId)) {
+        if (holdsLaw(engine, lawId) || loadLawVersions(engine, yamls, lawId)) {
           loadedDeps.value = [...loadedDeps.value, lawId];
         } else if (yamls.length === 0) {
           // Not in the corpus. A regelwerk that is there and that the engine
@@ -246,7 +246,7 @@ export function useDependencies() {
     }
     if (!(await beforeLoad(lawId))) return;
     for (const [implId, yamls] of fetched) {
-      if (!engine.hasLaw(implId) && loadLawVersions(engine, yamls, implId)) {
+      if (!holdsLaw(engine, implId) && loadLawVersions(engine, yamls, implId)) {
         loadedDeps.value = [...loadedDeps.value, implId];
       }
     }
