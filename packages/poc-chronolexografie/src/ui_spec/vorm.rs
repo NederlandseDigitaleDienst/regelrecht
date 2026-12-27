@@ -31,8 +31,8 @@
 //! The screen converts. It may stand on a field the system fills or the form
 //! hides, as such a field is still shown. The engine keeps counting in
 //! eurocent, and the factor of 100 follows from the unit the law gives the
-//! field (`type_spec.unit: eurocent`), not from the UI spec: loading a source
-//! refuses `format: euro` on a field with another unit or none
+//! field (eurocent for an amount), not from the UI spec: loading a source
+//! refuses `format: euro` on a field that is no such amount
 //! ([`crate::kern::euro_zonder_eurocent`]), and on a name no article screen
 //! of an invulhulp shows. A submission form converts nothing: its prefill and its
 //! record stay in eurocent, so RegelHet asks such a field as the law counts

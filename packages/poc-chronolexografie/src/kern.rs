@@ -20,6 +20,7 @@ use regelrecht_engine::{
     OpenTermFilled, ParameterType, PathNode, PathNodeType,
 };
 use regelrecht_law_model::stored;
+use regelrecht_law_model::{Definition, TypeSpec};
 use serde_json::{Map, Value, json};
 
 use crate::casus::{Afleiding, Casus, Indiening, Regelwerken, afleiden, casussen};
@@ -707,8 +708,16 @@ fn cel_dir(files: &dyn Files, roots: &[PathBuf], cel: &str) -> PathBuf {
         .unwrap_or_else(|| Path::new("cells").join(cel))
 }
 
+/// The unit of a value the law declares with this type and `type_spec`. An
+/// amount without a unit is counted in eurocent, as schema v0.9.0 and later
+/// write it (RFC-055).
+fn eenheid(ty: ParameterType, spec: Option<&TypeSpec>) -> Option<&str> {
+    spec.and_then(|t| t.unit.as_deref())
+        .or_else(|| (ty == ParameterType::Amount).then_some("eurocent"))
+}
+
 /// The unit the law gives the parameter, input, output or definition `naam`
-/// of `art` (`type_spec.unit`), such as `eurocent`.
+/// of `art`, such as `eurocent` ([`eenheid`]).
 pub(crate) fn eenheid_van<'a>(
     art: &'a regelrecht_law_model::Article,
     naam: &str,
@@ -717,22 +726,28 @@ pub(crate) fn eenheid_van<'a>(
         .get_parameters()
         .iter()
         .find(|p| p.name == naam)
-        .and_then(|p| p.type_spec.as_ref());
+        .map(|p| (p.param_type, p.type_spec.as_ref()));
     let i = art
         .get_inputs()
         .iter()
         .find(|i| i.name == naam)
-        .and_then(|i| i.type_spec.as_ref());
+        .map(|i| (i.input_type, i.type_spec.as_ref()));
     let o = art
         .get_outputs()
         .iter()
         .find(|o| o.name == naam)
-        .and_then(|o| o.type_spec.as_ref());
-    let d = art
-        .get_definitions()
-        .and_then(|d| d.get(naam))
-        .and_then(|d| d.unit());
-    p.or(i).or(o).and_then(|t| t.unit.as_deref()).or(d)
+        .map(|o| (o.output_type, o.type_spec.as_ref()));
+    if let Some((ty, spec)) = p.or(i).or(o) {
+        return eenheid(ty, spec);
+    }
+    match art.get_definitions()?.get(naam)? {
+        Definition::Structured {
+            def_type: Some(ty),
+            type_spec,
+            ..
+        } => eenheid(*ty, type_spec.as_ref()),
+        definition => definition.unit(),
+    }
 }
 
 /// The refusal of `format: euro` on a field whose unit the law does not give
@@ -741,7 +756,7 @@ pub(crate) fn eenheid_van<'a>(
 pub(crate) fn euro_zonder_eurocent(naam: &str, waar: &str, eenheid: Option<&str>) -> String {
     format!(
         "'{naam}' has `format: euro`, but {waar} gives it the unit {}; a screen shows only \
-         an amount in `unit: eurocent` in euros",
+         an amount (`type: amount`, in eurocent) in euros",
         eenheid.map_or("none".to_string(), |e| format!("'{e}'"))
     )
 }
@@ -1127,7 +1142,7 @@ pub(crate) fn bron_artikel<'s>(
 fn uitvoer_vorm(output: &regelrecht_law_model::Output) -> Value {
     json!({
         "type": output.output_type,
-        "eenheid": output.type_spec.as_ref().and_then(|t| t.unit.as_deref()),
+        "eenheid": eenheid(output.output_type, output.type_spec.as_ref()),
         "beschrijving": output.description,
     })
 }
@@ -1535,7 +1550,7 @@ fn uitleg(service: &LawExecutionService, artikel: &str, on: NaiveDate) -> Map<St
                         json!({
                             "beschrijving": beschrijving,
                             "type": o.output_type,
-                            "eenheid": o.type_spec.as_ref().and_then(|t| t.unit.as_deref()),
+                            "eenheid": eenheid(o.output_type, o.type_spec.as_ref()),
                         }),
                     )
                 })

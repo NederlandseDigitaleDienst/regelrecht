@@ -9,7 +9,7 @@
 //! ```
 //!
 //! The value travels with its unit ([`super::eenheid_van`]): a screen writes
-//! an amount in `unit: eurocent` in euros, as it does for a field with
+//! an amount in eurocent in euros, as it does for a field with
 //! `format: euro`, so the UI spec states no amount the law already gives.
 //! Loading a source refuses a reference to a value the law does not define,
 //! or to one that is no single value, such as a table

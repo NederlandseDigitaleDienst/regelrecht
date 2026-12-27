@@ -448,7 +448,7 @@ fn euros_on_a_field_the_law_does_not_count_in_eurocent_are_refused() {
             .fouten
             .iter()
             .any(|f| f.contains("'aantal_uren' has `format: euro`")
-                && f.contains("`unit: eurocent`")),
+                && f.contains("`type: amount`")),
         "{:?}",
         stand.fouten
     );
