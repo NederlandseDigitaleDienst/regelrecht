@@ -7,8 +7,8 @@ publication_date: '2024-01-01'
 valid_from: '2024-01-01'
 name: Verordening Precariobelasting Rotterdam 2024
 gemeente_code: GM0599
-officiele_titel: Verordening Precariobelasting Rotterdam 2024
-url: https://lokaleregelgeving.overheid.nl/CVDR719500/1
+officiele_titel: Verordening precario- en reclamebelasting 2024
+url: https://lokaleregelgeving.overheid.nl/CVDR704478/1
 uuid: b5d8e2f4-3a6c-4b9e-a7d1-9c4f2e8b1a53
 articles:
   - number: '2'
@@ -18,7 +18,7 @@ articles:
       bedoeld of genoemd in deze verordening. 2. Onder de naam 'reclamebelasting' wordt een
       directe belasting geheven voor een openbare aankondiging die zichtbaar is vanaf de
       openbare weg.
-    url: https://lokaleregelgeving.overheid.nl/CVDR719500/1#artikel_2
+    url: https://lokaleregelgeving.overheid.nl/CVDR704478/1#artikel_2
     machine_readable:
       definitions:
         belastingjaar: 2024
@@ -103,7 +103,7 @@ articles:
             legal_basis:
               law: Verordening precariobelasting Rotterdam 2024
               article: '2'
-              url: https://lokaleregelgeving.overheid.nl/CVDR719500/1
+              url: https://lokaleregelgeving.overheid.nl/CVDR704478/1
               explanation: >-
                 Het bedrijf heeft een terras op openbare gemeentegrond; precariobelasting is verschuldigd
           - output: tarief_per_m2
