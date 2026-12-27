@@ -426,7 +426,7 @@ async fn a_config_without_a_password_refuses_to_start() {
 /// A portal in which alfa has two sources: `poortlokaal` from a local folder
 /// (`POC_BRON_POORTLOKAAL`) and `poortzonder` with neither a folder nor a
 /// token.
-fn app_met_bronnen(dir: &std::path::Path) -> axum::Router {
+fn app_met_bronnen(dir: &std::path::Path, static_root: &std::path::Path) -> axum::Router {
     let bron = |naam: &str| {
         format!(
             "      - name: {naam}\n        github:\n          owner: example-org\n          \
@@ -445,7 +445,10 @@ fn app_met_bronnen(dir: &std::path::Path) -> axum::Router {
     );
     portal(
         &register,
-        &[("POC_BRON_POORTLOKAAL", &dir.to_string_lossy())],
+        &[
+            ("POC_BRON_POORTLOKAAL", &dir.to_string_lossy()),
+            ("POC_STATIC_DIR", &static_root.to_string_lossy()),
+        ],
     )
 }
 
@@ -454,7 +457,7 @@ async fn a_source_is_served_behind_the_password_of_its_poc() {
     let dir = std::env::temp_dir().join(format!("poc-poort-bron-{}", std::process::id()));
     std::fs::create_dir_all(dir.join("casussen")).expect("dir");
     std::fs::write(dir.join("casussen/c.yaml"), "cel: c").expect("file");
-    let app = app_met_bronnen(&dir);
+    let app = app_met_bronnen(&dir, "/nonexistent".as_ref());
 
     // Without the password, the login page; with another PoC's, too.
     let (status, _) = get(&app, "/alfa/bron/poortlokaal", None).await;
@@ -492,42 +495,64 @@ async fn a_source_is_served_behind_the_password_of_its_poc() {
 }
 
 #[tokio::test]
-async fn a_release_has_its_own_app_under_the_poc() {
-    let root = std::env::temp_dir().join(format!("poc-poort-release-{}", std::process::id()));
-    std::fs::create_dir_all(root.join("alfa/engine-v1.2.3")).expect("dir");
-    std::fs::write(root.join("alfa/index.html"), "<body>image</body>").expect("file");
+async fn a_source_moves_to_the_app_of_the_engine_its_schema_versions_need() {
+    let root = std::env::temp_dir().join(format!("poc-poort-engine-{}", std::process::id()));
+    let (site, dir) = (root.join("alfa"), root.join("source"));
+    std::fs::create_dir_all(site.join("engine-v0.3.0")).expect("dir");
+    std::fs::create_dir_all(dir.join("casussen")).expect("dir");
+    std::fs::write(site.join("index.html"), "<body>image</body>").expect("file");
     std::fs::write(
-        root.join("alfa/engine-v1.2.3/index.html"),
+        site.join("engine-v0.3.0/index.html"),
         "<body>release</body>",
     )
     .expect("file");
-    let register = REGISTER.replace(
-        "    bron: poc-alfa\n",
-        "    bron: poc-alfa\n    sources:\n      - name: vast\n        engine: engine-v1.2.3\n        \
-         token_env: NEVER_SET\n        github: {owner: o, repo: r, branch: b, path: p}\n",
-    );
-    let app = portal(&register, &[("POC_STATIC_DIR", &root.to_string_lossy())]);
+    std::fs::write(dir.join("casussen/c.yaml"), "cel: c").expect("file");
+    let names = |version: &str| {
+        let text = format!(
+            "$schema: x/schema/{version}/schema.json\narticles: [{{machine_readable: {{}}}}]"
+        );
+        std::fs::write(dir.join("wet.yaml"), text).expect("file");
+    };
+    let app = app_met_bronnen(&dir, &root);
     let alfa = cookie_voor("alfa");
+    let ask = async |path: &str| get(&app, &format!("/alfa{path}"), Some(&alfa)).await;
+    // `poortzonder` cannot be fetched, so both apps get it and say why.
+    let list = async |path: &str| {
+        let list: serde_json::Value = serde_json::from_str(&ask(path).await.1).expect("json");
+        let sources = list.as_array().expect("list").iter();
+        let brief = sources.map(|s| format!("{} {}", s["naam"].as_str().unwrap(), s["engine"]));
+        brief.collect::<Vec<_>>().join(", ")
+    };
 
-    let (locked, _) = get(&app, "/alfa/engine-v1.2.3/case", None).await;
-    let mut pages = Vec::new();
-    // A release no source names is a path of the app of this image.
-    for path in [
-        "engine-v1.2.3",
-        "engine-v1.2.3/case/scenario",
-        "case",
-        "engine-v9.9.9/case",
-    ] {
-        pages.push(get(&app, &format!("/alfa/{path}"), Some(&alfa)).await);
-    }
-    let (source, _) = get(&app, "/alfa/engine-v1.2.3/bron/vast", Some(&alfa)).await;
-    std::fs::remove_dir_all(&root).expect("cleanup");
-
+    names("v0.8.25");
+    assert_eq!(
+        list("/bronnen.json").await,
+        r#"poortlokaal "engine-v0.3.0", poortzonder null"#
+    );
+    let on_release = list("/engine-v0.3.0/bronnen.json").await;
+    assert_eq!(on_release, "poortlokaal null, poortzonder null");
+    assert!(ask("/engine-v0.3.0/c/scenario").await.1.contains("release"));
+    assert!(ask("/engine-v9.9.9/c").await.1.contains("image"));
+    let (locked, _) = get(&app, "/alfa/engine-v0.3.0/c", None).await;
     assert_eq!(locked, StatusCode::UNAUTHORIZED);
-    for ((status, body), app_name) in pages.iter().zip(["release", "release", "image", "image"]) {
-        assert_eq!(*status, StatusCode::OK);
-        assert!(body.ends_with(&format!("{app_name}</body>")), "{body}");
-    }
-    // The source route, here without a token, and not the index of the app.
-    assert_eq!(source, StatusCode::SERVICE_UNAVAILABLE);
+
+    names("v0.10.0");
+    assert_eq!(list("/bronnen.json").await, on_release);
+    assert_eq!(
+        list("/engine-v0.3.0/bronnen.json").await,
+        "poortzonder null"
+    );
+    let request = Request::builder().uri("/alfa/engine-v0.3.0/c/scenario?q=1");
+    let request = request
+        .header(header::COOKIE, &alfa)
+        .body(Body::empty())
+        .expect("request");
+    let moved = app.clone().oneshot(request).await.expect("response");
+    assert_eq!(moved.headers()[header::LOCATION], "/alfa/c/scenario?q=1");
+
+    names("v0.9.0");
+    let (status, why) = ask("/bron/poortlokaal").await;
+    std::fs::remove_dir_all(&root).expect("cleanup");
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(why.contains("wet.yaml noemt schema v0.9.0"), "{why}");
 }

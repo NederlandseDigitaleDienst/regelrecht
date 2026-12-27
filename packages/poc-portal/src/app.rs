@@ -7,13 +7,14 @@ use axum::Router;
 use axum::body::Body;
 use axum::extract::{Path, Request, State};
 use axum::http::{HeaderValue, StatusCode, Uri, header};
-use axum::response::{Html, IntoResponse, Response};
+use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::routing::{get, post};
 use tower::ServiceExt as _;
 use tower_http::services::{ServeDir, ServeFile};
 
-use crate::bron::{Bron, BronFout};
+use crate::bron::{Bron, BronFout, Opgehaald};
 use crate::config::{Config, upstream_url};
+use crate::engine;
 use crate::gate;
 use crate::pagina;
 use crate::proxy;
@@ -157,21 +158,63 @@ fn split_slug(path: &str) -> Option<(&str, &str)> {
     }
 }
 
-/// Split `/engine-v0.3.0/case` into `("/engine-v0.3.0", "/case")` when a source
-/// of `poc` runs on that release: its app has its own directory and its own
-/// index for deep links. Any other path belongs to the app of this image, `""`.
-fn split_release<'a>(poc: &Poc, rest: &'a str) -> (&'a str, &'a str) {
-    match split_slug(rest) {
-        Some((name, below))
-            if poc
-                .sources
-                .iter()
-                .any(|s| s.engine.as_deref() == Some(name)) =>
-        {
-            (&rest[..name.len() + 1], below)
+/// The engine releases whose app the image carries for `slug`; a PoC without
+/// one runs its sources on the engine of this image, whatever they name.
+fn releases<'a>(state: &'a AppState, slug: &'a str) -> impl Iterator<Item = &'static str> + 'a {
+    let root = &state.config.static_root;
+    engine::releases()
+        .filter(move |tag| std::path::Path::new(&format!("{root}/{slug}/{tag}")).is_dir())
+}
+
+/// `bronnen.json` for the app of `release`, or of this image: the sources that
+/// app loads. The list of this image also names the sources on a release, with
+/// their `engine`, so the app can send their addresses on. A source that was
+/// not fetched is in every list, because either app then says why.
+async fn source_list(state: &AppState, poc: &Poc, release: Option<&str>) -> Response {
+    let entries = poc.sources.iter().map(async |s| {
+        let mut entry = serde_json::json!({ "naam": s.name, "verborgen": s.verborgen });
+        if let Some(Ok(o)) = source(state, poc, &s.name).await {
+            let engine = o.engine.as_ref().ok().copied();
+            if release.is_some() && engine != Some(release) {
+                return None;
+            }
+            if release.is_none()
+                && let Some(Some(tag)) = engine
+            {
+                entry["engine"] = tag.into();
+            }
         }
-        _ => ("", rest),
+        Some(entry)
+    });
+    let list = futures_util::future::join_all(entries).await;
+    let list: Vec<_> = list.into_iter().flatten().collect();
+    ([(header::CACHE_CONTROL, "no-store")], axum::Json(list)).into_response()
+}
+
+async fn source(
+    state: &AppState,
+    poc: &Poc,
+    name: &str,
+) -> Option<Result<Arc<Opgehaald>, BronFout>> {
+    let bron = state.bronnen.get(&(poc.slug.clone(), name.to_string()))?;
+    Some(bron.geef(state.github.as_deref()).await)
+}
+
+/// Where a page of the app of `release` went: the address of the same case in
+/// the app its source runs on now. The app of a release cannot do this itself.
+async fn moved(state: &AppState, poc: &Poc, release: &str, rest: &str) -> Option<String> {
+    let case = rest.split('/').nth(1).filter(|c| !c.is_empty())?;
+    let file = format!("casussen/{case}.yaml");
+    for s in &poc.sources {
+        let Some(Ok(o)) = source(state, poc, &s.name).await else {
+            continue;
+        };
+        if o.bestanden.contains_key(&file) && o.engine != Ok(Some(release)) {
+            let app = o.engine.clone().ok().flatten().map(|tag| format!("/{tag}"));
+            return Some(format!("/{}{}{rest}", poc.slug, app.unwrap_or_default()));
+        }
     }
+    None
 }
 
 /// Everything that is not the index, health, the login POST or the portal's own
@@ -197,7 +240,23 @@ async fn poc_request(State(state): State<AppState>, request: Request) -> Respons
             .into_response();
     }
 
-    let (release, rest) = split_release(poc, rest);
+    // `/engine-v0.3.0/case` is `/case` in the app of that release, which has its
+    // own directory and its own index for deep links.
+    let versioned = releases(&state, slug).next().is_some();
+    let release = split_slug(rest)
+        .and_then(|(name, below)| Some((releases(&state, slug).find(|t| *t == name)?, below)));
+    let (release, rest) = release.map_or((None, rest), |(tag, below)| (Some(tag), below));
+    if versioned && rest == "/bronnen.json" {
+        return source_list(&state, poc, release).await;
+    }
+    // Only pages: an asset has an extension.
+    if let Some(tag) = release
+        && !rest.contains('.')
+        && let Some(address) = moved(&state, poc, tag, rest).await
+    {
+        let query = request.uri().query().map(|q| format!("?{q}"));
+        return Redirect::temporary(&(address + &query.unwrap_or_default())).into_response();
+    }
 
     // Een bron van deze poc (`sources` in het register), achter hetzelfde
     // wachtwoord: het portaal haalt haar op met het token, de browser ziet
@@ -208,7 +267,7 @@ async fn poc_request(State(state): State<AppState>, request: Request) -> Respons
         .map(|naam| (slug.to_string(), naam.trim_end_matches('/').to_string()))
         .and_then(|sleutel| state.bronnen.get(&sleutel));
     if let Some(bron) = bron {
-        return serveer_bron(&state, bron).await;
+        return serveer_bron(&state, bron, versioned).await;
     }
 
     // De beleidsassistent draait als eigen proces naast dit portaal (hij spawnt
@@ -252,7 +311,8 @@ async fn poc_request(State(state): State<AppState>, request: Request) -> Respons
                 .into_response(),
         },
         Soort::Statisch => {
-            let dir = format!("{}/{slug}{release}", state.config.static_root);
+            let app = release.map(|tag| format!("/{tag}")).unwrap_or_default();
+            let dir = format!("{}/{slug}{app}", state.config.static_root);
             serve_static(&dir, poc, rest, request).await
         }
     }
@@ -282,12 +342,19 @@ fn heeft_toegang(state: &AppState, poc: &Poc, request: &Request) -> bool {
 
 /// A source as JSON, never cached by the browser: the portal holds the copy
 /// ([`crate::bron::Cache`]). Not configured here is 503, a failed fetch
-/// without a copy 502, each with the reason as text.
-async fn serveer_bron(state: &AppState, bron: &Bron) -> Response {
+/// without a copy 502, and one no engine runs 422 when the PoC is `versioned`,
+/// each with the reason as text.
+async fn serveer_bron(state: &AppState, bron: &Bron, versioned: bool) -> Response {
     let uitkomst = bron.geef(state.github.as_deref()).await;
     let no_store = [(header::CACHE_CONTROL, "no-store")];
     match uitkomst {
-        Ok(o) => (no_store, axum::Json(&*o)).into_response(),
+        Ok(o) => match &o.engine {
+            Err(why) if versioned => {
+                let text = format!("bron {} kan niet draaien: {why}", bron.naam);
+                (StatusCode::UNPROCESSABLE_ENTITY, no_store, text).into_response()
+            }
+            _ => (no_store, axum::Json(&*o)).into_response(),
+        },
         Err(e) => {
             let status = match e {
                 BronFout::NietBeschikbaar(_) => StatusCode::SERVICE_UNAVAILABLE,

@@ -38,7 +38,7 @@ vi.mock('./bronnen.js', () => ({
 vi.mock('./api.js', () => ({
   // `uit-bron` stands for a case from a hidden source (verborgen.js): the
   // address must not consult the hidden list, and opens any case the cell has.
-  api: { casussen: async () => ({ casussen: [{ id: 'vakantieverlof' }, { id: 'uit-bron', bron: 'voorbeeld' }] }) },
+  api: { casussen: async () => ({ casussen: [{ id: 'vakantieverlof' }, { id: 'uit-bron', bron: 'voorbeeld' }], bronnen: [{ fout: 'bron stuk' }] }) },
   bronLijst: async () => [
     { naam: 'voorbeeld', verborgen: true },
     { naam: 'vast', engine: 'engine-v1.2.3' },
@@ -124,7 +124,7 @@ describe('the address', () => {
   it('names an unknown case or scenario, and leaves its address in the bar', async () => {
     go('/bestaat-niet');
     await listeners.popstate();
-    expect(unknown.value).toEqual({ casus: 'bestaat-niet' });
+    expect(unknown.value).toEqual({ casus: 'bestaat-niet', fouten: ['bron stuk'] });
     expect(location.pathname).toBe('/bestaat-niet');
 
     go('/vakantieverlof/bestaat-niet');

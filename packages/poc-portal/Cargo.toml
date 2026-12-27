@@ -51,7 +51,7 @@ time.workspace = true
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "stream"] }
 # Streaming the request body through to the upstream, so the assistant's SSE
 # responses are not buffered until the model finishes.
-futures-util = { version = "0.3", default-features = false }
+futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
 tower.workspace = true
 
 [dev-dependencies]

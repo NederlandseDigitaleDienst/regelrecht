@@ -132,7 +132,7 @@ const unknownTitle = computed(() => {
 const unknownText = computed(() => {
   const u = unknown.value;
   if (u?.scenario) return `De casus ${u.casus} heeft geen scenario met het adres “${u.scenario}”.`;
-  if (u?.casus) return `Er is geen casus met het adres “${u.casus}”.`;
+  if (u?.casus) return [`Er is geen casus met het adres “${u.casus}”.`, ...u.fouten].join(' ');
   return 'Dit adres hoort bij geen casus of scenario.';
 });
 const title = computed(() => `${state.casus?.titel} naspelen`);

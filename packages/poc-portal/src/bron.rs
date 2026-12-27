@@ -31,6 +31,7 @@ use tokio::sync::Mutex;
 
 pub use regelrecht_corpus::source_manifest::{Manifest, UI_SPEC, lokaal, uit_map, uit_tarball};
 
+use crate::engine::{Engine, engine_of};
 use crate::registry::Source;
 
 /// How long a fetch from GitHub is served before the next request fetches
@@ -43,6 +44,10 @@ pub const TTL: Duration = Duration::from_secs(60);
 /// not one per page load.
 pub const FOUT_TTL: Duration = Duration::from_secs(10);
 
+/// How long one fetch may take. The app loads its cases only once every source
+/// has answered, so a GitHub that hangs must not hold up the others.
+const FETCH_MAX: Duration = Duration::from_secs(15);
+
 /// A source as the portal serves it.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub struct Opgehaald {
@@ -53,6 +58,9 @@ pub struct Opgehaald {
     /// Set when this is the last good copy because a new fetch failed.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub melding: Option<String>,
+    /// The engine these files run on.
+    #[serde(skip)]
+    pub engine: Engine,
 }
 
 /// Where a source comes from in this process. Its `Debug` leaves the token
@@ -167,7 +175,8 @@ impl Cache {
         {
             return Err(e.clone());
         }
-        match haal().await {
+        let fetched = tokio::time::timeout(FETCH_MAX, haal()).await;
+        match fetched.unwrap_or_else(|_| Err("geen antwoord binnen de tijd".into())) {
             Ok(o) => {
                 let o = Arc::new(o);
                 staat.goed = Some((nu, o.clone()));
@@ -231,7 +240,8 @@ impl Bron {
             Herkomst::Geen(waarom) => Err(BronFout::NietBeschikbaar(waarom.clone())),
             Herkomst::Lokaal(dir) => {
                 let dir = dir.clone();
-                let bestanden = tokio::task::spawn_blocking(move || lokaal(&dir))
+                let read = move || lokaal(&dir).map(|b| (engine_of(&b), b));
+                let (engine, bestanden) = tokio::task::spawn_blocking(read)
                     .await
                     .map_err(|e| BronFout::Ophalen(e.to_string()))?
                     .map_err(BronFout::Ophalen)?;
@@ -240,6 +250,7 @@ impl Bron {
                     versie: Some("lokaal".into()),
                     bestanden,
                     melding: None,
+                    engine,
                 }))
             }
             Herkomst::Github {
@@ -256,15 +267,17 @@ impl Bron {
                         .await
                         .map_err(|e| format!("GitHub: {e}"))?;
                     let path = path.clone();
-                    let (versie, bestanden) =
-                        tokio::task::spawn_blocking(move || uit_tarball(&bytes, &path))
-                            .await
-                            .map_err(|e| e.to_string())??;
+                    let read =
+                        move || uit_tarball(&bytes, &path).map(|(v, b)| (engine_of(&b), v, b));
+                    let (engine, versie, bestanden) = tokio::task::spawn_blocking(read)
+                        .await
+                        .map_err(|e| e.to_string())??;
                     Ok(Opgehaald {
                         naam: self.naam.clone(),
                         versie,
                         bestanden,
                         melding: None,
+                        engine,
                     })
                 })
                 .await
@@ -332,7 +345,6 @@ mod tests {
             },
             token_env: "EXAMPLE_TOKEN".into(),
             verborgen: false,
-            engine: None,
         }
     }
 
@@ -342,6 +354,7 @@ mod tests {
             versie: Some(versie.into()),
             bestanden: BTreeMap::from([("a.yaml".into(), "a: 1".into())]),
             melding: None,
+            engine: Ok(None),
         }
     }
 

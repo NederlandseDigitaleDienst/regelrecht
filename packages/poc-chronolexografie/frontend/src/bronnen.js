@@ -35,8 +35,9 @@ export async function haalBron(naam, url, haal = fetch) {
  * De bronnen die de build noemt (public/bronnen.json), elk als
  * `{ naam, verborgen }`. Een lijst die niet te lezen is (een oude build
  * zonder bronnen.json), is geen bron; een kale naam (een build van vóór
- * `verborgen`) is een bron die niet verborgen is. `engine` is de release
- * waarop een bron draait, als zij niet in deze app draait (release.js).
+ * `verborgen`) is een bron die niet verborgen is. Achter het portaal
+ * maakt het portaal de lijst (source_list in packages/poc-portal/src/app.rs),
+ * met in `engine` de release waarop een bron draait als dat niet deze app is.
  */
 export async function leesBronLijst(lijstUrl, haal = fetch) {
   let lijst = [];

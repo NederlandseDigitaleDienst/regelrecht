@@ -93,12 +93,13 @@ async function follow(started, mine) {
     return true;
   }
   if (state.casus?.id !== route.casus) {
-    const { casussen } = await api.casussen();
+    const { casussen, bronnen = [] } = await api.casussen();
     if (!current(mine)) return false;
     if (!casussen.some((c) => c.id === route.casus)) {
       const path = await pathOnRelease(route.casus, route.scenario, BASE);
       if (!current(mine)) return false;
-      if (!path) return notFound({ casus: route.casus });
+      // The case may be one of a source that did not load.
+      if (!path) return notFound({ casus: route.casus, fouten: bronnen.map((b) => b.fout).filter(Boolean) });
       window.location.replace(path + window.location.search + window.location.hash);
       return false;
     }
