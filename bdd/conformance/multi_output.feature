@@ -39,3 +39,13 @@ Feature: Multi-output evaluation
     Then output "termijn_weken" equals 4
     # Article 2 overrides 6:7 of the general act inside the hook; the value's ground is the override
     Then output "termijn_weken" has override provenance
+
+  # The evaluation above gives hook outputs only below schema v0.10.0
+  @tier:procedure
+  Scenario: Hook outputs are included when performing the decision
+    Given the calculation date is "2026-01-01"
+    When I perform the act "BESLUIT" of "minister_is_bevoegd" of "test_hook_override"
+    Then the execution succeeds
+    Then output "minister_is_bevoegd" is true
+    Then output "motivering_vereist" has reactive provenance
+    Then output "termijn_weken" has override provenance

@@ -218,6 +218,24 @@ steps:
     text: I perform the act "{act}" of "{output}" of "{law}"
     args: [{name: act, type: string}, {name: output, type: string}, {name: law, type: string}]
 
+  # The act that follows the acts performed before it: the decision on an
+  # application, the announcement of that decision, or an act under another
+  # article that refers to the decision. Findings hold for one act.
+  - id: perform_next_act
+    action: perform_next_act
+    keyword: when
+    tier: procedure
+    text: I perform the next act "{act}" of "{output}" of "{law}"
+    args: [{name: act, type: string}, {name: output, type: string}, {name: law, type: string}]
+
+  # An act of a kind no transition names: only the hooks on it compute.
+  - id: perform_standalone_act
+    action: perform_standalone_act
+    keyword: when
+    tier: procedure
+    text: I perform the standalone act "{act}" of article "{article}" of "{law}"
+    args: [{name: act, type: string}, {name: article, type: string}, {name: law, type: string}]
+
   # ---------- tier: provenance / multi-output ----------
   - id: evaluate_outputs
     action: evaluate_outputs
