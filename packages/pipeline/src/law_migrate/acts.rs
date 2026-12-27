@@ -53,20 +53,26 @@ pub(super) fn produces(plan: &mut Plan<'_>, section: &Section<'_>) {
         plan.block_flow(section, &at.index(index));
         return;
     }
-    if entry.value.entries().is_empty() {
-        list_form(plan, section, execution, entry, &at);
+    let earlier = plan.blockers.len();
+    let settled = if entry.value.entries().is_empty() {
+        list_form(plan, section, execution, entry, &at)
     } else {
-        object_form(plan, section, execution, entry, &at);
+        object_form(plan, section, execution, entry, &at)
+    };
+    if !settled {
+        // The acts beside the open one are still to be converted.
+        plan.needs_rerun(earlier);
     }
 }
 
+/// Convert the one object under `produces`; false when it stays as it is.
 fn object_form(
     plan: &mut Plan<'_>,
     section: &Section<'_>,
     execution: &Node,
     entry: &Entry,
     at: &Path,
-) {
+) -> bool {
     let old = &entry.value;
     let mut whole = true;
     for (key, reason, decide) in OBJECT_NEEDS {
@@ -89,9 +95,9 @@ fn object_form(
         Ok(Fate::Label) if whole => {
             let execution_at = section.at.key("execution");
             plan.drop_entry(section, execution, &execution_at, "produces", LABEL);
-            return;
+            return true;
         }
-        Ok(Fate::Label) => return,
+        Ok(Fate::Label) => return false,
         Ok(Fate::Act {
             kind,
             decision,
@@ -99,11 +105,11 @@ fn object_form(
         }) => (kind, decision, character),
         Err((needs, reason, decide)) => {
             plan.block(section, at, needs, reason, decide);
-            return;
+            return false;
         }
     };
     if !whole {
-        return;
+        return false;
     }
 
     let to = section.at.key("execution").key("acts").index(0);
@@ -142,6 +148,7 @@ fn object_form(
     }
     let column = plan.source.column(entry.key.span.start) + 2;
     plan.replace_value(&entry.key, old, column, &lines);
+    true
 }
 
 fn unknown_key(plan: &mut Plan<'_>, section: &Section<'_>, at: &Path) {
@@ -182,20 +189,21 @@ const MOMENT: (&str, &str, &str) = (
     "which act the date belongs to, and whether its kind declares that field",
 );
 
+/// Convert the list under `produces`; false when it stays as it is.
 fn list_form(
     plan: &mut Plan<'_>,
     section: &Section<'_>,
     execution: &Node,
     entry: &Entry,
     at: &Path,
-) {
+) -> bool {
     let mut acts = Vec::new();
-    let mut labels = 0;
+    let mut has_label = false;
     let mut unsettled = false;
     for (index, item) in entry.value.items().iter().enumerate() {
         match fate(plan, item.get_text("type"), item.get_text("decision_type")) {
             Ok(Fate::Label) => {
-                labels += 1;
+                has_label = true;
                 // A label says nothing more; whatever does is about an act.
                 let more = item
                     .entries()
@@ -214,14 +222,14 @@ fn list_form(
         }
     }
     if unsettled {
-        return;
+        return false;
     }
-    if labels > 0 && acts.is_empty() {
+    if has_label && acts.is_empty() {
         let execution_at = section.at.key("execution");
         plan.drop_entry(section, execution, &execution_at, "produces", LABEL);
-        return;
+        return true;
     }
-    if labels > 0 {
+    if has_label {
         plan.block(
             section,
             at,
@@ -229,7 +237,7 @@ fn list_form(
             format!("an item next to an act is no act itself: {LABEL}"),
             "take that item out, and say which act its outputs belong to, if any",
         );
-        return;
+        return false;
     }
     plan.edits.replace(entry.key.span.clone(), "acts");
     let to = section.at.key("execution").key("acts");
@@ -255,6 +263,7 @@ fn list_form(
             list_item(plan, section, item, &place, &kind, character, rest);
         }
     }
+    true
 }
 
 /// Where an item stood and where it stands now.
@@ -370,12 +379,13 @@ fn effects(plan: &mut Plan<'_>, section: &Section<'_>, item: &Node, at: &Path) {
             };
             let place = at.key("effects").index(index).key(key);
             match node.text() {
-                Some("refers_to") => plan.block(
+                Some("refers_to") => plan.block_marked(
                     section,
+                    node,
                     &place,
-                    Needs::Modelling,
                     "on schema v0.10.0 `refers_to` is a keyword: the record the act is about",
-                    "whether that record is meant, or the parameter `$refers_to`",
+                    "whether that record is meant; if not, rename the parameter `refers_to` and write \
+                     `$<new name>`",
                 ),
                 Some(name) if !name.starts_with('$') => {
                     plan.rewrite(node, &place, &format!("${name}"));
@@ -459,6 +469,15 @@ fn variant_name(
     }
 }
 
+/// Whether an old `decision_type` is no variant of a beschikking: it excludes
+/// one, or says it is none (Awb 1:3).
+pub(super) fn is_no_variant(decision_type: &str) -> bool {
+    matches!(
+        decision_type,
+        "GEEN_BESLUIT" | "ANDERE_HANDELING" | "ALGEMEEN_VERBINDEND_VOORSCHRIFT" | "BELEIDSREGEL"
+    )
+}
+
 fn variant_fate(plan: &Plan<'_>, kind: &str, variant: &str) -> VariantFate {
     let full = if kind.contains('#') {
         kind.to_string()
@@ -468,24 +487,22 @@ fn variant_fate(plan: &Plan<'_>, kind: &str, variant: &str) -> VariantFate {
     if variant == "TOEKENNING" {
         return VariantFate::Grant;
     }
-    // No variants of a beschikking: these exclude one, or say it is none
-    // (Awb 1:3).
-    let label = matches!(
-        variant,
-        "GEEN_BESLUIT" | "ANDERE_HANDELING" | "ALGEMEEN_VERBINDEND_VOORSCHRIFT" | "BELEIDSREGEL"
-    );
-    match plan.declared.variant(plan.law, &full, variant) {
-        Some(name) if !label => VariantFate::Named(name),
-        _ if label => VariantFate::Unsettled((
+    if is_no_variant(variant) {
+        return VariantFate::Unsettled((
             Needs::Legal,
             format!("`{variant}` contradicts the decision it is on, or says nothing about it"),
             "whether the article describes a besluit at all; if it does, whether it needs a \
              variant"
                 .to_string(),
-        )),
-        _ => VariantFate::Unsettled((
+        ));
+    }
+    match plan.declared.variant(plan.law, &full, variant) {
+        Some(name) => VariantFate::Named(name),
+        None => VariantFate::Unsettled((
             Needs::Legal,
-            format!("no single regelwerk of the set declares {variant} as a variant of {full}"),
+            format!(
+                "no single other regelwerk of the set declares {variant} as a variant of {full}"
+            ),
             format!(
                 "which law defines {variant}, and in which article: that article declares it under \
                  `act_kinds`, and this act names it in full"

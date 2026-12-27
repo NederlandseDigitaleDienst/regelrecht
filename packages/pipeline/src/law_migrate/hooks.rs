@@ -5,12 +5,21 @@ use regelrecht_law_model::legacy_kind;
 use serde_yaml_ng::{Mapping, Value};
 
 use super::Needs;
+use super::acts::is_no_variant;
 use super::ledger::Path;
+use super::names::Unowned;
 use super::plan::{Plan, Section, quoted};
 use super::source::{Entry, Node};
 
 /// The kinds of record an address could name before schema v0.10.0.
-const RECORD_KINDS: [&str; 5] = ["AANVRAAG", "BEZWAAR", "BEROEP", "BESCHIKKING", "UITSPRAAK"];
+const RECORD_KINDS: [&str; 6] = [
+    "AANVRAAG",
+    "BEZWAAR",
+    "BEROEP",
+    "BESCHIKKING",
+    "BESLUIT",
+    "UITSPRAAK",
+];
 
 /// A key of an address with its value, and the keys of the old filter it
 /// comes from.
@@ -60,11 +69,14 @@ pub(super) fn hooks(plan: &mut Plan<'_>, section: &Section<'_>) {
                 .get("execution")
                 .is_some_and(|e| e.get("parameters").is_some())
             {
-                plan.review(
+                plan.block(
                     section,
                     &section.at.key("execution").key("parameters"),
-                    "this article overrides or fills an article outside the set; if that one \
-                     fires as a hook, read what these parameters hold as `$act`",
+                    Needs::Set,
+                    "this article overrides or fills an article outside the set, and if that one \
+                     fires as a hook, these parameters are no longer given a value under their own \
+                     name",
+                    "give the regelwerk with that article along with `--set`",
                 );
             }
         }
@@ -72,7 +84,7 @@ pub(super) fn hooks(plan: &mut Plan<'_>, section: &Section<'_>) {
 }
 
 /// Whether the article reads the act a hook fires on: it is a hook, or it
-/// overrides one or fills one of its open terms. `None` when it builds on an
+/// builds on one. `None` when it builds on an
 /// article the set does not hold.
 fn reads_an_act(plan: &Plan<'_>, section: &Section<'_>) -> Option<bool> {
     if section
@@ -89,7 +101,8 @@ fn reads_an_act(plan: &Plan<'_>, section: &Section<'_>) -> Option<bool> {
         .flat_map(|list| list.items())
     {
         let part = |key| target.get_text(key).unwrap_or_default();
-        match plan.declared.fires_as_hook(part("law"), part("article")) {
+        let article = format!("{}#{}", part("law"), part("article"));
+        match plan.declared.reads_an_act(&article) {
             Some(true) => return Some(true),
             Some(false) => {}
             None => known = false,
@@ -106,15 +119,15 @@ fn parameters_of_a_hook(plan: &mut Plan<'_>, section: &Section<'_>) {
         .and_then(|e| e.get("parameters"));
     for (index, parameter) in parameters.iter().flat_map(|p| p.items()).enumerate() {
         let name = parameter.get_text("name").unwrap_or("?");
-        plan.block(
+        plan.block_marked(
             section,
+            parameter,
             &parameters_at.index(index),
-            Needs::Modelling,
             format!(
                 "a hook, and what overrides or fills it, reads its act as `$act` and is no longer \
                  given a value under its own name, so what fills `{name}` may have changed"
             ),
-            format!(
+            &format!(
                 "whether `{name}` is a value of the act (`$act.{name}`), of the record it is \
                  about (`$act.refers_to`), or something the act still has to bring along, which \
                  stays a parameter"
@@ -153,7 +166,7 @@ fn applies_to(plan: &mut Plan<'_>, section: &Section<'_>, filter: &Entry, at: &P
         }
     }
     plan.replace_value(&filter.key, &filter.value, column, &lines);
-    if filter.value.get("legal_character").is_some() {
+    if parts.iter().any(|part| part.key == "legal_character") {
         plan.review(
             section,
             at,
@@ -168,16 +181,15 @@ type Unsettled = (Needs, String, String);
 /// The address of the act `filter`, a filter from before schema v0.10.0,
 /// fires on.
 fn address(plan: &Plan<'_>, filter: &Node) -> Result<Vec<Part>, Unsettled> {
-    let known = [
-        "legal_character",
-        "decision_type",
-        "stage",
-        "submission",
-        "established_by",
-        "basis",
-    ];
+    let known: &[&str] = match filter.get("submission") {
+        Some(_) => &["submission", "established_by"],
+        None => &["legal_character", "decision_type", "stage", "basis"],
+    };
     if let Some(other) = filter.entries().iter().find(|e| !known.contains(&e.name())) {
-        return Err(unreadable(&format!("it holds `{}`", other.name())));
+        return Err(unreadable(&format!(
+            "`{}` does not go with the rest",
+            other.name()
+        )));
     }
     match (
         filter.get_text("submission"),
@@ -189,9 +201,7 @@ fn address(plan: &Plan<'_>, filter: &Node) -> Result<Vec<Part>, Unsettled> {
             Ok(parts)
         }
         (None, Some(character)) => decision_address(plan, filter, character),
-        _ => Err(unreadable(
-            "it names neither a decision nor a submission, or both",
-        )),
+        _ => Err(unreadable("it names neither a decision nor a submission")),
     }
 }
 
@@ -250,31 +260,75 @@ fn decision_address(
         parts.push(Part::new("legal_character", character, &["legal_character"]).under(relation));
     }
     if let Some(variant) = filter.get_text("decision_type") {
-        let kind = plan
-            .declared
-            .full_kind(plan.law, decision)
-            .map_err(undeclared)?;
-        let own = (decision_name, variant.to_string());
-        let declared_here = plan
-            .own_variants
-            .contains(&own)
-            .then(|| variant.to_string());
-        let name = declared_here
-            .or_else(|| plan.declared.variant(plan.law, &kind, variant))
-            .ok_or_else(|| {
-                (
-                    Needs::Set,
-                    format!(
-                        "no single regelwerk of the set declares {variant} as a variant of {kind}"
-                    ),
-                    "whose variant the hook means; that regelwerk goes to v0.10.0 first, and the \
-                     hook names the variant in full"
-                        .to_string(),
-                )
-            })?;
+        let name = variant_of_hook(plan, filter, &decision_name, variant)?;
         parts.push(Part::new("variant", name, &["decision_type"]).under(relation));
     }
     Ok(parts)
+}
+
+/// The name of `variant` of `kind` for a hook on it.
+///
+/// Before schema v0.10.0 a filter compared the bare name, so it fired on a
+/// grant under any law. Each regelwerk that grants now declares a TOEKENNING
+/// of its own, and the hook can name only one of them.
+fn variant_of_hook(
+    plan: &Plan<'_>,
+    filter: &Node,
+    kind: &str,
+    variant: &str,
+) -> Result<String, Unsettled> {
+    if is_no_variant(variant) {
+        return Err((
+            Needs::Legal,
+            format!("`{variant}` is no variant of a decision, so the hook would fire on nothing"),
+            "on which act the article has effect, as the text says it".to_string(),
+        ));
+    }
+    if variant != "TOEKENNING" {
+        return plan
+            .declared
+            .variant(plan.law, kind, variant)
+            .ok_or_else(|| undeclared_variant(kind, variant));
+    }
+    let Some((law, _)) = filter.get_text("basis").and_then(|b| b.split_once('#')) else {
+        return Err((
+            Needs::Modelling,
+            "the filter fires on a grant under any law, and on schema v0.10.0 a TOEKENNING is \
+             that of one regelwerk"
+                .to_string(),
+            "whose grants the article is about; or, when it is about all of them, a hook on every \
+             decision that reads `$act.variant`"
+                .to_string(),
+        ));
+    };
+    let own = (kind.to_string(), variant.to_string());
+    if law == plan.law {
+        plan.own_variants
+            .contains(&own)
+            .then(|| variant.to_string())
+            .ok_or_else(|| {
+                (
+                    Needs::Modelling,
+                    "no article of this regelwerk grants, so the hook would fire on nothing"
+                        .to_string(),
+                    "which act the hook is about".to_string(),
+                )
+            })
+    } else if plan.declared.declares_variant(law, kind, variant) {
+        Ok(format!("{law}#{variant}"))
+    } else {
+        Err(undeclared_variant(kind, variant))
+    }
+}
+
+fn undeclared_variant(kind: &str, variant: &str) -> Unsettled {
+    (
+        Needs::Set,
+        format!("no single other regelwerk of the set declares {variant} as a variant of {kind}"),
+        "whose variant the hook means; that regelwerk goes to v0.10.0 first, and the hook names \
+         the variant in full"
+            .to_string(),
+    )
 }
 
 /// The article under `key` as an address writes it: short for one of the
@@ -292,14 +346,23 @@ fn owned(plan: &Plan<'_>, kind: &str) -> Result<String, Unsettled> {
 }
 
 /// What a human does when the set does not settle whose kind is meant.
-pub(super) fn undeclared(why: String) -> Unsettled {
-    (
-        Needs::Set,
-        why,
-        "give the regelwerk that defines the kind along with `--set`, on schema v0.10.0; when \
-         none defines it, whether the text describes an act at all"
-            .to_string(),
-    )
+pub(super) fn undeclared(why: Unowned) -> Unsettled {
+    match why {
+        Unowned::InSet(why) => (
+            Needs::Set,
+            why,
+            "give the regelwerk that defines the kind along with `--set`, on schema v0.10.0; when \
+             none defines it, whether the text describes an act at all"
+                .to_string(),
+        ),
+        Unowned::OtherVersion(why) => (
+            Needs::Legal,
+            why,
+            "whether the text of this version defines the kind too; then the article that does \
+             declares it under `act_kinds`, and the kind is written short"
+                .to_string(),
+        ),
+    }
 }
 
 fn unreadable(why: &str) -> Unsettled {
@@ -317,10 +380,10 @@ pub(super) fn implements(plan: &mut Plan<'_>, section: &Section<'_>) {
         let part = |key| filling.get_text(key).unwrap_or_default();
         let (law, article, term) = (part("law"), part("article"), part("open_term"));
         if plan.declared.lacks_open_term(law, article, term) {
-            plan.block(
+            plan.block_marked(
                 section,
+                filling,
                 &section.at.key("implements").index(index),
-                Needs::Modelling,
                 format!("{law} on schema v0.10.0 has no open term `{term}` in article {article}"),
                 "whether the filling goes, as that of `dag_van_bekendmaking` does (the day of \
                  announcement is the date of the act), or fills another term",
@@ -365,24 +428,29 @@ fn record(plan: &mut Plan<'_>, section: &Section<'_>, entry: &Entry, at: &Path) 
     let named = segments
         .next()
         .or_else(|| plan.declared.only_record_of(&article));
-    let Some(kind) = named.filter(|k| RECORD_KINDS.contains(k) || *k == "BESLUIT") else {
-        plan.block(
-            section,
-            at,
-            Needs::Modelling,
-            match named {
-                Some(fact) => format!("`{fact}` is no kind of act; a fact has a kind on v0.10.0"),
-                None => "the address names no kind of act, and the set does not say which one \
-                         kind of record the article gives"
-                    .to_string(),
-            },
-            format!(
-                "the kind of act of the record, for `{{kind: <law>#<KIND>, article: {article}}}`"
+    let gives = |kind: &str| {
+        RECORD_KINDS.contains(&kind)
+            || (plan.declared.knows_kind(kind) && plan.declared.gives(&article, kind))
+    };
+    let Some(kind) = named.filter(|kind| gives(kind)) else {
+        let reason = match named {
+            Some(kind) if plan.declared.knows_kind(kind) => format!(
+                "{article} gives no {kind} of its own, and then an address names the record it \
+                 refers to"
             ),
+            Some(fact) => format!("`{fact}` is no kind of act; a fact has a kind on v0.10.0"),
+            None => "the address names no kind of act, and the set does not say which one kind of \
+                     record the article gives"
+                .to_string(),
+        };
+        let decide = format!(
+            "the act: `{{kind: <law>#<KIND>, article: {article}}}`, or with `refers_to` in place \
+             of `article` for an act about a record of that article"
         );
+        plan.block(section, at, Needs::Modelling, reason, decide);
         return;
     };
-    let kind = match plan.declared.full_kind(plan.law, legacy_kind(kind)) {
+    let kind = match plan.declared.kind(plan.law, legacy_kind(kind)) {
         Ok(kind) => kind,
         Err(why) => {
             let (needs, reason, decide) = undeclared(why);

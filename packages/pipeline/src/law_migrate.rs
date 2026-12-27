@@ -10,7 +10,8 @@
 //! - it is left out on purpose, and listed under [`Migration::dropped`] with
 //!   its content and the reason;
 //! - it is a [`Blocker`]: it stays in the text where it stood, and a human
-//!   decides. The result then does not validate, on the places that are open.
+//!   decides. The result then does not validate there, and where the schema
+//!   would accept what stands there a comment ([`OPEN_MARK`]) keeps it open.
 //!
 //! That nothing vanishes in silence is checked and not promised: `ledger`
 //! reads the original and the result again and holds every key of both
@@ -55,6 +56,11 @@ pub const SCHEMA_URL: &str = "https://raw.githubusercontent.com/NederlandseDigit
 /// The schema version this module migrates to.
 pub const TARGET_VERSION: &str = "v0.10.0";
 
+/// Opens the comment above a place that a human has to settle and that the
+/// schema accepts as it stands. A later run reports each one it finds, so the
+/// place stays open until someone takes the comment out.
+pub const OPEN_MARK: &str = "# OPEN (migrate-schema):";
+
 /// Who can settle a [`Blocker`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Needs {
@@ -90,6 +96,10 @@ pub struct Blocker {
     /// The field, seen from the `machine_readable` of the article.
     pub field: String,
     pub needs: Needs,
+    /// Whether the migration has to run again once this is settled, in the set
+    /// or in the old form of the file. Written down with it open, the file
+    /// would be on v0.10.0 and the rules would no longer run on it.
+    pub rerun: bool,
     /// Why the migration cannot convert it.
     pub reason: String,
     /// What a human has to decide.
@@ -190,9 +200,11 @@ pub fn migrate(yaml: &str, declared: &Declared) -> Result<Migration, String> {
             ..Outcome::default()
         }
     };
-    outcome
-        .ledger
-        .rewritten(Path::default().key("$schema"), SCHEMA_URL);
+    if outcome.yaml != yaml {
+        outcome
+            .ledger
+            .rewritten(Path::default().key("$schema"), SCHEMA_URL);
+    }
 
     let migrated = read(&outcome.yaml)?;
     let account = outcome
@@ -207,6 +219,9 @@ pub fn migrate(yaml: &str, declared: &Declared) -> Result<Migration, String> {
         })?;
     let schema_errors = schema_errors(TARGET_VERSION, &migrated);
     outcome.block_refusals(&law, &migrated, &schema_errors);
+    if from_version == TARGET_VERSION {
+        outcome.blockers.extend(marked_open(&law, &outcome.yaml));
+    }
 
     Ok(Migration {
         yaml: outcome.yaml,
@@ -315,7 +330,8 @@ fn migrate_model(
 fn same_comments(source: &Source<'_>, migrated: &str) -> Result<(), String> {
     let after = Source::parse(migrated)?;
     let texts = |source: &Source<'_>| -> Vec<String> {
-        source.comments.iter().map(|c| c.text.clone()).collect()
+        let texts = source.comments.iter().map(|c| c.text.clone());
+        texts.filter(|text| !text.starts_with(OPEN_MARK)).collect()
     };
     if texts(source) == texts(&after) {
         Ok(())
@@ -340,8 +356,8 @@ impl Outcome {
                 ));
             }
         }
-        // A file with open places does not load, and says so in many ways.
-        if schema_errors.is_empty() && self.blockers.is_empty() {
+        // The engine says the same things as the schema, in more ways.
+        if schema_errors.is_empty() {
             let of_engine = engine_refusals(&self.yaml);
             refusals.extend(
                 of_engine
@@ -355,13 +371,30 @@ impl Outcome {
                 article,
                 field,
                 needs: Needs::Modelling,
+                rerun: false,
                 reason,
-                decide: "how the article says this on schema v0.10.0; the original loaded on an \
-                         older version that did not check it"
+                decide: "how the article says this on schema v0.10.0; an older version may not \
+                         have checked it"
                     .to_string(),
             });
         }
     }
+}
+
+/// The places an earlier run left open in `yaml`.
+fn marked_open<'t>(law: &'t str, yaml: &'t str) -> impl Iterator<Item = Blocker> + 't {
+    yaml.lines().enumerate().filter_map(move |(index, line)| {
+        let decide = line.trim_start().strip_prefix(OPEN_MARK)?;
+        Some(Blocker {
+            regulation: law.to_string(),
+            article: "-".to_string(),
+            field: format!("line {}", index + 1),
+            needs: Needs::Modelling,
+            rerun: false,
+            reason: "an earlier run left this place open".to_string(),
+            decide: format!("{}; then take the comment out", decide.trim()),
+        })
+    })
 }
 
 /// Why the engine would not load `yaml` on schema v0.10.0, seen on its own.

@@ -9,6 +9,23 @@ use std::collections::{BTreeMap, BTreeSet};
 use regelrecht_engine::article::{ArticleBasedLaw, LawLoad};
 use regelrecht_law_model::{ArticleFact, legacy_kind, short_kind};
 
+/// Why a set does not settle whose kind of act a name means.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum Unowned {
+    /// None or several regelwerken declare it.
+    InSet(String),
+    /// Another version of the regelwerk itself declares it, this one cannot.
+    OtherVersion(String),
+}
+
+/// What an article is to a hook.
+#[derive(Debug, Clone, Default)]
+struct HookPlace {
+    fires: bool,
+    /// The articles it overrides or whose open terms it fills.
+    builds_on: BTreeSet<String>,
+}
+
 /// The kinds, variants, acts and open terms of a set of regelwerken.
 #[derive(Debug, Clone, Default)]
 pub struct Declared {
@@ -18,23 +35,24 @@ pub struct Declared {
     variants: BTreeSet<(String, String, String)>,
     /// Per `<law>#<article>`, the short kinds of the records it gives.
     records: BTreeMap<String, BTreeSet<String>>,
-    /// Per article with a model, `<law>#<article>`, whether it fires as a hook.
-    hooks: BTreeMap<String, bool>,
+    /// Per article with a model, `<law>#<article>`.
+    hooks: BTreeMap<String, HookPlace>,
     /// Per regelwerk on schema v0.10.0, its open terms as (article, id).
     open_terms: BTreeMap<String, BTreeSet<(String, String)>>,
 }
 
 impl Declared {
-    /// Add what the regelwerk in `yaml` declares. A text that holds none of
-    /// this, or that the engine cannot read, adds nothing.
-    pub fn add(&mut self, yaml: &str) {
+    /// Add what the regelwerk in `yaml` declares.
+    ///
+    /// # Errors
+    ///
+    /// When the engine cannot read a text with a model; it then adds nothing.
+    pub fn add(&mut self, yaml: &str) -> Result<(), String> {
         // Most of a large corpus is text without a model.
         if !yaml.contains("machine_readable") {
-            return;
+            return Ok(());
         }
-        let Ok(law) = ArticleBasedLaw::from_yaml_str(yaml) else {
-            return;
-        };
+        let law = ArticleBasedLaw::from_yaml_str(yaml).map_err(|e| e.to_string())?;
         if law.derives_roles() {
             self.open_terms.entry(law.id.clone()).or_default();
         }
@@ -42,11 +60,18 @@ impl Declared {
             let Some(section) = &article.machine_readable else {
                 continue;
             };
-            let fires = section.hooks.iter().flatten().next().is_some();
-            *self
+            let place = self
                 .hooks
                 .entry(format!("{}#{}", law.id, article.number))
-                .or_default() |= fires;
+                .or_default();
+            place.fires |= section.hooks.iter().flatten().next().is_some();
+            let overridden = section.overrides.iter().flatten();
+            let filled = section.implements.iter().flatten();
+            place.builds_on.extend(
+                overridden
+                    .map(|o| format!("{}#{}", o.law, o.article))
+                    .chain(filled.map(|i| format!("{}#{}", i.law, i.article))),
+            );
             for kind in section.declared_kinds() {
                 self.kinds
                     .entry(kind.name().to_string())
@@ -76,55 +101,69 @@ impl Declared {
                 terms.extend(own.map(|term| (article.number.clone(), term.id.clone())));
             }
         }
+        Ok(())
     }
 
-    /// The name by which regelwerk `own` writes the kind `short`: the short
-    /// name for a kind of its own, the full name for that of another.
+    /// The name by which regelwerk `own`, on an older schema, writes the kind
+    /// `short` of another regelwerk: in full. It declares none itself, since
+    /// only schema v0.10.0 lets it.
     ///
     /// # Errors
     ///
-    /// Why the set does not settle it: no regelwerk declares the kind, or
-    /// more than one does.
-    pub(super) fn kind(&self, own: &str, short: &str) -> Result<String, String> {
-        let owners = self.kinds.get(short);
-        if owners.is_some_and(|o| o.contains(own)) {
-            return Ok(short.to_string());
-        }
-        match owners.map(|o| o.iter().collect::<Vec<_>>()).as_deref() {
-            Some([owner]) => Ok(format!("{owner}#{short}")),
-            None | Some([]) => Err(format!(
-                "no regelwerk of the set declares the kind of act {short} under `act_kinds`"
-            )),
-            Some(several) => Err(format!(
-                "{} each declare a kind of act {short}",
-                several
-                    .iter()
-                    .map(|s| s.as_str())
-                    .collect::<Vec<_>>()
-                    .join(" and ")
-            )),
-        }
-    }
-
-    /// The full name of the kind `short`, also for a kind of `own`.
-    pub(super) fn full_kind(&self, own: &str, short: &str) -> Result<String, String> {
-        self.kind(own, short).map(|name| full(own, &name))
-    }
-
-    /// The name by which regelwerk `own` writes `variant` of the kind with
-    /// the full name `kind`, when one regelwerk of the set declares it.
-    pub(super) fn variant(&self, own: &str, kind: &str, variant: &str) -> Option<String> {
+    /// Why the set does not settle it.
+    pub(super) fn kind(&self, own: &str, short: &str) -> Result<String, Unowned> {
         let owners: Vec<&str> = self
+            .kinds
+            .get(short)
+            .into_iter()
+            .flatten()
+            .map(String::as_str)
+            .collect();
+        if owners.contains(&own) {
+            return Err(Unowned::OtherVersion(format!(
+                "another version of {own} declares the kind of act {short}, and this one does not"
+            )));
+        }
+        match owners.as_slice() {
+            [owner] => Ok(format!("{owner}#{short}")),
+            [] => Err(Unowned::InSet(format!(
+                "no regelwerk of the set declares the kind of act {short} under `act_kinds`"
+            ))),
+            several => Err(Unowned::InSet(format!(
+                "{} each declare a kind of act {short}",
+                several.join(" and ")
+            ))),
+        }
+    }
+
+    /// The name of `variant` of the kind with the full name `kind`, when one
+    /// regelwerk of the set other than `own` declares it.
+    pub(super) fn variant(&self, own: &str, kind: &str, variant: &str) -> Option<String> {
+        let mut owners = self
             .variants
             .iter()
             .filter(|(k, v, _)| k == kind && v == variant)
-            .map(|(_, _, law)| law.as_str())
-            .collect();
-        match owners.as_slice() {
-            owners if owners.contains(&own) => Some(variant.to_string()),
-            [owner] => Some(format!("{owner}#{variant}")),
+            .map(|(_, _, law)| law.as_str());
+        match (owners.next(), owners.next()) {
+            (Some(owner), None) if owner != own => Some(format!("{owner}#{variant}")),
             _ => None,
         }
+    }
+
+    /// Whether `law` declares `variant` of the kind with the full name `kind`.
+    pub(super) fn declares_variant(&self, law: &str, kind: &str, variant: &str) -> bool {
+        self.variants
+            .contains(&(kind.to_string(), variant.to_string(), law.to_string()))
+    }
+
+    /// Whether a regelwerk of the set declares the kind `short`.
+    pub(super) fn knows_kind(&self, short: &str) -> bool {
+        self.kinds.contains_key(short)
+    }
+
+    /// Whether `article` (`<law>#<article>`) gives records of the kind `short`.
+    pub(super) fn gives(&self, article: &str, short: &str) -> bool {
+        self.records.get(article).is_some_and(|k| k.contains(short))
     }
 
     /// The one kind of record `article` (`<law>#<article>`) gives, when it
@@ -135,10 +174,24 @@ impl Declared {
         kinds.next().is_none().then_some(only)
     }
 
-    /// Whether `article` of `law` fires as a hook; `None` when the set does
-    /// not hold it with a model.
-    pub(super) fn fires_as_hook(&self, law: &str, article: &str) -> Option<bool> {
-        self.hooks.get(&format!("{law}#{article}")).copied()
+    /// Whether `article` (`<law>#<article>`) reads the act a hook fires on: it
+    /// is one, or it overrides or fills one, directly or by way of another.
+    /// `None` when that runs through an article the set does not hold.
+    pub(super) fn reads_an_act(&self, article: &str) -> Option<bool> {
+        let mut seen = BTreeSet::new();
+        let mut open = vec![article];
+        let mut known = true;
+        while let Some(article) = open.pop() {
+            if !seen.insert(article) {
+                continue;
+            }
+            match self.hooks.get(article) {
+                Some(place) if place.fires => return Some(true),
+                Some(place) => open.extend(place.builds_on.iter().map(String::as_str)),
+                None => known = false,
+            }
+        }
+        known.then_some(false)
     }
 
     /// Whether the set holds `law` on schema v0.10.0 and `article` of it has
@@ -147,15 +200,6 @@ impl Declared {
         self.open_terms
             .get(law)
             .is_some_and(|terms| !terms.contains(&(article.to_string(), term.to_string())))
-    }
-}
-
-/// `name` in full: `name` itself, or the short name of a kind of `own`.
-fn full(own: &str, name: &str) -> String {
-    if name.contains('#') {
-        name.to_string()
-    } else {
-        format!("{own}#{name}")
     }
 }
 
@@ -177,36 +221,43 @@ mod tests {
 
     fn set(laws: &[String]) -> Declared {
         let mut declared = Declared::default();
-        laws.iter().for_each(|law| declared.add(law));
+        for law in laws {
+            declared.add(law).expect("a readable regelwerk");
+        }
         declared
     }
 
     #[test]
-    fn a_kind_is_short_at_home_and_full_elsewhere() {
+    fn a_kind_of_another_regelwerk_is_named_in_full() {
         let declared = set(&[law(
             "algemene_wet",
             "      act_kinds:\n        - kind: BESLUIT\n",
         )]);
         assert_eq!(
-            declared.kind("algemene_wet", "BESLUIT"),
-            Ok("BESLUIT".into())
-        );
-        assert_eq!(
             declared.kind("andere_wet", "BESLUIT"),
             Ok("algemene_wet#BESLUIT".into())
         );
-        let error = declared
-            .kind("andere_wet", "BEROEP")
-            .expect_err("undeclared");
-        assert!(error.contains("no regelwerk of the set"), "{error}");
+        assert!(matches!(
+            declared.kind("andere_wet", "BEROEP"),
+            Err(Unowned::InSet(why)) if why.contains("no regelwerk of the set")
+        ));
+        // This version is on an older schema, so it is not the one that does.
+        assert!(matches!(
+            declared.kind("algemene_wet", "BESLUIT"),
+            Err(Unowned::OtherVersion(_))
+        ));
     }
 
     #[test]
     fn a_kind_two_regelwerken_declare_is_not_settled() {
         let kinds = "      act_kinds:\n        - kind: BESLUIT\n";
         let declared = set(&[law("wet_a", kinds), law("wet_b", kinds)]);
-        let error = declared.kind("wet_c", "BESLUIT").expect_err("two owners");
-        assert_eq!(error, "wet_a and wet_b each declare a kind of act BESLUIT");
+        assert_eq!(
+            declared.kind("wet_c", "BESLUIT"),
+            Err(Unowned::InSet(
+                "wet_a and wet_b each declare a kind of act BESLUIT".into()
+            ))
+        );
     }
 
     #[test]
@@ -215,12 +266,42 @@ mod tests {
             "algemene_wet",
             "      act_kinds:\n        - kind: BESLUIT\n          variants: [AFWIJZING]\n",
         )]);
-        let variant = |kind| declared.variant("andere_wet", kind, "AFWIJZING");
+        let variant = |own, kind| declared.variant(own, kind, "AFWIJZING");
         assert_eq!(
-            variant("algemene_wet#BESLUIT"),
+            variant("andere_wet", "algemene_wet#BESLUIT"),
             Some("algemene_wet#AFWIJZING".to_string())
         );
-        assert_eq!(variant("andere_wet#BESLUIT"), None);
+        assert_eq!(variant("andere_wet", "andere_wet#BESLUIT"), None);
+        assert_eq!(variant("algemene_wet", "algemene_wet#BESLUIT"), None);
+        assert!(declared.declares_variant("algemene_wet", "algemene_wet#BESLUIT", "AFWIJZING"));
+        assert!(!declared.declares_variant("andere_wet", "algemene_wet#BESLUIT", "AFWIJZING"));
+    }
+
+    #[test]
+    fn an_article_reads_an_act_by_way_of_what_it_builds_on() {
+        let builds_on = |law: &str| {
+            format!("      overrides:\n        - {{law: {law}, article: '1', output: x}}\n")
+        };
+        let declared = set(&[
+            law(
+                "haak",
+                "      hooks:\n        - hook_point: post_actions\n          applies_to: {kind: BESLUIT}\n",
+            ),
+            law("een", &builds_on("haak")),
+            law("twee", &builds_on("een")),
+            law("los", "      definitions: {x: 1}\n"),
+            law("onbekend", &builds_on("elders")),
+            law("rond", &builds_on("rond")),
+        ]);
+        for (id, reads) in [
+            ("haak", Some(true)),
+            ("twee", Some(true)),
+            ("los", Some(false)),
+            ("onbekend", None),
+            ("rond", Some(false)),
+        ] {
+            assert_eq!(declared.reads_an_act(&format!("{id}#1")), reads, "{id}");
+        }
     }
 
     #[test]

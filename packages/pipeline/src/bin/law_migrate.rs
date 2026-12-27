@@ -10,9 +10,9 @@
 //!
 //! Without `--write` nothing is touched and the report is the whole output.
 //! `--write` writes the files that came out clean; with `--with-blockers`
-//! also those a human still has to finish, but not one that misses a name from
-//! the set: written down, it is on v0.10.0 and a next run converts nothing in
-//! it. `--set` names a directory of
+//! also those a human still has to finish, but not one that needs another run,
+//! such as one that misses a name from the set: written down, it is on v0.10.0
+//! and a next run converts nothing in it. `--set` names a directory of
 //! regelwerken that declare the kinds of act the files use, such as the Awb;
 //! they are read and never written.
 //!
@@ -102,18 +102,26 @@ fn run(options: &Options) -> Summary {
     for dir in &options.sets {
         around.read(dir);
     }
-    for why in found.failures.iter().chain(&around.failures) {
-        println!("\n=== {why}");
-        summary.unreadable += 1;
-    }
     summary.skipped = found.skipped;
     let mut inputs = found.inputs;
     inputs.sort_by(|a, b| a.path.cmp(&b.path));
     inputs.dedup_by(|a, b| a.path == b.path);
 
     let mut declared = Declared::default();
-    for input in inputs.iter().chain(&around.inputs) {
-        declared.add(&input.yaml);
+    for input in &inputs {
+        // What cannot be read here is reported when it is migrated.
+        declared.add(&input.yaml).unwrap_or_default();
+    }
+    for input in &around.inputs {
+        if let Err(why) = declared.add(&input.yaml) {
+            around
+                .failures
+                .push(format!("{}\n  cannot read: {why}", input.path.display()));
+        }
+    }
+    for why in found.failures.iter().chain(&around.failures) {
+        println!("\n=== {why}");
+        summary.unreadable += 1;
     }
     for input in &inputs {
         migrate_one(options, input, &declared, &mut summary);
@@ -124,8 +132,8 @@ fn run(options: &Options) -> Summary {
 fn migrate_one(options: &Options, input: &Input, declared: &Declared, summary: &mut Summary) {
     let outcome = law_migrate::migrate(&input.yaml, declared).and_then(|result| {
         let changed = result.yaml != input.yaml;
-        let misses_a_name = result.blockers.iter().any(|b| b.needs == Needs::Set);
-        let finished = result.is_clean() || (options.with_blockers && !misses_a_name);
+        let needs_a_rerun = result.blockers.iter().any(|b| b.rerun);
+        let finished = result.is_clean() || (options.with_blockers && !needs_a_rerun);
         let written = options.write && changed && finished;
         if written {
             std::fs::write(&input.path, &result.yaml).map_err(|e| format!("cannot write: {e}"))?;
@@ -266,6 +274,9 @@ fn report(path: &Path, result: &Migration, changed: bool, written: bool) {
             blocker.reason,
             blocker.decide
         );
+        if blocker.rerun {
+            println!("             then:   run the migration again; it did not convert this yet");
+        }
     }
     for error in &result.schema_errors {
         println!("  schema:    {}", shortened(error));
@@ -274,7 +285,7 @@ fn report(path: &Path, result: &Migration, changed: bool, written: bool) {
         "  written:   {}",
         match (written, result.is_clean()) {
             (true, true) => "yes",
-            (true, false) => "yes, and it does not load until the blockers are settled",
+            (true, false) => "yes, with the blockers open",
             (false, _) => "no",
         }
     );

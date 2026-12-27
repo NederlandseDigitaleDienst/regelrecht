@@ -33,8 +33,8 @@ path = "src/bin/law_check.rs"
 name = "law-source"
 path = "src/bin/law_source.rs"
 
-# Zet een regelwerk om naar schema v0.10.0 (`just migrate-schema`). Wat het
-# gereedschap niet zeker kan omzetten, wordt gemeld en niet ingevuld.
+# Moves a regelwerk to schema v0.10.0 (`just migrate-schema`). What it cannot
+# convert with certainty it reports and does not fill in.
 [[bin]]
 name = "law-migrate"
 path = "src/bin/law_migrate.rs"
@@ -71,8 +71,8 @@ tracing.workspace = true
 axum.workspace = true
 tower-http = { workspace = true, features = ["trace"] }
 roxmltree.workspace = true
-# Parser die per node zegt waar hij in de tekst staat, zodat `law_migrate` een
-# regelwerk kan bewerken zonder commentaar en opmaak te verliezen.
+# A parser that says where each node stands in the text, so `law_migrate` can
+# edit a regelwerk without losing its comments and layout.
 saphyr-parser = "0.4.1"
 url.workspace = true
 tempfile.workspace = true

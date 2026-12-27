@@ -38,16 +38,18 @@ fn law(machine_readable: &str) -> String {
 /// The set the fixtures run in: a general act that declares the kinds.
 fn declared() -> Declared {
     let mut declared = Declared::default();
-    declared.add(&law_on(
-        SCHEMA_URL,
-        "algemene_wet",
-        "      act_kinds:
+    declared
+        .add(&law_on(
+            SCHEMA_URL,
+            "algemene_wet",
+            "      act_kinds:
         - kind: BESLUIT
           variants: [AFWIJZING]
         - kind: AANVRAAG
         - kind: BEKENDMAKING
 ",
-    ));
+        ))
+        .expect("a readable regelwerk");
     declared
 }
 
@@ -71,8 +73,11 @@ fn becomes(old: &str, new: &str) -> Migration {
     assert_eq!(migration.yaml, law_on(SCHEMA_URL, "vergunningwet", new));
     assert_eq!(migration.blockers, []);
     assert!(migration.is_clean(), "{:?}", migration.schema_errors);
+    assert!(migration.structural_changes);
     let again = migrated(&migration.yaml);
     assert_eq!(again.yaml, migration.yaml, "a second run changes nothing");
+    assert_eq!(again.account.converted, 0);
+    assert!(again.is_clean(), "{:?}", again.blockers);
     migration
 }
 
@@ -116,8 +121,35 @@ mod schema_line {
     }
 }
 
+#[test]
+fn only_a_version_after_the_target_is_newer() {
+    for (version, newer) in [
+        ("v0.9.0", false),
+        (TARGET_VERSION, false),
+        ("v0.11.0", true),
+        ("?", false),
+    ] {
+        assert_eq!(is_newer_than_target(version), newer, "{version}");
+    }
+}
+
 mod money {
     use super::*;
+
+    #[test]
+    fn a_eurocent_on_something_that_is_no_number_is_left_to_a_human() {
+        let migration = migrated(&law("      definitions:
+        tarief:
+          value: veel
+          type: string
+          type_spec: {unit: eurocent}
+"));
+        assert_eq!(
+            open_places(&migration),
+            [("definitions.tarief.type_spec.unit", Needs::Modelling)]
+        );
+        assert!(migration.yaml.contains("unit: eurocent"));
+    }
 
     #[test]
     fn a_unit_of_money_goes_and_a_number_with_one_becomes_an_amount() {
@@ -351,6 +383,87 @@ mod produces {
     }
 
     #[test]
+    fn a_label_beside_an_act_stays() {
+        let migration = migrated(&law(&with(
+            "        produces:
+          - type: TOETS
+          - type: AANVRAAG
+",
+        )));
+        assert_eq!(
+            open_places(&migration),
+            [("execution.produces", Needs::Modelling)]
+        );
+        assert!(migration.yaml.contains("- type: TOETS"));
+        assert!(migration.blockers[0].rerun);
+    }
+
+    #[test]
+    fn a_decision_in_flow_style_becomes_an_act() {
+        becomes(
+            &with("        produces: {legal_character: BESCHIKKING}\n"),
+            &with(
+                "        acts:
+          - kind: algemene_wet#BESLUIT
+            legal_character: BESCHIKKING
+            outputs:
+              - verleend
+              - oppervlakte_klopt
+",
+            ),
+        );
+    }
+
+    #[test]
+    fn what_the_one_decision_of_an_article_says_beside_its_name_stays() {
+        let migration = migrated(&law(&with(
+            "        produces:
+          legal_character: BESCHIKKING
+          procedure_id: kort
+          eigen: 1
+",
+        )));
+        assert_eq!(
+            open_places(&migration),
+            [
+                ("execution.produces.procedure_id", Needs::Modelling),
+                ("execution.produces.eigen", Needs::Modelling),
+            ]
+        );
+        assert!(migration.blockers.iter().all(|b| b.rerun));
+    }
+
+    #[test]
+    fn an_effect_on_a_value_that_is_already_marked_stays_as_it_is() {
+        let migration = migrated(&law(&with(
+            "        produces:
+          - type: BESCHIKKING
+            effects:
+              - revokes: $oppervlakte
+",
+        )));
+        assert!(migration.yaml.contains("- revokes: $oppervlakte"));
+    }
+
+    #[test]
+    fn a_variant_nobody_declares_is_told_apart_from_one_that_is_none() {
+        for (variant, why) in [
+            ("ANDERE_HANDELING", "contradicts"),
+            ("AANSLAG", "no single other regelwerk"),
+        ] {
+            let migration = migrated(&law(&with(&format!(
+                "        produces:
+          legal_character: BESCHIKKING
+          decision_type: {variant}
+"
+            ))));
+            assert!(migration.blockers[0].reason.contains(why), "{variant}");
+            // The act itself is converted; only its variant is open.
+            assert!(!migration.blockers[0].rerun, "{variant}");
+        }
+    }
+
+    #[test]
     fn a_label_that_says_more_is_no_label() {
         let migration = migrated(&law(&with(
             "        produces:
@@ -460,27 +573,155 @@ mod hooks_and_records {
         }
     }
 
-    #[test]
-    fn a_hook_names_the_variant_its_own_regelwerk_declares_in_the_same_run() {
-        let grants = hook(
+    /// A hook on a grant, narrowed by `basis`, in an article that grants.
+    fn on_a_grant(basis: &str) -> Migration {
+        let filter = format!(
             "
             legal_character: BESCHIKKING
-            decision_type: TOEKENNING",
-        )
-        .replace(
+            decision_type: TOEKENNING{basis}"
+        );
+        migrated(&law(&hook(&filter).replace(
             "        output:",
             "        produces:
           legal_character: BESCHIKKING
           decision_type: TOEKENNING
         output:",
-        );
-        let migration = migrated(&law(&grants));
+        )))
+    }
+
+    #[test]
+    fn a_hook_names_the_grant_of_the_article_it_is_limited_to() {
+        let migration = on_a_grant("\n            basis: vergunningwet#1");
         assert_eq!(migration.blockers, []);
         assert!(
             migration
                 .yaml
-                .contains("            variant: TOEKENNING\n      execution")
+                .contains("            variant: TOEKENNING\n      execution:"),
+            "{}",
+            migration.yaml
         );
+    }
+
+    #[test]
+    fn a_hook_on_a_grant_under_any_law_is_a_blocker() {
+        let migration = on_a_grant("");
+        assert_eq!(
+            open_places(&migration),
+            [("hooks[0].applies_to", Needs::Modelling)]
+        );
+        assert!(migration.yaml.contains("decision_type: TOEKENNING"));
+        // Another regelwerk that grants, but does not say so in the set.
+        let elsewhere = on_a_grant("\n            basis: andere_wet#1");
+        assert_eq!(
+            open_places(&elsewhere),
+            [("hooks[0].applies_to", Needs::Set)]
+        );
+        assert!(elsewhere.blockers[0].rerun);
+    }
+
+    #[test]
+    fn a_hook_on_what_is_no_variant_is_a_legal_judgement() {
+        let migration = migrated(&law(&hook(
+            "\n            legal_character: BESCHIKKING\n            decision_type: GEEN_BESLUIT",
+        )));
+        assert_eq!(
+            open_places(&migration),
+            [("hooks[0].applies_to", Needs::Legal)]
+        );
+    }
+
+    #[test]
+    fn a_hook_on_a_grant_of_an_article_that_does_not_grant_is_a_blocker() {
+        let migration = migrated(&law(&hook(
+            "
+            legal_character: BESCHIKKING
+            decision_type: TOEKENNING
+            basis: vergunningwet#1",
+        )));
+        assert_eq!(
+            open_places(&migration),
+            [("hooks[0].applies_to", Needs::Modelling)]
+        );
+        assert!(migration.blockers[0].reason.contains("this regelwerk"));
+    }
+
+    #[test]
+    fn the_note_on_a_legal_character_goes_with_one_that_stays() {
+        let mut set = declared();
+        set.add(&law_on(
+            SCHEMA_URL,
+            "rechtspraakwet",
+            "      act_kinds:\n        - kind: UITSPRAAK\n",
+        ))
+        .expect("a readable regelwerk");
+        for (character, notes) in [("BESCHIKKING", 1), ("UITSPRAAK", 0)] {
+            let yaml = law(&hook(&format!(
+                "\n            legal_character: {character}"
+            )));
+            let migration = migrate(&yaml, &set).expect("migrates");
+            assert_eq!(migration.blockers, []);
+            assert_eq!(migration.reviews.len(), notes, "{character}");
+        }
+    }
+
+    #[test]
+    fn a_filter_with_a_key_that_does_not_go_with_the_rest_is_a_blocker() {
+        for filter in [
+            "{submission: AANVRAAG, stage: BESLUIT}",
+            "{legal_character: BESCHIKKING, established_by: vergunningwet#1}",
+        ] {
+            let migration = migrated(&law(&hook(&format!(" {filter}"))));
+            assert_eq!(
+                open_places(&migration),
+                [("hooks[0].applies_to", Needs::Modelling)]
+            );
+            assert!(migration.yaml.contains(filter));
+        }
+    }
+
+    #[test]
+    fn a_kind_only_another_version_of_the_regelwerk_declares_is_a_blocker() {
+        let yaml = law_on(
+            OLD,
+            "algemene_wet",
+            &hook("\n            legal_character: BESCHIKKING"),
+        );
+        let migration = migrated(&yaml);
+        assert_eq!(
+            open_places(&migration),
+            [("hooks[0].applies_to", Needs::Legal)]
+        );
+    }
+
+    #[test]
+    fn a_filling_of_an_open_term_that_is_gone_stays_open_after_a_second_run() {
+        let filling = |term: &str| {
+            law(&format!(
+                "      implements:
+        - law: algemene_wet
+          article: '1'
+          open_term: {term}
+"
+            ))
+        };
+        let mut set = declared();
+        set.add(&law_on(
+            SCHEMA_URL,
+            "algemene_wet",
+            "      open_terms:\n        - {id: termijn, type: number}\n",
+        ))
+        .expect("a readable regelwerk");
+        let known = migrate(&filling("termijn"), &set).expect("migrates");
+        assert_eq!(known.blockers, []);
+        let gone = migrate(&filling("dag"), &set).expect("migrates");
+        assert_eq!(open_places(&gone), [("implements[0]", Needs::Modelling)]);
+        assert!(gone.schema_errors.is_empty(), "{:?}", gone.schema_errors);
+        assert!(gone.yaml.contains(OPEN_MARK));
+
+        let again = migrate(&gone.yaml, &set).expect("migrates");
+        assert_eq!(again.yaml, gone.yaml);
+        assert_eq!(again.blockers.len(), 1);
+        assert!(again.blockers[0].field.starts_with("line "));
     }
 
     #[test]
@@ -493,7 +734,8 @@ mod hooks_and_records {
         - hook_point: post_actions
           applies_to: {kind: algemene_wet#BESLUIT}
 ",
-        ));
+        ))
+        .expect("a readable regelwerk");
         let old = "      overrides:
         - {law: termijnenwet, article: '1', output: termijn}
       execution:
@@ -514,8 +756,10 @@ mod hooks_and_records {
         );
         // The set does not hold the article, so nobody knows that it is a hook.
         let unknown = migrated(&law(old));
-        assert_eq!(unknown.blockers, []);
-        assert_eq!(unknown.reviews.len(), 1);
+        assert_eq!(
+            open_places(&unknown),
+            [("execution.parameters", Needs::Set)]
+        );
     }
 
     #[test]
@@ -542,6 +786,59 @@ mod hooks_and_records {
             [("execution.parameters[0]", Needs::Modelling)]
         );
         assert!(migration.blockers[0].decide.contains("$act.datum"));
+    }
+
+    #[test]
+    fn a_hook_already_on_the_target_version_is_left_alone() {
+        let yaml = law_on(
+            SCHEMA_URL,
+            "vergunningwet",
+            &hook(" {kind: algemene_wet#BESLUIT}").replace(
+                "        output:",
+                "        parameters:\n          - name: datum\n            type: date\n        output:",
+            ),
+        );
+        let migration = migrated(&yaml);
+        assert_eq!(migration.blockers, []);
+        assert_eq!(migration.yaml, yaml);
+    }
+
+    #[test]
+    fn a_record_in_flow_style_is_a_blocker_and_one_in_block_style_is_not() {
+        for (projection, field) in [
+            (" {per: vergunningwet#1#AANVRAAG}", Some("projection.per")),
+            ("\n        per: vergunningwet#1#AANVRAAG", None),
+            (
+                "\n        steps:\n          - {record: vergunningwet#1#AANVRAAG}",
+                Some("projection.steps[0].record"),
+            ),
+        ] {
+            let migration = migrated(&law(&format!("      projection:{projection}\n")));
+            let flow: Vec<&str> = migration
+                .blockers
+                .iter()
+                .filter(|b| b.reason.contains("flow style"))
+                .map(|b| b.field.as_str())
+                .collect();
+            assert_eq!(flow, field.into_iter().collect::<Vec<_>>(), "{projection}");
+            assert_eq!(migration.blockers.iter().any(|b| b.rerun), field.is_some());
+            assert_eq!(
+                migration.yaml.contains("kind: algemene_wet#AANVRAAG"),
+                field.is_none()
+            );
+        }
+    }
+
+    #[test]
+    fn a_record_of_a_declared_kind_the_article_does_not_give_is_no_fact() {
+        let migration = migrated(&law(
+            "      projection:\n        per: andere_wet#3#BEKENDMAKING\n",
+        ));
+        let reason = &migration.blockers[0].reason;
+        assert!(
+            reason.contains("gives no BEKENDMAKING of its own"),
+            "{reason}"
+        );
     }
 
     #[test]
@@ -631,6 +928,16 @@ mod notes {
     }
 
     #[test]
+    fn a_kind_of_untranslatable_nobody_knows_is_a_blocker() {
+        let migration = migrated(&law(&COMPLETE.replace("engine_operation", "anders")));
+        assert_eq!(
+            open_places(&migration),
+            [("untranslatables[0].resolution", Needs::Modelling)]
+        );
+        assert!(migration.yaml.contains("anders"));
+    }
+
+    #[test]
     fn a_norm_gap_stays_for_a_human_to_name() {
         let migration = migrated(&law("      norm_gaps:\n        - norm: redelijkerwijs\n"));
         assert_eq!(
@@ -699,11 +1006,35 @@ mod whole {
 
     #[test]
     fn what_no_rule_foresaw_is_a_blocker_and_not_a_clean_result() {
-        // `INFORMATIEF` beside a key no version of the schema has.
         let migration = migrated(&law("      onbekend: 1\n      competent_authority: '#x'\n"));
         assert_eq!(migration.blockers.len(), 1, "{:?}", migration.blockers);
         assert!(migration.blockers[0].reason.contains("onbekend"));
         assert_eq!(migration.blockers[0].article, "1");
+    }
+
+    #[test]
+    fn what_the_engine_refuses_is_a_blocker() {
+        let migration = migrated(&law("      execution:
+        output:
+          - name: verleend
+            type: boolean
+        actions:
+          - output: verleend
+            value: 5
+"));
+        assert!(migration.schema_errors.is_empty());
+        assert_eq!(migration.blockers.len(), 1, "{:?}", migration.blockers);
+        assert!(migration.blockers[0].reason.contains("refuses it"));
+    }
+
+    #[test]
+    fn a_schema_error_under_a_key_that_is_a_number_names_that_key() {
+        let migration = migrated(&law("      definitions:
+        2024:
+          value: 5
+          eigen: 1
+"));
+        assert_eq!(migration.blockers[0].field, "definitions.2024");
     }
 
     #[test]
@@ -723,6 +1054,19 @@ mod whole {
             open_places(&migration),
             [("legal_basis_for", Needs::Modelling)]
         );
+    }
+
+    #[test]
+    fn of_two_drops_in_one_flow_mapping_one_is_a_blocker() {
+        let migration = migrated(&law(
+            "      {enables: [], definitions: {x: 1}, legal_basis_for: []}\n",
+        ));
+        assert_eq!(migration.dropped.len(), 1);
+        assert_eq!(
+            open_places(&migration),
+            [("legal_basis_for", Needs::Modelling)]
+        );
+        assert!(migration.blockers[0].decide.contains("flow style"));
     }
 
     #[test]

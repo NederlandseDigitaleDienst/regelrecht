@@ -8,7 +8,7 @@ use serde_yaml_ng::Value;
 use super::ledger::{Ledger, Path};
 use super::names::Declared;
 use super::source::{Edits, Node, Source};
-use super::{Blocker, Dropped, Needs, Review};
+use super::{Blocker, Dropped, Needs, OPEN_MARK, Review};
 
 /// The `machine_readable` of one article, or of the preamble.
 pub(super) struct Section<'a> {
@@ -84,6 +84,8 @@ impl<'a> Plan<'a> {
             article: section.article.clone(),
             field: section.field(at),
             needs,
+            // The set has to change, and then the rules have to run.
+            rerun: needs == Needs::Set,
             reason: reason.into(),
             decide: decide.into(),
         });
@@ -99,6 +101,39 @@ impl<'a> Plan<'a> {
             "it is written in flow style (`{...}` or `[...]`), which the tool does not rewrite",
             "write it in block style, each key on a line of its own, and run the migration again",
         );
+        self.needs_rerun(self.blockers.len().saturating_sub(1));
+    }
+
+    /// Say of the blockers after the first `earlier` that the rules have to
+    /// run again once they are settled.
+    pub(super) fn needs_rerun(&mut self, earlier: usize) {
+        for blocker in self.blockers.iter_mut().skip(earlier) {
+            blocker.rerun = true;
+        }
+    }
+
+    /// Leave `node`, at `at`, to a human where the schema accepts what stands
+    /// there. A comment above it keeps the place open: see [`OPEN_MARK`].
+    pub(super) fn block_marked(
+        &mut self,
+        section: &Section<'_>,
+        node: &Node,
+        at: &Path,
+        reason: impl Into<String>,
+        decide: &str,
+    ) {
+        let line = self.source.line_start(node.span.start);
+        let text = self.source.text.get(line..).unwrap_or_default();
+        let indent = text.len() - text.trim_start_matches(' ').len();
+        self.edits.insert(
+            line,
+            format!(
+                "{}{OPEN_MARK} {decide}{}",
+                " ".repeat(indent),
+                self.source.newline()
+            ),
+        );
+        self.block(section, at, Needs::Modelling, reason, decide);
     }
 
     /// Ask a human to read a conversion again that keeps what was written.
@@ -140,8 +175,12 @@ impl<'a> Plan<'a> {
                 &place,
                 Needs::Modelling,
                 format!("schema v0.10.0 has no `{key}` here: {reason}"),
-                "take the key out by hand; it is the last one of its mapping, or shares its line \
-                 with another",
+                if mapping.is_flow() {
+                    "take the key out by hand; it stands in a mapping in flow style (`{...}`)"
+                } else {
+                    "take the key out by hand; it is the last one of its mapping, or shares its \
+                     line with the dash of its item"
+                },
             );
         }
     }
@@ -207,5 +246,23 @@ pub(super) fn quoted(value: &str) -> String {
     match serde_yaml_ng::from_str::<Value>(value) {
         Ok(Value::String(read)) if read == value && !value.contains(':') => value.to_string(),
         _ => format!("'{}'", value.replace('\'', "''")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_value_is_quoted_where_yaml_would_read_something_else() {
+        for (value, written) in [
+            ("verleend", "verleend"),
+            ("null", "'null'"),
+            ("13", "'13'"),
+            ("7:11", "'7:11'"),
+            ("a # b", "'a # b'"),
+        ] {
+            assert_eq!(quoted(value), written);
+        }
     }
 }
