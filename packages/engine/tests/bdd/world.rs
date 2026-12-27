@@ -16,6 +16,21 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 /// Global scenario counter for unique trace file names.
 static SCENARIO_COUNTER: AtomicUsize = AtomicUsize::new(0);
 
+/// An act of a procedure the scenario performed, for the act that follows it.
+#[derive(Debug, Clone)]
+pub struct PerformedAct {
+    /// The article it was performed under, `<law>#<article>`.
+    pub basis: String,
+    /// What `$act.refers_to` reads of it, with that of its announcement. It
+    /// holds every parameter given so far, more than a cell's record, and
+    /// not the variant of a decision.
+    pub record: BTreeMap<String, Value>,
+    /// Whether it is a submission, such as an application.
+    pub submission: bool,
+    /// The article of the submission it was taken on, if any.
+    pub taken_on: Option<String>,
+}
+
 /// Test world that holds state across steps in a Cucumber scenario.
 #[derive(World)]
 #[world(init = Self::new)]
@@ -47,6 +62,8 @@ pub struct RegelrechtWorld {
     pub scoped_data_sources: Vec<(String, String, String, Vec<BTreeMap<String, Value>>)>,
     /// Outputs requested by the last canonical `evaluate`/`evaluate_outputs`
     pub requested_outputs: Vec<String>,
+    /// The last act of a procedure the scenario performed, if it succeeded
+    pub performed: Option<PerformedAct>,
     /// What the runner's own actions keep (`crate::extension`), such as a
     /// cell's chronicle. The engine's runner keeps nothing there and never
     /// reads it; the cell's runner (`packages/cel/tests/bdd`) does.
@@ -93,6 +110,7 @@ impl RegelrechtWorld {
             data_sources: BTreeMap::new(),
             scoped_data_sources: Vec::new(),
             requested_outputs: Vec::new(),
+            performed: None,
             extension: crate::extension::State::new(),
         }
     }

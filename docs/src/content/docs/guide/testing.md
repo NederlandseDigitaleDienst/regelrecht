@@ -113,6 +113,8 @@ A decimal does not become text, and text does not become a number: a field decla
 
 See `corpus/regulation/nl/wet/wet_op_de_zorgtoeslag/scenarios/eligibility.feature` for a complete, data-driven example.
 
+From schema v0.10.0 a hook fires only on an act ([RFC-062](/rfcs/rfc-062)). A scenario performs the first act of a procedure with `I perform the act`, and each later one with `I perform the next act`. The later act takes over what the earlier acts established: a decision is taken on the application, and an objection reads the decision and its announcement. `I perform the standalone act` performs an act that no transition names. `bdd/conformance/procedure_acts.feature` shows all three steps. The editor and the demo do not support them (tier `procedure`).
+
 ### Running the scenarios
 
 ```bash

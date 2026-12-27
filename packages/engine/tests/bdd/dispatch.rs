@@ -10,12 +10,12 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use regelrecht_engine::Number;
 use regelrecht_engine::{
-    Article, OutputProvenance, SelectorHint, TextQuoteSelector, Value, annotation,
+    Article, ArticleResult, OutputProvenance, SelectorHint, TextQuoteSelector, Value, annotation,
 };
 
 use crate::helpers::table::{Rows, rows_to_params, rows_to_records};
 use crate::helpers::value_conversion::{convert_gherkin_value, values_equal_with_tolerance};
-use crate::world::RegelrechtWorld;
+use crate::world::{PerformedAct, RegelrechtWorld};
 
 /// One positional argument passed to [`RegelrechtWorld::dispatch`].
 #[derive(Debug, Clone)]
@@ -126,7 +126,21 @@ impl RegelrechtWorld {
                 let act = args[0].as_str().to_string();
                 let output = args[1].as_str().to_string();
                 let law = args[2].as_str().to_string();
-                self.run_act(&law, &output, &act);
+                self.run_act(&law, &output, &act, None);
+            }
+            "perform_next_act" => {
+                let act = args[0].as_str().to_string();
+                let output = args[1].as_str().to_string();
+                let law = args[2].as_str().to_string();
+                let before = self.performed.take();
+                assert!(before.is_some(), "no act succeeded before this one");
+                self.run_act(&law, &output, &act, before);
+            }
+            "perform_standalone_act" => {
+                let act = args[0].as_str().to_string();
+                let article = args[1].as_str().to_string();
+                let law = args[2].as_str().to_string();
+                self.run_standalone_act(&law, &article, &act);
             }
 
             // ----- core: asserts -----
@@ -296,7 +310,18 @@ impl RegelrechtWorld {
     /// `refers_to` object names the record the act refers to, as a cell
     /// passes it (`Call::refers_to`): a hook reads its values as
     /// `$act.refers_to.<name>`, its `basis` and its `outputs`.
-    pub(crate) fn run_act(&mut self, law: &str, output: &str, act: &str) {
+    ///
+    /// With `before`, the act follows that one as in a cell's chronicle. After
+    /// a submission it is the decision on it, and after a decision under the
+    /// same article its announcement, on which only hooks compute. Under
+    /// another article it refers to the record `before` left.
+    pub(crate) fn run_act(
+        &mut self,
+        law: &str,
+        output: &str,
+        act: &str,
+        before: Option<PerformedAct>,
+    ) {
         self.requested_outputs = Vec::new();
         let article = self
             .service
@@ -309,6 +334,21 @@ impl RegelrechtWorld {
             .map(|article| article.number.clone())
             .unwrap_or_else(|| panic!("no article of '{law}' gives '{output}'"));
         let mut parameters = self.parameters.clone();
+        let own_basis = format!("{law}#{article}");
+        let mut taken_on = None;
+        let mut announced = None;
+        match before {
+            Some(before) if before.basis != own_basis => {
+                let refers_to = ("refers_to".to_string(), Value::Object(before.record));
+                parameters.insert("act".to_string(), Value::Object([refers_to].into()));
+            }
+            Some(before) if before.submission => taken_on = Some(before.basis),
+            Some(before) => {
+                taken_on.clone_from(&before.taken_on);
+                announced = Some(before);
+            }
+            None => {}
+        }
         let held = match parameters.remove("act") {
             Some(Value::Object(mut fields)) => match fields.remove("refers_to") {
                 Some(Value::Object(held)) => Some(held),
@@ -327,7 +367,10 @@ impl RegelrechtWorld {
             Some(Value::Object(outputs)) => outputs.clone(),
             _ => BTreeMap::new(),
         };
-        let mut call = regelrecht_engine::Call::with_findings(self.findings.clone());
+        // A finding is given for one act; later acts read it from the record.
+        let findings = std::mem::take(&mut self.findings);
+        let mut call = regelrecht_engine::Call::with_findings(findings.clone());
+        call.taken_on.clone_from(&taken_on);
         call.refers_to = held.as_ref().map(|held| regelrecht_engine::Concerning {
             basis: &basis,
             outputs: &outputs,
@@ -338,11 +381,62 @@ impl RegelrechtWorld {
             law,
             &article,
             act,
-            None,
-            parameters,
+            announced.as_ref().map(|_| &[] as &[&str]),
+            parameters.clone(),
             call,
             &self.calculation_date,
         );
+        self.performed = outcome.as_ref().ok().map(|result| {
+            // Only a submission leaves the article's own output uncomputed.
+            // What its hooks give is no part of its record.
+            let submission = announced.is_none() && !result.outputs.contains_key(output);
+            let given = if submission {
+                BTreeMap::new()
+            } else {
+                result.outputs.clone()
+            };
+            // An announcement adds to the record of its decision.
+            let mut record = announced.map_or_else(
+                || {
+                    BTreeMap::from([
+                        ("basis".to_string(), Value::String(own_basis.clone())),
+                        ("outputs".to_string(), Value::Object(given.clone())),
+                    ])
+                },
+                |decision| decision.record,
+            );
+            for (name, value) in parameters.into_iter().chain(findings).chain(given) {
+                record.entry(name).or_insert(value);
+            }
+            PerformedAct {
+                basis: own_basis,
+                record,
+                submission,
+                taken_on,
+            }
+        });
+        self.keep_outcome(outcome);
+    }
+
+    /// Perform the act of kind `act` that article `article` of `law` names
+    /// and no transition places in a procedure: the hooks on the kind run,
+    /// and the article computes nothing.
+    pub(crate) fn run_standalone_act(&mut self, law: &str, article: &str, act: &str) {
+        let outcome = self.service.execute_fact_act_in(
+            law,
+            article,
+            regelrecht_engine::FactAct {
+                fact: act,
+                refers_to: None,
+            },
+            self.parameters.clone(),
+            regelrecht_engine::Call::with_findings(std::mem::take(&mut self.findings)),
+            &self.calculation_date,
+        );
+        self.keep_outcome(outcome.map(|(_, result)| result));
+    }
+
+    fn keep_outcome(&mut self, outcome: regelrecht_engine::Result<ArticleResult>) {
         match outcome {
             Ok(result) => {
                 self.result = Some(result);

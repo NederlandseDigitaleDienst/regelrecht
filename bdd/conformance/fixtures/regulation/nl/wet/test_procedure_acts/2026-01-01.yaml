@@ -1,0 +1,165 @@
+---
+# FICTIEF. Kinds of act, the transitions between them and the hooks on each,
+# on schema v0.10.0. No transition names an inspection.
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
+$id: test_procedure_acts
+regulatory_layer: WET
+publication_date: '2026-01-01'
+valid_from: '2026-01-01'
+name: Testwet soorten handeling
+bwb_id: BWBR9999961
+url: https://example.com/test_procedure_acts
+
+articles:
+  - number: '1'
+    text: FICTIEF. Op een aanvraag volgt een besluit, en een besluit wordt bekendgemaakt.
+    url: https://example.com/test_procedure_acts/1
+    machine_readable:
+      act_kinds:
+        - kind: AANVRAAG
+          fields:
+            - {name: datum_ontvangst, type: date, act_date: true}
+        - kind: BESLUIT
+        - kind: BEKENDMAKING
+          fields:
+            - {name: bekendmaking_datum, type: date, act_date: true}
+        - kind: BEZWAAR
+          fields:
+            - {name: datum_ontvangst, type: date, act_date: true}
+        - kind: INSPECTIE
+          fields:
+            - {name: dag_van_inspectie, type: date, act_date: true}
+      procedure_transitions:
+        - {from: {kind: AANVRAAG}, to: {kind: BESLUIT}}
+        - {from: {kind: BESLUIT}, to: {kind: BEKENDMAKING}}
+        - {from: {kind: BEZWAAR}, to: {kind: BESLUIT, article: '6'}}
+
+  - number: '2'
+    text: FICTIEF. Op aanvraag wordt een vergunning verleend tot en met vijftig vierkante meter.
+    url: https://example.com/test_procedure_acts/2
+    machine_readable:
+      execution:
+        acts:
+          - {kind: AANVRAAG, parameters: [oppervlakte]}
+          - {kind: BESLUIT, outputs: [vergunning_verleend]}
+        parameters:
+          - {name: oppervlakte, type: number}
+        output:
+          - {name: vergunning_verleend, type: boolean}
+        actions:
+          - output: vergunning_verleend
+            value: {operation: LESS_THAN_OR_EQUAL, subject: $oppervlakte, value: 50}
+
+  - number: '3'
+    text: FICTIEF. Op een aanvraag wordt binnen acht weken beslist.
+    url: https://example.com/test_procedure_acts/3
+    machine_readable:
+      hooks:
+        - hook_point: post_actions
+          applies_to: {kind: AANVRAAG}
+      execution:
+        output:
+          - {name: uiterste_beslisdatum, type: date}
+        actions:
+          - output: uiterste_beslisdatum
+            value: {operation: DATE_ADD, date: $act.datum_ontvangst, weeks: 8}
+
+  - number: '4'
+    text: FICTIEF. Een besluit op een aanvraag vermeldt die aanvraag.
+    url: https://example.com/test_procedure_acts/4
+    machine_readable:
+      hooks:
+        - hook_point: post_actions
+          applies_to: {kind: BESLUIT, refers_to: {kind: AANVRAAG}}
+      execution:
+        output:
+          - {name: genomen_op_aanvraag, type: string}
+        actions:
+          - {output: genomen_op_aanvraag, value: $act.refers_to.article}
+
+  - number: '5'
+    text: FICTIEF. De bezwaartermijn eindigt zes weken na de bekendmaking.
+    url: https://example.com/test_procedure_acts/5
+    machine_readable:
+      hooks:
+        - hook_point: post_actions
+          applies_to: {kind: BEKENDMAKING}
+      execution:
+        output:
+          - {name: bezwaartermijn_einde, type: date}
+        actions:
+          - output: bezwaartermijn_einde
+            value: {operation: DATE_ADD, date: $act.bekendmaking_datum, weeks: 6}
+
+  - number: '6'
+    text: FICTIEF. Op een bezwaar wordt beslist.
+    url: https://example.com/test_procedure_acts/6
+    machine_readable:
+      execution:
+        acts:
+          - kind: BEZWAAR
+          - {kind: BESLUIT, outputs: [bezwaar_behandeld]}
+        output:
+          - {name: bezwaar_behandeld, type: boolean}
+        actions:
+          - {output: bezwaar_behandeld, value: true}
+
+  - number: '7'
+    text: >-
+      FICTIEF. Een bezwaar is tijdig tot en met de laatste dag van de termijn.
+      Vermeld wordt of de bestreden vergunning is verleend.
+    url: https://example.com/test_procedure_acts/7
+    machine_readable:
+      hooks:
+        - hook_point: post_actions
+          applies_to: {kind: BEZWAAR}
+      execution:
+        output:
+          - {name: bezwaar_tijdig, type: boolean}
+          - {name: bestreden_vergunning_verleend, type: boolean}
+        actions:
+          - output: bezwaar_tijdig
+            value:
+              operation: GREATER_THAN_OR_EQUAL
+              subject:
+                operation: DATE_DIFF
+                from: $act.datum_ontvangst
+                to: $act.refers_to.bezwaartermijn_einde
+                in: days
+              value: 0
+          - {output: bestreden_vergunning_verleend, value: $act.refers_to.vergunning_verleend}
+
+  - number: '8'
+    text: FICTIEF. Een toezichthouder kan een bouwwerk inspecteren.
+    url: https://example.com/test_procedure_acts/8
+    machine_readable:
+      execution:
+        acts:
+          - kind: INSPECTIE
+
+  - number: '9'
+    text: FICTIEF. Van een inspectie wordt binnen twee weken een verslag gemaakt.
+    url: https://example.com/test_procedure_acts/9
+    machine_readable:
+      hooks:
+        - hook_point: post_actions
+          applies_to: {kind: INSPECTIE}
+      execution:
+        output:
+          - {name: verslag_uiterlijk, type: date}
+        actions:
+          - output: verslag_uiterlijk
+            value: {operation: DATE_ADD, date: $act.dag_van_inspectie, weeks: 2}
+
+  - number: '10'
+    text: FICTIEF. Een besluit wordt gemotiveerd.
+    url: https://example.com/test_procedure_acts/10
+    machine_readable:
+      hooks:
+        - hook_point: pre_actions
+          applies_to: {kind: BESLUIT}
+      execution:
+        output:
+          - {name: motivering_nodig, type: boolean}
+        actions:
+          - {output: motivering_nodig, value: true}

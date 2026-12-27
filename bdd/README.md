@@ -83,6 +83,8 @@ it (`release-engine.yml`).
   - execute: `evaluate`
   - asserts (core): `assert_succeeds`, `assert_fails`, `assert_fails_with`,
     `assert_equals`, `assert_boolean`, `assert_null`, `assert_contains`
+  - tier `procedure`: `perform_act`, `perform_next_act`,
+    `perform_standalone_act`
   - tier `provenance`: `evaluate_outputs`, `assert_provenance`,
     `assert_exact_outputs`
   - tier `untranslatable`: `set_untranslatable_mode`, `assert_tainted`
@@ -95,7 +97,7 @@ it (`release-engine.yml`).
 
 ## Tiers
 
-`core` (all engines), `notes`, `untranslatable`, `provenance`. A feature's
+`core` (all engines), `findings`, `procedure`, `notes`, `untranslatable`, `provenance`. A feature's
 required tiers come from its `@tier:<name>` tags (untagged = `core`). A runner
 only runs features whose tiers it supports.
 
