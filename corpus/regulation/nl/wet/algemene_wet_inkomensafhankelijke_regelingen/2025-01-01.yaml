@@ -1,5 +1,5 @@
 ---
-$schema: https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.5.8/schema/v0.5.8/schema.json
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: algemene_wet_inkomensafhankelijke_regelingen
 regulatory_layer: WET
 publication_date: '2022-12-27'
@@ -398,20 +398,14 @@ articles:
               parameters:
                 bsn: $bsn
                 kalenderjaar: $berekeningsjaar
-            type_spec:
-              unit: eurocent
           # Lid 2: "zoals dat bij beschikking is vastgesteld". Die beschikking
           # is een gegeven van de uitvoerder, geen berekening in het corpus.
           - name: niet_in_nederland_belastbaar_inkomen
             type: amount
             source: {}
-            type_spec:
-              unit: eurocent
         output:
           - name: toetsingsinkomen
             type: amount
-            type_spec:
-              unit: eurocent
         actions:
           - output: toetsingsinkomen
             value:
@@ -584,8 +578,6 @@ articles:
         parameters:
           - name: voorschot
             type: amount
-            type_spec:
-              unit: eurocent
             description: >-
               Lid 1, "een voorschot dat wordt verleend vóór de aanvang van het berekeningsjaar",
               het bedrag van het voorschot.
@@ -595,8 +587,6 @@ articles:
             description: Lid 1, "12. gelijke termijnen".
           - name: termijnbedrag_voorschot
             type: amount
-            type_spec:
-              unit: eurocent
             description: Lid 1, het bedrag van één termijn.
         actions:
           - output: aantal_termijnen_voorschot

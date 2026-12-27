@@ -125,6 +125,25 @@ Feature: Bijstandsaanvraag via Participatiewet
     When I evaluate "uitkering_bedrag" of "participatiewet"
     Then output "uitkering_bedrag" equals 0
 
+  # Awb 1:3, tweede lid: ook de afwijzing van de aanvraag is een beschikking
+  Scenario Outline: Het besluit op de aanvraag is een toekenning of een afwijzing
+    Given the following parameters:
+      | bsn                                        | 123456789  |
+      | gemeente_code                              | GM0384     |
+      | leeftijd                                   | <leeftijd> |
+      | is_alleenstaande                           | true       |
+      | heeft_kostendelende_medebewoners           | false      |
+      | heeft_pensioengerechtigde_leeftijd_bereikt | false      |
+      | gedragscategorie                           | 0          |
+    When I evaluate "soort_besluit" of "participatiewet"
+    Then the execution succeeds
+    Then output "soort_besluit" equals "<soort>"
+
+    Examples:
+      | leeftijd | soort                                |
+      | 35       | TOEKENNING                           |
+      | 19       | algemene_wet_bestuursrecht#AFWIJZING |
+
   # === Wettelijke grenzen (uit negative_scenarios) ===
 
   Scenario: Bijstand op exact leeftijd 21 — grens wordt geaccepteerd

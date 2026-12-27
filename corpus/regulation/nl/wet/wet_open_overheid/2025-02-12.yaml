@@ -1,5 +1,5 @@
 ---
-$schema: https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.5.0/schema/v0.5.0/schema.json
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: wet_open_overheid
 regulatory_layer: WET
 publication_date: '2022-03-29'
@@ -398,8 +398,6 @@ articles:
     url: https://wetten.overheid.nl/BWBR0045754/2025-02-12#Artikel4.4
     machine_readable:
       execution:
-        produces:
-          legal_character: WAARDEBEPALING
         parameters:
           - name: verzoek_ontvangst_datum
             type: date
@@ -539,8 +537,6 @@ articles:
     url: https://wetten.overheid.nl/BWBR0045754/2025-02-12#Artikel5.1
     machine_readable:
       execution:
-        produces:
-          legal_character: TOETS
         parameters:
           - name: raakt_eenheid_kroon
             type: boolean
@@ -753,8 +749,6 @@ articles:
     url: https://wetten.overheid.nl/BWBR0045754/2025-02-12#Artikel5.3
     machine_readable:
       execution:
-        produces:
-          legal_character: TOETS
         parameters:
           - name: informatie_datum
             type: date
@@ -980,8 +974,6 @@ articles:
     url: https://wetten.overheid.nl/BWBR0045754/2025-02-12#Artikel8.2
     machine_readable:
       execution:
-        produces:
-          legal_character: WAARDEBEPALING
         output:
           - name: dwangsom_van_toepassing
             type: boolean

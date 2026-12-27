@@ -1,5 +1,5 @@
 ---
-$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.8.27/schema/v0.8.27/schema.json
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: subsidieregeling_bekostiging_plafond_energietarieven_kleinverbruikers_2023
 regulatory_layer: MINISTERIELE_REGELING
 publication_date: '2022-12-14'
@@ -250,6 +250,10 @@ articles:
       kleinverbruikaansluiting achterwege laten, indien de betreffende kleinverbruiker hierom verzoekt.
     url: https://wetten.overheid.nl/BWBR0047628/2022-12-15#Artikel2.1
     machine_readable:
+      act_kinds:
+        - extends: algemene_wet_bestuursrecht#BESLUIT
+          variants:
+            - TOEKENNING
       competent_authority:
         name: Minister voor Klimaat en Energie
       execution:
@@ -267,11 +271,11 @@ articles:
         # (THE en THG in de artikelen 3.1 tot en met 3.3), zodat een
         # invulhulp ze kan tonen. Het subsidiebedrag zelf is niet
         # gemodelleerd.
-        produces:
-          - type: AANVRAAG
-            requests: subsidieregeling_bekostiging_plafond_energietarieven_kleinverbruikers_2023#2.1
-          - type: BESCHIKKING
-            decision_type: TOEKENNING
+        acts:
+          - kind: algemene_wet_bestuursrecht#AANVRAAG
+          - kind: algemene_wet_bestuursrecht#BESLUIT
+            legal_character: BESCHIKKING
+            variant: TOEKENNING
             outputs:
               - geleverde_elektriciteit_tot_volumeplafond
               - geleverd_gas_tot_volumeplafond
@@ -983,18 +987,12 @@ articles:
             description: Eerste lid, het plafondtarief voor gas was lager dan het contractuele tarief.
           - name: aanpassing_eindfactuur_elektriciteit
             type: amount
-            type_spec:
-              unit: eurocent
             description: Tweede lid, het bedrag waarmee de eindfactuur voor elektriciteit is aangepast.
           - name: aanpassing_eindfactuur_gas
             type: amount
-            type_spec:
-              unit: eurocent
             description: Tweede lid, het bedrag waarmee de eindfactuur voor gas is aangepast.
           - name: aanpassing_eindfactuur
             type: amount
-            type_spec:
-              unit: eurocent
             description: Tweede lid, beide bedragen samen.
         actions:
           # "Indien het plafondtarief in een periode in 2023 lager was dan het
