@@ -162,6 +162,8 @@ The editor picks the engine from the schema versions of the set it runs: the ope
 
 A set that no engine in the list runs as a whole stays on the engine of `main`, as long as that one still loads the older versions. The regelwerken in `corpus/regulation` need this until they are all on v0.10.0. The settings of a traject show the engine and the schema versions of the regelwerk opened last.
 
+An engine can refuse one version of a regelwerk and load the others, for example because the file is too large. A scenario on a date in that version's period then fails with the regelwerk, the version and the reason, because the engine would otherwise run an older version. A version with only text is loaded without its text instead: it computes nothing, and it keeps its place between the other versions.
+
 The `scripts/copy-laws.js` step still runs before `dev` and `build`. It copies local corpus files and the note vocabulary into a `data` folder in the app's public directory; the app reads only the ambiguity vocabulary from there at runtime.
 
 ## Design system

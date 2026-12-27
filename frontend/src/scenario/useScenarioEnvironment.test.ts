@@ -47,7 +47,7 @@ articles:
 /** Runs the environment of `wet_open` as the editor does, on the active engine. */
 async function run(
   open: string,
-  laws: Record<string, string>,
+  laws: Record<string, string | string[]>,
   implementors: string[] = [],
   openFiles = [open],
   scanned?: (trajectRef: { value: string | null }) => void,
@@ -127,6 +127,27 @@ describe('useScenarioEnvironment', () => {
     const open = rulework('wet_open', 'v0.10.0', 'wet_b');
     await run(open, laws, ['regeling_c'], [open], (trajectRef) => { trajectRef.value = OTHER; });
     expect([...engines.image!.laws]).toEqual(['wet_b']);
+  });
+
+  it('gives the reason on the dates of a refused version that an older one would replace', async () => {
+    engines.image = fakeEngine(/TE GROOT/);
+    const version = (from: string, extra = '') => `${rulework('wet_b', 'v0.10.0')}valid_from: '${from}'\n${extra}`;
+    const onlyText = "$id: wet_c\nvalid_from: '2026-01-01'\narticles:\n  - text: TE GROOT\n";
+    const { environment } = await run(rulework('wet_open', 'v0.10.0', 'wet_b'), {
+      wet_b: [version('2024-01-01'), version('2025-01-01', '# TE GROOT'), version('2026-01-01')],
+    });
+    expect(environment.loadErrorFor('wet_open', '2024-06-01')).toBeNull();
+    expect(environment.loadErrorFor('wet_open', '2025-06-01')).toBe(
+      "Regelwerk 'wet_b' is niet geladen in de versie van 2025-01-01: unsupported schema version",
+    );
+    expect(environment.loadErrorFor('wet_open', '2026-06-01')).toBeNull();
+
+    // Only text: it goes in without that text, so nothing older replaces it.
+    const { loadLawVersions, refusedVersionOn } = await import('../composables/useEngine');
+    const loaded = vi.spyOn(engines.image, 'loadLaw');
+    loadLawVersions(engines.image, [rulework('wet_c', 'v0.10.0'), onlyText], 'wet_c');
+    expect(loaded.mock.lastCall?.[0]).toMatch(/valid_from: '2026-01-01'\n[^]*articles: \[\]/);
+    expect(refusedVersionOn(engines.image, 'wet_c', '2026-06-01')).toBeNull();
   });
 
   it('says so when the set can run without the release that did not start', async () => {

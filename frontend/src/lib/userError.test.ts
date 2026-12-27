@@ -105,6 +105,14 @@ describe('describeExecutionError', () => {
     });
   });
 
+  it('names the regelwerk, the version and the reason when only that version was refused', () => {
+    const raw = "Regelwerk 'voorbeeldwet' is niet geladen in de versie van 2026-02-21: YAML exceeds maximum size (1000000 bytes)";
+    const { title, summary, details } = describeExecutionError(raw);
+    expect(title).toBe('De versie van Voorbeeldwet die geldt vanaf 2026-02-21, is niet geladen');
+    expect(summary).toContain('Het regelwerk is te groot om uit te voeren.');
+    expect(details).toBe(raw);
+  });
+
   it('uses a generic sentence for an unknown failure', () => {
     const described = describeExecutionError('Resolution error: nothing matched');
     expect(described.summary).toBe('Het scenario kon niet worden uitgevoerd.');

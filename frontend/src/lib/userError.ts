@@ -143,7 +143,7 @@ export function describeEngineLoadError(e: unknown): UserError {
 export const SCENARIO_WITHOUT_OUTPUT = 'Dit scenario noemt geen uitkomst om te berekenen.';
 
 /** How a run reports that the regelwerk it executes was refused (scenario/run.ts). */
-const NOT_LOADED = /^Regelwerk '([^']+)' is niet geladen: /;
+const NOT_LOADED = /^Regelwerk '([^']+)' is niet geladen(?: in de versie van (\S*))?: /;
 
 /** A scenario run failed, in the engine or before it got there. */
 export function describeExecutionError(e: unknown): UserError {
@@ -165,6 +165,14 @@ export function describeExecutionError(e: unknown): UserError {
     };
   }
   const notLoaded = raw.match(NOT_LOADED);
+  if (notLoaded?.[1] && notLoaded[2] !== undefined) {
+    const law = humanizeLawId(notLoaded[1]);
+    return {
+      title: `De versie van ${law} die geldt vanaf ${notLoaded[2]}, is niet geladen`,
+      summary: `${engineSummary(raw, 'De technische details zeggen waarom.')} Het scenario is niet uitgevoerd, omdat de engine anders met een oudere versie rekent.`,
+      details: raw,
+    };
+  }
   if (notLoaded) {
     return {
       summary: `Het regelwerk ${notLoaded[1]} bevat een fout en is daarom niet geladen.`,

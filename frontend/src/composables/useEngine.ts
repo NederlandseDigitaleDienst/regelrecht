@@ -8,7 +8,7 @@
  */
 import { rawErrorText } from '../lib/userError';
 import { diagnosticsOf, type EngineDiagnostic } from '../lib/engineDiagnostics';
-import { asReleaseReads } from '../lib/engineRelease';
+import { asReleaseReads, validFromOf, withoutText } from '../lib/engineRelease';
 import { ref, shallowReactive } from 'vue';
 import { apiFetchText } from '../lib/apiFetch';
 import { useCorpus } from '../corpus';
@@ -200,6 +200,32 @@ async function loadDependency(lawId: string, release: string | null = null): Pro
 }
 
 /**
+ * Per engine and law: the versions it was given by their first day, with why
+ * the engine refused one, or null.
+ */
+const versionsGiven = new WeakMap<object, Map<string, Map<string, string | null>>>();
+
+function givenOf(engine: object, lawId: string): Map<string, string | null> {
+  const laws = versionsGiven.get(engine) ?? new Map<string, Map<string, string | null>>();
+  versionsGiven.set(engine, laws);
+  const versions = laws.get(lawId) ?? new Map<string, string | null>();
+  laws.set(lawId, versions);
+  return versions;
+}
+
+/**
+ * The version in force on `date` when the engine refused it and would run an
+ * older one in its place, with the engine's reason.
+ */
+export function refusedVersionOn(engine: Pick<EditorEngine, 'hasLaw'>, lawId: string, date: string) {
+  if (!engine.hasLaw(lawId)) return null;
+  const until = [...givenOf(engine, lawId)].filter(([from]) => from <= date).sort(([a], [b]) => (a < b ? 1 : -1));
+  const [newest, ...older] = until;
+  if (!newest?.[1] || older.every(([, reason]) => reason)) return null;
+  return { validFrom: newest[0], reason: newest[1] };
+}
+
+/**
  * Load a law's full version set into the engine, **isolating each version**.
  *
  * A single unloadable version must not prevent the engine from loading the
@@ -209,7 +235,8 @@ async function loadDependency(lawId: string, release: string | null = null): Pro
  * `engine.loadLaw` throwing on one version would abort the whole law and the
  * resolver would report "Law not found" even though a usable version existed.
  * The engine's date-aware `select_in` then picks the in-force version among
- * whatever loaded.
+ * whatever loaded. A refused version with only text goes in without its text, so
+ * no older version takes its place; `refusedVersionOn` names the others.
  *
  * @param {object} engine - WasmEngine instance
  * @param {string[]} yamls - version YAMLs (any/empty tolerated)
@@ -223,11 +250,25 @@ export function loadLawVersions(
   lawId: string,
 ): boolean {
   let anyLoaded = false;
+  const given = givenOf(engine, lawId);
+  given.clear();
   for (const versionYaml of (Array.isArray(yamls) ? yamls : []) as string[]) {
     try {
       engine.loadLaw(versionYaml);
       anyLoaded = true;
+      given.set(validFromOf(versionYaml), null);
     } catch (e) {
+      given.set(validFromOf(versionYaml), rawErrorText(e));
+      const placeholder = withoutText(lawId, versionYaml);
+      try {
+        if (placeholder) {
+          engine.loadLaw(placeholder);
+          given.set(validFromOf(versionYaml), null);
+          continue;
+        }
+      } catch {
+        // The reason of the file itself stands.
+      }
       // A plain first argument: a law id is user-controlled text and must never
       // act as a console format string.
       console.warn('Skipped an unloadable version of a law:', lawId, e);
@@ -268,7 +309,7 @@ async function loadLawYaml(
   const { loadedScopes, loadErrors } = slotOf(release);
   // From every engine: another one may hold a copy from before this edit.
   if (lawId) unloadLaw(lawId);
-  if (lawId) loadLawVersions(engine, [...otherVersions], lawId);
+  if (lawId) loadLawVersions(engine, otherVersions, lawId);
   try {
     // The regelwerk on screen: ask for the problems apart, so the editor can
     // point at them. An engine without the call (a test stub) loads as before.
@@ -278,6 +319,7 @@ async function loadLawYaml(
     if (lawId) {
       loadedScopes.set(lawId, trajectRef || '');
       loadErrors.delete(lawId);
+      givenOf(engine, lawId).set(validFromOf(yaml), null);
     }
     return warnings;
   } catch (e) {

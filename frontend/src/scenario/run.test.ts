@@ -88,7 +88,7 @@ describe('a run before its regelwerk is in the engine', () => {
   it('fails, with the reason, once it is known the regelwerk will not arrive', () => {
     const e = engine(() => ({ outputs: {} }));
     e.hasLaw.mockReturnValue(false);
-    const run = runScenario(e, INPUTS, EXPECTS_TRUE, 'invalid YAML');
+    const run = runScenario(e, INPUTS, EXPECTS_TRUE, "Regelwerk 'wet_a' is niet geladen: invalid YAML");
     expect(e.executeWithTrace).not.toHaveBeenCalled();
     expect(run.pending).toBeFalsy();
     expect(run.error).toBe("Regelwerk 'wet_a' is niet geladen: invalid YAML");
@@ -97,7 +97,7 @@ describe('a run before its regelwerk is in the engine', () => {
 
   it('fails with the reason even when a saved version is back in the engine', () => {
     const e = engine(() => ({ outputs: { heeft_recht: true } }));
-    const run = runScenario(e, INPUTS, EXPECTS_TRUE, 'invalid YAML');
+    const run = runScenario(e, INPUTS, EXPECTS_TRUE, "Regelwerk 'wet_a' is niet geladen: invalid YAML");
     expect(e.executeWithTrace).not.toHaveBeenCalled();
     expect(run.error).toBe("Regelwerk 'wet_a' is niet geladen: invalid YAML");
   });

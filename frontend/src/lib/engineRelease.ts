@@ -53,6 +53,21 @@ export function releaseFor(versions: readonly string[]): string | null {
 }
 
 /**
+ * A file with only text, without its text: nothing an execution uses, but still
+ * the version in force in its period. Null for an executable file.
+ */
+export function withoutText(lawId: string, text: string): string | null {
+  if (MACHINE_READABLE.test(text)) return null;
+  const dates = text.match(/^(valid_from|valid_to|publication_date):.*$/gm) ?? [];
+  return [`$id: ${lawId}`, 'regulatory_layer: WET', ...dates, "url: ''", 'articles: []', ''].join('\n');
+}
+
+/** The day a version takes effect, or '' when the file names none. */
+export function validFromOf(text: string): string {
+  return /^valid_from:\s*["']?(\d{4}-\d{2}-\d{2})/m.exec(text)?.[1] ?? '';
+}
+
+/**
  * What a release is given to load. A release refuses every file on a schema
  * version it does not know, also one with only text, which the harvester writes
  * on the newest version. Such a file has nothing that version could change, so

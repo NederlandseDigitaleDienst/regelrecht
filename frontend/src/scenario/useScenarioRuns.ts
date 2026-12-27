@@ -23,22 +23,22 @@ export interface ScenarioRunInputs {
    * the open regelwerk is loaded by the editor, on its own schedule.
    */
   engineRevision: Readonly<Ref<number>>;
-  /** Why a regelwerk is not in the engine, once that is known (useScenarioEnvironment). */
-  loadErrorFor?: (lawId: string) => string | null;
+  /** Why a scenario on a date cannot run, once that is known (useScenarioEnvironment). */
+  loadErrorFor?: (lawId: string, date: string) => string | null;
 }
 
 /** Run every scenario of one file as it stands now, edits included. */
 export function runFile(
   engine: EditorEngine,
   file: OpenScenario,
-  loadErrorFor: (lawId: string) => string | null = () => null,
+  loadErrorFor: (lawId: string, date: string) => string | null = () => null,
 ): ScenarioRun[] {
   return file.scenarios.value.map((scenario, i) => {
     const inputs = file.inputsFor(i);
     if (!inputs) {
       return { result: null, traceText: null, error: 'Dit scenario kan niet worden gelezen.', outputName: null, expectations: {} };
     }
-    return runScenario(engine, inputs, scenario.assertions, loadErrorFor(inputs.lawId));
+    return runScenario(engine, inputs, scenario.assertions, loadErrorFor(inputs.lawId, inputs.calculationDate));
   });
 }
 

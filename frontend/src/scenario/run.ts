@@ -68,7 +68,7 @@ export function runScenario(
   engine: RunEngine,
   inputs: EngineInputs,
   assertions: readonly FormAssertion[],
-  /** Why the regelwerk it executes is not in the engine, when that is known. */
+  /** Why the regelwerken it needs are not in the engine as they should be, when that is known. */
   loadError: string | null = null,
 ): ScenarioRun {
   const expectations = expectationsFromAssertions([...assertions]);
@@ -80,7 +80,7 @@ export function runScenario(
   // failure, also when another loader has put a saved version back since:
   // a run on that version would look right and be about the wrong text.
   if (loadError) {
-    return { ...base, result: null, traceText: null, error: `Regelwerk '${inputs.lawId}' is niet geladen: ${loadError}` };
+    return { ...base, result: null, traceText: null, error: loadError };
   }
   // Not there yet is waiting.
   if (!engine.hasLaw(inputs.lawId)) {

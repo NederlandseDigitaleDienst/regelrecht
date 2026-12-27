@@ -68,3 +68,26 @@ test('a release starts beside the engine of the image, on first use and with law
   expect(release.refusal).toContain('0.10.0');
   expect(fetched.slice(2)).toEqual([`/wasm/${RELEASE}/regelrecht_engine.js`, `/wasm/${RELEASE}/regelrecht_engine_bg.wasm`]);
 });
+
+test('a text version too large for the release is not replaced by an older one', async ({ page }) => {
+  await page.route('**/leeg', (route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html>' }));
+  await page.goto('/leeg');
+  const outcome = await page.evaluate(async ([tag, old]) => {
+    const { useEngine } = await import('/src/composables/useEngine.ts');
+    const { initEngine, loadLawYaml } = useEngine();
+    const large = old.split('    machine_readable:')[0]
+      .replace("valid_from: '2025-01-01'", "valid_from: '2026-01-01'")
+      .replace('drie euro.', 'x'.repeat(1_100_000));
+    await loadLawYaml(old, 'oude_wet', null, [large], tag);
+    const engine = await initEngine(tag);
+    const run = (date) => {
+      try {
+        return engine.executeWithTrace('oude_wet', 'bijdrage', {}, date).outputs.bijdrage;
+      } catch (e) {
+        return String(e.error ?? e);
+      }
+    };
+    return [run('2025-06-01'), run('2026-06-01')];
+  }, [RELEASE, rulework('oude_wet', 'v0.8.25')]);
+  expect(outcome).toEqual([3, expect.stringContaining("Output 'bijdrage' not found")]);
+});
