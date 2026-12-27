@@ -6,7 +6,7 @@
  */
 import { longDate } from '../gedeeld/datum';
 import { aanvragerNaam } from '../gedeeld/formulier';
-import { isIndiening, omschrijving, rolVan } from '../gedeeld/keten';
+import { besluitStand, isBesluit, isIndiening, kenmerk, omschrijving, rolVan } from '../gedeeld/keten';
 import type { Casus, Gram, OpenWork, Vormen, Waiting } from '../gedeeld/types';
 import { indieningInWoorden, wachtOpBij } from '../gedeeld/werkvoorraad';
 import type { Kroniek, Werkvoorraad } from './api';
@@ -132,6 +132,26 @@ function openWerkRijen(b: Bronnen): Rij[] {
       werk,
     };
   });
+}
+
+/**
+ * The decisions in the executor's chronicle a fact can be about, the newest
+ * first, each in words: its day, the applicant where one is known, how it
+ * stands, and its reference, which tells two of one day apart.
+ */
+export function besluitKeuzes({ casus, vormen, kronieken }: Pick<Bronnen, 'casus' | 'vormen' | 'kronieken'>): { id: string; tekst: string }[] {
+  const kroniek = kronieken.find((k) => k.cel === casus?.cel);
+  if (!casus || !kroniek) return [];
+  const { grammen, stand } = kroniek;
+  return grammen
+    .filter((g) => isBesluit(g, stand))
+    .reverse()
+    .map((g) => {
+      const wie = aanvragerNaam(g, vormen, grammen);
+      const uitkomst = besluitStand(g, stand, grammen, casus)?.tekst.toLowerCase();
+      const wat = `Besluit van ${longDate(g.recorded_on)}${wie ? ` voor ${wie}` : ''}`;
+      return { id: g.id, tekst: `${uitkomst ? `${wat}, ${uitkomst}` : wat} (${kenmerk(g)})` };
+    });
 }
 
 /**

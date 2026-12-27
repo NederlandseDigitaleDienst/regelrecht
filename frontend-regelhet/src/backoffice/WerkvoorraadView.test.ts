@@ -10,6 +10,7 @@ import { createMemoryHistory, createRouter } from 'vue-router';
 import type { Kroniek } from './api';
 import { menuactie } from '../gedeeld/schil';
 import type { Gram, Ik, OpenWork, Vormen, Waiting } from '../gedeeld/types';
+import FeitVastleggen from './FeitVastleggen.vue';
 import WerkvoorraadView from './WerkvoorraadView.vue';
 import { AANVRAAG, maakCasus } from '../testondersteuning/casus';
 
@@ -411,6 +412,26 @@ describe('the work queue', () => {
       kroniek.value = [aanvraag];
       wachtOp.value = [];
     }
+  });
+
+  it('does not say the work is done while a fact can still be recorded for a decision', async () => {
+    werk.value = [];
+    await metToekenning(async () => {
+      openWerk.value = [];
+      kroniek.value = [toegekend, toekenning];
+      const rechten = { cel: 'gemeente', cel_naam: 'gemeente Voorbeeld', lezen: true, behandelen: true, beslissen: false };
+      const w = await toon([rechten]);
+      const dialoog = w.find('nldd-inline-dialog');
+      expect(dialoog.attributes('text')).toBe('Geen verplichte stappen');
+      expect(dialoog.attributes('supporting-text')).toContain('nog kunt vastleggen: Betaling ontvangen.');
+      expect(w.findComponent(FeitVastleggen).props('besluiten')).toEqual([
+        { id: 'b', tekst: 'Besluit van 10 oktober 2026 voor A. de Vries (B)' },
+      ]);
+      // A reader records nothing, so for them nothing is left.
+      const lezer = await toon([{ ...rechten, behandelen: false }]);
+      expect(lezer.find('nldd-inline-dialog').attributes('text')).toBe('U bent helemaal klaar');
+    });
+    werk.value = [{ stuk: aanvraag }];
   });
 
   it('says the work is done when Te doen is empty, and what still waits on someone else', async () => {

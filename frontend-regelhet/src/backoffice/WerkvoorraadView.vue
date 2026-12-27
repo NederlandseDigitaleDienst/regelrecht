@@ -33,8 +33,8 @@ import type { Handeling, OpenWerk } from '../gedeeld/types';
 import { backofficeApi } from './api';
 import type { Werkvoorraad } from './api';
 import BehandelenPaneel from './BehandelenPaneel.vue';
-import { vastlegNaam } from './feit';
-import { rijenVan } from './werkvoorraadRijen';
+import { feitNaam, vastlegNaam } from './feit';
+import { besluitKeuzes, rijenVan } from './werkvoorraadRijen';
 import type { Rij } from './werkvoorraadRijen';
 import { LIJSTEN, lijstVan, nieuwsteEerst, oudsteEerst } from './lijsten';
 import type { Lijst } from './lijsten';
@@ -123,6 +123,9 @@ useMenuactie(() => {
   };
 });
 
+/** The decisions a fact from that menu can be about. */
+const besluiten = computed(() => besluitKeuzes({ casus: casus.value, vormen: vormen.value, kronieken: kronieken.value }));
+
 const rijen = computed((): Rij[] =>
   rijenVan({
     casus: casus.value,
@@ -177,16 +180,26 @@ function waarde(e: Event): string {
   return (e.target as HTMLInputElement | HTMLSelectElement | null)?.value ?? '';
 }
 
-/** What an empty list says: for Te doen, that the work is done and what still waits on someone else. */
+/**
+ * What an empty list says: for Te doen, that the work is done and what still
+ * waits on someone else. Once there is a decision, an act may still follow it
+ * that no law requires, such as handing out a card; then it does not say the
+ * work is done, but names what the employee can record.
+ */
 const leeg = computed(() => {
   if (lijst.value !== 'te-doen') return huidigeLijst.value.leeg;
   const wacht = aantallen.value.wacht;
+  const wachtend = `${wacht === 1 ? 'Eén aanvraag wacht' : `${wacht} aanvragen wachten`} op een andere partij.`;
+  if (besluiten.value.length && handelingen.value.length) {
+    const kan = handelingen.value.map((h) => feitNaam(h.feit)).join(', ');
+    return {
+      tekst: 'Geen verplichte stappen',
+      uitleg: [wacht && wachtend, `Onder Vastleggen staat wat u bij een besluit nog kunt vastleggen: ${kan}.`].filter(Boolean).join(' '),
+    };
+  }
   return {
     tekst: 'U bent helemaal klaar',
-    uitleg:
-      wacht === 0
-        ? 'Er ligt geen stap bij u. Een nieuwe aanvraag komt hier te staan.'
-        : `Er ligt geen stap bij u. ${wacht === 1 ? 'Eén aanvraag wacht' : `${wacht} aanvragen wachten`} op een andere partij.`,
+    uitleg: `Er ligt geen stap bij u. ${wacht === 0 ? 'Een nieuwe aanvraag komt hier te staan.' : wachtend}`,
   };
 });
 
@@ -439,5 +452,5 @@ async function klaar(naam: string) {
     </div>
   </nldd-navigation-split-view>
 
-  <FeitVastleggen :keuze="keuze" :teksten="vormen?.teksten" :volgorde="vormen?.volgorde" :vastleggen="backofficeApi.vastleggen" @sluit="sluit" @vastgelegd="klaar" />
+  <FeitVastleggen :keuze="keuze" :teksten="vormen?.teksten" :volgorde="vormen?.volgorde" :besluiten="besluiten" :vastleggen="backofficeApi.vastleggen" @sluit="sluit" @vastgelegd="klaar" />
 </template>

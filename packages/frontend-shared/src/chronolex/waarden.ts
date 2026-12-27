@@ -98,6 +98,17 @@ export function soortNaam(v: string, noem: (wet: string) => string = (wet) => we
   return vol ? `${vol.naam} (${noem(vol.wet)})` : v;
 }
 
+/**
+ * The name of a fact in words, by the last part of its address:
+ * `beleid_x#5#advies_uitgebracht` → `Advies uitgebracht`. An act of a kind
+ * goes by that kind, which the law writes in capitals: `beleid_x#5#AFGIFTE`
+ * → `Afgifte`.
+ */
+export function feitNaam(feit: string): string {
+  const naam = feit.split('#').at(-1) ?? feit;
+  return hoofdletter(leesbaar(naam === naam.toUpperCase() ? naam.toLowerCase() : naam));
+}
+
 /** `leerplichtwet_1969`, `13a` → `Leerplichtwet 1969 artikel 13a`. */
 export const artikelNaam = (wet: string, artikel: string, naamVan?: (wet: string) => string | null | undefined): string =>
   `${wetNaam(wet, naamVan)} artikel ${artikel}`;
