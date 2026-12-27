@@ -113,6 +113,13 @@ describe('describeExecutionError', () => {
     expect(details).toBe(raw);
   });
 
+  it.each([
+    ["Unsupported schema version 'v0.5.99' in law 'voorbeeldwet'. Supported: []", 'De engine kent schemaversie v0.5.99 niet.'],
+    ["Output 'bijdrage' not found in law 'voorbeeldwet'", 'De versie van Voorbeeldwet die dan geldt, berekent bijdrage niet.'],
+  ])('says what is wrong in %s', (raw, summary) => {
+    expect(describeExecutionError(raw).summary).toBe(summary);
+  });
+
   it('uses a generic sentence for an unknown failure', () => {
     const described = describeExecutionError('Resolution error: nothing matched');
     expect(described.summary).toBe('Het scenario kon niet worden uitgevoerd.');

@@ -56,6 +56,11 @@ const ENGINE_PATTERNS: Array<[RegExp, (m: RegExpMatchArray) => string]> = [
   ],
   [/Law '([^']+)' not found/, (m) => `Het regelwerk ${m[1]} is niet geladen.`],
   [/Law not found: (\S+)/, (m) => `Het regelwerk ${m[1]} is niet geladen.`],
+  [/Unsupported schema version '([^']+)'/, (m) => `De engine kent schemaversie ${m[1]} niet.`],
+  [
+    /Output '([^']+)' not found in law '([^']+)'/,
+    (m) => `De versie van ${humanizeLawId(m[2])} die dan geldt, berekent ${m[1]} niet.`,
+  ],
   [/Circular reference detected/, () => 'De regels verwijzen in een kring naar elkaar.'],
   [/Division by zero/, () => 'Een berekening deelt door nul.'],
 ];
