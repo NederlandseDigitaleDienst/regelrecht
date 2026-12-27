@@ -197,9 +197,9 @@ articles:
   - number: '4'
     text: >-
       FICTIEF, eigen keuze in de modellering: geen bekendgemaakt beleid. Of
-      voor de aanvraag een geneeskundig onderzoek heeft plaatsgehad (artikel
-      3, eerste lid, van de Regeling gehandicaptenparkeerkaart), ontleent het
-      college aan het antwoord van wie het onderzoek verricht. Een advies dat
+      een geneeskundig onderzoek heeft plaatsgehad (artikel 3, eerste lid,
+      van de Regeling gehandicaptenparkeerkaart), ontleent het college aan
+      het antwoord van wie het onderzoek verricht. Een advies dat
       de GGD uitbracht (artikel 5) noemt de aanvrager en de dag van het
       onderzoek, en geldt ook als bewijs dat het onderzoek plaatsvond. Geeft
       de GGD geen antwoord, dan kan het college het vaststellen op het rapport
@@ -227,9 +227,9 @@ articles:
           required: false
           decided_per_case_by: het college van burgemeester en wethouders van de gemeente Wilgendaal
           description: >-
-            Wat het college op het rapport vaststelt over de vraag of voor de
-            aanvraag een geneeskundig onderzoek heeft plaatsgehad, als de cel
-            geen antwoord geeft.
+            Wat het college op het rapport vaststelt over de vraag of een
+            geneeskundig onderzoek heeft plaatsgehad, als de cel geen antwoord
+            geeft.
       implements:
         - law: regeling_gehandicaptenparkeerkaart
           article: '3'
@@ -239,10 +239,6 @@ articles:
           - name: bsn_aanvrager
             type: string
             description: Burgerservicenummer van de aanvrager.
-          - name: dagtekening_aanvraag
-            type: date
-            nullable: true
-            description: De dagtekening van de aanvraag.
           - name: dag_van_afgifte
             type: date
             description: De dag waarop de kaart zou worden afgegeven.
@@ -254,15 +250,14 @@ articles:
               reduction: geneeskundig_onderzoek_heeft_plaatsgehad
               parameters:
                 bsn_aanvrager: $bsn_aanvrager
-                dagtekening_aanvraag: $dagtekening_aanvraag
                 dag_van_afgifte: $dag_van_afgifte
         output:
           - name: geneeskundig_onderzoek_heeft_plaatsgehad
             type: boolean
             description: >-
-              Of voor de aanvraag een geneeskundig onderzoek heeft
-              plaatsgehad: het antwoord van de cel, of zonder dat wat het
-              college vaststelt, of anders niet.
+              Of een geneeskundig onderzoek heeft plaatsgehad: het antwoord
+              van de cel, of zonder dat wat het college vaststelt, of anders
+              niet.
         actions:
           - output: geneeskundig_onderzoek_heeft_plaatsgehad
             value:
@@ -299,9 +294,8 @@ articles:
       loopbeperkingen.
 
       3 Voor een aanvraag telt het advies van het laatste onderzoek van de
-      aanvrager op of na de dagtekening van de aanvraag en uiterlijk op de dag
-      van het besluit. Zijn er van dat onderzoek meer adviezen, dan zegt dit
-      beleid niet welk telt.
+      aanvrager, uiterlijk op de dag van het besluit. Zijn er van dat
+      onderzoek meer adviezen, dan zegt dit beleid niet welk telt.
     url: https://wetten.overheid.nl/BWBR0012625/2013-01-01#Artikel3
     machine_readable:
       # Wat het onderzoek oplevert, zegt de regeling niet: artikel 3, eerste
@@ -450,15 +444,10 @@ articles:
             description: >-
               Of de aanvrager volgens het advies ernstige beperkingen heeft,
               andere dan loopbeperkingen (onder d).
-          # Waarvoor artikel 6 het advies vraagt (lid 3): de aanvraag en de
-          # dag van het besluit. Geen gegeven van het advies zelf. De naam
+          # Waarvoor artikel 6 het advies vraagt (lid 3): de dag van het
+          # besluit. Geen gegeven van het advies zelf. De naam
           # dag_van_afgifte volgt het onderzoek (artikel 3 van de regeling),
           # ook als het besluit een weigering is.
-          - name: dagtekening_aanvraag
-            type: date
-            required: false
-            nullable: true
-            description: De dagtekening van de aanvraag.
           - name: dag_van_afgifte
             type: date
             required: false
@@ -500,8 +489,8 @@ articles:
       onder a tot en met d, van de Regeling gehandicaptenparkeerkaart vraagt
       zoals het advies dat voor de aanvraag telt (artikel 5).
 
-      2 Is er voor de aanvraag geen advies, bijvoorbeeld omdat het college het
-      onderzoek achterwege liet, dan oordeelt het college zelf.
+      2 Is er voor de aanvraag geen advies, bijvoorbeeld omdat de GGD de
+      aanvrager nooit onderzocht, dan oordeelt het college zelf.
 
       3 Het advies geeft een medische grond voor een kaart als de aanvrager
       volgens het advies als bestuurder of als passagier voor een kaart in
@@ -571,17 +560,13 @@ articles:
           article: '49'
           open_term: ernstige_beperkingen_andere_dan_loopbeperkingen
       execution:
-        # Uit artikel 49: wie aanvraagt en de dagtekening. Met de dag van het
-        # besluit, de dag waarop de cel het vastlegt ($referencedate), kiest
-        # artikel 5 het advies.
+        # Uit artikel 49: wie aanvraagt. Met de dag van het besluit, de dag
+        # waarop de cel het vastlegt ($referencedate), kiest artikel 5 het
+        # advies.
         parameters:
           - name: bsn_aanvrager
             type: string
             description: Burgerservicenummer van de gehandicapte die de kaart aanvraagt.
-          - name: dagtekening
-            type: date
-            nullable: true
-            description: De dagtekening van de aanvraag.
         input:
           - name: advies_langdurige_loopbeperking
             type: boolean
@@ -591,7 +576,6 @@ articles:
               output: langdurige_loopbeperking_volgens_advies
               parameters:
                 bsn_aanvrager: $bsn_aanvrager
-                dagtekening_aanvraag: $dagtekening
                 dag_van_afgifte: $referencedate
           - name: advies_continu_afhankelijk_van_hulp_bestuurder
             type: boolean
@@ -601,7 +585,6 @@ articles:
               output: continu_afhankelijk_van_hulp_bestuurder_volgens_advies
               parameters:
                 bsn_aanvrager: $bsn_aanvrager
-                dagtekening_aanvraag: $dagtekening
                 dag_van_afgifte: $referencedate
           - name: advies_permanent_rolstoelgebonden
             type: boolean
@@ -611,7 +594,6 @@ articles:
               output: permanent_rolstoelgebonden_volgens_advies
               parameters:
                 bsn_aanvrager: $bsn_aanvrager
-                dagtekening_aanvraag: $dagtekening
                 dag_van_afgifte: $referencedate
           - name: advies_ernstige_beperkingen_andere_dan_loopbeperkingen
             type: boolean
@@ -621,7 +603,6 @@ articles:
               output: ernstige_beperkingen_andere_dan_loopbeperkingen_volgens_advies
               parameters:
                 bsn_aanvrager: $bsn_aanvrager
-                dagtekening_aanvraag: $dagtekening
                 dag_van_afgifte: $referencedate
           # Lid 3: artikel 1 van de regeling, met de oordelen uit het advies.
           # Zonder advies vraagt de engine de regeling niet (een parameter is
@@ -805,10 +786,6 @@ articles:
           - name: bsn_aanvrager
             type: string
             description: Burgerservicenummer van de aanvrager.
-          - name: dagtekening_aanvraag
-            type: date
-            nullable: true
-            description: De dagtekening van de aanvraag.
           - name: dag_van_afgifte
             type: date
             description: De dag waarop het college op de aanvraag besluit.
@@ -820,7 +797,6 @@ articles:
               reduction: advies_langdurige_loopbeperking
               parameters:
                 bsn_aanvrager: $bsn_aanvrager
-                dagtekening_aanvraag: $dagtekening_aanvraag
                 dag_van_afgifte: $dag_van_afgifte
           - name: antwoord_continu_afhankelijk_van_hulp_bestuurder
             type: boolean
@@ -829,7 +805,6 @@ articles:
               reduction: advies_continu_afhankelijk_van_hulp_bestuurder
               parameters:
                 bsn_aanvrager: $bsn_aanvrager
-                dagtekening_aanvraag: $dagtekening_aanvraag
                 dag_van_afgifte: $dag_van_afgifte
           - name: antwoord_permanent_rolstoelgebonden
             type: boolean
@@ -838,7 +813,6 @@ articles:
               reduction: advies_permanent_rolstoelgebonden
               parameters:
                 bsn_aanvrager: $bsn_aanvrager
-                dagtekening_aanvraag: $dagtekening_aanvraag
                 dag_van_afgifte: $dag_van_afgifte
           - name: antwoord_ernstige_beperkingen_andere_dan_loopbeperkingen
             type: boolean
@@ -847,7 +821,6 @@ articles:
               reduction: advies_ernstige_beperkingen_andere_dan_loopbeperkingen
               parameters:
                 bsn_aanvrager: $bsn_aanvrager
-                dagtekening_aanvraag: $dagtekening_aanvraag
                 dag_van_afgifte: $dag_van_afgifte
         output:
           - name: advies_langdurige_loopbeperking

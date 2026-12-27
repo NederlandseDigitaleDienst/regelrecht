@@ -42,9 +42,9 @@ speeldatum: 2026-10-13
 # Fictieve voorbeeldgegevens. Volg je een scenario, dan begint elk formulier
 # hiermee, met de waarden van de stap erover; bij vrij spelen blijft het leeg.
 # Een BSN uit de testreeks; een kaart als bestuurder. De vier criteria vult
-# het beleid uit het advies van de GGD; het formulier vraagt ze alleen als
-# het college het onderzoek achterwege laat, en dan is het voorbeeld alleen
-# een langdurige loopbeperking. Of het college het onderzoek achterwege laat
+# het beleid uit het advies van de GGD; het formulier vraagt ze alleen als er
+# geen advies over de aanvrager is, en dan is het voorbeeld alleen een
+# langdurige loopbeperking. Of het college het onderzoek achterwege laat
 # (Regeling gehandicaptenparkeerkaart, artikel 2, tweede lid), legt het vast
 # bij de uitreiking van de kaart, niet bij het besluit.
 voorbeeld:
@@ -404,6 +404,47 @@ scenarios:
       Er was geen onderzoek, dus de kaart mocht niet worden afgegeven
       (Regeling gehandicaptenparkeerkaart, artikel 2), en de kroniek legt
       vast dat zij toch is uitgereikt.
+  - naam: Een onderzoek van vóór de aanvraag telt mee
+    samenvatting: >-
+      De GGD onderzocht de aanvrager al vóór de aanvraag, en dat onderzoek
+      telt mee.
+    stappen:
+      - stap: vastleggen
+        verhaal: >-
+          De GGD onderzocht de aanvrager op 30 september en adviseert.
+        titel: Onderzoek en advies van de GGD
+        datum: 2026-10-13
+        cel: ggd_wilgendaal
+        feit: beleid_gehandicaptenparkeerkaart_gemeente_wilgendaal#5#geneeskundig_advies_uitgebracht
+        invoer:
+          bsn_aanvrager: '999990020'
+          datum_onderzoek: '2026-09-30'
+          langdurige_loopbeperking: true
+          continu_afhankelijk_van_hulp_bestuurder: false
+          permanent_rolstoelgebonden: false
+          ernstige_beperkingen_andere_dan_loopbeperkingen: false
+        tekst: >-
+          Klik bij GGD Wilgendaal onder "Vastleggen: Geneeskundig advies
+          uitgebracht" op Vastleggen.
+        gezien: >-
+          Het advies staat alleen in de kroniek van de GGD.
+      - stap: indienen
+        artikel: besluit_administratieve_bepalingen_inzake_het_wegverkeer_babw#49
+        kenmerk: aanvraag
+        verhaal: >-
+          Daarna vraagt de aanvrager een gehandicaptenparkeerkaart.
+      - stap: beslissen
+        kenmerk: besluit
+        verwijst_naar: aanvraag
+        verhaal: >-
+          Het college beslist op de aanvraag, met het advies dat er al was.
+        datum: 2026-10-20
+        uitkomst: toegewezen
+      - *bestelling
+      - *afgifte
+    eind: >-
+      Toegewezen en uitgereikt: het onderzoek vond plaats vóór de afgifte, en
+      meer eist artikel 2 van de Regeling gehandicaptenparkeerkaart niet.
   - naam: Vijf jaar later een nieuwe kaart
     samenvatting: >-
       Vijf jaar later vindt de gemeente haar eerdere besluit terug, en is er
@@ -471,8 +512,9 @@ scenarios:
         gezien: >-
           De nieuwe kaart is uitgereikt en geldt tot en met 19 oktober 2036.
     eind: >-
-      Toegewezen: het college liet het onderzoek achterwege, omdat de
-      aanvrager eerder een kaart kreeg en nog steeds voldoet.
+      Toegewezen op het advies van vijf jaar eerder: een nieuw onderzoek liet
+      het college achterwege, omdat de aanvrager eerder een kaart kreeg en nog
+      steeds voldoet.
   - naam: Beroep ongegrond
     samenvatting: >-
       Na een ongegrond bezwaar gaat de aanvrager in beroep, en de rechter

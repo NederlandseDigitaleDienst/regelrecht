@@ -188,13 +188,10 @@ articles:
           description: >-
             Of aan de aanvrager eerder een gehandicaptenparkeerkaart is
             verstrekt (lid 2, onder a en b).
-      # De aanvrager en de dagtekening van de aanvraag staan in het besluit
-      # dat de kaart verstrekt (artikel 49 van het BABW). Eigen keuze: de
-      # afgifte (artikel 51 van het BABW) verwijst naar dat besluit, dus dit
-      # artikel leest ze als `$act.refers_to` (RFC-062).
-      # Eigen keuze: de dagtekening van de aanvraag (Awb 4:2, eerste lid,
-      # onder b) als begin van wat voor deze aanvraag telt. De dag van
-      # ontvangst kent het besluit niet.
+      # De aanvrager staat in het besluit dat de kaart verstrekt (artikel 49
+      # van het BABW). Eigen keuze: de afgifte (artikel 51 van het BABW)
+      # verwijst naar dat besluit, dus dit artikel leest hem als
+      # `$act.refers_to` (RFC-062).
       execution:
         parameters:
           # Lid 2, aanhef: het onderzoek "kan achterwege worden gelaten". Dat
@@ -228,7 +225,6 @@ articles:
               output: geneeskundig_onderzoek_heeft_plaatsgehad
               parameters:
                 bsn_aanvrager: $act.refers_to.bsn_aanvrager
-                dagtekening_aanvraag: $act.refers_to.dagtekening
                 dag_van_afgifte: $act.dag_van_afgifte
         output:
           - name: gehandicaptenparkeerkaart_mag_worden_afgegeven
@@ -327,12 +323,10 @@ articles:
       # is open. Dit artikel beslist niets en noemt dus geen bevoegd gezag
       # (RFC-002).
       open_terms:
-        # Of het onderzoek voor deze aanvraag plaatsvond (artikel 2, eerste
-        # lid). Eigen keuze: een onderzoek telt als het op of na de
-        # dagtekening van de aanvraag plaatsvond, en uiterlijk op de dag van
-        # afgifte; lid 2 onder a en b laten het onderzoek achterwege bij wie
-        # eerder een kaart kreeg, dat veronderstelt een onderzoek per
-        # aanvraag. Wie het onderzoek verricht, beantwoordt het
+        # Of het onderzoek plaatsvond (artikel 2, eerste lid). Dat lid eist
+        # alleen dat het vóór de afgifte plaatsvond, hier uiterlijk op de dag
+        # van afgifte; een onderzoek van vóór de aanvraag telt dus ook. Wie
+        # het onderzoek verricht, beantwoordt het
         # (competent_authority); vult het beleid van het college het begrip,
         # dan zegt dat beleid ook wat geldt als die zwijgt, zoals een
         # vaststelling van het college op het rapport. Eigen keuze: is er
@@ -351,10 +345,9 @@ articles:
             Gezondheidsdienst of de aangewezen deskundige (artikel 3, eerste
             lid)
           description: >-
-            Of op of na de dagtekening van de aanvraag en uiterlijk op de dag
-            van afgifte een geneeskundig onderzoek heeft plaatsgehad met
-            betrekking tot de handicap van de aanvrager (artikel 2, eerste
-            lid).
+            Of uiterlijk op de dag van afgifte een geneeskundig onderzoek
+            heeft plaatsgehad met betrekking tot de handicap van de aanvrager
+            (artikel 2, eerste lid).
       execution:
         # Het onderzoek noemt geen `outputs`: wie het vastlegt, berekent
         # niets (RFC-062). Of het plaatsvond is een gewone uitvoer van dit
@@ -379,13 +372,8 @@ articles:
               Wie het onderzoek verrichtte: de Gemeentelijke Gezondheidsdienst,
               of bij externe advisering de vanwege het gemeentelijk gezag
               aangewezen deskundige (lid 1).
-          # Waarvoor artikel 2 het onderzoek vraagt: de aanvraag en de dag
-          # van afgifte. Geen gegeven van het onderzoek zelf.
-          - name: dagtekening_aanvraag
-            type: date
-            required: false
-            nullable: true
-            description: De dagtekening van de aanvraag.
+          # Waarvoor artikel 2 het onderzoek vraagt: de dag van afgifte.
+          # Geen gegeven van het onderzoek zelf.
           - name: dag_van_afgifte
             type: date
             required: false
@@ -394,8 +382,8 @@ articles:
           - name: geneeskundig_onderzoek_heeft_plaatsgehad
             type: boolean
             description: >-
-              Of voor de aanvraag een geneeskundig onderzoek heeft
-              plaatsgehad (artikel 2, eerste lid).
+              Of uiterlijk op de dag van afgifte een geneeskundig onderzoek
+              heeft plaatsgehad (artikel 2, eerste lid).
         actions:
           - output: geneeskundig_onderzoek_heeft_plaatsgehad
             value: $geneeskundig_onderzoek_heeft_plaatsgehad
