@@ -242,14 +242,19 @@ fn list_form(
     plan.edits.replace(entry.key.span.clone(), "acts");
     let to = section.at.key("execution").key("acts");
     plan.ledger.moved(at.clone(), to.clone());
-    let decision_beside = acts
-        .iter()
-        .any(|(_, _, act)| matches!(act, Fate::Act { decision: true, .. }));
+    let decision_beside = acts.iter().find_map(|(_, _, act)| match act {
+        Fate::Act {
+            kind,
+            decision: true,
+            ..
+        } => Some(kind.clone()),
+        _ => None,
+    });
     for (index, item, act) in acts {
         let place = Place {
             from: at.index(index),
             to: to.index(index),
-            decision_beside,
+            decision_beside: decision_beside.clone(),
         };
         if let Fate::Act {
             kind,
@@ -257,6 +262,8 @@ fn list_form(
             character,
         } = act
         {
+            let submission = !decision;
+            order(plan, section, &place, &kind, submission);
             let rest = decision
                 .then(|| rest_outputs(execution, entry.value.items(), index))
                 .flatten();
@@ -270,8 +277,28 @@ fn list_form(
 struct Place {
     from: Path,
     to: Path,
-    /// Whether another item of the article is a decision.
-    decision_beside: bool,
+    /// The kind of the decision among the items of the article.
+    decision_beside: Option<String>,
+}
+
+/// A submission and the decision beside it are one procedure only where a
+/// transition orders them, which on schema v0.10.0 the law that defines them
+/// says and `requests` no longer does.
+fn order(plan: &mut Plan<'_>, section: &Section<'_>, place: &Place, kind: &str, submission: bool) {
+    let Some(decision) = place.decision_beside.as_deref().filter(|_| submission) else {
+        return;
+    };
+    if plan.declared.orders(kind, decision) {
+        return;
+    }
+    plan.block(
+        section,
+        &place.from,
+        Needs::Set,
+        format!("no regelwerk of the set says that {decision} follows {kind}, so the article would have two procedures"),
+        "give the regelwerk whose `procedure_transitions` order the two along with `--set`, on \
+         schema v0.10.0",
+    );
 }
 
 fn list_item(
@@ -321,7 +348,7 @@ fn list_item(
             plan.block(section, &from.key(key), Needs::Modelling, reason, decide);
         }
     }
-    requests(plan, section, item, from, place.decision_beside);
+    requests(plan, section, item, from, place.decision_beside.is_some());
     effects(plan, section, item, from);
 }
 

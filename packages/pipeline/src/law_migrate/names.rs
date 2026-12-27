@@ -7,7 +7,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use regelrecht_engine::article::{ArticleBasedLaw, LawLoad};
-use regelrecht_law_model::{ArticleFact, legacy_kind, short_kind};
+use regelrecht_law_model::{ActPatterns, ArticleFact, legacy_kind, short_kind};
 
 /// Why a set does not settle whose kind of act a name means.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -37,6 +37,8 @@ pub struct Declared {
     records: BTreeMap<String, BTreeSet<String>>,
     /// Per article with a model, `<law>#<article>`.
     hooks: BTreeMap<String, HookPlace>,
+    /// The transitions between acts of any article, as full names of kinds.
+    transitions: BTreeSet<(String, String)>,
     /// Per regelwerk on schema v0.10.0, its open terms as (article, id).
     open_terms: BTreeMap<String, BTreeSet<(String, String)>>,
 }
@@ -79,12 +81,21 @@ impl Declared {
                     .insert(law.id.clone());
             }
             for (kind, variant) in section.declared_variants() {
-                let full = match kind.contains('#') {
-                    true => kind.to_string(),
-                    false => format!("{}#{kind}", law.id),
-                };
                 self.variants
-                    .insert((full, variant.to_string(), law.id.clone()));
+                    .insert((full(&law.id, kind), variant.to_string(), law.id.clone()));
+            }
+            for transition in section.procedure_transitions.iter().flatten() {
+                let kinds = |acts: &ActPatterns| -> Vec<String> {
+                    // An act of one article orders nothing for the others.
+                    acts.iter()
+                        .filter(|act| act.article.is_none())
+                        .map(|act| full(&law.id, &act.kind))
+                        .collect()
+                };
+                for from in kinds(&transition.from) {
+                    let to = kinds(&transition.to).into_iter();
+                    self.transitions.extend(to.map(|to| (from.clone(), to)));
+                }
             }
             let records = self
                 .records
@@ -156,6 +167,13 @@ impl Declared {
             .contains(&(kind.to_string(), variant.to_string(), law.to_string()))
     }
 
+    /// Whether an act of kind `to` follows one of kind `from` under any
+    /// article; both are full names.
+    pub(super) fn orders(&self, from: &str, to: &str) -> bool {
+        self.transitions
+            .contains(&(from.to_string(), to.to_string()))
+    }
+
     /// Whether a regelwerk of the set declares the kind `short`.
     pub(super) fn knows_kind(&self, short: &str) -> bool {
         self.kinds.contains_key(short)
@@ -200,6 +218,15 @@ impl Declared {
         self.open_terms
             .get(law)
             .is_some_and(|terms| !terms.contains(&(article.to_string(), term.to_string())))
+    }
+}
+
+/// The full name of the kind that regelwerk `law` writes as `kind`.
+fn full(law: &str, kind: &str) -> String {
+    if kind.contains('#') {
+        kind.to_string()
+    } else {
+        format!("{law}#{kind}")
     }
 }
 

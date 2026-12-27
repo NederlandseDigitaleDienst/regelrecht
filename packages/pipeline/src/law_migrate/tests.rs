@@ -47,6 +47,8 @@ fn declared() -> Declared {
           variants: [AFWIJZING]
         - kind: AANVRAAG
         - kind: BEKENDMAKING
+      procedure_transitions:
+        - {from: {kind: AANVRAAG}, to: {kind: BESLUIT}}
 ",
         ))
         .expect("a readable regelwerk");
@@ -380,6 +382,30 @@ mod produces {
         }
         assert!(migration.yaml.contains("- revokes: $oppervlakte"));
         assert!(migration.blockers[0].decide.contains("andere_wet#2"));
+    }
+
+    #[test]
+    fn a_submission_no_transition_orders_before_its_decision_is_a_blocker() {
+        let mut set = Declared::default();
+        set.add(&law_on(
+            SCHEMA_URL,
+            "algemene_wet",
+            "      act_kinds: [{kind: BESLUIT}, {kind: AANVRAAG}]\n",
+        ))
+        .expect("a readable regelwerk");
+        let yaml = law(&with(
+            "        produces:
+          - type: AANVRAAG
+            requests: vergunningwet#1
+          - type: BESCHIKKING
+",
+        ));
+        let migration = migrate(&yaml, &set).expect("migrates");
+        assert_eq!(
+            open_places(&migration),
+            [("execution.produces[0]", Needs::Set)]
+        );
+        assert!(migration.blockers[0].rerun);
     }
 
     #[test]
