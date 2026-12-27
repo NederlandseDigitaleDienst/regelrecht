@@ -8226,8 +8226,7 @@ mod tests {
         );
 
         // Five years on the card has expired; at the issue of the next one
-        // the college leaves the examination out under lid 2 onder a, since
-        // its own cell answers that it issued a card before.
+        // the examination of 2026 still counts (art. 2 lid 1).
         let mut later = vb_aanvraag(&corpus);
         later.insert("dagtekening".into(), json!("2031-10-20"));
         let app = aanvragen(&corpus, &mut cell, &later, day("2031-10-20")).unwrap();
@@ -8243,13 +8242,7 @@ mod tests {
             tweede.besluit.outputs["gehandicaptenparkeerkaart_verstrekt"],
             json!(true)
         );
-        let afgifte = uitreiken(
-            &corpus,
-            &mut cell,
-            &tweede.besluit.id,
-            "2031-10-20",
-            &OORDELEN[..2],
-        );
+        let afgifte = uitreiken(&corpus, &mut cell, &tweede.besluit.id, "2031-10-20", &[]);
         assert_eq!(
             afgifte.outputs["gehandicaptenparkeerkaart_mag_worden_afgegeven"],
             json!(true)
@@ -8478,7 +8471,6 @@ mod tests {
             .map(|o| ((*o).to_string(), json!(OORDELEN[..2].contains(o))))
             .collect();
         velden.insert("bsn_aanvrager".into(), aanvraag["bsn_aanvrager"].clone());
-        velden.insert("dagtekening".into(), json!("2031-10-20"));
         let recording = Recording::of(UITGEREIKT, &velden)
             .by(Some("gemeente_wilgendaal"))
             .referring_to(Some(&besluit.besluit.id));
@@ -8493,8 +8485,9 @@ mod tests {
         // After the card of 2026 expired, the college leaves the
         // examination out for an applicant it knows still qualifies (lid 2
         // onder a); the cell answers that a card was issued before, so the
-        // new card may be issued.
-        let (corpus, mut cell) = kaart_onderzocht();
+        // new card may be issued. The GGD never examined the applicant, so
+        // lid 1 does not allow it.
+        let (corpus, mut cell) = kaart();
         let eerste = kaart_besluit(&corpus, &mut cell, "2026-10-13", "2026-10-20", true);
         uitreiken(&corpus, &mut cell, &eerste.besluit.id, "2026-10-20", &[]);
         let mut aanvraag = vb_aanvraag(&corpus);

@@ -42,9 +42,9 @@ speeldatum: 2026-10-13
 # Fictieve voorbeeldgegevens. Volg je een scenario, dan begint elk formulier
 # hiermee, met de waarden van de stap erover; bij vrij spelen blijft het leeg.
 # Een BSN uit de testreeks; een kaart als bestuurder. De vier criteria vult
-# het beleid uit het advies van de GGD; het formulier vraagt ze alleen als
-# het college het onderzoek achterwege laat, en dan is het voorbeeld alleen
-# een langdurige loopbeperking. Of het college het onderzoek achterwege laat
+# het beleid uit het advies van de GGD; het formulier vraagt ze alleen als er
+# geen advies over de aanvrager is, en dan is het voorbeeld alleen een
+# langdurige loopbeperking. Of het college het onderzoek achterwege laat
 # (Regeling gehandicaptenparkeerkaart, artikel 2, tweede lid), legt het vast
 # bij de uitreiking van de kaart, niet bij het besluit.
 voorbeeld:
@@ -512,8 +512,9 @@ scenarios:
         gezien: >-
           De nieuwe kaart is uitgereikt en geldt tot en met 19 oktober 2036.
     eind: >-
-      Toegewezen: het college liet het onderzoek achterwege, omdat de
-      aanvrager eerder een kaart kreeg en nog steeds voldoet.
+      Toegewezen op het advies van vijf jaar eerder. Een nieuw onderzoek liet
+      het college achterwege, omdat de aanvrager eerder een kaart kreeg en nog
+      steeds voldoet.
   - naam: Beroep ongegrond
     samenvatting: >-
       Na een ongegrond bezwaar gaat de aanvrager in beroep, en de rechter
