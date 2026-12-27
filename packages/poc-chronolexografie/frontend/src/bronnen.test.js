@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { opgehaaldeBronnen } from './api.js';
 import { bronMeldingen, haalBron, haalBronnen, herkomst, leesBronLijst } from './bronnen.js';
 
 const antwoord = (status, body) => ({
@@ -46,10 +47,10 @@ describe('haalBron', () => {
 
 describe('leesBronLijst', () => {
   it('leest per bron of zij verborgen is, en zonder lijst geen bron', async () => {
-    const lijst = [{ naam: 'open' }, { naam: 'dicht', verborgen: true }];
+    const lijst = [{ naam: 'open' }, { naam: 'dicht', verborgen: true, engine: 'engine-v1.2.3' }];
     expect(await leesBronLijst('/bronnen.json', async () => antwoord(200, lijst))).toEqual([
       { naam: 'open', verborgen: false },
-      { naam: 'dicht', verborgen: true },
+      { naam: 'dicht', verborgen: true, engine: 'engine-v1.2.3' },
     ]);
     expect(await leesBronLijst('/bronnen.json', async () => antwoord(404, ''))).toEqual([]);
   });
@@ -108,5 +109,17 @@ describe('herkomst', () => {
   it('noemt de bron en haar versie bij een casus uit een bron', () => {
     expect(herkomst({ bron: 'voorbeeld' }, [{ naam: 'voorbeeld', versie: 'abc1234' }])).toBe(' · uit bron voorbeeld (abc1234)');
     expect(herkomst({ bron: null }, [])).toBe('');
+  });
+});
+
+describe('opgehaaldeBronnen', () => {
+  it('fetches the sources of this app, and not one on an engine release', async () => {
+    const list = [{ naam: 'open' }, { naam: 'vast', engine: 'engine-v1.2.3' }];
+    vi.stubGlobal('fetch', async (url) =>
+      String(url).endsWith('/bronnen.json') ? antwoord(200, list) : antwoord(200, { bestanden: {} }),
+    );
+    const names = (await opgehaaldeBronnen()).map((b) => b.naam);
+    vi.unstubAllGlobals();
+    expect(names).toEqual(['open']);
   });
 });

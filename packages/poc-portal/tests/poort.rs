@@ -490,3 +490,44 @@ async fn a_source_is_served_behind_the_password_of_its_poc() {
         assert!(!body.contains("bestanden"), "{pad}: {body}");
     }
 }
+
+#[tokio::test]
+async fn a_release_has_its_own_app_under_the_poc() {
+    let root = std::env::temp_dir().join(format!("poc-poort-release-{}", std::process::id()));
+    std::fs::create_dir_all(root.join("alfa/engine-v1.2.3")).expect("dir");
+    std::fs::write(root.join("alfa/index.html"), "<body>image</body>").expect("file");
+    std::fs::write(
+        root.join("alfa/engine-v1.2.3/index.html"),
+        "<body>release</body>",
+    )
+    .expect("file");
+    let register = REGISTER.replace(
+        "    bron: poc-alfa\n",
+        "    bron: poc-alfa\n    sources:\n      - name: vast\n        engine: engine-v1.2.3\n        \
+         token_env: NEVER_SET\n        github: {owner: o, repo: r, branch: b, path: p}\n",
+    );
+    let app = portal(&register, &[("POC_STATIC_DIR", &root.to_string_lossy())]);
+    let alfa = cookie_voor("alfa");
+
+    let (locked, _) = get(&app, "/alfa/engine-v1.2.3/case", None).await;
+    let mut pages = Vec::new();
+    // A release no source names is a path of the app of this image.
+    for path in [
+        "engine-v1.2.3",
+        "engine-v1.2.3/case/scenario",
+        "case",
+        "engine-v9.9.9/case",
+    ] {
+        pages.push(get(&app, &format!("/alfa/{path}"), Some(&alfa)).await);
+    }
+    let (source, _) = get(&app, "/alfa/engine-v1.2.3/bron/vast", Some(&alfa)).await;
+    std::fs::remove_dir_all(&root).expect("cleanup");
+
+    assert_eq!(locked, StatusCode::UNAUTHORIZED);
+    for ((status, body), app_name) in pages.iter().zip(["release", "release", "image", "image"]) {
+        assert_eq!(*status, StatusCode::OK);
+        assert!(body.ends_with(&format!("{app_name}</body>")), "{body}");
+    }
+    // The source route, here without a token, and not the index of the app.
+    assert_eq!(source, StatusCode::SERVICE_UNAVAILABLE);
+}

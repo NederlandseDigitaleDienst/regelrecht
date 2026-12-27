@@ -32,17 +32,24 @@ vi.mock('./state.js', () => ({
     state.scenario = null;
   },
 }));
+vi.mock('./bronnen.js', () => ({
+  haalBronnen: async (lijst) => lijst.map(() => ({ bestanden: { 'casussen/op-release.yaml': '' } })),
+}));
 vi.mock('./api.js', () => ({
   // `uit-bron` stands for a case from a hidden source (verborgen.js): the
   // address must not consult the hidden list, and opens any case the cell has.
   api: { casussen: async () => ({ casussen: [{ id: 'vakantieverlof' }, { id: 'uit-bron', bron: 'voorbeeld' }] }) },
-  bronLijst: async () => [{ naam: 'voorbeeld', verborgen: true }],
+  bronLijst: async () => [
+    { naam: 'voorbeeld', verborgen: true },
+    { naam: 'vast', engine: 'engine-v1.2.3' },
+  ],
+  bronPad: (naam) => `/bron/${naam}`,
 }));
 
 // The address bar and the history of one tab.
 const listeners = {};
 const entries = [];
-const location = { pathname: '/', search: '', hash: '' };
+const location = { pathname: '/', search: '', hash: '', replace: vi.fn() };
 const go = (url) => Object.assign(location, { pathname: new URL(url, 'http://x').pathname });
 vi.stubGlobal('window', {
   location,
@@ -138,6 +145,15 @@ describe('the address', () => {
     expect(unknown.value).toBeNull();
     expect(calls).toEqual([['kiezen', 'uit-bron']]);
     expect(location.pathname).toBe('/uit-bron');
+  });
+
+  it('sends a case of a source on an engine release on to the app of that release', async () => {
+    go('/op-release/aanvraag-wordt-verleend');
+    Object.assign(location, { search: '?q=1', hash: '#h' });
+    await listeners.popstate();
+    Object.assign(location, { search: '', hash: '' });
+    expect(location.replace).toHaveBeenCalledWith('/engine-v1.2.3/op-release/aanvraag-wordt-verleend?q=1#h');
+    expect(unknown.value).toBeNull();
   });
 
   it('stays on an address the cell could not open, so a reload tries it again', async () => {

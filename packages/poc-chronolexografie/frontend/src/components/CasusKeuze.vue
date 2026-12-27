@@ -38,12 +38,16 @@ onMounted(async () => {
 });
 const bronnen = ref([]);
 const verborgen = ref([]);
+// The releases that sources run on (release.js): their cases have no card here.
+const releases = ref([]);
 const { alles } = useAlleCasussen();
 
 onMounted(async () => {
   try {
     const [lijst, namen] = await Promise.all([api.casussen(), bronLijst()]);
     verborgen.value = verborgenNamen(namen);
+    const zichtbaar = zichtbareBronnen(namen, verborgen.value, alles.value);
+    releases.value = [...new Set(zichtbaar.map((b) => b.engine).filter(Boolean))];
     casussen.value = lijst.casussen;
     bronnen.value = lijst.bronnen ?? [];
   } catch (e) {
@@ -53,6 +57,7 @@ onMounted(async () => {
 
 const getoond = computed(() => zichtbareCasussen(casussen.value, verborgen.value, alles.value));
 const meldingen = computed(() => bronMeldingen(zichtbareBronnen(bronnen.value, verborgen.value, alles.value)));
+const base = import.meta.env.BASE_URL;
 const isVerborgen = (c) => verborgen.value.includes(c.bron);
 
 const artikel = (c) => {
@@ -141,5 +146,16 @@ const kies = (c) => navigate(() => kiezen(c.id));
         </nldd-container>
       </nldd-card>
     </nldd-collection>
+    <nldd-container v-if="releases.length" padding-top="16">
+      <nldd-button-bar>
+        <nldd-button
+          v-for="r in releases"
+          :key="r"
+          appearance="secondary"
+          :href="`${base}${r}/`"
+          :text="`Casussen op ${r}`"
+        ></nldd-button>
+      </nldd-button-bar>
+    </nldd-container>
   </nldd-simple-section>
 </template>

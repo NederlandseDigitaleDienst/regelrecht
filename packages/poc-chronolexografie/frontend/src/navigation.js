@@ -13,6 +13,7 @@
  */
 import { ref, watch } from 'vue';
 import { api } from './api.js';
+import { pathOnRelease } from './release.js';
 import { findScenario, parseRoute, routePath } from './route.js';
 import { beginScenario, kiezen, naarKeuze, state } from './state.js';
 
@@ -94,7 +95,13 @@ async function follow(started, mine) {
   if (state.casus?.id !== route.casus) {
     const { casussen } = await api.casussen();
     if (!current(mine)) return false;
-    if (!casussen.some((c) => c.id === route.casus)) return notFound({ casus: route.casus });
+    if (!casussen.some((c) => c.id === route.casus)) {
+      const path = await pathOnRelease(route.casus, route.scenario, BASE);
+      if (!current(mine)) return false;
+      if (!path) return notFound({ casus: route.casus });
+      window.location.replace(path + window.location.search + window.location.hash);
+      return false;
+    }
     if (!(await kiezen(route.casus)) || !current(mine)) return false;
   }
   if (!route.scenario) {
