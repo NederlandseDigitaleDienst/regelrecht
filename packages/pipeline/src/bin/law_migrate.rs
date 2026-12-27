@@ -22,6 +22,7 @@
 use std::collections::BTreeMap;
 use std::ffi::OsStr;
 use std::fs::DirEntry;
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -136,7 +137,7 @@ fn migrate_one(options: &Options, input: &Input, declared: &Declared, summary: &
         let finished = result.is_clean() || (options.with_blockers && !needs_a_rerun);
         let written = options.write && changed && finished;
         if written {
-            std::fs::write(&input.path, &result.yaml).map_err(|e| format!("cannot write: {e}"))?;
+            replace_file(&input.path, &result.yaml).map_err(|e| format!("cannot write: {e}"))?;
         }
         Ok((result, changed, written))
     });
@@ -150,6 +151,19 @@ fn migrate_one(options: &Options, input: &Input, declared: &Declared, summary: &
             summary.unreadable += 1;
         }
     }
+}
+
+/// Put `text` in the place of the file at `path` in one step, so an
+/// interrupted run leaves no half regelwerk. A link keeps pointing at it.
+fn replace_file(path: &Path, text: &str) -> std::io::Result<()> {
+    let path = path.canonicalize()?;
+    let directory = path.parent().unwrap_or(Path::new("."));
+    let mut new = tempfile::NamedTempFile::new_in(directory)?;
+    new.write_all(text.as_bytes())?;
+    new.as_file()
+        .set_permissions(std::fs::metadata(&path)?.permissions())?;
+    new.persist(&path)?;
+    Ok(())
 }
 
 /// What the paths on the command line hold.
