@@ -5,6 +5,7 @@ import { useRoute, useRouter, onBeforeRouteLeave, onBeforeRouteUpdate, type Rout
 import { useOpenLaw } from './composables/useOpenLaw';
 import { useCorpus } from './corpus';
 import { useEngine } from './composables/useEngine';
+import { useEngineSet } from './composables/useEngineSet';
 import { useAuth } from './composables/useAuth';
 import { useTrajectsStore } from './stores/trajects';
 import { useFeatureFlagsStore } from './stores/featureFlags';
@@ -56,7 +57,6 @@ import type { OpenScenario } from './scenario/openScenario';
 import type { NLDDPopover } from '@nldd/design-system/popover';
 import type { Annotation } from '@nldd/design-system/text-editor';
 import type { Note } from './composables/useNotes';
-import type { EditorEngine } from './composables/useEngine';
 import type { OpenTab, ScenarioTab } from './lib/openTabsStorage';
 import type { TabLabel } from './stores/appChrome';
 import type { ExecutionAction } from './lib/lawFormat';
@@ -462,17 +462,9 @@ const {
 
 // Note authoring (RFC-018 write path). Draft notes live in localStorage per
 // law until exported; they resolve and highlight live alongside committed
-// ones, so the author sees the new note anchored immediately. The WASM engine
-// is handed to NoteCreator for selector-uniqueness checks; useNotes already
-// initialises it, this just exposes the instance once ready (null until then,
-// NoteCreator guards on it).
-const noteEngine = ref<EditorEngine | null>(null);
-useEngine()
-  .initEngine()
-  .then((e) => {
-    noteEngine.value = e;
-  })
-  .catch(() => {});
+// ones, so the author sees the new note anchored immediately. The active
+// engine is handed to NoteCreator for selector-uniqueness checks (null until
+// it is ready, NoteCreator guards on it).
 const {
   drafts: draftNotes,
   draftCount,
@@ -1586,6 +1578,10 @@ const {
   unloadAllLaws,
 } = useEngine();
 initEngine().catch(() => {});
+// Which engine runs follows from the schema versions of the set. The release
+// becomes active only once its engine is there, so `getEngine` has it.
+const { activeRelease, describePart } = useEngineSet();
+const activeEngine = computed(() => (engineReady.value ? getEngine(activeRelease.value) : null));
 
 // --- The open regelwerk's scenarios ---
 // Run here, once, for the status in the Machine pane's toolbar and the
@@ -1596,7 +1592,7 @@ const lawScenarios = useLawScenarios({
   lawId: computed(() =>
     featureFlags.isEnabled('panel.scenario_form') && !scenarioRoute.value ? lawId.value ?? null : null,
   ),
-  engine: computed(() => (engineReady.value ? getEngine() : null)),
+  engine: activeEngine,
   engineReady,
   lawYaml: currentLawYaml,
   articles,
@@ -1807,8 +1803,10 @@ async function reloadEngineLaw(lawYaml: string | null, isReady: boolean) {
   try {
     const others = await otherSavedVersionsOf(id, lawValidFrom.value);
     if (!isCurrent() || lawId.value !== id || activeTrajectRef.value !== trajectRef) return;
+    await describePart(trajectRef, id, 'open', [lawYaml, ...others]);
+    if (!isCurrent() || lawId.value !== id || activeTrajectRef.value !== trajectRef) return;
     // The load gives the warnings too, so each edit is checked once.
-    const warnings = await loadLawYaml(lawYaml, id, trajectRef, others);
+    const warnings = await loadLawYaml(lawYaml, id, trajectRef, others, activeRelease.value);
     engineLoadError.value = null;
     if (isCurrent() && lawId.value === id && activeTrajectRef.value === trajectRef) engineWarnings.value = warnings;
   } catch (e) {
@@ -1828,8 +1826,10 @@ async function reloadEngineLaw(lawYaml: string | null, isReady: boolean) {
   }
 }
 
+// Another engine for the set starts without the open regelwerk, so it is loaded
+// again there.
 watch(
-  [currentLawYaml, engineReady],
+  [currentLawYaml, engineReady, activeRelease],
   ([lawYaml, isReady], prev) => {
     clearTimeout(engineLoadDebounce);
     // First load (no previous yaml): run immediately so scenarios see the law
@@ -2197,7 +2197,7 @@ async function handleActionSave() {
           :filename="scenarioRoute.tab.filename"
           :scenario-name="scenarioRoute.scenarioName"
           :law-name="tabDisplayName(scenarioRoute.tab)"
-          :engine="getEngine()"
+          :engine="activeEngine"
           :engine-ready="engineReady"
           :law-yaml="lawId === scenarioRoute.tab.lawId ? currentLawYaml : null"
           :articles="lawId === scenarioRoute.tab.lawId ? articles : []"
@@ -2690,7 +2690,7 @@ async function handleActionSave() {
                       :raw-text="editedText"
                       :law-id="(lawId as string)"
                       :article="selectedArticle"
-                      :engine="noteEngine"
+                      :engine="activeEngine"
                       :valid-from="lawValidFrom || ''"
                       :traject-ref="activeTrajectRef || ''"
                       :initial-note="noteCreator.initialNote"

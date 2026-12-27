@@ -35,6 +35,7 @@ describe('an engine release', () => {
     export class WasmEngine {
       laws = new Set();
       loadLaw(yaml) { if (yaml === 'broken') throw new Error('refused'); this.laws.add(yaml); return yaml; }
+      listLaws() { return [...this.laws]; }
       hasLaw(id) { return this.laws.has(id); }
       unloadLaw(id) { return this.laws.delete(id); }
     }`;
@@ -78,9 +79,11 @@ describe('an engine release', () => {
     const has = (id: string) => [getEngine()?.hasLaw(id), getEngine(RELEASE)?.hasLaw(id)];
     expect(has('wet_a')).toEqual([true, false]);
     expect(has('wet_b')).toEqual([false, true]);
+    // A dependency of a scenario goes into the engine without a scope.
+    getEngine(RELEASE)?.loadLaw('wet_c');
 
     unloadAllLaws();
-    expect([...has('wet_a'), ...has('wet_b')]).toEqual([false, false, false, false]);
+    expect([...has('wet_a'), ...has('wet_b'), ...has('wet_c')]).toEqual(Array(6).fill(false));
   });
 
   it('keeps its own reason for refusing a regelwerk', async () => {

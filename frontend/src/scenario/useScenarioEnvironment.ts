@@ -15,6 +15,7 @@ import { onBeforeUnmount, ref, watch, type Ref } from 'vue';
 import * as yaml from 'js-yaml';
 import { useDependencies } from '../composables/useDependencies';
 import { loadLawVersions, useEngine, type EditorEngine } from '../composables/useEngine';
+import { useEngineSet } from '../composables/useEngineSet';
 import { useCorpus } from '../corpus';
 import { useLatest } from '../lib/useLatest';
 import { buildExternalFieldTypeMap, type FieldMeta } from '../utils/articleMapping';
@@ -49,6 +50,7 @@ export function useScenarioEnvironment(inputs: ScenarioEnvironmentInputs) {
   /** The scenario laws the latest load could not put in the engine, with why. */
   const failedLaws = ref(new Map<string, string>());
   const { lawLoadError } = useEngine();
+  const { activeRelease, describePart } = useEngineSet();
 
   // Every run records what it fetched: the column type map is built from
   // exactly the ruleworks of this run. The corpus reader caches the versions
@@ -89,20 +91,38 @@ export function useScenarioEnvironment(inputs: ScenarioEnvironmentInputs) {
     const seen = new Map<string, string[]>();
     const fetchVersions = versionsFetcher(seen);
 
-    const mainLawId = await loadAllDependencies(lawYaml, engine, fetchVersions);
-    if (!isCurrent()) return;
+    // Names the regelwerken fetched so far, and says whether this run may load
+    // them into its engine. When the set needs another one, that engine becomes
+    // the active one and the watch below starts a new run on it.
+    const trajectRef = corpus.trajectRef ?? null;
+    let mayLoad = true;
+    const describe = async (lawId: string | null, part: 'dependencies' | 'implementors') => {
+      if (!isCurrent()) return false;
+      mayLoad = false;
+      await describePart(trajectRef, lawId, part, [...seen.values()].flat());
+      if (!isCurrent()) return false;
+      mayLoad = inputs.engine.value === engine;
+      if (!mayLoad) ready.value = false;
+      return mayLoad;
+    };
 
-    for (const lawId of new Set(inputs.scenarioLaws.value)) {
-      if (lawId === mainLawId) continue;
-      try {
-        // Fetched even when the engine has it, so the type map sees it.
-        const yamls = await fetchVersions(lawId);
-        if (!engine.hasLaw(lawId)) loadLawVersions(engine, yamls, lawId);
-      } catch (e) {
-        console.warn(`Failed to load scenario dependency '${lawId}':`, e);
-        failed.set(lawId, e instanceof Error ? e.message : String(e));
+    const scenarioLaws = new Map<string, string[]>();
+    const mainLawId = await loadAllDependencies(lawYaml, engine, fetchVersions, async (mainId) => {
+      for (const lawId of new Set(inputs.scenarioLaws.value)) {
+        if (lawId === mainId) continue;
+        try {
+          scenarioLaws.set(lawId, await fetchVersions(lawId));
+        } catch (e) {
+          console.warn(`Failed to load scenario dependency '${lawId}':`, e);
+          failed.set(lawId, e instanceof Error ? e.message : String(e));
+        }
       }
-      if (!isCurrent()) return;
+      return describe(mainId, 'dependencies');
+    });
+    // Also when the engine did not start: `error` says so then.
+    if (!isCurrent() || !mayLoad) return;
+    for (const [lawId, yamls] of scenarioLaws) {
+      if (!engine.hasLaw(lawId)) loadLawVersions(engine, yamls, lawId);
     }
 
     // The declared laws are in: the scenarios can run. Implementing
@@ -115,7 +135,7 @@ export function useScenarioEnvironment(inputs: ScenarioEnvironmentInputs) {
     revision.value++;
     rebuildTypeMap(seen);
     if (mainLawId) {
-      Promise.resolve(loadImplementors(mainLawId, engine, fetchVersions))
+      Promise.resolve(loadImplementors(mainLawId, engine, fetchVersions, (id) => describe(id, 'implementors')))
         .then(() => {
           if (!isCurrent()) return;
           rebuildTypeMap(seen);
@@ -162,7 +182,7 @@ export function useScenarioEnvironment(inputs: ScenarioEnvironmentInputs) {
    * still arrive.
    */
   function loadErrorFor(lawId: string): string | null {
-    return lawLoadError(lawId) ?? failedLaws.value.get(lawId) ?? null;
+    return lawLoadError(lawId, activeRelease.value) ?? failedLaws.value.get(lawId) ?? null;
   }
 
   return { ready, revision, loading, progress, error, externalFieldTypeMap, loadErrorFor };

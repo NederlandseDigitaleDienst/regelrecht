@@ -1,0 +1,51 @@
+/**
+ * Which engine runs a set of regelwerken: the one engines.txt lists for every
+ * schema version in the set (RFC-063), as the poc portal chooses it.
+ */
+
+/** One line of engines.txt; `release` is null for the engine of this image. */
+interface EngineRange {
+  release: string | null;
+  first: string;
+  last: string;
+}
+
+const RANGES: readonly EngineRange[] = __ENGINES__.split('\n').flatMap((line) => {
+  const [tag, first, last] = line.split(/\s+/);
+  if (!tag || tag.startsWith('#') || !first || !last) return [];
+  return [{ release: tag === 'image' ? null : tag, first, last }];
+});
+
+const VERSION = /^v\d+\.\d+\.\d+$/;
+
+/** Order of two versions, as a sort function. */
+export function compareVersions(a: string, b: string): number {
+  return a.localeCompare(b, 'en', { numeric: true });
+}
+
+/**
+ * The schema versions of the executable regelwerken in `files`, oldest first.
+ * A file with only text runs on any engine and does not count. Read by line: a
+ * set is read again on every pause in typing.
+ */
+export function schemaVersionsOf(files: Iterable<string>): string[] {
+  const versions = new Set<string>();
+  for (const text of files) {
+    if (!/^[ \t-]*machine_readable:(?![ \t]*(?:null|~)[ \t]*$)/m.test(text)) continue;
+    versions.add(/^["']?\$schema["']?:.*\/([^/\s]+)\/schema\.json/m.exec(text)?.[1] ?? 'onbekend');
+  }
+  return [...versions].sort(compareVersions);
+}
+
+/**
+ * The release that runs every version, or null for the engine of this image.
+ *
+ * A set that no engine in the list runs as a whole stays on the engine of the
+ * image. That one still loads every older version, and corpus/regulation mixes
+ * them until it is on v0.10.0. This ends when the engine refuses such a set.
+ */
+export function releaseFor(versions: readonly string[]): string | null {
+  const runs = ({ first, last }: EngineRange) =>
+    versions.every((v) => VERSION.test(v) && compareVersions(first, v) <= 0 && compareVersions(v, last) <= 0);
+  return RANGES.find(runs)?.release ?? null;
+}

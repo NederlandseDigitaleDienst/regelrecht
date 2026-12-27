@@ -28,6 +28,8 @@ export interface EditorEngine extends GherkinEngine {
    */
   loadLawWithDiagnostics?(yaml: string): unknown;
   unloadLaw(lawId: string): boolean;
+  listLaws(): string[];
+  version(): string;
   clearDataSources(): void;
   executeWithTrace(
     lawId: string,
@@ -252,7 +254,8 @@ async function loadLawYaml(
 ): Promise<EngineDiagnostic[]> {
   const engine = await initEngine(release);
   const { loadedScopes, loadErrors } = slotOf(release);
-  if (lawId && engine.hasLaw(lawId)) engine.unloadLaw(lawId);
+  // From every engine: another one may hold a copy from before this edit.
+  if (lawId) unloadLaw(lawId);
   if (lawId) loadLawVersions(engine, [...otherVersions], lawId);
   try {
     // The regelwerk on screen: ask for the problems apart, so the editor can
@@ -298,16 +301,15 @@ function unloadLaw(lawId: string): void {
 }
 
 /**
- * Unload every law that was tracked, from every engine. Cheaper than
- * rebuilding the engines on every traject switch in the editor, and good
- * enough because the dependency walker re-loads on demand.
+ * Unload every law from every engine, also the ones a scenario's dependencies
+ * put there without a scope. Cheaper than rebuilding the engines on every
+ * traject switch in the editor, and good enough because the dependency walker
+ * re-loads on demand.
  */
 function unloadAllLaws(): void {
   for (const { instance, loadedScopes } of allSlots()) {
     if (instance) {
-      for (const lawId of loadedScopes.keys()) {
-        if (instance.hasLaw(lawId)) instance.unloadLaw(lawId);
-      }
+      for (const lawId of instance.listLaws()) instance.unloadLaw(lawId);
       lawsRevision.value++;
     }
     loadedScopes.clear();
@@ -334,7 +336,7 @@ export function useEngine() {
     /** The engine's warnings on raw YAML; loads nothing */
     /** Unload a single law from every engine */
     unloadLaw,
-    /** Unload every tracked law - used on traject switch to flush stale deps */
+    /** Unload every law from every engine - used on traject switch to flush stale deps */
     unloadAllLaws,
     /** Get the engine instance (must be initialized first) */
     getEngine: (release: string | null = null): EditorEngine | null => slotOf(release).instance,

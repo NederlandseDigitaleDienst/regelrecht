@@ -80,6 +80,7 @@ RUN npm ci --ignore-scripts
 # Source: the shared package + the editor frontend, plus the WASM module.
 COPY packages/frontend-shared/ packages/frontend-shared/
 COPY frontend/ frontend/
+COPY engines.txt ./
 COPY --from=wasm-builder /wasm-pkg/ frontend/public/wasm/pkg/
 COPY --from=wasm-builder /wasm-releases/ frontend/public/wasm/
 RUN npm run build -w frontend
