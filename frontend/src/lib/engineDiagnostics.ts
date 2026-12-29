@@ -11,6 +11,7 @@
  */
 import type { InjectionKey } from 'vue';
 import { humanizeLawId } from './lawName';
+import { articleLabel, articleReference } from './articleLabel';
 
 /** The place within an article a problem is about. */
 export type DiagnosticPlace =
@@ -148,7 +149,7 @@ export function findingsByArticle(diagnostics: readonly EngineDiagnostic[]): Art
     else {
       groups.push({
         key,
-        heading: otherLaw ? `${humanizeLawId(otherLaw)}, artikel ${finding.article}` : `Artikel ${finding.article}`,
+        heading: otherLaw ? `${humanizeLawId(otherLaw)}, ${articleReference(finding.article)}` : articleLabel(finding.article),
         findings: [finding],
       });
     }

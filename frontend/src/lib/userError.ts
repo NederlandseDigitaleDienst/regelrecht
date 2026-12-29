@@ -15,6 +15,7 @@
 import { ApiError } from './apiFetch';
 import { articlesOf, diagnosticsOf, type EngineDiagnostic } from './engineDiagnostics';
 import { humanizeLawId } from './lawName';
+import { articleLabel } from './articleLabel';
 
 export interface UserError {
   /** A heading that says more than the caller's general one, when the error has one. */
@@ -153,7 +154,7 @@ export function describeExecutionError(e: unknown): UserError {
   // accepted yet. Nothing is broken: the marking waits for a decision.
   const marking = diagnosticsOf(e).find((d) => d.kind === 'marking');
   if (marking) {
-    const where = [marking.article ? `Artikel ${marking.article}` : null, marking.law_id ? humanizeLawId(marking.law_id) : null]
+    const where = [marking.article ? articleLabel(marking.article) : null, marking.law_id ? humanizeLawId(marking.law_id) : null]
       .filter(Boolean)
       .join(' van ');
     return {

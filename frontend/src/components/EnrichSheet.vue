@@ -19,6 +19,7 @@ import { computed, ref } from 'vue';
 import type { NLDDSheet } from '@nldd/design-system/sheet';
 import { ENRICH_PROVIDER_OPTIONS, providerChoiceLabel, providerOption } from '../lib/enrichProviders';
 import { readerAction, readersOfArticle, type LawReader, type LawReaders } from '../lib/lawReaders';
+import { articleLabel, articleReference, isAnnexNumber } from '../lib/articleLabel';
 
 /** What the server said about a request that was not refused outright. */
 interface EnrichOutcome {
@@ -140,14 +141,15 @@ const defaultProviderHelp = computed(() => {
 const reachHelp = computed(() =>
   reach.value === 'article'
     ? 'Alleen dit artikel krijgt een voorstel. De rest van het regelwerk blijft zoals het is.'
-    : 'Alle artikelen van deze versie worden verrijkt. Je krijgt een voorstel per gewijzigd artikel.',
+    : 'Alle artikelen van deze versie worden verrijkt, de bijlagen nog niet. Je krijgt een voorstel per gewijzigd artikel.',
 );
 
 function show(): void {
   // A request that is still under way keeps the sheet as it is: resetting it
   // here would enable the button for a second request.
   if (!busy.value) {
-    article.value = props.articleNumber || null;
+    // An annex is not enriched yet, so there only the whole regelwerk is left.
+    article.value = isAnnexNumber(props.articleNumber) ? null : props.articleNumber || null;
     model.value = props.articleModel;
     void lookUpReaders();
     // The smaller request is the default where there is one to make: it is
@@ -240,7 +242,7 @@ defineExpose({ show });
                 <nldd-radio-button-group name="reach" @change="onReachChange">
                   <nldd-radio-button-field
                     value="article"
-                    :label="`Artikel ${article}`"
+                    :label="articleLabel(article)"
                     :checked="reach === 'article' || undefined"
                   ></nldd-radio-button-field>
                   <nldd-radio-button-field
@@ -251,6 +253,13 @@ defineExpose({ show });
                 </nldd-radio-button-group>
                 <nldd-text slot="help-text"><p>{{ reachHelp }}</p></nldd-text>
               </nldd-form-field>
+
+              <nldd-inline-dialog
+                v-if="!hasArticle"
+                data-testid="enrich-sheet-annexes"
+                text="Bijlagen worden nog niet verrijkt"
+                supporting-text="Je krijgt voorstellen voor de artikelen van deze versie."
+              ></nldd-inline-dialog>
 
               <nldd-form-field v-if="canVerify" label="Wat moet er gebeuren?">
                 <nldd-radio-button-group name="recipe" @change="onRecipeChange">
@@ -280,7 +289,7 @@ defineExpose({ show });
                     size="md"
                   >
                     <nldd-text-cell
-                      :text="`${reader.law_id}, artikel ${reader.article}`"
+                      :text="`${reader.law_id}, ${articleReference(reader.article)}`"
                       :supporting-text="readerAction(reader)"
                     ></nldd-text-cell>
                   </nldd-list-item>

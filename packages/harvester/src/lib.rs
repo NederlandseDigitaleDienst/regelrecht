@@ -33,17 +33,21 @@
 //! - [`xml`]: XML utilities
 //! - [`registry`]: Extensible element handler system
 //! - [`splitting`]: Article splitting logic
+//! - `annex`: Annexes as entries beside the articles
+//! - `fulltext`: Markdown for annexes and tables
 //! - [`yaml`]: YAML output generation
 //! - `cli`: Command-line interface (feature `cli`, on by default)
 //! - [`harvester`]: Main harvester service
 //! - [`source`]: Strategy trait for law sources (BWB, CVDR)
 
+mod annex;
 #[cfg(feature = "cli")]
 pub mod cli;
 pub mod config;
 pub mod content;
 pub mod cvdr;
 pub mod error;
+mod fulltext;
 pub mod harvester;
 pub mod http;
 pub mod manifest;
@@ -56,6 +60,7 @@ pub mod xml;
 pub mod yaml;
 
 // Re-export main functions
+pub use annex::is_annex_number;
 pub use cvdr::download_cvdr_law;
 pub use harvester::{download_law, download_law_with_max_size};
 

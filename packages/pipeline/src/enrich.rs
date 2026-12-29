@@ -186,6 +186,19 @@ pub(crate) fn plan_chunk(
     }
 }
 
+/// The entries the walk over a law enriches: all but the text of its annexes.
+///
+/// An annex means something through the article that refers to it, and most
+/// hold tables, which no model can express yet. A run that names an annex
+/// entry still enriches it.
+fn without_annexes(entries: &[String]) -> Vec<String> {
+    entries
+        .iter()
+        .filter(|number| !regelrecht_harvester::is_annex_number(number))
+        .cloned()
+        .collect()
+}
+
 /// What a window is.
 ///
 /// Today a window is "the next N entries in document order", and that is the
@@ -4462,6 +4475,7 @@ pub async fn execute_enrich_with_runner(
     // numbers, and the recorded-gap baseline of the chunk no-op guard.
     let law = load_law(&yaml_abs).await?;
     let (articles_before, machine_readable_before) = article_stats(&law);
+    let entries_before = law.articles.len();
     let texts_before = article_texts(&law);
 
     // Chunk planning: the worker (not the LLM) owns the cursor, read from the
@@ -4494,6 +4508,14 @@ pub async fn execute_enrich_with_runner(
     // Entry numbers in document order, so the window boundary can keep a
     // top-level article together (see `plan_chunk`).
     let entry_numbers: Vec<String> = law.articles.iter().map(|a| a.number.clone()).collect();
+    // How far the walk over this document had come. A cursor recorded for
+    // another path, or past the end of this document, is not this law's
+    // progress and resets to the beginning, as in `plan_chunk`.
+    let reached = if stored_cursor_path == normalized_path && stored_cursor <= entries_before {
+        stored_cursor
+    } else {
+        0
+    };
     let (chunk_window, law_complete, next_cursor) = match targeted {
         true => {
             // Articles, not entries. The harvest splits below article level
@@ -4516,7 +4538,7 @@ pub async fn execute_enrich_with_runner(
                     // nothing to do.
                     return Err(PipelineError::Enrich(format!(
                         "law {normalized_path} has no article {article}; it has \
-                         {articles_before} entries and this run enriches nothing else"
+                         {entries_before} entries and this run enriches nothing else"
                     )));
                 }
                 numbers.extend(found);
@@ -4529,19 +4551,9 @@ pub async fn execute_enrich_with_runner(
                 .first()
                 .and_then(|first| entry_numbers.iter().position(|n| n == first))
                 .unwrap_or(0);
-            // What the ordinary walk had reached, under the same reset rule
-            // `plan_chunk` applies: a cursor recorded for another path or
-            // beyond the document does not survive into this run's metadata.
-            let cursor_now =
-                if stored_cursor_path == normalized_path && stored_cursor <= articles_before {
-                    stored_cursor
-                } else {
-                    0
-                };
             // A targeted run claims no completion it did not achieve. It only
             // carries forward a walk that had already finished.
-            let walk_finished = config.max_articles_per_run > 0 && cursor_now >= articles_before;
-            (Some((index, numbers)), walk_finished, cursor_now)
+            (Some((index, numbers)), reached >= entries_before, reached)
         }
         // A window derived from the law instead of counted off the document:
         // one layer of the reference graph, whose members do not depend on one
@@ -4560,6 +4572,7 @@ pub async fn execute_enrich_with_runner(
                     0
                 };
             let (numbers, complete) = plan_layer_window(&graph, &entry_numbers, layer_index);
+            let numbers = without_annexes(&numbers);
             let start = numbers
                 .first()
                 .and_then(|n| entry_numbers.iter().position(|e| e == n))
@@ -4569,24 +4582,29 @@ pub async fn execute_enrich_with_runner(
         false => {
             let plan = plan_chunk(
                 config.max_articles_per_run,
-                articles_before,
+                entries_before,
                 stored_cursor,
                 &stored_cursor_path,
                 &normalized_path,
                 &entry_numbers,
             );
             match plan {
-                ChunkPlan::WholeLaw => (None, true, 0),
+                ChunkPlan::WholeLaw => {
+                    let numbers = without_annexes(&entry_numbers);
+                    let window = (numbers.len() < entries_before).then_some((0, numbers));
+                    (window, true, 0)
+                }
                 ChunkPlan::Chunk {
                     start,
                     end,
                     law_complete,
                 } => {
-                    let numbers: Vec<String> = law.articles[start..end]
-                        .iter()
-                        .map(|a| a.number.clone())
-                        .collect();
-                    (Some((start, numbers)), law_complete, end)
+                    let numbers = without_annexes(&entry_numbers[start..end]);
+                    // Only annexes left: the walk is done, without a run that
+                    // has nothing to do.
+                    let done = without_annexes(&entry_numbers[end..]).is_empty();
+                    let cursor = if done { entries_before } else { end };
+                    (Some((start, numbers)), law_complete || done, cursor)
                 }
             }
         }
@@ -4600,16 +4618,10 @@ pub async fn execute_enrich_with_runner(
     // and for the same reason (RFC-026, "De cursor blijft staan"). The walk
     // still ends in a fixed number of runs: the cursor advances only when a
     // window is walked.
-    //
-    // The stored cursor carries over under the rule `plan_chunk` applies: one
-    // recorded for another path, or past the end of this document, is not this
-    // law's progress and resets to the beginning.
     let next_cursor = if config.steps.window {
         next_cursor
-    } else if stored_cursor_path == normalized_path && stored_cursor <= articles_before {
-        stored_cursor
     } else {
-        0
+        reached
     };
     // Window-scoped baseline for the chunk no-op guard: progress is measured
     // inside the assigned window only.
@@ -4842,10 +4854,10 @@ pub async fn execute_enrich_with_runner(
     // the run that walks the last layer.
     let walk_finished = if config.steps.window || targeted {
         law_complete
-    } else if chunk_window.is_none() {
+    } else if config.max_articles_per_run == 0 {
         true
     } else if config.window_mode == WindowMode::Document {
-        next_cursor >= articles_before
+        next_cursor >= entries_before
     } else {
         false
     };
@@ -5027,10 +5039,11 @@ pub async fn execute_enrich_with_runner(
     // Count articles with machine_readable after enrichment.
     // Coverage score measures what the LLM *added* this session, not total coverage.
     let law_after = load_law(&yaml_abs).await?;
-    let (articles_after, articles_with_machine_readable) = article_stats(&law_after);
-    if articles_after != articles_before {
+    let (_, articles_with_machine_readable) = article_stats(&law_after);
+    let entries_after = law_after.articles.len();
+    if entries_after != entries_before {
         return Err(PipelineError::Enrich(format!(
-            "article count changed during enrichment (before={articles_before}, after={articles_after}) — LLM modified YAML structure"
+            "article count changed during enrichment (before={entries_before}, after={entries_after}) — LLM modified YAML structure"
         )));
     }
     // The words of the law are not the translator's to change. Reported with
@@ -5144,7 +5157,7 @@ pub async fn execute_enrich_with_runner(
                      no chunk_report referencing this window, no new markings or untranslatables \
                      in the window (entries {} of {}){}",
                     numbers.join(", "),
-                    articles_before,
+                    entries_before,
                     config.activity.summary()
                 )));
             }
@@ -5359,15 +5372,19 @@ fn article_texts(law: &ArticleBasedLaw) -> std::collections::BTreeMap<String, St
         .collect()
 }
 
-/// `(articles_total, articles_with_machine_readable)` for a parsed law.
+/// `(articles_total, articles_with_machine_readable)` for a parsed law, not
+/// counting annexes: the walk leaves those out, so they would keep a finished
+/// law from full coverage.
 fn article_stats(law: &ArticleBasedLaw) -> (usize, usize) {
-    let total = law.articles.len();
-    let with_machine_readable = law
-        .articles
-        .iter()
+    let articles = || {
+        law.articles
+            .iter()
+            .filter(|article| !regelrecht_harvester::is_annex_number(&article.number))
+    };
+    let with_machine_readable = articles()
         .filter(|article| article.machine_readable.is_some())
         .count();
-    (total, with_machine_readable)
+    (articles().count(), with_machine_readable)
 }
 
 /// Collect all untranslatables from an enriched law YAML, flattened to
@@ -12428,6 +12445,95 @@ articles:
         .unwrap();
         assert!(result.law_complete);
         assert_eq!(result.enrich_cursor, 4);
+    }
+
+    #[tokio::test]
+    async fn test_execute_enrich_leaves_annexes_out_in_every_window_mode() {
+        let yaml_path = "regulation/nl/wet/test_law/2025-01-01.yaml";
+        let law = format!(
+            "{}  - number: Bijlage A\n    text: Annex.\n    url: https://wetten.overheid.nl/BWBR0000001\n",
+            four_article_law()
+        );
+        for (mode, max_articles, cursor) in [
+            (WindowMode::Document, 4, 5),
+            (WindowMode::Document, 0, 0),
+            (WindowMode::Layer, 4, 1),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let law_dir = dir.path().join("regulation/nl/wet/test_law");
+            tokio::fs::create_dir_all(&law_dir).await.unwrap();
+            tokio::fs::write(dir.path().join(yaml_path), &law)
+                .await
+                .unwrap();
+            let mut config = test_config(LlmProvider::OpenCode {
+                path: "fake".into(),
+                model: None,
+            });
+            config.window_mode = mode;
+            config.max_articles_per_run = max_articles;
+
+            let (result, _) = execute_enrich_with_runner(
+                &chunk_test_payload(yaml_path),
+                dir.path(),
+                &config,
+                "",
+                &FakeChunkRunner::new(false),
+            )
+            .await
+            .unwrap();
+
+            let case = format!("{mode:?} with {max_articles}");
+            assert!(result.law_complete, "{case}");
+            assert_eq!(result.enrich_cursor, cursor, "{case}");
+            assert_eq!(result.articles_with_machine_readable, 4, "{case}");
+            assert_eq!(result.articles_total, 4, "{case}");
+            assert!((result.coverage_score - 1.0).abs() < f64::EPSILON, "{case}");
+            let after = tokio::fs::read_to_string(dir.path().join(yaml_path))
+                .await
+                .unwrap();
+            assert!(!modelled_entries(&after).contains("Bijlage A"), "{case}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_request_for_an_article_keeps_the_progress_of_this_version_only() {
+        let yaml_path = "regulation/nl/wet/test_law/2026-01-01.yaml";
+        let older = "regulation/nl/wet/test_law/2025-01-01.yaml";
+        for (recorded_for, cursor, finished) in [(yaml_path, 4, true), (older, 0, false)] {
+            let dir = tempfile::tempdir().unwrap();
+            let law_dir = dir.path().join("regulation/nl/wet/test_law");
+            tokio::fs::create_dir_all(&law_dir).await.unwrap();
+            tokio::fs::write(dir.path().join(yaml_path), four_article_law())
+                .await
+                .unwrap();
+            tokio::fs::write(
+                law_dir.join(".enrichment.yaml"),
+                format!("enrich_cursor: 4\nenrich_cursor_path: {recorded_for}\n"),
+            )
+            .await
+            .unwrap();
+            let mut payload = chunk_test_payload(yaml_path);
+            payload.request.scope = crate::enrich_v2::request::Scope::Articles {
+                articles: vec!["3".into()],
+            };
+            let config = test_config(LlmProvider::OpenCode {
+                path: "fake".into(),
+                model: None,
+            });
+
+            let (result, _) = execute_enrich_with_runner(
+                &payload,
+                dir.path(),
+                &config,
+                "",
+                &FakeChunkRunner::new(false),
+            )
+            .await
+            .unwrap();
+
+            assert_eq!(result.enrich_cursor, cursor, "{recorded_for}");
+            assert_eq!(result.law_complete, finished, "{recorded_for}");
+        }
     }
 
     #[tokio::test]

@@ -70,9 +70,10 @@ pub struct EnrichRequest {
 /// and the walk over the whole regelwerk exists for anything larger.
 const MAX_REQUEST_ARTICLES: usize = 15;
 
-/// The longest article number a request may name. Real ones stay far below
-/// it (`2.1.b`, `69.17`, `4a`).
-const MAX_ARTICLE_CHARS: usize = 40;
+/// The longest article number a request may name. An article stays far below
+/// it (`2.1.b`, `69.17`, `4a`); a part of an annex can go by its title, and
+/// the longest of those the harvester makes is 132 characters (measured).
+const MAX_ARTICLE_CHARS: usize = 200;
 
 /// The pipeline's request for the articles a user named.
 ///
@@ -624,6 +625,14 @@ mod tests {
 
     fn numbers(count: usize) -> Vec<String> {
         (1..=count).map(|n| n.to_string()).collect()
+    }
+
+    #[test]
+    fn an_annex_is_asked_for_by_its_name() {
+        let name = "Bijlage XIII, Stoom/water: < 20 ton, § 2 en langere titels…";
+        let law = format!("articles:\n  - number: '{name}'\n");
+        let request = scoped_request(vec![name.to_string()], &law).unwrap();
+        assert_eq!(request.scope.articles(), [name]);
     }
 
     #[test]

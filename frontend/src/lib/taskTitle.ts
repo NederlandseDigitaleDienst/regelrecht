@@ -17,6 +17,7 @@
  */
 import { jobContext, taskContext, WERKDOCUMENTEN, WET } from './taskCategories';
 import type { RunningJob, Task, TaskContext } from './taskCategories';
+import { articleReference } from './articleLabel';
 
 // Werkdocumenten dragen een pad (`mvt/concept.md`); de bestandsnaam is het
 // handvat dat de gebruiker herkent, net als in de werkdocumentenlijst.
@@ -47,7 +48,7 @@ export function taskTitle(
     // documentconversie, of een voorstel dat de worker niet kon opsplitsen.
     const artikel = payload.article;
     return artikel
-      ? `Beoordeel artikel ${artikel} van ${naam}`
+      ? `Beoordeel ${articleReference(artikel)} van ${naam}`
       : `Beoordeel verrijking van ${naam}`;
   }
   if (context === WERKDOCUMENTEN) {
@@ -105,7 +106,7 @@ export function taskRowTitle(task: Task | null | undefined): string {
     if (failed) return 'Verrijking is mislukt';
     // taskContext only answers WET for a task with a payload.
     const article = task!.payload!.article;
-    return article ? `Beoordeel artikel ${article}` : 'Beoordeel het hele regelwerk';
+    return article ? `Beoordeel ${articleReference(article)}` : 'Beoordeel het hele regelwerk';
   }
   if (context === WERKDOCUMENTEN) {
     // taskContext only answers WERKDOCUMENTEN for a task with a payload.

@@ -4,6 +4,7 @@
  * article. Shown in the enrich sheet, so that whoever asks for an enrichment
  * sees which articles elsewhere depend on the result.
  */
+import { articleReference } from './articleLabel';
 
 /** How an article elsewhere reaches into the regelwerk (LawBindingKind in the corpus crate). */
 export type ReaderKind =
@@ -72,7 +73,7 @@ export function readersOfArticle(readers: LawReader[], articleNumber: string, ma
  *  article it reaches, because the list also stands under a whole regelwerk,
  *  where no article is "this" one. */
 export function readerAction(reader: LawReader): string {
-  const ofArticle = reader.target_article ? ` van artikel ${reader.target_article}` : '';
+  const ofArticle = reader.target_article ? ` van ${articleReference(reader.target_article)}` : '';
   switch (reader.kind) {
     case 'source_output':
       return `Leest de uitkomst ${reader.target}`;

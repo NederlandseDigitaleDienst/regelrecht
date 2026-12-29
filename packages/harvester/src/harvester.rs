@@ -1,18 +1,22 @@
 //! Main harvester service that ties all components together.
 
-use roxmltree::Document;
+use roxmltree::{Document, Node};
 
 use regelrecht_shared::dates::today_str;
 use reqwest::Client;
 
+use crate::annex::AnnexHarvest;
 use crate::config::{DEFAULT_MAX_RESPONSE_SIZE, validate_bwb_id, validate_date, wetten_url};
 use crate::content::download_content_xml;
 use crate::error::Result;
 use crate::manifest::{Consolidation, download_manifest, resolve_consolidation, resolve_valid_to};
-use crate::splitting::{LeafSplitStrategy, SplitContext, SplitEngine, create_dutch_law_hierarchy};
-use crate::types::{Law, Preamble};
+use crate::splitting::{
+    ArticleComponent, LeafSplitStrategy, SplitContext, SplitEngine, create_dutch_law_hierarchy,
+};
+use crate::types::{Article, Law, Preamble};
 use crate::wti::{WtiParseResult, download_wti};
-use crate::xml::{find_bijlage_context, find_by_path, find_children, get_tag_name, get_text};
+use crate::xml::{article_number, find_bijlage_context, find_children, get_tag_name};
+use crate::yaml::normalize_text;
 
 /// Download and parse a Dutch law.
 ///
@@ -123,16 +127,16 @@ pub fn parse_law(
 /// Parsed content from XML.
 struct ParsedContent {
     preamble: Option<Preamble>,
-    articles: Vec<crate::types::Article>,
+    articles: Vec<Article>,
     warnings: Vec<String>,
 }
 
 /// Parse articles from content XML.
 ///
-/// Returns parsed content including optional preamble, articles, and warnings.
+/// Returns parsed content including optional preamble, articles, annexes, and warnings.
 fn parse_articles(xml: &str, bwb_id: &str, date: &str) -> Result<ParsedContent> {
     let doc = Document::parse(xml)?;
-    let mut articles = Vec::new();
+    let mut articles: Vec<Article> = Vec::new();
     let mut all_warnings: Vec<String> = Vec::new();
 
     // Extract aanhef (preamble)
@@ -144,51 +148,87 @@ fn parse_articles(xml: &str, bwb_id: &str, date: &str) -> Result<ParsedContent> 
     let hierarchy = create_dutch_law_hierarchy();
     let engine = SplitEngine::new(hierarchy, LeafSplitStrategy).with_article_level(true);
 
-    // Find all artikel elements
-    for artikel in doc
-        .descendants()
-        .filter(|n| n.is_element() && get_tag_name(*n) == "artikel")
-    {
-        // Get article number
-        let artikel_nr = if let Some(nr_node) = find_by_path(artikel, "kop/nr") {
-            get_text(nr_node)
-        } else if let Some(label) = artikel.attribute("label") {
-            label.strip_prefix("Artikel ").unwrap_or(label).to_string()
-        } else {
-            continue; // Skip articles without number
-        };
-
-        // Detect bijlage context
-        let bijlage_context = find_bijlage_context(artikel);
-
-        // Build base URL
-        let artikel_nr_url = artikel_nr.replace(' ', "_");
-        let base_url = wetten_url(bwb_id, Some(date), Some(&artikel_nr_url), None, None, None);
-
-        // Create split context with bijlage prefix if applicable
-        let mut context = SplitContext::new(bwb_id, date, base_url);
-        if let Some(ctx) = bijlage_context {
-            context = context.with_bijlage_prefix(format!("B{}", ctx.number));
-        }
-
-        // Split the artikel
-        let components = engine.split(artikel, context);
-
-        // Convert components to articles and collect warnings
-        for component in components {
-            // Collect warnings with article context
+    let mut harvest = |artikel: Node<'_, '_>| -> Vec<Article> {
+        let mut found = Vec::new();
+        for component in split_article(&engine, artikel, bwb_id, date) {
             for warning in &component.warnings {
                 all_warnings.push(format!("Article {}: {}", component.to_number(), warning));
             }
-            articles.push(component.to_article());
+            found.push(component.to_article());
+        }
+        found
+    };
+
+    // The articles first, then the annexes in document order.
+    let mut annexes: Vec<(Node<'_, '_>, Vec<Article>)> = elements(&doc, "bijlage")
+        .map(|annex| (annex, Vec::new()))
+        .collect();
+    for artikel in elements(&doc, "artikel") {
+        let annex = artikel
+            .ancestors()
+            .find(|node| get_tag_name(*node) == "bijlage");
+        let target = annex.and_then(|annex| annexes.iter_mut().find(|(node, _)| *node == annex));
+        match target {
+            Some((_, annex_articles)) => annex_articles.extend(harvest(artikel)),
+            None => articles.extend(harvest(artikel)),
         }
     }
+    let taken = articles.iter().chain(annexes.iter().flat_map(|(_, a)| a));
+    let mut annex_harvest = AnnexHarvest::new(bwb_id, date, taken);
+    for (annex, annex_articles) in annexes {
+        articles.extend(annex_harvest.entries(annex));
+        articles.extend(annex_articles);
+    }
+    all_warnings.append(&mut annex_harvest.warnings);
 
     Ok(ParsedContent {
         preamble,
         articles,
         warnings: all_warnings,
     })
+}
+
+fn elements<'a, 'input>(
+    doc: &'a Document<'input>,
+    tag: &'static str,
+) -> impl Iterator<Item = Node<'a, 'input>> {
+    doc.descendants()
+        .filter(move |node| node.is_element() && get_tag_name(*node) == tag)
+}
+
+/// The text a harvest gives one `<artikel>`, tables included.
+///
+/// For a check of a harvested file against its source. Empty for an article
+/// without a number, which is not harvested.
+#[must_use]
+pub fn article_text(artikel: Node<'_, '_>) -> String {
+    let engine =
+        SplitEngine::new(create_dutch_law_hierarchy(), LeafSplitStrategy).with_article_level(true);
+    let texts: Vec<String> = split_article(&engine, artikel, "", "")
+        .iter()
+        .map(|component| normalize_text(&component.to_article().text))
+        .collect();
+    texts.join("\n\n")
+}
+
+/// Split one `<artikel>` into components. An article without a number yields none.
+fn split_article(
+    engine: &SplitEngine<LeafSplitStrategy>,
+    artikel: Node<'_, '_>,
+    bwb_id: &str,
+    date: &str,
+) -> Vec<ArticleComponent> {
+    let Some(artikel_nr) = article_number(artikel) else {
+        return Vec::new();
+    };
+
+    let artikel_nr_url = artikel_nr.replace(' ', "_");
+    let base_url = wetten_url(bwb_id, Some(date), Some(&artikel_nr_url), None, None, None);
+    let mut context = SplitContext::new(bwb_id, date, base_url);
+    if let Some(ctx) = find_bijlage_context(artikel) {
+        context = context.with_bijlage_prefix(format!("B{}", ctx.number));
+    }
+    engine.split(artikel, context)
 }
 
 /// Extract the aanhef (preamble) as a separate Preamble object.

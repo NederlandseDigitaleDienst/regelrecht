@@ -46,6 +46,18 @@ describe('route disambiguation (traject vs no-traject)', () => {
     expect(r.params.articleNumber).toBe('3');
   });
 
+  it.each(['Bijlage XIII, Stoom/water: < 20 ton…', 'Bijlage II, § 2', 'Bijlage 13, Wat is dit?', 'Bijlage (2)'])(
+    'takes "%s" as the number of an entry, there and back',
+    (articleNumber) => {
+      for (const name of ['library-traject', 'editor-traject']) {
+        const { href } = router.resolve({ name, params: { trajectRef: REF, lawId: 'testregeling', articleNumber } });
+        const back = router.resolve(href);
+        expect(back.name).toBe(name);
+        expect(back.params.articleNumber).toBe(articleNumber);
+      }
+    },
+  );
+
   it('routes a traject werkdocumenten URL to werkdocumenten-traject', () => {
     const r = router.resolve(`/trajecten/${REF}/werkdocumenten/map/besluit.md`);
     expect(r.name).toBe('werkdocumenten-traject');

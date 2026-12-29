@@ -29,6 +29,7 @@ import { proposalDivergence } from '../lib/taskReview';
 import type { RequestError } from '../lib/apiFetch';
 import type { LawArticle, LawDocument } from '../lib/lawFormat';
 import type { OpenLaw } from './useOpenLaw';
+import { articleLabel } from '../lib/articleLabel';
 
 /** An editor route as an object, so a task can be added to its query. */
 type EditorRoute = Exclude<RouteLocationRaw, string>;
@@ -468,7 +469,7 @@ export function useProposalReview(host: ProposalReviewHost) {
   const reviewSeedNote = computed(() => {
     if (reviewIsLawCreate.value || !reviewSeedTried.value) return '';
     if (!reviewSeeded.value && reviewArticleNumber.value) {
-      return ` Artikel ${reviewArticleNumber.value} wijkt niet af van het voorstel; er valt niets te wijzigen.`;
+      return ` ${articleLabel(reviewArticleNumber.value)} wijkt niet af van het voorstel; er valt niets te wijzigen.`;
     }
     return reviewHasHiddenChanges.value ? ` ${REVIEW_HIDDEN_CHANGES_NOTE}` : '';
   });

@@ -26,6 +26,7 @@ import { actsOf, decisionOf, type ProducedItem, type Produces } from '@regelrech
 import { MarkerType, Position } from '@vue-flow/core';
 import { extractRegulationRefs } from './useDependencies';
 import { useLatest } from '../lib/useLatest';
+import { articleShortLabel } from '../lib/articleLabel';
 
 /**
  * The fields of a parsed law YAML document (schema/latest/schema.json) the
@@ -407,7 +408,7 @@ function buildGraph(lawsMap: Map<string, GraphLaw>): { nodes: GraphNode[]; edges
           id: `${law.id}-source-${param}`,
           type: 'leaf',
           sourcePosition: Position.Left,
-          data: { label: param, tooltip: prov ? `Art. ${prov.artNumber}\n\n${prov.text}` : '' },
+          data: { label: param, tooltip: prov ? `${articleShortLabel(prov.artNumber)}\n\n${prov.text}` : '' },
           position: { x: 10, y: (j++ + 1) * 50 },
           width: 200,
           height: 40,
@@ -442,7 +443,7 @@ function buildGraph(lawsMap: Map<string, GraphLaw>): { nodes: GraphNode[]; edges
           id: `${law.id}-input-${input.name}`,
           type: 'leaf',
           sourcePosition: Position.Left,
-          data: { label: input.name, tooltip: iProv ? `Art. ${iProv.artNumber}\n\n${iProv.text}` : '' },
+          data: { label: input.name, tooltip: iProv ? `${articleShortLabel(iProv.artNumber)}\n\n${iProv.text}` : '' },
           position: { x: 10, y: (j++ + 1) * 50 },
           width: 200,
           height: 40,
@@ -477,7 +478,7 @@ function buildGraph(lawsMap: Map<string, GraphLaw>): { nodes: GraphNode[]; edges
           type: 'leaf',
           sourcePosition: Position.Right,
           targetPosition: Position.Right,
-          data: { label: output, tooltip: oProv ? `Art. ${oProv.artNumber}\n\n${oProv.text}` : '' },
+          data: { label: output, tooltip: oProv ? `${articleShortLabel(oProv.artNumber)}\n\n${oProv.text}` : '' },
           position: { x: 10, y: (j++ + 1) * 50 },
           width: 200,
           height: 40,
@@ -515,7 +516,7 @@ function buildGraph(lawsMap: Map<string, GraphLaw>): { nodes: GraphNode[]; edges
           type: 'leaf',
           sourcePosition: Position.Right,
           targetPosition: Position.Right,
-          data: { label: del, tooltip: dProv ? `Art. ${dProv.artNumber}\n\n${dProv.text}` : '' },
+          data: { label: del, tooltip: dProv ? `${articleShortLabel(dProv.artNumber)}\n\n${dProv.text}` : '' },
           position: { x: 10, y: (j++ + 1) * 50 },
           width: 200,
           height: 40,
@@ -553,7 +554,7 @@ function buildGraph(lawsMap: Map<string, GraphLaw>): { nodes: GraphNode[]; edges
           id: `${law.id}-impl-${impl}`,
           type: 'leaf',
           sourcePosition: Position.Left,
-          data: { label: impl, tooltip: imProv ? `Art. ${imProv.artNumber}\n\n${imProv.text}` : '' },
+          data: { label: impl, tooltip: imProv ? `${articleShortLabel(imProv.artNumber)}\n\n${imProv.text}` : '' },
           position: { x: 10, y: (j++ + 1) * 50 },
           width: 200,
           height: 40,

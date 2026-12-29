@@ -263,6 +263,14 @@ branch, each chunk pushes its own result, and the next chunk is queued in the
 same transaction that completes the current one. A law of N articles is done in
 at most `ceil(N / 15)` successful runs, whatever the model does.
 
+The walk skips the entries that hold the text of an
+[annex](./harvester#annexes), because a model belongs to the article that refers
+to the annex. The context the agent gets does list the annexes an article
+names. This holds for every window mode, also when `ENRICH_MAX_ARTICLES_PER_RUN`
+is 0, and annexes do not count in the coverage score. The editor offers no
+enrichment of a single annex; a request that names one through the CLI or the
+API does enrich it.
+
 Task-flow enrichments (`deliver: task`) walk the same windows but push nothing.
 Each window is its own job with its own review tasks. The next job takes the
 current job's result as its input blobs: the proposal, so the next window

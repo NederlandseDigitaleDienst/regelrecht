@@ -62,6 +62,7 @@ import type { TabLabel } from './stores/appChrome';
 import type { ExecutionAction } from './lib/lawFormat';
 import type { EditSheetItem } from './components/EditSheet.vue';
 import type { MachineReadableDelete, MachineReadableSave } from './lib/machineReadableEdits';
+import { articleLabel, articleReference, articleShortLabel } from './lib/articleLabel';
 
 /** A pane's position target in the pane menu. */
 type PaneMoveTarget = 'left' | 'right' | 'start' | 'end';
@@ -1257,7 +1258,7 @@ function isOpenArticle(lawIdVal: string, articleNumber: string | number): boolea
  */
 function confirmLeave(): Promise<boolean> {
   if (!openLaw.hasUnsavedWork.value) return Promise.resolve(true);
-  return askToDiscard(`Je hebt niet-opgeslagen wijzigingen in artikel ${selectedArticleNumber.value ?? ''}`, discardArticle);
+  return askToDiscard(`Je hebt niet-opgeslagen wijzigingen in ${articleReference(selectedArticleNumber.value)}`, discardArticle);
 }
 
 /**
@@ -1270,7 +1271,7 @@ function confirmDiscard({ article = false, files = [] }: { article?: boolean; fi
   const dirty = files.filter((f) => f.dirty.value);
   if (!articleDirty && dirty.length === 0) return Promise.resolve(true);
   const parts: string[] = [];
-  if (articleDirty) parts.push(`artikel ${selectedArticleNumber.value ?? ''}`);
+  if (articleDirty) parts.push(articleReference(selectedArticleNumber.value));
   if (dirty.length === 1) parts.push(dirty[0]!.file.filename);
   else if (dirty.length > 1) parts.push(`${dirty.length} scenariobestanden`);
   return askToDiscard(`Je hebt niet-opgeslagen wijzigingen in ${parts.join(' en in ')}`, () => {
@@ -1511,8 +1512,8 @@ function tabLabel(tab: OpenTab): TabLabel {
     return { text: tab.filename, shortText: tab.filename, supportingText, unsaved: !!scenarioFileOf(tab)?.dirty.value };
   }
   return {
-    text: `Artikel ${tab.articleNumber}`,
-    shortText: `Art. ${tab.articleNumber}`,
+    text: articleLabel(tab.articleNumber),
+    shortText: articleShortLabel(tab.articleNumber),
     supportingText,
     unsaved: isOpenArticle(tab.lawId, tab.articleNumber) && openLaw.hasUnsavedWork.value,
     // The engine's verdict is on the open regelwerk, so only its tabs can say.
@@ -1895,7 +1896,7 @@ function onEnrichRequested({ article }: EnrichRequested) {
   enrichFeedback.value = {
     variant: 'success',
     text: article
-      ? `Verrijking van artikel ${article} gestart - je krijgt een taak zodra het voorstel klaarstaat.`
+      ? `Verrijking van ${articleReference(article)} gestart - je krijgt een taak zodra het voorstel klaarstaat.`
       : 'Verrijking van alle artikelen gestart - je krijgt een taak per gewijzigd artikel zodra het resultaat klaarstaat.',
   };
 }
@@ -2028,7 +2029,7 @@ watchEffect(() => {
 // router.afterEach fallback used to race this effect on tab/article switches.
 watchEffect(() => {
   const detail = [];
-  if (selectedArticle.value) detail.push(`Art. ${selectedArticle.value.number}`);
+  if (selectedArticle.value) detail.push(articleShortLabel(selectedArticle.value.number));
   if (lawName.value) detail.push(lawName.value);
   if (activeTraject.value?.name) detail.push(activeTraject.value.name);
   const base = detail.length > 0

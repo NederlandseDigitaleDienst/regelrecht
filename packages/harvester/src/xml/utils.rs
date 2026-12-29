@@ -125,6 +125,18 @@ pub fn get_text(node: Node<'_, '_>) -> String {
         .unwrap_or_default()
 }
 
+/// The number of an `<artikel>`, from its heading or else its label.
+///
+/// `None` when it has neither, which makes the article impossible to refer to.
+#[must_use]
+pub fn article_number(artikel: Node<'_, '_>) -> Option<String> {
+    if let Some(nr) = find_by_path(artikel, "kop/nr") {
+        return Some(get_text(nr));
+    }
+    let label = artikel.attribute("label")?;
+    Some(label.strip_prefix("Artikel ").unwrap_or(label).to_string())
+}
+
 /// Get an attribute value from a node.
 ///
 /// # Arguments

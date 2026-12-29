@@ -2,9 +2,10 @@
 
 use regex::Regex;
 use std::sync::LazyLock;
-use textwrap::{Options, fill};
+use textwrap::{Options, WordSeparator, WordSplitter, fill};
 
 use crate::config::TEXT_WRAP_WIDTH;
+use crate::fulltext::is_line_markup;
 
 /// Regex pattern for reference-style links [text][refN].
 #[allow(clippy::expect_used)] // Static regex that is guaranteed to be valid
@@ -114,7 +115,21 @@ pub fn classify_text_style(normalized: &str, emitted: &str) -> TextStyle {
 /// - Missing space after comma before a word (e.g., "lid,van" → "lid, van")
 ///
 /// This is needed because some official source XML contains typographical errors.
+/// A table row is left as it is: there a comma stands in `dibenzo[a,d]`.
 pub fn normalize_text(text: &str) -> String {
+    text.split('\n')
+        .map(|line| {
+            if line.starts_with('|') {
+                line.to_string()
+            } else {
+                space_after_commas(line)
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+fn space_after_commas(text: &str) -> String {
     // Loop until no more replacements needed (handles overlapping cases like "a,b,c")
     let mut result = text.to_string();
     loop {
@@ -129,11 +144,26 @@ pub fn normalize_text(text: &str) -> String {
     result
 }
 
-/// Wrap text at specified width, preserving paragraph breaks and reference definitions.
+/// Wrap text at specified width, preserving paragraph breaks, reference
+/// definitions, table rows and headings.
 ///
 /// Reference definitions (lines starting with [refN]:) are preserved as-is
 /// to maintain valid markdown reference-style links.
 pub fn wrap_text(text: &str, width: usize) -> String {
+    // A text with a table is stored literally, so every wrapped line reaches
+    // the markdown parser as a line of its own.
+    let has_markup = text.split("\n\n").any(is_line_markup);
+    wrap(text, width, has_markup)
+}
+
+/// Wrap the text of an annex, which has to come back exactly as it was: a break
+/// after the hyphen of `Noord-Hollandse` reads as a space.
+pub fn wrap_annex_text(text: &str) -> String {
+    wrap(text, TEXT_WRAP_WIDTH, true)
+}
+
+/// With `strict`, break at spaces only, and never so that a line opens a block.
+fn wrap(text: &str, width: usize, strict: bool) -> String {
     // Separate reference definitions from main text
     let lines: Vec<&str> = text.lines().collect();
     let mut ref_lines: Vec<&str> = Vec::new();
@@ -175,14 +205,28 @@ pub fn wrap_text(text: &str, width: usize) -> String {
     let content_text = content_lines.join("\n");
     let paragraphs: Vec<&str> = content_text.split("\n\n").collect();
 
-    let options = Options::new(width);
+    let mut options = Options::new(width);
+    if strict {
+        options = options
+            .word_separator(WordSeparator::AsciiSpace)
+            .word_splitter(WordSplitter::NoHyphenation)
+            .break_words(false);
+    }
     let wrapped: Vec<String> = paragraphs
         .iter()
         .map(|p| {
-            if contains_reference_link(p) {
+            if is_line_markup(p) {
+                return (*p).to_string();
+            }
+            let wrapped = if contains_reference_link(p) {
                 wrap_with_protected_refs(p, &options)
             } else {
                 fill(p, &options)
+            };
+            if strict && wrapped.lines().skip(1).any(opens_block) {
+                (*p).to_string()
+            } else {
+                wrapped
             }
         })
         .collect();
@@ -195,6 +239,15 @@ pub fn wrap_text(text: &str, width: usize) -> String {
     } else {
         wrapped_content
     }
+}
+
+/// Whether markdown would read a line as the start of a list, quote or heading.
+fn opens_block(line: &str) -> bool {
+    let word = line.split(' ').next().unwrap_or_default();
+    let is_number = |digits: &str| !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit());
+    matches!(word, "-" | "+" | "*" | "=")
+        || line.starts_with(['>', '#', '|'])
+        || word.strip_suffix(['.', ')']).is_some_and(is_number)
 }
 
 /// Wrap text while protecting reference-style links from being split.

@@ -5,6 +5,7 @@ use roxmltree::Node;
 use super::registry::HierarchyRegistry;
 use super::strategy::SplitStrategy;
 use super::types::{ArticleComponent, ElementSpec, SplitContext};
+use crate::fulltext::{Renderer, prepend_marker};
 use crate::registry::{ParseContext, ParseEngine, ReferenceCollector, create_content_registry};
 use crate::xml::get_tag_name;
 
@@ -548,7 +549,9 @@ impl<S: SplitStrategy> SplitEngine<S> {
                     date,
                     &mut warnings,
                 );
-                Self::prepend_marker(&mut child_blocks, prefix);
+                if let Some(prefix) = prefix {
+                    prepend_marker(&mut child_blocks, prefix);
+                }
                 blocks.append(&mut child_blocks);
             }
             "li" => {
@@ -561,11 +564,18 @@ impl<S: SplitStrategy> SplitEngine<S> {
                     date,
                     &mut warnings,
                 );
-                Self::prepend_marker(&mut child_blocks, marker);
+                if let Some(marker) = marker {
+                    prepend_marker(&mut child_blocks, marker);
+                }
                 blocks.append(&mut child_blocks);
             }
+            "table" => {
+                let mut renderer = Renderer::new(collector);
+                blocks.extend(renderer.blocks(node));
+                warnings.extend(renderer.take_warnings());
+            }
             "lijst" => {
-                if self.is_effectively_unmarked_list(node) {
+                if self.is_effectively_unmarked_list(node) && !contains_table(node) {
                     // Non-addressable markers (bullets/dashes/unmarked) stay inline.
                     let text = self.extract_unmarked_list_text(node, collector, bwb_id, date);
                     if !text.is_empty() {
@@ -630,16 +640,6 @@ impl<S: SplitStrategy> SplitEngine<S> {
             .and_then(|n| n.text())
             .map(|s| s.trim().to_string())
             .filter(|s| !s.is_empty())
-    }
-
-    /// Prefix the enumerator onto the first block (e.g. `a.` + `wet: ...` →
-    /// `a. wet: ...`), or stand alone if the element had no text blocks.
-    fn prepend_marker(blocks: &mut Vec<String>, marker: Option<String>) {
-        let Some(marker) = marker else { return };
-        match blocks.first_mut() {
-            Some(first) => *first = format!("{marker} {first}"),
-            None => blocks.push(marker),
-        }
     }
 
     /// Recursively extract text from an element and its children.
@@ -722,7 +722,13 @@ impl<S: SplitStrategy> SplitEngine<S> {
                 }
             }
 
-            return (parts.join(" "), warnings);
+            return (join_inline(&parts), warnings);
+        }
+
+        if tag == "table" {
+            let mut renderer = Renderer::new(collector);
+            let blocks = renderer.blocks(node);
+            return (blocks.join("\n\n"), renderer.take_warnings());
         }
 
         // Unknown element - try inline extraction
@@ -939,6 +945,25 @@ impl<S: SplitStrategy> SplitEngine<S> {
     }
 }
 
+fn contains_table(node: Node<'_, '_>) -> bool {
+    node.descendants().any(|n| get_tag_name(n) == "table")
+}
+
+/// Join parts with a space, or with a blank line next to a table.
+fn join_inline(parts: &[String]) -> String {
+    let mut out = String::new();
+    let mut after_table = false;
+    for part in parts {
+        let is_table = part.starts_with('|') || part.contains("\n|");
+        if !out.is_empty() {
+            out.push_str(if is_table || after_table { "\n\n" } else { " " });
+        }
+        out.push_str(part);
+        after_table = is_table;
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -988,6 +1013,22 @@ mod tests {
 
     fn numbers(components: &[ArticleComponent]) -> Vec<String> {
         components.iter().map(ArticleComponent::to_number).collect()
+    }
+
+    #[test]
+    fn a_table_in_an_article_keeps_its_rows() {
+        let components = split_article(
+            r#"<artikel><kop><nr>1</nr></kop><lid><lidnr>1</lidnr><al>De punten zijn:</al>
+            <table><tgroup cols="2"><colspec colname="a"/><colspec colname="b"/>
+            <thead><row><entry colname="a"><al>Klasse</al></entry><entry colname="b"><al>Punten</al></entry></row></thead>
+            <tbody><row><entry colname="a"><al>A</al></entry><entry colname="b"><al>10</al></entry></row></tbody>
+            </tgroup></table></lid></artikel>"#,
+        );
+        assert_eq!(numbers(&components), ["1"]);
+        assert_eq!(
+            components[0].text,
+            "1 De punten zijn:\n\n| Klasse | Punten |\n| --- | --- |\n| A | 10 |"
+        );
     }
 
     #[test]

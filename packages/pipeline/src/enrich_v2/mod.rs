@@ -17,6 +17,7 @@
 //! `enrich.rs` drives one chain and calls into this module at some twenty
 //! places.
 
+mod annex_refs;
 pub mod assemble;
 pub mod capabilities;
 pub mod checks;

@@ -14,6 +14,7 @@ import { taskContext, WERKDOCUMENTEN, WET } from './taskCategories';
 import type { Task } from './taskCategories';
 import { coverageText, formatMoment, reviewSummary } from './trajectRuns';
 import type { TrajectRun } from './trajectRuns';
+import { articleLabel } from './articleLabel';
 
 export interface DetailRow {
   label: string;
@@ -33,7 +34,7 @@ export function taskDetailRows(
     // A failure concerns the whole enrichment, so it names no article.
     [
       'Artikel',
-      context === WET && !failed ? (payload?.article ? `Artikel ${payload.article}` : 'Het hele regelwerk') : null,
+      context === WET && !failed ? (payload?.article ? articleLabel(payload.article) : 'Het hele regelwerk') : null,
     ],
     // The whole path: the list shows the file name, the folder tells two
     // documents with the same name apart.

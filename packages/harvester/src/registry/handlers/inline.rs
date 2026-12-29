@@ -10,7 +10,7 @@ use std::sync::LazyLock;
 
 use crate::config::sanitize_fragment;
 use crate::registry::handler::{ElementHandler, RecurseFn, extract_text_with_tail};
-use crate::registry::types::{ElementType, ParseContext, ParseResult};
+use crate::registry::types::{ElementType, ParseContext, ParseResult, ReferenceCollector};
 use crate::types::Reference;
 
 // Static regexes for parsing JCI references - all patterns are guaranteed to be valid
@@ -141,23 +141,36 @@ impl ElementHandler for NadrukHandler {
 /// when a collector is available, or inline links otherwise.
 fn handle_reference_element(node: Node<'_, '_>, context: &mut ParseContext<'_>) -> ParseResult {
     let ref_text = node.text().unwrap_or_default();
+    ParseResult::new(reference_link(
+        ref_text,
+        node,
+        context.collector.as_deref_mut(),
+    ))
+}
+
+/// The markdown link for a reference element that reads as `ref_text`.
+pub(crate) fn reference_link(
+    ref_text: &str,
+    node: Node<'_, '_>,
+    collector: Option<&mut ReferenceCollector>,
+) -> String {
     let doc_attr = node.attribute("doc").unwrap_or_default();
 
-    if let Some(collector) = &mut context.collector {
+    if let Some(collector) = collector {
         // Try to parse as JCI reference
         if let Some(reference) = parse_jci_reference(doc_attr) {
             let ref_id = collector.add_full_reference(reference);
-            return ParseResult::new(format!("[{ref_text}][{ref_id}]"));
+            return format!("[{ref_text}][{ref_id}]");
         }
     }
 
     // Fallback to inline link
     if !doc_attr.is_empty() {
         let url = convert_jci_to_url(doc_attr);
-        return ParseResult::new(format!("[{ref_text}]({url})"));
+        return format!("[{ref_text}]({url})");
     }
 
-    ParseResult::new(ref_text)
+    ref_text.to_string()
 }
 
 /// Handler for `<extref>` (external reference) elements.

@@ -133,6 +133,19 @@ describe('EnrichSheet', () => {
     expect(request).toHaveBeenCalledWith(undefined, undefined);
   });
 
+  it('offers only the whole regelwerk on an annex and says annexes are left out', async () => {
+    const request = vi.fn<Request>().mockResolvedValue(started);
+    const w = await openSheet('Bijlage A', request);
+    expect(inSheet('nldd-radio-button-field[value="article"]')).toHaveLength(0);
+    expect(inSheet('[data-testid="enrich-sheet-annexes"]')[0]?.getAttribute('text')).toBe(
+      'Bijlagen worden nog niet verrijkt',
+    );
+
+    await submit(w);
+
+    expect(request).toHaveBeenCalledWith(undefined, undefined);
+  });
+
   it('asks for the whole regelwerk when that is chosen', async () => {
     const request = vi.fn<Request>().mockResolvedValue(started);
     const w = await openSheet('3', request);
