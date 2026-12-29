@@ -1,0 +1,667 @@
+---
+# EXPERIMENT, geen geldend corpus. De tekst is door de harvester opgehaald bij de officiële bron.
+# Alleen de artikelen waar de zorgtoeslag op steunt. Zie de README voor wat niet is vertaald.
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.9.0/schema/v0.9.0/schema.json
+$id: zorgverzekeringswet
+regulatory_layer: WET
+publication_date: '2020-02-24'
+valid_from: '2025-01-01'
+bwb_id: BWBR0018450
+url: https://wetten.overheid.nl/BWBR0018450/2025-01-01
+name: Zorgverzekeringswet
+articles:
+- number: '1'
+  text: |-
+    In deze wet en de daarop berustende bepalingen wordt verstaan onder:
+
+    a. verzekeraar: een verzekeringsonderneming als bedoeld in de richtlijn solvabiliteit II;
+
+    b. zorgverzekeraar: een verzekeraar, voor zover deze zorgverzekeringen aanbiedt of uitvoert;
+
+    c. verzekeringnemer: een persoon die met een zorgverzekeraar een zorgverzekering heeft gesloten;
+
+    d. zorgverzekering: een tussen een zorgverzekeraar en een verzekeringnemer ten behoeve van een
+    verzekeringsplichtige gesloten schadeverzekering, die voldoet aan hetgeen daarover bij of krachtens deze wet is
+    geregeld, en waarvan de verzekerde prestaties het bij of krachtens deze wet geregelde niet te boven gaan;
+
+    e. verzekeringsplichtige: degene die op grond van [artikel 2][ref1] verplicht is zich krachtens een zorgverzekering
+    te verzekeren of te laten verzekeren;
+
+    f. verzekerde: degene wiens risico van behoefte aan zorg of overige diensten, als bedoeld in [artikel 10][ref2],
+    door een zorgverzekering wordt gedekt;
+
+    g. verplicht eigen risico: een bedrag aan kosten van zorg of overige diensten als bedoeld bij of krachtens
+    [artikel 11][ref3], dat voor rekening van de verzekerde blijft;
+
+    h. vrijwillig eigen risico: een door de verzekeringnemer met de zorgverzekeraar als onderdeel van de
+    zorgverzekering overeengekomen bedrag aan kosten van zorg of overige diensten als bedoeld bij of krachtens
+    [artikel 11][ref4], dat de verzekerde voor zijn rekening zal nemen;
+
+    i. zorgpolis: de akte waarin de tussen een verzekeringnemer en een zorgverzekeraar gesloten zorgverzekering is
+    vastgelegd;
+
+    j. modelovereenkomst: model van een zorgverzekering, waarin een overzicht wordt gegeven van de rechten en plichten
+    die de verzekeringnemer, de verzekerde en de zorgverzekeraar jegens elkaar zullen hebben indien een overeenkomst
+    volgens het desbetreffende model wordt gesloten;
+
+    k. Zvw-pgb: een gemaximeerde vergoeding voor de kosten die de verzekerde maakt voor het betrekken van zorg of een
+    andere dienst;
+
+    l. inhoudingsplichtige: de inhoudingsplichtige in de zin van de [Wet op de loonbelasting 1964][ref5] dan wel de
+    werkgever in de zin van de [Wet financiering sociale verzekeringen][ref6];
+
+    m. instelling:
+
+    1°. een organisatorisch verband dat zorg of een andere dienst verleent waarop aanspraak bestaat ingevolge een
+    zorgverzekering of ingevolge [artikel 3.1.1 van de Wet langdurige zorg][ref7];
+
+    2°. een organisatorisch verband dat gevestigd is buiten het grondgebied van het Europese deel van Nederland
+    en overeenkomstig de daar geldende wetgeving rechtmatig gezondheidszorg verstrekt als bedoeld bij en krachtens
+    [artikel 11][ref8];
+
+    n. Onze Minister: Onze Minister voor Medische Zorg;
+
+    o. zorgautoriteit: de Nederlandse Zorgautoriteit, bedoeld in de [Wet marktordening gezondheidszorg][ref9];
+
+    p. Zorginstituut: het Zorginstituut Nederland, genoemd in [artikel 58, eerste lid][ref10];
+
+    q. Zorgverzekeringsfonds: het fonds, genoemd in [artikel 39][ref11];
+
+    r. richtlijn solvabiliteit II: richtlijn 2009/138/EG van het Europees Parlement en de Raad van 25 november 2009
+    betreffende de toegang tot en uitoefening van het verzekerings- en het herverzekeringsbedrijf (Solvabiliteit II)
+    (PbEU 2009, L 335);
+
+    s. Wlz-uitvoerder: de rechtspersoon, bedoeld in [artikel 1.1.1 van de Wet langdurige zorg][ref12];
+
+    t. loontijdvak: het loontijdvak, bedoeld in
+    [artikel 25, eerste en vierde lid, van de Wet op de loonbelasting 1964][ref13];
+
+    u. inspecteur: de functionaris van de rijksbelastingdienst die als zodanig bij regeling van Onze Minister van
+    Financiën is aangewezen;
+
+    v. burgerservicenummer: het nummer, bedoeld in
+    [artikel 1, onderdeel b, van de Wet algemene bepalingen burgerservicenummer][ref14];
+
+    w. premie: de premie, bedoeld in [afdeling 3.3.1][ref15];
+
+    x. bestuursrechtelijke premie: de premie, bedoeld in de [artikelen 18d][ref16] en [18e][ref17];
+
+    y. Sociale verzekeringsbank: Sociale verzekeringsbank, bedoeld in
+    [artikel 1, eerste lid, onderdeel d, van de Wet structuur uitvoeringsorganisatie werk en inkomen][ref18];
+
+    z.
+
+    aa.
+
+    bb. het CAK: het CAK, genoemd in [artikel 6.1.1, eerste lid, van de Wet langdurige zorg][ref19].
+
+
+    [ref1]: https://wetten.overheid.nl/BWBR0018450#Artikel2
+    [ref2]: https://wetten.overheid.nl/BWBR0018450#Artikel10
+    [ref3]: https://wetten.overheid.nl/BWBR0018450#Artikel11
+    [ref4]: https://wetten.overheid.nl/BWBR0018450#Artikel11
+    [ref5]: https://wetten.overheid.nl/BWBR0002471
+    [ref6]: https://wetten.overheid.nl/BWBR0017745
+    [ref7]: https://wetten.overheid.nl/BWBR0035917#Artikel3.1.1
+    [ref8]: https://wetten.overheid.nl/BWBR0018450#Artikel11
+    [ref9]: https://wetten.overheid.nl/BWBR0020078
+    [ref10]: https://wetten.overheid.nl/BWBR0018450#Artikel58
+    [ref11]: https://wetten.overheid.nl/BWBR0018450#Artikel39
+    [ref12]: https://wetten.overheid.nl/BWBR0035917#Artikel1.1.1
+    [ref13]: https://wetten.overheid.nl/BWBR0002471#Artikel25
+    [ref14]: https://wetten.overheid.nl/BWBR0022428#Artikel1
+    [ref15]: https://wetten.overheid.nl/BWBR0018450#Hoofdstuk3
+    [ref16]: https://wetten.overheid.nl/BWBR0018450#Artikel18d
+    [ref17]: https://wetten.overheid.nl/BWBR0018450#Artikel18e
+    [ref18]: https://wetten.overheid.nl/BWBR0013060#Artikel1
+    [ref19]: https://wetten.overheid.nl/BWBR0035917#Artikel6.1.1
+  url: https://wetten.overheid.nl/BWBR0018450/2025-01-01#Artikel1
+  references:
+  - id: ref1
+    bwb_id: BWBR0018450
+    artikel: '2'
+    hoofdstuk: '2'
+    paragraaf: '2.1'
+  - id: ref2
+    bwb_id: BWBR0018450
+    artikel: '10'
+    hoofdstuk: '3'
+    paragraaf: '3.1'
+  - id: ref3
+    bwb_id: BWBR0018450
+    artikel: '11'
+    hoofdstuk: '3'
+    paragraaf: '3.2'
+  - id: ref4
+    bwb_id: BWBR0018450
+    artikel: '11'
+    hoofdstuk: '3'
+    paragraaf: '3.2'
+  - id: ref5
+    bwb_id: BWBR0002471
+  - id: ref6
+    bwb_id: BWBR0017745
+  - id: ref7
+    bwb_id: BWBR0035917
+    artikel: 3.1.1
+  - id: ref8
+    bwb_id: BWBR0018450
+    artikel: '11'
+    hoofdstuk: '3'
+    paragraaf: '3.2'
+  - id: ref9
+    bwb_id: BWBR0020078
+  - id: ref10
+    bwb_id: BWBR0018450
+    artikel: '58'
+    hoofdstuk: '6'
+    paragraaf: '6.1'
+  - id: ref11
+    bwb_id: BWBR0018450
+    artikel: '39'
+    hoofdstuk: '5'
+    paragraaf: '5.1'
+  - id: ref12
+    bwb_id: BWBR0035917
+    artikel: 1.1.1
+  - id: ref13
+    bwb_id: BWBR0002471
+    artikel: '25'
+  - id: ref14
+    bwb_id: BWBR0022428
+    artikel: '1'
+  - id: ref15
+    bwb_id: BWBR0018450
+    hoofdstuk: '3'
+    paragraaf: '3.3'
+    afdeling: 3.3.1
+  - id: ref16
+    bwb_id: BWBR0018450
+    artikel: 18d
+    hoofdstuk: '3'
+    paragraaf: '3.3'
+    afdeling: 3.3.2
+  - id: ref17
+    bwb_id: BWBR0018450
+    artikel: 18e
+    hoofdstuk: '3'
+    paragraaf: '3.3'
+    afdeling: 3.3.2
+  - id: ref18
+    bwb_id: BWBR0013060
+    artikel: '1'
+  - id: ref19
+    bwb_id: BWBR0035917
+    artikel: 6.1.1
+  machine_readable:
+    execution:
+      parameters:
+      - name: persoon
+        type: string
+        required: true
+        description: De persoon over wie de vraag gaat.
+      input:
+      - name: risico_gedekt_door_zorgverzekering
+        type: boolean
+        description: Het risico van behoefte aan zorg of overige diensten wordt door een zorgverzekering
+          gedekt.
+        source: {}
+      output:
+      - name: is_verzekerde
+        type: boolean
+      actions:
+      - output: is_verzekerde
+        value: $risico_gedekt_door_zorgverzekering
+        legal_basis:
+          law: Zorgverzekeringswet
+          article: '1'
+          explanation: 'Onderdeel f: "door een zorgverzekering wordt gedekt".'
+- number: '2'
+  text: |-
+    1 Degene die ingevolge de [Wet langdurige zorg][ref1] en de daarop gebaseerde regelgeving van rechtswege
+    verzekerd is, is verplicht zich krachtens een zorgverzekering te verzekeren of te laten verzekeren tegen het in
+    [artikel 10][ref2] bedoelde risico.
+
+    2 In afwijking van het eerste lid is niet verzekeringsplichtig:
+
+    a. de militaire ambtenaar in werkelijke dienst als bedoeld in
+    [artikel 1, eerste lid, onderdeel a juncto onderdeel b, van de Wet ambtenaren defensie][ref3], alsmede de militair
+    aan wie buitengewoon verlof met behoud van militaire inkomsten is verleend;
+
+    b. de natuurlijke persoon die op grond van
+    [artikel 64, eerste lid, van de Wet financiering sociale verzekeringen][ref4] is ontheven van de verplichtingen,
+    opgelegd op grond van de [Wet langdurige zorg][ref5].
+
+    3 Degene die het gezag over een minderjarige, jonger dan achttien jaar, uitoefent, een curator, een bewindvoerder
+    of een mentor als bedoeld in de [titels 16][ref6], [19][ref7] of [20 van Boek 1 van het Burgerlijk Wetboek][ref8],
+    zorgt ervoor dat de minderjarige verzekeringsplichtige, dan wel de onder curatele, bewind of mentorschap gestelde
+    verzekeringsplichtige krachtens een zorgverzekering verzekerd is.
+
+
+    [ref1]: https://wetten.overheid.nl/BWBR0035917
+    [ref2]: https://wetten.overheid.nl/BWBR0018450#Artikel10
+    [ref3]: https://wetten.overheid.nl/BWBR0001952#Artikel1
+    [ref4]: https://wetten.overheid.nl/BWBR0017745#Artikel64
+    [ref5]: https://wetten.overheid.nl/BWBR0035917
+    [ref6]: https://wetten.overheid.nl/BWBR0002656
+    [ref7]: https://wetten.overheid.nl/BWBR0002656
+    [ref8]: https://wetten.overheid.nl/BWBR0002656
+  url: https://wetten.overheid.nl/BWBR0018450/2025-01-01#Artikel2
+  references:
+  - id: ref1
+    bwb_id: BWBR0035917
+  - id: ref2
+    bwb_id: BWBR0018450
+    artikel: '10'
+    hoofdstuk: '3'
+    paragraaf: '3.1'
+  - id: ref3
+    bwb_id: BWBR0001952
+    artikel: '1'
+  - id: ref4
+    bwb_id: BWBR0017745
+    artikel: '64'
+  - id: ref5
+    bwb_id: BWBR0035917
+  - id: ref6
+    bwb_id: BWBR0002656
+  - id: ref7
+    bwb_id: BWBR0002656
+  - id: ref8
+    bwb_id: BWBR0002656
+  machine_readable:
+    execution:
+      parameters:
+      - name: persoon
+        type: string
+        required: true
+        description: De persoon over wie de vraag gaat.
+      input:
+      - name: verzekerd_krachtens_wet_langdurige_zorg
+        type: boolean
+        description: Van rechtswege verzekerd ingevolge de Wet langdurige zorg.
+        source: {}
+      - name: militair_in_werkelijke_dienst_of_buitengewoon_verlof
+        type: boolean
+        description: Tweede lid, onderdeel a.
+        source: {}
+      - name: ontheven_op_grond_van_artikel_64_wfsv
+        type: boolean
+        description: 'Tweede lid, onderdeel b: ontheven op grond van artikel 64, eerste lid, van de Wet
+          financiering sociale verzekeringen.'
+        source: {}
+      output:
+      - name: is_verzekeringsplichtig
+        type: boolean
+      actions:
+      - output: is_verzekeringsplichtig
+        value:
+          operation: AND
+          conditions:
+          - operation: EQUALS
+            subject: $verzekerd_krachtens_wet_langdurige_zorg
+            value: true
+          - operation: EQUALS
+            subject: $militair_in_werkelijke_dienst_of_buitengewoon_verlof
+            value: false
+          - operation: EQUALS
+            subject: $ontheven_op_grond_van_artikel_64_wfsv
+            value: false
+        legal_basis:
+          law: Zorgverzekeringswet
+          article: '2'
+          explanation: 'Lid 1, en lid 2: "In afwijking van het eerste lid is niet verzekeringsplichtig".'
+- number: '24'
+  text: |-
+    1 De rechten en plichten uit de zorgverzekering zijn van rechtswege opgeschort gedurende de periode waarover Onze
+    Minister van Justitie in het kader van de uitvoering van een rechterlijke uitspraak verantwoordelijk is voor de
+    verstrekking van geneeskundige zorg aan een verzekerde.
+
+    2 Het eerste lid is niet van toepassing gedurende de periode waarover iemand die geen gedetineerde is in de zin van
+    de [Wet forensische zorg][ref1], forensische zorg als bedoeld in die wet geniet.
+
+    3 De rechten en plichten uit de zorgverzekering zijn eveneens van rechtswege opgeschort gedurende de periode dat
+    een verzekerde blijkens een verklaring van de Minister van Buitenlandse Zaken of een verklaring van Reclassering
+    Nederland buiten Nederland in detentie is genomen.
+
+    4 De verzekeringnemer, de verzekerde, of de gemachtigde van de verzekeringnemer of verzekerde meldt de
+    zorgverzekeraar de dag waarop de periode, bedoeld in het eerste of derde lid, aanvangt, waarbij hij indien het
+    derde lid van toepassing is, tevens de daar bedoelde verklaring aan de zorgverzekeraar overlegt.
+
+
+    [ref1]: https://wetten.overheid.nl/BWBR0040634
+  url: https://wetten.overheid.nl/BWBR0018450/2025-01-01#Artikel24
+  references:
+  - id: ref1
+    bwb_id: BWBR0040634
+  machine_readable:
+    execution:
+      parameters:
+      - name: persoon
+        type: string
+        required: true
+        description: De persoon over wie de vraag gaat.
+      input:
+      - name: is_verzekerde
+        type: boolean
+        source:
+          output: is_verzekerde
+      - name: justitie_verantwoordelijk_voor_zorg
+        type: boolean
+        description: 'Eerste lid: verantwoordelijkheid voor geneeskundige zorg bij de uitvoering van een
+          rechterlijke uitspraak.'
+        source: {}
+      - name: forensische_zorg_zonder_detentie
+        type: boolean
+        description: 'Tweede lid: geniet forensische zorg en is geen gedetineerde.'
+        source: {}
+      - name: buiten_nederland_in_detentie
+        type: boolean
+        description: 'Derde lid: blijkens een verklaring van de Minister van Buitenlandse Zaken of Reclassering
+          Nederland.'
+        source: {}
+      output:
+      - name: zorgverzekering_opgeschort
+        type: boolean
+        description: De verzekerde, bedoeld in het eerste of derde lid.
+      actions:
+      - output: zorgverzekering_opgeschort
+        value:
+          operation: AND
+          conditions:
+          - operation: EQUALS
+            subject: $is_verzekerde
+            value: true
+          - operation: OR
+            conditions:
+            - operation: AND
+              conditions:
+              - operation: EQUALS
+                subject: $justitie_verantwoordelijk_voor_zorg
+                value: true
+              - operation: EQUALS
+                subject: $forensische_zorg_zonder_detentie
+                value: false
+            - operation: EQUALS
+              subject: $buiten_nederland_in_detentie
+              value: true
+        legal_basis:
+          law: Zorgverzekeringswet
+          article: '24'
+          explanation: 'Lid 1: "van rechtswege opgeschort"; lid 2: "Het eerste lid is niet van toepassing";
+            lid 3: "eveneens van rechtswege opgeschort".'
+- number: 68b
+  text: |-
+    1 Een persoon die met toepassing van een verordening van het Europees Parlement en de Raad van de Europese Unie,
+    toepassing van zodanige verordening krachtens de overeenkomst betreffende de Europese Economische Ruimte dan
+    wel toepassing van een verdrag met het Verenigd Koninkrijk met terugwerkende kracht van langer dan vier maanden
+    verzekeringsplichtig wordt ingevolge deze wet, kan bij het CAK een vergoeding aanvragen voor kosten van zorg.
+
+    2 Voor vergoeding komen uitsluitend in aanmerking de kosten van zorg die een persoon als bedoeld in het eerste lid
+    heeft ontvangen in de periode gelegen tussen de ingangsdatum van de verzekeringsplicht voor deze wet en het moment
+    waarop hij van het CAK een kennisgeving heeft ontvangen van de verplichting om een zorgverzekering af te sluiten
+    of, als dat eerder is, het moment waarop hij krachtens een zorgverzekering verzekerd is.
+
+    3 Kosten van zorg die is aangevangen in en ontvangen na de periode, bedoeld in het tweede lid, worden toegerekend
+    aan de periode waarin de zorg is aangevangen, indien de kosten door de zorgaanbieder in één bedrag in rekening
+    zijn gebracht.
+
+    4 Het CAK beslist op de aanvraag van de vergoeding.
+
+    5 Een persoon waaraan de vergoeding is verleend, is voor zover deze in de periode, bedoeld in het tweede lid,
+    achttien jaar of ouder was, een bijdrage verschuldigd, die voor de toepassing van de [Wet op de zorgtoeslag][ref1]
+    geheel of gedeeltelijk als premie voor een zorgverzekering wordt beschouwd.
+
+    6 Het CAK stelt de bijdrage ambtshalve vast en zendt een afschrift van de beschikking aan de Belastingdienst/
+    Toeslagen.
+
+    7 Het CAK:
+
+    a. is bevoegd de vergoeding te verrekenen met de bijdrage;
+
+    b. kan de bijdrage bij dwangbevel invorderen.
+
+    8 Het CAK:
+
+    a. gebruikt voor de uitvoering van dit artikel het burgerservicenummer van personen als bedoeld in het eerste lid;
+
+    b. is bevoegd tot het verwerken van persoonsgegevens, waaronder persoonsgegevens betreffende de gezondheid als
+    bedoeld in artikel 9 van de Algemene verordening gegevensbescherming, van de personen, bedoeld in het eerste lid,
+    die noodzakelijk zijn voor de uitvoering van dit artikel.
+
+    9 Bij ministeriële regeling kunnen regels worden gesteld over:
+
+    a. de aanvraag van de vergoeding en de besluitvorming daarover, met inbegrip van beslistermijnen;
+
+    b. de kosten van zorg die voor vergoeding in aanmerking komen;
+
+    c. de voorwaarden waaronder de vergoeding kan worden verleend;
+
+    d. de verplichtingen die aan de vergoeding kunnen worden verbonden;
+
+    e. de hoogte van de vergoeding en de wijze van betaling daarvan;
+
+    f. de hoogte van de bijdrage en de besluitvorming daarover;
+
+    g. het deel van de bijdrage dat als premie voor de zorgverzekering wordt beschouwd;
+
+    h. de verwerking van de persoonsgegevens, bedoeld in het achtste lid.
+
+    10 De zorgverzekering, afgesloten door een persoon als bedoeld in het eerste lid, werkt, zo nodig in afwijking
+    van [artikel 925, eerste lid, van Boek 7 van het Burgerlijk Wetboek][ref2], terug indien zij ingaat binnen vier
+    maanden na ontvangst van de kennisgeving, bedoeld in het eerste lid, tot en met de dag waarop die kennisgeving
+    is ontvangen.
+
+
+    [ref1]: https://wetten.overheid.nl/BWBR0018451
+    [ref2]: https://wetten.overheid.nl/BWBR0005290#Artikel925
+  url: https://wetten.overheid.nl/BWBR0018450/2025-01-01#Artikel68b
+  references:
+  - id: ref1
+    bwb_id: BWBR0018451
+  - id: ref2
+    bwb_id: BWBR0005290
+    artikel: '925'
+  machine_readable:
+    execution:
+      parameters:
+      - name: persoon
+        type: string
+        required: true
+        description: De persoon over wie de vraag gaat.
+      input:
+      - name: vergoeding_verleend
+        type: boolean
+        description: Is aan de persoon de vergoeding van dit artikel verleend.
+        source: {}
+      - name: achttien_jaar_of_ouder_in_vergoedingsperiode
+        type: boolean
+        description: Was de persoon in de periode, bedoeld in het tweede lid, achttien jaar of ouder.
+        source: {}
+      output:
+      - name: bijdrage_verschuldigd
+        type: boolean
+      actions:
+      - output: bijdrage_verschuldigd
+        value:
+          operation: AND
+          conditions:
+          - operation: EQUALS
+            subject: $vergoeding_verleend
+            value: true
+          - operation: EQUALS
+            subject: $achttien_jaar_of_ouder_in_vergoedingsperiode
+            value: true
+        legal_basis:
+          law: Zorgverzekeringswet
+          article: 68b
+          paragraph: '5'
+          explanation: '"Een persoon waaraan de vergoeding is verleend" [...] "achttien jaar of ouder
+            was, een bijdrage verschuldigd".'
+- number: '69'
+  text: |-
+    1 In het buitenland wonende personen die met toepassing van een verordening van het Europees Parlement en de Raad
+    van de Europese Unie dan wel toepassing van zodanige verordening krachtens de overeenkomst betreffende de Europese
+    Economische Ruimte of een verdrag inzake sociale zekerheid in geval van behoefte aan zorg recht hebben op zorg of
+    vergoeding van de kosten daarvan, zoals voorzien in de wetgeving over de verzekering voor zorg van hun woonland,
+    melden zich, tenzij zij op grond van deze wet verzekeringsplichtig zijn, bij het CAK aan.
+
+    2 De personen, bedoeld in het eerste, vijftiende en zestiende lid, zijn een bij ministeriële regeling te bepalen
+    bijdrage verschuldigd.
+
+    3 Bij de vaststelling van de bijdrage, bedoeld in het tweede lid, wordt rekening gehouden met een bij ministeriële
+    regeling te bepalen verhouding tussen de gemiddelde uitgaven voor zorg voor een persoon in het woonland van de
+    rechthebbende ten laste van de sociale zorgverzekeringen in dat land en de gemiddelde uitgaven voor zorg voor een
+    persoon in Nederland uit hoofde van deze wet en de [Wet langdurige zorg][ref1].
+
+    4 Bij ministeriële regeling kan worden bepaald:
+
+    a. over welk jaar het inkomen bij wijze van grondslag voor de bijdrage, bedoeld in het tweede lid, wordt berekend
+    en onder welke omstandigheden van dat jaar kan worden afgeweken;
+
+    b. welk deel van de bijdrage, bedoeld in het tweede lid, voor de toepassing van de [Wet op de zorgtoeslag][ref2]
+    als premie voor een zorgverzekering wordt beschouwd.
+
+    5 De bijdrage van een persoon, bedoeld in het eerste lid, van 18 jaar of ouder die ingevolge de verordening, de
+    overeenkomst of het verdrag, bedoeld in het eerste lid, als gezinslid wordt aangemerkt is verschuldigd door degene
+    van wie het recht op zorg van dat gezinslid ingevolge die verordening, die overeenkomst of dat verdrag is afgeleid.
+
+    6 Voor zover een pensioen- of renteverstrekkend orgaan aan een in het eerste lid bedoelde persoon loon als bedoeld
+    in [artikel 42][ref3] verstrekt, is dat orgaan een bij ministeriële regeling te bepalen bijdrage verschuldigd.
+
+    7 Het CAK is belast met de administratie voortvloeiend uit het eerste, vijftiende en zestiende lid en de daar
+    genoemde internationale regels, alsmede met het nemen van beschikkingen over de heffing en de inning van de
+    bijdragen, bedoeld in het tweede en zesde lid.
+
+    8 Indien tegen een door het CAK op grond van dit artikel genomen beschikking bezwaar wordt gemaakt, beslist het
+    CAK, in afwijking van [artikel 7:10, eerste lid, van de Algemene wet bestuursrecht][ref4], binnen dertien weken
+    gerekend vanaf de dag na die waarop de termijn voor het indienen van het bezwaarschrift is verstreken.
+
+    9 Het CAK gebruikt voor de uitvoering van dit artikel het burgerservicenummer van de in het eerste lid bedoelde
+    personen.
+
+    10 Het CAK is bevoegd tot het verwerken van persoonsgegevens van de personen, bedoeld in het eerste en veertiende
+    lid die noodzakelijk zijn voor de uitvoering van dit artikel.
+
+    11 Het CAK is de verwerkingsverantwoordelijke, voor de verwerking, bedoeld in het zevende lid.
+
+    12 Bij ministeriële regeling:
+
+    a. kan worden bepaald dat organen die pensioen of rente verschuldigd zijn of werkgevers in opdracht van het
+    CAK werkzaamheden verrichten ter voorbereiding of uitvoering van beschikkingen als bedoeld in het zevende lid,
+    waarbij kan worden bepaald dat die organen of werkgevers de bijdragen die de personen, bedoeld in het eerste
+    lid, verschuldigd zijn, inhouden op een pensioen of een rente dan wel, indien het eerste lid van toepassing is op
+    gezinsleden van een verzekeringsplichtige, op het loon, het pensioen of de rente van die verzekeringsplichtige;
+
+    b. kunnen regels worden gesteld over de wijze waarop het CAK zijn taak, bedoeld in het zevende lid, uitoefent of de
+    organen of werkgevers, bedoeld in onderdeel a, de in dat onderdeel bedoelde werkzaamheden uitvoeren;
+
+    c. kan, voor gevallen waarin een persoon als bedoeld in het eerste lid van meer dan één orgaan pensioen of rente
+    ontvangt, worden bepaald dat het CAK één orgaan aanwijst dat de bijdrage van die persoon en de bijdragen van de
+    gezinsleden van die persoon inhoudt op door dat orgaan aan die persoon verschuldigde pensioen of rente, of indien
+    het in te houden bedrag groter is dan dat pensioen of die rente, twee of meer organen aanwijst die elk een deel
+    van dat bedrag inhouden. Daarbij kan worden bepaald dat een deel van het pensioen of de rente wordt vrijgesteld van
+    inhouding door het aangewezen orgaan.
+
+    13 [Artikel 18f, derde lid][ref5], is van overeenkomstige toepassing.
+
+    14 Het CAK kan de bijdrage, bedoeld in het tweede of zesde lid, bij dwangbevel invorderen.
+
+    15 Voor de toepassing van Verordening (EG) Nr. 883/2004 van het Europees Parlement en de Raad van 29 april 2004,
+    betreffende de coördinatie van socialezekerheidsstelsels (Pb EU 2004, L 166) wordt de in het eerste lid bedoelde
+    persoon die op de laatste dag van de maand voorafgaande aan die waarin hij de 65-jarige leeftijd bereikt een
+    pensioen of uitkering ontvangt dat op grond van bijlage XI bij die verordening is gelijkgesteld met op grond
+    van de Nederlandse wetgeving verschuldigde pensioenen, tot aan de pensioengerechtigde leeftijd als bedoeld in
+    [artikel 7a van de Algemene Ouderdomswet][ref6] aangemerkt als een aanvrager van een pensioen.
+
+    16 Voor de toepassing van een in het eerste lid bedoeld verdrag wordt de in het eerste lid bedoelde persoon die op
+    de laatste dag van de maand voorafgaande aan die waarin hij de 65-jarige leeftijd bereikt een pensioen of uitkering
+    ontvangt dat op grond van het verdrag is gelijkgesteld met op grond van de Nederlandse wetgeving verschuldigde
+    pensioenen, tot aan de pensioengerechtigde leeftijd als bedoeld in [artikel 7a van de Algemene Ouderdomswet][ref7]
+    aangemerkt als een rechthebbende op een pensioen.
+
+    17 Bij ministeriële regeling kunnen regels worden gesteld over de uitvoering van de taken, bedoeld in
+    [artikel 6.1.2, onderdelen k en l, van de Wet langdurige zorg][ref8], van het CAK.
+
+
+    [ref1]: https://wetten.overheid.nl/BWBR0035917
+    [ref2]: https://wetten.overheid.nl/BWBR0018451
+    [ref3]: https://wetten.overheid.nl/BWBR0018450#Artikel42
+    [ref4]: https://wetten.overheid.nl/BWBR0005537#Artikel710
+    [ref5]: https://wetten.overheid.nl/BWBR0018450#Artikel18f
+    [ref6]: https://wetten.overheid.nl/BWBR0002221#Artikel7a
+    [ref7]: https://wetten.overheid.nl/BWBR0002221#Artikel7a
+    [ref8]: https://wetten.overheid.nl/BWBR0035917#Artikel6.1.2
+  url: https://wetten.overheid.nl/BWBR0018450/2025-01-01#Artikel69
+  references:
+  - id: ref1
+    bwb_id: BWBR0035917
+  - id: ref2
+    bwb_id: BWBR0018451
+  - id: ref3
+    bwb_id: BWBR0018450
+    artikel: '42'
+    hoofdstuk: '5'
+    paragraaf: '5.2'
+  - id: ref4
+    bwb_id: BWBR0005537
+    artikel: '7:10'
+  - id: ref5
+    bwb_id: BWBR0018450
+    artikel: 18f
+    hoofdstuk: '3'
+    paragraaf: '3.3'
+    afdeling: 3.3.2
+  - id: ref6
+    bwb_id: BWBR0002221
+    artikel: 7a
+  - id: ref7
+    bwb_id: BWBR0002221
+    artikel: 7a
+  - id: ref8
+    bwb_id: BWBR0035917
+    artikel: 6.1.2
+  machine_readable:
+    execution:
+      parameters:
+      - name: persoon
+        type: string
+        required: true
+        description: De persoon over wie de vraag gaat.
+      input:
+      - name: woont_in_het_buitenland
+        type: boolean
+        description: Een in het buitenland wonende persoon.
+        source: {}
+      - name: recht_op_zorg_krachtens_verordening_of_verdrag
+        type: boolean
+        description: In geval van behoefte aan zorg recht op zorg of vergoeding, zoals voorzien in de
+          wetgeving van het woonland.
+        source: {}
+      - name: is_verzekeringsplichtig
+        type: boolean
+        source:
+          output: is_verzekeringsplichtig
+      output:
+      - name: is_verdragsgerechtigde
+        type: boolean
+      actions:
+      - output: is_verdragsgerechtigde
+        value:
+          operation: AND
+          conditions:
+          - operation: EQUALS
+            subject: $woont_in_het_buitenland
+            value: true
+          - operation: EQUALS
+            subject: $recht_op_zorg_krachtens_verordening_of_verdrag
+            value: true
+          - operation: EQUALS
+            subject: $is_verzekeringsplichtig
+            value: false
+        legal_basis:
+          law: Zorgverzekeringswet
+          article: '69'
+          paragraph: '1'
+          explanation: '"In het buitenland wonende personen" [...] "tenzij zij op grond van deze wet verzekeringsplichtig
+            zijn".'

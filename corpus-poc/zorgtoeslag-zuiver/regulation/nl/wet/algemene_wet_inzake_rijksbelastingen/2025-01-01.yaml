@@ -1,0 +1,578 @@
+---
+# EXPERIMENT, geen geldend corpus. De tekst is door de harvester opgehaald bij de officiële bron.
+# Alleen de artikelen waar de zorgtoeslag op steunt. Zie de README voor wat niet is vertaald.
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.9.0/schema/v0.9.0/schema.json
+$id: algemene_wet_inzake_rijksbelastingen
+regulatory_layer: WET
+publication_date: '2022-12-27'
+valid_from: '2025-01-01'
+bwb_id: BWBR0002320
+url: https://wetten.overheid.nl/BWBR0002320/2025-01-01
+name: Algemene wet inzake rijksbelastingen
+articles:
+- number: '2'
+  text: |-
+    1 Deze wet verstaat onder:
+
+    a. belastingwet: zowel deze wet als andere wettelijke bepalingen betreffende de heffing van de onder
+    [artikel 1][ref1] vallende belastingen;
+
+    b. lichamen: verenigingen en andere rechtspersonen, maat- en vennootschappen, ondernemingen van publiekrechtelijke
+    rechtspersonen en doelvermogens.
+
+    2 Waar in de belastingwet wordt gesproken:
+
+    a. van vereniging, is daaronder begrepen de samenwerkingsvorm zonder rechtspersoonlijkheid die met een vereniging
+    maatschappelijk gelijk kan worden gesteld;
+
+    b. met betrekking tot een lichaam van bestuurder, zijn daaronder begrepen de beherende vennoot van een maat- of
+    vennootschap en de binnenlandse vertegenwoordiger van een niet in Nederland gevestigd lichaam, alsmede in geval van
+    ontbinding hij die met de vereffening is belast;
+
+    c. van Mogendheid, wordt daaronder mede begrepen een daarmee gelijk te stellen bestuurlijke eenheid;
+
+    d. van staat, wordt daaronder mede begrepen Mogendheid;
+
+    e. van verdrag, wordt daaronder mede begrepen een regeling ter voorkoming van dubbele belasting die is
+    overeengekomen met een in onderdeel c bedoelde bestuurlijke eenheid, alsmede een regeling ter voorkoming van
+    dubbele belasting die is getroffen voor de relatie met een of meer landen binnen het Koninkrijk;
+
+    f. van regeling ter voorkoming van dubbele belasting, wordt daaronder mede begrepen regelen ter voorkoming van
+    dubbele belasting die zijn overeengekomen met een in onderdeel c bedoelde bestuurlijke eenheid.
+
+    3 De belastingwet verstaat onder:
+
+    a. Onze Minister: Onze Minister van Financiën;
+
+    b. directeur, inspecteur of ontvanger: de functionaris die als zodanig bij ministeriële regeling is aangewezen;
+
+    c. - *Koninkrijk:* Koninkrijk der Nederlanden;
+    - *Rijk:* het land Nederland, zijnde Nederland en de BES eilanden;
+    - *Nederland:* het in Europa gelegen deel van het Koninkrijk, met dien verstande dat voor de heffing
+    van de inkomstenbelasting, de loonbelasting, de vennootschapsbelasting, de assurantiebelasting en de
+    minimumbelasting Nederland tevens omvat de exclusieve economische zone van het Koninkrijk, bedoeld in
+    [artikel 1 van de Rijkswet instelling exclusieve economische zone][ref2], voorzover deze grenst aan de territoriale
+    zee in Nederland;
+    - *BES eilanden:* de openbare lichamen Bonaire, Sint Eustatius en Saba, met daaronder begrepen, met inachtneming
+    van de [Rijkswet tot vaststelling van een zeegrens tussen Curaçao en Bonaire en tussen Sint Maarten en Saba][ref3],
+    het buiten de territoriale zee van de BES eilanden gelegen deel van de zeebodem en de ondergrond daarvan, voor
+    zover het Koninkrijk daar op grond van het internationale recht ten behoeve van de exploratie en de exploitatie
+    van natuurlijke rijkdommen soevereine rechten mag uitoefenen, alsmede de in, op, of boven dat gebied aanwezige
+    installaties en andere inrichtingen ten behoeve van de exploratie en exploitatie van natuurlijke rijkdommen in
+    dat gebied;
+
+    d. belastingaanslag: de voorlopige aanslag, de aanslag, de navorderingsaanslag en de naheffingsaanslag, alsmede
+    de voorlopige conserverende aanslag, de conserverende aanslag en de conserverende navorderingsaanslag in de
+    inkomstenbelasting, de schenk- en erfbelasting;
+
+    e. aandeel: mede het stemrecht, kapitaalbelang of winstrecht in een lichaam als bedoeld in
+    [artikel 2, elfde lid, van de Wet op de vennootschapsbelasting 1969][ref4], indien de houder van het stemrecht,
+    kapitaalbelang of winstrecht woonachtig of gevestigd is in een staat die dat lichaam als een belastingplichtige
+    voor een naar de winst geheven belasting beschouwt;
+
+    f. Douanewetboek van de Unie: Verordening (EU) nr. 952/2013 van het Europees Parlement en van de Raad van 9 oktober
+    2013 tot vaststelling van het douanewetboek van de Unie (PbEU 2013, L 269);
+
+    g. Gedelegeerde Verordening Douanewetboek van de Unie: Gedelegeerde Verordening (EU) 2015/2446 van de Commissie
+    van 28 juli 2015 tot aanvulling van Verordening (EU) nr. 952/2013 van het Europees Parlement en de Raad met nadere
+    regels betreffende een aantal bepalingen van het douanewetboek van de Unie (PbEU 2015, L 343);
+
+    h. Uitvoeringsverordening Douanewetboek van de Unie: Uitvoeringsverordening (EU) 2015/2447 van de Commissie van
+    24 november 2015 houdende nadere uitvoeringsvoorschriften voor enkele bepalingen van Verordening (EU) nr. 952/2013
+    van het Europees Parlement en de Raad tot vaststelling van het douanewetboek van de Unie (PbEU 2015, L 343);
+
+    i. kind: eerstegraads bloedverwant en aanverwant in de neergaande lijn;
+
+    j. burgerservicenummer: het nummer, bedoeld in
+    [artikel 1, onderdeel b, van de Wet algemene bepalingen burgerservicenummer][ref5];
+
+    k. *vennootschap:* mede een lichaam als bedoeld in
+    [artikel 2, elfde lid, van de Wet op de vennootschapsbelasting 1969][ref6];
+
+    l. partner: persoon als bedoeld in [artikel 5a][ref7];
+
+    m. algemeen nut beogende instelling: een instelling als bedoeld in [artikel 5b][ref8];
+
+    n. culturele instelling: een instelling als bedoeld in [artikel 5b, vierde lid][ref9];
+
+    o. sociaal belang behartigende instelling: een instelling als bedoeld in [artikel 5c][ref10];
+
+    p. steunstichting SBBI: een stichting als bedoeld in [artikel 5d][ref11].
+
+    4 Het in de belastingwet genoemde bestuur van ’s Rijks belastingen wordt uitgeoefend door de door Onze Minister
+    aangewezen ambtenaren.
+
+    5 Hetgeen bij of krachtens deze wet wordt bepaald inzake de in het derde lid, onderdeel e, bedoelde voorlopige
+    aanslag, aanslag of navorderingsaanslag, is van overeenkomstige toepassing met betrekking tot de in dat
+    onderdeel bedoelde voorlopige conserverende aanslag, onderscheidenlijk conserverende aanslag of conserverende
+    navorderingsaanslag, met dien verstande dat:
+
+    a. een voorlopige aanslag en in de belastingwet daartoe aangewezen voorheffingen niet worden verrekend met een
+    conserverende aanslag en een voorlopige conserverende aanslag niet wordt verrekend met een aanslag;
+
+    b. een voorlopige conserverende aanslag niet wordt verrekend met een conserverende aanslag doch vervalt tegelijk
+    met de vaststelling van de conserverende aanslag onder toerekening van het ter zake van de voorlopige conserverende
+    aanslag verleende uitstel van betaling, de daaromtrent gestelde zekerheid, alsmede van de betalingen die op die
+    conserverende voorlopige aanslag mochten zijn verricht, aan de conserverende aanslag.
+
+    6 Bepalingen van de belastingwet die rechtsgevolgen verbinden aan het aangaan, het bestaan, de beëindiging of het
+    beëindigd zijn van een huwelijk zijn van overeenkomstige toepassing op het aangaan, het bestaan, de beëindiging
+    onderscheidenlijk het beëindigd zijn van een geregistreerd partnerschap.
+
+    7 Voor de toepassing van de belastingwet en de daarop berustende bepalingen wordt een Europese coöperatieve
+    vennootschap gelijkgesteld met een Europese naamloze vennootschap met dien verstande dat bij algemene maatregel
+    van bestuur voor de toepassing van de in die algemene maatregel van bestuur genoemde bepalingen de rechtsvorm
+    gelijkgesteld kan worden met een coöperatie.
+
+
+    [ref1]: https://wetten.overheid.nl/BWBR0002320#Artikel1
+    [ref2]: https://wetten.overheid.nl/BWBR0010480#Artikel1
+    [ref3]: https://wetten.overheid.nl/BWBR0028093
+    [ref4]: https://wetten.overheid.nl/BWBR0002672#Artikel2
+    [ref5]: https://wetten.overheid.nl/BWBR0022428#Artikel1
+    [ref6]: https://wetten.overheid.nl/BWBR0002672#Artikel2
+    [ref7]: https://wetten.overheid.nl/BWBR0002320#Artikel5a
+    [ref8]: https://wetten.overheid.nl/BWBR0002320#Artikel5b
+    [ref9]: https://wetten.overheid.nl/BWBR0002320#Artikel5b
+    [ref10]: https://wetten.overheid.nl/BWBR0002320#Artikel5c
+    [ref11]: https://wetten.overheid.nl/BWBR0002320#Artikel5d
+  url: https://wetten.overheid.nl/BWBR0002320/2025-01-01#Artikel2
+  references:
+  - id: ref1
+    bwb_id: BWBR0002320
+    artikel: '1'
+    hoofdstuk: I
+  - id: ref2
+    bwb_id: BWBR0010480
+    artikel: '1'
+  - id: ref3
+    bwb_id: BWBR0028093
+  - id: ref4
+    bwb_id: BWBR0002672
+    artikel: '2'
+  - id: ref5
+    bwb_id: BWBR0022428
+    artikel: '1'
+  - id: ref6
+    bwb_id: BWBR0002672
+    artikel: '2'
+  - id: ref7
+    bwb_id: BWBR0002320
+    artikel: 5a
+    hoofdstuk: I
+  - id: ref8
+    bwb_id: BWBR0002320
+    artikel: 5b
+    hoofdstuk: I
+  - id: ref9
+    bwb_id: BWBR0002320
+    artikel: 5b
+    hoofdstuk: I
+  - id: ref10
+    bwb_id: BWBR0002320
+    artikel: 5c
+    hoofdstuk: I
+  - id: ref11
+    bwb_id: BWBR0002320
+    artikel: 5d
+    hoofdstuk: I
+  machine_readable:
+    execution:
+      parameters:
+      - name: belastingplichtige
+        type: string
+        required: true
+        description: De belastingplichtige van wie de partner wordt bepaald.
+      input:
+      - name: geregistreerd_partner_van
+        type: string
+        nullable: true
+        description: De geregistreerde partner.
+        source: {}
+      - name: dag_geregistreerd_partnerschap
+        type: date
+        nullable: true
+        description: De dag waarop het geregistreerd partnerschap is aangegaan.
+        source: {}
+      output:
+      - name: echtgenoot_uit_geregistreerd_partnerschap
+        type: string
+        nullable: true
+      - name: dag_verbintenis_geregistreerd_partnerschap
+        type: date
+        nullable: true
+      actions:
+      - output: echtgenoot_uit_geregistreerd_partnerschap
+        value: $geregistreerd_partner_van
+        legal_basis:
+          law: Algemene wet inzake rijksbelastingen
+          article: '2'
+          paragraph: '6'
+          explanation: '"van overeenkomstige toepassing op het aangaan, het bestaan, de beëindiging" [...]
+            "van een geregistreerd partnerschap".'
+      - output: dag_verbintenis_geregistreerd_partnerschap
+        value: $dag_geregistreerd_partnerschap
+        legal_basis:
+          law: Algemene wet inzake rijksbelastingen
+          article: '2'
+          paragraph: '6'
+- number: 5a
+  text: |-
+    1 Als partner wordt aangemerkt:
+
+    a. de echtgenoot;
+
+    b. de ongehuwde meerderjarige persoon waarmee de ongehuwde meerderjarige belastingplichtige een notarieel
+    samenlevingscontract is aangegaan en met wie hij staat ingeschreven op hetzelfde woonadres in de basisregistratie
+    personen of een daarmee naar aard en strekking overeenkomende registratie buiten Nederland.
+
+    2 Degene die ingevolge het eerste lid voor een deel van het kalenderjaar als partner wordt aangemerkt, wordt ook
+    als partner aangemerkt in de andere perioden van het kalenderjaar, voor zover hij in die perioden op hetzelfde
+    woonadres als de belastingplichtige staat ingeschreven in de basisregistratie personen of een daarmee naar aard en
+    strekking overeenkomende registratie buiten Nederland.
+
+    3 Voor de toepassing van het eerste lid wordt een persoon die van tafel en bed is gescheiden, aangemerkt als
+    ongehuwd. Bij ministeriële regeling kunnen nadere regels worden gesteld ten behoeve van de uitvoering van dit lid.
+
+    4 In afwijking van het eerste lid wordt een persoon niet meer als partner aangemerkt ingeval:
+
+    a. een verzoek, zoals bedoeld in [artikel 150][ref1], respectievelijk
+    [169 van Boek 1 van het Burgerlijk Wetboek][ref2] tot echtscheiding, respectievelijk tot scheiding van tafel en bed
+    is ingediend, en
+
+    b. hij niet meer op hetzelfde woonadres in de basisregistratie personen of een daarmee naar aard en strekking
+    overeenkomende registratie buiten Nederland staat ingeschreven als de belastingplichtige.
+
+    5 Een persoon kan op enig moment slechts één partner hebben. Ingeval een persoon meer dan één echtgenoot
+    heeft, wordt alleen de echtgenoot uit de oudste verbintenis als partner aangemerkt. Bij meer dan één notarieel
+    samenlevingscontract, wordt alleen het oudste samenlevingscontract in aanmerking genomen. Een notarieel
+    samenlevingscontract met meer dan één persoon, wordt niet in aanmerking genomen.
+
+    6 Bij ministeriële regeling kunnen regels worden gesteld op basis waarvan iemand die niet in Nederland woont,
+    geacht wordt op zijn woonadres te zijn ingeschreven in een naar aard en strekking met de basisregistratie personen
+    overeenkomende registratie buiten Nederland.
+
+    7 Personen die partners waren op grond van het eerste lid, onderdeel b, blijven als partners aangemerkt nadat de
+    in dat onderdeel bedoelde inschrijving op hetzelfde woonadres niet langer mogelijk is als gevolg van opname in een
+    verpleeghuis of verzorgingshuis vanwege medische redenen of ouderdom van een van hen, zolang na het einde van die
+    inschrijving op hetzelfde woonadres ten aanzien van geen van beiden een derde persoon als partner wordt aangemerkt.
+    De eerste volzin vindt geen toepassing meer indien één van beiden door middel van een schriftelijke kennisgeving
+    aan de inspecteur laat weten dat zij niet langer als partners willen worden aangemerkt. Bij ministeriële regeling
+    kunnen nadere regels worden gesteld ten behoeve van de uitvoering van dit lid.
+
+
+    [ref1]: https://wetten.overheid.nl/BWBR0002656#Artikel150
+    [ref2]: https://wetten.overheid.nl/BWBR0002656#Artikel169
+  url: https://wetten.overheid.nl/BWBR0002320/2025-01-01#Artikel5a
+  references:
+  - id: ref1
+    bwb_id: BWBR0002656
+    artikel: '150'
+  - id: ref2
+    bwb_id: BWBR0002656
+    artikel: '169'
+  machine_readable:
+    execution:
+      parameters:
+      - name: belastingplichtige
+        type: string
+        required: true
+        description: De belastingplichtige van wie de partner wordt bepaald.
+      input:
+      - name: gehuwd_met
+        type: string
+        nullable: true
+        description: 'Eerste lid, onderdeel a: de persoon met wie de belastingplichtige is gehuwd, bij
+          meer dan een huwelijk uit het oudste.'
+        source: {}
+      - name: dag_huwelijk
+        type: date
+        nullable: true
+        description: De dag waarop dat huwelijk is gesloten.
+        source: {}
+      - name: geregistreerd_partner
+        type: string
+        nullable: true
+        source:
+          output: echtgenoot_uit_geregistreerd_partnerschap
+      - name: dag_geregistreerd_partnerschap
+        type: date
+        nullable: true
+        source:
+          output: dag_verbintenis_geregistreerd_partnerschap
+      - name: echtgenoot_heeft_oudere_verbintenis
+        type: boolean
+        description: 'Vijfde lid: heeft de echtgenoot zelf een oudere verbintenis met iemand anders.'
+        source: {}
+      - name: van_tafel_en_bed_gescheiden
+        type: boolean
+        description: 'Derde lid: is de belastingplichtige van tafel en bed gescheiden van de echtgenoot.'
+        source: {}
+      - name: verzoek_tot_echtscheiding_ingediend
+        type: boolean
+        description: 'Vierde lid, onderdeel a: is een verzoek tot echtscheiding of tot scheiding van tafel
+          en bed ingediend.'
+        source: {}
+      - name: op_zelfde_woonadres_als_echtgenoot
+        type: boolean
+        description: 'Vierde lid, onderdeel b: staat de echtgenoot op hetzelfde woonadres ingeschreven
+          als de belastingplichtige.'
+        source: {}
+      - name: samenlevingscontract_met
+        type: string
+        nullable: true
+        description: De wederpartij bij het oudste notariële samenlevingscontract; een contract met meer
+          dan een persoon telt niet mee (vijfde lid).
+        source: {}
+      - name: beiden_meerderjarig
+        type: boolean
+        description: 'Eerste lid, onderdeel b: zijn de belastingplichtige en de contractpartner beiden
+          meerderjarig.'
+        source: {}
+      - name: contractpartner_ongehuwd
+        type: boolean
+        description: 'Eerste lid, onderdeel b: is de contractpartner ongehuwd. Wie van tafel en bed is
+          gescheiden, geldt als ongehuwd (derde lid).'
+        source: {}
+      - name: op_zelfde_woonadres_als_contractpartner
+        type: boolean
+        description: 'Eerste lid, onderdeel b: staan zij op hetzelfde woonadres ingeschreven.'
+        source: {}
+      - name: inschrijving_beeindigd_door_opname
+        type: boolean
+        description: 'Zevende lid: is de inschrijving op hetzelfde woonadres niet langer mogelijk door
+          opname van een van hen in een verpleeghuis of verzorgingshuis vanwege medische redenen of ouderdom.'
+        source: {}
+      - name: na_opname_derde_als_partner_aangemerkt
+        type: boolean
+        description: 'Zevende lid: is na het einde van die inschrijving voor een van beiden een derde
+          als partner aangemerkt.'
+        source: {}
+      - name: kennisgeving_niet_langer_partners
+        type: boolean
+        description: 'Zevende lid: heeft een van beiden de inspecteur schriftelijk laten weten niet langer
+          als partners te willen worden aangemerkt.'
+        source: {}
+      output:
+      - name: echtgenoot
+        type: string
+        nullable: true
+        description: De echtgenoot uit de oudste verbintenis.
+      - name: is_gehuwd
+        type: boolean
+        description: Van tafel en bed gescheiden geldt als ongehuwd.
+      - name: partner
+        type: string
+        nullable: true
+        description: De partner op grond van het eerste lid en het derde tot en met zevende lid. Het tweede
+          lid is niet verwerkt.
+      actions:
+      - output: echtgenoot
+        value:
+          operation: IF
+          cases:
+          - when:
+              operation: AND
+              conditions:
+              - operation: NOT
+                value:
+                  operation: EQUALS
+                  subject: $gehuwd_met
+                  value: null
+              - operation: NOT
+                value:
+                  operation: EQUALS
+                  subject: $dag_huwelijk
+                  value: null
+              - operation: NOT
+                value:
+                  operation: EQUALS
+                  subject: $geregistreerd_partner
+                  value: null
+              - operation: NOT
+                value:
+                  operation: EQUALS
+                  subject: $dag_geregistreerd_partnerschap
+                  value: null
+              - operation: LESS_THAN
+                subject: $dag_geregistreerd_partnerschap
+                value: $dag_huwelijk
+            then: $geregistreerd_partner
+          - when:
+              operation: NOT
+              value:
+                operation: EQUALS
+                subject: $gehuwd_met
+                value: null
+            then: $gehuwd_met
+          default: $geregistreerd_partner
+        legal_basis:
+          law: Algemene wet inzake rijksbelastingen
+          article: 5a
+          paragraph: '5'
+          explanation: '"alleen de echtgenoot uit de oudste verbintenis".'
+      - output: is_gehuwd
+        value:
+          operation: AND
+          conditions:
+          - operation: NOT
+            value:
+              operation: EQUALS
+              subject: $echtgenoot
+              value: null
+          - operation: EQUALS
+            subject: $van_tafel_en_bed_gescheiden
+            value: false
+        legal_basis:
+          law: Algemene wet inzake rijksbelastingen
+          article: 5a
+          paragraph: '3'
+          explanation: '"een persoon die van tafel en bed is gescheiden, aangemerkt als ongehuwd".'
+      - output: partner
+        value:
+          operation: IF
+          cases:
+          - when:
+              operation: AND
+              conditions:
+              - operation: EQUALS
+                subject: $is_gehuwd
+                value: true
+              - operation: EQUALS
+                subject: $echtgenoot_heeft_oudere_verbintenis
+                value: false
+              - operation: NOT
+                value:
+                  operation: AND
+                  conditions:
+                  - operation: EQUALS
+                    subject: $verzoek_tot_echtscheiding_ingediend
+                    value: true
+                  - operation: EQUALS
+                    subject: $op_zelfde_woonadres_als_echtgenoot
+                    value: false
+            then: $echtgenoot
+          - when:
+              operation: AND
+              conditions:
+              - operation: EQUALS
+                subject: $is_gehuwd
+                value: false
+              - operation: NOT
+                value:
+                  operation: EQUALS
+                  subject: $samenlevingscontract_met
+                  value: null
+              - operation: EQUALS
+                subject: $contractpartner_ongehuwd
+                value: true
+              - operation: EQUALS
+                subject: $beiden_meerderjarig
+                value: true
+              - operation: OR
+                conditions:
+                - operation: EQUALS
+                  subject: $op_zelfde_woonadres_als_contractpartner
+                  value: true
+                - operation: AND
+                  conditions:
+                  - operation: EQUALS
+                    subject: $inschrijving_beeindigd_door_opname
+                    value: true
+                  - operation: EQUALS
+                    subject: $na_opname_derde_als_partner_aangemerkt
+                    value: false
+                  - operation: EQUALS
+                    subject: $kennisgeving_niet_langer_partners
+                    value: false
+            then: $samenlevingscontract_met
+          default: null
+        legal_basis:
+          law: Algemene wet inzake rijksbelastingen
+          article: 5a
+          explanation: 'Lid 1: "de echtgenoot" of de "ongehuwde meerderjarige persoon" met een "samenlevingscontract";
+            lid 4: "niet meer als partner aangemerkt"; lid 7: "blijven als partners aangemerkt".'
+- number: '21'
+  text: |-
+    In dit hoofdstuk en de daarop berustende bepalingen wordt verstaan onder:
+
+    a. basisregistratie: verzameling gegevens waarvan bij wet is bepaald dat deze authentieke gegevens bevat;
+
+    b. authentiek gegeven: in een basisregistratie opgenomen gegeven dat bij wettelijk voorschrift als authentiek is
+    aangemerkt;
+
+    c. verzamelinkomen: verzamelinkomen als bedoeld in [artikel 2.18 van de Wet inkomstenbelasting 2001][ref1];
+
+    d. belastbaar loon: belastbaar loon als bedoeld in [artikel 9 van de Wet op de loonbelasting 1964][ref2], met
+    uitzondering van loon dat als een eindheffingsbestanddeel in de zin van die wet is belast;
+
+    e. inkomensgegeven:
+
+    1°. indien over een kalenderjaar een aanslag of navorderingsaanslag inkomstenbelasting is of wordt vastgesteld: het
+    na afloop van dat kalenderjaar van betrokkene over dat kalenderjaar laatst bepaalde verzamelinkomen;
+
+    2°. indien over een kalenderjaar geen aanslag of navorderingsaanslag inkomstenbelasting is of wordt vastgesteld:
+    het na afloop van dat kalenderjaar van betrokkene over dat kalenderjaar laatst bepaalde belastbare loon;
+
+    f. afnemer: bestuursorgaan dat op grond van een wettelijk voorschrift bevoegd is tot gebruik van een
+    inkomensgegeven;
+
+    g. betrokkene: degene op wie het inkomensgegeven betrekking heeft;
+
+    h. terugmelding: melding als bedoeld in [artikel 21h, eerste lid][ref3].
+
+
+    [ref1]: https://wetten.overheid.nl/BWBR0011353#Artikel2.18
+    [ref2]: https://wetten.overheid.nl/BWBR0002471#Artikel9
+    [ref3]: https://wetten.overheid.nl/BWBR0002320#Artikel21h
+  url: https://wetten.overheid.nl/BWBR0002320/2025-01-01#Artikel21
+  references:
+  - id: ref1
+    bwb_id: BWBR0011353
+    artikel: '2.18'
+  - id: ref2
+    bwb_id: BWBR0002471
+    artikel: '9'
+  - id: ref3
+    bwb_id: BWBR0002320
+    artikel: 21h
+    hoofdstuk: IVA
+  machine_readable:
+    execution:
+      parameters:
+      - name: betrokkene
+        type: string
+        required: true
+        description: Degene op wie het inkomensgegeven betrekking heeft (onderdeel g).
+      input:
+      - name: aanslag_inkomstenbelasting_vastgesteld
+        type: boolean
+        description: Is of wordt over het kalenderjaar een aanslag of navorderingsaanslag vastgesteld.
+        source: {}
+      - name: verzamelinkomen
+        type: amount
+        description: Het laatst bepaalde verzamelinkomen over het kalenderjaar.
+        source: {}
+      - name: belastbaar_loon
+        type: amount
+        description: Het laatst bepaalde belastbare loon over het kalenderjaar.
+        source: {}
+      output:
+      - name: inkomensgegeven
+        type: amount
+      actions:
+      - output: inkomensgegeven
+        value:
+          operation: IF
+          cases:
+          - when:
+              operation: EQUALS
+              subject: $aanslag_inkomstenbelasting_vastgesteld
+              value: true
+            then: $verzamelinkomen
+          default: $belastbaar_loon
+        legal_basis:
+          law: Algemene wet inzake rijksbelastingen
+          article: '21'
+          explanation: 'Onderdeel e: "indien over een kalenderjaar geen aanslag of navorderingsaanslag
+            inkomstenbelasting is of wordt vastgesteld": dan het loon.'

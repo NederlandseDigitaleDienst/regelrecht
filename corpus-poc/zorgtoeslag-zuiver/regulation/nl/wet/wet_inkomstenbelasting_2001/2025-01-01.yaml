@@ -1,0 +1,298 @@
+---
+# EXPERIMENT, geen geldend corpus. De tekst is door de harvester opgehaald bij de officiële bron.
+# Alleen de artikelen waar de zorgtoeslag op steunt. Zie de README voor wat niet is vertaald.
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.9.0/schema/v0.9.0/schema.json
+$id: wet_inkomstenbelasting_2001
+regulatory_layer: WET
+publication_date: '2026-11-11'
+valid_from: '2025-01-01'
+bwb_id: BWBR0011353
+url: https://wetten.overheid.nl/BWBR0011353/2025-01-01
+name: Wet inkomstenbelasting 2001
+articles:
+- number: '5.3'
+  text: |-
+    1 De rendementsgrondslag is de waarde van de bezittingen verminderd met de waarde van de schulden.
+
+    2 Bezittingen zijn:
+
+    a. onroerende zaken;
+
+    b. rechten die direct of indirect op onroerende zaken betrekking hebben;
+
+    c. roerende zaken die door de belastingplichtige en personen die behoren tot zijn huishouden niet voor persoonlijke
+    doeleinden worden gebruikt of verbruikt alsmede roerende zaken die voor persoonlijke doeleinden worden gebruikt of
+    verbruikt doch hoofdzakelijk als belegging dienen;
+
+    d. rechten op roerende zaken;
+
+    e. rechten die niet op zaken betrekking hebben, waaronder geld en
+
+    f. overige vermogensrechten, met waarde in het economische verkeer.
+
+    Bezittingen die voortvloeien uit de [Algemene wet inzake rijksbelastingen][ref1], uit een belastingwet
+    waarop de Algemene wet inzake rijksbelastingen van toepassing is, uit de [Invorderingswet 1990][ref2]
+    of uit daarmee overeenkomende buitenlandse wetgeving, worden niet in aanmerking genomen. In afwijking
+    van de tweede volzin worden bezittingen die voortvloeien uit de erfbelasting wel in aanmerking genomen
+    alsmede de daarmee verband houdende bezittingen voortvloeiende uit de belastingrente, bedoeld in
+    [hoofdstuk VA van de Algemene wet inzake rijksbelastingen][ref3], of de invorderingsrente, bedoeld in
+    [hoofdstuk V van de Invorderingswet 1990][ref4]. De derde volzin is van overeenkomstige toepassing op bezittingen
+    die voortvloeien uit een met de erfbelasting overeenkomende buitenlandse erfbelasting, alsmede op de daarmee
+    verband houdende bezittingen voortvloeiende uit een renteregeling die is opgenomen in een wetgeving die overeenkomt
+    met de Algemene wet inzake rijksbelastingen of de Invorderingswet 1990.
+
+    3 Schulden zijn verplichtingen met waarde in het economische verkeer, met dien verstande dat:
+
+    a. verplichtingen die kunnen leiden tot uitgaven die ingevolge [hoofdstuk 6][ref5] geheel of voor een deel worden
+    aangemerkt als een persoonsgebonden aftrekpost, niet in aanmerking worden genomen;
+
+    b. verplichtingen tot het doen van periodieke uitkeringen of verstrekkingen die ingevolge
+    [artikel 3.101, eerste lid, onderdelen b en c][ref6], geen aangewezen periodieke uitkeringen en verstrekkingen
+    zijn, niet in aanmerking worden genomen;
+
+    c. verplichtingen die voortvloeien uit de [Algemene wet inzake rijksbelastingen][ref7], uit een belastingwet waarop
+    de [Algemene wet inzake rijksbelastingen][ref8] van toepassing is, uit de [Invorderingswet 1990][ref9] of uit
+    daarmee overeenkomende buitenlandse wetgeving, niet in aanmerking worden genomen;
+
+    d. in afwijking van onderdeel c verplichtingen die voortvloeien uit de erfbelasting wel in aanmerking worden
+    genomen alsmede de daarmee verband houdende verplichtingen voortvloeiende uit de belastingrente, bedoeld
+    in [hoofdstuk VA van de Algemene wet inzake rijksbelastingen][ref10], of de invorderingsrente, bedoeld in
+    [hoofdstuk V van de Invorderingswet 1990][ref11];
+
+    e. onderdeel d van overeenkomstige toepassing is op verplichtingen die voortvloeien uit een met
+    de erfbelasting overeenkomende buitenlandse erfbelasting alsmede de daarmee verband houdende
+    verplichtingen voortvloeiende uit een met de regeling voor de belastingrente, bedoeld in
+    [hoofdstuk VA van de Algemene wet inzake rijksbelastingen][ref12], of de regeling voor de invorderingsrente,
+    bedoeld in [hoofdstuk V van de Invorderingswet 1990][ref13], overeenkomende renteregeling;
+
+    f. verplichtingen, niet zijnde verplichtingen als bedoeld in de onderdelen a, b en c, en het vierde lid, alleen
+    in aanmerking worden genomen voorzover de gezamenlijke waarde daarvan meer bedraagt dan € 3.800. Indien de
+    belastingplichtige het gehele kalenderjaar dezelfde *partner* heeft of voor de toepassing van [artikel 2.17][ref14]
+    geacht wordt te hebben gehad, wordt het in de eerste volzin, onderdeel f, genoemde bedrag voor de
+    belastingplichtige en zijn *partner* gezamenlijk op € 7.600 gesteld.
+
+    4 In afwijking van het derde lid, aanhef en onderdeel d, wordt niet in aanmerking genomen de
+    verplichting die voortvloeit uit de [Successiewet 1956](onbekend) met betrekking tot de toepassing van
+    [artikel 7 van de Natuurschoonwet 1928][ref15] voor zover er geen sprake is van terstond invorderbare belasting als
+    bedoeld in artikel 7, vijfde lid, van de Natuurschoonwet 1928.
+
+
+    [ref1]: https://wetten.overheid.nl/BWBR0002320
+    [ref2]: https://wetten.overheid.nl/BWBR0004770
+    [ref3]: https://wetten.overheid.nl/BWBR0002320#HoofdstukVA
+    [ref4]: https://wetten.overheid.nl/BWBR0004770#HoofdstukV
+    [ref5]: https://wetten.overheid.nl/BWBR0011353#Hoofdstuk6
+    [ref6]: https://wetten.overheid.nl/BWBR0011353#Artikel3.101
+    [ref7]: https://wetten.overheid.nl/BWBR0002320
+    [ref8]: https://wetten.overheid.nl/BWBR0002320
+    [ref9]: https://wetten.overheid.nl/BWBR0004770
+    [ref10]: https://wetten.overheid.nl/BWBR0002320#HoofdstukVA
+    [ref11]: https://wetten.overheid.nl/BWBR0004770#HoofdstukV
+    [ref12]: https://wetten.overheid.nl/BWBR0002320#HoofdstukVA
+    [ref13]: https://wetten.overheid.nl/BWBR0004770#HoofdstukV
+    [ref14]: https://wetten.overheid.nl/BWBR0011353#Artikel2.17
+    [ref15]: https://wetten.overheid.nl/BWBR0001939#Artikel7
+  url: https://wetten.overheid.nl/BWBR0011353/2025-01-01#Artikel5.3
+  references:
+  - id: ref1
+    bwb_id: BWBR0002320
+  - id: ref2
+    bwb_id: BWBR0004770
+  - id: ref3
+    bwb_id: BWBR0002320
+    hoofdstuk: VA
+  - id: ref4
+    bwb_id: BWBR0004770
+    hoofdstuk: V
+  - id: ref5
+    bwb_id: BWBR0011353
+    hoofdstuk: '6'
+  - id: ref6
+    bwb_id: BWBR0011353
+    artikel: '3.101'
+    hoofdstuk: '3'
+    afdeling: '3.5'
+  - id: ref7
+    bwb_id: BWBR0002320
+  - id: ref8
+    bwb_id: BWBR0002320
+  - id: ref9
+    bwb_id: BWBR0004770
+  - id: ref10
+    bwb_id: BWBR0002320
+    hoofdstuk: VA
+  - id: ref11
+    bwb_id: BWBR0004770
+    hoofdstuk: V
+  - id: ref12
+    bwb_id: BWBR0002320
+    hoofdstuk: VA
+  - id: ref13
+    bwb_id: BWBR0004770
+    hoofdstuk: V
+  - id: ref14
+    bwb_id: BWBR0011353
+    artikel: '2.17'
+    hoofdstuk: '2'
+    afdeling: '2.4'
+  - id: ref15
+    bwb_id: BWBR0001939
+    artikel: '7'
+  machine_readable:
+    definitions:
+      drempel:
+        value: 380000
+        type: amount
+      drempel_gezamenlijk:
+        value: 760000
+        type: amount
+    execution:
+      parameters:
+      - name: belastingplichtige
+        type: string
+        required: true
+        description: Degene van wie de rendementsgrondslag wordt bepaald.
+      - name: partner
+        type: string
+        required: false
+        nullable: true
+        description: De partner, voor de gezamenlijke rendementsgrondslag.
+      input:
+      - name: waarde_bezittingen
+        type: amount
+        description: 'De waarde van de bezittingen van het tweede lid, op het moment waarover de vraag
+          gaat. Groene beleggingen tellen hier mee: hun vrijstelling staat in artikel 5.13.'
+        source: {}
+      - name: waarde_schulden
+        type: amount
+        description: De waarde van de verplichtingen van het derde lid op dat moment, zonder die van de
+          onderdelen a tot en met e en het vierde lid, voor aftrek van de drempel van onderdeel f.
+        source: {}
+      - name: gehele_kalenderjaar_dezelfde_partner
+        type: boolean
+        description: 'Derde lid, onderdeel f: had de belastingplichtige het gehele kalenderjaar dezelfde
+          partner, of wordt dat voor artikel 2.17 zo geacht.'
+        source: {}
+      - name: bezittingen_partner
+        type: amount
+        nullable: true
+        source:
+          regulation: wet_inkomstenbelasting_2001
+          output: bezittingen
+          parameters:
+            belastingplichtige: $partner
+      - name: schulden_partner
+        type: amount
+        nullable: true
+        source:
+          regulation: wet_inkomstenbelasting_2001
+          output: schulden_voor_drempel
+          parameters:
+            belastingplichtige: $partner
+      output:
+      - name: bezittingen
+        type: amount
+      - name: schulden_voor_drempel
+        type: amount
+      - name: schuldendrempel
+        type: amount
+      - name: gezamenlijke_schuldendrempel
+        type: amount
+        nullable: true
+        description: Leeg voor wie niet het gehele kalenderjaar dezelfde partner had.
+      - name: rendementsgrondslag
+        type: amount
+      - name: gezamenlijke_rendementsgrondslag
+        type: amount
+        nullable: true
+        description: Leeg voor wie niet het gehele kalenderjaar dezelfde partner had.
+      actions:
+      - output: bezittingen
+        value: $waarde_bezittingen
+        legal_basis:
+          law: Wet inkomstenbelasting 2001
+          article: '5.3'
+          paragraph: '2'
+      - output: schulden_voor_drempel
+        value: $waarde_schulden
+        legal_basis:
+          law: Wet inkomstenbelasting 2001
+          article: '5.3'
+          paragraph: '3'
+      - output: schuldendrempel
+        value: $drempel
+        legal_basis:
+          law: Wet inkomstenbelasting 2001
+          article: '5.3'
+          paragraph: '3'
+          explanation: 'Onderdeel f: "€ 3.800".'
+      - output: gezamenlijke_schuldendrempel
+        value:
+          operation: IF
+          cases:
+          - when:
+              operation: EQUALS
+              subject: $gehele_kalenderjaar_dezelfde_partner
+              value: true
+            then: $drempel_gezamenlijk
+          default: null
+        legal_basis:
+          law: Wet inkomstenbelasting 2001
+          article: '5.3'
+          paragraph: '3'
+          explanation: 'Onderdeel f: "gezamenlijk op € 7.600 gesteld".'
+      - output: rendementsgrondslag
+        value:
+          operation: SUBTRACT
+          values:
+          - $bezittingen
+          - operation: MAX
+            values:
+            - 0
+            - operation: SUBTRACT
+              values:
+              - $schulden_voor_drempel
+              - $schuldendrempel
+        legal_basis:
+          law: Wet inkomstenbelasting 2001
+          article: '5.3'
+          paragraph: '1'
+          explanation: '"de waarde van de bezittingen verminderd met de waarde van de schulden".'
+      - output: gezamenlijke_rendementsgrondslag
+        value:
+          operation: IF
+          cases:
+          - when:
+              operation: OR
+              conditions:
+              - operation: EQUALS
+                subject: $gezamenlijke_schuldendrempel
+                value: null
+              - operation: EQUALS
+                subject: $bezittingen_partner
+                value: null
+              - operation: EQUALS
+                subject: $schulden_partner
+                value: null
+            then: null
+          default:
+            operation: SUBTRACT
+            values:
+            - operation: ADD
+              values:
+              - $bezittingen
+              - $bezittingen_partner
+            - operation: MAX
+              values:
+              - 0
+              - operation: SUBTRACT
+                values:
+                - operation: ADD
+                  values:
+                  - $schulden_voor_drempel
+                  - $schulden_partner
+                - $gezamenlijke_schuldendrempel
+        legal_basis:
+          law: Wet inkomstenbelasting 2001
+          article: '5.3'
+          paragraph: '3'

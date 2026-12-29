@@ -1,0 +1,1652 @@
+---
+# EXPERIMENT, geen geldend corpus. De tekst is door de harvester opgehaald bij de officiële bron.
+# Alleen de artikelen waar de zorgtoeslag op steunt. Zie de README voor wat niet is vertaald.
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.9.0/schema/v0.9.0/schema.json
+$id: algemene_wet_inkomensafhankelijke_regelingen
+regulatory_layer: WET
+publication_date: '2022-12-27'
+valid_from: '2025-01-01'
+bwb_id: BWBR0018472
+url: https://wetten.overheid.nl/BWBR0018472/2025-01-01
+name: Algemene wet inkomensafhankelijke regelingen
+articles:
+- number: '2'
+  text: |-
+    1 In deze wet en de daarop berustende bepalingen, alsmede in inkomensafhankelijke regelingen, wordt verstaan onder:
+
+    a. belastbaar loon: het belastbare loon bedoeld in [artikel 9 van de Wet op de loonbelasting 1964][ref1], met
+    uitzondering van loon dat als een eindheffingsbestanddeel in de zin van [die wet][ref2] is belast;
+
+    b. berekeningsjaar: het kalenderjaar waarop de tegemoetkoming betrekking heeft;
+
+    c. kind: de persoon bedoeld in [artikel 4][ref3];
+
+    d. lidstaat: een Staat die lid is van de Europese Unie of een andere Staat, niet zijnde een lidstaat van de
+    Europese Unie, die partij is bij de Overeenkomst betreffende de Europese Economische Ruimte;
+
+    e. medebewoner: de persoon die als ingezetene op hetzelfde woonadres is ingeschreven in de basisregistratie
+    personen als de belanghebbende, met dien verstande dat als medebewoner niet wordt aangemerkt:
+
+    1°. de partner van de belanghebbende,
+
+    2°. de persoon die op basis van een schriftelijke overeenkomst met de belanghebbende een deel van de woning huurt,
+    tenzij deze een bloed- of aanverwant in de eerste graad is van de belanghebbende of van diens partner,
+
+    3°. degene die tot het huishouden van de onder 2° bedoelde persoon behoort;
+
+    f. partner: de persoon bedoeld in [artikel 3][ref4];
+
+    g.
+
+    h. tegemoetkoming: een financiële bijdrage van het Rijk op grond van een inkomensafhankelijke regeling;
+
+    i. toetsingsinkomen: het inkomen bedoeld in [artikel 8][ref5];
+
+    j. verzamelinkomen: het verzamelinkomen bedoeld in [artikel 2.18 van de Wet inkomstenbelasting 2001][ref6];
+
+    k. vreemdeling: hetgeen daaronder wordt verstaan in de [Vreemdelingenwet 2000][ref7];
+
+    l. inspecteur: de inspecteur, bedoeld in
+    [artikel 2, derde lid, onderdeel b, van de Algemene wet inzake rijksbelastingen][ref8];
+
+    m. niet in Nederland belastbaar inkomen: inkomen dat niet in het verzamelinkomen of het
+    belastbare loon is begrepen omdat het niet behoort tot het Nederlandse inkomen, bedoeld in
+    [artikel 7.1 van de Wet inkomstenbelasting 2001][ref9], of omdat het is vrijgesteld op grond van bepalingen van
+    interregionaal of internationaal recht;
+
+    n. ontvanger: de ontvanger, bedoeld in [artikel 2, eerste lid, onderdeel i, van de Invorderingswet 1990][ref10];
+
+    o. inkomensgegeven: inkomensgegeven als bedoeld in
+    [artikel 21, onderdeel e, van de Algemene wet inzake rijksbelastingen][ref11];
+
+    p. burgerservicenummer: het nummer, bedoeld in
+    [artikel 1, onderdeel b, van de Wet algemene bepalingen burgerservicenummer][ref12];
+
+    q. *uitreiziger:* persoon ten aanzien van wie op grond van een melding van de opsporingsdiensten of inlichtingen-
+    en veiligheidsdiensten is gebleken dat het gegronde vermoeden bestaat dat deze persoon zich buiten Nederland
+    bevindt met het doel om zich aan te sluiten bij een organisatie die is geplaatst op de lijst van organisaties,
+    bedoeld in [artikel 14, vierde lid, van de Rijkswet op het Nederlanderschap][ref13].
+
+    2 In deze wet en de daarop berustende bepalingen wordt verstaan onder:
+
+    - *Onze Minister:* Onze Minister van Financiën;
+    - *beschikking tot vaststelling:* beschikking tot toekenning van de tegemoetkoming, beschikking tot herziening van
+    de tegemoetkoming en beschikking tot herziening van een voorschot;
+    - *beschikking tot terugvordering:* beschikking tot vaststelling van het bedrag dat wordt teruggevorderd.
+
+
+    [ref1]: https://wetten.overheid.nl/BWBR0002471#Artikel9
+    [ref2]: https://wetten.overheid.nl/BWBR0002471
+    [ref3]: https://wetten.overheid.nl/BWBR0018472#Artikel4
+    [ref4]: https://wetten.overheid.nl/BWBR0018472#Artikel3
+    [ref5]: https://wetten.overheid.nl/BWBR0018472#Artikel8
+    [ref6]: https://wetten.overheid.nl/BWBR0011353#Artikel2.18
+    [ref7]: https://wetten.overheid.nl/BWBR0011823
+    [ref8]: https://wetten.overheid.nl/BWBR0002320#Artikel2
+    [ref9]: https://wetten.overheid.nl/BWBR0011353#Artikel7.1
+    [ref10]: https://wetten.overheid.nl/BWBR0004770#Artikel2
+    [ref11]: https://wetten.overheid.nl/BWBR0002320#Artikel21
+    [ref12]: https://wetten.overheid.nl/BWBR0022428#Artikel1
+    [ref13]: https://wetten.overheid.nl/BWBR0003738#Artikel14
+  url: https://wetten.overheid.nl/BWBR0018472/2025-01-01#Artikel2
+  references:
+  - id: ref1
+    bwb_id: BWBR0002471
+    artikel: '9'
+  - id: ref2
+    bwb_id: BWBR0002471
+  - id: ref3
+    bwb_id: BWBR0018472
+    artikel: '4'
+    hoofdstuk: '1'
+    paragraaf: '2'
+  - id: ref4
+    bwb_id: BWBR0018472
+    artikel: '3'
+    hoofdstuk: '1'
+    paragraaf: '2'
+  - id: ref5
+    bwb_id: BWBR0018472
+    artikel: '8'
+    hoofdstuk: '1'
+    paragraaf: '3'
+  - id: ref6
+    bwb_id: BWBR0011353
+    artikel: '2.18'
+  - id: ref7
+    bwb_id: BWBR0011823
+  - id: ref8
+    bwb_id: BWBR0002320
+    artikel: '2'
+  - id: ref9
+    bwb_id: BWBR0011353
+    artikel: '7.1'
+  - id: ref10
+    bwb_id: BWBR0004770
+    artikel: '2'
+  - id: ref11
+    bwb_id: BWBR0002320
+    artikel: '21'
+  - id: ref12
+    bwb_id: BWBR0022428
+    artikel: '1'
+  - id: ref13
+    bwb_id: BWBR0003738
+    artikel: '14'
+  machine_readable:
+    execution:
+      parameters:
+      - name: belanghebbende
+        type: string
+        required: true
+        description: De belanghebbende.
+      input:
+      - name: partner_bedoeld_in_artikel_3
+        type: string
+        nullable: true
+        source:
+          output: partner_artikel_3
+      output:
+      - name: partner
+        type: string
+        nullable: true
+        description: De partner; leeg als er geen is.
+      actions:
+      - output: partner
+        value: $partner_bedoeld_in_artikel_3
+        legal_basis:
+          law: Algemene wet inkomensafhankelijke regelingen
+          article: '2'
+          paragraph: '1'
+          explanation: 'Onderdeel f: "de persoon bedoeld in".'
+- number: '3.1'
+  text: |-
+    1 Partner van de belanghebbende is degene die ingevolge
+    [artikel 5a, eerste lid en derde tot en met zevende lid, van de Algemene wet inzake rijksbelastingen][ref1]
+    als partner wordt aangemerkt. [Artikel 2, zesde lid, van de Algemene wet inzake rijksbelastingen][ref2] is van
+    overeenkomstige toepassing.
+
+    [ref1]: https://wetten.overheid.nl/BWBR0002320#Artikel5a
+    [ref2]: https://wetten.overheid.nl/BWBR0002320#Artikel2
+  url: https://wetten.overheid.nl/BWBR0018472/2025-01-01#Artikel3
+  references:
+  - id: ref1
+    bwb_id: BWBR0002320
+    artikel: 5a
+  - id: ref2
+    bwb_id: BWBR0002320
+    artikel: '2'
+  - id: ref3
+    bwb_id: BWBR0002320
+    artikel: 5a
+  - id: ref4
+    bwb_id: BWBR0016637
+  - id: ref5
+    bwb_id: BWBR0034925
+  - id: ref6
+    bwb_id: BWBR0002368
+  - id: ref7
+    bwb_id: BWBR0035362
+    artikel: 1.1.1
+  - id: ref8
+    bwb_id: BWBR0035362
+    artikel: 2.3.5
+  machine_readable:
+    execution:
+      parameters:
+      - name: belanghebbende
+        type: string
+        required: true
+        description: De belanghebbende.
+      input:
+      - name: partner_artikel_5a_awr
+        type: string
+        nullable: true
+        source:
+          regulation: algemene_wet_inzake_rijksbelastingen
+          output: partner
+          parameters:
+            belastingplichtige: $belanghebbende
+      output:
+      - name: partner_eerste_lid
+        type: string
+        nullable: true
+      actions:
+      - output: partner_eerste_lid
+        value: $partner_artikel_5a_awr
+        legal_basis:
+          law: Algemene wet inkomensafhankelijke regelingen
+          article: '3'
+          paragraph: '1'
+          explanation: '"Partner van de belanghebbende is degene die ingevolge".'
+- number: '3.2'
+  text: |-
+    2 In aanvulling op het eerste lid wordt voor de toepassing van deze wet en de daarop berustende bepalingen onder
+    partner mede verstaan degene die als ingezetene op hetzelfde woonadres is ingeschreven in de basisregistratie
+    personen als de belanghebbende en:
+
+    a. uit wiens relatie met de belanghebbende een kind is geboren;
+
+    b. die een kind van de belanghebbende heeft erkend dan wel van wie een kind door de belanghebbende is erkend;
+
+    c. die voor de toepassing van een pensioenregeling als partner van de belanghebbende is aangemeld;
+
+    d. die samen met de belanghebbende een woning heeft, die hun anders dan tijdelijk als hoofdverblijf ter beschikking
+    staat op grond van eigendom, waaronder begrepen economisch eigendom, of op grond van een recht van lidmaatschap van
+    een coöperatie;
+
+    e. die evenals de belanghebbende meerderjarig is, waarbij op dat woonadres tevens een minderjarig kind van ten
+    minste een van beiden staat ingeschreven, behoudens ingeval de belanghebbende een verzoek indient om niet als
+    partner te worden aangemerkt van degene, bedoeld in de aanhef van dit lid, bij welk verzoek de belanghebbende door
+    middel van een schriftelijke huurovereenkomst, waaraan bij ministeriële regeling nadere voorwaarden kunnen worden
+    gesteld, doet blijken dat een van beiden op zakelijke gronden een gedeelte van de woning huurt van de ander of dat
+    beiden op zakelijke gronden een eigen gedeelte van de woning huren van een derde; of
+
+    f. die in het aan het berekeningsjaar voorafgaande kalenderjaar reeds partner van de belanghebbende was.
+  url: https://wetten.overheid.nl/BWBR0018472/2025-01-01#Artikel3
+  references:
+  - id: ref1
+    bwb_id: BWBR0002320
+    artikel: 5a
+  - id: ref2
+    bwb_id: BWBR0002320
+    artikel: '2'
+  - id: ref3
+    bwb_id: BWBR0002320
+    artikel: 5a
+  - id: ref4
+    bwb_id: BWBR0016637
+  - id: ref5
+    bwb_id: BWBR0034925
+  - id: ref6
+    bwb_id: BWBR0002368
+  - id: ref7
+    bwb_id: BWBR0035362
+    artikel: 1.1.1
+  - id: ref8
+    bwb_id: BWBR0035362
+    artikel: 2.3.5
+  machine_readable:
+    execution:
+      parameters:
+      - name: belanghebbende
+        type: string
+        required: true
+        description: De belanghebbende.
+      input:
+      - name: huisgenoot_kind_uit_relatie
+        type: string
+        nullable: true
+        description: 'Aanhef en onderdeel a: degene die als ingezetene op hetzelfde woonadres is ingeschreven
+          als de belanghebbende, en uit wiens relatie met de belanghebbende een kind is geboren.'
+        source: {}
+      - name: huisgenoot_erkend_kind
+        type: string
+        nullable: true
+        description: 'Aanhef en onderdeel b: degene die als ingezetene op hetzelfde woonadres is ingeschreven
+          als de belanghebbende, en die een kind van de belanghebbende heeft erkend, of van wie de belanghebbende
+          een kind heeft erkend.'
+        source: {}
+      - name: huisgenoot_pensioenpartner
+        type: string
+        nullable: true
+        description: 'Aanhef en onderdeel c: degene die als ingezetene op hetzelfde woonadres is ingeschreven
+          als de belanghebbende, en die voor een pensioenregeling als partner van de belanghebbende is
+          aangemeld.'
+        source: {}
+      - name: huisgenoot_gezamenlijke_woning
+        type: string
+        nullable: true
+        description: 'Aanhef en onderdeel d: degene die als ingezetene op hetzelfde woonadres is ingeschreven
+          als de belanghebbende, en die met de belanghebbende een woning heeft die hun anders dan tijdelijk
+          als hoofdverblijf ter beschikking staat, op grond van eigendom, ook economisch, of lidmaatschap
+          van een coöperatie.'
+        source: {}
+      - name: huisgenoot_met_minderjarig_kind
+        type: string
+        nullable: true
+        description: 'Aanhef en onderdeel e: degene die als ingezetene op hetzelfde woonadres is ingeschreven
+          als de belanghebbende, die net als de belanghebbende meerderjarig is, terwijl op dat adres ook
+          een minderjarig kind van ten minste een van beiden staat ingeschreven.'
+        source: {}
+      - name: huisgenoot_partner_vorig_jaar
+        type: string
+        nullable: true
+        description: 'Aanhef en onderdeel f: degene die als ingezetene op hetzelfde woonadres is ingeschreven
+          als de belanghebbende, en die in het voorafgaande kalenderjaar al partner was.'
+        source: {}
+      - name: zakelijke_huur_aangetoond
+        type: boolean
+        description: 'Onderdeel e: de belanghebbende verzoekt om niet als partner te worden aangemerkt,
+          en toont met een schriftelijke huurovereenkomst aan dat een van beiden zakelijk van de ander
+          huurt, of beiden elk een eigen deel van een derde.'
+        source: {}
+      output:
+      - name: partner_onderdeel_a
+        type: string
+        nullable: true
+      - name: partner_onderdeel_b
+        type: string
+        nullable: true
+      - name: partner_onderdeel_c
+        type: string
+        nullable: true
+      - name: partner_onderdeel_d
+        type: string
+        nullable: true
+      - name: partner_onderdeel_e
+        type: string
+        nullable: true
+      - name: partner_onderdeel_f
+        type: string
+        nullable: true
+      actions:
+      - output: partner_onderdeel_a
+        value:
+          operation: IF
+          cases:
+          - when:
+              operation: NOT
+              value:
+                operation: EQUALS
+                subject: $huisgenoot_kind_uit_relatie
+                value: null
+            then: $huisgenoot_kind_uit_relatie
+          default: null
+        legal_basis:
+          law: Algemene wet inkomensafhankelijke regelingen
+          article: '3'
+          paragraph: '2'
+          explanation: Onderdeel a.
+      - output: partner_onderdeel_b
+        value:
+          operation: IF
+          cases:
+          - when:
+              operation: NOT
+              value:
+                operation: EQUALS
+                subject: $huisgenoot_erkend_kind
+                value: null
+            then: $huisgenoot_erkend_kind
+          default: null
+        legal_basis:
+          law: Algemene wet inkomensafhankelijke regelingen
+          article: '3'
+          paragraph: '2'
+          explanation: Onderdeel b.
+      - output: partner_onderdeel_c
+        value:
+          operation: IF
+          cases:
+          - when:
+              operation: NOT
+              value:
+                operation: EQUALS
+                subject: $huisgenoot_pensioenpartner
+                value: null
+            then: $huisgenoot_pensioenpartner
+          default: null
+        legal_basis:
+          law: Algemene wet inkomensafhankelijke regelingen
+          article: '3'
+          paragraph: '2'
+          explanation: Onderdeel c.
+      - output: partner_onderdeel_d
+        value:
+          operation: IF
+          cases:
+          - when:
+              operation: NOT
+              value:
+                operation: EQUALS
+                subject: $huisgenoot_gezamenlijke_woning
+                value: null
+            then: $huisgenoot_gezamenlijke_woning
+          default: null
+        legal_basis:
+          law: Algemene wet inkomensafhankelijke regelingen
+          article: '3'
+          paragraph: '2'
+          explanation: Onderdeel d.
+      - output: partner_onderdeel_e
+        value:
+          operation: IF
+          cases:
+          - when:
+              operation: AND
+              conditions:
+              - operation: NOT
+                value:
+                  operation: EQUALS
+                  subject: $huisgenoot_met_minderjarig_kind
+                  value: null
+              - operation: EQUALS
+                subject: $zakelijke_huur_aangetoond
+                value: false
+            then: $huisgenoot_met_minderjarig_kind
+          default: null
+        legal_basis:
+          law: Algemene wet inkomensafhankelijke regelingen
+          article: '3'
+          paragraph: '2'
+          explanation: Onderdeel e.
+      - output: partner_onderdeel_f
+        value:
+          operation: IF
+          cases:
+          - when:
+              operation: NOT
+              value:
+                operation: EQUALS
+                subject: $huisgenoot_partner_vorig_jaar
+                value: null
+            then: $huisgenoot_partner_vorig_jaar
+          default: null
+        legal_basis:
+          law: Algemene wet inkomensafhankelijke regelingen
+          article: '3'
+          paragraph: '2'
+          explanation: Onderdeel f.
+- number: '3.3'
+  text: |-
+    3 Degene die ingevolge het eerste of tweede lid voor een deel van het berekeningsjaar als partner wordt aangemerkt,
+    wordt vanaf de dag waarop het partnerschap ingevolge het eerste of tweede lid is ontstaan, ook als partner
+    aangemerkt in de daaropvolgende perioden van het berekeningsjaar, voor zover hij in die perioden als ingezetene op
+    hetzelfde woonadres is ingeschreven in de basisregistratie personen als de belanghebbende.
+  url: https://wetten.overheid.nl/BWBR0018472/2025-01-01#Artikel3
+  references:
+  - id: ref1
+    bwb_id: BWBR0002320
+    artikel: 5a
+  - id: ref2
+    bwb_id: BWBR0002320
+    artikel: '2'
+  - id: ref3
+    bwb_id: BWBR0002320
+    artikel: 5a
+  - id: ref4
+    bwb_id: BWBR0016637
+  - id: ref5
+    bwb_id: BWBR0034925
+  - id: ref6
+    bwb_id: BWBR0002368
+  - id: ref7
+    bwb_id: BWBR0035362
+    artikel: 1.1.1
+  - id: ref8
+    bwb_id: BWBR0035362
+    artikel: 2.3.5
+  machine_readable:
+    execution:
+      parameters:
+      - name: belanghebbende
+        type: string
+        required: true
+        description: De belanghebbende.
+      input:
+      - name: eerdere_partner_in_berekeningsjaar
+        type: string
+        nullable: true
+        description: Degene die eerder in het berekeningsjaar ingevolge het eerste of tweede lid partner
+          was.
+        source: {}
+      - name: op_zelfde_woonadres_als_eerdere_partner
+        type: boolean
+        description: Als ingezetene op hetzelfde woonadres ingeschreven.
+        source: {}
+      - name: eerdere_partner_uitsluitend_door_onderdeel_e
+        type: boolean
+        description: Was diegene uitsluitend partner ingevolge het tweede lid, onderdeel e.
+        source: {}
+      output:
+      - name: partner_derde_lid
+        type: string
+        nullable: true
+      - name: partner_derde_lid_uitsluitend_door_onderdeel_e
+        type: boolean
+      actions:
+      - output: partner_derde_lid
+        value:
+          operation: IF
+          cases:
+          - when:
+              operation: AND
+              conditions:
+              - operation: NOT
+                value:
+                  operation: EQUALS
+                  subject: $eerdere_partner_in_berekeningsjaar
+                  value: null
+              - operation: EQUALS
+                subject: $op_zelfde_woonadres_als_eerdere_partner
+                value: true
+            then: $eerdere_partner_in_berekeningsjaar
+          default: null
+        legal_basis:
+          law: Algemene wet inkomensafhankelijke regelingen
+          article: '3'
+          paragraph: '3'
+          explanation: '"ook als partner aangemerkt in de daaropvolgende perioden van het berekeningsjaar".'
+      - output: partner_derde_lid_uitsluitend_door_onderdeel_e
+        value: $eerdere_partner_uitsluitend_door_onderdeel_e
+        legal_basis:
+          law: Algemene wet inkomensafhankelijke regelingen
+          article: '3'
+          paragraph: '3'
+- number: '3.4'
+  text: |-
+    4 Een belanghebbende kan op enig moment slechts één partner hebben. Indien de belanghebbende op dat moment op grond
+    van het eerste lid een partner heeft, blijft het tweede lid buiten toepassing. Indien op dat moment geen persoon op
+    grond van het eerste lid als partner is aangemerkt, geldt als partner degene die op grond van de in het tweede lid
+    eerstgenoemde categorie als partner wordt aangemerkt.
+  url: https://wetten.overheid.nl/BWBR0018472/2025-01-01#Artikel3
+  references:
+  - id: ref1
+    bwb_id: BWBR0002320
+    artikel: 5a
+  - id: ref2
+    bwb_id: BWBR0002320
+    artikel: '2'
+  - id: ref3
+    bwb_id: BWBR0002320
+    artikel: 5a
+  - id: ref4
+    bwb_id: BWBR0016637
+  - id: ref5
+    bwb_id: BWBR0034925
+  - id: ref6
+    bwb_id: BWBR0002368
+  - id: ref7
+    bwb_id: BWBR0035362
+    artikel: 1.1.1
+  - id: ref8
+    bwb_id: BWBR0035362
+    artikel: 2.3.5
+  machine_readable:
+    execution:
+      parameters:
+      - name: belanghebbende
+        type: string
+        required: true
+        description: De belanghebbende.
+      input:
+      - name: partner_eerste_lid
+        type: string
+        nullable: true
+        source:
+          output: partner_eerste_lid
+      - name: partner_onderdeel_a
+        type: string
+        nullable: true
+        source:
+          output: partner_onderdeel_a
+      - name: partner_onderdeel_b
+        type: string
+        nullable: true
+        source:
+          output: partner_onderdeel_b
+      - name: partner_onderdeel_c
+        type: string
+        nullable: true
+        source:
+          output: partner_onderdeel_c
+      - name: partner_onderdeel_d
+        type: string
+        nullable: true
+        source:
+          output: partner_onderdeel_d
+      - name: partner_onderdeel_e
+        type: string
+        nullable: true
+        source:
+          output: partner_onderdeel_e
+      - name: partner_onderdeel_f
+        type: string
+        nullable: true
+        source:
+          output: partner_onderdeel_f
+      - name: opvang_met_maatwerkvoorziening
+        type: boolean
+        source:
+          output: opvang_met_maatwerkvoorziening
+      - name: partner_derde_lid
+        type: string
+        nullable: true
+        source:
+          output: partner_derde_lid
+      - name: partner_derde_lid_uitsluitend_door_onderdeel_e
+        type: boolean
+        source:
+          output: partner_derde_lid_uitsluitend_door_onderdeel_e
+      - name: geen_partner_op_verzoek
+        type: string
+        nullable: true
+        source:
+          output: geen_partner_op_verzoek
+      - name: partner_zesde_lid
+        type: string
+        nullable: true
+        source:
+          output: partner_zesde_lid
+      output:
+      - name: partner_artikel_3
+        type: string
+        nullable: true
+      actions:
+      - output: partner_artikel_3
+        value:
+          operation: IF
+          cases:
+          - when:
+              operation: AND
+              conditions:
+              - operation: NOT
+                value:
+                  operation: EQUALS
+                  subject: $partner_eerste_lid
+                  value: null
+              - operation: NOT
+                value:
+                  operation: EQUALS
+                  subject: $partner_eerste_lid
+                  value: $geen_partner_op_verzoek
+            then: $partner_eerste_lid
+          - when:
+              operation: NOT
+              value:
+                operation: EQUALS
+                subject: $partner_onderdeel_a
+                value: null
+            then: $partner_onderdeel_a
+          - when:
+              operation: NOT
+              value:
+                operation: EQUALS
+                subject: $partner_onderdeel_b
+                value: null
+            then: $partner_onderdeel_b
+          - when:
+              operation: NOT
+              value:
+                operation: EQUALS
+                subject: $partner_onderdeel_c
+                value: null
+            then: $partner_onderdeel_c
+          - when:
+              operation: NOT
+              value:
+                operation: EQUALS
+                subject: $partner_onderdeel_d
+                value: null
+            then: $partner_onderdeel_d
+          - when:
+              operation: AND
+              conditions:
+              - operation: NOT
+                value:
+                  operation: EQUALS
+                  subject: $partner_onderdeel_e
+                  value: null
+              - operation: EQUALS
+                subject: $opvang_met_maatwerkvoorziening
+                value: false
+            then: $partner_onderdeel_e
+          - when:
+              operation: NOT
+              value:
+                operation: EQUALS
+                subject: $partner_onderdeel_f
+                value: null
+            then: $partner_onderdeel_f
+          - when:
+              operation: AND
+              conditions:
+              - operation: NOT
+                value:
+                  operation: EQUALS
+                  subject: $partner_derde_lid
+                  value: null
+              - operation: NOT
+                value:
+                  operation: AND
+                  conditions:
+                  - operation: EQUALS
+                    subject: $partner_derde_lid_uitsluitend_door_onderdeel_e
+                    value: true
+                  - operation: EQUALS
+                    subject: $opvang_met_maatwerkvoorziening
+                    value: true
+            then: $partner_derde_lid
+          default: $partner_zesde_lid
+        legal_basis:
+          law: Algemene wet inkomensafhankelijke regelingen
+          article: '3'
+          paragraph: '4'
+          explanation: '"slechts één partner"; eerst het eerste lid, dan "de in het tweede lid eerstgenoemde
+            categorie".'
+- number: '3.5'
+  text: |-
+    5 In afwijking van [artikel 5a van de Algemene wet inzake rijksbelastingen][ref3] en het tweede lid wordt niet als
+    partner aangemerkt:
+
+    a. een bloed- of aanverwant in de eerste graad van de belanghebbende;
+
+    b. een persoon voor wie de belanghebbende in enig jaar een pleegvergoeding heeft ontvangen op grond van de
+    [Wet op de jeugdzorg][ref4] of de [Jeugdwet][ref5], dan wel voor wie de belanghebbende in enig jaar kinderbijslag
+    heeft ontvangen op grond van de [Algemene Kinderbijslagwet][ref6], indien de belanghebbende en deze persoon in enig
+    jaar een gezamenlijk verzoek hebben ingediend bij de Dienst Toeslagen om niet als partners te worden aangemerkt.
+
+    [ref3]: https://wetten.overheid.nl/BWBR0002320#Artikel5a
+    [ref4]: https://wetten.overheid.nl/BWBR0016637
+    [ref5]: https://wetten.overheid.nl/BWBR0034925
+    [ref6]: https://wetten.overheid.nl/BWBR0002368
+  url: https://wetten.overheid.nl/BWBR0018472/2025-01-01#Artikel3
+  references:
+  - id: ref1
+    bwb_id: BWBR0002320
+    artikel: 5a
+  - id: ref2
+    bwb_id: BWBR0002320
+    artikel: '2'
+  - id: ref3
+    bwb_id: BWBR0002320
+    artikel: 5a
+  - id: ref4
+    bwb_id: BWBR0016637
+  - id: ref5
+    bwb_id: BWBR0034925
+  - id: ref6
+    bwb_id: BWBR0002368
+  - id: ref7
+    bwb_id: BWBR0035362
+    artikel: 1.1.1
+  - id: ref8
+    bwb_id: BWBR0035362
+    artikel: 2.3.5
+  machine_readable:
+    overrides:
+    - law: algemene_wet_inkomensafhankelijke_regelingen
+      article: '3.4'
+      output: partner_artikel_3
+      legal_text_excerpt: |-
+        wordt niet als
+        partner aangemerkt
+    execution:
+      parameters:
+      - name: belanghebbende
+        type: string
+        required: true
+        description: De belanghebbende.
+      input:
+      - name: partner_volgens_vierde_lid
+        type: string
+        nullable: true
+        source:
+          output: partner_artikel_3
+      - name: is_bloed_of_aanverwant_eerste_graad
+        type: boolean
+        description: Onderdeel a, over degene die anders partner zou zijn. Een aanverwant telt alleen
+          na een gezamenlijk verzoek (negende lid).
+        source: {}
+      - name: pleeg_of_kinderbijslagkind_met_gezamenlijk_verzoek
+        type: boolean
+        description: Onderdeel b, over degene die anders partner zou zijn.
+        source: {}
+      output:
+      - name: partner_artikel_3
+        type: string
+        nullable: true
+      actions:
+      - output: partner_artikel_3
+        value:
+          operation: IF
+          cases:
+          - when:
+              operation: AND
+              conditions:
+              - operation: NOT
+                value:
+                  operation: EQUALS
+                  subject: $partner_volgens_vierde_lid
+                  value: null
+              - operation: OR
+                conditions:
+                - operation: EQUALS
+                  subject: $is_bloed_of_aanverwant_eerste_graad
+                  value: true
+                - operation: EQUALS
+                  subject: $pleeg_of_kinderbijslagkind_met_gezamenlijk_verzoek
+                  value: true
+            then: null
+          default: $partner_volgens_vierde_lid
+        legal_basis:
+          law: Algemene wet inkomensafhankelijke regelingen
+          article: '3'
+          paragraph: '5'
+          explanation: '"wordt niet als partner aangemerkt".'
+- number: '3.6'
+  text: |-
+    6 Personen die partners waren op grond van het tweede lid, blijven als partners aangemerkt nadat de in dat
+    onderdeel bedoelde inschrijving op hetzelfde woonadres niet langer mogelijk is als gevolg van opname in een
+    verpleeghuis of verzorgingshuis vanwege medische redenen of ouderdom van een van hen, zolang na het einde van die
+    inschrijving op hetzelfde woonadres ten aanzien van geen van beiden een derde persoon als partner wordt aangemerkt.
+    De eerste zin is van overeenkomstige toepassing op personen die partners zijn op grond van het eerste lid. Op
+    verzoek van ten minste een van de partners, bedoeld in de eerste of tweede zin, worden zij niet meer als partners
+    aangemerkt voor de duur van de opname van een van hen in het verpleeghuis of het verzorgingshuis. Bij ministeriële
+    regeling kunnen nadere regels worden gesteld ten behoeve van de uitvoering van dit lid.
+  url: https://wetten.overheid.nl/BWBR0018472/2025-01-01#Artikel3
+  references:
+  - id: ref1
+    bwb_id: BWBR0002320
+    artikel: 5a
+  - id: ref2
+    bwb_id: BWBR0002320
+    artikel: '2'
+  - id: ref3
+    bwb_id: BWBR0002320
+    artikel: 5a
+  - id: ref4
+    bwb_id: BWBR0016637
+  - id: ref5
+    bwb_id: BWBR0034925
+  - id: ref6
+    bwb_id: BWBR0002368
+  - id: ref7
+    bwb_id: BWBR0035362
+    artikel: 1.1.1
+  - id: ref8
+    bwb_id: BWBR0035362
+    artikel: 2.3.5
+  machine_readable:
+    execution:
+      parameters:
+      - name: belanghebbende
+        type: string
+        required: true
+        description: De belanghebbende.
+      input:
+      - name: partner_voor_opname
+        type: string
+        nullable: true
+        description: Degene die partner was toen de inschrijving op hetzelfde woonadres eindigde doordat
+          een van beiden vanwege medische redenen of ouderdom in een verpleeghuis of verzorgingshuis is
+          opgenomen; leeg als die opname er niet is.
+        source: {}
+      - name: derde_als_partner_na_opname
+        type: boolean
+        description: Is na het einde van de inschrijving voor een van beiden een derde als partner aangemerkt.
+        source: {}
+      - name: verzoek_geen_partners_tijdens_opname
+        type: boolean
+        description: Verzoek van ten minste een van de partners.
+        source: {}
+      output:
+      - name: geen_partner_op_verzoek
+        type: string
+        nullable: true
+        description: Degene die op verzoek niet meer als partner wordt aangemerkt, voor de duur van de
+          opname.
+      - name: partner_zesde_lid
+        type: string
+        nullable: true
+      actions:
+      - output: geen_partner_op_verzoek
+        value:
+          operation: IF
+          cases:
+          - when:
+              operation: AND
+              conditions:
+              - operation: NOT
+                value:
+                  operation: EQUALS
+                  subject: $partner_voor_opname
+                  value: null
+              - operation: EQUALS
+                subject: $verzoek_geen_partners_tijdens_opname
+                value: true
+            then: $partner_voor_opname
+          default: null
+        legal_basis:
+          law: Algemene wet inkomensafhankelijke regelingen
+          article: '3'
+          paragraph: '6'
+          explanation: '"Op verzoek van ten minste een van de partners, bedoeld in de eerste of tweede
+            zin".'
+      - output: partner_zesde_lid
+        value:
+          operation: IF
+          cases:
+          - when:
+              operation: AND
+              conditions:
+              - operation: NOT
+                value:
+                  operation: EQUALS
+                  subject: $partner_voor_opname
+                  value: null
+              - operation: EQUALS
+                subject: $geen_partner_op_verzoek
+                value: null
+              - operation: EQUALS
+                subject: $derde_als_partner_na_opname
+                value: false
+            then: $partner_voor_opname
+          default: null
+        legal_basis:
+          law: Algemene wet inkomensafhankelijke regelingen
+          article: '3'
+          paragraph: '6'
+          explanation: '"blijven als partners aangemerkt".'
+- number: '3.7'
+  text: |-
+    7 Voor de toepassing van deze wet en de daarop berustende bepalingen worden twee ongehuwde personen die met
+    toepassing van de vorige leden als elkaars partners worden aangemerkt of aangemerkt zijn geweest, voor de bepaling
+    van aanverwantschap gelijkgesteld met gehuwden, onderscheidenlijk voormalige gehuwden.
+  url: https://wetten.overheid.nl/BWBR0018472/2025-01-01#Artikel3
+  references:
+  - id: ref1
+    bwb_id: BWBR0002320
+    artikel: 5a
+  - id: ref2
+    bwb_id: BWBR0002320
+    artikel: '2'
+  - id: ref3
+    bwb_id: BWBR0002320
+    artikel: 5a
+  - id: ref4
+    bwb_id: BWBR0016637
+  - id: ref5
+    bwb_id: BWBR0034925
+  - id: ref6
+    bwb_id: BWBR0002368
+  - id: ref7
+    bwb_id: BWBR0035362
+    artikel: 1.1.1
+  - id: ref8
+    bwb_id: BWBR0035362
+    artikel: 2.3.5
+- number: '3.8'
+  text: |-
+    8 Onder partner wordt niet verstaan degene die uitsluitend ingevolge het tweede lid, onderdeel e, als
+    partner wordt aangemerkt en woont in een accommodatie van een instelling die opvang als bedoeld in
+    [artikel 1.1.1 van de Wet maatschappelijke ondersteuning 2015][ref7] biedt, mits de belanghebbende een afschrift
+    van de beschikkingen, bedoeld in [artikel 2.3.5, tweede lid, van die wet][ref8], tot het treffen van een
+    maatwerkvoorziening voor hem en voor de persoon, bedoeld in het tweede lid, onderdeel e, ten behoeve van opvang
+    overlegt.
+
+    [ref7]: https://wetten.overheid.nl/BWBR0035362#Artikel1.1.1
+    [ref8]: https://wetten.overheid.nl/BWBR0035362#Artikel2.3.5
+  url: https://wetten.overheid.nl/BWBR0018472/2025-01-01#Artikel3
+  references:
+  - id: ref1
+    bwb_id: BWBR0002320
+    artikel: 5a
+  - id: ref2
+    bwb_id: BWBR0002320
+    artikel: '2'
+  - id: ref3
+    bwb_id: BWBR0002320
+    artikel: 5a
+  - id: ref4
+    bwb_id: BWBR0016637
+  - id: ref5
+    bwb_id: BWBR0034925
+  - id: ref6
+    bwb_id: BWBR0002368
+  - id: ref7
+    bwb_id: BWBR0035362
+    artikel: 1.1.1
+  - id: ref8
+    bwb_id: BWBR0035362
+    artikel: 2.3.5
+  machine_readable:
+    execution:
+      parameters:
+      - name: belanghebbende
+        type: string
+        required: true
+        description: De belanghebbende.
+      input:
+      - name: woont_in_opvang_met_beschikkingen
+        type: boolean
+        description: Woont in een accommodatie voor opvang, en de belanghebbende legt een afschrift van
+          beide beschikkingen over.
+        source: {}
+      output:
+      - name: opvang_met_maatwerkvoorziening
+        type: boolean
+      actions:
+      - output: opvang_met_maatwerkvoorziening
+        value: $woont_in_opvang_met_beschikkingen
+        legal_basis:
+          law: Algemene wet inkomensafhankelijke regelingen
+          article: '3'
+          paragraph: '8'
+          explanation: '"Onder partner wordt niet verstaan degene die uitsluitend ingevolge het tweede
+            lid, onderdeel e".'
+- number: '3.9'
+  text: |-
+    9 Een aanverwant van de belanghebbende wordt uitsluitend als aanverwant als bedoeld in het vijfde lid, onderdeel a,
+    aangemerkt ingeval de belanghebbende en de aanverwant in enig jaar een gezamenlijk verzoek bij de Dienst Toeslagen
+    hebben ingediend om niet als partners te worden aangemerkt.
+  url: https://wetten.overheid.nl/BWBR0018472/2025-01-01#Artikel3
+  references:
+  - id: ref1
+    bwb_id: BWBR0002320
+    artikel: 5a
+  - id: ref2
+    bwb_id: BWBR0002320
+    artikel: '2'
+  - id: ref3
+    bwb_id: BWBR0002320
+    artikel: 5a
+  - id: ref4
+    bwb_id: BWBR0016637
+  - id: ref5
+    bwb_id: BWBR0034925
+  - id: ref6
+    bwb_id: BWBR0002368
+  - id: ref7
+    bwb_id: BWBR0035362
+    artikel: 1.1.1
+  - id: ref8
+    bwb_id: BWBR0035362
+    artikel: 2.3.5
+- number: '5'
+  text: Voor de toepassing van deze wet en de daarop berustende bepalingen alsmede voor de toepassing
+    van inkomensafhankelijke regelingen, wordt een wijziging in de omstandigheden en van de leeftijd van
+    de belanghebbende, de partner of een medebewoner die zich voordoet na de eerste dag van de maand,
+    in aanmerking genomen vanaf de eerste dag van de daaropvolgende maand.
+  url: https://wetten.overheid.nl/BWBR0018472/2025-01-01#Artikel5
+  machine_readable:
+    overrides:
+    - law: algemene_wet_inkomensafhankelijke_regelingen
+      article: '2'
+      output: partner
+      legal_text_excerpt: in aanmerking genomen vanaf de eerste dag van de daaropvolgende maand
+    execution:
+      parameters:
+      - name: belanghebbende
+        type: string
+        required: true
+        description: De belanghebbende.
+      input:
+      - name: partner_op_dit_moment
+        type: string
+        nullable: true
+        source:
+          output: partner
+      - name: dag_wijziging_partner
+        type: date
+        nullable: true
+        description: De laatste dag in deze kalendermaand waarop de partner is gewijzigd; leeg als er
+          deze maand niets wijzigde.
+        source: {}
+      - name: partner_voor_wijziging
+        type: string
+        nullable: true
+        description: De partner op de eerste dag van deze maand; leeg als die er toen niet was.
+        source: {}
+      output:
+      - name: eerste_dag_van_de_maand
+        type: date
+      - name: partner
+        type: string
+        nullable: true
+      actions:
+      - output: eerste_dag_van_de_maand
+        value:
+          operation: START_OF
+          date: $referencedate
+          in: month
+        legal_basis:
+          law: Algemene wet inkomensafhankelijke regelingen
+          article: '5'
+          explanation: '"de eerste dag van de maand".'
+      - output: partner
+        value:
+          operation: IF
+          cases:
+          - when:
+              operation: AND
+              conditions:
+              - operation: NOT
+                value:
+                  operation: EQUALS
+                  subject: $dag_wijziging_partner
+                  value: null
+              - operation: GREATER_THAN
+                subject: $dag_wijziging_partner
+                value: $eerste_dag_van_de_maand
+            then: $partner_voor_wijziging
+          default: $partner_op_dit_moment
+        legal_basis:
+          law: Algemene wet inkomensafhankelijke regelingen
+          article: '5'
+          explanation: '"die zich voordoet na de eerste dag van de maand, in aanmerking genomen vanaf
+            de eerste dag van de daaropvolgende maand".'
+- number: '7.1'
+  text: |-
+    1 Ter bepaling van de draagkracht voor de toepassing van een inkomensafhankelijke regeling wordt het
+    toetsingsinkomen, bedoeld in [artikel 8][ref1], van de belanghebbende en dat van zijn partner in aanmerking
+    genomen.
+
+    [ref1]: https://wetten.overheid.nl/BWBR0018472#Artikel8
+  url: https://wetten.overheid.nl/BWBR0018472/2025-01-01#Artikel7
+  references:
+  - id: ref1
+    bwb_id: BWBR0018472
+    artikel: '8'
+    hoofdstuk: '1'
+    paragraaf: '3'
+  - id: ref2
+    bwb_id: BWBR0011353
+    artikel: '5.3'
+  - id: ref3
+    bwb_id: BWBR0011353
+    artikel: '5.13'
+  - id: ref4
+    bwb_id: BWBR0011353
+    artikel: '10.1'
+  - id: ref5
+    bwb_id: BWBR0011353
+    artikel: '5.13'
+  - id: ref6
+    bwb_id: BWBR0011353
+    artikel: '10.1'
+  - id: ref7
+    bwb_id: BWBR0011353
+    artikel: '5.3'
+  - id: ref8
+    bwb_id: BWBR0011353
+    artikel: '10.1'
+  - id: ref9
+    bwb_id: BWBR0011353
+    artikel: '10.2'
+- number: '7.2'
+  text: |-
+    2 Indien in een inkomensafhankelijke regeling is bepaald dat naast de draagkracht van de belanghebbende en diens
+    partner ook de draagkracht van medebewoners van belang is voor de beoordeling van de aanspraak op of de bepaling
+    van de hoogte van een tegemoetkoming, wordt mede het toetsingsinkomen van de medebewoners in aanmerking genomen.
+  url: https://wetten.overheid.nl/BWBR0018472/2025-01-01#Artikel7
+  references:
+  - id: ref1
+    bwb_id: BWBR0018472
+    artikel: '8'
+    hoofdstuk: '1'
+    paragraaf: '3'
+  - id: ref2
+    bwb_id: BWBR0011353
+    artikel: '5.3'
+  - id: ref3
+    bwb_id: BWBR0011353
+    artikel: '5.13'
+  - id: ref4
+    bwb_id: BWBR0011353
+    artikel: '10.1'
+  - id: ref5
+    bwb_id: BWBR0011353
+    artikel: '5.13'
+  - id: ref6
+    bwb_id: BWBR0011353
+    artikel: '10.1'
+  - id: ref7
+    bwb_id: BWBR0011353
+    artikel: '5.3'
+  - id: ref8
+    bwb_id: BWBR0011353
+    artikel: '10.1'
+  - id: ref9
+    bwb_id: BWBR0011353
+    artikel: '10.2'
+- number: '7.3'
+  text: |-
+    3 Indien in een inkomensafhankelijke regeling de aanspraak op een tegemoetkoming mede afhankelijk is gesteld
+    van het vermogen, bestaat geen aanspraak op een tegemoetkoming, indien de rendementsgrondslag, bedoeld
+    in [artikel 5.3 van de Wet inkomstenbelasting 2001][ref2], van de belanghebbende aan het begin van het
+    berekeningsjaar meer bedraagt dan € 37.395, dan wel meer zou bedragen dan dit bedrag indien geen rekening
+    wordt gehouden met de vrijstelling, bedoeld in [artikel 5.13 van de Wet inkomstenbelasting 2001][ref3].
+    Indien de belanghebbende het gehele berekeningsjaar dezelfde partner heeft, bestaat geen aanspraak op een
+    tegemoetkoming indien de belanghebbende en zijn partner aan het begin van het berekeningsjaar een gezamenlijke
+    rendementsgrondslag als bedoeld in artikel 5.3 van de Wet inkomstenbelasting 2001 hebben van meer dan € 74.790.
+    [Artikel 10.1, eerste lid, van de Wet inkomstenbelasting 2001][ref4] is van overeenkomstige toepassing op de
+    bedragen, genoemd in dit lid.
+
+    [ref2]: https://wetten.overheid.nl/BWBR0011353#Artikel5.3
+    [ref3]: https://wetten.overheid.nl/BWBR0011353#Artikel5.13
+    [ref4]: https://wetten.overheid.nl/BWBR0011353#Artikel10.1
+  url: https://wetten.overheid.nl/BWBR0018472/2025-01-01#Artikel7
+  references:
+  - id: ref1
+    bwb_id: BWBR0018472
+    artikel: '8'
+    hoofdstuk: '1'
+    paragraaf: '3'
+  - id: ref2
+    bwb_id: BWBR0011353
+    artikel: '5.3'
+  - id: ref3
+    bwb_id: BWBR0011353
+    artikel: '5.13'
+  - id: ref4
+    bwb_id: BWBR0011353
+    artikel: '10.1'
+  - id: ref5
+    bwb_id: BWBR0011353
+    artikel: '5.13'
+  - id: ref6
+    bwb_id: BWBR0011353
+    artikel: '10.1'
+  - id: ref7
+    bwb_id: BWBR0011353
+    artikel: '5.3'
+  - id: ref8
+    bwb_id: BWBR0011353
+    artikel: '10.1'
+  - id: ref9
+    bwb_id: BWBR0011353
+    artikel: '10.2'
+- number: '7.4'
+  text: |-
+    4 Indien in een inkomensafhankelijke regeling de aanspraak op een tegemoetkoming mede afhankelijk is
+    gesteld van het vermogen van medebewoners, bestaat tevens geen aanspraak op een tegemoetkoming indien de
+    rendementsgrondslag van een medebewoner aan het begin van het berekeningsjaar meer bedraagt dan € 37.395,
+    dan wel meer zou bedragen dan dit bedrag indien geen rekening wordt gehouden met de vrijstelling, bedoeld
+    in [artikel 5.13 van de Wet inkomstenbelasting 2001][ref5]. Het bepaalde in de eerste en tweede volzin
+    geldt alleen ten aanzien van degenen van wie het medebewonerschap het gehele berekeningsjaar heeft geduurd.
+    [Artikel 10.1, eerste lid, van de Wet inkomstenbelasting 2001][ref6] is van overeenkomstige toepassing op de
+    bedragen, genoemd in dit lid.
+
+    [ref5]: https://wetten.overheid.nl/BWBR0011353#Artikel5.13
+    [ref6]: https://wetten.overheid.nl/BWBR0011353#Artikel10.1
+  url: https://wetten.overheid.nl/BWBR0018472/2025-01-01#Artikel7
+  references:
+  - id: ref1
+    bwb_id: BWBR0018472
+    artikel: '8'
+    hoofdstuk: '1'
+    paragraaf: '3'
+  - id: ref2
+    bwb_id: BWBR0011353
+    artikel: '5.3'
+  - id: ref3
+    bwb_id: BWBR0011353
+    artikel: '5.13'
+  - id: ref4
+    bwb_id: BWBR0011353
+    artikel: '10.1'
+  - id: ref5
+    bwb_id: BWBR0011353
+    artikel: '5.13'
+  - id: ref6
+    bwb_id: BWBR0011353
+    artikel: '10.1'
+  - id: ref7
+    bwb_id: BWBR0011353
+    artikel: '5.3'
+  - id: ref8
+    bwb_id: BWBR0011353
+    artikel: '10.1'
+  - id: ref9
+    bwb_id: BWBR0011353
+    artikel: '10.2'
+- number: '7.5'
+  text: |-
+    5 Voor de toepassing van het derde en vierde lid alsmede voor de toepassing van bepalingen in inkomensafhankelijke
+    regelingen die verwijzen naar [artikel 5.3 van de Wet inkomstenbelasting 2001][ref7], worden bezittingen en
+    schulden die ten grondslag liggen aan het niet in Nederland belastbare inkomen, begrepen in het bedrag aan
+    rendementsgrondslag.
+
+    [ref7]: https://wetten.overheid.nl/BWBR0011353#Artikel5.3
+  url: https://wetten.overheid.nl/BWBR0018472/2025-01-01#Artikel7
+  references:
+  - id: ref1
+    bwb_id: BWBR0018472
+    artikel: '8'
+    hoofdstuk: '1'
+    paragraaf: '3'
+  - id: ref2
+    bwb_id: BWBR0011353
+    artikel: '5.3'
+  - id: ref3
+    bwb_id: BWBR0011353
+    artikel: '5.13'
+  - id: ref4
+    bwb_id: BWBR0011353
+    artikel: '10.1'
+  - id: ref5
+    bwb_id: BWBR0011353
+    artikel: '5.13'
+  - id: ref6
+    bwb_id: BWBR0011353
+    artikel: '10.1'
+  - id: ref7
+    bwb_id: BWBR0011353
+    artikel: '5.3'
+  - id: ref8
+    bwb_id: BWBR0011353
+    artikel: '10.1'
+  - id: ref9
+    bwb_id: BWBR0011353
+    artikel: '10.2'
+  machine_readable:
+    execution:
+      parameters:
+      - name: belanghebbende
+        type: string
+        required: true
+        description: De belanghebbende.
+      input:
+      - name: partner
+        type: string
+        nullable: true
+        source:
+          output: partner
+      - name: bezittingen
+        type: amount
+        source:
+          regulation: wet_inkomstenbelasting_2001
+          output: bezittingen
+          parameters:
+            belastingplichtige: $belanghebbende
+      - name: schulden
+        type: amount
+        source:
+          regulation: wet_inkomstenbelasting_2001
+          output: schulden_voor_drempel
+          parameters:
+            belastingplichtige: $belanghebbende
+      - name: schuldendrempel
+        type: amount
+        source:
+          regulation: wet_inkomstenbelasting_2001
+          output: schuldendrempel
+          parameters:
+            belastingplichtige: $belanghebbende
+      - name: gezamenlijke_schuldendrempel
+        type: amount
+        nullable: true
+        source:
+          regulation: wet_inkomstenbelasting_2001
+          output: gezamenlijke_schuldendrempel
+          parameters:
+            belastingplichtige: $belanghebbende
+      - name: buitenlandse_bezittingen
+        type: amount
+        description: Bezittingen die ten grondslag liggen aan het niet in Nederland belastbare inkomen.
+        source: {}
+      - name: buitenlandse_schulden
+        type: amount
+        description: Schulden die ten grondslag liggen aan het niet in Nederland belastbare inkomen.
+        source: {}
+      - name: begrepen_bezittingen_partner
+        type: amount
+        nullable: true
+        source:
+          regulation: algemene_wet_inkomensafhankelijke_regelingen
+          output: begrepen_bezittingen
+          parameters:
+            belanghebbende: $partner
+      - name: begrepen_schulden_partner
+        type: amount
+        nullable: true
+        source:
+          regulation: algemene_wet_inkomensafhankelijke_regelingen
+          output: begrepen_schulden
+          parameters:
+            belanghebbende: $partner
+      output:
+      - name: begrepen_bezittingen
+        type: amount
+        description: De bezittingen, met die uit het buitenland.
+      - name: begrepen_schulden
+        type: amount
+        description: De schulden, met die uit het buitenland, voor aftrek van de drempel.
+      - name: rendementsgrondslag
+        type: amount
+        description: De rendementsgrondslag voor inkomensafhankelijke regelingen die naar artikel 5.3
+          van de Wet inkomstenbelasting 2001 verwijzen.
+      - name: gezamenlijke_rendementsgrondslag
+        type: amount
+        nullable: true
+      actions:
+      - output: begrepen_bezittingen
+        value:
+          operation: ADD
+          values:
+          - $bezittingen
+          - $buitenlandse_bezittingen
+        legal_basis:
+          law: Algemene wet inkomensafhankelijke regelingen
+          article: '7'
+          paragraph: '5'
+      - output: begrepen_schulden
+        value:
+          operation: ADD
+          values:
+          - $schulden
+          - $buitenlandse_schulden
+        legal_basis:
+          law: Algemene wet inkomensafhankelijke regelingen
+          article: '7'
+          paragraph: '5'
+      - output: rendementsgrondslag
+        value:
+          operation: SUBTRACT
+          values:
+          - $begrepen_bezittingen
+          - operation: MAX
+            values:
+            - 0
+            - operation: SUBTRACT
+              values:
+              - $begrepen_schulden
+              - $schuldendrempel
+        legal_basis:
+          law: Algemene wet inkomensafhankelijke regelingen
+          article: '7'
+          paragraph: '5'
+          explanation: '"begrepen in het bedrag aan rendementsgrondslag".'
+      - output: gezamenlijke_rendementsgrondslag
+        value:
+          operation: IF
+          cases:
+          - when:
+              operation: OR
+              conditions:
+              - operation: EQUALS
+                subject: $gezamenlijke_schuldendrempel
+                value: null
+              - operation: EQUALS
+                subject: $begrepen_bezittingen_partner
+                value: null
+              - operation: EQUALS
+                subject: $begrepen_schulden_partner
+                value: null
+            then: null
+          default:
+            operation: SUBTRACT
+            values:
+            - operation: ADD
+              values:
+              - $begrepen_bezittingen
+              - $begrepen_bezittingen_partner
+            - operation: MAX
+              values:
+              - 0
+              - operation: SUBTRACT
+                values:
+                - operation: ADD
+                  values:
+                  - $begrepen_schulden
+                  - $begrepen_schulden_partner
+                - $gezamenlijke_schuldendrempel
+        legal_basis:
+          law: Algemene wet inkomensafhankelijke regelingen
+          article: '7'
+          paragraph: '5'
+- number: '7.6'
+  text: |-
+    6 Het toetsingsinkomen van een medebewoner die een eerstegraads bloed- of aanverwant in de neergaande lijn of
+    een pleegkind is van de belanghebbende, van zijn partner, of van een medebewoner, en die bij de aanvang van het
+    berekeningsjaar de leeftijd van 23 jaar niet heeft bereikt, wordt voor de toepassing van het tweede lid slechts in
+    aanmerking genomen voor zover het meer bedraagt dan € 6.042.
+  url: https://wetten.overheid.nl/BWBR0018472/2025-01-01#Artikel7
+  references:
+  - id: ref1
+    bwb_id: BWBR0018472
+    artikel: '8'
+    hoofdstuk: '1'
+    paragraaf: '3'
+  - id: ref2
+    bwb_id: BWBR0011353
+    artikel: '5.3'
+  - id: ref3
+    bwb_id: BWBR0011353
+    artikel: '5.13'
+  - id: ref4
+    bwb_id: BWBR0011353
+    artikel: '10.1'
+  - id: ref5
+    bwb_id: BWBR0011353
+    artikel: '5.13'
+  - id: ref6
+    bwb_id: BWBR0011353
+    artikel: '10.1'
+  - id: ref7
+    bwb_id: BWBR0011353
+    artikel: '5.3'
+  - id: ref8
+    bwb_id: BWBR0011353
+    artikel: '10.1'
+  - id: ref9
+    bwb_id: BWBR0011353
+    artikel: '10.2'
+- number: '7.7'
+  text: |-
+    7 Met betrekking tot het bedrag vermeld in het zesde lid zijn de [artikelen 10.1][ref8] en
+    [10.2 van de Wet inkomstenbelasting 2001][ref9] van overeenkomstige toepassing.
+
+    [ref8]: https://wetten.overheid.nl/BWBR0011353#Artikel10.1
+    [ref9]: https://wetten.overheid.nl/BWBR0011353#Artikel10.2
+  url: https://wetten.overheid.nl/BWBR0018472/2025-01-01#Artikel7
+  references:
+  - id: ref1
+    bwb_id: BWBR0018472
+    artikel: '8'
+    hoofdstuk: '1'
+    paragraaf: '3'
+  - id: ref2
+    bwb_id: BWBR0011353
+    artikel: '5.3'
+  - id: ref3
+    bwb_id: BWBR0011353
+    artikel: '5.13'
+  - id: ref4
+    bwb_id: BWBR0011353
+    artikel: '10.1'
+  - id: ref5
+    bwb_id: BWBR0011353
+    artikel: '5.13'
+  - id: ref6
+    bwb_id: BWBR0011353
+    artikel: '10.1'
+  - id: ref7
+    bwb_id: BWBR0011353
+    artikel: '5.3'
+  - id: ref8
+    bwb_id: BWBR0011353
+    artikel: '10.1'
+  - id: ref9
+    bwb_id: BWBR0011353
+    artikel: '10.2'
+- number: '8'
+  text: |-
+    1 Toetsingsinkomen is: het op het berekeningsjaar betrekking hebbende inkomensgegeven.
+
+    2 Niet in Nederland belastbaar inkomen, zoals dat bij beschikking is vastgesteld, wordt in aanvulling op het eerste
+    lid mede als toetsingsinkomen in aanmerking genomen.
+
+    3 Indien zulks leidt tot een ten minste 10 percent lager toetsingsinkomen, wordt bij beëindiging van het
+    partnerschap in het berekeningsjaar, in afwijking in zoverre van het eerste en tweede lid, op verzoek van de
+    belanghebbende bij de berekening van het toetsingsinkomen van de partner:
+
+    a. geen rekening gehouden met:
+
+    1°. belastbaar loon dat is genoten na de beëindiging van het partnerschap;
+
+    2°. winst uit een onderneming die na de beëindiging van het partnerschap is gestart; en
+
+    3°. belastbaar resultaat uit overige werkzaamheden die na beëindiging van het partnerschap zijn gestart;
+
+    b. het belastbare loon dat in de periode van partnerschap is genoten tijdsevenredig herleid naar een jaarloon.
+
+    4 Bij beëindiging van het medebewonerschap in het berekeningsjaar is het derde lid van overeenkomstige toepassing
+    met betrekking tot het toetsingsinkomen van de medebewoner.
+
+    5 Bij overlijden van de belanghebbende wordt, indien hij geen partner heeft en er geen sprake is van een
+    medebewoner, in afwijking in zoverre van het eerste en tweede lid het toetsingsinkomen berekend door het op grond
+    van die leden bepaalde toetsingsinkomen tijdsevenredig te herleiden naar een jaarinkomen.
+
+    6 In de omstandigheden, bedoeld in het vijfde lid, wordt in afwijking van het in dat lid bepaalde op verzoek
+    van een of meer van de erfgenamen het toetsingsinkomen dat betrekking heeft op het jaar voorafgaand aan het
+    berekeningsjaar als toetsingsinkomen in aanmerking genomen.
+
+    7 Op verzoek van de belanghebbende wordt het toetsingsinkomen verminderd met het bedrag aan voordelen
+    verkregen door het prijsgeven van niet voor verwezenlijking vatbare rechten door schuldeisers als bedoeld in
+    [artikel 3.13, eerste lid, onderdeel a, van de Wet inkomstenbelasting 2001][ref1], voor zover:
+
+    a. deze voordelen de som van het verlies uit werk en woning dat overigens mocht zijn geleden overtreffen; en
+
+    b. deze voordelen ingevolge [artikel 3.13, eerste lid, onderdeel a, van die wet][ref2] niet zijn vrijgesteld van
+    de belastbare winst uit onderneming als gevolg van de volgens afdeling 3.13 van die wet te verrekenen verliezen uit
+    het verleden.
+
+
+    [ref1]: https://wetten.overheid.nl/BWBR0011353#Artikel3.13
+    [ref2]: https://wetten.overheid.nl/BWBR0011353#Artikel3.13
+  url: https://wetten.overheid.nl/BWBR0018472/2025-01-01#Artikel8
+  references:
+  - id: ref1
+    bwb_id: BWBR0011353
+    artikel: '3.13'
+  - id: ref2
+    bwb_id: BWBR0011353
+    artikel: '3.13'
+  machine_readable:
+    execution:
+      parameters:
+      - name: persoon
+        type: string
+        required: true
+        description: 'Degene van wie het toetsingsinkomen wordt bepaald: de belanghebbende, zijn partner
+          of een medebewoner.'
+      input:
+      - name: inkomensgegeven
+        type: amount
+        source:
+          regulation: algemene_wet_inzake_rijksbelastingen
+          output: inkomensgegeven
+          parameters:
+            betrokkene: $persoon
+      - name: niet_in_nederland_belastbaar_inkomen
+        type: amount
+        description: Zoals dat bij beschikking is vastgesteld.
+        source: {}
+      output:
+      - name: toetsingsinkomen
+        type: amount
+      actions:
+      - output: toetsingsinkomen
+        value:
+          operation: ADD
+          values:
+          - $inkomensgegeven
+          - $niet_in_nederland_belastbaar_inkomen
+        legal_basis:
+          law: Algemene wet inkomensafhankelijke regelingen
+          article: '8'
+          explanation: 'Lid 1: "het op het berekeningsjaar betrekking hebbende inkomensgegeven"; lid 2:
+            "in aanvulling op het eerste lid".'

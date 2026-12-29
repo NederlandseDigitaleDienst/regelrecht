@@ -1,0 +1,317 @@
+---
+# EXPERIMENT, geen geldend corpus. De tekst is door de harvester opgehaald bij de officiële bron.
+# Alleen de artikelen over het gebruik van het nummer. Zie de README voor wat niet is vertaald.
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.9.0/schema/v0.9.0/schema.json
+$id: wet_algemene_bepalingen_burgerservicenummer
+regulatory_layer: WET
+publication_date: '2025-11-06'
+valid_from: '2018-07-28'
+bwb_id: BWBR0022428
+url: https://wetten.overheid.nl/BWBR0022428/2018-07-28
+name: Wet algemene bepalingen burgerservicenummer
+articles:
+- number: '1'
+  text: |-
+    In deze wet en de daarop berustende bepalingen wordt verstaan onder:
+
+    a. Onze Minister: Onze Minister van Binnenlandse Zaken en Koninkrijksrelaties;
+
+    b. burgerservicenummer: het als zodanig overeenkomstig deze wet aan een natuurlijke persoon toegekend nummer;
+
+    c. overheidsorgaan:
+
+    1°. een orgaan van een rechtspersoon die krachtens publiekrecht is ingesteld, of
+
+    2°. een ander persoon of college, met enig openbaar gezag bekleed;
+
+    d. gebruiker:
+
+    1°. een overheidsorgaan;
+
+    2°. ieder ander dan een overheidsorgaan of degene aan wie het burgerservicenummer is toegekend, voor zover deze
+    werkzaamheden verricht waarbij het gebruik door hem of haar van het burgerservicenummer bij of krachtens de wet
+    is voorgeschreven;
+
+    e. beheervoorziening: de beheervoorziening, bedoeld in [artikel 3][ref1];
+
+    f. nummerregister: het nummerregister dat deel uitmaakt van de beheervoorziening.
+
+
+    [ref1]: https://wetten.overheid.nl/BWBR0022428#Artikel3
+  url: https://wetten.overheid.nl/BWBR0022428/2018-07-28#Artikel1
+  references:
+  - id: ref1
+    bwb_id: BWBR0022428
+    artikel: '3'
+    hoofdstuk: '2'
+    paragraaf: '1'
+  machine_readable:
+    execution:
+      parameters:
+      - name: instantie
+        type: string
+        required: true
+        description: Wie de persoonsgegevens verwerkt. De wet heeft hier geen los woord voor; dit is onze
+          keuze. Of het een overheidsorgaan of gebruiker is, volgt uit artikel 1.
+      input:
+      - name: orgaan_van_publiekrechtelijke_rechtspersoon
+        type: boolean
+        description: 'Onderdeel c, onder 1°: orgaan van een rechtspersoon die krachtens publiekrecht is
+          ingesteld.'
+        source: {}
+      - name: met_openbaar_gezag_bekleed
+        type: boolean
+        description: 'Onderdeel c, onder 2°: een ander persoon of college, met enig openbaar gezag bekleed.'
+        source: {}
+      - name: is_degene_aan_wie_nummer_is_toegekend
+        type: boolean
+        description: 'Onderdeel d, onder 2°: gaat het om degene aan wie het burgerservicenummer zelf is
+          toegekend.'
+        source: {}
+      - name: gebruik_burgerservicenummer_voorgeschreven
+        type: boolean
+        description: 'Onderdeel d, onder 2°: is het gebruik van het nummer bij deze werkzaamheden bij
+          of krachtens de wet voorgeschreven.'
+        source: {}
+      output:
+      - name: is_overheidsorgaan
+        type: boolean
+      - name: is_gebruiker
+        type: boolean
+      actions:
+      - output: is_overheidsorgaan
+        value:
+          operation: OR
+          conditions:
+          - operation: EQUALS
+            subject: $orgaan_van_publiekrechtelijke_rechtspersoon
+            value: true
+          - operation: EQUALS
+            subject: $met_openbaar_gezag_bekleed
+            value: true
+        legal_basis:
+          law: Wet algemene bepalingen burgerservicenummer
+          article: '1'
+          explanation: 'Onderdeel c: "krachtens publiekrecht is ingesteld" of "met enig openbaar gezag
+            bekleed".'
+      - output: is_gebruiker
+        value:
+          operation: OR
+          conditions:
+          - operation: EQUALS
+            subject: $is_overheidsorgaan
+            value: true
+          - operation: AND
+            conditions:
+            - operation: EQUALS
+              subject: $is_degene_aan_wie_nummer_is_toegekend
+              value: false
+            - operation: EQUALS
+              subject: $gebruik_burgerservicenummer_voorgeschreven
+              value: true
+        legal_basis:
+          law: Wet algemene bepalingen burgerservicenummer
+          article: '1'
+          explanation: 'Onderdeel d: "een overheidsorgaan" of "ieder ander dan een overheidsorgaan of
+            degene aan wie het burgerservicenummer is toegekend", bij werkzaamheden waarvoor het gebruik
+            is voorgeschreven.'
+- number: '10'
+  text: Overheidsorganen kunnen bij het verwerken van persoonsgegevens in het kader van de uitvoering
+    van hun taak gebruik maken van het burgerservicenummer, met inachtneming van hetgeen bij of krachtens
+    dit hoofdstuk is bepaald.
+  url: https://wetten.overheid.nl/BWBR0022428/2018-07-28#Artikel10
+  machine_readable:
+    execution:
+      parameters:
+      - name: instantie
+        type: string
+        required: true
+        description: Wie de persoonsgegevens verwerkt. De wet heeft hier geen los woord voor; dit is onze
+          keuze. Of het een overheidsorgaan of gebruiker is, volgt uit artikel 1.
+      input:
+      - name: is_overheidsorgaan
+        type: boolean
+        source:
+          output: is_overheidsorgaan
+      - name: verwerking_voor_uitvoering_taak
+        type: boolean
+        description: Verwerkt het overheidsorgaan de persoonsgegevens in het kader van de uitvoering van
+          zijn taak.
+        source: {}
+      output:
+      - name: mag_burgerservicenummer_gebruiken
+        type: boolean
+        description: Een bevoegdheid op grond van dit artikel, geen plicht. Een andere wet kan ook een
+          grondslag geven.
+      actions:
+      - output: mag_burgerservicenummer_gebruiken
+        value:
+          operation: AND
+          conditions:
+          - operation: EQUALS
+            subject: $is_overheidsorgaan
+            value: true
+          - operation: EQUALS
+            subject: $verwerking_voor_uitvoering_taak
+            value: true
+        legal_basis:
+          law: Wet algemene bepalingen burgerservicenummer
+          article: '10'
+          explanation: '"kunnen bij het verwerken van persoonsgegevens in het kader van de uitvoering
+            van hun taak gebruik maken van het burgerservicenummer".'
+- number: '11'
+  text: |-
+    1 Bij het uitwisselen van persoonsgegevens tussen gebruikers onderling, waarbij een persoonsnummer wordt gebruikt als middel om persoonsgegevens in verband te brengen met een persoon aan wie een burgerservicenummer is toegekend, wordt het burgerservicenummer van die persoon vermeld.
+
+    2 Het eerste lid is niet van toepassing voor zover:
+
+    a. ten behoeve van de desbetreffende gegevensverwerking bij of krachtens wet het gebruik van een ander persoonsnummer dan het burgerservicenummer is voorgeschreven;
+
+    b. sprake is van bijzondere omstandigheden waarin het gebruik van het burgerservicenummer in een individueel geval onwenselijk is met het oog op de bescherming van de persoonlijke levenssfeer van de betrokkene, de opsporing of vervolging van strafbare feiten dan wel de veiligheid van de staat.
+  url: https://wetten.overheid.nl/BWBR0022428/2018-07-28#Artikel11
+  machine_readable:
+    execution:
+      parameters:
+      - name: verstrekker
+        type: string
+        required: true
+        description: De gebruiker die de persoonsgegevens verstrekt. Het artikel spreekt van gebruikers
+          onderling; de twee namen zijn onze keuze.
+      - name: ontvanger
+        type: string
+        required: true
+        description: De gebruiker die de persoonsgegevens ontvangt.
+      - name: persoon
+        type: string
+        required: true
+        description: De persoon op wie de persoonsgegevens betrekking hebben.
+      input:
+      - name: verstrekker_is_gebruiker
+        type: boolean
+        source:
+          regulation: wet_algemene_bepalingen_burgerservicenummer
+          output: is_gebruiker
+          parameters:
+            instantie: $verstrekker
+      - name: ontvanger_is_gebruiker
+        type: boolean
+        source:
+          regulation: wet_algemene_bepalingen_burgerservicenummer
+          output: is_gebruiker
+          parameters:
+            instantie: $ontvanger
+      - name: burgerservicenummer
+        type: string
+        nullable: true
+        description: Het aan de persoon toegekende nummer; leeg als er geen is toegekend.
+        source:
+          description: Basisregistratie personen
+      - name: persoonsnummer_gebruikt
+        type: boolean
+        description: 'Eerste lid: wordt een persoonsnummer gebruikt om de gegevens met de persoon in verband
+          te brengen.'
+        source: {}
+      - name: ander_persoonsnummer_voorgeschreven
+        type: boolean
+        description: 'Tweede lid, onderdeel a: is bij of krachtens wet een ander persoonsnummer voorgeschreven.'
+        source: {}
+      - name: gebruik_onwenselijk_door_bijzondere_omstandigheden
+        type: boolean
+        description: 'Tweede lid, onderdeel b: oordeel in het individuele geval, met het oog op de persoonlijke
+          levenssfeer, de opsporing of vervolging van strafbare feiten of de veiligheid van de staat.'
+        source: {}
+      output:
+      - name: vermelding_verplicht
+        type: boolean
+      - name: te_vermelden_burgerservicenummer
+        type: string
+        nullable: true
+        description: Leeg als vermelding niet verplicht is.
+      actions:
+      - output: vermelding_verplicht
+        value:
+          operation: AND
+          conditions:
+          - operation: EQUALS
+            subject: $verstrekker_is_gebruiker
+            value: true
+          - operation: EQUALS
+            subject: $ontvanger_is_gebruiker
+            value: true
+          - operation: NOT
+            value:
+              operation: EQUALS
+              subject: $burgerservicenummer
+              value: null
+          - operation: EQUALS
+            subject: $persoonsnummer_gebruikt
+            value: true
+          - operation: EQUALS
+            subject: $ander_persoonsnummer_voorgeschreven
+            value: false
+          - operation: EQUALS
+            subject: $gebruik_onwenselijk_door_bijzondere_omstandigheden
+            value: false
+        legal_basis:
+          law: Wet algemene bepalingen burgerservicenummer
+          article: '11'
+          explanation: 'Lid 1: "tussen gebruikers onderling" en "een persoon aan wie een burgerservicenummer
+            is toegekend"; lid 2: "niet van toepassing voor zover".'
+      - output: te_vermelden_burgerservicenummer
+        value:
+          operation: IF
+          cases:
+          - when:
+              operation: EQUALS
+              subject: $vermelding_verplicht
+              value: true
+            then: $burgerservicenummer
+          default: null
+        legal_basis:
+          law: Wet algemene bepalingen burgerservicenummer
+          article: '11'
+          paragraph: '1'
+          explanation: '"wordt het burgerservicenummer van die persoon vermeld".'
+- number: '12'
+  text: Indien bij het verwerken van persoonsgegevens een burgerservicenummer wordt gebruikt, vergewist
+    de gebruiker zich ervan dat het burgerservicenummer betrekking heeft op de persoon wiens persoonsgegevens
+    hij verwerkt.
+  url: https://wetten.overheid.nl/BWBR0022428/2018-07-28#Artikel12
+  machine_readable:
+    execution:
+      parameters:
+      - name: instantie
+        type: string
+        required: true
+        description: Wie de persoonsgegevens verwerkt. De wet heeft hier geen los woord voor; dit is onze
+          keuze. Of het een overheidsorgaan of gebruiker is, volgt uit artikel 1.
+      input:
+      - name: is_gebruiker
+        type: boolean
+        source:
+          output: is_gebruiker
+      - name: burgerservicenummer_gebruikt
+        type: boolean
+        description: Wordt bij het verwerken een burgerservicenummer gebruikt.
+        source: {}
+      output:
+      - name: moet_zich_vergewissen
+        type: boolean
+        description: De plicht om na te gaan of het nummer bij de persoon hoort. Of dat is gebeurd, staat
+          hier niet.
+      actions:
+      - output: moet_zich_vergewissen
+        value:
+          operation: AND
+          conditions:
+          - operation: EQUALS
+            subject: $is_gebruiker
+            value: true
+          - operation: EQUALS
+            subject: $burgerservicenummer_gebruikt
+            value: true
+        legal_basis:
+          law: Wet algemene bepalingen burgerservicenummer
+          article: '12'
+          explanation: '"vergewist de gebruiker zich ervan dat het burgerservicenummer betrekking heeft
+            op de persoon".'

@@ -1,0 +1,1184 @@
+---
+# EXPERIMENT, geen geldend corpus: de zorgtoeslag opnieuw verrijkt vanuit de wettekst.
+# Geen artikel vraagt om een burgerservicenummer. De parameter heet naar het woord van de
+# wet; de gegevenslaag weet welk nummer daarbij hoort. Zie ../../../../README.md.
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.9.0/schema/v0.9.0/schema.json
+$id: wet_op_de_zorgtoeslag
+regulatory_layer: WET
+publication_date: '2024-12-20'
+valid_from: '2025-01-01'
+bwb_id: BWBR0018451
+url: https://wetten.overheid.nl/BWBR0018451/2025-01-01
+name: '#wet_naam'
+competent_authority: '#bevoegd_gezag'
+articles:
+- number: '1'
+  text: |-
+    1. In deze wet en de daarop berustende bepalingen wordt, tenzij anders is geregeld, verstaan onder: a. Onze Minister: Onze Minister van Volksgezondheid, Welzijn en Sport; b. zorgverzekering: de schadeverzekering, bedoeld in artikel 1, onder d, van de Zorgverzekeringswet; c. verzekerde: de persoon, bedoeld in artikel 1, onder f, van de Zorgverzekeringswet, de persoon die een bijdrage als bedoeld in artikel 68b, vijfde lid, van de Zorgverzekeringswet verschuldigd is, of de persoon, bedoeld in artikel 69 van de Zorgverzekeringswet, steeds vanaf de eerste dag van de kalendermaand volgende op de maand waarin hij achttien jaar wordt, met uitzondering van de verzekerde, bedoeld in artikel 24, eerste of derde lid,van die wet; d. premie: een premie als bedoeld in afdeling 3.3.1 van de Zorgverzekeringswet; e. zorgtoeslag: een tegemoetkoming in een premie dan wel in een bestuursrechtelijke premie als bedoeld in artikel 18d of 18e van de Zorgverzekeringswet en in het verplicht eigen risico, bedoeld in artikel 19 van de Zorgverzekeringswet; f. drempelinkomen: 108% van het twaalfvoud van het voor de maand januari van het berekeningsjaar geldende in artikel 8, eerste lid, onderdeel b, van de Wet minimumloon en minimumvakantiebijslag bedoelde bedrag per maand; g. de standaardpremie: het op grond van artikel 4 vastgestelde bedrag; h. de normpremie: de aan de hand van het drempelinkomen en het toetsingsinkomen van de verzekerde berekende premie voor een zorgverzekering in het berekeningsjaar.
+
+    2. De hoogte van de zorgtoeslag is afhankelijk van de draagkracht op basis van het inkomen en het vermogen.
+  url: https://wetten.overheid.nl/BWBR0018451/2025-01-01#Artikel1
+  machine_readable:
+    definitions:
+      onze_minister:
+        value: Minister van Volksgezondheid, Welzijn en Sport
+        type: string
+      percentage_minimumloon:
+        value: 108
+        type: number
+        type_spec:
+          unit: percentage
+    markings:
+    - about: het bereik van de begripsbepalingen over de daarop berustende bepalingen
+      reason: 'De begrippen van dit artikel beheersen ook het woordgebruik van elke regeling die op deze
+        wet berust, zonder dat die regeling ernaar verwijst. Het model kent alleen de omgekeerde richting:
+        een document leest een ander document via een source-binding die het zelf schrijft.'
+      resolution: model
+      resolved_by: Een vorm waarin de begripsbepalingen van een wet in bereik komen bij het uitvoeren
+        van een regeling die op die wet berust.
+      target: []
+      legal_text_excerpt: In deze wet en de daarop berustende bepalingen wordt, tenzij anders is geregeld,
+        verstaan onder
+      accepted: true
+    execution:
+      parameters:
+      - name: persoon
+        type: string
+        required: true
+        description: De persoon over wie de vraag gaat. Of hij verzekerde is, volgt uit dit artikel.
+      input:
+      - name: verzekerde_zorgverzekeringswet
+        type: boolean
+        source:
+          regulation: zorgverzekeringswet
+          output: is_verzekerde
+          parameters:
+            persoon: $persoon
+      - name: bijdrage_verschuldigd
+        type: boolean
+        source:
+          regulation: zorgverzekeringswet
+          output: bijdrage_verschuldigd
+          parameters:
+            persoon: $persoon
+      - name: verdragsgerechtigde
+        type: boolean
+        source:
+          regulation: zorgverzekeringswet
+          output: is_verdragsgerechtigde
+          parameters:
+            persoon: $persoon
+      - name: zorgverzekering_opgeschort
+        type: boolean
+        source:
+          regulation: zorgverzekeringswet
+          output: zorgverzekering_opgeschort
+          parameters:
+            persoon: $persoon
+      - name: geboortedatum
+        type: date
+        description: Nodig voor "de maand waarin hij achttien jaar wordt".
+        source:
+          description: Basisregistratie personen
+      - name: minimumloon_per_maand_in_januari
+        type: amount
+        description: Het voor de maand januari van het berekeningsjaar geldende bedrag per maand.
+        source:
+          description: Wet minimumloon en minimumvakantiebijslag, artikel 8, eerste lid, onderdeel b,
+            op 1 januari
+      output:
+      - name: eerste_dag_meerderjarig
+        type: date
+        description: De eerste dag van de kalendermaand volgende op de maand waarin hij achttien jaar
+          wordt.
+      - name: is_zorgverzekerd
+        type: boolean
+        description: De persoon, bedoeld in artikel 1, onder f, van de Zorgverzekeringswet.
+      - name: is_verdragsgerechtigde
+        type: boolean
+        description: De persoon, bedoeld in artikel 69 van de Zorgverzekeringswet.
+      - name: is_verzekerde
+        type: boolean
+        description: Verzekerde in de zin van deze wet (onderdeel c).
+      - name: drempelinkomen
+        type: amount
+        description: Drempelinkomen (onderdeel f).
+      actions:
+      - output: eerste_dag_meerderjarig
+        value:
+          operation: DATE_ADD
+          date:
+            operation: START_OF
+            date:
+              operation: DATE_ADD
+              date: $geboortedatum
+              years: 18
+            in: month
+          months: 1
+        legal_basis:
+          law: Wet op de zorgtoeslag
+          article: '1'
+          paragraph: '1'
+          explanation: 'Onderdeel c: "steeds vanaf de eerste dag van de kalendermaand volgende op de maand
+            waarin hij achttien jaar wordt".'
+      - output: is_zorgverzekerd
+        value: $verzekerde_zorgverzekeringswet
+        legal_basis:
+          law: Wet op de zorgtoeslag
+          article: '1'
+          paragraph: '1'
+          explanation: 'Onderdeel c: "de persoon, bedoeld in artikel 1, onder f, van de Zorgverzekeringswet".'
+      - output: is_verdragsgerechtigde
+        value: $verdragsgerechtigde
+        legal_basis:
+          law: Wet op de zorgtoeslag
+          article: '1'
+          paragraph: '1'
+          explanation: 'Onderdeel c: "de persoon, bedoeld in artikel 69 van de Zorgverzekeringswet".'
+      - output: is_verzekerde
+        value:
+          operation: AND
+          conditions:
+          - operation: OR
+            conditions:
+            - operation: EQUALS
+              subject: $is_zorgverzekerd
+              value: true
+            - operation: EQUALS
+              subject: $bijdrage_verschuldigd
+              value: true
+            - operation: EQUALS
+              subject: $is_verdragsgerechtigde
+              value: true
+          - operation: GREATER_THAN_OR_EQUAL
+            subject: $referencedate
+            value: $eerste_dag_meerderjarig
+          - operation: EQUALS
+            subject: $zorgverzekering_opgeschort
+            value: false
+        legal_basis:
+          law: Wet op de zorgtoeslag
+          article: '1'
+          paragraph: '1'
+          explanation: 'Onderdeel c: drie personen naast elkaar, "steeds vanaf" de achttiende, "met uitzondering
+            van" wie onder artikel 24 van de Zorgverzekeringswet valt.'
+      - output: drempelinkomen
+        value:
+          operation: PERCENTAGE_OF
+          percentage: $percentage_minimumloon
+          of:
+            operation: MULTIPLY
+            values:
+            - 12
+            - $minimumloon_per_maand_in_januari
+        legal_basis:
+          law: Wet op de zorgtoeslag
+          article: '1'
+          paragraph: '1'
+          explanation: 'Onderdeel f: "108% van het twaalfvoud van" het minimumloon per maand in januari.'
+- number: '2'
+  text: |-
+    1. Indien de normpremie voor een verzekerde in het berekeningsjaar minder bedraagt dan de standaardpremie in dat jaar, heeft de verzekerde aanspraak op een zorgtoeslag ter grootte van dat verschil. Voor een verzekerde met een partner wordt daarbij tweemaal de standaardpremie in aanmerking genomen; in dat geval worden de verzekerde en zijn partner voor de toepassing van deze wet geacht gezamenlijk één aanspraak te hebben.
+
+    2. De normpremie bedraagt een percentage van het drempelinkomen in het berekeningsjaar, vermeerderd met een percentage van het toetsingsinkomen van de verzekerde in dat jaar voorzover dat toetsingsinkomen het drempelinkomen te boven gaat. Voor een verzekerde met een partner wordt daarbij het gezamenlijke toetsingsinkomen in aanmerking genomen.
+
+    3. De percentages worden voor verzekerden met een partner vastgesteld op 4,273% van het drempelinkomen, vermeerderd met 13,700% van het toetsingsinkomen voor zover dat boven het drempelinkomen uitgaat en voor een verzekerde zonder partner op 1,896% van het drempelinkomen, vermeerderd met 13,700% van het toetsingsinkomen voor zover dat boven het drempelinkomen uitgaat. Deze percentages kunnen bij algemene maatregel van bestuur worden gewijzigd.
+
+    4. In afwijking van het eerste lid bedraagt de aanspraak op een zorgtoeslag voor een verzekerde met een partner die geen verzekerde is, vijftig procent van het op grond van het eerste lid berekende bedrag.
+
+    5. De aanspraak op een zorgtoeslag wordt voor iedere kalendermaand afzonderlijk bepaald.
+
+    6. Bij regeling van Onze Minister kunnen omtrent het bepaalde in het vijfde lid nadere regels worden gesteld.
+
+    7. De voordracht voor een krachtens het derde lid vast te stellen algemene maatregel van bestuur wordt niet eerder gedaan dan twee weken nadat het ontwerp aan beide kamers der Staten-Generaal is overgelegd.
+  url: https://wetten.overheid.nl/BWBR0018451/2025-01-01#Artikel2
+  machine_readable:
+    definitions:
+      percentage_partner_geen_verzekerde:
+        value: 50
+        type: number
+        type_spec:
+          unit: percentage
+    open_terms:
+    - id: percentage_drempelinkomen_met_partner
+      type: number
+      type_spec:
+        unit: percentage
+      required: false
+      description: Vastgesteld in het derde lid; te wijzigen bij algemene maatregel van bestuur.
+      delegated_to: regering
+      delegation_type: AMVB
+      legal_basis: artikel 2, derde lid, Wet op de zorgtoeslag
+      default:
+        actions:
+        - output: percentage_drempelinkomen_met_partner
+          value: 4.273
+    - id: percentage_drempelinkomen_zonder_partner
+      type: number
+      type_spec:
+        unit: percentage
+      required: false
+      description: Vastgesteld in het derde lid; te wijzigen bij algemene maatregel van bestuur.
+      delegated_to: regering
+      delegation_type: AMVB
+      legal_basis: artikel 2, derde lid, Wet op de zorgtoeslag
+      default:
+        actions:
+        - output: percentage_drempelinkomen_zonder_partner
+          value: 1.896
+    - id: percentage_boven_drempelinkomen
+      type: number
+      type_spec:
+        unit: percentage
+      required: false
+      description: Vastgesteld in het derde lid; te wijzigen bij algemene maatregel van bestuur.
+      delegated_to: regering
+      delegation_type: AMVB
+      legal_basis: artikel 2, derde lid, Wet op de zorgtoeslag
+      default:
+        actions:
+        - output: percentage_boven_drempelinkomen
+          value: 13.7
+    - id: nadere_regels_kalendermaand
+      type: string
+      required: false
+      description: Nadere regels over de bepaling van de aanspraak per kalendermaand.
+      delegated_to: Onze Minister
+      delegation_type: MINISTERIELE_REGELING
+      legal_basis: artikel 2, zesde lid, Wet op de zorgtoeslag
+    markings:
+    - about: de aanspraak die voor iedere kalendermaand afzonderlijk wordt bepaald
+      reason: Een uitvoering geeft een uitkomst op een dag. Het formaat heeft geen vorm voor een aanspraak
+        die per maand opnieuw ontstaat, met een toestand die onthoudt over welke maanden al is beslist.
+      resolution: model
+      resolved_by: Een uitvoering per periode, met de toestand buiten die uitvoering.
+      target: []
+      legal_text_excerpt: De aanspraak op een zorgtoeslag wordt voor iedere kalendermaand afzonderlijk
+        bepaald.
+      accepted: true
+    execution:
+      parameters:
+      - name: persoon
+        type: string
+        required: true
+        description: De persoon over wie de vraag gaat.
+      input:
+      - name: is_verzekerde
+        type: boolean
+        source:
+          output: is_verzekerde
+      - name: drempelinkomen
+        type: amount
+        source:
+          output: drempelinkomen
+      - name: standaardpremie
+        type: amount
+        source:
+          output: standaardpremie
+      - name: partner
+        type: string
+        nullable: true
+        description: De partner van de verzekerde; leeg als hij die niet heeft.
+        source:
+          regulation: algemene_wet_inkomensafhankelijke_regelingen
+          output: partner
+          parameters:
+            belanghebbende: $persoon
+      - name: partner_is_verzekerde
+        type: boolean
+        nullable: true
+        source:
+          regulation: wet_op_de_zorgtoeslag
+          output: is_verzekerde
+          parameters:
+            persoon: $partner
+      - name: toetsingsinkomen
+        type: amount
+        source:
+          regulation: algemene_wet_inkomensafhankelijke_regelingen
+          output: toetsingsinkomen
+          parameters:
+            persoon: $persoon
+      - name: toetsingsinkomen_partner
+        type: amount
+        nullable: true
+        source:
+          regulation: algemene_wet_inkomensafhankelijke_regelingen
+          output: toetsingsinkomen
+          parameters:
+            persoon: $partner
+      output:
+      - name: heeft_partner
+        type: boolean
+      - name: in_aanmerking_genomen_toetsingsinkomen
+        type: amount
+      - name: in_aanmerking_genomen_standaardpremie
+        type: amount
+      - name: normpremie
+        type: amount
+      - name: verschil
+        type: amount
+        description: Standaardpremie min normpremie; negatief als de normpremie hoger is.
+      - name: aanspraak_op_zorgtoeslag
+        type: boolean
+      - name: aanspraak_is_gezamenlijk
+        type: boolean
+        description: De verzekerde en zijn partner hebben samen één aanspraak.
+      - name: hoogte_zorgtoeslag
+        type: amount
+        nullable: true
+        description: Bedrag over het hele berekeningsjaar, niet per maand. Leeg als er geen aanspraak
+          is; dat is iets anders dan nul.
+      actions:
+      - output: heeft_partner
+        value:
+          operation: NOT
+          value:
+            operation: EQUALS
+            subject: $partner
+            value: null
+      - output: in_aanmerking_genomen_toetsingsinkomen
+        value:
+          operation: IF
+          cases:
+          - when:
+              operation: AND
+              conditions:
+              - operation: EQUALS
+                subject: $heeft_partner
+                value: true
+              - operation: NOT
+                value:
+                  operation: EQUALS
+                  subject: $toetsingsinkomen_partner
+                  value: null
+            then:
+              operation: ADD
+              values:
+              - $toetsingsinkomen
+              - $toetsingsinkomen_partner
+          default: $toetsingsinkomen
+        legal_basis:
+          law: Wet op de zorgtoeslag
+          article: '2'
+          paragraph: '2'
+          explanation: '"Voor een verzekerde met een partner wordt daarbij het gezamenlijke toetsingsinkomen
+            in aanmerking genomen."'
+      - output: in_aanmerking_genomen_standaardpremie
+        value:
+          operation: IF
+          cases:
+          - when:
+              operation: EQUALS
+              subject: $heeft_partner
+              value: true
+            then:
+              operation: MULTIPLY
+              values:
+              - 2
+              - $standaardpremie
+          default: $standaardpremie
+        legal_basis:
+          law: Wet op de zorgtoeslag
+          article: '2'
+          paragraph: '1'
+          explanation: '"Voor een verzekerde met een partner wordt daarbij tweemaal de standaardpremie
+            in aanmerking genomen".'
+      - output: normpremie
+        value:
+          operation: ADD
+          values:
+          - operation: PERCENTAGE_OF
+            percentage:
+              operation: IF
+              cases:
+              - when:
+                  operation: EQUALS
+                  subject: $heeft_partner
+                  value: true
+                then: $percentage_drempelinkomen_met_partner
+              default: $percentage_drempelinkomen_zonder_partner
+            of: $drempelinkomen
+          - operation: PERCENTAGE_OF
+            percentage: $percentage_boven_drempelinkomen
+            of:
+              operation: MAX
+              values:
+              - 0
+              - operation: SUBTRACT
+                values:
+                - $in_aanmerking_genomen_toetsingsinkomen
+                - $drempelinkomen
+        legal_basis:
+          law: Wet op de zorgtoeslag
+          article: '2'
+          paragraph: '3'
+          explanation: Lid 2 geeft de vorm, lid 3 de percentages; "voor zover" begrenst het tweede deel
+            op nul.
+      - output: verschil
+        value:
+          operation: SUBTRACT
+          values:
+          - $in_aanmerking_genomen_standaardpremie
+          - $normpremie
+        legal_basis:
+          law: Wet op de zorgtoeslag
+          article: '2'
+          paragraph: '1'
+          explanation: '"dat verschil": standaardpremie min normpremie.'
+      - output: aanspraak_op_zorgtoeslag
+        value:
+          operation: AND
+          conditions:
+          - operation: EQUALS
+            subject: $is_verzekerde
+            value: true
+          - operation: GREATER_THAN
+            subject: $verschil
+            value: 0
+        legal_basis:
+          law: Wet op de zorgtoeslag
+          article: '2'
+          paragraph: '1'
+          explanation: '"Indien de normpremie voor een verzekerde [...] minder bedraagt dan de standaardpremie
+            [...] heeft de verzekerde aanspraak".'
+      - output: aanspraak_is_gezamenlijk
+        value:
+          operation: AND
+          conditions:
+          - operation: EQUALS
+            subject: $aanspraak_op_zorgtoeslag
+            value: true
+          - operation: EQUALS
+            subject: $heeft_partner
+            value: true
+        legal_basis:
+          law: Wet op de zorgtoeslag
+          article: '2'
+          paragraph: '1'
+          explanation: '"in dat geval worden de verzekerde en zijn partner voor de toepassing van deze
+            wet geacht gezamenlijk één aanspraak te hebben".'
+      - output: hoogte_zorgtoeslag
+        value:
+          operation: IF
+          cases:
+          - when:
+              operation: EQUALS
+              subject: $aanspraak_op_zorgtoeslag
+              value: false
+            then: null
+          - when:
+              operation: AND
+              conditions:
+              - operation: EQUALS
+                subject: $heeft_partner
+                value: true
+              - operation: EQUALS
+                subject: $partner_is_verzekerde
+                value: false
+            then:
+              operation: PERCENTAGE_OF
+              percentage: $percentage_partner_geen_verzekerde
+              of: $verschil
+          default: $verschil
+        legal_basis:
+          law: Wet op de zorgtoeslag
+          article: '2'
+          paragraph: '4'
+          explanation: '"ter grootte van dat verschil" (lid 1), en "vijftig procent" daarvan bij "een
+            partner die geen verzekerde is" (lid 4). De wet noemt geen afronding.'
+- number: '3'
+  text: |-
+    1. In afwijking van artikel 7, derde lid, van de Algemene wet inkomensafhankelijke regelingen, bestaat geen aanspraak op een zorgtoeslag indien de rendementsgrondslag, bedoeld in artikel 5.3 van de Wet inkomstenbelasting 2001, van de verzekerde aan het begin van het berekeningsjaar meer bedraagt dan € 141.896 of, indien de verzekerde het gehele berekeningsjaar dezelfde partner heeft, de gezamenlijke rendementsgrondslag, bedoeld in artikel 5.3, van de Wet inkomstenbelasting 2001, van de verzekerde en zijn partner aan het begin van het berekeningsjaar meer bedraagt dan € 179.429. Bij de bepaling van de rendementsgrondslag, bedoeld in de vorige zin, wordt geen rekening gehouden met de vrijstelling, bedoeld in artikel 5.13 van de Wet inkomstenbelasting 2001.
+
+    2. Bij het begin van het kalenderjaar worden de bedragen, bedoeld in het eerste lid, bij ministeriële regeling gewijzigd overeenkomstig de tabelcorrectiefactor, bedoeld in artikel 10.2 van de Wet inkomstenbelasting 2001.
+
+    3. Indien er aanleiding is om de bedragen, bedoeld in het eerste lid, te verhogen op een andere wijze dan op grond van het tweede lid, worden de bedragen vastgesteld bij algemene maatregel van bestuur.
+
+    4. De overeenkomstig het tweede en derde lid aangepaste bedragen treden in de plaats van de bedragen, genoemd in het eerste lid.
+
+    5. Indien een verhoging als bedoeld in het derde lid wordt toegepast, vindt deze verhoging plaats nadat het tweede lid toepassing heeft gevonden.
+  url: https://wetten.overheid.nl/BWBR0018451/2025-01-01#Artikel3
+  machine_readable:
+    open_terms:
+    - id: geindexeerde_grens_verzekerde
+      type: amount
+      required: false
+      description: Het bedrag voor de verzekerde; jaarlijks gewijzigd met de tabelcorrectiefactor.
+      delegated_to: minister
+      delegation_type: MINISTERIELE_REGELING
+      legal_basis: artikel 3, tweede lid, Wet op de zorgtoeslag
+      default:
+        actions:
+        - output: geindexeerde_grens_verzekerde
+          value: 14189600
+    - id: geindexeerde_grens_gezamenlijk
+      type: amount
+      required: false
+      description: Het bedrag voor de verzekerde en zijn partner samen; jaarlijks gewijzigd met de tabelcorrectiefactor.
+      delegated_to: minister
+      delegation_type: MINISTERIELE_REGELING
+      legal_basis: artikel 3, tweede lid, Wet op de zorgtoeslag
+      default:
+        actions:
+        - output: geindexeerde_grens_gezamenlijk
+          value: 17942900
+    - id: grens_verzekerde
+      type: amount
+      required: false
+      description: Een verhoging op andere wijze. Die volgt na het tweede lid (vijfde lid); zonder verhoging
+        geldt dat bedrag.
+      delegated_to: regering
+      delegation_type: AMVB
+      legal_basis: artikel 3, derde lid, Wet op de zorgtoeslag
+      default:
+        actions:
+        - output: grens_verzekerde
+          value: $geindexeerde_grens_verzekerde
+    - id: grens_gezamenlijk
+      type: amount
+      required: false
+      description: Een verhoging op andere wijze. Die volgt na het tweede lid (vijfde lid); zonder verhoging
+        geldt dat bedrag.
+      delegated_to: regering
+      delegation_type: AMVB
+      legal_basis: artikel 3, derde lid, Wet op de zorgtoeslag
+      default:
+        actions:
+        - output: grens_gezamenlijk
+          value: $geindexeerde_grens_gezamenlijk
+    overrides:
+    - law: wet_op_de_zorgtoeslag
+      article: '2'
+      output: aanspraak_op_zorgtoeslag
+      legal_text_excerpt: bestaat geen aanspraak op een zorgtoeslag
+    markings:
+    - about: een aanspraak die onder een voorwaarde niet bestaat
+      reason: 'Met voids zegt een override dat een uitkomst niet ontstaat, maar altijd: er hoort geen
+        voorwaarde bij. Hier bestaat de aanspraak alleen niet indien de rendementsgrondslag te hoog is.
+        Daarom vervangt dit artikel de uitkomst door onwaar in plaats van haar te laten vervallen.'
+      resolution: model
+      resolved_by: Een override met voids die van een voorwaarde kan afhangen.
+      target: []
+      legal_text_excerpt: bestaat geen aanspraak op een zorgtoeslag indien de rendementsgrondslag
+      accepted: true
+    execution:
+      parameters:
+      - name: persoon
+        type: string
+        required: true
+        description: De persoon over wie de vraag gaat.
+      input:
+      - name: aanspraak_volgens_artikel_2
+        type: boolean
+        source:
+          output: aanspraak_op_zorgtoeslag
+      - name: partner
+        type: string
+        nullable: true
+        source:
+          regulation: algemene_wet_inkomensafhankelijke_regelingen
+          output: partner
+          parameters:
+            belanghebbende: $persoon
+      - name: gehele_berekeningsjaar_dezelfde_partner
+        type: boolean
+        description: Heeft de verzekerde het gehele berekeningsjaar dezelfde partner.
+        source: {}
+      - name: rendementsgrondslag
+        type: amount
+        source:
+          regulation: algemene_wet_inkomensafhankelijke_regelingen
+          output: rendementsgrondslag
+          parameters:
+            belanghebbende: $persoon
+      - name: gezamenlijke_rendementsgrondslag
+        type: amount
+        nullable: true
+        source:
+          regulation: algemene_wet_inkomensafhankelijke_regelingen
+          output: gezamenlijke_rendementsgrondslag
+          parameters:
+            belanghebbende: $persoon
+      output:
+      - name: rendementsgrondslag_te_hoog
+        type: boolean
+      - name: aanspraak_op_zorgtoeslag
+        type: boolean
+      actions:
+      - output: rendementsgrondslag_te_hoog
+        value:
+          operation: OR
+          conditions:
+          - operation: GREATER_THAN
+            subject: $rendementsgrondslag
+            value: $grens_verzekerde
+          - operation: AND
+            conditions:
+            - operation: NOT
+              value:
+                operation: EQUALS
+                subject: $partner
+                value: null
+            - operation: NOT
+              value:
+                operation: EQUALS
+                subject: $gezamenlijke_rendementsgrondslag
+                value: null
+            - operation: EQUALS
+              subject: $gehele_berekeningsjaar_dezelfde_partner
+              value: true
+            - operation: GREATER_THAN
+              subject: $gezamenlijke_rendementsgrondslag
+              value: $grens_gezamenlijk
+        legal_basis:
+          law: Wet op de zorgtoeslag
+          article: '3'
+          paragraph: '1'
+          explanation: 'Twee gronden, verbonden door "of": de eigen rendementsgrondslag, en de gezamenlijke
+            "indien de verzekerde het gehele berekeningsjaar dezelfde partner heeft". De vrijstelling
+            van artikel 5.13 blijft buiten beschouwing (tweede volzin): de grondslag is die van artikel
+            5.3 zelf.'
+      - output: aanspraak_op_zorgtoeslag
+        value:
+          operation: AND
+          conditions:
+          - operation: EQUALS
+            subject: $aanspraak_volgens_artikel_2
+            value: true
+          - operation: EQUALS
+            subject: $rendementsgrondslag_te_hoog
+            value: false
+        legal_basis:
+          law: Wet op de zorgtoeslag
+          article: '3'
+          paragraph: '1'
+          explanation: '"bestaat geen aanspraak op een zorgtoeslag indien".'
+- number: '4'
+  text: Onze Minister stelt uiterlijk 22 dagen voorafgaande aan het berekeningsjaar bij regeling de standaardpremie
+    voor het berekeningsjaar vast die wordt gevormd door de geraamde gemiddelde premie voor een verzekerde
+    voor een zorgverzekering in het berekeningsjaar te vermeerderen met het geraamde gemiddelde bedrag
+    dat een verzekerde naar verwachting in dat jaar betaalt ingevolge artikel 19 van de Zorgverzekeringswet.
+  url: https://wetten.overheid.nl/BWBR0018451/2025-01-01#Artikel4
+  machine_readable:
+    open_terms:
+    - id: standaardpremie
+      type: amount
+      required: true
+      delegated_to: Onze Minister
+      delegation_type: MINISTERIELE_REGELING
+      description: De geraamde gemiddelde premie voor een zorgverzekering in het berekeningsjaar, vermeerderd
+        met wat een verzekerde naar verwachting gemiddeld aan verplicht eigen risico betaalt.
+      legal_basis: artikel 4 Wet op de zorgtoeslag
+    execution:
+      output:
+      - name: uiterste_dag_vaststelling
+        type: date
+        description: Uiterlijk 22 dagen voorafgaande aan het berekeningsjaar.
+      - name: standaardpremie
+        type: amount
+      actions:
+      - output: uiterste_dag_vaststelling
+        value:
+          operation: DATE_ADD
+          date:
+            operation: START_OF
+            date: $referencedate
+            in: year
+          days: -22
+        legal_basis:
+          law: Wet op de zorgtoeslag
+          article: '4'
+          explanation: '"uiterlijk 22 dagen voorafgaande aan het berekeningsjaar".'
+      - output: standaardpremie
+        value: $standaardpremie
+        legal_basis:
+          law: Wet op de zorgtoeslag
+          article: '4'
+- number: 4a.1
+  text: 1. De standaardpremie voor een persoon als bedoeld in artikel 69 van de Zorgverzekeringswet is,
+    in afwijking van artikel 4, gelijk aan het met toepassing van dat artikel bepaalde bedrag, vermenigvuldigd
+    met het getal dat wordt berekend uit de verhouding tussen de gemiddelde uitgaven voor zorg voor een
+    persoon ten laste van de sociale zorgverzekeringen in het woonland van deze persoon, en de gemiddelde
+    uitgaven voor zorg voor een persoon ten laste van de sociale zorgverzekeringen in Nederland.
+  url: https://wetten.overheid.nl/BWBR0018451/2025-01-01#Artikel4a
+  machine_readable:
+    overrides:
+    - law: wet_op_de_zorgtoeslag
+      article: '4'
+      output: standaardpremie
+      legal_text_excerpt: is, in afwijking van artikel 4, gelijk aan
+    execution:
+      parameters:
+      - name: persoon
+        type: string
+        required: true
+        description: De persoon over wie de vraag gaat.
+      input:
+      - name: standaardpremie_artikel_4
+        type: amount
+        source:
+          output: standaardpremie
+      - name: is_verdragsgerechtigde
+        type: boolean
+        source:
+          output: is_verdragsgerechtigde
+      - name: woonland
+        type: string
+        description: Het woonland van deze persoon.
+        source: {}
+      - name: verhoudingsgetal_woonland
+        type: number
+        type_spec:
+          unit: ratio
+        source:
+          regulation: wet_op_de_zorgtoeslag
+          output: verhoudingsgetal_woonland
+          parameters:
+            woonland: $woonland
+      output:
+      - name: standaardpremie_woonland
+        type: amount
+        description: De standaardpremie vermenigvuldigd met het verhoudingsgetal van het woonland.
+      - name: standaardpremie
+        type: amount
+      actions:
+      - output: standaardpremie_woonland
+        value:
+          operation: MULTIPLY
+          values:
+          - $standaardpremie_artikel_4
+          - $verhoudingsgetal_woonland
+        legal_basis:
+          law: Wet op de zorgtoeslag
+          article: 4a
+          paragraph: '1'
+          explanation: '"gelijk aan het met toepassing van dat artikel bepaalde bedrag, vermenigvuldigd
+            met het getal".'
+      - output: standaardpremie
+        value:
+          operation: IF
+          cases:
+          - when:
+              operation: EQUALS
+              subject: $is_verdragsgerechtigde
+              value: true
+            then:
+              operation: MULTIPLY
+              values:
+              - $standaardpremie_artikel_4
+              - $verhoudingsgetal_woonland
+          default: $standaardpremie_artikel_4
+        legal_basis:
+          law: Wet op de zorgtoeslag
+          article: 4a
+          paragraph: '1'
+          explanation: '"De standaardpremie voor een persoon als bedoeld in artikel 69 van de Zorgverzekeringswet
+            is, in afwijking van artikel 4".'
+- number: 4a.2
+  text: 2. Bij ministeriële regeling wordt jaarlijks uiterlijk in november per land het in het eerste
+    lid bedoelde verhoudingsgetal vastgesteld.
+  url: https://wetten.overheid.nl/BWBR0018451/2025-01-01#Artikel4a
+  machine_readable:
+    open_terms:
+    - id: verhoudingsgetal_woonland
+      type: number
+      type_spec:
+        unit: ratio
+      required: true
+      description: Het verhoudingsgetal per land, jaarlijks uiterlijk in november vastgesteld.
+      delegated_to: minister
+      delegation_type: MINISTERIELE_REGELING
+      legal_basis: artikel 4a, tweede lid, Wet op de zorgtoeslag
+    execution:
+      parameters:
+      - name: woonland
+        type: string
+        required: true
+        description: Het land waarvoor het verhoudingsgetal geldt.
+      output:
+      - name: verhoudingsgetal_woonland
+        type: number
+        type_spec:
+          unit: ratio
+      actions:
+      - output: verhoudingsgetal_woonland
+        value: $verhoudingsgetal_woonland
+        legal_basis:
+          law: Wet op de zorgtoeslag
+          article: 4a
+          paragraph: '2'
+- number: 4a.3
+  text: 3. De aanspraak op een zorgtoeslag van een verzekerde met een partner die een persoon is als bedoeld
+    in artikel 69 van de Zorgverzekeringswet, wordt berekend met toepassing van artikel 2, eerste lid,
+    tweede zin, waarbij de standaardpremie, bedoeld in het eerste lid, in acht wordt genomen.
+  url: https://wetten.overheid.nl/BWBR0018451/2025-01-01#Artikel4a
+  machine_readable:
+    overrides:
+    - law: wet_op_de_zorgtoeslag
+      article: '2'
+      output: in_aanmerking_genomen_standaardpremie
+      legal_text_excerpt: waarbij de standaardpremie, bedoeld in het eerste lid, in acht wordt genomen
+    execution:
+      parameters:
+      - name: persoon
+        type: string
+        required: true
+        description: De persoon over wie de vraag gaat.
+      input:
+      - name: standaardpremie_artikel_2
+        type: amount
+        source:
+          output: in_aanmerking_genomen_standaardpremie
+      - name: partner
+        type: string
+        nullable: true
+        source:
+          regulation: algemene_wet_inkomensafhankelijke_regelingen
+          output: partner
+          parameters:
+            belanghebbende: $persoon
+      - name: is_verdragsgerechtigde
+        type: boolean
+        source:
+          output: is_verdragsgerechtigde
+      - name: partner_is_verdragsgerechtigde
+        type: boolean
+        nullable: true
+        source:
+          regulation: wet_op_de_zorgtoeslag
+          output: is_verdragsgerechtigde
+          parameters:
+            persoon: $partner
+      - name: standaardpremie_persoon
+        type: amount
+        nullable: true
+        source:
+          regulation: wet_op_de_zorgtoeslag
+          output: standaardpremie_als_partner
+          parameters:
+            persoon: $persoon
+            partner_is_verdragsgerechtigde: $partner_is_verdragsgerechtigde
+      - name: standaardpremie_partner
+        type: amount
+        nullable: true
+        source:
+          regulation: wet_op_de_zorgtoeslag
+          output: standaardpremie_als_partner
+          parameters:
+            persoon: $partner
+            partner_is_verdragsgerechtigde: $is_verdragsgerechtigde
+      output:
+      - name: een_van_beiden_verdragsgerechtigd
+        type: boolean
+      - name: in_aanmerking_genomen_standaardpremie
+        type: amount
+      actions:
+      - output: een_van_beiden_verdragsgerechtigd
+        value:
+          operation: AND
+          conditions:
+          - operation: NOT
+            value:
+              operation: EQUALS
+              subject: $partner
+              value: null
+          - operation: OR
+            conditions:
+            - operation: EQUALS
+              subject: $is_verdragsgerechtigde
+              value: true
+            - operation: EQUALS
+              subject: $partner_is_verdragsgerechtigde
+              value: true
+        legal_basis:
+          law: Wet op de zorgtoeslag
+          article: 4a
+          paragraph: '3'
+          explanation: '"een verzekerde met een partner die een persoon is als bedoeld in artikel 69 van
+            de Zorgverzekeringswet"; het vierde lid regelt het spiegelgeval.'
+      - output: in_aanmerking_genomen_standaardpremie
+        value:
+          operation: IF
+          cases:
+          - when:
+              operation: AND
+              conditions:
+              - operation: EQUALS
+                subject: $een_van_beiden_verdragsgerechtigd
+                value: true
+              - operation: NOT
+                value:
+                  operation: EQUALS
+                  subject: $standaardpremie_persoon
+                  value: null
+              - operation: NOT
+                value:
+                  operation: EQUALS
+                  subject: $standaardpremie_partner
+                  value: null
+            then:
+              operation: ADD
+              values:
+              - $standaardpremie_persoon
+              - $standaardpremie_partner
+          default: $standaardpremie_artikel_2
+        legal_basis:
+          law: Wet op de zorgtoeslag
+          article: 4a
+          paragraph: '3'
+          explanation: '"met toepassing van artikel 2, eerste lid, tweede zin, waarbij de standaardpremie,
+            bedoeld in het eerste lid, in acht wordt genomen": ieder zijn eigen standaardpremie.'
+- number: 4a.4
+  text: 4. De standaardpremie voor een partner van een persoon als bedoeld in artikel 69 van de Zorgverzekeringswet
+    wordt overeenkomstig het eerste lid vastgesteld, tenzij deze partner een persoon is als bedoeld in
+    artikel 1, onderdeel f, van de Zorgverzekeringswet.
+  url: https://wetten.overheid.nl/BWBR0018451/2025-01-01#Artikel4a
+  machine_readable:
+    execution:
+      parameters:
+      - name: persoon
+        type: string
+        required: true
+        description: De persoon over wie de vraag gaat.
+      - name: partner_is_verdragsgerechtigde
+        type: boolean
+        required: true
+        description: Is deze persoon partner van een persoon als bedoeld in artikel 69 van de Zorgverzekeringswet.
+      input:
+      - name: standaardpremie
+        type: amount
+        source:
+          regulation: wet_op_de_zorgtoeslag
+          output: standaardpremie
+          parameters:
+            persoon: $persoon
+      - name: standaardpremie_woonland
+        type: amount
+        source:
+          regulation: wet_op_de_zorgtoeslag
+          output: standaardpremie_woonland
+          parameters:
+            persoon: $persoon
+      - name: is_zorgverzekerd
+        type: boolean
+        source:
+          regulation: wet_op_de_zorgtoeslag
+          output: is_zorgverzekerd
+          parameters:
+            persoon: $persoon
+      output:
+      - name: standaardpremie_als_partner
+        type: amount
+      actions:
+      - output: standaardpremie_als_partner
+        value:
+          operation: IF
+          cases:
+          - when:
+              operation: AND
+              conditions:
+              - operation: EQUALS
+                subject: $partner_is_verdragsgerechtigde
+                value: true
+              - operation: EQUALS
+                subject: $is_zorgverzekerd
+                value: false
+            then: $standaardpremie_woonland
+          default: $standaardpremie
+        legal_basis:
+          law: Wet op de zorgtoeslag
+          article: 4a
+          paragraph: '4'
+          explanation: '"wordt overeenkomstig het eerste lid vastgesteld, tenzij deze partner een persoon
+            is als bedoeld in artikel 1, onderdeel f, van de Zorgverzekeringswet".'
+- number: '5'
+  text: |-
+    1. De Dienst Toeslagen is belast met de uitvoering van deze wet.
+
+    2. In afwijking van artikel 25, eerste lid, van de Algemene wet inkomensafhankelijke regelingen betaalt de Dienst Toeslagen in opdracht van het CAK, genoemd in artikel 6.1.1, eerste lid, van de Wet langdurige zorg, de zorgtoeslag of het voorschot op de zorgtoeslag als tegemoetkoming in de bestuursrechtelijke premie, bedoeld in artikel 18d of 18e van de Zorgverzekeringswet, aan het CAK uit.
+
+    3. De persoon, bedoeld in artikel 68b, vijfde lid, van de Zorgverzekeringswet, wordt geacht, zo nodig in afwijking van artikel 15, eerste lid, van de Algemene wet inkomensafhankelijke regelingen, tijdig een aanvraag als bedoeld in laatstgenoemd artikel te hebben gedaan voor de berekeningsjaren in de periode gelegen tussen de ingangsdatum van de verzekeringsplicht voor de Zorgverzekeringswet en het moment waarop hij van het CAK een kennisgeving heeft ontvangen van de verplichting om een zorgverzekering af te sluiten.
+
+    4. Voor de toepassing van artikel 16, eerste lid, van de Algemene wet inkomensafhankelijke regelingen wordt in het geval, bedoeld in het derde lid, de aanvraag geacht te zijn gedaan op het moment waarop de Belastingdienst/Toeslagen van het CAK een afschrift heeft ontvangen van de beschikking, bedoeld in artikel 68b, zesde lid, van de Zorgverzekeringswet.
+
+    5. De zorgtoeslag komt ten laste van het Rijk.
+  url: https://wetten.overheid.nl/BWBR0018451/2025-01-01#Artikel5
+  machine_readable:
+    execution:
+      parameters:
+      - name: persoon
+        type: string
+        required: true
+        description: De persoon over wie de vraag gaat.
+      input:
+      - name: tegemoetkoming_in_bestuursrechtelijke_premie
+        type: boolean
+        description: Is de zorgtoeslag een tegemoetkoming in de bestuursrechtelijke premie, bedoeld in
+          artikel 18d of 18e van de Zorgverzekeringswet.
+        source:
+          description: Zorgverzekeringswet, artikel 18d of 18e
+      - name: bijdrage_verschuldigd
+        type: boolean
+        source:
+          regulation: zorgverzekeringswet
+          output: bijdrage_verschuldigd
+          parameters:
+            persoon: $persoon
+      - name: ingangsdatum_verzekeringsplicht
+        type: date
+        description: De ingangsdatum van de verzekeringsplicht voor de Zorgverzekeringswet.
+        source: {}
+      - name: dag_kennisgeving_cak
+        type: date
+        nullable: true
+        description: De dag waarop hij van het CAK de kennisgeving heeft ontvangen van de verplichting
+          om een zorgverzekering af te sluiten; leeg zolang die er niet is.
+        source: {}
+      - name: dag_ontvangst_afschrift_cak
+        type: date
+        nullable: true
+        description: De dag waarop het afschrift van de beschikking, bedoeld in artikel 68b, zesde lid,
+          van de Zorgverzekeringswet is ontvangen.
+        source: {}
+      output:
+      - name: bevoegd_gezag
+        type: string
+      - name: uitbetaling_aan_cak
+        type: boolean
+        description: De zorgtoeslag wordt aan het CAK uitbetaald.
+      - name: aanvraag_geacht_tijdig_gedaan
+        type: boolean
+        description: Een berekeningsjaar telt mee als een deel ervan in de periode ligt.
+      - name: dag_waarop_aanvraag_geacht_gedaan
+        type: date
+        nullable: true
+      - name: ten_laste_van
+        type: string
+      actions:
+      - output: bevoegd_gezag
+        value: Dienst Toeslagen
+        legal_basis:
+          law: Wet op de zorgtoeslag
+          article: '5'
+          paragraph: '1'
+      - output: uitbetaling_aan_cak
+        value: $tegemoetkoming_in_bestuursrechtelijke_premie
+        legal_basis:
+          law: Wet op de zorgtoeslag
+          article: '5'
+          paragraph: '2'
+      - output: aanvraag_geacht_tijdig_gedaan
+        value:
+          operation: AND
+          conditions:
+          - operation: EQUALS
+            subject: $bijdrage_verschuldigd
+            value: true
+          - operation: LESS_THAN_OR_EQUAL
+            subject:
+              operation: DATE_PART
+              date: $ingangsdatum_verzekeringsplicht
+              in: year
+            value: $referencedate.year
+          - operation: IF
+            cases:
+            - when:
+                operation: EQUALS
+                subject: $dag_kennisgeving_cak
+                value: null
+              then: true
+            default:
+              operation: GREATER_THAN_OR_EQUAL
+              subject:
+                operation: DATE_PART
+                date: $dag_kennisgeving_cak
+                in: year
+              value: $referencedate.year
+        legal_basis:
+          law: Wet op de zorgtoeslag
+          article: '5'
+          paragraph: '3'
+          explanation: '"wordt geacht" [...] "tijdig een aanvraag" [...] "te hebben gedaan".'
+      - output: dag_waarop_aanvraag_geacht_gedaan
+        value:
+          operation: IF
+          cases:
+          - when:
+              operation: EQUALS
+              subject: $aanvraag_geacht_tijdig_gedaan
+              value: true
+            then: $dag_ontvangst_afschrift_cak
+          default: null
+        legal_basis:
+          law: Wet op de zorgtoeslag
+          article: '5'
+          paragraph: '4'
+      - output: ten_laste_van
+        value: Rijk
+        legal_basis:
+          law: Wet op de zorgtoeslag
+          article: '5'
+          paragraph: '5'
+- number: '6'
+  text: Onze Minister zendt binnen vier jaar na de inwerkingtreding van deze wet, en vervolgens telkens
+    na vier jaar, aan de Staten-Generaal een verslag over de doeltreffendheid en de effecten van deze
+    wet in de praktijk, in het bijzonder van de bij of krachtens deze wet vastgestelde percentages ter
+    bepaling van de normpremie.
+  url: https://wetten.overheid.nl/BWBR0018451/2025-01-01#Artikel6
+  machine_readable:
+    execution:
+      input:
+      - name: dag_inwerkingtreding
+        type: date
+        source:
+          output: dag_inwerkingtreding
+      output:
+      - name: uiterste_dag_eerste_verslag
+        type: date
+        description: Daarna volgt telkens na vier jaar een nieuw verslag.
+      actions:
+      - output: uiterste_dag_eerste_verslag
+        value:
+          operation: DATE_ADD
+          date: $dag_inwerkingtreding
+          years: 4
+        legal_basis:
+          law: Wet op de zorgtoeslag
+          article: '6'
+          explanation: '"binnen vier jaar na de inwerkingtreding van deze wet".'
+- number: '7'
+  text: Deze wet treedt in werking op een bij koninklijk besluit te bepalen tijdstip.
+  url: https://wetten.overheid.nl/BWBR0018451/2025-01-01#Artikel7
+  machine_readable:
+    open_terms:
+    - id: dag_inwerkingtreding
+      type: date
+      required: true
+      delegated_to: regering
+      delegation_type: KONINKLIJK_BESLUIT
+      legal_basis: artikel 7 Wet op de zorgtoeslag
+    execution:
+      output:
+      - name: dag_inwerkingtreding
+        type: date
+      actions:
+      - output: dag_inwerkingtreding
+        value: $dag_inwerkingtreding
+        legal_basis:
+          law: Wet op de zorgtoeslag
+          article: '7'
+- number: '8'
+  text: 'Deze wet wordt aangehaald als: Wet op de zorgtoeslag.'
+  url: https://wetten.overheid.nl/BWBR0018451/2025-01-01#Artikel8
+  machine_readable:
+    declares:
+    - property: name
+      value: Wet op de zorgtoeslag
+    execution:
+      output:
+      - name: wet_naam
+        type: string
+      actions:
+      - output: wet_naam
+        value: Wet op de zorgtoeslag
