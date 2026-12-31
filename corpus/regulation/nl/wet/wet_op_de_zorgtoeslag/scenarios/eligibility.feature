@@ -40,7 +40,7 @@ Feature: Zorgtoeslag eligibility
     When I evaluate "heeft_recht_op_zorgtoeslag" of "wet_op_de_zorgtoeslag"
     Then the execution succeeds
     Then output "heeft_recht_op_zorgtoeslag" is true
-    Then output "hoogte_zorgtoeslag" equals 157731
+    Then output "hoogte_zorgtoeslag" equals 157343
 
   # NB: Engine currently returns true for minors — age check was removed (#375)
   # because AWIR Art 10 (verzekeringsplicht vs meeverzekerd) is not yet modeled.
@@ -105,7 +105,7 @@ Feature: Zorgtoeslag eligibility
     When I evaluate "heeft_recht_op_zorgtoeslag" of "wet_op_de_zorgtoeslag"
     Then the execution succeeds
     Then output "heeft_recht_op_zorgtoeslag" is true
-    Then output "hoogte_zorgtoeslag" equals 157731
+    Then output "hoogte_zorgtoeslag" equals 157343
 
   Scenario: Student met studiefinanciering heeft recht op zorgtoeslag
     Given the following "personal_data" data with key "bsn":
@@ -142,15 +142,15 @@ Feature: Zorgtoeslag eligibility
     When I evaluate "heeft_recht_op_zorgtoeslag" of "wet_op_de_zorgtoeslag"
     Then the execution succeeds
     Then output "heeft_recht_op_zorgtoeslag" is true
-    Then output "hoogte_zorgtoeslag" equals 157731
+    Then output "hoogte_zorgtoeslag" equals 157343
 
   # Artikel 2 lid 2, tweede zin: voor een verzekerde met een partner telt het
   # gezamenlijke toetsingsinkomen. Samen 35.000 + 20.000 = 55.000 euro.
-  # Normpremie (lid 3, partnerpercentages): 4,273% x 28.200,96 = 1.205,03,
-  # plus 13,7% x (55.000 - 28.200,96) = 3.671,47, samen 4.876,50 euro. Dat is
+  # Normpremie (lid 3, partnerpercentages): 4,273% x 28.405,73 = 1.213,78,
+  # plus 13,7% x (55.000 - 28.405,73) = 3.643,41, samen 4.857,19 euro. Dat is
   # meer dan tweemaal de standaardpremie (2 x 2.112 = 4.224), dus geen
-  # verschil en geen aanspraak. Met alleen het eigen inkomen (35.000) kwam hier
-  # 2.087,50 euro uit; dat was de fout van #377.
+  # verschil en geen aanspraak. Met alleen het eigen inkomen (35.000) zou hier
+  # 2.106,81 euro uitkomen; dat was de fout van #377.
   Scenario: Partner met gecombineerd inkomen boven de inkomensgrens heeft geen recht op zorgtoeslag
     Given the following "personal_data" data with key "bsn":
       | bsn       | geboortedatum | verblijfsadres | land_verblijf |
@@ -188,10 +188,10 @@ Feature: Zorgtoeslag eligibility
     Then output "hoogte_zorgtoeslag" equals 0
 
   # Samen 25.000 + 15.000 = 40.000 euro, beide zonder vermogen. Normpremie:
-  # 1.205,03 + 13,7% x (40.000 - 28.200,96) = 1.205,03 + 1.616,47 = 2.821,50
-  # euro (exact 2.821,4955008). Toeslag: 4.224 - 2.821,4955 = 1.402,5045,
-  # afgerond 1.402,50 euro. Alleen het eigen inkomen (25.000, onder de
-  # drempel) zou 4.224 - 1.205,03 = 3.018,97 euro hebben gegeven.
+  # 1.213,78 + 13,7% x (40.000 - 28.405,73) = 1.213,78 + 1.588,41 = 2.802,19
+  # euro (exact 2.802,1918329). Toeslag: 4.224 - 2.802,1918 = 1.421,8082,
+  # afgerond 1.421,81 euro. Alleen het eigen inkomen (25.000, onder de
+  # drempel) zou 4.224 - 1.213,78 = 3.010,22 euro hebben gegeven.
   Scenario: Partner zonder vermogen met gezamenlijk inkomen heeft recht op zorgtoeslag
     Given the following "personal_data" data with key "bsn":
       | bsn       | geboortedatum | verblijfsadres | land_verblijf |
@@ -226,12 +226,12 @@ Feature: Zorgtoeslag eligibility
     Then the execution succeeds
     Then output "heeft_recht_op_zorgtoeslag" is true
     Then output "in_aanmerking_genomen_toetsingsinkomen" equals 4000000
-    Then output "hoogte_zorgtoeslag" equals 140250
+    Then output "hoogte_zorgtoeslag" equals 142181
 
   # Artikel 3 lid 1: de verzekerde heeft 100.000 euro, onder zijn eigen grens
   # van 141.896. Hij heeft het hele jaar dezelfde partner, met 90.000 euro;
   # samen 190.000, meer dan 179.429. Dus geen aanspraak. Het inkomen (20.000,
-  # onder de drempel) had anders 4.224 - 1.205,03 = 3.018,97 euro gegeven.
+  # onder de drempel) had anders 4.224 - 1.213,78 = 3.010,22 euro gegeven.
   Scenario: Vermogen van de partner brengt het paar boven de gezamenlijke vermogensgrens
     Given the following "personal_data" data with key "bsn":
       | bsn       | geboortedatum | verblijfsadres | land_verblijf |
@@ -270,8 +270,8 @@ Feature: Zorgtoeslag eligibility
   # dezelfde. De gezamenlijke toets van artikel 3 lid 1 geldt dan niet; alleen
   # de eigen grondslag (100.000 <= 141.896) wordt getoetst. De toeslag voor
   # een verzekerde met partner op de peildatum (artikel 2): gezamenlijk
-  # inkomen 20.000, onder de drempel, dus 4.224 - 1.205,027 = 3.018,973,
-  # afgerond 3.018,97 euro.
+  # inkomen 20.000, onder de drempel, dus 4.224 - 1.213,777 = 3.010,223,
+  # afgerond 3.010,22 euro.
   Scenario: Partner niet het hele jaar: alleen het eigen vermogen telt
     Given the following "personal_data" data with key "bsn":
       | bsn       | geboortedatum | verblijfsadres | land_verblijf |
@@ -305,7 +305,7 @@ Feature: Zorgtoeslag eligibility
     When I evaluate "heeft_recht_op_zorgtoeslag" of "wet_op_de_zorgtoeslag"
     Then the execution succeeds
     Then output "heeft_recht_op_zorgtoeslag" is true
-    Then output "hoogte_zorgtoeslag" equals 301897
+    Then output "hoogte_zorgtoeslag" equals 301022
 
   # Artikel 3 lid 1 naar de letter: twee gronden verbonden door "of". De eigen
   # grondslag van de verzekerde (150.000) is meer dan 141.896, dus geen
@@ -412,7 +412,7 @@ Feature: Zorgtoeslag eligibility
     When I evaluate "heeft_recht_op_zorgtoeslag" of "wet_op_de_zorgtoeslag"
     Then the execution succeeds
     Then output "heeft_recht_op_zorgtoeslag" is true
-    Then output "hoogte_zorgtoeslag" equals 157731
+    Then output "hoogte_zorgtoeslag" equals 157343
 
   Scenario: Verdragsinschrijving geeft verzekeringsdekking bij inactieve polis
     Given the following "personal_data" data with key "bsn":
@@ -443,7 +443,7 @@ Feature: Zorgtoeslag eligibility
     When I evaluate "heeft_recht_op_zorgtoeslag" of "wet_op_de_zorgtoeslag"
     Then the execution succeeds
     Then output "heeft_recht_op_zorgtoeslag" is true
-    Then output "hoogte_zorgtoeslag" equals 157731
+    Then output "hoogte_zorgtoeslag" equals 157343
 
   # === Standaardpremie (regeling_standaardpremie) ===
 
@@ -608,7 +608,7 @@ Feature: Zorgtoeslag eligibility
     When I evaluate "heeft_recht_op_zorgtoeslag" of "wet_op_de_zorgtoeslag"
     Then the execution succeeds
     Then output "heeft_recht_op_zorgtoeslag" is true
-    Then output "hoogte_zorgtoeslag" equals 157731
+    Then output "hoogte_zorgtoeslag" equals 157343
 
   # De afbouwtak van artikel 2 lid 3: boven het drempelinkomen loopt de
   # zorgtoeslag terug met 13,700% van het meerdere. Zonder een scenario hier
@@ -644,11 +644,12 @@ Feature: Zorgtoeslag eligibility
     When I evaluate "heeft_recht_op_zorgtoeslag" of "wet_op_de_zorgtoeslag"
     Then the execution succeeds
     Then output "heeft_recht_op_zorgtoeslag" is true
-    Then output "hoogte_zorgtoeslag" equals 133084
+    Then output "hoogte_zorgtoeslag" equals 135501
 
-  # Bij de inkomensgrens is de normpremie gelijk aan de standaardpremie en
-  # houdt het recht op. Voor 2025 ligt die grens op 39.719 euro, het bedrag dat
-  # VWS publiceert; dat de berekening daar op nul uitkomt is de controle.
+  # Vanaf 39.891 euro is de normpremie hoger dan de standaardpremie en houdt
+  # het recht op. De gepubliceerde grens voor 2025 is lager, 39.719 euro, omdat
+  # een bedrag onder 24 euro niet wordt toegekend (artikel 14, vierde en vijfde
+  # lid, Awir). Die regel hoort bij de toekenning en zit niet in deze wet.
   # Er is een aanslag, dus het toetsingsinkomen is het verzamelinkomen
   # (artikel 21, onderdeel e, 1°, AWR); het lage belastbare loon mag de
   # uitkomst niet raken.
@@ -718,7 +719,7 @@ Feature: Zorgtoeslag eligibility
     When I evaluate "heeft_recht_op_zorgtoeslag" of "wet_op_de_zorgtoeslag"
     Then the execution succeeds
     Then output "heeft_recht_op_zorgtoeslag" is true
-    Then output "hoogte_zorgtoeslag" equals 157731
+    Then output "hoogte_zorgtoeslag" equals 157343
 
   # Artikel 8, tweede lid, Awir: niet in Nederland belastbaar inkomen, zoals
   # dat bij beschikking is vastgesteld, telt mee. 795,47 euro inkomensgegeven

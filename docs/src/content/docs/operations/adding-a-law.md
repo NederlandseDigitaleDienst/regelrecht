@@ -66,7 +66,7 @@ Feature: Wet op de zorgtoeslag
     Given parameter "bsn" is "999993653"
     When I evaluate "hoogte_zorgtoeslag" of "wet_op_de_zorgtoeslag"
     Then the execution succeeds
-    Then output "hoogte_zorgtoeslag" equals 157731
+    Then output "hoogte_zorgtoeslag" equals 157343
 ```
 
 Laws that need source data (BRP, Belastingdienst, and the like) provide it with a data-table step keyed on the identifier the law looks up:

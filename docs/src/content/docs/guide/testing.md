@@ -96,7 +96,7 @@ Feature: Healthcare allowance
     When I evaluate "heeft_recht_op_zorgtoeslag" of "wet_op_de_zorgtoeslag"
     Then the execution succeeds
     Then output "heeft_recht_op_zorgtoeslag" is true
-    Then output "hoogte_zorgtoeslag" equals 157731
+    Then output "hoogte_zorgtoeslag" equals 157343
 ```
 
 Laws that need source data (BRP, Belastingdienst, and the like) provide it with a data-table step keyed on the identifier the law looks up:
