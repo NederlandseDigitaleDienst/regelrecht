@@ -125,7 +125,7 @@ export function useOpenLaw(
   const lawTrajectRef = ref(currentTrajectRef);
   // The traject the law on screen came from, for when an open into another one
   // is called off.
-  let shownTrajectRef = currentTrajectRef;
+  const shownTrajectRef = ref(currentTrajectRef);
   // A parameter that looks like a URL is fetched directly.
   const initialDirectUrl =
     lawParam && (lawParam.startsWith('/') || lawParam.startsWith('http')) ? lawParam : null;
@@ -320,7 +320,7 @@ export function useOpenLaw(
   function adopt(entry: LawBody, pick: () => string | null): void {
     rawYaml.value = entry.rawYaml;
     law.value = entry.law;
-    shownTrajectRef = currentTrajectRef;
+    shownTrajectRef.value = currentTrajectRef;
     currentEtag.value = entry.etag ?? null;
     selectedNumber.value = articleChosenMeanwhile ?? pick();
     articleChosenMeanwhile = null;
@@ -436,8 +436,8 @@ export function useOpenLaw(
         loadingLawId = null;
         loading.value = false;
         // The law on screen stays, and is saved to the traject it came from.
-        currentTrajectRef = shownTrajectRef;
-        lawTrajectRef.value = shownTrajectRef;
+        currentTrajectRef = shownTrajectRef.value;
+        lawTrajectRef.value = shownTrajectRef.value;
       }
     }
     pickArticle(next);
@@ -502,7 +502,7 @@ export function useOpenLaw(
     }
     law.value = parsed;
     rawYaml.value = yamlText;
-    shownTrajectRef = currentTrajectRef;
+    shownTrajectRef.value = currentTrajectRef;
     currentEtag.value = null;
     error.value = null;
     loading.value = false;
@@ -770,6 +770,7 @@ export function useOpenLaw(
     articles,
     lawName,
     lawTrajectRef,
+    shownTrajectRef,
     selectedArticle,
     selectedArticleNumber,
     loading,

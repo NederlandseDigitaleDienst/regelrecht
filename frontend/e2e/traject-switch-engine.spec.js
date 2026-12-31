@@ -73,6 +73,14 @@ async function openInA(page, schema) {
   await expectScenarioResult(page, TITLE, 'Geslaagd');
 }
 
+/** The same regelwerken in traject B, with another tarief. */
+async function mockInB(page, schema) {
+  await page.route(`**/api/trajects/${B}/corpus/laws/wet_tarief/versions`, (route) =>
+    route.fulfill({ json: [dependency(schema, 5)] }));
+  await page.route(`**/api/trajects/${B}/corpus/laws/*/scenarios/${FILE}`, (route) =>
+    route.fulfill({ contentType: 'text/plain; charset=utf-8', body: scenario(5) }));
+}
+
 for (const { engine, schema, via } of [
   { engine: 'the engine of the image', schema: 'v0.10.0', via: 'on Home' },
   { engine: 'an engine release', schema: 'v0.8.25', via: 'on Home' },
@@ -81,12 +89,7 @@ for (const { engine, schema, via } of [
   test(`after a switch ${via}, ${engine} runs the regelwerken of the new traject`, async ({ page }) => {
     test.setTimeout(90_000);
     await openInA(page, schema);
-
-    // The same regelwerken in the other traject, with another tarief.
-    await page.route(`**/api/trajects/${B}/corpus/laws/wet_tarief/versions`, (route) =>
-      route.fulfill({ json: [dependency(schema, 5)] }));
-    await page.route(`**/api/trajects/${B}/corpus/laws/*/scenarios/${FILE}`, (route) =>
-      route.fulfill({ contentType: 'text/plain; charset=utf-8', body: scenario(5) }));
+    await mockInB(page, schema);
 
     if (via === 'on Home') {
       await navigate(page, `/trajecten/${A}`);
@@ -109,3 +112,22 @@ for (const [name, path] of [['nothing is open', ''], ['the regelwerk is missing'
     await expectScenarioResult(page, TITLE, 'Geslaagd', 15_000);
   });
 }
+
+test('a tab clicked while the new traject is still loading opens the copy of that traject', async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.addInitScript(([ref, tabs]) => {
+    localStorage.setItem(`regelrecht-open-tabs:${ref}`, JSON.stringify(tabs));
+    localStorage.setItem(`regelrecht-active-tab:${ref}`, JSON.stringify(tabs[1]));
+  }, [B, ['wet_bijdrage', 'wet_traag'].map((lawId) => ({ lawId, articleNumber: '1' }))]);
+  await openInA(page, 'v0.10.0');
+  await mockInB(page, 'v0.10.0');
+  // The tab that was active in B never finishes loading.
+  const slow = page.waitForRequest(`**/api/trajects/${B}/corpus/laws/wet_traag`);
+  await page.route(`**/api/trajects/${B}/corpus/laws/wet_traag`, () => {});
+
+  await navigate(page, `/trajecten/${B}/editor`);
+  await slow;
+  await page.locator('nldd-document-tab-bar-item[data-tab-key="wet_bijdrage:1"]').click();
+  await expect(page).toHaveURL(new RegExp(`/${B}/editor/wet_bijdrage/1$`));
+  await expectScenarioResult(page, TITLE, 'Geslaagd', 15_000);
+});

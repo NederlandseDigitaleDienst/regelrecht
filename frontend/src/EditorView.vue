@@ -278,6 +278,7 @@ const {
   selectArticle,
   clear: clearLaw,
   lawTrajectRef,
+  shownTrajectRef,
   loading,
   error,
   saving: lawSaving,
@@ -1152,6 +1153,11 @@ watch(lawName, (name) => {
   }
 });
 
+/** Whether the law on screen is this one, in the copy of the route's traject. */
+function showsLaw(id: string): boolean {
+  return id === lawId.value && shownTrajectRef.value === (singleParam(route.params.trajectRef) || null);
+}
+
 // Resolves to false when the user chose to stay on the article that is open
 // (unsaved edits), so the tab bar can put its selection back.
 async function selectTab(tab: OpenTab, { scenarioName = null }: { scenarioName?: string | null } = {}): Promise<boolean> {
@@ -1162,7 +1168,7 @@ async function selectTab(tab: OpenTab, { scenarioName = null }: { scenarioName?:
   if (activeAction.value) {
     handleActionClose();
   }
-  if (tab.lawId === lawId.value) {
+  if (showsLaw(tab.lawId)) {
     selectArticle(tab.articleNumber);
   } else {
     // Fetch through the tab's own traject (every open tab belongs to the
@@ -1194,7 +1200,7 @@ async function selectTab(tab: OpenTab, { scenarioName = null }: { scenarioName?:
 // its edits, so the scenarios run against them; the file's own edits live in
 // the open-scenarios store and survive any tab switch.
 async function selectScenarioTab(tab: ScenarioTab, scenarioName: string | null): Promise<boolean> {
-  const otherLaw = tab.lawId !== lawId.value;
+  const otherLaw = !showsLaw(tab.lawId);
   if (otherLaw && !(await confirmLeave())) return false;
   // An open action edit belongs to the article view; the screen changes.
   if (activeAction.value) handleActionClose();
