@@ -7,6 +7,7 @@ import type { EditorEngine } from '../composables/useEngine';
 
 const RELEASE = 'engine-v0.3.0';
 const TRAJECT = 'tr-12345678';
+const OTHER = 'ander-12345678';
 
 /** An engine that keeps the ids it loaded and refuses what `refuses` matches. */
 function fakeEngine(refuses: RegExp) {
@@ -44,8 +45,20 @@ articles:
 `;
 
 /** Runs the environment of `wet_open` as the editor does, on the active engine. */
-async function run(open: string, laws: Record<string, string>, implementors: string[] = [], openFiles = [open]) {
-  const { transport } = installTestCorpus({ [TRAJECT]: { laws, implementors: { wet_open: implementors } } }, TRAJECT);
+async function run(
+  open: string,
+  laws: Record<string, string>,
+  implementors: string[] = [],
+  openFiles = [open],
+  scanned?: (trajectRef: { value: string | null }) => void,
+) {
+  const { transport, trajectRef } = installTestCorpus({ [TRAJECT]: { laws, implementors: { wet_open: implementors } }, [OTHER]: { laws } }, TRAJECT);
+  const scan = transport.implementors;
+  transport.implementors = async (...args) => {
+    const ids = await scan(...args);
+    scanned?.(trajectRef);
+    return ids;
+  };
   const fetchSpy = vi.fn();
   stubFetch(fetchSpy);
   const { useEngineSet } = await import('../composables/useEngineSet');
@@ -92,7 +105,7 @@ describe('useScenarioEnvironment', () => {
     const { set, environment, fetchSpy } = await run(rulework('wet_open', 'v0.8.25', 'wet_b'), { wet_b: rulework('wet_b', 'v0.10.0') });
     expect(set.activeRelease.value).toBeNull();
     expect(set.runningIn(TRAJECT)).toEqual({ versions: ['v0.8.25', 'v0.10.0'], engine: 'fake', release: null });
-    expect(set.runningIn('ander-12345678')).toBeNull();
+    expect(set.runningIn(OTHER)).toBeNull();
     expect(environment.ready.value).toBe(true);
     expect(engines.image!.laws).toContain('wet_b');
     expect(fetchSpy).not.toHaveBeenCalled();
@@ -107,6 +120,13 @@ describe('useScenarioEnvironment', () => {
     expect(set.activeRelease.value).toBeNull();
     expect(environment.ready.value).toBe(true);
     expect([...engines.image!.laws].sort()).toEqual(['regeling_c', 'wet_b']);
+  });
+
+  it('loads no implementor once another traject is active', async () => {
+    const laws = { wet_b: rulework('wet_b', 'v0.10.0'), regeling_c: rulework('regeling_c', 'v0.10.0') };
+    const open = rulework('wet_open', 'v0.10.0', 'wet_b');
+    await run(open, laws, ['regeling_c'], [open], (trajectRef) => { trajectRef.value = OTHER; });
+    expect([...engines.image!.laws]).toEqual(['wet_b']);
   });
 
   it('says so when the set can run without the release that did not start', async () => {

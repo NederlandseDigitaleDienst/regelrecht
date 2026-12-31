@@ -1578,6 +1578,9 @@ const {
   unloadAllLaws,
   lawsRevision,
 } = useEngine();
+// The engines outlive this view, and the traject may have changed on another
+// page. Start empty, so nothing runs on the regelwerken of another traject.
+unloadAllLaws();
 initEngine().catch(() => {});
 // Which engine runs follows from the schema versions of the set. The release
 // becomes active only once its engine is there, so `getEngine` has it.
@@ -1834,9 +1837,10 @@ async function reloadEngineLaw(lawYaml: string | null, isReady: boolean) {
 }
 
 // Another engine for the set starts without the open regelwerk, so it is loaded
-// again there.
+// again there. So do the engines after a switch of traject, also when the
+// regelwerk reads the same in both: `law` changes with every open.
 watch(
-  [currentLawYaml, engineReady, activeRelease, recovered],
+  [currentLawYaml, engineReady, activeRelease, recovered, law],
   ([lawYaml, isReady], prev) => {
     clearTimeout(engineLoadDebounce);
     // First load (no previous yaml): run immediately so scenarios see the law

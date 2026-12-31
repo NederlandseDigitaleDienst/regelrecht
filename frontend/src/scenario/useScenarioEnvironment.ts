@@ -93,14 +93,16 @@ export function useScenarioEnvironment(inputs: ScenarioEnvironmentInputs) {
 
     // Names the regelwerken fetched so far, and says whether this run may load
     // them into its engine. When the set needs another one, that engine becomes
-    // the active one and the watch below starts a new run on it.
+    // the active one and the watch below starts a new run on it. A run that
+    // another traject overtook loads nothing: the engines hold that one's now.
     const trajectRef = corpus.trajectRef ?? null;
     let mayLoad = true;
+    const overtaken = () => !isCurrent() || (corpus.trajectRef ?? null) !== trajectRef;
     const describe = async (lawId: string | null, part: 'dependencies' | 'implementors') => {
-      if (!isCurrent()) return false;
       mayLoad = false;
+      if (overtaken()) return false;
       await describePart(trajectRef, lawId, part, [...seen.values()].flat());
-      if (!isCurrent()) return false;
+      if (overtaken()) return false;
       mayLoad = inputs.engine.value === engine;
       if (!mayLoad) ready.value = false;
       return mayLoad;
