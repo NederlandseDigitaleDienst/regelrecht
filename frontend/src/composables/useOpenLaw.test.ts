@@ -605,6 +605,24 @@ describe('useOpenLaw switching', () => {
     expect(law.loading.value).toBe(false);
   });
 
+  it('keeps the law in its own traject when that open went to another one', async () => {
+    const law = await openTwoArticles();
+    const own = law.lawTrajectRef.value;
+
+    const pending = law.open({ lawId: 'wet_ander', trajectRef: 'ander-12345678' });
+    law.selectArticle('2');
+
+    expect(await pending).toBe(false);
+    expect(law.lawTrajectRef.value).toBe(own);
+    const urls: string[] = [];
+    stubFetch(async (url) => {
+      urls.push(url);
+      return res({ json: { pr: null } });
+    });
+    await law.save({ content: '$id: wet_edit\nname: V2\n' });
+    expect(urls[0]).toContain(`/trajects/${own}/`);
+  });
+
   it('opens the requested article, or the first when none is asked for', async () => {
     const law = await openTwoArticles();
     await law.open({ lawId: 'wet_edit', articleNumber: '2' });

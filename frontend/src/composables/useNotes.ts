@@ -183,6 +183,8 @@ export function useNotes(
       // A bare `if (!engine.hasLaw(id))` gate here would skip that scope
       // check and resolve notes against stale-scope content.
       await loadDependency(id, release);
+      // The engine may hold another traject's copy by now.
+      if (isStale()) return;
       // `vf` selects the viewed version inside the engine's full version
       // set; `undefined` (no valid_from on the law) means the latest.
       const result = engine.resolveNotes(id, yamlText, vf ?? undefined);

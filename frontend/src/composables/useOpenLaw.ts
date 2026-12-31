@@ -123,6 +123,9 @@ export function useOpenLaw(
   // it changes a tick before the route commits, so a watcher can tell "this
   // law belongs to the traject I'm loading into" from "the one I'm leaving".
   const lawTrajectRef = ref(currentTrajectRef);
+  // The traject the law on screen came from, for when an open into another one
+  // is called off.
+  let shownTrajectRef = currentTrajectRef;
   // A parameter that looks like a URL is fetched directly.
   const initialDirectUrl =
     lawParam && (lawParam.startsWith('/') || lawParam.startsWith('http')) ? lawParam : null;
@@ -317,6 +320,7 @@ export function useOpenLaw(
   function adopt(entry: LawBody, pick: () => string | null): void {
     rawYaml.value = entry.rawYaml;
     law.value = entry.law;
+    shownTrajectRef = currentTrajectRef;
     currentEtag.value = entry.etag ?? null;
     selectedNumber.value = articleChosenMeanwhile ?? pick();
     articleChosenMeanwhile = null;
@@ -431,6 +435,9 @@ export function useOpenLaw(
         claimOpen();
         loadingLawId = null;
         loading.value = false;
+        // The law on screen stays, and is saved to the traject it came from.
+        currentTrajectRef = shownTrajectRef;
+        lawTrajectRef.value = shownTrajectRef;
       }
     }
     pickArticle(next);
@@ -495,6 +502,7 @@ export function useOpenLaw(
     }
     law.value = parsed;
     rawYaml.value = yamlText;
+    shownTrajectRef = currentTrajectRef;
     currentEtag.value = null;
     error.value = null;
     loading.value = false;

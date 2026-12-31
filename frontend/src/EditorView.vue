@@ -1712,7 +1712,7 @@ watch(selectedArticle, () => {
   activeEditItem.value = null;
 });
 
-// Load current law into engine. Reacts to currentLawYaml so in-memory
+// Load current law into engine. Reacts to its YAML (engineYaml) so in-memory
 // edits are immediately visible to scenarios. Goes through
 // useEngine.loadLawYaml so the engine's scope-tracking map sees this
 // load under the right traject - otherwise a later loadDependency call
@@ -1720,9 +1720,9 @@ watch(selectedArticle, () => {
 // refetch on a traject switch.
 // `currentLawYaml` re-dumps on every keystroke, so reacting directly would
 // reload the WASM engine per keystroke. Debounce the reload ~300ms after the
-// last edit; keep the first load (no previous yaml) synchronous so the initial
-// load isn't delayed. Subsequent transitions from an existing yaml - keystroke
-// edits, article switches, traject switches - debounce.
+// last edit; a load with no previous yaml (the first, another regelwerk or
+// traject) runs at once. Transitions from an existing yaml - keystroke edits,
+// article switches - debounce.
 let engineLoadDebounce: ReturnType<typeof setTimeout> | undefined;
 
 // The engine's verdict on the current YAML, shown to the author as a
