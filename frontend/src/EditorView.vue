@@ -1836,11 +1836,18 @@ async function reloadEngineLaw(lawYaml: string | null, isReady: boolean) {
   }
 }
 
+// The open regelwerk as the engine may have it: none while it is not the active
+// traject's copy (another one is loading, or failed to). A switch of traject
+// empties the engines, and passes through that, so the regelwerk is loaded
+// again also when it reads the same.
+const engineYaml = computed(() =>
+  loading.value || error.value || lawTrajectRef.value !== activeTrajectRef.value ? null : currentLawYaml.value,
+);
+
 // Another engine for the set starts without the open regelwerk, so it is loaded
-// again there. So do the engines after a switch of traject, also when the
-// regelwerk reads the same in both: `law` changes with every open.
+// again there.
 watch(
-  [currentLawYaml, engineReady, activeRelease, recovered, law],
+  [engineYaml, engineReady, activeRelease, recovered],
   ([lawYaml, isReady], prev) => {
     clearTimeout(engineLoadDebounce);
     // First load (no previous yaml): run immediately so scenarios see the law

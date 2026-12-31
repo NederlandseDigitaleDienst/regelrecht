@@ -122,7 +122,7 @@ export function useScenarioEnvironment(inputs: ScenarioEnvironmentInputs) {
       return describe(mainId, 'dependencies');
     });
     // Also when the engine did not start: `error` says so then.
-    if (!isCurrent() || !mayLoad) return;
+    if (overtaken() || !mayLoad) return;
     for (const [lawId, yamls] of scenarioLaws) {
       if (!engine.hasLaw(lawId)) loadLawVersions(engine, yamls, lawId);
     }

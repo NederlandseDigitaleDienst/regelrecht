@@ -60,6 +60,19 @@ const scenario = (value) => `Feature: Bijdrage
 const navigate = (page, path) =>
   page.evaluate((to) => document.querySelector('#app').__vue_app__.config.globalProperties.$router.push(to), path);
 
+/** Opens the regelwerk in traject A, where its scenario passes. */
+async function openInA(page, schema) {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  const corpus = new Map([
+    ['wet_bijdrage', { content: openLaw(schema) }],
+    ['wet_tarief', { content: dependency(schema, 3) }],
+  ]);
+  await mockCorpusApi(page, corpus, { id: 'wet_bijdrage', scenarioFilename: FILE }, scenario(3));
+  await mockAuthedEditor(page);
+  await page.goto(`/trajecten/${A}/editor/wet_bijdrage/1`);
+  await expectScenarioResult(page, TITLE, 'Geslaagd');
+}
+
 for (const { engine, schema, via } of [
   { engine: 'the engine of the image', schema: 'v0.10.0', via: 'on Home' },
   { engine: 'an engine release', schema: 'v0.8.25', via: 'on Home' },
@@ -67,21 +80,13 @@ for (const { engine, schema, via } of [
 ]) {
   test(`after a switch ${via}, ${engine} runs the regelwerken of the new traject`, async ({ page }) => {
     test.setTimeout(90_000);
-    await page.setViewportSize({ width: 1600, height: 900 });
-    const corpus = new Map([
-      ['wet_bijdrage', { content: openLaw(schema) }],
-      ['wet_tarief', { content: dependency(schema, 3) }],
-    ]);
-    await mockCorpusApi(page, corpus, { id: 'wet_bijdrage', scenarioFilename: FILE }, scenario(3));
-    await mockAuthedEditor(page);
+    await openInA(page, schema);
+
     // The same regelwerken in the other traject, with another tarief.
     await page.route(`**/api/trajects/${B}/corpus/laws/wet_tarief/versions`, (route) =>
       route.fulfill({ json: [dependency(schema, 5)] }));
     await page.route(`**/api/trajects/${B}/corpus/laws/*/scenarios/${FILE}`, (route) =>
       route.fulfill({ contentType: 'text/plain; charset=utf-8', body: scenario(5) }));
-
-    await page.goto(`/trajecten/${A}/editor/wet_bijdrage/1`);
-    await expectScenarioResult(page, TITLE, 'Geslaagd');
 
     if (via === 'on Home') {
       await navigate(page, `/trajecten/${A}`);
@@ -89,6 +94,18 @@ for (const { engine, schema, via } of [
       await navigate(page, `/trajecten/${B}`);
     }
     await navigate(page, `/trajecten/${B}/editor/wet_bijdrage/1`);
+    await expectScenarioResult(page, TITLE, 'Geslaagd', 15_000);
+  });
+}
+
+for (const [name, path] of [['nothing is open', ''], ['the regelwerk is missing', '/wet_onbekend/1']]) {
+  test(`back from a traject where ${name}, the regelwerk is in the engine again`, async ({ page }) => {
+    test.setTimeout(90_000);
+    await openInA(page, 'v0.10.0');
+    await navigate(page, `/trajecten/${B}/editor${path}`);
+    await expect(page).toHaveURL(new RegExp(`/${B}/editor${path}$`));
+    await page.waitForTimeout(500); // past the pause before a changed regelwerk loads
+    await page.goBack();
     await expectScenarioResult(page, TITLE, 'Geslaagd', 15_000);
   });
 }

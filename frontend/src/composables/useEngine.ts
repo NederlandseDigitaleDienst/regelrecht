@@ -187,6 +187,8 @@ async function loadDependency(lawId: string, release: string | null = null): Pro
   }
 
   const { trajectRef, yamls } = await corpus.versions(lawId);
+  // A switch of traject meanwhile emptied the engines for the next one.
+  if (trajectRef !== corpus.trajectRef) return;
   // Only record the scope once a body actually loaded, so an empty result
   // (unknown law) - or one whose every version was unloadable - stays
   // retryable rather than masking the law as "loaded under this scope".
@@ -317,12 +319,13 @@ function unloadLaw(lawId: string): void {
  * re-loads on demand.
  */
 function unloadAllLaws(): void {
-  for (const { instance, loadedScopes } of allSlots()) {
+  for (const { instance, loadedScopes, loadErrors } of allSlots()) {
     if (instance) {
       for (const lawId of instance.listLaws()) instance.unloadLaw(lawId);
       lawsRevision.value++;
     }
     loadedScopes.clear();
+    loadErrors.clear();
   }
 }
 

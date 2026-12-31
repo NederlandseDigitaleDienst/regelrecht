@@ -95,11 +95,13 @@ describe('an engine release', () => {
   });
 
   it('keeps its own reason for refusing a regelwerk', async () => {
-    const { lawLoadError, loadLawYaml } = await freshEngine();
+    const { lawLoadError, loadLawYaml, unloadAllLaws } = await freshEngine();
     await expect(loadLawYaml('broken', 'wet_a', null, [], RELEASE)).rejects.toThrow('refused');
     await loadLawYaml('wet_a', 'wet_a');
     expect(lawLoadError('wet_a')).toBeNull();
     expect(lawLoadError('wet_a', RELEASE)).toContain('refused');
+    unloadAllLaws();
+    expect(lawLoadError('wet_a', RELEASE)).toBeNull();
   });
 
   it('that does not start leaves the engine of the image alone, and can be tried again', async () => {
