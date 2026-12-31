@@ -11,6 +11,7 @@ import {
   branchTreeUrl,
   isCentralSource,
 } from '../composables/useTrajectDetail';
+import { useEngineSet } from '../composables/useEngineSet';
 import { useTrajectsStore } from '../stores/trajects';
 import { hasRole } from '../composables/useAuth';
 import { ENRICH_PROVIDER_OPTIONS, providerChoiceLabel, providerOption } from '../lib/enrichProviders';
@@ -39,6 +40,12 @@ function reload(): void {
 }
 onMounted(reload);
 watch(() => props.trajectId, reload);
+
+// The regelwerk opened last in the editor, with everything it runs on. The
+// editor chooses the engine; this only shows which one it is.
+const { runningIn } = useEngineSet();
+const running = computed(() => (detail.value?.ref ? runningIn(detail.value.ref) : null));
+const listFormat = new Intl.ListFormat('nl');
 
 const source = computed(() => writableSource(detail.value));
 const repoLabel = computed(() => {
@@ -424,6 +431,16 @@ function errorMessage(e: unknown): string | undefined {
         <nldd-text-cell text="Base branch" max-width="180px"></nldd-text-cell>
         <nldd-spacer-cell size="8"></nldd-spacer-cell>
         <nldd-text-cell :text="source?.gh_base_branch || 'onbekend'"></nldd-text-cell>
+      </nldd-list-item>
+      <nldd-list-item size="md">
+        <nldd-text-cell text="Engine" max-width="180px" vertical-alignment="top"></nldd-text-cell>
+        <nldd-spacer-cell size="8"></nldd-spacer-cell>
+        <nldd-text-cell
+          v-if="running"
+          :text="`Versie ${running.engine}${running.release ? ' (vaste versie voor oudere regelwerken)' : ''}`"
+          :supporting-text="`Het laatst geopende regelwerk en wat het nodig heeft, staan op schema ${listFormat.format(running.versions)}.`"
+        ></nldd-text-cell>
+        <nldd-text-cell v-else text="Nog geen uitvoerbaar regelwerk geopend"></nldd-text-cell>
       </nldd-list-item>
       <nldd-list-item size="md">
         <nldd-text-cell text="Subpath" max-width="180px" vertical-alignment="top"></nldd-text-cell>

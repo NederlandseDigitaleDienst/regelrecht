@@ -22,6 +22,9 @@ vi.mock('../composables/useAuth', () => ({
   useAuth: () => ({ authenticated: { value: true }, oidcConfigured: { value: false } }),
 }));
 
+const runningIn = vi.fn();
+vi.mock('../composables/useEngineSet', () => ({ useEngineSet: () => ({ runningIn }) }));
+
 vi.mock('vue-router', () => ({
   useRoute: () => ({ params: {} }),
   useRouter: () => ({ push: vi.fn() }),
@@ -124,6 +127,18 @@ beforeEach(() => {
   // The trajecten store's refreshTrajects() does a plain fetch; it is not part
   // of what this test proves.
   global.fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => [] });
+});
+
+describe('TrajectDetailsPane engine', () => {
+  it('names the engine and the schema versions, or that nothing ran', async () => {
+    expect(cellTexts(await mountPane(detail()))).toContain('Nog geen uitvoerbaar regelwerk geopend');
+
+    runningIn.mockReturnValue({ versions: ['v0.5.0', 'v0.8.25'], engine: '0.3.0', release: 'engine-v0.3.0' });
+    const w = await mountPane(detail());
+    const cell = w.find('nldd-text-cell[text^="Versie 0.3.0"]');
+    expect(cell.attributes('supporting-text')).toContain('schema v0.5.0 en v0.8.25');
+    expect(runningIn).toHaveBeenLastCalledWith('voorbeeldtraject-abcd1234');
+  });
 });
 
 describe('TrajectDetailsPane subpath', () => {

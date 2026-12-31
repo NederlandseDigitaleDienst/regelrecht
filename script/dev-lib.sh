@@ -108,9 +108,14 @@ dev_ensure_deps() {
     return 1
 }
 
-# dev_ensure_wasm — build the engine WASM the editor frontend loads at runtime,
-# if it isn't built yet. (frontend/src/composables/useEngine.js fetches it.)
+# dev_ensure_wasm — the engines the editor frontend loads at runtime: build the
+# WASM of this checkout if it isn't built yet, and fetch the releases that
+# engines.txt lists. (frontend/src/composables/useEngine.ts loads them.)
 dev_ensure_wasm() {
+    local tag
+    for tag in $(sed -n 's/^\(engine-[^ ]*\).*/\1/p' engines.txt); do
+        [ -f "frontend/public/wasm/$tag/regelrecht_engine.js" ] || { just wasm-releases; break; }
+    done
     [ -f frontend/public/wasm/pkg/regelrecht_engine.js ] && return 0
     printf "${bold}=> Building engine WASM (just wasm-build)…${reset}\n"
     just wasm-build

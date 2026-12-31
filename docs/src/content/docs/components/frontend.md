@@ -156,7 +156,11 @@ Writes stay outside the reader, and so do scenarios, notes, documents and favori
 
 Tests read the corpus from memory. `src/test-utils/corpusSetup.ts` installs an empty in-memory corpus before every test, and `installTestCorpus` fills one per traject with ruleworks, outputs, implementors and failures. A test does not fake corpus URLs.
 
-Scenarios run on the engine compiled to WASM, loaded by `useEngine.ts` from the WASM package that `just wasm-build` writes into the app's public directory. `initEngine` also takes the tag of an [engine release](/operations/ci-cd#engine-releases). That engine is fetched on first use, keeps its own laws, and comes from `just wasm-releases`. No screen asks for a release yet.
+Scenarios run on the engine compiled to WASM, loaded by `useEngine.ts` from the WASM package that `just wasm-build` writes into the app's public directory. An [engine release](/operations/ci-cd#engine-releases) can run beside it. That one is fetched on first use, keeps its own laws, and comes from `just wasm-releases`.
+
+The editor picks the engine from the schema versions of the set it runs: the open regelwerk, what that one and its scenarios need, and the regelwerken that implement it. `releaseFor` in `lib/engineRelease.ts` looks up which engine in `engines.txt` runs all of them; a file with only text does not count. A release refuses such a file too when it does not know the schema version, so `asReleaseReads` gives it the last version the release knows. An edit or a regelwerk that arrives later can change the outcome, and then the set is loaded again in the other engine.
+
+A set that no engine in the list runs as a whole stays on the engine of `main`, as long as that one still loads the older versions. The regelwerken in `corpus/regulation` need this until they are all on v0.10.0. The settings of a traject show the engine and the schema versions of the regelwerk opened last.
 
 The `scripts/copy-laws.js` step still runs before `dev` and `build`. It copies local corpus files and the note vocabulary into a `data` folder in the app's public directory; the app reads only the ambiguity vocabulary from there at runtime.
 

@@ -14,7 +14,10 @@ const breakLaw = (yamlText, operation = 'NO_SUCH_OPERATION') => yamlText.replace
 
 // Two type errors the engine reports as findings: a comparison of a number
 // with a boolean in article 2, and of a boolean with a number in article 3.
+// On a schema the engine of main runs: the release that older regelwerken run on
+// reports no findings of this kind.
 const illTyped = (yamlText) => yamlText
+  .replace(/\/schema\/v[\d.]+\//, '/schema/v0.9.0/')
   .replace(/(operation: GREATER_THAN\n\s+subject: [^\n]+\n\s+value: )0\n/, '$1true\n')
   .replace(/(- output: vermogen_onder_grens[\s\S]*?operation: EQUALS\n\s+subject: [^\n]+\n\s+value: )true\n/, '$15\n');
 

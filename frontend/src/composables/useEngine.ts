@@ -8,6 +8,7 @@
  */
 import { rawErrorText } from '../lib/userError';
 import { diagnosticsOf, type EngineDiagnostic } from '../lib/engineDiagnostics';
+import { asReleaseReads } from '../lib/engineRelease';
 import { ref, shallowReactive } from 'vue';
 import { apiFetchText } from '../lib/apiFetch';
 import { useCorpus } from '../corpus';
@@ -28,6 +29,8 @@ export interface EditorEngine extends GherkinEngine {
    */
   loadLawWithDiagnostics?(yaml: string): unknown;
   unloadLaw(lawId: string): boolean;
+  listLaws(): string[];
+  version(): string;
   clearDataSources(): void;
   executeWithTrace(
     lawId: string,
@@ -112,6 +115,15 @@ const initError = ref<Error | null>(null);
  */
 const lawsRevision = ref(0);
 
+/** The engine of a release, whose loads all go through `asReleaseReads`. */
+function releaseEngine(engine: EditorEngine, release: string): EditorEngine {
+  const loadLaw = engine.loadLaw.bind(engine);
+  const withDiagnostics = engine.loadLawWithDiagnostics?.bind(engine);
+  engine.loadLaw = (text) => loadLaw(asReleaseReads(release, text));
+  if (withDiagnostics) engine.loadLawWithDiagnostics = (text) => withDiagnostics(asReleaseReads(release, text));
+  return engine;
+}
+
 async function initEngine(release: string | null = null): Promise<EditorEngine> {
   const slot = slotOf(release);
   if (slot.instance) return slot.instance;
@@ -132,7 +144,7 @@ async function initEngine(release: string | null = null): Promise<EditorEngine> 
       const wasm = (await import(/* @vite-ignore */ blobUrl)) as WasmModule;
       URL.revokeObjectURL(blobUrl);
       await wasm.default(`${base}/regelrecht_engine_bg.wasm`);
-      slot.instance = new wasm.WasmEngine();
+      slot.instance = release ? releaseEngine(new wasm.WasmEngine(), release) : new wasm.WasmEngine();
       if (slot === imageSlot) ready.value = true;
       return slot.instance;
     } catch (e) {
@@ -175,6 +187,8 @@ async function loadDependency(lawId: string, release: string | null = null): Pro
   }
 
   const { trajectRef, yamls } = await corpus.versions(lawId);
+  // A switch of traject meanwhile emptied the engines for the next one.
+  if (trajectRef !== corpus.trajectRef) return;
   // Only record the scope once a body actually loaded, so an empty result
   // (unknown law) - or one whose every version was unloadable - stays
   // retryable rather than masking the law as "loaded under this scope".
@@ -252,7 +266,8 @@ async function loadLawYaml(
 ): Promise<EngineDiagnostic[]> {
   const engine = await initEngine(release);
   const { loadedScopes, loadErrors } = slotOf(release);
-  if (lawId && engine.hasLaw(lawId)) engine.unloadLaw(lawId);
+  // From every engine: another one may hold a copy from before this edit.
+  if (lawId) unloadLaw(lawId);
   if (lawId) loadLawVersions(engine, [...otherVersions], lawId);
   try {
     // The regelwerk on screen: ask for the problems apart, so the editor can
@@ -298,19 +313,19 @@ function unloadLaw(lawId: string): void {
 }
 
 /**
- * Unload every law that was tracked, from every engine. Cheaper than
- * rebuilding the engines on every traject switch in the editor, and good
- * enough because the dependency walker re-loads on demand.
+ * Unload every law from every engine, also the ones a scenario's dependencies
+ * put there without a scope. Cheaper than rebuilding the engines on every
+ * traject switch in the editor, and good enough because the dependency walker
+ * re-loads on demand.
  */
 function unloadAllLaws(): void {
-  for (const { instance, loadedScopes } of allSlots()) {
+  for (const { instance, loadedScopes, loadErrors } of allSlots()) {
     if (instance) {
-      for (const lawId of loadedScopes.keys()) {
-        if (instance.hasLaw(lawId)) instance.unloadLaw(lawId);
-      }
+      for (const lawId of instance.listLaws()) instance.unloadLaw(lawId);
       lawsRevision.value++;
     }
     loadedScopes.clear();
+    loadErrors.clear();
   }
 }
 
@@ -334,7 +349,7 @@ export function useEngine() {
     /** The engine's warnings on raw YAML; loads nothing */
     /** Unload a single law from every engine */
     unloadLaw,
-    /** Unload every tracked law - used on traject switch to flush stale deps */
+    /** Unload every law from every engine - used on traject switch to flush stale deps */
     unloadAllLaws,
     /** Get the engine instance (must be initialized first) */
     getEngine: (release: string | null = null): EditorEngine | null => slotOf(release).instance,

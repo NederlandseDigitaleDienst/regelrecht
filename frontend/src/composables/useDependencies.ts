@@ -35,6 +35,7 @@ interface DependencyEngine {
 }
 
 type FetchLawVersions = (lawId: string) => Promise<string[]>;
+type BeforeLoad = (mainLawId: string | null) => Promise<boolean>;
 
 /**
  * Extract all unique `source.regulation` references from a parsed law object,
@@ -99,12 +100,15 @@ export function useDependencies() {
    * @param {string} lawYamlText - Raw YAML text of the main law
    * @param {object} engine - WasmEngine instance
    * @param {(lawId: string) => Promise<string[]>} fetchLawVersions - Fetch all version YAMLs by ID
+   * @param {(lawId: string|null) => Promise<boolean>} [beforeLoad] - Called when
+   *   everything is fetched and nothing is loaded; false stops there.
    * @returns {Promise<string|null>} The main law's `$id`.
    */
   async function loadAllDependencies(
     lawYamlText: string,
     engine: DependencyEngine,
     fetchLawVersions: FetchLawVersions,
+    beforeLoad: BeforeLoad = async () => true,
   ): Promise<string | null> {
     loading.value = true;
     error.value = null;
@@ -119,89 +123,54 @@ export function useDependencies() {
       const visited = new Set<string>();
       const toLoad: string[] = [];
 
-      // Phase 1: Collect all transitive regulation references
       collectDeps(mainLaw, visited, toLoad);
 
-      // Phase 2: Load all collected dependencies
-      let total = toLoad.length;
-      let loaded = 0;
-      const missingDeps: string[] = [];
-
+      // Phase 1: fetch the versions of everything reachable. Nothing is loaded
+      // yet, because which engine runs the set follows from all its versions.
+      // Fetched even for a law already in the engine: the versions also feed
+      // the scan below and the caller's data-source type map, and the engine
+      // outlives a scenario panel. The corpus reader caches them.
+      const fetched = new Map<string, string[]>();
       for (const lawId of toLoad) {
-        // Fetch the version YAMLs unconditionally - even for a law already in
-        // the engine. They feed two consumers that are independent of engine
-        // state: the transitive-ref scan below, and the scenario
-        // environment's data-source column type map, built from the versions each run hands
-        // over. The WASM engine is a shared singleton that persists across
-        // scenario-panel mounts and is pre-warmed by the machine view, so
-        // gating this fetch on `engine.hasLaw` would leave the type map empty
-        // on a warm engine and collapse every typed data-source cell back to a
-        // plain string field. The corpus reader caches the versions.
-        const alreadyLoaded = engine.hasLaw(lawId);
-        let yamls: string[] = [];
-        // Whether this law is sound enough to scan for transitive deps: already
-        // in the engine, or newly loaded without error. A law that was fetched
-        // but failed to load into the engine is broken/missing - we must NOT
-        // chase its transitive refs (would queue deps of a law that can't run).
-        let usable = alreadyLoaded;
         try {
-          yamls = await fetchLawVersions(lawId);
-          // Load every version (isolating each) so the engine's date-aware
-          // selection can pick the one in force on the scenario's calculation
-          // date. Skip the engine load when the law is already present - only
-          // its YAML (cached above) is still needed. For a not-yet-loaded law,
-          // no loadable version - empty list or every version unloadable - is a
-          // missing dependency (harvest requested below).
-          if (!alreadyLoaded && !loadLawVersions(engine, yamls, lawId)) {
-            throw new Error(`no loadable version for '${lawId}'`);
-          }
-          usable = true;
-          loaded++;
-          loadedDeps.value = [...loadedDeps.value, lawId];
-          progress.value = `${loaded}/${total} regelwerken geladen`;
+          // Tolerates a reader that knows no such law.
+          fetched.set(lawId, (await fetchLawVersions(lawId)) ?? []);
         } catch (e) {
-          loaded++;
-          if (alreadyLoaded) {
-            // Already executable in the engine; only the type-map YAML couldn't
-            // be (re)fetched. Don't route it to harvest as if it were missing.
-            console.warn(`Could not refetch versions of already-loaded '${lawId}'; type map may be incomplete:`, e);
-            loadedDeps.value = [...loadedDeps.value, lawId];
-            progress.value = `${loaded}/${total} regelwerken geladen`;
-          } else {
-            console.warn(`Failed to load dependency '${lawId}':`, e);
-            missingDeps.push(lawId);
-            progress.value = `${loaded}/${total} regelwerken geladen (${lawId} mislukt)`;
+          console.warn(`Failed to fetch the versions of '${lawId}':`, e);
+        }
+        // Collect from every version: a `source.regulation` reference can
+        // appear in one version and not another, and a scenario may be
+        // evaluated at any calculation date. This can over-fetch a transitive
+        // law that no in-force version needs; that is a bounded cost.
+        for (const versionYaml of fetched.get(lawId) ?? []) {
+          try {
+            collectDeps(yaml.load(versionYaml) as LawDependencyFields, visited, toLoad);
+          } catch (e) {
+            console.warn(`Skipped transitive-ref scan of an unparseable version of '${lawId}':`, e);
           }
         }
+        progress.value = `${fetched.size}/${toLoad.length} regelwerken opgehaald`;
+      }
+      if (!(await beforeLoad(mainLawId))) return mainLawId;
 
-        // Recurse for transitive deps of a usable law only. Collect from every
-        // version - a `source.regulation` reference can appear in one version
-        // and not another, and a scenario may be evaluated at any calculation
-        // date (including a future one), so a reference introduced only by a
-        // future version must still be loadable. Runs for already-loaded laws
-        // too, so a dep reachable only through one is still discovered and
-        // cached. This can over-fetch a transitive law that no in-force version
-        // needs; that's an accepted, bounded cost - `select_in` never selects a
-        // not-yet-in-force version.
-        if (usable) {
-          const newDeps: string[] = [];
-          for (const versionYaml of yamls) {
-            // Isolate the ref scan per version: a version that loaded into the
-            // engine but is malformed for `js-yaml` must not throw here.
-            try {
-              collectDeps(yaml.load(versionYaml) as LawDependencyFields, visited, newDeps);
-            } catch (e) {
-              console.warn(`Skipped transitive-ref scan of an unparseable version of '${lawId}':`, e);
-            }
-          }
-          if (newDeps.length > 0) {
-            toLoad.push(...newDeps);
-            total = toLoad.length;
-          }
+      // Phase 2: load every version (isolating each), so the engine's
+      // date-aware selection can pick the one in force on the scenario's
+      // calculation date.
+      const total = toLoad.length;
+      const missingDeps: string[] = [];
+      for (const lawId of toLoad) {
+        const yamls = fetched.get(lawId) ?? [];
+        if (engine.hasLaw(lawId) || loadLawVersions(engine, yamls, lawId)) {
+          loadedDeps.value = [...loadedDeps.value, lawId];
+        } else if (yamls.length === 0) {
+          // Not in the corpus. A regelwerk that is there and that the engine
+          // refuses is not missing: a harvest would not change that.
+          missingDeps.push(lawId);
         }
+        progress.value = `${loadedDeps.value.length}/${total} regelwerken geladen`;
       }
 
-      // Phase 4: Request harvest for missing dependencies
+      // Phase 3: Request harvest for missing dependencies
       const defaultProgress = total > 0
         ? `${loadedDeps.value.length}/${total} regelwerken geladen`
         : 'Geen afhankelijkheden';
@@ -240,11 +209,13 @@ export function useDependencies() {
    * @param {string|null} lawId - The `$id` of the law to find implementors of.
    * @param {object} engine - WasmEngine instance.
    * @param {(lawId: string) => Promise<string[]>} fetchLawVersions - Fetch all version YAMLs.
+   * @param {(lawId: string|null) => Promise<boolean>} [beforeLoad] - As in `loadAllDependencies`.
    */
   async function loadImplementors(
     lawId: string | null,
     engine: DependencyEngine,
     fetchLawVersions: FetchLawVersions,
+    beforeLoad: BeforeLoad = async () => true,
   ): Promise<void> {
     if (!lawId) return;
     const corpus = useCorpus();
@@ -263,17 +234,20 @@ export function useDependencies() {
     }
     const implementors = await implementorsScan;
     if (!implementors) return;
+    // Fetched even when the engine already has it, like the explicit
+    // dependencies above. The reader caches them.
+    const fetched = new Map<string, string[]>();
     for (const implId of implementors) {
       try {
-        // Fetched even when the engine already has it, like the explicit
-        // dependencies above: the caller builds its data-source type map from
-        // the versions it is handed. The reader caches them.
-        const yamls = await fetchLawVersions(implId);
-        if (!engine.hasLaw(implId) && loadLawVersions(engine, yamls, implId)) {
-          loadedDeps.value = [...loadedDeps.value, implId];
-        }
+        fetched.set(implId, await fetchLawVersions(implId));
       } catch (e) {
-        console.warn(`Failed to load implementing regulation '${implId}':`, e);
+        console.warn(`Failed to fetch implementing regulation '${implId}':`, e);
+      }
+    }
+    if (!(await beforeLoad(lawId))) return;
+    for (const [implId, yamls] of fetched) {
+      if (!engine.hasLaw(implId) && loadLawVersions(engine, yamls, implId)) {
+        loadedDeps.value = [...loadedDeps.value, implId];
       }
     }
   }

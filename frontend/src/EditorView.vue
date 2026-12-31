@@ -5,6 +5,7 @@ import { useRoute, useRouter, onBeforeRouteLeave, onBeforeRouteUpdate, type Rout
 import { useOpenLaw } from './composables/useOpenLaw';
 import { useCorpus } from './corpus';
 import { useEngine } from './composables/useEngine';
+import { useEngineSet } from './composables/useEngineSet';
 import { useAuth } from './composables/useAuth';
 import { useTrajectsStore } from './stores/trajects';
 import { useFeatureFlagsStore } from './stores/featureFlags';
@@ -56,7 +57,6 @@ import type { OpenScenario } from './scenario/openScenario';
 import type { NLDDPopover } from '@nldd/design-system/popover';
 import type { Annotation } from '@nldd/design-system/text-editor';
 import type { Note } from './composables/useNotes';
-import type { EditorEngine } from './composables/useEngine';
 import type { OpenTab, ScenarioTab } from './lib/openTabsStorage';
 import type { TabLabel } from './stores/appChrome';
 import type { ExecutionAction } from './lib/lawFormat';
@@ -278,6 +278,7 @@ const {
   selectArticle,
   clear: clearLaw,
   lawTrajectRef,
+  shownTrajectRef,
   loading,
   error,
   saving: lawSaving,
@@ -462,17 +463,9 @@ const {
 
 // Note authoring (RFC-018 write path). Draft notes live in localStorage per
 // law until exported; they resolve and highlight live alongside committed
-// ones, so the author sees the new note anchored immediately. The WASM engine
-// is handed to NoteCreator for selector-uniqueness checks; useNotes already
-// initialises it, this just exposes the instance once ready (null until then,
-// NoteCreator guards on it).
-const noteEngine = ref<EditorEngine | null>(null);
-useEngine()
-  .initEngine()
-  .then((e) => {
-    noteEngine.value = e;
-  })
-  .catch(() => {});
+// ones, so the author sees the new note anchored immediately. The active
+// engine is handed to NoteCreator for selector-uniqueness checks (null until
+// it holds the regelwerk, NoteCreator guards on it).
 const {
   drafts: draftNotes,
   draftCount,
@@ -1160,6 +1153,11 @@ watch(lawName, (name) => {
   }
 });
 
+/** Whether the law on screen is this one, in the copy of the route's traject. */
+function showsLaw(id: string): boolean {
+  return id === lawId.value && shownTrajectRef.value === (singleParam(route.params.trajectRef) || null);
+}
+
 // Resolves to false when the user chose to stay on the article that is open
 // (unsaved edits), so the tab bar can put its selection back.
 async function selectTab(tab: OpenTab, { scenarioName = null }: { scenarioName?: string | null } = {}): Promise<boolean> {
@@ -1170,7 +1168,7 @@ async function selectTab(tab: OpenTab, { scenarioName = null }: { scenarioName?:
   if (activeAction.value) {
     handleActionClose();
   }
-  if (tab.lawId === lawId.value) {
+  if (showsLaw(tab.lawId)) {
     selectArticle(tab.articleNumber);
   } else {
     // Fetch through the tab's own traject (every open tab belongs to the
@@ -1202,7 +1200,7 @@ async function selectTab(tab: OpenTab, { scenarioName = null }: { scenarioName?:
 // its edits, so the scenarios run against them; the file's own edits live in
 // the open-scenarios store and survive any tab switch.
 async function selectScenarioTab(tab: ScenarioTab, scenarioName: string | null): Promise<boolean> {
-  const otherLaw = tab.lawId !== lawId.value;
+  const otherLaw = !showsLaw(tab.lawId);
   if (otherLaw && !(await confirmLeave())) return false;
   // An open action edit belongs to the article view; the screen changes.
   if (activeAction.value) handleActionClose();
@@ -1409,7 +1407,9 @@ async function guardEditorNavigation(to: RouteLocationNormalized): Promise<false
   // The bare editor root is restored by the watch below, after the navigation
   // has committed.
   if (!newLawId) return;
-  if (newLawId !== lawId.value) {
+  // Within a traject, the law on screen may still be the previous one's copy; a
+  // switch of traject is reconciled after the navigation.
+  if (newLawId !== lawId.value || (!leavesTraject && !showsLaw(newLawId))) {
     const won = await openLaw.open({
       lawId: newLawId,
       articleNumber: newArticle,
@@ -1584,8 +1584,22 @@ const {
   getEngine,
   loadLawYaml,
   unloadAllLaws,
+  lawsRevision,
 } = useEngine();
+// The engines outlive this view, and the traject may have changed on another
+// page. Start empty, so nothing runs on the regelwerken of another traject.
+unloadAllLaws();
 initEngine().catch(() => {});
+// Which engine runs follows from the schema versions of the set. The release
+// becomes active only once its engine is there, so `getEngine` has it.
+const { activeRelease, recovered, describePart } = useEngineSet();
+const activeEngine = computed(() => (engineReady.value ? getEngine(activeRelease.value) : null));
+// For NoteCreator: null until the open regelwerk is in the engine, so it looks
+// again after a switch.
+const noteEngine = computed(() => {
+  void lawsRevision.value;
+  return lawId.value && activeEngine.value?.hasLaw(lawId.value) ? activeEngine.value : null;
+});
 
 // --- The open regelwerk's scenarios ---
 // Run here, once, for the status in the Machine pane's toolbar and the
@@ -1596,7 +1610,7 @@ const lawScenarios = useLawScenarios({
   lawId: computed(() =>
     featureFlags.isEnabled('panel.scenario_form') && !scenarioRoute.value ? lawId.value ?? null : null,
   ),
-  engine: computed(() => (engineReady.value ? getEngine() : null)),
+  engine: activeEngine,
   engineReady,
   lawYaml: currentLawYaml,
   articles,
@@ -1706,7 +1720,7 @@ watch(selectedArticle, () => {
   activeEditItem.value = null;
 });
 
-// Load current law into engine. Reacts to currentLawYaml so in-memory
+// Load current law into engine. Reacts to its YAML (engineYaml) so in-memory
 // edits are immediately visible to scenarios. Goes through
 // useEngine.loadLawYaml so the engine's scope-tracking map sees this
 // load under the right traject - otherwise a later loadDependency call
@@ -1714,9 +1728,9 @@ watch(selectedArticle, () => {
 // refetch on a traject switch.
 // `currentLawYaml` re-dumps on every keystroke, so reacting directly would
 // reload the WASM engine per keystroke. Debounce the reload ~300ms after the
-// last edit; keep the first load (no previous yaml) synchronous so the initial
-// load isn't delayed. Subsequent transitions from an existing yaml - keystroke
-// edits, article switches, traject switches - debounce.
+// last edit; a load with no previous yaml (the first, another regelwerk or
+// traject) runs at once. Transitions from an existing yaml - keystroke edits,
+// article switches - debounce.
 let engineLoadDebounce: ReturnType<typeof setTimeout> | undefined;
 
 // The engine's verdict on the current YAML, shown to the author as a
@@ -1807,8 +1821,10 @@ async function reloadEngineLaw(lawYaml: string | null, isReady: boolean) {
   try {
     const others = await otherSavedVersionsOf(id, lawValidFrom.value);
     if (!isCurrent() || lawId.value !== id || activeTrajectRef.value !== trajectRef) return;
+    await describePart(trajectRef, id, 'open', [lawYaml, ...others]);
+    if (!isCurrent() || lawId.value !== id || activeTrajectRef.value !== trajectRef) return;
     // The load gives the warnings too, so each edit is checked once.
-    const warnings = await loadLawYaml(lawYaml, id, trajectRef, others);
+    const warnings = await loadLawYaml(lawYaml, id, trajectRef, others, activeRelease.value);
     engineLoadError.value = null;
     if (isCurrent() && lawId.value === id && activeTrajectRef.value === trajectRef) engineWarnings.value = warnings;
   } catch (e) {
@@ -1828,8 +1844,18 @@ async function reloadEngineLaw(lawYaml: string | null, isReady: boolean) {
   }
 }
 
+// The open regelwerk as the engine may have it: none while it is not the active
+// traject's copy (another one is loading, or failed to). A switch of traject
+// empties the engines, and passes through that, so the regelwerk is loaded
+// again also when it reads the same.
+const engineYaml = computed(() =>
+  loading.value || error.value || lawTrajectRef.value !== activeTrajectRef.value ? null : currentLawYaml.value,
+);
+
+// Another engine for the set starts without the open regelwerk, so it is loaded
+// again there.
 watch(
-  [currentLawYaml, engineReady],
+  [engineYaml, engineReady, activeRelease, recovered],
   ([lawYaml, isReady], prev) => {
     clearTimeout(engineLoadDebounce);
     // First load (no previous yaml): run immediately so scenarios see the law
@@ -2197,7 +2223,7 @@ async function handleActionSave() {
           :filename="scenarioRoute.tab.filename"
           :scenario-name="scenarioRoute.scenarioName"
           :law-name="tabDisplayName(scenarioRoute.tab)"
-          :engine="getEngine()"
+          :engine="activeEngine"
           :engine-ready="engineReady"
           :law-yaml="lawId === scenarioRoute.tab.lawId ? currentLawYaml : null"
           :articles="lawId === scenarioRoute.tab.lawId ? articles : []"

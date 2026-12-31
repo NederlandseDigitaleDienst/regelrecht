@@ -12,6 +12,7 @@ import { ref, computed, watch } from 'vue';
 import * as yaml from 'js-yaml';
 import type { Ref } from 'vue';
 import { useEngine } from './useEngine';
+import { useEngineSet } from './useEngineSet';
 import { annotationsUrl } from './corpusUrls';
 import { apiFetch } from '../lib/apiFetch';
 import { useLatest } from '../lib/useLatest';
@@ -110,6 +111,7 @@ export function useNotes(
   lawValidFrom?: MaybeRef<string | null | undefined>,
 ) {
   const { initEngine, loadDependency } = useEngine();
+  const { releaseOf } = useEngineSet();
   const resolved = ref<ResolvedNote[]>([]); // [{ note, match, error }]
   const loading = ref(false);
   const error = ref<unknown>(null);
@@ -171,7 +173,8 @@ export function useNotes(
         return;
       }
 
-      const engine = await initEngine();
+      const release = await releaseOf(tr, id);
+      const engine = await initEngine(release);
       // The resolver needs the law's articles loaded; mirror how the
       // rest of the editor pulls a law into the engine. Call
       // `loadDependency` unconditionally - it short-circuits when the
@@ -179,7 +182,9 @@ export function useNotes(
       // refetches when a previous load came from a different traject.
       // A bare `if (!engine.hasLaw(id))` gate here would skip that scope
       // check and resolve notes against stale-scope content.
-      await loadDependency(id);
+      await loadDependency(id, release);
+      // The engine may hold another traject's copy by now.
+      if (isStale()) return;
       // `vf` selects the viewed version inside the engine's full version
       // set; `undefined` (no valid_from on the law) means the latest.
       const result = engine.resolveNotes(id, yamlText, vf ?? undefined);
@@ -305,6 +310,7 @@ export function useResolvedDraftNotes(
   lawValidFrom?: MaybeRef<string | null | undefined>,
 ) {
   const { initEngine, loadDependency } = useEngine();
+  const { releaseOf } = useEngineSet();
   const resolvedDrafts = ref<{ note: Note; match: MatchResult }[]>([]); // [{ note, match }]
 
   // Generation guard: resolve() awaits initEngine/loadDependency (slow on a
@@ -327,11 +333,12 @@ export function useResolvedDraftNotes(
       return;
     }
     try {
-      const engine = await initEngine();
+      const release = await releaseOf(tr, id);
+      const engine = await initEngine(release);
       // loadDependency checks the scope, so the engine cache detects a
       // stale copy from a previous traject and refetches - without this a
       // switch would keep highlighting drafts against the old law content.
-      await loadDependency(id);
+      await loadDependency(id, release);
       const out: { note: Note; match: MatchResult }[] = [];
       for (const note of notes) {
         const selector = note?.target?.selector;

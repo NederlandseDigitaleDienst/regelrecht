@@ -190,11 +190,10 @@ describe('useDependencies.loadAllDependencies', () => {
     expect(engine.bodies.some((b) => b.includes('$id: zorgverzekeringswet'))).toBe(false);
   });
 
-  it('does not chase transitive deps of a fetched-but-unloadable (missing) law', async () => {
-    // The transitive-ref scan must run only for a "usable" law (already loaded,
-    // or newly loaded). A law whose versions are all fetched but unloadable is
-    // missing/broken - chasing its refs would queue deps of a law that can't
-    // run. (Regression for moving the scan out of the try/catch.)
+  it('requests no harvest for a law that is there and that the engine refuses', async () => {
+    // A schema version the engine does not support, or a file with only text: a
+    // harvest would bring the same file. Its references still count for the
+    // choice of the engine, so they are followed.
     const unloadableZvw = [
       '$id: zorgverzekeringswet',
       'UNLOADABLE: true',
@@ -221,11 +220,9 @@ describe('useDependencies.loadAllDependencies', () => {
     const { loadAllDependencies } = useDependencies();
     await loadAllDependencies(MAIN_LAW, engine, fetchLawVersions);
 
-    // The unloadable law is missing (never registered in the engine)...
     expect(engine.loaded.has('zorgverzekeringswet')).toBe(false);
-    expect(fetchLawVersions).toHaveBeenCalledWith('zorgverzekeringswet');
-    // ...and its transitive ref was NOT chased.
-    expect(fetchLawVersions).not.toHaveBeenCalledWith('regeling_standaardpremie');
+    expect(engine.loaded.has('regeling_standaardpremie')).toBe(true);
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 });
 

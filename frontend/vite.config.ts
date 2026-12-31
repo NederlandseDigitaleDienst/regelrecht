@@ -29,6 +29,8 @@ export default defineConfig({
   root: '.',
   define: {
     __SUGGESTED_LAW_IDS__: JSON.stringify(suggestedLawIds),
+    // Which engine runs which schema versions (src/lib/engineRelease.ts).
+    __ENGINES__: JSON.stringify(readFileSync(fileURLToPath(new URL('../engines.txt', import.meta.url)), 'utf8')),
   },
   plugins: [
     vue({

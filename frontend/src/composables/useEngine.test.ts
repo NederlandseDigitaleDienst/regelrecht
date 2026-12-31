@@ -35,6 +35,7 @@ describe('an engine release', () => {
     export class WasmEngine {
       laws = new Set();
       loadLaw(yaml) { if (yaml === 'broken') throw new Error('refused'); this.laws.add(yaml); return yaml; }
+      listLaws() { return [...this.laws]; }
       hasLaw(id) { return this.laws.has(id); }
       unloadLaw(id) { return this.laws.delete(id); }
     }`;
@@ -78,17 +79,29 @@ describe('an engine release', () => {
     const has = (id: string) => [getEngine()?.hasLaw(id), getEngine(RELEASE)?.hasLaw(id)];
     expect(has('wet_a')).toEqual([true, false]);
     expect(has('wet_b')).toEqual([false, true]);
+    // A dependency of a scenario goes into the engine without a scope.
+    getEngine(RELEASE)?.loadLaw('wet_c');
 
     unloadAllLaws();
-    expect([...has('wet_a'), ...has('wet_b')]).toEqual([false, false, false, false]);
+    expect([...has('wet_a'), ...has('wet_b'), ...has('wet_c')]).toEqual(Array(6).fill(false));
+  });
+
+  it('loads a file with only text on a version it does not know', async () => {
+    const { initEngine } = await freshEngine();
+    const schema = (version: string) => `$schema: https://example.test/schema/${version}/schema.json`;
+    const engine = await initEngine(RELEASE);
+    engine.loadLaw(schema('v0.10.0'));
+    expect(engine.listLaws()).toEqual([schema('v0.8.25')]);
   });
 
   it('keeps its own reason for refusing a regelwerk', async () => {
-    const { lawLoadError, loadLawYaml } = await freshEngine();
+    const { lawLoadError, loadLawYaml, unloadAllLaws } = await freshEngine();
     await expect(loadLawYaml('broken', 'wet_a', null, [], RELEASE)).rejects.toThrow('refused');
     await loadLawYaml('wet_a', 'wet_a');
     expect(lawLoadError('wet_a')).toBeNull();
     expect(lawLoadError('wet_a', RELEASE)).toContain('refused');
+    unloadAllLaws();
+    expect(lawLoadError('wet_a', RELEASE)).toBeNull();
   });
 
   it('that does not start leaves the engine of the image alone, and can be tried again', async () => {
