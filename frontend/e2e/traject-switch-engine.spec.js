@@ -113,7 +113,7 @@ for (const [name, path] of [['nothing is open', ''], ['the regelwerk is missing'
   });
 }
 
-test('a tab clicked while the new traject is still loading opens the copy of that traject', async ({ page }) => {
+for (const via of ['tab', 'link']) test(`a ${via} followed while the new traject is still loading opens the copy of that traject`, async ({ page }) => {
   test.setTimeout(90_000);
   await page.addInitScript(([ref, tabs]) => {
     localStorage.setItem(`regelrecht-open-tabs:${ref}`, JSON.stringify(tabs));
@@ -127,7 +127,8 @@ test('a tab clicked while the new traject is still loading opens the copy of tha
 
   await navigate(page, `/trajecten/${B}/editor`);
   await slow;
-  await page.locator('nldd-document-tab-bar-item[data-tab-key="wet_bijdrage:1"]').click();
+  if (via === 'tab') await page.locator('nldd-document-tab-bar-item[data-tab-key="wet_bijdrage:1"]').click();
+  else await navigate(page, `/trajecten/${B}/editor/wet_bijdrage/1`);
   await expect(page).toHaveURL(new RegExp(`/${B}/editor/wet_bijdrage/1$`));
   await expectScenarioResult(page, TITLE, 'Geslaagd', 15_000);
 });

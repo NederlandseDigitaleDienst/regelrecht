@@ -1407,7 +1407,9 @@ async function guardEditorNavigation(to: RouteLocationNormalized): Promise<false
   // The bare editor root is restored by the watch below, after the navigation
   // has committed.
   if (!newLawId) return;
-  if (newLawId !== lawId.value) {
+  // Within a traject, the law on screen may still be the previous one's copy; a
+  // switch of traject is reconciled after the navigation.
+  if (newLawId !== lawId.value || (!leavesTraject && !showsLaw(newLawId))) {
     const won = await openLaw.open({
       lawId: newLawId,
       articleNumber: newArticle,
