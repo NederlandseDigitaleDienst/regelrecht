@@ -7,7 +7,7 @@
  */
 import { diagnosticsOf, type EngineDiagnostic } from '../lib/engineDiagnostics';
 import { SCENARIO_WITHOUT_OUTPUT } from '../lib/userError';
-import type { EditorEngine } from '../composables/useEngine';
+import { replacedVersion, type EditorEngine } from '../composables/useEngine';
 import type { FormAssertion } from '../gherkin/formMapper';
 import { expectationsFromAssertions, matchStatus, type Expectation } from '../utils/outputFormat';
 import type { EngineInputs } from './inputs';
@@ -60,6 +60,14 @@ function readFailure(e: unknown): { error: string; traceText: string | null; dia
   return { error: message ? String(message) : String(e), traceText: null, diagnostics };
 }
 
+/** A run that used an older version in place of a refused one has no outcome. */
+function olderVersionRan(engine: RunEngine, inputs: EngineInputs, trace: string): Partial<ScenarioRun> {
+  const replaced = replacedVersion(engine, inputs.calculationDate, trace);
+  if (!replaced) return {};
+  const { lawId, validFrom, reason } = replaced;
+  return { result: null, error: `Regelwerk '${lawId}' is niet geladen in de versie van ${validFrom}: ${reason}`, diagnostics: [] };
+}
+
 /**
  * Run a scenario. The engine's data sources are replaced by the scenario's
  * own. Never throws: a failure comes back as `error`.
@@ -101,10 +109,11 @@ export function runScenario(
       inputs.parameters,
       inputs.calculationDate,
     ) as TraceResult;
-    return { ...base, result, traceText: result?.trace_text ?? null, error: null };
+    const traceText = result?.trace_text ?? null;
+    return { ...base, result, traceText, error: null, ...olderVersionRan(engine, inputs, traceText ?? '') };
   } catch (e) {
     const { error, traceText, diagnostics } = readFailure(e);
-    return { ...base, result: null, traceText, error, ...(diagnostics.length > 0 ? { diagnostics } : {}) };
+    return { ...base, result: null, traceText, error, ...(diagnostics.length > 0 ? { diagnostics } : {}), ...olderVersionRan(engine, inputs, `${error} ${traceText}`) };
   }
 }
 

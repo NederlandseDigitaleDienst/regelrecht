@@ -14,7 +14,7 @@
 import { onBeforeUnmount, ref, watch, type Ref } from 'vue';
 import * as yaml from 'js-yaml';
 import { useDependencies } from '../composables/useDependencies';
-import { loadLawVersions, useEngine, type EditorEngine } from '../composables/useEngine';
+import { holdsLaw, loadLawVersions, useEngine, type EditorEngine } from '../composables/useEngine';
 import { useEngineSet } from '../composables/useEngineSet';
 import { useCorpus } from '../corpus';
 import { useLatest } from '../lib/useLatest';
@@ -124,7 +124,7 @@ export function useScenarioEnvironment(inputs: ScenarioEnvironmentInputs) {
     // Also when the engine did not start: `error` says so then.
     if (overtaken() || !mayLoad) return;
     for (const [lawId, yamls] of scenarioLaws) {
-      if (!engine.hasLaw(lawId)) loadLawVersions(engine, yamls, lawId);
+      if (!holdsLaw(engine, lawId)) loadLawVersions(engine, yamls, lawId);
     }
 
     // The declared laws are in: the scenarios can run. Implementing

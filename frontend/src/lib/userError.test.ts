@@ -105,6 +105,21 @@ describe('describeExecutionError', () => {
     });
   });
 
+  it('names the regelwerk, the version and the reason when only that version was refused', () => {
+    const raw = "Regelwerk 'voorbeeldwet' is niet geladen in de versie van 2026-02-21: YAML exceeds maximum size (1000000 bytes)";
+    const { title, summary, details } = describeExecutionError(raw);
+    expect(title).toBe('De versie van Voorbeeldwet die geldt vanaf 2026-02-21, is niet geladen');
+    expect(summary).toContain('Het regelwerk is te groot om uit te voeren.');
+    expect(details).toBe(raw);
+  });
+
+  it.each([
+    ["Unsupported schema version 'v0.5.99' in law 'voorbeeldwet'. Supported: []", 'De engine kent schemaversie v0.5.99 niet.'],
+    ["Output 'bijdrage' not found in law 'voorbeeldwet'", 'De versie van Voorbeeldwet die dan geldt, berekent bijdrage niet.'],
+  ])('says what is wrong in %s', (raw, summary) => {
+    expect(describeExecutionError(raw).summary).toBe(summary);
+  });
+
   it('uses a generic sentence for an unknown failure', () => {
     const described = describeExecutionError('Resolution error: nothing matched');
     expect(described.summary).toBe('Het scenario kon niet worden uitgevoerd.');

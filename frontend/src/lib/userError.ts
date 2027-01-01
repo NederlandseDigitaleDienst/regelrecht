@@ -56,6 +56,11 @@ const ENGINE_PATTERNS: Array<[RegExp, (m: RegExpMatchArray) => string]> = [
   ],
   [/Law '([^']+)' not found/, (m) => `Het regelwerk ${m[1]} is niet geladen.`],
   [/Law not found: (\S+)/, (m) => `Het regelwerk ${m[1]} is niet geladen.`],
+  [/Unsupported schema version '([^']+)'/, (m) => `De engine kent schemaversie ${m[1]} niet.`],
+  [
+    /Output '([^']+)' not found in law '([^']+)'/,
+    (m) => `De versie van ${humanizeLawId(m[2])} die dan geldt, berekent ${m[1]} niet.`,
+  ],
   [/Circular reference detected/, () => 'De regels verwijzen in een kring naar elkaar.'],
   [/Division by zero/, () => 'Een berekening deelt door nul.'],
 ];
@@ -143,7 +148,7 @@ export function describeEngineLoadError(e: unknown): UserError {
 export const SCENARIO_WITHOUT_OUTPUT = 'Dit scenario noemt geen uitkomst om te berekenen.';
 
 /** How a run reports that the regelwerk it executes was refused (scenario/run.ts). */
-const NOT_LOADED = /^Regelwerk '([^']+)' is niet geladen: /;
+const NOT_LOADED = /^Regelwerk '([^']+)' is niet geladen(?: in de versie van (\S*))?: /;
 
 /** A scenario run failed, in the engine or before it got there. */
 export function describeExecutionError(e: unknown): UserError {
@@ -165,6 +170,14 @@ export function describeExecutionError(e: unknown): UserError {
     };
   }
   const notLoaded = raw.match(NOT_LOADED);
+  if (notLoaded?.[1] && notLoaded[2] !== undefined) {
+    const law = humanizeLawId(notLoaded[1]);
+    return {
+      title: `De versie van ${law} die geldt vanaf ${notLoaded[2]}, is niet geladen`,
+      summary: `${engineSummary(raw, 'De technische details zeggen waarom.')} Er is geen uitkomst, omdat de engine met een oudere versie rekende.`,
+      details: raw,
+    };
+  }
   if (notLoaded) {
     return {
       summary: `Het regelwerk ${notLoaded[1]} bevat een fout en is daarom niet geladen.`,
