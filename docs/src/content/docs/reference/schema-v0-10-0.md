@@ -9,6 +9,8 @@ Each section says what a change makes possible and why, shows the v0.9.0 form ab
 
 For now the engine reads v0.9.0 and earlier as well; see [What stays readable](#what-stays-readable) at the end. [RFC-063](/rfcs/rfc-063) proposes to end that: older ruleworks would then run on a fixed engine release.
 
+`just migrate-schema` carries out the **Migrate** paragraphs below as far as they have one answer, and lists what is left; see [Migrate with `just migrate-schema`](#migrate-with-just-migrate-schema).
+
 ## `acts` in place of `produces`
 
 An article lists the acts performed under it in `execution.acts`, always as a list, and each act names its `kind`. The same word now names a kind everywhere: an act says `kind: BEZWAAR`, a hook `applies_to: {kind: BEZWAAR}`, a transition `from: {kind: BEZWAAR}`. An article does not produce an act. It is the ground on which the act is performed, and an address and `$act.article` name the act by that `article`.
@@ -634,6 +636,40 @@ MEDEDELING     after that BEKENDMAKING (Awb 7:12)
 ```
 
 How the cell keeps these records is on [Chronolexography](/concepts/chronolexography/).
+
+## Migrate with `just migrate-schema`
+
+The recipe takes files and directories, also outside this repository, and moves every rulework in them to v0.10.0, from any older version. It is a dry run: it prints what would change and writes nothing.
+
+```bash
+# What would happen to the demo corpus
+just migrate-schema corpus/demo
+
+# A corpus of your own, with the Awb of this repository as the set around it
+just migrate-schema --set corpus/regulation ../my-corpus/regulation
+
+# Write the files that came out clean
+just migrate-schema --write --set corpus/regulation ../my-corpus/regulation
+```
+
+`--set` names ruleworks that are read and never written. A BESLUIT belongs to the rulework that declares it, so without a version of the Awb on v0.10.0 in the set the tool cannot write `algemene_wet_bestuursrecht#BESLUIT`, and says so.
+
+The tool edits the text in place. Comments, order, layout and statutory text stay as they are, so the diff of a file holds the migration and nothing else. A comment inside a block that goes stays where the block stood, or moves above the act that replaces it.
+
+Per file the report has these lines:
+
+| Line | Meaning |
+| --- | --- |
+| `keys` | How many keys and values were kept, converted and dropped. Together they are the whole original |
+| `dropped` | A value left out on purpose, with what it said and why v0.10.0 has no place for it: a unit of money, a label such as TOETS, a `requests` that names its own article |
+| `review` | Converted as written, and worth reading again. A fixed `TOEKENNING` calls a refusal under the same article a grant, and a hook keeps a `legal_character` its text may not have |
+| `blocker` | Left for you, with the article, the field, the reason and the decision to take |
+
+Every key of the original has to turn up in one of the first two lines or stay in the file. The tool checks this by reading the original and the result again, and gives no result for a file where a key or a comment is unaccounted for.
+
+A blocker says who can settle it. A `legal judgement` needs someone who reads the statute, such as whether an article marked `ALGEMEEN_VERBINDEND_VOORSCHRIFT` describes a besluit. A `modelling choice` concerns the new form: which act carries the date that `moment` held. `missing from the set` means that the ruleworks around the file do not settle which of them the name belongs to: none declares it, or more than one does. What is blocked stays in the text, so the file does not validate until someone settles it. Where v0.10.0 accepts what stands there, such as a parameter of a hook, the tool puts a comment above it that starts with `# OPEN (migrate-schema):`, and every later run reports the place until you take the comment out. `--write` skips such a file; add `--with-blockers` to write it anyway and finish it by hand. Some blockers keep a file from being written even then, because a file on v0.10.0 is not converted again. The report marks them with `then: run the migration again`: a name `missing from the set`, a block in flow style (`{...}`), and a `produces` with an item the tool cannot place. Settle those in the old file first. A second run over written files changes nothing.
+
+Two things fall outside the tool. It does not touch scenarios, and on v0.10.0 a scenario that reads the output of a hook performs the act first ([Hooks fire on an act](#hooks-fire-on-an-act)). It also leaves alone any code that reads `produces` from the YAML. After writing, run `just validate` over the whole set. For the corpora of this repository that also checks the names of acts across ruleworks; elsewhere it warns that it does not.
 
 ## What stays readable
 
