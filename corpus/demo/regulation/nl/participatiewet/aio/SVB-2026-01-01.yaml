@@ -1,6 +1,6 @@
 ---
 $schema: >-
-  https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.5.8/schema/v0.5.8/schema.json
+  https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: participatiewet/aio
 regulatory_layer: WET
 publication_date: '2026-01-01'
@@ -27,22 +27,22 @@ articles:
       tenzij in deze paragraaf anders is bepaald.
     url: https://wetten.overheid.nl/BWBR0015703/2026-01-01#Artikel47a
     machine_readable:
+      act_kinds:
+        # Eigen keuze: de wet noemt deze variant niet.
+        - extends: algemene_wet_bestuursrecht#BESLUIT
+          variants:
+            - TOEKENNING
       # Art. 33 lid 5 Participatiewet kent een inkomensvrijlating (een vast bedrag
       # per maand op het inkomen van een AOW- of Anw-gerechtigde) die hier niet is
       # gemodelleerd: de tekst van art. 33 staat niet in dit bestand en niet in
       # corpus/regulation, dus de bedragen zijn niet uit een wettekst in de corpus af
       # te leiden (RFC-012).
-      untranslatables:
-        - construct: inkomensvrijlating art. 33 lid 5 op het inkomen van een AOW- of
-            Anw-gerechtigde bij de AIO-berekening
-          reason: >-
-            De tekst van art. 33 Participatiewet staat niet in dit bestand en niet in
-            corpus/regulation, dus de hoogte van de vrijlating volgt niet uit een
-            wettekst in de corpus.
-          suggestion: >-
-            Art. 33 lid 5 als tekst opnemen (in dit bestand of in corpus/regulation)
-            zodra beschikbaar, en de vrijlating aftrekken van totaal_inkomen.
-          accepted: true
+      # Niet gemodelleerd: inkomensvrijlating art. 33 lid 5 op het inkomen van een AOW- of
+      # Anw-gerechtigde bij de AIO-berekening. De tekst van art. 33 Participatiewet staat niet
+      # in dit bestand en niet in corpus/regulation, dus de hoogte van de vrijlating volgt niet
+      # uit een wettekst in de corpus. Om dit op te lossen: Art. 33 lid 5 als tekst opnemen (in
+      # dit bestand of in corpus/regulation) zodra beschikbaar, en de vrijlating aftrekken van
+      # totaal_inkomen.
       # Art. 22 lid 1 onderdeel a en b Participatiewet (niet in dit bestand, wel in
       # corpus/regulation/nl/wet/participatiewet/2022-03-15.yaml): de norm voor
       # AIO-gerechtigden (pensioengerechtigde leeftijd bereikt) staat in art. 22,
@@ -58,9 +58,16 @@ articles:
         vermogensgrens_gehuwden: 1600000
         maanden_per_jaar: 12
       execution:
-        produces:
-          legal_character: BESCHIKKING
-          decision_type: TOEKENNING
+        acts:
+          - kind: algemene_wet_bestuursrecht#BESLUIT
+            legal_character: BESCHIKKING
+            variant: TOEKENNING
+            outputs:
+              - voldoet_aan_voorwaarden
+              - is_gerechtigd
+              - sociaal_minimum
+              - totaal_inkomen
+              - aio_aanvulling
         parameters:
           - name: bsn
             type: string
@@ -115,7 +122,6 @@ articles:
           - name: inkomen
             type: amount
             type_spec:
-              unit: eurocent
               min: 0
             source:
               regulation: wet_inkomstenbelasting
@@ -128,7 +134,6 @@ articles:
           - name: vermogen
             type: amount
             type_spec:
-              unit: eurocent
               min: 0
             source:
               regulation: wet_inkomstenbelasting
@@ -140,7 +145,6 @@ articles:
           - name: aow_uitkering
             type: amount
             type_spec:
-              unit: eurocent
               min: 0
             source:
               regulation: algemene_ouderdomswet
@@ -158,17 +162,14 @@ articles:
           - name: sociaal_minimum
             type: amount
             type_spec:
-              unit: eurocent
               min: 0
           - name: totaal_inkomen
             type: amount
             type_spec:
-              unit: eurocent
               min: 0
           - name: aio_aanvulling
             type: amount
             type_spec:
-              unit: eurocent
               min: 0
         actions:
           - output: voldoet_aan_voorwaarden

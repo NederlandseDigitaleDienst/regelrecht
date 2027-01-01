@@ -1,6 +1,6 @@
 ---
 $schema: >-
-  https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.5.8/schema/v0.5.8/schema.json
+  https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: warenwet/haccp
 regulatory_layer: WET
 publication_date: '2024-01-01'
@@ -80,9 +80,7 @@ articles:
           - '5630'
         toezichthouder: NVWA
       execution:
-        produces:
-          legal_character: BESCHIKKING
-          decision_type: ANDERE_HANDELING
+        # Geen handeling van een bestuursorgaan: het artikel bevat verboden voor het bedrijf.
         parameters:
           - name: kvk_nummer
             type: string

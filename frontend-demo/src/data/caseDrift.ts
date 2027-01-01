@@ -81,6 +81,25 @@ export function resultsMatch(claimed: Record<string, unknown> | null | undefined
 }
 
 /**
+ * De uitkomsten waarop aanvraag en herberekening te vergelijken zijn.
+ *
+ * Een aanvraag kan een uitkomst bewaren die niet meer uit de wet komt: tot
+ * schema v0.10.0 gaf een kale berekening ook `termijn_weken` uit de Awb, en die
+ * staat nog in de opgenomen rondleiding en in localStorage. Zo'n uitkomst valt
+ * af als de herberekening hem niet geeft én de wet hem niet declareert. Een
+ * uitkomst die de wet wel declareert blijft staan, want dat die wegvalt is een
+ * wijziging.
+ */
+export function comparableOutcomes(
+  claimed: Record<string, unknown>,
+  current: Record<string, unknown>,
+  lawDoc: LawDocLike | null | undefined,
+): string[] {
+  const declared = (name: string) => (lawDoc?.articles ?? []).some((a) => (a.machine_readable?.execution?.output ?? []).some((o) => o.name === name));
+  return [...new Set([...Object.keys(claimed), ...Object.keys(current)])].filter((name) => name in current || declared(name));
+}
+
+/**
  * De uitkomsten van deze zaak die niet meer kloppen, of `null` als er niets
  * aan de hand is.
  *
@@ -88,12 +107,16 @@ export function resultsMatch(claimed: Record<string, unknown> | null | undefined
  * burger leest ("Je vroeg eerder € x aan") uit de wet zelf komt en niet uit een
  * lijst met een regel per regeling.
  */
-export function driftOf<R extends DriftCase>(caseRecord: R | null | undefined, evaluation: DriftEvaluation | null | undefined): Drift<R> | null {
+export function driftOf<R extends DriftCase>(
+  caseRecord: R | null | undefined,
+  evaluation: DriftEvaluation | null | undefined,
+  lawDoc: LawDocLike | null | undefined,
+): Drift<R> | null {
   if (!caseRecord || !LIVE_STATUSES.includes(caseRecord.status)) return null;
   if (!evaluation?.ok) return null;
   const claimed = caseRecord.claimedResult ?? {};
   const current = evaluation.outputs ?? {};
-  const changed = [...new Set([...Object.keys(claimed), ...Object.keys(current)])]
+  const changed = comparableOutcomes(claimed, current, lawDoc)
     // Een uitkomst die de wet niet kón bepalen zegt niets over het besluit: er
     // staat een vraag open (RFC-036), er is niets veranderd aan wat iemand
     // krijgt. Dat als wijziging melden stuurt de burger achter een verschil aan

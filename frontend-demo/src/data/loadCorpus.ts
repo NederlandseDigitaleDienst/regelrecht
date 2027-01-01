@@ -250,6 +250,8 @@ export interface DemoConfig {
   review_laws?: Record<string, string[]>;
   /** service -> law ids */
   hidden_laws?: Record<string, string[]>;
+  /** service -> law ids */
+  portal_laws?: Record<string, string[]>;
   /** `<service>/<law>` -> output name */
   dashboard_outputs?: Record<string, string>;
   /** `<service>/<law>` -> output names */

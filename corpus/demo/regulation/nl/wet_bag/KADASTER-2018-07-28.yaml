@@ -1,6 +1,6 @@
 ---
 $schema: >-
-  https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.5.8/schema/v0.5.8/schema.json
+  https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: wet_bag
 regulatory_layer: WET
 publication_date: '2018-07-28'
@@ -67,9 +67,6 @@ articles:
           - winkelfunctie
           - overige gebruiksfunctie
       execution:
-        produces:
-          legal_character: INFORMATIEF
-          decision_type: GEEN_BESLUIT
         parameters:
           - name: adres
             type: string

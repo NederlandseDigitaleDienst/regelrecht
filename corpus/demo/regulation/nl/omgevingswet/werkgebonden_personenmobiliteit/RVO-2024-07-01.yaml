@@ -1,6 +1,6 @@
 ---
 $schema: >-
-  https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.5.8/schema/v0.5.8/schema.json
+  https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: omgevingswet/werkgebonden_personenmobiliteit
 regulatory_layer: WET
 publication_date: '2024-07-01'
@@ -48,12 +48,22 @@ articles:
     url: >-
       https://wetten.overheid.nl/BWBR0041330/2024-07-01#Artikel18.11
     machine_readable:
+      act_kinds:
+        # Eigen keuze: de wet noemt deze variant niet.
+        - extends: algemene_wet_bestuursrecht#BESLUIT
+          variants:
+            - TOEKENNING
       definitions:
         werknemers_drempel: 100
       execution:
-        produces:
-          legal_character: BESCHIKKING
-          decision_type: TOEKENNING
+        acts:
+          - kind: algemene_wet_bestuursrecht#BESLUIT
+            legal_character: BESCHIKKING
+            variant: TOEKENNING
+            outputs:
+              - voldoet_aan_voorwaarden
+              - rapportageverplichting
+              - aantal_werknemers
         parameters:
           - name: kvk_nummer
             type: string

@@ -1,6 +1,6 @@
 ---
 $schema: >-
-  https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.5.8/schema/v0.5.8/schema.json
+  https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: wetboek_van_strafrecht
 regulatory_layer: WET
 publication_date: '2023-01-01'
@@ -35,9 +35,6 @@ articles:
     url: https://wetten.overheid.nl/BWBR0001854/2023-01-01#Artikel28
     machine_readable:
       execution:
-        produces:
-          legal_character: INFORMATIEF
-          decision_type: GEEN_BESLUIT
         parameters:
           - name: bsn
             type: string
@@ -92,11 +89,3 @@ articles:
               juriconnect: jci1.3:c:BWBR0001854&artikel=28&z=2024-01-01&g=2024-01-01
               explanation: >-
                 Artikel 28 Sr bepaalt de vaststelling van uitsluiting van het kiesrecht
-      untranslatables:
-        - construct: iteratie over variabel aantal stemrecht-uitsluitingen
-          reason: >-
-            FOREACH niet beschikbaar in v0.5.1 schema; het aantal uitsluitingen is dynamisch en kan
-            niet vooraf worden uitgerold
-          suggestion: >-
-            Voeg FOREACH toe aan het schema of beperk het aantal uitsluitingen tot een vast maximum
-          accepted: true

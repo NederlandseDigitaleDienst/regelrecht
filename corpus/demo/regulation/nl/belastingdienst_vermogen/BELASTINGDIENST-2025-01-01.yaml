@@ -1,6 +1,6 @@
 ---
 $schema: >-
-  https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.5.8/schema/v0.5.8/schema.json
+  https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: belastingdienst_vermogen
 regulatory_layer: WET
 publication_date: '2020-01-01'
@@ -30,9 +30,6 @@ articles:
     url: https://wetten.overheid.nl/BWBR0002320/2020-01-01#Artikel47
     machine_readable:
       execution:
-        produces:
-          legal_character: INFORMATIEF
-          decision_type: GEEN_BESLUIT
         parameters:
           - name: bsn
             type: string

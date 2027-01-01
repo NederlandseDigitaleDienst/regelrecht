@@ -155,6 +155,16 @@ profiles:
 review_laws:
   GEMEENTE_ROTTERDAM: [algemene_plaatselijke_verordening/terrassen]
 
+# Laws on a portal without a decision to apply for: a duty of a business, tax
+# paid on a return, or a right that exists by operation of law. Their articles
+# describe no act of an authority, so the rulework has none to recognise them by.
+portal_laws:
+  DOUANE: [wet_op_de_accijns/accijnsplicht_alcohol]
+  KIESRAAD: [kieswet]
+  KVK: [handelsregisterwet/jaarrekening]
+  NVWA: [warenwet/haccp]
+  RVO: [omgevingswet/energiebesparing/informatieplicht]
+
 # Laws that never appear on a portal: infrastructure, procedural or helper
 # laws that other laws consume (the POC's FeatureFlags.LAW_DEFAULTS).
 hidden_laws:

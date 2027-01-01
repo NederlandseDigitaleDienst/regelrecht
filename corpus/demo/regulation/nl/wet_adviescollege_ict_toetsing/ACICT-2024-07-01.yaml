@@ -1,6 +1,6 @@
 ---
 $schema: >-
-  https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.5.8/schema/v0.5.8/schema.json
+  https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: wet_adviescollege_ict_toetsing
 regulatory_layer: WET
 publication_date: '2024-07-01'
@@ -35,12 +35,21 @@ articles:
       bestuursorgaan als bedoeld in artikel 4 van de Kaderwet zelfstandige bestuursorganen.
     url: https://wetten.overheid.nl/BWBR0049412/2024-07-01#Artikel1
     machine_readable:
+      act_kinds:
+        # Eigen keuze: de wet noemt deze variant niet.
+        - extends: algemene_wet_bestuursrecht#BESLUIT
+          variants:
+            - TOEKENNING
       definitions:
         kosten_drempel: 500000000
       execution:
-        produces:
-          legal_character: BESCHIKKING
-          decision_type: TOEKENNING
+        acts:
+          - kind: algemene_wet_bestuursrecht#BESLUIT
+            legal_character: BESCHIKKING
+            variant: TOEKENNING
+            outputs:
+              - adviesplicht
+              - project_kosten
         parameters:
           - name: project_id
             type: string
@@ -61,7 +70,6 @@ articles:
           - name: project_kosten
             type: amount
             type_spec:
-              unit: eurocent
               min: 0
         actions:
           - output: adviesplicht

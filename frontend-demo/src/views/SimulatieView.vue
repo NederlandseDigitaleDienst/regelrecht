@@ -3,6 +3,7 @@ import { computed, reactive, ref, shallowRef, watch } from 'vue';
 import OrgLogo from '../components/OrgLogo.vue';
 import SimBarChart from '../components/SimBarChart.vue';
 import { fieldSpec, formatValue, humanize, intlLocale, isAmountSpec } from '../data/format';
+import { isListed } from '../data/entrypoints';
 import { serviceInfo } from '../data/loadCorpus';
 import { BUSINESS_DEFAULTS, CITIZEN_DEFAULTS, MAX_POPULATION } from '../simulation/population';
 import { definitionKind, overridableDefinitions } from '../simulation/lawParameters';
@@ -57,8 +58,7 @@ const overrides = reactive<Record<string, Record<string, number>>>({});
 // The simulation runs every law of the audience that the demo shows at all;
 // a profile's own `disabled_laws` (what Merijn's portal hides) does not apply.
 function notHidden(law: LawEntry) {
-  const hidden = corpus.value?.config?.hidden_laws ?? {};
-  return !(hidden[law.service] ?? []).some((p) => law.law_path === p || law.law_path.startsWith(`${p}/`));
+  return !isListed(corpus.value?.config?.hidden_laws, law);
 }
 const lawSet = computed(() => (corpus.value ? simulationLaws(corpus.value, kind.value, notHidden) : { runnable: [], skipped: [] }));
 // The regelingen those laws lean on and whose constants can be changed too:

@@ -1,6 +1,6 @@
 ---
 $schema: >-
-  https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.5.8/schema/v0.5.8/schema.json
+  https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: werkloosheidswet
 regulatory_layer: WET
 publication_date: '2025-01-01'
@@ -54,6 +54,11 @@ articles:
       werkzaamheden als werknemer.
     url: https://wetten.overheid.nl/BWBR0004045/2025-01-01#Artikel16
     machine_readable:
+      act_kinds:
+        # Eigen keuze: de wet noemt deze variant niet.
+        - extends: algemene_wet_bestuursrecht#BESLUIT
+          variants:
+            - TOEKENNING
       definitions:
         minimum_leeftijd: 18
         minimum_gewerkte_weken: 26
@@ -74,9 +79,16 @@ articles:
           - FAMILY_REUNIFICATION
           - WORK_PERMIT
       execution:
-        produces:
-          legal_character: BESCHIKKING
-          decision_type: TOEKENNING
+        acts:
+          - kind: algemene_wet_bestuursrecht#BESLUIT
+            legal_character: BESCHIKKING
+            variant: TOEKENNING
+            outputs:
+              - voldoet_aan_voorwaarden
+              - heeft_recht_op_ww
+              - ww_dagloon
+              - ww_uitkering_per_maand
+              - ww_duur_maanden
         parameters:
           - name: bsn
             type: string
@@ -174,7 +186,6 @@ articles:
           - name: jaarloon
             type: amount
             type_spec:
-              unit: eurocent
               min: 0
             source:
               regulation: uwv_werkgegevens
@@ -214,12 +225,10 @@ articles:
           - name: ww_dagloon
             type: amount
             type_spec:
-              unit: eurocent
               min: 0
           - name: ww_uitkering_per_maand
             type: amount
             type_spec:
-              unit: eurocent
               precision: 0
               min: 0
           - name: ww_duur_maanden

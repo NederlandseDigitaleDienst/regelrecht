@@ -10,9 +10,9 @@
  * dát iemand gedetineerd is. Het eerste hoort op een portaal, het tweede niet.
  *
  * Dat staat in de wet zelf, in het `legal_character` van een handeling
- * (`acts`, of `produces` vóór schema v0.10.0). Er is dus geen
- * apart veld voor nodig, en het oude `discoverable` is verdwenen: dat
- * beantwoordde drie vragen tegelijk en sprak de wetbestanden ernaast tegen.
+ * (`acts`, of `produces` vóór schema v0.10.0). Een wet zonder besluit die de
+ * burger wel aangaat, zoals een plicht of het kiesrecht, noemt `portal_laws`
+ * in demo-config.yaml.
  *
  * Over wie een regeling gáát, volgt uit de sleutel waarop ze rekent: een wet
  * over een onderneming vraagt om een KvK-nummer, een wet over een persoon om
@@ -25,21 +25,21 @@ import type { ExecutionLike, LawDocLike } from './format';
 /** Who a regeling is about, read from the key it computes on (see `subjectOf`). */
 export type Subject = 'BUSINESS' | 'CITIZEN';
 
-/**
- * De uitkomsten die een burger aangaan.
- *
- * `BESCHIKKING`: er komt een besluit uit dat je aanvraagt en waartegen bezwaar
- * openstaat (de zorgtoeslag).
- *
- * `RECHTSPOSITIE`: een rechtspositie die van rechtswege ontstaat, zonder dat
- * een bestuursorgaan beslist en zonder dat iemand iets aanvraagt. Artikel B1
- * Kieswet zegt wie kiesgerechtigd is; dat is geen besluit, maar het gaat de
- * burger wel aan.
- *
- * Alles daarbuiten (`TOETS`, `WAARDEBEPALING`, `INFORMATIEF`) is een tussenstap
- * waar een andere wet op rekent.
- */
-const PORTAL_CHARACTERS = new Set<string | null>(['BESCHIKKING', 'RECHTSPOSITIE']);
+/** The keys of a law that the per-service lists in `demo-config.yaml` name it by. */
+export interface ListedLaw {
+  service?: string | null;
+  law_path?: string;
+}
+
+/** A list in `demo-config.yaml`: service -> law paths. */
+type LawsByService = Record<string, string[] | undefined> | null | undefined;
+
+/** Does a per-service list (`hidden_laws`, `review_laws`, `portal_laws`, ...) name this law, or a directory above it? */
+export function isListed(lists: LawsByService, law: ListedLaw): boolean {
+  const path = law.law_path;
+  if (path === undefined) return false;
+  return (lists?.[law.service ?? ''] ?? []).some((p) => path === p || path.startsWith(`${p}/`));
+}
 
 /** De uitvoeringsblokken van alle artikelen van een wet. */
 function executions(lawDoc: LawDocLike | null | undefined): ExecutionLike[] {
@@ -47,7 +47,8 @@ function executions(lawDoc: LawDocLike | null | undefined): ExecutionLike[] {
 }
 
 /**
- * Levert deze wet ergens iets op dat de burger zelf aangaat?
+ * Levert deze wet ergens een beschikking op: een besluit dat je aanvraagt of
+ * dat je wordt opgelegd, en waartegen bezwaar openstaat (de zorgtoeslag)?
  *
  * Eén artikel is genoeg: een wet hoort op het portaal omdat één van haar
  * artikelen daar hoort. De Wet op de zorgtoeslag heeft naast het recht
@@ -55,7 +56,24 @@ function executions(lawDoc: LawDocLike | null | undefined): ExecutionLike[] {
  * consumeren.
  */
 export function producesBeschikking(lawDoc: LawDocLike | null | undefined): boolean {
-  return executions(lawDoc).some((ex) => producedItems(actsOf(ex)).some((p) => PORTAL_CHARACTERS.has(legalCharacterOf(p))));
+  return executions(lawDoc).some((ex) => producedItems(actsOf(ex)).some((p) => legalCharacterOf(p) === 'BESCHIKKING'));
+}
+
+/** The part of `demo-config.yaml` that says which laws are on a portal without a decision. */
+export interface PortalConfig {
+  portal_laws?: LawsByService;
+}
+
+/**
+ * Gaat deze wet de burger of het bedrijf zelf aan? Een wet met een beschikking
+ * wel. Een plicht of een rechtspositie ontstaat van rechtswege, zonder
+ * handeling van een bestuursorgaan (artikel B1 Kieswet: wie kiesgerechtigd is),
+ * en dat staat dus niet als handeling in het regelwerk (schema v0.10.0). Welke
+ * van die wetten het portaal toch toont, zegt `portal_laws` in
+ * demo-config.yaml.
+ */
+export function concernsSubject(law: ListedLaw & { doc: LawDocLike | null | undefined }, config: PortalConfig | null | undefined): boolean {
+  return producesBeschikking(law.doc) || isListed(config?.portal_laws, law);
 }
 
 /**
@@ -104,7 +122,11 @@ export function isDelegationProvider(lawDoc: LawDocLike | null | undefined): boo
  * Wat een deployment vervolgens nog wegfiltert (`hidden_laws`) is een keuze
  * van die deployment en staat los van wat de wet zegt.
  */
-export function isEntrypointFor(lawDoc: LawDocLike | null | undefined, wantedSubject: Subject | null): boolean {
-  if (isDelegationProvider(lawDoc)) return false;
-  return producesBeschikking(lawDoc) && subjectOf(lawDoc) === wantedSubject;
+export function isEntrypointFor(
+  law: ListedLaw & { doc: LawDocLike | null | undefined },
+  wantedSubject: Subject | null,
+  config?: PortalConfig | null,
+): boolean {
+  if (isDelegationProvider(law.doc)) return false;
+  return concernsSubject(law, config) && subjectOf(law.doc) === wantedSubject;
 }

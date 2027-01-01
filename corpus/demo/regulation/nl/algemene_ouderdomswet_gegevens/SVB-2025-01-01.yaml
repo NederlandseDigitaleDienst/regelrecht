@@ -1,6 +1,6 @@
 ---
 $schema: >-
-  https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.5.8/schema/v0.5.8/schema.json
+  https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: algemene_ouderdomswet_gegevens
 regulatory_layer: WET
 publication_date: '2020-01-01'
@@ -70,31 +70,20 @@ articles:
       # en later) verwijst de tekst zelf naar de formule van het tweede lid, niet naar een
       # getal: die tak is daarom als untranslatable gemarkeerd (zie onder) en leest de
       # geregistreerde pensioenleeftijd, in lijn met de audit (AUDIT_GETROUWHEID.md).
-      untranslatables:
-        - construct: >-
-            formule van lid 2 (V = (L - 18,26) - (P - 65)) voor het kalenderjaar van
-            verhoging vanaf 2025
-          reason: >-
-            P is de pensioengerechtigde leeftijd in het voorafgaande kalenderjaar, dus de
-            uitkomst van diezelfde formule een jaar eerder. De tekst geeft geen getal voor
-            P in enig jaar vanaf 2025 (in tegenstelling tot de tabel in lid 1 onder a t/m m,
-            die tot en met 2024 wel vaste getallen geeft); zonder een jaarreeks van eerder
-            vastgestelde P-waarden (het "landelijk vastgesteld gegeven" waarnaar Onze
-            Minister via de Staatscourant verwijst, lid 2 slot) kan de cascade voor 2025 en
-            later niet uit deze tekst worden afgeleid. Zie ook de leeftijdsbepaling-wet
-            (algemene_ouderdomswet/leeftijdsbepaling/SVB-2024-01-01.yaml), die dezelfde
-            formule voor 2026+ modelleert met een reeks vaste jaarwaarden
-            (`verhoging_2013`..`verhoging_2025`) die evenmin uit déze wettekst blijken.
-          suggestion: >-
-            Voeg een jaargebonden gegeven `pensioengerechtigde_leeftijd_kalenderjaar` toe
-            (bv. als source: {} tabel per jaar) zodat P voor elk jaar vanaf 2025 uit een
-            vastgestelde reeks kan worden gelezen in plaats van uit het register.
-          legal_text_excerpt: >-
-            n. in 2025 en de kalenderjaren daarna: de pensioengerechtigde leeftijd en de
-            aanvangsleeftijd, die jaarlijks op basis van de verhoging van de
-            pensioengerechtigde leeftijd en de aanvangsleeftijd op grond van het tweede lid
-            worden vastgesteld.
-          accepted: true
+      # Niet gemodelleerd: formule van lid 2 (V = (L - 18,26) - (P - 65)) voor het kalenderjaar
+      # van verhoging vanaf 2025. P is de pensioengerechtigde leeftijd in het voorafgaande
+      # kalenderjaar, dus de uitkomst van diezelfde formule een jaar eerder. De tekst geeft geen
+      # getal voor P in enig jaar vanaf 2025 (in tegenstelling tot de tabel in lid 1 onder a t/m
+      # m, die tot en met 2024 wel vaste getallen geeft); zonder een jaarreeks van eerder
+      # vastgestelde P-waarden (het "landelijk vastgesteld gegeven" waarnaar Onze Minister via
+      # de Staatscourant verwijst, lid 2 slot) kan de cascade voor 2025 en later niet uit deze
+      # tekst worden afgeleid. Zie ook de leeftijdsbepaling-wet
+      # (algemene_ouderdomswet/leeftijdsbepaling/SVB-2024-01-01.yaml), die dezelfde formule voor
+      # 2026+ modelleert met een reeks vaste jaarwaarden (`verhoging_2013`..`verhoging_2025`)
+      # die evenmin uit déze wettekst blijken. Om dit op te lossen: Voeg een jaargebonden
+      # gegeven `pensioengerechtigde_leeftijd_kalenderjaar` toe (bv. als source: {} tabel per
+      # jaar) zodat P voor elk jaar vanaf 2025 uit een vastgestelde reeks kan worden gelezen in
+      # plaats van uit het register.
       definitions:
         # Lid 1 onder a t/m m: vaste, in de tekst genoemde pensioengerechtigde leeftijd
         # per kalenderjaar (afgerond op hele jaren; de maanden in de tekst tellen niet mee
@@ -113,9 +102,6 @@ articles:
         pensioenleeftijd_2023: 66
         pensioenleeftijd_2024: 67
       execution:
-        produces:
-          legal_character: INFORMATIEF
-          decision_type: GEEN_BESLUIT
         parameters:
           - name: bsn
             type: string

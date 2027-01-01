@@ -1,6 +1,6 @@
 ---
 $schema: >-
-  https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.5.8/schema/v0.5.8/schema.json
+  https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: algemene_nabestaandenwet
 regulatory_layer: WET
 publication_date: '2026-01-01'
@@ -40,6 +40,11 @@ articles:
       een onbillijkheid van overwegende aard.
     url: https://wetten.overheid.nl/BWBR0007795/2026-01-01#Artikel14
     machine_readable:
+      act_kinds:
+        # Eigen keuze: de wet noemt deze variant niet.
+        - extends: algemene_wet_bestuursrecht#BESLUIT
+          variants:
+            - TOEKENNING
       definitions:
         bruto_uitkering: 146500
         vrijlating_maandelijks:
@@ -48,9 +53,17 @@ articles:
         ao_drempel: 45
         maanden_per_jaar: 12
       execution:
-        produces:
-          legal_character: BESCHIKKING
-          decision_type: TOEKENNING
+        acts:
+          - kind: algemene_wet_bestuursrecht#BESLUIT
+            legal_character: BESCHIKKING
+            variant: TOEKENNING
+            outputs:
+              - heeft_kind_onder_18
+              - voldoet_aan_voorwaarden
+              - is_gerechtigd
+              - bruto_uitkering
+              - inkomenskorting
+              - netto_uitkering
         parameters:
           - name: bsn
             type: string
@@ -95,7 +108,6 @@ articles:
           - name: inkomen
             type: amount
             type_spec:
-              unit: eurocent
               min: 0
             source:
               regulation: wet_inkomstenbelasting
@@ -146,17 +158,14 @@ articles:
           - name: bruto_uitkering
             type: amount
             type_spec:
-              unit: eurocent
               min: 0
           - name: inkomenskorting
             type: amount
             type_spec:
-              unit: eurocent
               min: 0
           - name: netto_uitkering
             type: amount
             type_spec:
-              unit: eurocent
               min: 0
         actions:
           # Art. 14 lid 1 onder a Anw: "een ongehuwd kind heeft, dat jonger is dan 18
@@ -276,23 +285,12 @@ articles:
                 https://wetten.overheid.nl/BWBR0007795/2024-01-01#Hoofdstuk3_Paragraaf2_Artikel18
               juriconnect: jci1.3:c:BWBR0007795&artikel=18&z=2024-01-01&g=2024-01-01
               explanation: 'Artikel 18 Anw: netto uitkering na inkomensverrekening'
-      untranslatables:
-        - construct: >-
-            "ongehuwd" en "niet tot het huishouden van een ander behoort" als
-            eisen aan het kind (art. 14 lid 1 onder a)
-          reason: >-
-            De Wet BRP levert per kind alleen kind_bsn en geboortedatum (zie
-            bindings.yaml "kinderen_gegevens"); er is geen bronveld voor de
-            burgerlijke staat van een kind, en geen bronveld voor de vraag of
-            een kind tot het huishouden van een ander (dan de nabestaande)
-            behoort. De leeftijdstoets (AGE < 18) is wel gemodelleerd
-            (output heeft_kind_onder_18).
-          suggestion: >-
-            Voeg een bron toe voor de burgerlijke staat van een kind en voor
-            de huishoudensrelatie van een kind tot de nabestaande, of harvest
-            deze uit de BRP-huishoudenregistratie zodra die de demo-corpus
-            heeft.
-          legal_text_excerpt: >-
-            een ongehuwd kind heeft, dat jonger is dan 18 jaar en niet tot het
-            huishouden van een ander behoort
-          accepted: true
+      # Niet gemodelleerd: "ongehuwd" en "niet tot het huishouden van een ander behoort" als
+      # eisen aan het kind (art. 14 lid 1 onder a). De Wet BRP levert per kind alleen kind_bsn
+      # en geboortedatum (zie bindings.yaml "kinderen_gegevens"); er is geen bronveld voor de
+      # burgerlijke staat van een kind, en geen bronveld voor de vraag of een kind tot het
+      # huishouden van een ander (dan de nabestaande) behoort. De leeftijdstoets (AGE < 18) is
+      # wel gemodelleerd (output heeft_kind_onder_18). Om dit op te lossen: Voeg een bron toe
+      # voor de burgerlijke staat van een kind en voor de huishoudensrelatie van een kind tot de
+      # nabestaande, of harvest deze uit de BRP-huishoudenregistratie zodra die de demo-corpus
+      # heeft.

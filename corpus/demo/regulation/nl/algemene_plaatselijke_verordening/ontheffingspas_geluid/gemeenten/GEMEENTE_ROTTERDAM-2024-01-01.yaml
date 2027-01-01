@@ -1,6 +1,6 @@
 ---
 $schema: >-
-  https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.5.8/schema/v0.5.8/schema.json
+  https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: algemene_plaatselijke_verordening/ontheffingspas_geluid
 regulatory_layer: GEMEENTELIJKE_VERORDENING
 publication_date: '2024-01-01'
@@ -25,13 +25,28 @@ articles:
       eerste lid aanwijzen. <section class="section-chapter js-scrollSection"
     url: https://lokaleregelgeving.overheid.nl/CVDR373493#artikel_4:2
     machine_readable:
+      act_kinds:
+        # Eigen keuze: de wet noemt deze variant niet.
+        - extends: algemene_wet_bestuursrecht#BESLUIT
+          variants:
+            - TOEKENNING
       definitions:
         max_ontheffingen_per_jaar: 12
         min_aanvraagtermijn_dagen: 2
       execution:
-        produces:
-          legal_character: BESCHIKKING
-          decision_type: TOEKENNING
+        acts:
+          - kind: algemene_wet_bestuursrecht#BESLUIT
+            legal_character: BESCHIKKING
+            variant: TOEKENNING
+            outputs:
+              - voldoet_aan_voorwaarden
+              - komt_in_aanmerking_voor_geluidsontheffing
+              - aantal_verleende_ontheffingen_dit_jaar
+              - resterende_ontheffingen_dit_jaar
+              - tijdig_aangevraagd
+              - geen_geluidsklachten
+              - bedrijf_actief
+              - maximale_eindtijd
         parameters:
           - name: kvk_nummer
             type: string
@@ -193,11 +208,7 @@ articles:
               url: https://lokaleregelgeving.overheid.nl/CVDR373493
               explanation: >-
                 Het bedrijf voldoet aan alle criteria voor een geluidsontheffing
-      untranslatables:
-        - construct: >-
-            aanvraagtermijn in uren, gemeten vanaf de starttijd van de activiteit
-          reason: >-
-            De engine rekent met datums, niet met tijdstippen. De termijn van 48 uur is uitgedrukt als
-            twee kalenderdagen tussen de peildatum en de activiteitsdatum; de starttijd van de
-            activiteit weegt niet mee.
-          accepted: true
+      # Niet gemodelleerd: aanvraagtermijn in uren, gemeten vanaf de starttijd van de
+      # activiteit. De engine rekent met datums, niet met tijdstippen. De termijn van 48 uur is
+      # uitgedrukt als twee kalenderdagen tussen de peildatum en de activiteitsdatum; de
+      # starttijd van de activiteit weegt niet mee.

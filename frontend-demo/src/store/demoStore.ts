@@ -33,7 +33,7 @@ import {
 } from '../data/delegation';
 import { verdictOf } from '../data/format';
 import { driftOf } from '../data/caseDrift';
-import { isEntrypointFor } from '../data/entrypoints';
+import { isEntrypointFor, isListed } from '../data/entrypoints';
 import { featureFlagEnabled } from '../data/featureFlags';
 import { assignClaimOwnership } from '../data/claimOwnership';
 import { activeLocale, t } from '../i18n/index.js';
@@ -628,9 +628,8 @@ function setReferenceDate(date: string): void {
  */
 function isLawEnabled(lawEntry: Pick<LawEntry, 'service' | 'law_path'>): boolean {
   const cfg: DemoConfig = corpus.value?.config ?? {};
-  const inList = (map: Record<string, string[] | undefined> | undefined) => (map?.[lawEntry.service] ?? []).some((p) => lawEntry.law_path === p || lawEntry.law_path.startsWith(`${p}/`));
-  if (inList(cfg.hidden_laws)) return false;
-  if (!activeDelegation.value && inList(profile.value?.disabled_laws)) return false;
+  if (isListed(cfg.hidden_laws, lawEntry)) return false;
+  if (!activeDelegation.value && isListed(profile.value?.disabled_laws, lawEntry)) return false;
   return true;
 }
 
@@ -647,7 +646,7 @@ const portalLaws = computed<LawEntry[]>(() => {
   if (!corpus.value || !profile.value) return [];
   const wanted = portalSubject(activeDelegation.value);
   return [...corpus.value.latestById.values()].filter(
-    (law) => isEntrypointFor(law.doc, wanted) && isLawEnabled(law),
+    (law) => isEntrypointFor(law, wanted, corpus.value?.config) && isLawEnabled(law),
   );
 });
 
@@ -1003,7 +1002,7 @@ function caseDrift(
   // De behandelaar heeft de zaak al in handen en geeft hem mee; de portal
   // zoekt hem op bij het huidige onderwerp.
   // A subject with an `id` is a case; persona parameters have none.
-  return driftOf(subject?.id ? (subject as DemoCase) : findCase(lawEntry, subject as SubjectParams | null), evaluation);
+  return driftOf(subject?.id ? (subject as DemoCase) : findCase(lawEntry, subject as SubjectParams | null), evaluation, lawEntry.doc);
 }
 
 /**

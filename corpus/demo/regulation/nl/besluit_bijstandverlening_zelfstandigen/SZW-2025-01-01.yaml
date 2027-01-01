@@ -1,6 +1,6 @@
 ---
 $schema: >-
-  https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.5.8/schema/v0.5.8/schema.json
+  https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: besluit_bijstandverlening_zelfstandigen
 regulatory_layer: WET
 publication_date: '2025-01-01'
@@ -38,6 +38,11 @@ articles:
       begeleiding.
     url: https://wetten.overheid.nl/BWBR0015711/2025-01-01#Artikel2
     machine_readable:
+      act_kinds:
+        # Eigen keuze: de wet noemt deze variant niet.
+        - extends: algemene_wet_bestuursrecht#BESLUIT
+          variants:
+            - TOEKENNING
       definitions:
         vermogensgrens_laag: 5803500
         bedrijfskapitaal_gevestigd: 25342000
@@ -60,9 +65,18 @@ articles:
         type_lening_renteloos: LENING_RENTELOOS
         type_om_niet: OM_NIET
       execution:
-        produces:
-          legal_character: BESCHIKKING
-          decision_type: TOEKENNING
+        acts:
+          - kind: algemene_wet_bestuursrecht#BESLUIT
+            legal_character: BESCHIKKING
+            variant: TOEKENNING
+            outputs:
+              - voldoet_aan_voorwaarden
+              - is_gerechtigd
+              - categorie_zelfstandige
+              - algemene_bijstand_bedrag
+              - max_duur_maanden
+              - bedrijfskapitaal_max
+              - bedrijfskapitaal_type
         parameters:
           - name: bsn
             type: string
@@ -121,7 +135,6 @@ articles:
           - name: basisbedrag_bijstand
             type: amount
             type_spec:
-              unit: eurocent
               min: 0
             source:
               regulation: participatiewet/bijstand
@@ -143,7 +156,6 @@ articles:
           - name: algemene_bijstand_bedrag
             type: amount
             type_spec:
-              unit: eurocent
               min: 0
           - name: max_duur_maanden
             type: number
@@ -152,7 +164,6 @@ articles:
           - name: bedrijfskapitaal_max
             type: amount
             type_spec:
-              unit: eurocent
               min: 0
           - name: bedrijfskapitaal_type
             type: string
@@ -361,16 +372,11 @@ articles:
               juriconnect: jci1.3:c:BWBR0015711&artikel=14&z=2025-01-01&g=2025-01-01
               explanation: >-
                 Het type bedrijfskapitaal verschilt per categorie zelfstandige
-      untranslatables:
-        - construct: >-
-            "een inkomen geniet dat duurzaam ontoereikend is om in de noodzakelijke kosten
-            van het bestaan te voorzien" (art. 2 lid 1 onder c)
-          reason: >-
-            De tekst geeft geen inkomensgrens of berekeningswijze voor "duurzaam ontoereikend";
-            dat is een discretionair oordeel van het college. Dit bestand bevat geen ander
-            artikel dat de grens stelt, en de eerder gebruikte definitie min_inkomen_ouder had
-            geen bron in de tekst (verwijderd bij de getrouwheidsaudit).
-          suggestion: >-
-            Voeg een inkomensgrens toe zodra een artikel of ministeriële regeling die stelt, of
-            modelleer het oordeel als open_term met de collegebeslissing als input
-          accepted: true
+      # Niet gemodelleerd: "een inkomen geniet dat duurzaam ontoereikend is om in de
+      # noodzakelijke kosten van het bestaan te voorzien" (art. 2 lid 1 onder c). De tekst geeft
+      # geen inkomensgrens of berekeningswijze voor "duurzaam ontoereikend"; dat is een
+      # discretionair oordeel van het college. Dit bestand bevat geen ander artikel dat de grens
+      # stelt, en de eerder gebruikte definitie min_inkomen_ouder had geen bron in de tekst
+      # (verwijderd bij de getrouwheidsaudit). Om dit op te lossen: Voeg een inkomensgrens toe
+      # zodra een artikel of ministeriële regeling die stelt, of modelleer het oordeel als
+      # open_term met de collegebeslissing als input

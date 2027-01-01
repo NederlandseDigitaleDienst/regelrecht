@@ -1,6 +1,6 @@
 ---
 $schema: >-
-  https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.5.8/schema/v0.5.8/schema.json
+  https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: pensioenwet
 regulatory_layer: WET
 publication_date: '2026-01-01'
@@ -279,15 +279,28 @@ articles:
       pensioeninstelling of persoon zijn hoofdbestuur heeft.
     url: https://wetten.overheid.nl/BWBR0020809/2026-01-01#Artikel1
     machine_readable:
+      act_kinds:
+        # Eigen keuze: de wet noemt deze variant niet.
+        - extends: algemene_wet_bestuursrecht#BESLUIT
+          variants:
+            - TOEKENNING
       definitions:
         opbouw_middelloon: 0.0175
         opbouw_eindloon: 0.0167
         omrekenfactor_kapitaal: 0.05
         maanden_per_jaar: 12
       execution:
-        produces:
-          legal_character: BESCHIKKING
-          decision_type: TOEKENNING
+        acts:
+          - kind: algemene_wet_bestuursrecht#BESLUIT
+            legal_character: BESCHIKKING
+            variant: TOEKENNING
+            outputs:
+              - voldoet_aan_voorwaarden
+              - is_gepensioneerd
+              - pensioenkapitaal
+              - pensioen_uitkering_bruto
+              - pensioen_uitkering_maandelijks
+              - pensioenleeftijd
         parameters:
           - name: bsn
             type: string
@@ -349,17 +362,14 @@ articles:
             type: amount
             nullable: true
             type_spec:
-              unit: eurocent
               min: 0
           - name: pensioen_uitkering_bruto
             type: amount
             type_spec:
-              unit: eurocent
               min: 0
           - name: pensioen_uitkering_maandelijks
             type: amount
             type_spec:
-              unit: eurocent
               precision: 0
               min: 0
           - name: pensioenleeftijd

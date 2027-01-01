@@ -1,6 +1,6 @@
 ---
 $schema: >-
-  https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.5.8/schema/v0.5.8/schema.json
+  https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: omgevingswet/energiebesparing/informatieplicht
 regulatory_layer: WET
 publication_date: '2024-01-01'
@@ -34,9 +34,8 @@ articles:
         volgende_deadline: '2027-12-01'
         rapportage_methode: RVO eLoket (mijn.rvo.nl) met eHerkenning niveau 2+
       execution:
-        produces:
-          legal_character: BESCHIKKING
-          decision_type: ANDERE_HANDELING
+        # Geen handeling van een bestuursorgaan: het artikel laat een informatieplicht van
+        # het bedrijf doorlopen.
         parameters:
           - name: kvk_nummer
             type: string

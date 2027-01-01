@@ -1,6 +1,6 @@
 ---
 $schema: >-
-  https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.5.9/schema/v0.5.9/schema.json
+  https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: machtigingenwet
 regulatory_layer: WET
 publication_date: '2024-01-01'
@@ -75,9 +75,6 @@ articles:
         beperkte_bevoegdheid_rechten:
           - LEZEN
       execution:
-        produces:
-          legal_character: RECHTSPOSITIE
-          decision_type: GEEN_BESLUIT
         parameters:
           - name: bsn
             type: string
@@ -310,28 +307,13 @@ articles:
               juriconnect: jci1.3:c:BWBR0021777&artikel=18&z=2024-01-01&g=2024-01-01
               explanation: >-
                 Uitschrijvingsdatum uit Handelsregister, null indien nog actief
-      untranslatables:
-        - construct: >-
-            iteratie over variabel aantal functionarissen en bevoegdheden
-          reason: >-
-            FOREACH niet beschikbaar in v0.5.1 schema; het aantal functionarissen en bevoegdheden per
-            rechtspersoon is dynamisch en kan niet vooraf worden uitgerold
-          suggestion: >-
-            Voeg FOREACH toe aan het schema of beperk het aantal functionarissen tot een vast maximum
-          accepted: true
-        - construct: >-
-            vertegenwoordigingsbevoegdheid van eigenaar (eenmanszaak), vennoot/maat (VOF, maatschap)
-            en beherend vennoot (CV) (definitie eigenaar_functies)
-          reason: >-
-            Art. 2:240 BW regelt uitsluitend de vertegenwoordiging van rechtspersonen met een bestuur
-            in de zin van Boek 2 BW. Eenmanszaak, VOF, maatschap en CV zijn geen rechtspersonen en
-            hebben geen bestuur; hun vertegenwoordigingsbevoegdheid berust op Boek 7A BW (titel 9,
-            maatschap/vennootschap) en op de vennootschapsovereenkomst, niet op art. 2:240. Die
-            wettekst staat niet in dit corpus (alleen Burgerlijk Wetboek Boek 2 en de
-            Handelsregisterwet 2007), dus de grondslag kan hier niet worden aangehaald.
-          legal_text_excerpt: >-
-            2 De bevoegdheid tot vertegenwoordiging komt mede aan iedere bestuurder toe.
-          suggestion: >-
-            Boek 7A BW (maatschap/vennootschap onder firma) opnemen in het corpus en eigenaar_functies
-            daaraan koppelen in plaats van aan art. 2:240
-          accepted: true
+      # Niet gemodelleerd: vertegenwoordigingsbevoegdheid van eigenaar (eenmanszaak),
+      # vennoot/maat (VOF, maatschap) en beherend vennoot (CV) (definitie eigenaar_functies).
+      # Art. 2:240 BW regelt uitsluitend de vertegenwoordiging van rechtspersonen met een
+      # bestuur in de zin van Boek 2 BW. Eenmanszaak, VOF, maatschap en CV zijn geen
+      # rechtspersonen en hebben geen bestuur; hun vertegenwoordigingsbevoegdheid berust op Boek
+      # 7A BW (titel 9, maatschap/vennootschap) en op de vennootschapsovereenkomst, niet op art.
+      # 2:240. Die wettekst staat niet in dit corpus (alleen Burgerlijk Wetboek Boek 2 en de
+      # Handelsregisterwet 2007), dus de grondslag kan hier niet worden aangehaald. Om dit op te
+      # lossen: Boek 7A BW (maatschap/vennootschap onder firma) opnemen in het corpus en
+      # eigenaar_functies daaraan koppelen in plaats van aan art. 2:240

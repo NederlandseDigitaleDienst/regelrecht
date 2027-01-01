@@ -53,15 +53,16 @@ describe('simulationLaws', () => {
     expect(runnable.map((l) => l.id)).toEqual(['alcoholwet']);
   });
 
-  it('neemt een rechtspositie mee', () => {
+  it('neemt een wet uit portal_laws mee', () => {
     // Kiesgerechtigdheid: geen besluit, wel iets wat de burger aangaat.
-    const corpus = corpusOf(law('kieswet', 'RECHTSPOSITIE'));
+    const kieswet = { ...law('kieswet'), service: 'KIESRAAD', law_path: 'kieswet' };
+    const corpus = { ...corpusOf(kieswet), config: { portal_laws: { KIESRAAD: ['kieswet'] } } };
     expect(simulationLaws(corpus, 'burgers').runnable.map((l) => l.id)).toEqual(['kieswet']);
   });
 
   it('laat delegatieleveranciers buiten de simulatie', () => {
     const corpus = corpusOf(
-      law('gezag', 'RECHTSPOSITIE', ['bsn'], ['heeft_delegaties', 'subject_ids', 'delegation_types']),
+      law('gezag', 'BESCHIKKING', ['bsn'], ['heeft_delegaties', 'subject_ids', 'delegation_types']),
     );
     expect(simulationLaws(corpus, 'burgers').runnable).toEqual([]);
   });

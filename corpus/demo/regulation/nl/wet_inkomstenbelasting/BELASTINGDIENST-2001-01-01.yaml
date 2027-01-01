@@ -1,6 +1,6 @@
 ---
 $schema: >-
-  https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.5.8/schema/v0.5.8/schema.json
+  https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: wet_inkomstenbelasting
 regulatory_layer: WET
 publication_date: '2001-01-01'
@@ -19,6 +19,13 @@ articles:
       2 Nederlands inkomen is inkomen bedoeld in hoofdstuk 7.
     url: https://wetten.overheid.nl/BWBR0011353/2001-01-01#Artikel2.1
     machine_readable:
+      act_kinds:
+        # Artikel 9.1, eerste lid: "geheven bij wege van aanslag".
+        # De aanslag zelf staat in artikel 11 van de Algemene wet inzake rijksbelastingen;
+        # die wet staat niet in dit corpus.
+        - extends: algemene_wet_bestuursrecht#BESLUIT
+          variants:
+            - AANSLAG
       definitions:
         box1_schijf1_grens:
           value: 7457300
@@ -87,9 +94,35 @@ articles:
           type: amount
         min_personal_income: 0
       execution:
-        produces:
-          legal_character: BESCHIKKING
-          decision_type: AANSLAG
+        acts:
+          - kind: algemene_wet_bestuursrecht#BESLUIT
+            legal_character: BESCHIKKING
+            variant: AANSLAG
+            outputs:
+              - totale_belastingschuld
+              - box1_inkomen
+              - box1_belasting
+              - box2_inkomen
+              - box2_belasting
+              - box3_inkomen
+              - box3_belasting
+              - algemene_heffingskorting
+              - arbeidskorting
+              - inkomensafhankelijke_combinatiekorting
+              - totale_heffingskortingen
+              - belastbaar_inkomen
+              - buitenlands_inkomen
+              - inkomen
+              - vermogen
+              - partner_box1_inkomen
+              - partner_box2_inkomen
+              - partner_box3_inkomen
+              - partner_buitenlands_inkomen
+              - partner_inkomen
+              - gezamenlijk_vermogen
+              - bezittingen
+              - bedrijfsinkomen
+              - maandelijks_inkomen
         parameters:
           - name: bsn
             type: string
@@ -235,110 +268,70 @@ articles:
           - name: totale_belastingschuld
             type: amount
             type_spec:
-              unit: eurocent
               precision: 0
               min: 0
           - name: box1_inkomen
             type: amount
-            type_spec:
-              unit: eurocent
           - name: box1_belasting
             type: amount
             type_spec:
-              unit: eurocent
               min: 0
           - name: box2_inkomen
             type: amount
-            type_spec:
-              unit: eurocent
           - name: box2_belasting
             type: amount
             type_spec:
-              unit: eurocent
               min: 0
           - name: box3_inkomen
             type: amount
-            type_spec:
-              unit: eurocent
           - name: box3_belasting
             type: amount
             type_spec:
-              unit: eurocent
               min: 0
           - name: algemene_heffingskorting
             type: amount
             type_spec:
-              unit: eurocent
               min: 0
           - name: arbeidskorting
             type: amount
             type_spec:
-              unit: eurocent
               min: 0
           - name: inkomensafhankelijke_combinatiekorting
             type: amount
             type_spec:
-              unit: eurocent
               min: 0
           - name: totale_heffingskortingen
             type: amount
             type_spec:
-              unit: eurocent
               precision: 0
               min: 0
           - name: belastbaar_inkomen
             type: amount
-            type_spec:
-              unit: eurocent
           - name: buitenlands_inkomen
             type: amount
-            type_spec:
-              unit: eurocent
           - name: inkomen
             type: amount
-            type_spec:
-              unit: eurocent
           - name: vermogen
             type: amount
-            type_spec:
-              unit: eurocent
           - name: partner_box1_inkomen
             type: amount
-            type_spec:
-              unit: eurocent
           - name: partner_box2_inkomen
             type: amount
-            type_spec:
-              unit: eurocent
           - name: partner_box3_inkomen
             type: amount
-            type_spec:
-              unit: eurocent
           - name: partner_buitenlands_inkomen
             type: amount
             nullable: true
-            type_spec:
-              unit: eurocent
           - name: partner_inkomen
             type: amount
-            type_spec:
-              unit: eurocent
           - name: gezamenlijk_vermogen
             type: amount
-            type_spec:
-              unit: eurocent
           - name: bezittingen
             type: amount
-            type_spec:
-              unit: eurocent
           - name: bedrijfsinkomen
             type: amount
-            type_spec:
-              unit: eurocent
           - name: maandelijks_inkomen
             type: amount
-            type_spec:
-              unit: eurocent
         actions:
           - output: box1_inkomen
             value:

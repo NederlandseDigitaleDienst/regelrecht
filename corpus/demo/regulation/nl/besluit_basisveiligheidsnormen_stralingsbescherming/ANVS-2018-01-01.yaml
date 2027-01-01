@@ -1,6 +1,6 @@
 ---
 $schema: >-
-  https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.5.8/schema/v0.5.8/schema.json
+  https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: besluit_basisveiligheidsnormen_stralingsbescherming
 regulatory_layer: WET
 publication_date: '2018-01-01'
@@ -54,9 +54,8 @@ articles:
         limiet_type_buiten_locatie: effectieve_dosis_buiten_locatie
         limiet_type_huid: equivalente_dosis_huid
       execution:
-        produces:
-          legal_character: BESLUIT_VAN_ALGEMENE_STREKKING
-          decision_type: ALGEMEEN_VERBINDEND_VOORSCHRIFT
+        # Geen handeling: het artikel geeft de weigeringsgronden waarop een ander besluit
+        # (de vergunning) wordt getoetst.
         parameters:
           - name: verwachte_dosis_jaar
             type: number

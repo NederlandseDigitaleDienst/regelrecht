@@ -1,6 +1,6 @@
 ---
 $schema: >-
-  https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.5.9/schema/v0.5.9/schema.json
+  https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: wgbo_vertegenwoordiger
 regulatory_layer: WET
 publication_date: '2024-01-01'
@@ -71,9 +71,6 @@ articles:
           - CLAIMS_INDIENEN
           - BESLUITEN_ONTVANGEN
       execution:
-        produces:
-          legal_character: RECHTSPOSITIE
-          decision_type: GEEN_BESLUIT
         parameters:
           - name: bsn
             type: string
@@ -342,15 +339,13 @@ articles:
                 jci1.3:c:BWBR0005290&boek=7&artikel=465&z=2024-01-01&g=2024-01-01
               explanation: >-
                 Vertegenwoordiging eindigt bij herstel wilsbekwaamheid of overlijden
-      untranslatables:
-        - construct: iteratie over variabel aantal WGBO-vertegenwoordigingen
-          reason: >-
-            FOREACH niet beschikbaar in v0.5.1 schema; het aantal vertegenwoordigingsrelaties is
-            dynamisch en kan niet vooraf worden uitgerold
-          suggestion: >-
-            Voeg FOREACH toe aan het schema of beperk het aantal registraties tot een vast maximum
-          accepted: true
-        - construct: >-
+      # Niet gemodelleerd: dat een veld van een relatie in $familie_relaties ontbreekt (bv. of
+      # de relatie schriftelijk is gemachtigd, of "dat niet wenst"). De input declareert zijn
+      # `columns` niet (schema v0.8.20), waarin elke kolom null mag zijn. De afwezigheid van een
+      # schriftelijk gemachtigde ("ontbreekt zodanige persoon") wordt daarom getoetst als "geen
+      # enkele relatie in de lijst heeft is_gemachtigd true".
+      markings:
+        - about: >-
             Art. 7:465 lid 1 en 2 BW ("indien de patiënt de leeftijd van twaalf jaren nog niet
             heeft bereikt ... jegens de ouders die het gezag over de patiënt uitoefenen dan wel
             jegens zijn voogd" resp. "tenzij zodanige patiënt meerderjarig is en onder curatele
@@ -365,19 +360,14 @@ articles:
             van een FOREACH over $familie_relaties met het bsn van dat item als parameter. Zonder
             die opzoeking kan de actie niet vaststellen of lid 3 (de rangorde die deze actie wel
             modelleert) hier toepassing mist doordat lid 1 of 2 al voorziet.
-          suggestion: >-
+          resolved_by: >-
             Voeg een operatie toe die een regeling per FOREACH-item met een dynamische parameter
             kan aanroepen (of maak $familie_relaties zelf een first-class binding die deze feiten
             al meelevert), zodat lid 1 en 2 hier naast lid 3 gemodelleerd kunnen worden.
-          accepted: true
-        - construct: >-
-            nullable veld binnen een item van de array-input $familie_relaties (bv. of een
-            specifieke relatie schriftelijk is gemachtigd, of "dat niet wenst")
-          reason: >-
-            `nullable` is in dit schema alleen declareerbaar op een top-level input of output,
-            niet op een veld binnen een item van een array. De afwezigheid van een schriftelijk
-            gemachtigde ("ontbreekt zodanige persoon") wordt daarom getoetst als "geen enkele
-            relatie in de lijst heeft is_gemachtigd true", niet als een nullable veld.
-          suggestion: >-
-            Voeg item-niveau nullable-declaraties toe aan het array input-schema.
+          resolution: operation
+          target: []
+          legal_text_excerpt: >-
+            tenzij zodanige patiënt meerderjarig is en onder curatele staat of ten behoeve van hem het
+            mentorschap is ingesteld, in welke gevallen nakoming jegens de curator of de mentor
+            geschiedt
           accepted: true

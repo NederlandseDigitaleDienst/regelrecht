@@ -1,6 +1,6 @@
 ---
 $schema: >-
-  https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.5.8/schema/v0.5.8/schema.json
+  https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: zorgverzekeringswet/bijdrage
 regulatory_layer: WET
 publication_date: '2026-01-01'
@@ -16,6 +16,13 @@ articles:
       verschuldigd.
     url: https://wetten.overheid.nl/BWBR0018450/2026-01-01#Artikel41
     machine_readable:
+      act_kinds:
+        # Artikel 49, derde lid: "bij wege van aanslag geheven".
+        # De aanslag zelf staat in artikel 11 van de Algemene wet inzake rijksbelastingen;
+        # die wet staat niet in dit corpus.
+        - extends: algemene_wet_bestuursrecht#BESLUIT
+          variants:
+            - AANSLAG
       definitions:
         maximum_bijdrage_inkomen:
           value: 7541200
@@ -23,9 +30,17 @@ articles:
         percentage_hoog: 0.065
         percentage_laag: 0.0525
       execution:
-        produces:
-          legal_character: BESCHIKKING
-          decision_type: AANSLAG
+        acts:
+          - kind: algemene_wet_bestuursrecht#BESLUIT
+            legal_character: BESCHIKKING
+            variant: AANSLAG
+            outputs:
+              - voldoet_aan_voorwaarden
+              - bijdrage_type
+              - is_aow_gerechtigd
+              - bijdrage_inkomen
+              - bijdrage_inkomen_begrensd
+              - verschuldigde_bijdrage
         parameters:
           - name: bsn
             type: string
@@ -70,7 +85,6 @@ articles:
           - name: inkomen_loon
             type: amount
             type_spec:
-              unit: eurocent
               min: 0
             source:
               regulation: wet_inkomstenbelasting
@@ -90,17 +104,14 @@ articles:
           - name: bijdrage_inkomen
             type: amount
             type_spec:
-              unit: eurocent
               min: 0
           - name: bijdrage_inkomen_begrensd
             type: amount
             type_spec:
-              unit: eurocent
               min: 0
           - name: verschuldigde_bijdrage
             type: amount
             type_spec:
-              unit: eurocent
               min: 0
         actions:
           # Art. 41: de bijdrageplicht is onvoorwaardelijk ("De inhoudingsplichtige en de
@@ -215,27 +226,14 @@ articles:
                 https://wetten.overheid.nl/BWBR0018450/2024-01-01#Hoofdstuk5_Paragraaf5.1_Artikel41
               juriconnect: jci1.3:c:BWBR0018450&artikel=41&z=2024-01-01&g=2024-01-01
               explanation: 'Artikel 41 Zvw: berekening inkomensafhankelijke bijdrage'
-      untranslatables:
-        - construct: >-
-            optelling van de vier IB-bestanddelen (loon, winst uit onderneming, resultaat
-            overige werkzaamheden, periodieke uitkeringen) tot het bijdrage-inkomen, zonder
-            eigenwoningforfait
-          reason: >-
-            wet_inkomstenbelasting in deze corpus exposeert loon_uit_dienstbetrekking,
-            winst_uit_onderneming, resultaat_overige_werkzaamheden en
-            uitkeringen_en_pensioenen alleen als inputs, niet als outputs; alleen de
-            opgetelde box1_inkomen (mét eigenwoningforfait) is een output van die wet.
-            De vier bestanddelen kunnen daardoor niet los als source-outputs worden
-            opgehaald om de juiste optelling te modelleren.
-          suggestion: >-
-            Voeg aan wet_inkomstenbelasting outputs toe voor loon_uit_dienstbetrekking,
-            winst_uit_onderneming, resultaat_overige_werkzaamheden en
-            uitkeringen_en_pensioenen (of een gecombineerde output zonder
-            eigenwoningforfait), zodat deze wet artikel 43 lid 1 letterlijk kan optellen.
-          legal_text_excerpt: >-
-            Artikel 43 1 Het bijdrage-inkomen van een jaar is het gezamenlijke bedrag van
-            hetgeen door de verzekeringsplichtige in dat jaar is genoten aan: a. belastbaar
-            loon [...]; b. belastbare winst uit onderneming [...]; c. belastbaar resultaat
-            uit overige werkzaamheden [...]; d. belastbare periodieke uitkeringen en
-            verstrekkingen [...].
-          accepted: true
+      # Niet gemodelleerd: optelling van de vier IB-bestanddelen (loon, winst uit onderneming,
+      # resultaat overige werkzaamheden, periodieke uitkeringen) tot het bijdrage-inkomen,
+      # zonder eigenwoningforfait. wet_inkomstenbelasting in deze corpus exposeert
+      # loon_uit_dienstbetrekking, winst_uit_onderneming, resultaat_overige_werkzaamheden en
+      # uitkeringen_en_pensioenen alleen als inputs, niet als outputs; alleen de opgetelde
+      # box1_inkomen (mét eigenwoningforfait) is een output van die wet. De vier bestanddelen
+      # kunnen daardoor niet los als source-outputs worden opgehaald om de juiste optelling te
+      # modelleren. Om dit op te lossen: Voeg aan wet_inkomstenbelasting outputs toe voor
+      # loon_uit_dienstbetrekking, winst_uit_onderneming, resultaat_overige_werkzaamheden en
+      # uitkeringen_en_pensioenen (of een gecombineerde output zonder eigenwoningforfait), zodat
+      # deze wet artikel 43 lid 1 letterlijk kan optellen.

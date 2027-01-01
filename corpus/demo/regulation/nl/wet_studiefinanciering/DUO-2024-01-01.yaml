@@ -1,6 +1,6 @@
 ---
 $schema: >-
-  https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.5.8/schema/v0.5.8/schema.json
+  https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: wet_studiefinanciering
 regulatory_layer: WET
 publication_date: '2024-01-01'
@@ -91,7 +91,6 @@ articles:
           - name: ouder1_inkomen
             type: amount
             type_spec:
-              unit: eurocent
               min: 0
             source:
               regulation: wet_inkomstenbelasting
@@ -104,7 +103,6 @@ articles:
           - name: ouder2_inkomen
             type: amount
             type_spec:
-              unit: eurocent
               min: 0
             source:
               regulation: wet_inkomstenbelasting
@@ -141,7 +139,6 @@ articles:
             type: amount
             nullable: true
             type_spec:
-              unit: eurocent
               min: 0
             source:
               regulation: wet_inkomstenbelasting
@@ -155,7 +152,6 @@ articles:
             type: amount
             nullable: true
             type_spec:
-              unit: eurocent
               min: 0
             source:
               regulation: wet_inkomstenbelasting
@@ -184,12 +180,10 @@ articles:
           - name: studiefinanciering
             type: amount
             type_spec:
-              unit: eurocent
               min: 0
           - name: partner_studiefinanciering
             type: amount
             type_spec:
-              unit: eurocent
               min: 0
           - name: is_student
             type: boolean

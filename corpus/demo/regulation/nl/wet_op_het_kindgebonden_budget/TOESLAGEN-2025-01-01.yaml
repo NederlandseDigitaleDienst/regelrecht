@@ -1,6 +1,6 @@
 ---
 $schema: >-
-  https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.5.8/schema/v0.5.8/schema.json
+  https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: wet_op_het_kindgebonden_budget
 regulatory_layer: WET
 publication_date: '2025-01-01'
@@ -85,6 +85,11 @@ articles:
       maanden onafgebroken in Nederland verblijft.
     url: https://wetten.overheid.nl/BWBR0022751/2025-01-01#Artikel2
     machine_readable:
+      act_kinds:
+        # Eigen keuze: de wet noemt deze variant niet.
+        - extends: algemene_wet_bestuursrecht#BESLUIT
+          variants:
+            - TOEKENNING
       definitions:
         basisbedrag_per_kind:
           value: 251100
@@ -118,9 +123,16 @@ articles:
           value: 17942900
           type: amount
       execution:
-        produces:
-          legal_character: BESCHIKKING
-          decision_type: TOEKENNING
+        acts:
+          - kind: algemene_wet_bestuursrecht#BESLUIT
+            legal_character: BESCHIKKING
+            variant: TOEKENNING
+            outputs:
+              - voldoet_aan_voorwaarden
+              - heeft_recht_op_kindgebonden_budget
+              - kindgebonden_budget_jaar
+              - alo_kop_bedrag
+              - woonlandfactor
         parameters:
           - name: bsn
             type: string
@@ -186,7 +198,6 @@ articles:
           - name: toetsingsinkomen
             type: amount
             type_spec:
-              unit: eurocent
               min: 0
             source:
               regulation: uwv_toetsingsinkomen
@@ -201,7 +212,6 @@ articles:
             type: amount
             nullable: true
             type_spec:
-              unit: eurocent
               min: 0
             source:
               regulation: uwv_toetsingsinkomen
@@ -215,7 +225,6 @@ articles:
           - name: vermogen
             type: amount
             type_spec:
-              unit: eurocent
               min: 0
             source:
               regulation: belastingdienst_vermogen
@@ -232,7 +241,6 @@ articles:
             # register levert altijd een bedrag zodra er een bsn is om op te vragen.
             nullable: true
             type_spec:
-              unit: eurocent
               min: 0
             source:
               regulation: belastingdienst_vermogen
@@ -249,13 +257,11 @@ articles:
           - name: kindgebonden_budget_jaar
             type: amount
             type_spec:
-              unit: eurocent
               precision: 0
               min: 0
           - name: alo_kop_bedrag
             type: amount
             type_spec:
-              unit: eurocent
               min: 0
           - name: woonlandfactor
             type: number
@@ -567,11 +573,3 @@ articles:
             actions:
               - output: woonlandpercentage
                 value: 100
-      untranslatables:
-        - construct: iteratie over variabel aantal kinderen voor leeftijdstoeslag
-          reason: >-
-            FOREACH niet beschikbaar in v0.5.1 schema; het aantal kinderen is dynamisch en kan niet
-            vooraf worden uitgerold
-          suggestion: >-
-            Voeg FOREACH toe aan het schema of beperk het aantal kinderen tot een vast maximum
-          accepted: true

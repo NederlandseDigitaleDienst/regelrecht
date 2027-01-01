@@ -29,6 +29,7 @@
 
 import { decisionOf } from '@regelrecht/frontend-shared/produces';
 import type { Produces } from '@regelrecht/frontend-shared/produces';
+import { isListed } from './entrypoints';
 
 /**
  * A case (zaak), as far as this module reads it. `stageState` is what the
@@ -76,9 +77,7 @@ export function reviewedByCaseworker(
   lawEntry: { service: string; law_path: string },
   config: { review_laws?: Record<string, string[] | undefined> | null } | null | undefined,
 ): boolean {
-  return (config?.review_laws?.[lawEntry.service] ?? []).some(
-    (p) => lawEntry.law_path === p || lawEntry.law_path.startsWith(`${p}/`),
-  );
+  return isListed(config?.review_laws, lawEntry);
 }
 
 /**
