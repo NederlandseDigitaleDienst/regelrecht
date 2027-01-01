@@ -646,4 +646,4 @@ Schema v0.10.0 does not stop a rulework on v0.9.0 or earlier from loading. Such 
 - `requires` is read onto the same facts the acts of v0.10.0 give, and its entries that name another provision still load. An executogram stays an executogram.
 - `decision_type` counts as the variant. An application asks for the decision it names with `requests`, or else for the one beside it (`packages/engine/src/procedure_group.rs`).
 
-The rest of the corpus is on versions v0.5.0 to v0.8.27 and works unchanged; no rulework in it is on v0.9.0. A rulework moves when it needs what this version adds. The translation is local to the engine and goes once the corpus and the demo corpus are on v0.10.0.
+Everything in `corpus/regulation` is on v0.10.0 except the two versions of the Wet op de zorgtoeslag (v0.5.8 and v0.8.27), which work unchanged. The translation is local to the engine and goes once the corpus and the demo corpus are on v0.10.0.

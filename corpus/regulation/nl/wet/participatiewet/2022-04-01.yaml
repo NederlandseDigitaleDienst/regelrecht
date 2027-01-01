@@ -1,5 +1,5 @@
 ---
-$schema: https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.5.7/schema/v0.5.7/schema.json
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: participatiewet
 regulatory_layer: WET
 publication_date: '2014-07-15'
@@ -232,8 +232,6 @@ articles:
         norm_gehuwden:
           value: 155958
       execution:
-        produces:
-          legal_character: WAARDEBEPALING
         parameters:
           - name: bsn
             type: string
@@ -259,8 +257,6 @@ articles:
         output:
           - name: normbedrag_artikel_21
             type: amount
-            type_spec:
-              unit: eurocent
           - name: voldoet_aan_voorwaarden_artikel_21
             type: boolean
         actions:
@@ -337,46 +333,57 @@ articles:
       # afbeelding en niet als tekst, en is daarmee niet uit deze wet af te
       # leiden. Hem uit een andere bron overnemen zou het model iets laten
       # beweren wat hier niet staat.
-      untranslatables:
-        - construct: de norm per kalendermaand als functie van A en B (lid 1)
+      markings:
+        - about: de norm per kalendermaand als functie van A en B (lid 1)
           reason: >-
             De formule staat in de BWB-bron als afbeelding en niet als tekst,
-            dus de verhouding tussen A en B volgt niet uit de wettekst.
-          suggestion: >-
-            De formule uit Stb. overnemen zodra een machine-leesbare vorm van
-            artikel 22a lid 1 beschikbaar is.
+            dus de verhouding tussen A en B volgt niet uit de wettekst. De tekst
+            van een artikel is in het formaat platte tekst en heeft geen vorm
+            voor een formule.
+          resolution: model
+          resolved_by: >-
+            Een vorm voor een formule in de tekst van een artikel. Daarmee is de
+            formule van artikel 22a lid 1 uit Stb. over te nemen.
+          # Leeg, ook bij lid 2 en lid 3: het model declareert de norm zelf niet.
+          target: []
           legal_text_excerpt: is de norm per kalendermaand voor de belanghebbende
           # Aanvaard in de zin van: bekend en bewust zo gelaten, zodat A wel
           # bepaald kan worden. Het is geen open norm maar een brontekst die de
           # norm als plaatje geeft.
           accepted: true
-        - construct: de norm voor gehuwden (lid 2)
+        - about: de norm voor gehuwden (lid 2)
           reason: >-
             Lid 2 is de som van de normen uit lid 1 voor elk van de rechthebbende
             echtgenoten, en die norm volgt hierboven al niet uit de tekst.
-          suggestion: Volgt zodra de formule uit lid 1 beschikbaar is.
+          resolution: model
+          resolved_by: >-
+            Dezelfde vorm voor een formule als bij lid 1; de som zelf is met de
+            bestaande operaties uit te drukken.
+          target: []
           legal_text_excerpt: >-
             is gelijk aan de som van de normen, bedoeld in dat lid, die voor
             ieder van de rechthebbende echtgenoten afzonderlijk van toepassing is
           accepted: true
-        - construct: de norm bij een echtgenoot van 18, 19 of 20 jaar (lid 3)
+        - about: de norm bij een echtgenoot van 18, 19 of 20 jaar (lid 3)
           reason: >-
             Lid 3 geeft voor dit huishouden een eigen norm van € 581,43 of
             € 269,51 plus de norm voor de echtgenoot van 21 jaar of ouder, en
             die laatste volgt uit lid 1, dat hierboven onvertaalbaar is.
-          suggestion: Volgt zodra de formule uit lid 1 beschikbaar is.
+          resolution: model
+          resolved_by: >-
+            Dezelfde vorm voor een formule als bij lid 1; de optelling zelf is
+            met de bestaande operaties uit te drukken.
+          target: []
           legal_text_excerpt: >-
             Voor rechthebbende gehuwden, waarvan een echtgenoot 18, 19 of 20 jaar
             is en de andere echtgenoot 21 jaar of ouder is, met een of meer
             kostendelende medebewoners, is de norm per kalendermaand
           accepted: true
       execution:
-        produces:
-          # INFORMATIEF en niet WAARDEBEPALING: dit artikel stelt geen norm vast.
-          # Wat het publiceert is de telling A en de vraag of lid 1 van toepassing
-          # is — bouwstenen van een norm die hierboven onvertaalbaar is. Een
-          # afnemer mag `rekengetal_a` dus niet lezen als een vastgesteld bedrag.
-          legal_character: INFORMATIEF
+        # Dit artikel stelt in dit model geen norm vast.
+        # Wat het publiceert is de telling A en de vraag of lid 1 van toepassing
+        # is — bouwstenen van een norm die hierboven onvertaalbaar is. Een
+        # afnemer mag `rekengetal_a` dus niet lezen als een vastgesteld bedrag.
         parameters:
           - name: bsn
             type: string
@@ -527,6 +534,10 @@ articles:
       tijde van de aanvraag van algemene bijstand jonger dan 27 jaar zijn.
     url: https://wetten.overheid.nl/BWBR0015703/2022-04-01#Artikel43
     machine_readable:
+      act_kinds:
+        - extends: algemene_wet_bestuursrecht#BESLUIT
+          variants:
+            - TOEKENNING
       # Art. 43 is an orchestration article: "Het college stelt het recht op
       # bijstand op schriftelijke aanvraag of ambtshalve vast."
       # It does NOT define eligibility or norm amounts — those come from:
@@ -535,9 +546,17 @@ articles:
       #   - Art. 8/verordening: verlaging (via open_term)
       # Art. 43 is where the college actually decides (BESCHIKKING).
       execution:
-        produces:
-          legal_character: BESCHIKKING
-          decision_type: TOEKENNING
+        acts:
+          - kind: algemene_wet_bestuursrecht#BESLUIT
+            legal_character: BESCHIKKING
+            # Zonder recht op bijstand is het besluit de afwijzing van de
+            # aanvraag (Awb 1:3, tweede lid). De ambtshalve vaststelling
+            # (lid 1, slot, en lid 3) is niet gemodelleerd.
+            variant: $soort_besluit
+            outputs:
+              - heeft_recht_op_bijstand
+              - soort_besluit
+              - uitkering_bedrag
         parameters:
           - name: bsn
             type: string
@@ -557,8 +576,6 @@ articles:
             description: Normbedrag per kalendermaand (art. 21)
             source:
               output: normbedrag_artikel_21
-            type_spec:
-              unit: eurocent
           # Verlaging from the verordening via Art. 8's open_term
           - name: verlaging_percentage
             type: number
@@ -570,16 +587,28 @@ articles:
           - name: heeft_recht_op_bijstand
             type: boolean
             description: Heeft de aanvrager recht op bijstand?
+          - name: soort_besluit
+            type: string
+            description: Of het besluit de bijstand toekent of de aanvraag afwijst.
           - name: uitkering_bedrag
             type: amount
-            type_spec:
-              unit: eurocent
             description: Finale uitkering na eventuele verlaging
 
         actions:
           # Pass-through: eligibility from Art 21 (interim for Art 11)
           - output: heeft_recht_op_bijstand
             value: $heeft_recht_op_bijstand
+
+          - output: soort_besluit
+            value:
+              operation: IF
+              cases:
+                - when:
+                    operation: EQUALS
+                    subject: $heeft_recht_op_bijstand
+                    value: true
+                  then: TOEKENNING
+              default: algemene_wet_bestuursrecht#AFWIJZING
 
           # === Stap 1: Bereken verlagingsbedrag ===
           # uitkering = normbedrag * (1 - verlaging_percentage / 100)

@@ -181,10 +181,9 @@ pub fn invulhulpen_zonder_grond(corpus: &Corpus, on: NaiveDate) -> Result<Vec<St
                     if corpus.ui_spec.veldvorm.get(naam) == Some(&Veldvorm::Euro)
                         && eenheid != Some("eurocent")
                     {
-                        let bij = format!("{} (`type_spec.unit`)", s.artikel());
                         uit.push(format!(
                             "{waar}: {}",
-                            euro_zonder_eurocent(naam, &bij, eenheid)
+                            euro_zonder_eurocent(naam, s.artikel(), eenheid)
                         ));
                     }
                 }

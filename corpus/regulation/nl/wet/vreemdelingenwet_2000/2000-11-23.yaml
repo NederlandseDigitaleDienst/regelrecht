@@ -1,5 +1,5 @@
 ---
-$schema: https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.5.0/schema/v0.5.0/schema.json
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: vreemdelingenwet_2000
 regulatory_layer: WET
 publication_date: '2026-01-01'
@@ -18,8 +18,11 @@ articles:
     url: https://wetten.overheid.nl/BWBR0011823/2024-01-01#Artikel14
     machine_readable:
       execution:
-        produces:
-          legal_character: BESCHIKKING
+        acts:
+          - kind: algemene_wet_bestuursrecht#BESLUIT
+            legal_character: BESCHIKKING
+            outputs:
+              - minister_is_bevoegd
         output:
           - name: minister_is_bevoegd
             type: boolean

@@ -1,5 +1,5 @@
 ---
-$schema: https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.5.8/schema/v0.5.8/schema.json
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: algemene_wet_inzake_rijksbelastingen
 regulatory_layer: WET
 publication_date: '2025-12-23'
@@ -86,8 +86,6 @@ articles:
               output: verzamelinkomen
               parameters:
                 bsn: $bsn
-            type_spec:
-              unit: eurocent
           # Onderdeel d: belastbaar loon als bedoeld in artikel 9 van de Wet op
           # de loonbelasting 1964, "met uitzondering van loon dat als een
           # eindheffingsbestanddeel in de zin van die wet is belast". Die
@@ -99,13 +97,9 @@ articles:
           - name: belastbaar_loon
             type: amount
             source: {}
-            type_spec:
-              unit: eurocent
         output:
           - name: inkomensgegeven
             type: amount
-            type_spec:
-              unit: eurocent
         actions:
           - output: inkomensgegeven
             value:

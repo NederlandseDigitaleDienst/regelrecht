@@ -1,5 +1,5 @@
 ---
-$schema: https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.5.7/schema/v0.5.7/schema.json
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: burgerlijk_wetboek_boek_5
 uuid: 5a42b000-5a42-5a42-5a42-5a42b0000042
 regulatory_layer: WET
@@ -63,8 +63,8 @@ articles:
       # implements zijn gebouwd op registreerbare bronnen). Er is geen
       # mechanisme om deze afwijkingsgrond zelf uit te voeren; alleen de
       # verordeningstak (gemeentelijke_afstand_cm) is gemodelleerd.
-      untranslatables:
-        - construct: afwijking van de wettelijke afstand op grond van een plaatselijke gewoonte
+      markings:
+        - about: afwijking van de wettelijke afstand op grond van een plaatselijke gewoonte
           reason: >-
             Een plaatselijke gewoonte is ongeschreven recht: er is geen
             register, verordening of ander document waaraan de engine dit kan
@@ -72,21 +72,21 @@ articles:
             een bron die een gemeente vaststelt en publiceert; "gewoonte" is per
             definitie niet dat. Alleen de verordeningstak van lid 2 is
             gemodelleerd (open term gemeentelijke_afstand_cm).
-          suggestion: >-
-            Geen automatische oplossing: een plaatselijke gewoonte is per zaak
-            een feitelijke vaststelling (getuigenbewijs, lokale praktijk), niet
-            iets dat vooraf in een bron ligt. Zou alsnog gemodelleerd moeten
-            worden zodra er een vastlegging bestaat die als bron kan dienen.
+          resolution: model
+          resolved_by: >-
+            Een vorm voor een afwijking die op een plaatselijke gewoonte berust.
+            Zo'n gewoonte is per zaak een feitelijke vaststelling
+            (getuigenbewijs, lokale praktijk), niet iets dat vooraf in een bron
+            ligt.
+          # Leeg: de afstand van lid 2 wordt wel berekend, alleen zonder deze
+          # afwijkingsgrond.
+          target: []
           legal_text_excerpt: >-
             tenzij ingevolge een verordening of een plaatselijke gewoonte een
             kleinere afstand is toegelaten
           accepted: true
 
       execution:
-        produces:
-          legal_character: INFORMATIEF
-          decision_type: GEEN_BESLUIT
-
         parameters:
           - name: gemeente_code
             type: string

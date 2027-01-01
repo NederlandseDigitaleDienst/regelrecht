@@ -1,5 +1,5 @@
 ---
-$schema: https://raw.githubusercontent.com/MinBZK/regelrecht/refs/tags/schema-v0.5.0/schema/v0.5.0/schema.json
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: afstemmingsverordening_participatiewet_diemen
 regulatory_layer: GEMEENTELIJKE_VERORDENING
 publication_date: '2014-12-18'
@@ -44,11 +44,9 @@ articles:
     url: https://lokaleregelgeving.overheid.nl/CVDR345917/1#Artikel7
     machine_readable:
       # Art. 7 zelf legt geen norm vast (geen verlagingspercentage of -duur);
-      # het wijst gedragingen toe aan een categorie. Vandaar INFORMATIEF, niet
-      # WAARDEBEPALING (die zit in art. 9, dat de categorie inleest).
+      # het wijst gedragingen toe aan een categorie. De verlaging zelf staat
+      # in art. 9, dat de categorie inleest.
       execution:
-        produces:
-          legal_character: INFORMATIEF
         parameters:
           - name: bsn
             type: string
@@ -179,8 +177,6 @@ articles:
         DUUR_MAANDEN:
           value: 1
       execution:
-        produces:
-          legal_character: WAARDEBEPALING
         parameters:
           - name: bsn
             type: string
