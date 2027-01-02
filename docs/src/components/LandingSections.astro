@@ -490,35 +490,6 @@ function exampleImage(key: string): ImageMetadata {
         </nldd-simple-section>
 
         <nldd-simple-section
-          id="innovation"
-          sm-padding-block="32"
-          md-padding-block="64"
-          lg-padding-block="96"
-        >
-          <nldd-title size="display-2">
-            <h2>{t.innovation.title}</h2>
-          </nldd-title>
-          <nldd-spacer size="24" />
-          <nldd-collection layout="grid" item-min-width="420px">
-            {t.innovation.cards.map((c) => (
-              <nldd-card background="tinted" accessible-label={c.h}>
-                <nldd-container padding="20">
-                  <nldd-title size="display-3">
-                    <h3>{c.h}</h3>
-                  </nldd-title>
-                  <nldd-spacer size="8" />
-                  <nldd-tag color="accent" size="md">{c.meta}</nldd-tag>
-                  <nldd-spacer size="8" />
-                  <nldd-rich-text>
-                    <p>{c.p}</p>
-                  </nldd-rich-text>
-                </nldd-container>
-              </nldd-card>
-            ))}
-          </nldd-collection>
-        </nldd-simple-section>
-
-        <nldd-simple-section
           id="research"
           sm-padding-block="32"
           md-padding-block="64"
