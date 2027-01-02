@@ -83,10 +83,6 @@ export interface LandingContent {
       link?: NavLink
     }[]
   }
-  innovation: {
-    title: string
-    cards: { meta: string; h: string; p: string }[]
-  }
   research: {
     title: string
     lede: string
@@ -398,21 +394,6 @@ export const content: Record<'nl' | 'en', LandingContent> = {
             'Live scenario’s: zien we meteen of de regels nog kloppen na een wijziging?',
             'Meerdere wetten naast elkaar: kunnen we dwarsverbanden tussen wetten zichtbaar maken?',
           ],
-        },
-      ],
-    },
-    innovation: {
-      title: 'RegelRecht draagt bij aan projecten uit het Innovatiebudget 2025',
-      cards: [
-        {
-          meta: 'In samenwerking met VNG',
-          h: 'Minder burgers in de knel door machineleesbare wetgeving',
-          p: 'Hoe kunnen we voorkomen dat de stapeling van wet- en regelgeving wetten onuitvoerbaar maakt? Dit project verkent de ontwikkeling van een analysetool om wetsvoorstellen te toetsen op uitvoerbaarheid in samenhang met andere wetten.',
-        },
-        {
-          meta: 'In samenwerking met Dienst Toeslagen',
-          h: 'Modern rekenhart als bouwsteen voor de hele overheid',
-          p: "Kunnen we een algemeen rekenhart voor de overheid ontwikkelen? Dit project verkent hoe zo'n systeem zou kunnen helpen bij het uitvoeren van complexe regelingen voor burgers en bedrijven, bijvoorbeeld bij het berekenen van toeslagen.",
         },
       ],
     },
@@ -918,21 +899,6 @@ export const content: Record<'nl' | 'en', LandingContent> = {
             'Live scenarios: do we see immediately whether the rules still hold after a change?',
             'Multiple laws side by side: can we surface cross-references between laws?',
           ],
-        },
-      ],
-    },
-    innovation: {
-      title: 'RegelRecht contributes to projects from the 2025 Innovation Budget',
-      cards: [
-        {
-          meta: 'In collaboration with VNG',
-          h: 'Fewer citizens in trouble through machine-readable legislation',
-          p: 'How do we prevent the accumulation of laws and regulations from making laws unworkable? This project explores developing an analysis tool to test legislative proposals for workability in conjunction with other laws.',
-        },
-        {
-          meta: 'In collaboration with Dienst Toeslagen',
-          h: 'A modern calculation core as a building block for government',
-          p: 'Can we develop a general calculation core for government? This project explores how such a system could help execute complex schemes for citizens and businesses, for example when calculating allowances.',
         },
       ],
     },
