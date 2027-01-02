@@ -63,8 +63,7 @@ and enhanced). Beyond that, hand-tested:
 - keyboard-only operation, including the skip link ("Direct naar de inhoud")
   and the focus order;
 - the focus indicator (a visible blue outline on every interactive element);
-- the three themes (System, Light, Dark) via the theme menu, for contrast and
-  legibility;
+- the light and dark color schemes, for contrast and legibility;
 - rendering at 200% zoom and at 400% reflow (no horizontal scroll);
 - spot-checked contrast ratios measured in the browser on the landing page
   (dark and light modes): headings 11.3–12.4:1, links 5.8–9.4:1, all well

@@ -20,9 +20,9 @@ const SLEUTEL = 'rr-theme';
 const THEMAS = ['systeem', 'licht', 'donker'];
 
 // Onder `rr-theme` staan twee schrijfwijzen naast elkaar: de Vue-apps schrijven
-// 'auto' (packages/frontend-shared/src/useColorScheme.ts) en de docs-site
-// 'system' (docs/src/layouts/Base.astro). Allebei lezen, zodat een keuze in de
-// editor of in de docs hier niet stil genegeerd wordt.
+// 'auto' (packages/frontend-shared/src/useColorScheme.ts) en de docs-site schreef
+// 'system' zolang die een eigen schakelaar had. Allebei lezen, zodat een eerder
+// bewaarde keuze hier niet stil genegeerd wordt.
 const UIT_OPSLAG = { auto: 'systeem', system: 'systeem', light: 'licht', dark: 'donker' };
 const NAAR_ATTRIBUUT = { licht: 'light', donker: 'dark' };
 

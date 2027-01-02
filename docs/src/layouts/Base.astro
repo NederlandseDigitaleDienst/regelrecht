@@ -190,12 +190,6 @@ const searchDevHint =
     : 'Zoeken is beschikbaar in de productiebuild.';
 const skipText = lang === 'en' ? 'Skip to content' : 'Direct naar de inhoud';
 const navLabel = lang === 'en' ? 'Main navigation' : 'Hoofdnavigatie';
-const themeMenuLabel = lang === 'en' ? 'Appearance' : 'Weergave';
-const themeOptions = [
-  { value: 'system', label: lang === 'en' ? 'System' : 'Systeem', icon: 'display' },
-  { value: 'light', label: lang === 'en' ? 'Light' : 'Licht', icon: 'light-mode' },
-  { value: 'dark', label: lang === 'en' ? 'Dark' : 'Donker', icon: 'dark-mode' },
-];
 const langMenuLabel = lang === 'en' ? 'Language' : 'Taal';
 
 // Page-footer breadcrumb trail. Landing pages get no breadcrumbs. Docs pages
@@ -320,54 +314,32 @@ const legalLinks = [
       /* FOUC guard now ships in @nldd/design-system/styles (imported above). */
     </style>
     <script is:inline>
-      // Three-state theme: 'system' | 'light' | 'dark' (default 'system').
+      // The site follows the OS light/dark setting; there is no switch.
       // NLDD colours resolve via data-scheme; the landing/chrome CSS uses the
       // `.dark` class. Resolve + apply before first paint so there is no flash.
       //
+      // Older versions had a switch that stored a choice under 'rr-theme'.
+      // That value is deliberately not read: without a switch a visitor could
+      // no longer get out of it.
+      //
       // ClientRouter (view transitions) swaps the document on navigation and
       // re-renders <html> from the new page's server markup, which does NOT
-      // carry the client-set data-scheme/.dark — so the theme would reset on
-      // every navigation. Re-apply on astro:after-swap (fires after the new DOM
-      // is in place, before paint) to keep the choice sticky across navigations.
+      // carry the client-set data-scheme/.dark. Re-apply on astro:after-swap
+      // (fires after the new DOM is in place, before paint).
       (function () {
-        // In-memory fallback so the choice survives navigations even when
-        // localStorage is unavailable (private mode, blocked storage). It lives
-        // on window so the persistent inline script and the after-swap handler
-        // share it across the document swap.
-        function readPref() {
-          try {
-            var v = localStorage.getItem('rr-theme');
-            if (v) return v;
-          } catch (e) {}
-          return window.__rrTheme || 'system';
-        }
-        function prefersDark() {
-          return (
-            !!window.matchMedia &&
-            window.matchMedia('(prefers-color-scheme: dark)').matches
-          );
-        }
+        var query =
+          window.matchMedia &&
+          window.matchMedia('(prefers-color-scheme: dark)');
         function applyTheme() {
-          var pref = readPref();
-          var dark = pref === 'dark' || (pref === 'system' && prefersDark());
+          var dark = !!query && query.matches;
           var root = document.documentElement;
           root.setAttribute('data-scheme', dark ? 'dark' : 'light');
           root.style.colorScheme = dark ? 'dark' : 'light';
           root.classList.toggle('dark', dark);
         }
-        // Exposed so the deferred wiring module can re-apply on option clicks.
-        window.__rrReadThemePref = readPref;
-        window.__rrApplyTheme = applyTheme;
         applyTheme();
         document.addEventListener('astro:after-swap', applyTheme);
-        // Follow the OS while the choice is 'system'.
-        if (window.matchMedia) {
-          window
-            .matchMedia('(prefers-color-scheme: dark)')
-            .addEventListener('change', function () {
-              if (readPref() === 'system') applyTheme();
-            });
-        }
+        if (query) query.addEventListener('change', applyTheme);
       })();
     </script>
     <script is:inline>
@@ -524,29 +496,6 @@ const legalLinks = [
                 </nldd-menu-bar-item>
               )
             }
-            <nldd-menu-bar-item id="rr-theme-menu" text={themeMenuLabel} expandable>
-              <nldd-menu>
-                {/* SSR-default: always render 'system' as selected. The
-                    stored preference (localStorage.theme) is only readable
-                    on the client, so any other default would flash an
-                    incorrect selection until the JS-side `syncThemeRadios()`
-                    runs on `astro:page-load` and corrects it. JS-disabled
-                    users see "system" — which is also the effective default
-                    for them since the theme-flip script wouldn't run either. */}
-                {
-                  themeOptions.map((opt) => (
-                    <nldd-menu-item
-                      data-menu="theme"
-                      type="radio"
-                      value={opt.value}
-                      text={opt.label}
-                      icon={opt.icon}
-                      selected={opt.value === 'system' || undefined}
-                    />
-                  ))
-                }
-              </nldd-menu>
-            </nldd-menu-bar-item>
             <nldd-menu-bar-item
               text="GitHub"
               href="https://github.com/NederlandseDigitaleDienst/regelrecht"
@@ -717,51 +666,24 @@ const legalLinks = [
     </script>
 
     <script>
-      // Theme + language live in expandable <nldd-menu-bar-item> popovers
-      // (each wraps its items in <nldd-menu>). Selection is handled via event
+      // The language menu is an expandable <nldd-menu-bar-item> popover that
+      // wraps its items in <nldd-menu>. Selection is handled via event
       // delegation on the document: the `select` event bubbles and is composed.
       // It carries no detail, so we identify the firing item by its data-menu
-      // attribute and (for language) navigate to its value, (for theme) persist
-      // and re-apply. Selected state is reflected onto matching items by
-      // data-menu attribute on every page-load + preference change.
-      function syncThemeRadios() {
-        const pref =
-          (window.__rrReadThemePref && window.__rrReadThemePref()) || 'system';
-        document
-          .querySelectorAll('nldd-menu-item[data-menu="theme"]')
-          .forEach((item) => {
-            if (item.getAttribute('value') === pref)
-              item.setAttribute('selected', '');
-            else item.removeAttribute('selected');
-          });
-      }
-      document.addEventListener('astro:page-load', syncThemeRadios);
-
+      // attribute, store the chosen language and navigate to the item's value.
       document.addEventListener('select', (e) => {
         const path = e.composedPath ? e.composedPath() : [];
         const item = path.find((n) => n && n.tagName === 'NLDD-MENU-ITEM');
-        if (!item) return;
-        const kind = item.getAttribute('data-menu');
+        if (!item || item.getAttribute('data-menu') !== 'lang') return;
         const value = item.getAttribute('value');
-        if (kind === 'theme') {
-          // Persist to localStorage when available, and always to the in-memory
-          // fallback so the choice sticks across ClientRouter navigations.
-          window.__rrTheme = value;
+        const code = item.getAttribute('data-lang');
+        if (code) {
+          window.__rrLang = code;
           try {
-            localStorage.setItem('rr-theme', value);
+            localStorage.setItem('rr-lang', code);
           } catch (err) {}
-          if (window.__rrApplyTheme) window.__rrApplyTheme();
-          syncThemeRadios();
-        } else if (kind === 'lang') {
-          var code = item.getAttribute('data-lang');
-          if (code) {
-            window.__rrLang = code;
-            try {
-              localStorage.setItem('rr-lang', code);
-            } catch (err) {}
-          }
-          if (value) window.location.assign(value);
         }
+        if (value) window.location.assign(value);
       });
     </script>
 
